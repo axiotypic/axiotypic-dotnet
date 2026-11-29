@@ -1,0 +1,23 @@
+name: CI
+
+# Builds and tests the whole repository. Pull requests from forks run without secrets and with a
+# read-only token.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      solution: Axiotypic.slnx
