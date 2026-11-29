@@ -1,0 +1,64 @@
+<Project>
+
+  <PropertyGroup>
+    <RepositoryUrl>https://github.com/axiotypic/axiotypic-dotnet</RepositoryUrl>
+    <!-- The frameworks a library targets, unless its family sets its own. -->
+    <LibraryTargetFrameworks>net11.0</LibraryTargetFrameworks>
+  </PropertyGroup>
+
+  <!-- Language, nullability and analysis. Warnings are errors; a project that still has some lists
+       their codes in WarningsNotAsErrors. -->
+  <PropertyGroup>
+    <LangVersion>preview</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <WarningsAsErrors>$(WarningsAsErrors);Nullable</WarningsAsErrors>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- NuGet audit advisories stay warnings, so a new disclosure does not break a passing build. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisMode>AllEnabledByDefault</AnalysisMode>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <Deterministic>true</Deterministic>
+    <NuGetAuditMode>all</NuGetAuditMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)eng/analyzers.globalconfig" />
+  </ItemGroup>
+
+  <!-- .NET 11 previews, applied in Directory.Build.targets. A project that cannot use one yet sets it
+       to false, with a comment saying why. Unsafe code is opt-in, also with a comment. -->
+  <PropertyGroup>
+    <UseRuntimeAsync Condition=" '$(UseRuntimeAsync)' == '' ">true</UseRuntimeAsync>
+    <UseMemorySafetyRules Condition=" '$(UseMemorySafetyRules)' == '' ">true</UseMemorySafetyRules>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- Test projects are the ones named *.Tests. They run on xUnit v3 and Microsoft.Testing.Platform;
+       Directory.Build.targets adds the packages. -->
+  <PropertyGroup Condition=" $(MSBuildProjectName.EndsWith('.Tests')) ">
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- Every other project is a library. The licence, authors and icon are set before the first release,
+       once the terms are agreed. Source generators, named *.Generators, target netstandard2.0 and are
+       not AOT-compatible. -->
+  <PropertyGroup Condition=" '$(IsTestProject)' != 'true' ">
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible Condition=" !$(MSBuildProjectName.EndsWith('.Generators')) ">true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <PropertyGroup Condition=" '$(GITHUB_ACTIONS)' == 'true' ">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,30 @@
+<Project>
+
+  <!-- Runtime async, a .NET 11 preview: the runtime suspends and resumes async methods instead of a
+       generated state machine. Only net11.0 and later have the support. -->
+  <PropertyGroup Condition=" '$(UseRuntimeAsync)' == 'true' and '$(TargetFramework)' != '' and $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net11.0')) ">
+    <Features>$(Features);runtime-async=on</Features>
+  </PropertyGroup>
+
+  <!-- The C# memory-safety rules, a .NET 11 preview: a call to a member marked unsafe needs an unsafe
+       block, and an unsafe block needs AllowUnsafeBlocks. -->
+  <PropertyGroup Condition=" '$(UseMemorySafetyRules)' == 'true' ">
+    <Features>$(Features);updated-memory-safety-rules</Features>
+  </PropertyGroup>
+
+  <!-- CS0436 comes from the types xUnit v3 generates into each test assembly. -->
+  <PropertyGroup Condition=" '$(IsTestProject)' == 'true' ">
+    <NoWarn>$(NoWarn);CS0436</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup Condition=" '$(IsTestProject)' == 'true' ">
+    <PackageReference Include="xunit.v3.mtp-v2" />
+    <PackageReference Include="Microsoft.Testing.Platform" />
+    <PackageReference Include="Microsoft.Testing.Platform.MSBuild" />
+    <PackageReference Include="xunit.analyzers"
+                      PrivateAssets="all"
+                      IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

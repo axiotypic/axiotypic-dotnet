@@ -1,0 +1,12 @@
+# Normalise line endings.
+* text=auto
+
+*.sh text eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.snk binary
+*.dll binary
+*.nupkg binary
