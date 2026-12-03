@@ -49,6 +49,7 @@
        not AOT-compatible. -->
   <PropertyGroup Condition=" '$(IsTestProject)' != 'true' ">
     <IsPackable>true</IsPackable>
+    <Authors>Axiotypic</Authors>
     <IsAotCompatible Condition=" !$(MSBuildProjectName.EndsWith('.Generators')) ">true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
