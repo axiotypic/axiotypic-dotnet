@@ -1,0 +1,505 @@
+// Licensed to Axiotypic under one or more agreements.
+// Axiotypic licenses this file to you under the MIT license.
+
+using System.Collections;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text.Json.Serialization;
+using Axiotypic.Numerics.Serialization;
+
+namespace Axiotypic.Numerics;
+
+/// <summary>
+/// A serializable sequence of values of known length of type <typeparamref name="T"/>,
+/// optionally named, labelled or categorised for use with a <see cref="DataFrame"/>.
+/// </summary>
+/// <typeparam name="T">
+/// One of the element types that <see cref="SeriesDataType"/> tags. The constraint cannot list
+/// them, so it admits types such as <see cref="decimal"/> and <see cref="Guid"/> that a series
+/// cannot hold; creating one throws <see cref="ArgumentException"/>. Generic code checks
+/// <see cref="IsSupported"/> first.
+/// </typeparam>
+/// <remarks>
+/// <para>
+/// <b>Storage.</b> A series made from an array or a <see cref="Memory{T}"/> wraps it, whether
+/// through a constructor, <see cref="Series.Create{T}(T[], string?, CategorySet{T}?, ValueLabelCollection{T}?)"/>
+/// or an implicit conversion. One made from a span, a collection expression, a length or a scalar
+/// has an array of its own. <see cref="AsReadOnly"/>, <see cref="Slice(int, int)"/> and the
+/// <c>With</c> methods share the storage; <see cref="ToArray"/> and
+/// <see cref="ReadOnlySeries{T}.ToSeries"/> copy it.
+/// </para>
+/// <para>
+/// <b>Who may write.</b> Anyone holding the series may write through the indexer,
+/// <see cref="AsSpan"/> or <see cref="AsMemory()"/>. The caller that supplied an array or memory may
+/// keep writing to it. Every series and read-only view over the same storage sees each write. Only
+/// the indexer checks a value against <see cref="Categories"/>. To keep values that no one else can
+/// change, copy them in, for example with <see cref="Series.Create{T}(ReadOnlySpan{T})"/>.
+/// </para>
+/// </remarks>
+[CollectionBuilder(typeof(Series), nameof(Create))]
+[JsonConverter(typeof(SeriesJsonConverter))]
+public class Series<T>
+    : Series,
+      ISeries<T>,
+      IEquatable<Series<T>>,
+      IEquatable<ReadOnlySeries<T>>
+    where T : IEquatable<T>
+{
+    private readonly Memory<T> _memory;
+    private CategorySet<T>? _categories;
+    private ValueLabelCollection<T>? _valueLabels;
+
+    /// <summary>
+    /// Gets whether a series can hold <typeparamref name="T"/>: whether it is one of the element
+    /// types that <see cref="SeriesDataType"/> tags.
+    /// </summary>
+    public static bool IsSupported => SeriesElementType<T>.IsSupported;
+
+    /// <summary>Creates a new series of the given <paramref name="length"/> backed by a new array.</summary>
+    /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a supported element type.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
+    public Series(int length) : this(NewArray<T>(length))
+    {
+    }
+
+    /// <summary>
+    /// Creates a series over <paramref name="array"/>, with optional name, category set and
+    /// value-label collection. The series shares the array: it does not copy it, and a later write
+    /// to the array shows through the series.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="array"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a supported element type.</exception>
+    /// <exception cref="NumericsArgumentException">Any element of <paramref name="array"/> is not in <paramref name="categories"/>.</exception>
+    public Series(
+        T[] array,
+        string? name = null,
+        CategorySet<T>? categories = null,
+        ValueLabelCollection<T>? valueLabels = null)
+        : this(AsMemory(array), name, categories, valueLabels)
+    {
+    }
+
+    /// <summary>
+    /// Creates a series over <paramref name="memory"/>, with optional name, category set and
+    /// value-label collection. The series shares the memory: it does not copy it.
+    /// </summary>
+    /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a supported element type.</exception>
+    /// <exception cref="NumericsArgumentException">Any element of <paramref name="memory"/> is not in <paramref name="categories"/>.</exception>
+    public Series(
+        Memory<T> memory,
+        string? name = null,
+        CategorySet<T>? categories = null,
+        ValueLabelCollection<T>? valueLabels = null)
+        : base(GetDataType<T>(), typeof(T), memory.Length, name)
+    {
+        _memory = memory;
+        _categories = categories;
+        _valueLabels = valueLabels;
+
+        if (_categories is not null)
+        {
+            NumericsArgumentException.ThrowIfAnyNotInSet<T>(memory.Span, _categories);
+        }
+    }
+
+    /// <summary>
+    /// "Trusted" ctor used by <see cref="Slice(int)"/> and <see cref="Slice(int, int)"/>.
+    /// The slice inherits metadata from a source that already validated all of its
+    /// elements against <paramref name="categories"/>, so each element of the
+    /// slice is necessarily in the set. Skipping re-validation avoids an
+    /// O(length) check on every slice and, crucially, prevents slicing from throwing
+    /// in the presence of externally-mutated category sets — consistent with the
+    /// documented "no runtime enforcement" contract.
+    /// </summary>
+    private Series(
+        Memory<T> memory,
+        string? name,
+        CategorySet<T>? categories,
+        ValueLabelCollection<T>? valueLabels,
+        bool skipCategoryValidation)
+        : base(GetDataType<T>(), typeof(T), memory.Length, name)
+    {
+        _memory = memory;
+        _categories = categories;
+        _valueLabels = valueLabels;
+        _ = skipCategoryValidation;
+    }
+
+    /// <summary>
+    /// Gets or sets the element at <paramref name="index"/>. When the series is
+    /// categorical (<see cref="SeriesBase.IsCategorical"/>), the assigned value must
+    /// be a member of <see cref="Categories"/>; otherwise the assignment throws.
+    /// </summary>
+    /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is outside <c>[0, Length)</c>.</exception>
+    /// <exception cref="NumericsArgumentException">The series is categorical and the value is not in the category set.</exception>
+    public T this[int index]
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _memory.Span[index];
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        set
+        {
+            if (IsCategorical)
+            {
+                NumericsArgumentException.ThrowIfNotInSet(value, _categories);
+            }
+
+            _memory.Span[index] = value;
+        }
+    }
+
+#pragma warning disable CA1033 // Interface methods should be callable by child types
+    int IReadOnlyCollection<T>.Count => Length;
+#pragma warning restore CA1033 // Interface methods should be callable by child types
+
+    /// <inheritdoc />
+    [MemberNotNullWhen(true, nameof(_categories))]
+    public override bool IsCategorical => _categories is not null && !_categories.IsEmpty;
+
+    /// <summary>
+    /// The set of allowed values for this series.
+    /// </summary>
+    /// <remarks>
+    /// The series validates elements against the attached category set at construction
+    /// and whenever an element is assigned via the indexer, but it does <b>not</b>
+    /// revalidate if the category set itself is mutated later (for example if a
+    /// category is removed via the returned <see cref="CategorySet{T}"/>). External
+    /// mutation of the set can therefore leave the series holding values that are no
+    /// longer in the set. Treat an attached <see cref="CategorySet{T}"/> as effectively
+    /// read-only, or pass <c>copy: true</c> to <see cref="Slice(int, int, bool)"/> to
+    /// isolate a slice's metadata from later mutations of the source.
+    /// </remarks>
+    public CategorySet<T> Categories => _categories ??= [];
+
+    /// <summary>
+    /// The collection of human-readable labels for values in this series.
+    /// </summary>
+    /// <remarks>
+    /// Like <see cref="Categories"/>, the collection is retained by reference and
+    /// external mutation is visible; see <see cref="Categories"/> for guidance.
+    /// </remarks>
+    public ValueLabelCollection<T> ValueLabels => _valueLabels ??= [];
+
+    /// <inheritdoc />
+    public override bool HasValueLabels => _valueLabels is not null && _valueLabels.Count > 0;
+
+    IValueLabelCollection<T> ISeries<T>.ValueLabels => ValueLabels;
+
+    IReadOnlyValueLabelCollection<T> IReadOnlySeries<T>.ValueLabels => ValueLabels;
+
+    IReadOnlyValueLabelCollection IReadOnlySeries.ValueLabels => ValueLabels;
+
+    /// <inheritdoc />
+    protected override IReadOnlyCategorySet GetReadOnlyCategorySet()
+    {
+        return Categories;
+    }
+
+    /// <inheritdoc />
+    protected override IReadOnlyValueLabelCollection GetReadOnlyValueLabelCollection()
+    {
+        return ValueLabels;
+    }
+
+    /// <inheritdoc />
+    public override SeriesValue GetValue(int index)
+    {
+        return SeriesValue.FromValue(this[index]);
+    }
+
+    /// <summary>
+    /// Gets a span over the elements of the series.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Span<T> AsSpan()
+    {
+        return _memory.Span;
+    }
+
+    /// <summary>
+    /// Gets the memory that holds the elements of the series. A write through it bypasses the
+    /// category check that the indexer makes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Memory<T> AsMemory()
+    {
+        return _memory;
+    }
+
+    private static Memory<T> AsMemory(T[] array)
+    {
+        ArgumentNullException.ThrowIfNull(array);
+        return array.AsMemory();
+    }
+
+    /// <summary>
+    /// Gets a read-only span over the elements of the series.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlySpan<T> AsReadOnlySpan()
+    {
+        return _memory.Span;
+    }
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj)
+    {
+        return obj switch
+        {
+            Series<T> series => Equals(series),
+            ReadOnlySeries<T> ros => Equals(ros),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Returns a hash code from the element type and length, which never change.
+    /// </summary>
+    /// <remarks>
+    /// Equality compares the name and the elements, and both can change after the series is
+    /// created, so neither is in the hash. A series in a hash set or used as a dictionary key is
+    /// still found after a write. Equal series have equal hash codes, and a read-only series hashes
+    /// in the same way. Unequal series of the same type and length share a hash code.
+    /// </remarks>
+    public override int GetHashCode()
+    {
+        return SeriesHash(DataType, Length);
+    }
+
+    /// <summary>
+    /// Returns a read-only view of this series. The returned view shares the
+    /// underlying storage and category set. The value-label collection is copied.
+    /// </summary>
+    public new ReadOnlySeries<T> AsReadOnly()
+    {
+        return new ReadOnlySeries<T>(
+            _memory,
+            Name,
+            IsCategorical ? _categories.AsReadOnly() : null,
+            HasValueLabels ? _valueLabels?.AsReadOnly() : null);
+    }
+
+    /// <summary>
+    /// Returns a new <see cref="Series{T}"/> that wraps the same underlying storage as
+    /// this instance but with <see cref="ISeries.Name"/> overridden. Categories and
+    /// value labels (if any) are carried through by reference.
+    /// </summary>
+    /// <param name="name">The name to assign to the new series. Pass <see langword="null"/> to clear.</param>
+    public Series<T> WithName(string? name)
+    {
+        // Only pass _categories through if the series is actually categorical. The
+        // lazy Categories getter creates an empty CategorySet on first access, which
+        // would otherwise trip the non-empty-set validation in the ctor.
+        return new Series<T>(_memory, name, IsCategorical ? _categories : null, _valueLabels);
+    }
+
+    /// <summary>
+    /// Returns a new <see cref="Series{T}"/> that wraps the same underlying storage as
+    /// this instance but with <see cref="Categories"/> overridden. Name and value labels
+    /// (if any) are carried through.
+    /// </summary>
+    /// <param name="categories">The category set to attach. Pass <see langword="null"/> to
+    /// remove categorical constraints.</param>
+    /// <remarks>
+    /// The supplied <paramref name="categories"/> is retained by reference by the
+    /// returned series; external mutation of the set is visible to the returned
+    /// series, and to this series only if it already references the same instance.
+    /// Elements of the series are validated against <paramref name="categories"/> at
+    /// construction time; subsequent mutations of the set are not re-validated.
+    /// </remarks>
+    public Series<T> WithCategories(CategorySet<T>? categories)
+    {
+        return new Series<T>(_memory, Name, categories, _valueLabels);
+    }
+
+    /// <summary>
+    /// Returns a new <see cref="Series{T}"/> that wraps the same underlying storage as
+    /// this instance but with <see cref="ValueLabels"/> overridden. Name and categories
+    /// (if any) are carried through.
+    /// </summary>
+    /// <param name="valueLabels">The value-label collection to attach. Pass
+    /// <see langword="null"/> to clear.</param>
+    /// <remarks>
+    /// The supplied <paramref name="valueLabels"/> is retained by reference by the
+    /// returned series; external mutation of the collection is visible to the returned
+    /// series and to any other series that shares the same collection instance.
+    /// </remarks>
+    public Series<T> WithValueLabels(ValueLabelCollection<T>? valueLabels)
+    {
+        // Only pass _categories through if the series is actually categorical. The
+        // lazy Categories getter creates an empty CategorySet on first access, which
+        // would otherwise trip the non-empty-set validation in the ctor.
+        return new Series<T>(_memory, Name, IsCategorical ? _categories : null, valueLabels);
+    }
+
+    IReadOnlySeries<T> ISeries<T>.AsReadOnly()
+    {
+        return AsReadOnly();
+    }
+
+    /// <inheritdoc />
+    protected override ReadOnlySeries CreateReadOnly()
+    {
+        return AsReadOnly();
+    }
+
+    /// <summary>Returns <see langword="true"/> when the names and elements of the two series match.</summary>
+    public bool Equals(Series<T>? other)
+    {
+        return other is not null && Name == other.Name && AsSpan().SequenceEqual(other.AsSpan());
+    }
+
+    /// <summary>Returns <see langword="true"/> when the names and elements of the two series match.</summary>
+    public bool Equals(ReadOnlySeries<T>? other)
+    {
+        return other is not null && Name == other.Name && AsSpan().SequenceEqual(other.AsReadOnlySpan());
+    }
+
+    bool IEquatable<IReadOnlySeries<T>?>.Equals(IReadOnlySeries<T>? other)
+    {
+        return other is not null && Name == other.Name && AsSpan().SequenceEqual(other.AsReadOnlySpan());
+    }
+
+    /// <summary>Returns <see langword="true"/> when this series' elements match the contents of <paramref name="other"/>.</summary>
+    public bool SequenceEqual(ReadOnlySpan<T> other)
+    {
+        return AsSpan().SequenceEqual(other);
+    }
+
+    /// <summary>
+    /// Returns a struct enumerator over the series' elements. <c>foreach</c> binds
+    /// to this overload via duck-typing, avoiding the per-iteration allocation of
+    /// an interface-based enumerator.
+    /// </summary>
+    public MemoryEnumerator<T> GetEnumerator()
+    {
+        return _memory.GetEnumerator();
+    }
+
+    IEnumerator<T> IEnumerable<T>.GetEnumerator()
+    {
+        return MemoryMarshal.ToEnumerable((ReadOnlyMemory<T>)_memory).GetEnumerator();
+    }
+
+    IEnumerator IEnumerable.GetEnumerator()
+    {
+        return ((IEnumerable<T>)this).GetEnumerator();
+    }
+
+    /// <summary>
+    /// Returns a slice of this series starting at <paramref name="start"/>. The returned
+    /// slice preserves the source's <see cref="ISeries.Name"/>, <see cref="Categories"/>
+    /// and <see cref="ValueLabels"/>. Categories and value labels are <b>shared by
+    /// reference</b> with the source; call <see cref="Slice(int, int, bool)"/> with
+    /// <c>copy: true</c> to isolate them.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Series<T> Slice(int start)
+    {
+        return new Series<T>(_memory[start..], Name, _categories, _valueLabels, skipCategoryValidation: true);
+    }
+
+    /// <summary>
+    /// Returns a slice of this series. The returned slice preserves the source's
+    /// <see cref="ISeries.Name"/>, <see cref="Categories"/> and
+    /// <see cref="ValueLabels"/>. Categories and value labels are <b>shared by
+    /// reference</b> with the source; call <see cref="Slice(int, int, bool)"/> with
+    /// <c>copy: true</c> to isolate them.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Series<T> Slice(int start, int length)
+    {
+        return new Series<T>(
+            _memory.Slice(start, length), Name, _categories, _valueLabels, skipCategoryValidation: true);
+    }
+
+    /// <summary>
+    /// Returns a slice of this series.
+    /// </summary>
+    /// <param name="start">Start index of the slice.</param>
+    /// <param name="length">Length of the slice.</param>
+    /// <param name="copy">
+    /// When <see langword="false"/> (the default behaviour of
+    /// <see cref="Slice(int, int)"/>), the returned slice shares its
+    /// <see cref="Categories"/> and <see cref="ValueLabels"/> references with the
+    /// source. When <see langword="true"/>, the slice receives deep copies so that
+    /// subsequent mutation of the source's metadata does not affect the slice (and
+    /// vice versa).
+    /// </param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Series<T> Slice(int start, int length, bool copy)
+    {
+        if (!copy)
+        {
+            return Slice(start, length);
+        }
+
+        // Cast to IEnumerable<T> forces the enumerating copy ctor; passing a
+        // CategorySet<T> directly would select the ISet<T> overload, which aliases
+        // the underlying storage instead of copying.
+        return new Series<T>(
+            _memory.Slice(start, length),
+            Name,
+            IsCategorical ? new((IEnumerable<T>)_categories) : null,
+            _valueLabels is null ? null : new(_valueLabels));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    IReadOnlySeries<T> IReadOnlySeries<T>.Slice(int start, int length)
+    {
+        return Slice(start, length);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    ISeries<T> ISeries<T>.Slice(int start, int length)
+    {
+        return Slice(start, length);
+    }
+
+    /// <summary>
+    /// Copies the contents of the series to a new array.
+    /// </summary>
+    public T[] ToArray()
+    {
+#pragma warning disable IDE0305 // Simplify collection initialization
+        return _memory.ToArray();
+#pragma warning restore IDE0305 // Simplify collection initialization
+    }
+
+    /// <summary>Wraps a <see cref="Memory{T}"/> as an unnamed series, without copying it.</summary>
+    [SuppressMessage("Usage", "CA2225:Operator overloads have named alternates",
+        Justification = "By design")]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static implicit operator Series<T>(Memory<T> memory)
+    {
+        return Create(memory);
+    }
+
+    /// <summary>Wraps an array as an unnamed series, without copying it.</summary>
+    [SuppressMessage("Usage", "CA2225:Operator overloads have named alternates",
+        Justification = "By design")]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static implicit operator Series<T>(T[] array)
+    {
+        return Create(array);
+    }
+
+    /// <summary>Returns the underlying <see cref="Memory{T}"/>, or <c>default</c> when <paramref name="series"/> is <see langword="null"/>.</summary>
+    [SuppressMessage("Usage", "CA2225:Operator overloads have named alternates",
+        Justification = "By design")]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static implicit operator Memory<T>(Series<T>? series)
+    {
+        return series is not null ? series._memory : default;
+    }
+
+    /// <summary>Returns a read-only view via <see cref="AsReadOnly"/>, or the shared empty series when <paramref name="series"/> is <see langword="null"/>.</summary>
+    [SuppressMessage("Usage", "CA2225:Operator overloads have named alternates",
+        Justification = "By design")]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static implicit operator ReadOnlySeries<T>(Series<T> series)
+    {
+        return series is not null ? series.AsReadOnly() : [];
+    }
+}

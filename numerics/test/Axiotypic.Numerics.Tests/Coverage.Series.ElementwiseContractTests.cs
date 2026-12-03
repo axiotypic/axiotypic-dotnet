@@ -1,0 +1,444 @@
+// Licensed to Axiotypic under one or more agreements.
+// Axiotypic licenses this file to you under the MIT license.
+
+using System.Numerics;
+using System.Reflection;
+
+namespace Axiotypic.Numerics;
+
+/// <summary>
+/// Pins the contract shared by every allocating element-wise member of <see cref="SeriesPrimitives"/>:
+/// the values, the name carried to the result, the categories and value labels dropped, a result
+/// that does not share memory with an operand, an empty result for empty input, and the exceptions
+/// for a null series and for operands of different lengths.
+/// </summary>
+/// <remarks>
+/// A case is keyed <c>Member(parameter kinds)|element type</c>.
+/// <see cref="EveryAllocatingMember_HasADoubleCaseAndAnotherElementType"/> compares the keys with
+/// the public methods of <see cref="SeriesPrimitives"/> that return a series, so a member added
+/// without a case fails the build of this table rather than going untested.
+/// </remarks>
+public sealed class SeriesElementwiseContractCoverageTests
+{
+    private const string SourceName = "source";
+    private const string RightName = "right";
+
+    private static readonly Dictionary<string, Action> s_cases = BuildCases();
+
+    public static TheoryData<string> CaseNames => [.. s_cases.Keys];
+
+    [Theory]
+    [MemberData(nameof(CaseNames))]
+    public void Member_HonoursTheElementwiseContract(string caseName)
+    {
+        s_cases[caseName]();
+    }
+
+    [Fact]
+    public void EveryAllocatingMember_HasADoubleCaseAndAnotherElementType()
+    {
+        var members = typeof(SeriesPrimitives)
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(m => m.ReturnType.IsGenericType && m.ReturnType.GetGenericTypeDefinition() == typeof(Series<>))
+            .Select(Describe)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        var covered = s_cases.Keys
+            .Select(key => key[..key.IndexOf('|', StringComparison.Ordinal)])
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(members, covered);
+
+        foreach (var member in members)
+        {
+            Assert.Contains($"{member}|double", s_cases.Keys);
+            Assert.True(
+                s_cases.Keys.Count(key => key.StartsWith(member + "|", StringComparison.Ordinal)) >= 2,
+                $"{member} is tested for one element type only.");
+        }
+    }
+
+    private static string Describe(MethodInfo method)
+    {
+        var parameters = method.GetParameters().Select(p =>
+            p.ParameterType.IsGenericParameter
+                ? "scalar"
+                : p.ParameterType.IsGenericType && p.ParameterType.GetGenericTypeDefinition() == typeof(IReadOnlySeries<>)
+                    ? "series"
+                    : p.ParameterType.Name);
+
+        return $"{method.Name}({string.Join(',', parameters)})";
+    }
+
+    private static Dictionary<string, Action> BuildCases()
+    {
+        var cases = new Dictionary<string, Action>(StringComparer.Ordinal);
+
+        AddNumberCases<double>(cases, "double", 1e-12);
+        AddNumberCases<float>(cases, "float", 1e-5);
+        AddNumberCases<int>(cases, "int", 0);
+
+        AddFloatingPointCases<double>(cases, "double", 1e-12);
+        AddFloatingPointCases<float>(cases, "float", 1e-5);
+
+        return cases;
+    }
+
+    // Members constrained to INumber<T> or looser: tested for double, float and int.
+    private static void AddNumberCases<T>(Dictionary<string, Action> cases, string type, double tolerance)
+        where T : struct, INumber<T>
+    {
+        // Ten elements, so a vectorised kernel runs its vector path and its remainder.
+        // Element by element x is less than, equal to and greater than y, and y has no zero.
+        var x = Values<T>(-7, -3, -1, 0, 2, 4, 5, 8, 12, 20);
+        var y = Values<T>(3, -3, 2, 5, 2, -4, 7, 8, -1, 10);
+        var scalar = T.CreateChecked(4);
+        var min = T.CreateChecked(-2);
+        var max = T.CreateChecked(6);
+        var negative = T.CreateChecked(-3);
+        var close = Close<T>(tolerance);
+        Func<bool, bool, bool> same = static (expected, actual) => expected == actual;
+        Func<int, int, bool> sameInt = static (expected, actual) => expected == actual;
+
+        void Unary(string member, Func<IReadOnlySeries<T>, Series<T>> operation, Func<T, T> expected)
+        {
+            cases.Add($"{member}|{type}", () => VerifyUnary(operation, Each(expected), x, close));
+        }
+
+        void Binary(string member, Func<IReadOnlySeries<T>, IReadOnlySeries<T>, Series<T>> operation, Func<T, T, T> expected)
+        {
+            cases.Add($"{member}|{type}", () => VerifyBinary(operation, Zip(expected), x, y, close));
+        }
+
+        void Test(string member, Func<IReadOnlySeries<T>, Series<bool>> operation, Func<T, bool> expected)
+        {
+            cases.Add($"{member}|{type}", () => VerifyUnary(operation, Each(expected), x, same));
+        }
+
+        void TestBinary(string member, Func<IReadOnlySeries<T>, IReadOnlySeries<T>, Series<bool>> operation, Func<T, T, bool> expected)
+        {
+            cases.Add($"{member}|{type}", () => VerifyBinary(operation, Zip(expected), x, y, same));
+        }
+
+        Unary("Abs(series)", s => s.Abs(), v => v < T.Zero ? T.Zero - v : v);
+        Unary("Negate(series)", s => s.Negate(), v => T.Zero - v);
+
+        Binary("Add(series,series)", (a, b) => a.Add(b), (a, b) => a + b);
+        Unary("Add(series,scalar)", s => s.Add(scalar), v => v + scalar);
+        Binary("Subtract(series,series)", (a, b) => a.Subtract(b), (a, b) => a - b);
+        Unary("Subtract(series,scalar)", s => s.Subtract(scalar), v => v - scalar);
+        Binary("Multiply(series,series)", (a, b) => a.Multiply(b), (a, b) => a * b);
+        Unary("Multiply(series,scalar)", s => s.Multiply(scalar), v => v * scalar);
+        Binary("Divide(series,series)", (a, b) => a.Divide(b), (a, b) => a / b);
+        Unary("Divide(series,scalar)", s => s.Divide(scalar), v => v / scalar);
+
+        Unary("Clamp(series,scalar,scalar)", s => s.Clamp(min, max), v => v < min ? min : v > max ? max : v);
+
+        Unary("CopySign(series,scalar)", s => s.CopySign(negative), v => v > T.Zero ? T.Zero - v : v);
+        Binary(
+            "CopySign(series,series)",
+            (a, b) => a.CopySign(b),
+            (v, sign) =>
+            {
+                var magnitude = v < T.Zero ? T.Zero - v : v;
+                return sign < T.Zero ? T.Zero - magnitude : magnitude;
+            });
+
+        cases.Add(
+            $"Sign(series)|{type}",
+            () => VerifyUnary(s => s.Sign(), Each<T, int>(v => v > T.Zero ? 1 : v < T.Zero ? -1 : 0), x, sameInt));
+
+        TestBinary("GreaterThan(series,series)", (a, b) => a.GreaterThan(b), (a, b) => a > b);
+        Test("GreaterThan(series,scalar)", s => s.GreaterThan(scalar), v => v > scalar);
+        Test("GreaterThan(scalar,series)", s => scalar.GreaterThan(s), v => scalar > v);
+
+        TestBinary("GreaterThanOrEqual(series,series)", (a, b) => a.GreaterThanOrEqual(b), (a, b) => a >= b);
+        Test("GreaterThanOrEqual(series,scalar)", s => s.GreaterThanOrEqual(scalar), v => v >= scalar);
+        Test("GreaterThanOrEqual(scalar,series)", s => scalar.GreaterThanOrEqual(s), v => scalar >= v);
+
+        TestBinary("LessThan(series,series)", (a, b) => a.LessThan(b), (a, b) => a < b);
+        Test("LessThan(series,scalar)", s => s.LessThan(scalar), v => v < scalar);
+        Test("LessThan(scalar,series)", s => scalar.LessThan(s), v => scalar < v);
+
+        TestBinary("LessThanOrEqual(series,series)", (a, b) => a.LessThanOrEqual(b), (a, b) => a <= b);
+        Test("LessThanOrEqual(series,scalar)", s => s.LessThanOrEqual(scalar), v => v <= scalar);
+        Test("LessThanOrEqual(scalar,series)", s => scalar.LessThanOrEqual(s), v => scalar <= v);
+
+        TestBinary("Equals(series,series)", (a, b) => SeriesPrimitives.Equals(a, b), (a, b) => a == b);
+        Test("Equals(series,scalar)", s => SeriesPrimitives.Equals(s, scalar), v => v == scalar);
+    }
+
+    // Members that need a floating-point type: tested for double and float against the scalar
+    // functions of the type, which do not share code with the vectorised kernels.
+    private static void AddFloatingPointCases<T>(Dictionary<string, Action> cases, string type, double tolerance)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        var general = Reals<T>(-2.5, -1.0, -0.5, 0.0, 0.25, 0.5, 1.5, 2.5, 3.75);
+        var positive = Reals<T>(0.125, 0.5, 1.0, 2.0, 2.75, 10.0, 100.0, 1024.0, 12345.5);
+        var unit = Reals<T>(-1.0, -0.75, -0.5, -0.125, 0.0, 0.125, 0.5, 0.75, 1.0);
+        var openUnit = Reals<T>(-0.875, -0.75, -0.5, -0.125, 0.0, 0.125, 0.5, 0.75, 0.875);
+        var oneOrMore = Reals<T>(1.0, 1.5, 2.0, 3.0, 5.0, 10.0, 50.0, 100.0, 1000.0);
+        var exponent = T.CreateChecked(2.5);
+        var straightAngle = T.CreateChecked(180);
+        var close = Close<T>(tolerance);
+
+        void Unary(string member, Func<IReadOnlySeries<T>, Series<T>> operation, Func<T, T> expected, T[] input)
+        {
+            cases.Add($"{member}|{type}", () => VerifyUnary(operation, Each(expected), input, close));
+        }
+
+        cases.Add(
+            $"Sigmoid(series)|{type}",
+            () => VerifyUnary(
+                s => s.Sigmoid(),
+                Each<T, T>(v => T.One / (T.One + T.Exp(-v))),
+                general,
+                close));
+        cases.Add(
+            $"SoftMax(series)|{type}",
+            () => VerifyUnary(
+                s => s.SoftMax(),
+                values =>
+                {
+                    var total = T.Zero;
+                    foreach (var value in values)
+                    {
+                        total += T.Exp(value);
+                    }
+
+                    return [.. values.Select(v => T.Exp(v) / total)];
+                },
+                general,
+                close));
+
+        cases.Add(
+            $"Pow(series,series)|{type}",
+            () => VerifyBinary((a, b) => a.Pow(b), Zip<T, T>(T.Pow), positive, general, close));
+        Unary("Pow(series,scalar)", s => s.Pow(exponent), v => T.Pow(v, exponent), positive);
+
+        Unary("Sqrt(series)", s => s.Sqrt(), T.Sqrt, positive);
+        Unary("Cbrt(series)", s => s.Cbrt(), T.Cbrt, general);
+        Unary("Exp(series)", s => s.Exp(), T.Exp, general);
+        Unary("Log(series)", s => s.Log(), T.Log, positive);
+        Unary("Log2(series)", s => s.Log2(), T.Log2, positive);
+        Unary("Log10(series)", s => s.Log10(), T.Log10, positive);
+
+        Unary("Floor(series)", s => s.Floor(), T.Floor, general);
+        Unary("Ceiling(series)", s => s.Ceiling(), T.Ceiling, general);
+        Unary("Round(series)", s => s.Round(), T.Round, general);
+        Unary("Truncate(series)", s => s.Truncate(), T.Truncate, general);
+
+        Unary("DegreesToRadians(series)", s => s.DegreesToRadians(), v => v * T.Pi / straightAngle, general);
+        Unary("RadiansToDegrees(series)", s => s.RadiansToDegrees(), v => v * straightAngle / T.Pi, general);
+
+        Unary("Sin(series)", s => s.Sin(), T.Sin, general);
+        Unary("Cos(series)", s => s.Cos(), T.Cos, general);
+        Unary("Tan(series)", s => s.Tan(), T.Tan, general);
+        Unary("Asin(series)", s => s.Asin(), T.Asin, unit);
+        Unary("Acos(series)", s => s.Acos(), T.Acos, unit);
+        Unary("Atan(series)", s => s.Atan(), T.Atan, general);
+
+        Unary("Sinh(series)", s => s.Sinh(), T.Sinh, general);
+        Unary("Cosh(series)", s => s.Cosh(), T.Cosh, general);
+        Unary("Tanh(series)", s => s.Tanh(), T.Tanh, general);
+        Unary("Asinh(series)", s => s.Asinh(), T.Asinh, general);
+        Unary("Acosh(series)", s => s.Acosh(), T.Acosh, oneOrMore);
+        Unary("Atanh(series)", s => s.Atanh(), T.Atanh, openUnit);
+    }
+
+    private static T[] Values<T>(params int[] values)
+        where T : struct, INumber<T>
+    {
+        return [.. values.Select(T.CreateChecked)];
+    }
+
+    private static T[] Reals<T>(params double[] values)
+        where T : struct, INumber<T>
+    {
+        return [.. values.Select(T.CreateChecked)];
+    }
+
+    private static Func<T[], TOut[]> Each<T, TOut>(Func<T, TOut> expected)
+    {
+        return values => [.. values.Select(expected)];
+    }
+
+    private static Func<T[], T[], TOut[]> Zip<T, TOut>(Func<T, T, TOut> expected)
+    {
+        return (x, y) => [.. x.Zip(y, expected)];
+    }
+
+    private static Func<T, T, bool> Close<T>(double tolerance)
+        where T : struct, INumber<T>
+    {
+        return (expected, actual) =>
+        {
+            if (T.IsNaN(expected) || T.IsNaN(actual))
+            {
+                return T.IsNaN(expected) && T.IsNaN(actual);
+            }
+
+            if (expected == actual)
+            {
+                return true;
+            }
+
+            var e = double.CreateChecked(expected);
+            var a = double.CreateChecked(actual);
+            return Math.Abs(e - a) <= tolerance * Math.Max(1.0, Math.Abs(e));
+        };
+    }
+
+    private static Series<T> Decorated<T>(T[] values, string? name)
+        where T : struct, IEquatable<T>
+    {
+        var series = new Series<T>(
+            (T[])values.Clone(),
+            name,
+            new CategorySet<T>(values.Distinct()),
+            new ValueLabelCollection<T> { { values[0], "first" } });
+
+        Assert.True(series.IsCategorical);
+        Assert.True(series.HasValueLabels);
+        return series;
+    }
+
+    private static void VerifyUnary<T, TOut>(
+        Func<IReadOnlySeries<T>, Series<TOut>> operation,
+        Func<T[], TOut[]> expected,
+        T[] input,
+        Func<TOut, TOut, bool> matches,
+        bool emptyGivesEmpty = true)
+        where T : struct, IEquatable<T>
+        where TOut : struct, IEquatable<TOut>
+    {
+        var want = expected(input);
+
+        // A mutable series.
+        var source = Decorated(input, SourceName);
+        var result = operation(source);
+        AssertValues(want, result, matches);
+        AssertNamedAndUndecorated(SourceName, result);
+        AssertIndependent(result, source.AsSpan(), input);
+
+        // A read-only series.
+        var readOnlyStorage = (T[])input.Clone();
+        var readOnly = new ReadOnlySeries<T>(
+            readOnlyStorage,
+            SourceName,
+            new ReadOnlyCategorySet<T>(input.Distinct()),
+            new ReadOnlyValueLabelCollection<T>([new ValueLabel<T>(input[0], "first")]));
+        Assert.True(readOnly.IsCategorical);
+        Assert.True(readOnly.HasValueLabels);
+        var fromReadOnly = operation(readOnly);
+        AssertValues(want, fromReadOnly, matches);
+        AssertNamedAndUndecorated(SourceName, fromReadOnly);
+        AssertIndependent(fromReadOnly, readOnlyStorage, input);
+
+        // An unnamed series gives an unnamed result.
+        Assert.Null(operation(new Series<T>((T[])input.Clone())).Name);
+
+        // An empty series gives an empty series, which still carries the name.
+        if (emptyGivesEmpty)
+        {
+            var empty = operation(new Series<T>(Array.Empty<T>(), "empty"));
+            Assert.True(empty.IsEmpty);
+            Assert.Equal("empty", empty.Name);
+        }
+
+        _ = Assert.Throws<ArgumentNullException>(() => operation(null!));
+    }
+
+    private static void VerifyBinary<T, TOut>(
+        Func<IReadOnlySeries<T>, IReadOnlySeries<T>, Series<TOut>> operation,
+        Func<T[], T[], TOut[]> expected,
+        T[] x,
+        T[] y,
+        Func<TOut, TOut, bool> matches)
+        where T : struct, IEquatable<T>
+        where TOut : struct, IEquatable<TOut>
+    {
+        Assert.Equal(x.Length, y.Length);
+        var want = expected(x, y);
+
+        // Two mutable series: the left operand names the result.
+        var left = Decorated(x, SourceName);
+        var right = Decorated(y, RightName);
+        var result = operation(left, right);
+        AssertValues(want, result, matches);
+        AssertNamedAndUndecorated(SourceName, result);
+        AssertIndependent(result, left.AsSpan(), x);
+        AssertIndependent(result, right.AsSpan(), y);
+
+        // Read-only operands.
+        var fromReadOnly = operation(Decorated(x, SourceName).AsReadOnly(), Decorated(y, RightName).AsReadOnly());
+        AssertValues(want, fromReadOnly, matches);
+        AssertNamedAndUndecorated(SourceName, fromReadOnly);
+
+        // The name of the right operand is never used, even when the left operand has none.
+        Assert.Null(operation(Decorated(x, null), Decorated(y, RightName)).Name);
+
+        // Two empty series give an empty series.
+        var empty = operation(new Series<T>(Array.Empty<T>(), "empty"), new Series<T>(Array.Empty<T>(), RightName));
+        Assert.True(empty.IsEmpty);
+        Assert.Equal("empty", empty.Name);
+
+        _ = Assert.Throws<ArgumentNullException>(() => operation(null!, right));
+        _ = Assert.Throws<ArgumentNullException>(() => operation(left, null!));
+
+        T[] longerValues = [.. y, y[0]];
+        var shorter = new Series<T>(y[..^1]);
+        var longer = new Series<T>(longerValues);
+        _ = Assert.Throws<NumericsArgumentException>(() => operation(left, shorter));
+        _ = Assert.Throws<NumericsArgumentException>(() => operation(left, longer));
+        _ = Assert.Throws<NumericsArgumentException>(() => operation(shorter, right));
+        _ = Assert.Throws<NumericsArgumentException>(() => operation(new Series<T>(Array.Empty<T>()), right));
+    }
+
+    private static void AssertValues<TOut>(TOut[] expected, Series<TOut> actual, Func<TOut, TOut, bool> matches)
+        where TOut : struct, IEquatable<TOut>
+    {
+        Assert.Equal(expected.Length, actual.Length);
+
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.True(matches(expected[i], actual[i]), $"Element {i}: expected {expected[i]}, actual {actual[i]}.");
+        }
+    }
+
+    private static void AssertNamedAndUndecorated<TOut>(string name, Series<TOut> result)
+        where TOut : struct, IEquatable<TOut>
+    {
+        Assert.Equal(name, result.Name);
+        Assert.False(result.IsCategorical);
+        Assert.Empty(result.Categories);
+        Assert.False(result.HasValueLabels);
+        Assert.Empty(result.ValueLabels);
+    }
+
+    // Proves the result has storage of its own: the two spans do not overlap, a write to the
+    // operand does not show in the result, and a write to the result does not show in the operand.
+    private static void AssertIndependent<T, TOut>(Series<TOut> result, Span<T> operand, T[] original)
+        where T : struct, IEquatable<T>
+        where TOut : struct, IEquatable<TOut>
+    {
+        if (result is Series<T> sameType)
+        {
+            Assert.False(sameType.AsSpan().Overlaps(operand));
+        }
+
+        var before = result.ToArray();
+        operand.Clear();
+        Assert.Equal(before, result.ToArray());
+
+        original.CopyTo(operand);
+        var kept = result.ToArray();
+        result.AsSpan().Clear();
+        Assert.Equal(original, operand.ToArray());
+
+        kept.CopyTo(result.AsSpan());
+    }
+}

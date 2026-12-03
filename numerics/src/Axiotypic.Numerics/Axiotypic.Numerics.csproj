@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Typed, labelled data series and frames with generic numeric kernels.</Description>
+    <!-- The numeric kernels use MemoryMarshal, and source-generated JSON emits unsafe setters. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Diagnostics" />
+    <PackageReference Include="CommunityToolkit.HighPerformance" />
+    <PackageReference Include="System.Numerics.Tensors" />
+    <Using Include="CommunityToolkit.Diagnostics" />
+    <Using Include="System.Globalization" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
+    <ProjectReference Include="../Axiotypic.Numerics.Ranges/Axiotypic.Numerics.Ranges.csproj" />
+    <InternalsVisibleTo Include="Axiotypic.Numerics.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,57 @@
+// Licensed to Axiotypic under one or more agreements.
+// Axiotypic licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics;
+
+public partial class SpanPrimitivesTests
+{
+    [Fact]
+    public void Quantiles_WithNaN_PropagatesNaN()
+    {
+        var quantiles = new double[3];
+        SpanPrimitives.Quantiles([1.0, double.NaN, 3.0, 4.0], quantiles);
+        foreach (var q in quantiles)
+        {
+            Assert.True(double.IsNaN(q));
+        }
+    }
+
+    [Fact]
+    public void Quantiles_WithExtremeBounds_InterpolatesWithoutOverflow()
+    {
+        var quantiles = new double[1];
+        SpanPrimitives.Quantiles([-double.MaxValue, double.MaxValue], quantiles);
+        Assert.Equal(0.0, quantiles[0]);
+
+        var halfQuantiles = new Half[1];
+        SpanPrimitives.Quantiles([-Half.MaxValue, Half.MaxValue], halfQuantiles);
+        Assert.Equal(Half.Zero, halfQuantiles[0]);
+    }
+
+    [Fact]
+    public void Quantiles_DoesNotMutateTheInput()
+    {
+        double[] values = [5.0, 1.0, 4.0, 2.0, 3.0];
+        var quartiles = new double[3];
+
+        SpanPrimitives.Quantiles(values, quartiles);
+
+        Assert.Equal([5.0, 1.0, 4.0, 2.0, 3.0], values);
+        Assert.Equal([1.5, 3.0, 4.5], quartiles);
+    }
+
+    [Fact]
+    public void Quantiles_DestinationLengthSetsTheNumberOfIntervals()
+    {
+        var median = new double[1];
+        SpanPrimitives.Quantiles([1.0, 2.0, 3.0, 4.0, 5.0], median);
+        Assert.Equal([3.0], median);
+    }
+
+    [Fact]
+    public void Quantiles_RejectsEmptyInputAndEmptyDestination()
+    {
+        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.Quantiles<double>([], new double[3]));
+        _ = Assert.Throws<ArgumentException>(() => SpanPrimitives.Quantiles<double>([1.0], []));
+    }
+}

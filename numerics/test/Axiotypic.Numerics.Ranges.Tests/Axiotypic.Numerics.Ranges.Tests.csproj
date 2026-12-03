@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Axiotypic.Numerics.Ranges/Axiotypic.Numerics.Ranges.csproj" />
+    <Using Include="System.Globalization" />
+  </ItemGroup>
+</Project>

@@ -2,18 +2,18 @@
 
 General-purpose .NET libraries, published as `Axiotypic.*`.
 
-**Status:** private and pre-release. No library has moved here yet. Each family moves here before its first
-public release. The licence is not yet agreed, so the repository has no licence file.
+**Status:** private and pre-release. The first package set contains Numerics, Ranges, Collections and Values.Primitives under MIT.
 
 ## Families
 
 | Directory | Family |
 | --- | --- |
+| `collections/` | Value-equality collections and pooled array builders |
 | `numerics/` | Typed, labelled series and data frames, with generic maths and statistics over spans and tensors |
 | `values/` | Value-type primitives, the value-type generator, its abstractions and the concrete values |
 | `outcomes/` | The outcome union contract and its generator |
 
-Further families are proposed: value-equality collections, language and region codes, an IPA core, language
+Further families are proposed: language and region codes, an IPA core, language
 annotations and a localization generator.
 
 ### Layout of a family
@@ -54,6 +54,6 @@ dotnet test --solution Axiotypic.slnx
 
 ## Before going public
 
-- Agree the licence. Add `LICENSE`, and set the package licence, authors and icon.
+- Add a repository-level `LICENSE`, and set the package licence, authors and icon.
 - Add a contribution guide, a security policy and a code of conduct.
 - Protect `main`.

@@ -1,2 +1,16 @@
 <Solution>
+  <Folder Name="/Collections/">
+    <Project Path="collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
+    <Project Path="collections/test/Axiotypic.Collections.Tests/Axiotypic.Collections.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Numerics/">
+    <Project Path="numerics/src/Axiotypic.Numerics.Ranges/Axiotypic.Numerics.Ranges.csproj" />
+    <Project Path="numerics/test/Axiotypic.Numerics.Ranges.Tests/Axiotypic.Numerics.Ranges.Tests.csproj" />
+    <Project Path="numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <Project Path="numerics/test/Axiotypic.Numerics.Tests/Axiotypic.Numerics.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Values/">
+    <Project Path="values/src/Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj" />
+    <Project Path="values/test/Axiotypic.Values.Primitives.Tests/Axiotypic.Values.Primitives.Tests.csproj" />
+  </Folder>
 </Solution>

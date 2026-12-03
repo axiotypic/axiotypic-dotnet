@@ -1,0 +1,122 @@
+// Licensed to Axiotypic under one or more agreements.
+// Axiotypic licenses this file to you under the MIT license.
+
+using System.Globalization;
+using System.Numerics;
+using System.Text.Json;
+
+namespace Axiotypic.Numerics.Serialization;
+
+/// <summary>
+/// Writes the supported numeric primitives as JSON.
+/// </summary>
+internal static class NumberValueJsonWriter
+{
+    /// <summary>
+    /// Writes the specified <typeparamref name="T"/> value as a JSON number, dispatching to the
+    /// appropriate <see cref="Utf8JsonWriter"/> overload for the underlying numeric type.
+    /// </summary>
+    /// <param name="writer">The writer.</param>
+    /// <param name="value">The value to write.</param>
+    /// <param name="allowNamedFloatingPointLiterals">
+    /// When <see langword="true"/>, NaN and infinity values for floating-point types are written as JSON
+    /// strings using their named representations.
+    /// </param>
+    public static void WriteNumberValue<T>(
+        Utf8JsonWriter writer,
+        T value,
+        bool allowNamedFloatingPointLiterals = false)
+        where T : struct, INumber<T>
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+
+        if (value is ulong uint64)
+        {
+            writer.WriteNumberValue(uint64);
+        }
+        else if (value is long int64)
+        {
+            writer.WriteNumberValue(int64);
+        }
+        else if (value is uint uint32)
+        {
+            writer.WriteNumberValue(uint32);
+        }
+        else if (value is int int32)
+        {
+            writer.WriteNumberValue(int32);
+        }
+        else if (value is ushort uint16)
+        {
+            writer.WriteNumberValue(uint16);
+        }
+        else if (value is short int16)
+        {
+            writer.WriteNumberValue(int16);
+        }
+        else if (value is byte uint8)
+        {
+            writer.WriteNumberValue(uint8);
+        }
+        else if (value is sbyte int8)
+        {
+            writer.WriteNumberValue(int8);
+        }
+        else if (value is float single)
+        {
+            if (allowNamedFloatingPointLiterals
+                && (float.IsNaN(single)
+                    || float.PositiveInfinity.Equals(single)
+                    || float.NegativeInfinity.Equals(single)))
+            {
+                writer.WriteStringValue(single.ToString("G", CultureInfo.InvariantCulture));
+            }
+            else
+            {
+                writer.WriteNumberValue(single);
+            }
+        }
+        else if (value is double doubleVal)
+        {
+            if (allowNamedFloatingPointLiterals
+                && (double.IsNaN(doubleVal)
+                    || double.PositiveInfinity.Equals(doubleVal)
+                    || double.NegativeInfinity.Equals(doubleVal)))
+            {
+                writer.WriteStringValue(doubleVal.ToString("G", CultureInfo.InvariantCulture));
+            }
+            else
+            {
+                writer.WriteNumberValue(doubleVal);
+            }
+        }
+        else if (value is Half halfVal)
+        {
+            if (allowNamedFloatingPointLiterals
+                && (Half.IsNaN(halfVal)
+                    || Half.PositiveInfinity.Equals(halfVal)
+                    || Half.NegativeInfinity.Equals(halfVal)))
+            {
+                writer.WriteStringValue(halfVal.ToString("G", CultureInfo.InvariantCulture));
+            }
+            else
+            {
+                // Utf8JsonWriter has no Half overload. Every finite Half is represented
+                // exactly as float.
+                writer.WriteNumberValue((float)halfVal);
+            }
+        }
+        else if (value is decimal decimalVal)
+        {
+            writer.WriteNumberValue(decimalVal);
+        }
+        else if (T.IsInteger(value))
+        {
+            writer.WriteNumberValue(long.CreateChecked(value));
+        }
+        else
+        {
+            writer.WriteNumberValue(double.CreateChecked(value));
+        }
+    }
+}

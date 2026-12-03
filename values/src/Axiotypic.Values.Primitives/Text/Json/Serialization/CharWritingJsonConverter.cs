@@ -1,0 +1,105 @@
+// Licensed to Axiotypic under one or more agreements.
+// Axiotypic licenses this file to you under the MIT license.
+
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using CommunityToolkit.HighPerformance.Buffers;
+using Axiotypic.Values.Primitives.Runtime.Helpers;
+
+namespace Axiotypic.Values.Primitives.Text.Json.Serialization;
+
+/// <summary>
+/// Base implementation for a <see cref="JsonConverter"/> that reads and writes values
+/// from <see cref="char"/> buffers.
+/// </summary>
+public abstract class CharWritingJsonConverter<TValue> : JsonConverter<TValue>
+{
+    /// <summary>
+    /// Returns the maximum number of characters required to format <paramref name="value"/>.
+    /// </summary>
+    protected abstract int GetMaxCharCountToWrite(TValue value);
+
+    /// <summary>
+    /// Attempts to parse a <typeparamref name="TValue"/> from the supplied character data.
+    /// </summary>
+    protected abstract bool TryParse(ReadOnlySpan<char> data, [MaybeNullWhen(false)] out TValue value);
+
+    /// <summary>
+    /// Attempts to format <paramref name="value"/> as characters into <paramref name="data"/>.
+    /// </summary>
+    protected abstract bool TryFormat(TValue value, Span<char> data, out int charsWritten);
+
+    /// <inheritdoc/>
+    public override TValue Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.String)
+        {
+            ThrowCannotRead();
+        }
+
+        var valueLength = reader.HasValueSequence
+            ? checked((int)reader.ValueSequence.Length)
+            : reader.ValueSpan.Length;
+
+        var rented = SpanOwner<char>.Empty;
+
+        Span<char> buffer = MemoryThresholds.CanStackalloc<char>(valueLength)
+            ? stackalloc char[valueLength]
+            : (rented = SpanOwner<char>.Allocate(valueLength)).Span;
+
+        using (rented)
+        {
+            var chars = reader.CopyString(buffer); // use CopyString to unescape
+            var read = buffer[..chars];
+
+            if (TryParse(read, out var value))
+            {
+                return value;
+            }
+
+            ThrowCannotRead();
+            return default;
+        }
+    }
+
+    // JsonException (not FormatException) so ASP.NET Core body binding answers 400 rather than 500:
+    // the unparseable value came off the wire. The value is left out because it may be personal data.
+    [DoesNotReturn]
+    private static void ThrowCannotRead()
+    {
+        throw new JsonException($"Could not convert {typeof(TValue).Name} value.");
+    }
+
+    /// <inheritdoc/>
+    public override void Write(Utf8JsonWriter writer, TValue value, JsonSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+
+        var charCount = GetMaxCharCountToWrite(value);
+
+        if (charCount < 1)
+        {
+            writer.WriteStringValue(string.Empty);
+            return;
+        }
+
+        var rented = SpanOwner<char>.Empty;
+
+        Span<char> output = MemoryThresholds.CanStackalloc<char>(charCount)
+            ? stackalloc char[charCount]
+            : (rented = SpanOwner<char>.Allocate(charCount)).Span;
+
+        using (rented)
+        {
+            if (TryFormat(value, output, out var charsWritten))
+            {
+                writer.WriteStringValue(output[..charsWritten]);
+            }
+            else
+            {
+                ThrowHelper.ThrowFormatException($"Could not convert {typeof(TValue).Name} value: {value}");
+            }
+        }
+    }
+}

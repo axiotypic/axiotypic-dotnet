@@ -1,0 +1,432 @@
+// Licensed to Axiotypic under one or more agreements.
+// Axiotypic licenses this file to you under the MIT license.
+
+using System.Collections;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text.Json.Serialization;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Serialization;
+
+namespace Axiotypic.Numerics;
+
+/// <summary>
+/// A serializable, contiguous, fixed-length sequence of read-only values of data type
+/// <typeparamref name="T"/>. Optionally named, labelled or categorised for use with
+/// a <see cref="IReadOnlyDataFrame"/>.
+/// </summary>
+/// <typeparam name="T">
+/// One of the element types that <see cref="SeriesDataType"/> tags. The constraint cannot list
+/// them, so it admits types such as <see cref="decimal"/> and <see cref="Guid"/> that a series
+/// cannot hold; creating one throws <see cref="ArgumentException"/>. Generic code checks
+/// <see cref="IsSupported"/> first.
+/// </typeparam>
+/// <remarks>
+/// <para>
+/// <b>A view, not a snapshot.</b> A read-only series never writes to its storage, but it does not
+/// own it either. One made from an array or a <see cref="ReadOnlyMemory{T}"/>, or by
+/// <see cref="Series{T}.AsReadOnly"/>, wraps that storage, and whoever can write to it, the caller
+/// that supplied the array or any <see cref="Series{T}"/> over it, may keep doing so. Each write
+/// shows through the view.
+/// </para>
+/// <para>
+/// One made from a span or a collection expression, or read from JSON, has an array of its own
+/// that nothing else can reach, so its values never change. <see cref="ToSeries"/> copies the
+/// values into a new, writable series.
+/// </para>
+/// </remarks>
+[CollectionBuilder(typeof(ReadOnlySeries), nameof(Create))]
+[JsonConverter(typeof(ReadOnlySeriesJsonConverter))]
+public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
+    where T : IEquatable<T>
+{
+    /// <summary>
+    /// Gets whether a series can hold <typeparamref name="T"/>: whether it is one of the element
+    /// types that <see cref="SeriesDataType"/> tags.
+    /// </summary>
+    public static bool IsSupported => SeriesElementType<T>.IsSupported;
+
+    /// <summary>The shared empty series.</summary>
+    /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a supported element type.</exception>
+    public static ReadOnlySeries<T> Empty => s_empty ?? CreateEmpty();
+
+    // Created on first use, so that an unsupported element type fails with the constructor's
+    // ArgumentException and not with a TypeInitializationException.
+    private static ReadOnlySeries<T>? s_empty;
+
+    // Threads that race here each make a series, and all of them return the one that was stored first.
+    private static ReadOnlySeries<T> CreateEmpty()
+    {
+        var created = new ReadOnlySeries<T>(ReadOnlyMemory<T>.Empty);
+        return Interlocked.CompareExchange(ref s_empty, created, null) ?? created;
+    }
+
+    private readonly ReadOnlyMemory<T> _memory;
+    private ReadOnlyCategorySet<T>? _categories;
+    private ReadOnlyValueLabelCollection<T>? _valueLabels;
+
+    /// <summary>
+    /// Creates a read-only series over <paramref name="array"/>, with optional name, category set
+    /// and value-label collection. The series shares the array: it does not copy it, and a later
+    /// write to the array shows through the series.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="array"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a supported element type.</exception>
+    /// <exception cref="NumericsArgumentException">An element of <paramref name="array"/> is not in <paramref name="categories"/>.</exception>
+    public ReadOnlySeries(
+        T[] array,
+        string? name = null,
+        ReadOnlyCategorySet<T>? categories = null,
+        ReadOnlyValueLabelCollection<T>? valueLabels = null)
+        : this(AsReadOnlyMemory(array), name, categories, valueLabels)
+    {
+    }
+
+    /// <summary>
+    /// Creates a read-only series over <paramref name="memory"/>, with optional name, category set
+    /// and value-label collection. The series shares the memory: it does not copy it.
+    /// </summary>
+    /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a supported element type.</exception>
+    /// <exception cref="NumericsArgumentException">An element of <paramref name="memory"/> is not in <paramref name="categories"/>.</exception>
+    public ReadOnlySeries(
+        ReadOnlyMemory<T> memory,
+        string? name = null,
+        ReadOnlyCategorySet<T>? categories = null,
+        ReadOnlyValueLabelCollection<T>? valueLabels = null)
+        : base(Series.GetDataType<T>(), typeof(T), memory.Length, name)
+    {
+        _memory = memory;
+        _categories = categories;
+        _valueLabels = valueLabels;
+
+        if (_categories is not null)
+        {
+            NumericsArgumentException.ThrowIfAnyNotInSet(memory.Span, _categories);
+        }
+    }
+
+    /// <summary>
+    /// "Trusted" ctor used by <see cref="Slice(int)"/> and <see cref="Slice(int, int)"/>.
+    /// The slice inherits metadata from a source that already validated all of its
+    /// elements against <paramref name="categories"/>, so each element of the
+    /// slice is necessarily in the set. Skipping re-validation avoids an
+    /// O(length) check on every slice and, crucially, prevents slicing from throwing
+    /// in the presence of externally-mutated category sets — consistent with the
+    /// documented "no runtime enforcement" contract.
+    /// </summary>
+    private ReadOnlySeries(
+        ReadOnlyMemory<T> memory,
+        string? name,
+        ReadOnlyCategorySet<T>? categories,
+        ReadOnlyValueLabelCollection<T>? valueLabels,
+        bool skipCategoryValidation)
+        : base(Series.GetDataType<T>(), typeof(T), memory.Length, name)
+    {
+        _memory = memory;
+        _categories = categories;
+        _valueLabels = valueLabels;
+        _ = skipCategoryValidation;
+    }
+
+    /// <summary>Gets the element at <paramref name="index"/>.</summary>
+    /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is outside <c>[0, Length)</c>.</exception>
+    public T this[int index]
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _memory.Span[index];
+    }
+
+#pragma warning disable CA1033 // Interface methods should be callable by child types
+    int IReadOnlyCollection<T>.Count => Length;
+#pragma warning restore CA1033 // Interface methods should be callable by child types
+
+    /// <summary>Gets the memory that holds the elements of the series.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyMemory<T> AsReadOnlyMemory()
+    {
+        return _memory;
+    }
+
+    private static ReadOnlyMemory<T> AsReadOnlyMemory(T[] array)
+    {
+        ArgumentNullException.ThrowIfNull(array);
+        return array.AsMemory();
+    }
+
+    /// <inheritdoc />
+    [MemberNotNullWhen(true, nameof(_categories))]
+    public override bool IsCategorical => _categories is not null && !_categories.IsEmpty;
+
+    /// <summary>Gets the (lazily-initialized) read-only set of allowed values for this series.</summary>
+    public ReadOnlyCategorySet<T> Categories => _categories ??= [];
+
+    /// <summary>Gets the (lazily-initialized) read-only collection of value labels for this series.</summary>
+    public ReadOnlyValueLabelCollection<T> ValueLabels => _valueLabels ??= [];
+
+    /// <inheritdoc />
+    public override bool HasValueLabels => _valueLabels is not null && _valueLabels.Count > 0;
+
+    IReadOnlyValueLabelCollection<T> IReadOnlySeries<T>.ValueLabels => ValueLabels;
+
+    IReadOnlyValueLabelCollection IReadOnlySeries.ValueLabels => ValueLabels;
+
+    /// <inheritdoc />
+    protected override IReadOnlyCategorySet GetReadOnlyCategorySet()
+    {
+        return Categories;
+    }
+
+    /// <inheritdoc />
+    protected override IReadOnlyValueLabelCollection GetReadOnlyValueLabelCollection()
+    {
+        return ValueLabels;
+    }
+
+    /// <inheritdoc />
+    public override SeriesValue GetValue(int index)
+    {
+        return SeriesValue.FromValue(this[index]);
+    }
+
+    /// <summary>Returns a read-only span over the series' elements.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlySpan<T> AsReadOnlySpan()
+    {
+        return _memory.Span;
+    }
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj)
+    {
+        return obj switch
+        {
+            ReadOnlySeries<T> ros => Equals(ros),
+            Series<T> series => Equals((IReadOnlySeries<T>)series),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Returns a hash code from the element type and length, which never change.
+    /// </summary>
+    /// <remarks>
+    /// Equality compares the name and the elements. The elements can change through the storage
+    /// this view shares, so they are not in the hash, and neither is the name, so that a read-only
+    /// series and an equal <see cref="Series{T}"/> hash alike. A read-only series in a hash set or
+    /// used as a dictionary key is still found after its storage changes. Unequal series of the same
+    /// type and length share a hash code.
+    /// </remarks>
+    public override int GetHashCode()
+    {
+        return Series.SeriesHash(DataType, Length);
+    }
+
+    /// <summary>Returns <see langword="true"/> when <paramref name="other"/>'s name and elements match this series.</summary>
+    public bool Equals(ReadOnlySeries<T>? other)
+    {
+        return other is not null && Name == other.Name && Equals(other.AsReadOnlySpan());
+    }
+
+    /// <summary>Returns <see langword="true"/> when <paramref name="other"/>'s name and elements match this series.</summary>
+    public bool Equals(IReadOnlySeries<T>? other)
+    {
+        return other is not null && Name == other.Name && Equals(other.AsReadOnlySpan());
+    }
+
+    /// <summary>Returns <see langword="true"/> when <paramref name="other"/> matches this series' elements.</summary>
+    public bool Equals(ReadOnlySpan<T> other)
+    {
+        return AsReadOnlySpan().SequenceEqual(other);
+    }
+
+    /// <summary>
+    /// Returns a struct enumerator over the series' elements. <c>foreach</c> binds
+    /// to this overload via duck-typing, avoiding the per-iteration allocation of
+    /// an interface-based enumerator.
+    /// </summary>
+    public ReadOnlyMemoryEnumerator<T> GetEnumerator()
+    {
+        return _memory.GetEnumerator();
+    }
+
+    IEnumerator<T> IEnumerable<T>.GetEnumerator()
+    {
+        return MemoryMarshal.ToEnumerable(_memory).GetEnumerator();
+    }
+
+    IEnumerator IEnumerable.GetEnumerator()
+    {
+        return ((IEnumerable<T>)this).GetEnumerator();
+    }
+
+    /// <summary>
+    /// Returns a new <see cref="ReadOnlySeries{T}"/> that wraps the same underlying
+    /// storage as this instance but with <see cref="IReadOnlySeries.Name"/> overridden.
+    /// Categories and value labels (if any) are carried through by reference.
+    /// </summary>
+    /// <param name="name">The name to assign to the new series. Pass <see langword="null"/> to clear.</param>
+    public ReadOnlySeries<T> WithName(string? name)
+    {
+        // Only pass _categories through if the series is actually categorical. The
+        // lazy Categories getter creates an empty ReadOnlyCategorySet on first
+        // access, which would otherwise trip the non-empty-set validation in the ctor.
+        return new ReadOnlySeries<T>(_memory, name, IsCategorical ? _categories : null, _valueLabels);
+    }
+
+    /// <summary>
+    /// Returns a new <see cref="ReadOnlySeries{T}"/> that wraps the same underlying
+    /// storage as this instance but with <see cref="Categories"/> overridden. Name and
+    /// value labels (if any) are carried through.
+    /// </summary>
+    /// <param name="categories">The read-only category set to attach. Pass
+    /// <see langword="null"/> to remove categorical constraints.</param>
+    /// <remarks>
+    /// The supplied <paramref name="categories"/> is retained by reference by the
+    /// returned series; external mutation of the set is visible to the returned
+    /// series, and to this series only if it already references the same instance.
+    /// Elements of the series are validated against <paramref name="categories"/> at
+    /// construction time; subsequent mutations of the set are not re-validated.
+    /// </remarks>
+    public ReadOnlySeries<T> WithCategories(ReadOnlyCategorySet<T>? categories)
+    {
+        return new ReadOnlySeries<T>(_memory, Name, categories, _valueLabels);
+    }
+
+    /// <summary>
+    /// Returns a new <see cref="ReadOnlySeries{T}"/> that wraps the same underlying
+    /// storage as this instance but with <see cref="ValueLabels"/> overridden. Name and
+    /// categories (if any) are carried through.
+    /// </summary>
+    /// <param name="valueLabels">The read-only value-label collection to attach. Pass
+    /// <see langword="null"/> to clear.</param>
+    /// <remarks>
+    /// The supplied <paramref name="valueLabels"/> is retained by reference by the
+    /// returned series; external mutation of the collection is visible to the returned
+    /// series and to any other series that shares the same collection instance.
+    /// </remarks>
+    public ReadOnlySeries<T> WithValueLabels(ReadOnlyValueLabelCollection<T>? valueLabels)
+    {
+        // Only pass _categories through if the series is actually categorical. The
+        // lazy Categories getter creates an empty ReadOnlyCategorySet on first
+        // access, which would otherwise trip the non-empty-set validation in the ctor.
+        return new ReadOnlySeries<T>(_memory, Name, IsCategorical ? _categories : null, valueLabels);
+    }
+
+    /// <summary>
+    /// Returns a slice of this series starting at <paramref name="start"/>. The returned
+    /// slice preserves the source's <see cref="IReadOnlySeries.Name"/>,
+    /// <see cref="Categories"/> and <see cref="ValueLabels"/>. Categories and value
+    /// labels are <b>shared by reference</b> with the source; call
+    /// <see cref="Slice(int, int, bool)"/> with <c>copy: true</c> to isolate them.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlySeries<T> Slice(int start)
+    {
+        return new ReadOnlySeries<T>(
+            _memory[start..], Name, _categories, _valueLabels, skipCategoryValidation: true);
+    }
+
+    /// <summary>
+    /// Returns a slice of this series. The returned slice preserves the source's
+    /// <see cref="IReadOnlySeries.Name"/>, <see cref="Categories"/> and
+    /// <see cref="ValueLabels"/>. Categories and value labels are <b>shared by
+    /// reference</b> with the source; call <see cref="Slice(int, int, bool)"/> with
+    /// <c>copy: true</c> to isolate them.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlySeries<T> Slice(int start, int length)
+    {
+        return new ReadOnlySeries<T>(
+            _memory.Slice(start, length), Name, _categories, _valueLabels, skipCategoryValidation: true);
+    }
+
+    /// <summary>
+    /// Returns a slice of this series.
+    /// </summary>
+    /// <param name="start">Start index of the slice.</param>
+    /// <param name="length">Length of the slice.</param>
+    /// <param name="copy">
+    /// When <see langword="false"/>, the returned slice shares its
+    /// <see cref="Categories"/> and <see cref="ValueLabels"/> references with the
+    /// source (matching <see cref="Slice(int, int)"/>). When <see langword="true"/>,
+    /// the slice receives deep copies.
+    /// </param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlySeries<T> Slice(int start, int length, bool copy)
+    {
+        if (!copy)
+        {
+            return Slice(start, length);
+        }
+
+        // Cast to IEnumerable<T> forces the enumerating copy ctor; passing a
+        // ReadOnlyCategorySet<T> directly would select the IReadOnlySet<T> overload,
+        // which aliases the underlying storage instead of copying.
+        return new ReadOnlySeries<T>(
+            _memory.Slice(start, length),
+            Name,
+            IsCategorical ? new ReadOnlyCategorySet<T>((IEnumerable<T>)_categories) : null,
+            _valueLabels is null ? null : new ReadOnlyValueLabelCollection<T>(_valueLabels));
+    }
+
+    IReadOnlySeries<T> IReadOnlySeries<T>.Slice(int start, int length)
+    {
+        return Slice(start, length);
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> when both operands are <see langword="null"/>,
+    /// or when both are non-null and equal by value (sequence equality).
+    /// </summary>
+    public static bool operator ==(ReadOnlySeries<T>? left, ReadOnlySeries<T>? right)
+    {
+        return left is null ? right is null : right is not null && left.Equals(right);
+    }
+
+    /// <summary>Negation of <see cref="op_Equality(ReadOnlySeries{T}?, ReadOnlySeries{T}?)"/>.</summary>
+    public static bool operator !=(ReadOnlySeries<T>? left, ReadOnlySeries<T>? right)
+    {
+        return !(left == right);
+    }
+
+    /// <summary>
+    /// Creates a mutable copy of this read-only series.
+    /// </summary>
+    public Series<T> ToSeries()
+    {
+        return new Series<T>(
+            _memory.ToArray(),
+            Name,
+            IsCategorical ? Categories.ToCategorySet() : null,
+            HasValueLabels ? ValueLabels.ToValueLabelCollection() : null);
+    }
+
+    /// <summary>Wraps a <see cref="ReadOnlyMemory{T}"/> as an unnamed read-only series.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SuppressMessage("Usage", "CA2225:Operator overloads have named alternates",
+        Justification = "By design")]
+    public static implicit operator ReadOnlySeries<T>(ReadOnlyMemory<T> memory)
+    {
+        return new(memory);
+    }
+
+    /// <summary>Wraps an array as an unnamed read-only series, without copying it. A later write to the array shows through the series.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="array"/> is <see langword="null"/>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SuppressMessage("Usage", "CA2225:Operator overloads have named alternates",
+        Justification = "By design")]
+    public static implicit operator ReadOnlySeries<T>(T[] array)
+    {
+        return new(array);
+    }
+
+    /// <summary>Returns the underlying <see cref="ReadOnlyMemory{T}"/>, or <c>default</c> when <paramref name="series"/> is <see langword="null"/>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SuppressMessage("Usage", "CA2225:Operator overloads have named alternates",
+        Justification = "By design")]
+    public static implicit operator ReadOnlyMemory<T>(ReadOnlySeries<T> series)
+    {
+        return series is not null ? series._memory : default;
+    }
+}

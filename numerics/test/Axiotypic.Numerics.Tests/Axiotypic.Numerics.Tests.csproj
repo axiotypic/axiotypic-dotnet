@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Numerics</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="Serialization/Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <Using Include="System.Globalization" />
+  </ItemGroup>
+</Project>
