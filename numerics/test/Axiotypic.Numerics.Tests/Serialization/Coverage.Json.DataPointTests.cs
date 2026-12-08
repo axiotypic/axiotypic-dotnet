@@ -1,0 +1,178 @@
+// Licensed to Axiotypic under one or more agreements.
+// Axiotypic licenses this file to you under the MIT license.
+
+using System.Numerics;
+using System.Text.Json;
+
+namespace Axiotypic.Numerics.Serialization;
+
+/// <summary>
+/// Data points as JSON arrays, <c>[x,y]</c> and <c>[x,y,z]</c>, through
+/// <see cref="DataPointArrayJsonConverter{T}"/> and <see cref="DataPoint3DArrayJsonConverter{T}"/>.
+/// </summary>
+public class CoverageJsonDataPointTests
+{
+    private static readonly JsonSerializerOptions s_options = NumericsJsonSharedOptions.Reflected;
+
+    private static DataPoint<int> Read2D(string json, bool isFinalBlock = true)
+    {
+        var converter = new DataPointArrayJsonConverter<int>();
+
+        return CoverageJson.Read(
+            json,
+            (ref reader) => converter.Read(ref reader, typeof(DataPoint<int>), s_options),
+            isFinalBlock: isFinalBlock);
+    }
+
+    private static DataPoint3D<int> Read3D(string json, bool isFinalBlock = true)
+    {
+        var converter = new DataPoint3DArrayJsonConverter<int>();
+
+        return CoverageJson.Read(
+            json,
+            (ref reader) => converter.Read(ref reader, typeof(DataPoint3D<int>), s_options),
+            isFinalBlock: isFinalBlock);
+    }
+
+    private static void AssertRoundTrip<T>(T x, T y, T z, string xJson, string yJson, string zJson, JsonSerializerOptions options)
+        where T : struct, INumber<T>
+    {
+        var point = new DataPoint<T>(x, y);
+        var pointJson = "[" + xJson + "," + yJson + "]";
+
+        Assert.Equal(pointJson, JsonSerializer.Serialize(point, options));
+        Assert.Equal(point, JsonSerializer.Deserialize<DataPoint<T>>(pointJson, options));
+
+        var point3D = new DataPoint3D<T>(x, y, z);
+        var point3DJson = "[" + xJson + "," + yJson + "," + zJson + "]";
+
+        Assert.Equal(point3DJson, JsonSerializer.Serialize(point3D, options));
+        Assert.Equal(point3D, JsonSerializer.Deserialize<DataPoint3D<T>>(point3DJson, options));
+    }
+
+    [Theory]
+    [InlineData(CoverageJson.Reflected)]
+    [InlineData(CoverageJson.SourceGenerated)]
+    public void DataPoints_OfEveryRegisteredNumberType_RoundTripExactJson(string optionsName)
+    {
+        var options = CoverageJson.Options(optionsName);
+
+        AssertRoundTrip<byte>(0, 1, 255, "0", "1", "255", options);
+        AssertRoundTrip<sbyte>(-128, 0, 127, "-128", "0", "127", options);
+        AssertRoundTrip<short>(short.MinValue, 0, short.MaxValue, "-32768", "0", "32767", options);
+        AssertRoundTrip<ushort>(0, 1, ushort.MaxValue, "0", "1", "65535", options);
+        AssertRoundTrip(int.MinValue, 0, int.MaxValue, "-2147483648", "0", "2147483647", options);
+        AssertRoundTrip(0U, 1U, uint.MaxValue, "0", "1", "4294967295", options);
+        AssertRoundTrip(long.MinValue, 0L, long.MaxValue, "-9223372036854775808", "0", "9223372036854775807", options);
+        AssertRoundTrip(0UL, 1UL, ulong.MaxValue, "0", "1", "18446744073709551615", options);
+        AssertRoundTrip((Half)1.5f, (Half)(-2.25f), Half.MaxValue, "1.5", "-2.25", "65504", options);
+        AssertRoundTrip(1.5f, -2.25f, float.MaxValue, "1.5", "-2.25", "3.4028235E+38", options);
+        AssertRoundTrip(1.5, -2.25, double.MaxValue, "1.5", "-2.25", "1.7976931348623157E+308", options);
+        AssertRoundTrip(1.50m, -2m, decimal.MaxValue, "1.50", "-2", "79228162514264337593543950335", options);
+        AssertRoundTrip(
+            new DateTime64(5),
+            new DateTime64(-1),
+            new DateTime64(1763000000000),
+            "5",
+            "-1",
+            "1763000000000",
+            options);
+    }
+
+    [Fact]
+    public void Read_WhitespaceAndIntegersForFloatingPointCoordinates_AreAccepted()
+    {
+        Assert.Equal(new DataPoint<int>(1, -2), Read2D("[ 1 ,\n -2 ]"));
+        Assert.Equal(new DataPoint3D<int>(1, 2, 3), Read3D("[ 1 , 2 , 3 ]"));
+        Assert.Equal(
+            new DataPoint<double>(1, 18446744073709551615d),
+            JsonSerializer.Deserialize<DataPoint<double>>("[1,18446744073709551615]", s_options));
+        Assert.Equal(
+            new DataPoint3D<float>(1f, 0.001f, -250f),
+            JsonSerializer.Deserialize<DataPoint3D<float>>("[1,1e-3,-2.5E2]", s_options));
+    }
+
+    [Theory]
+    [InlineData("{}", "Expected the start of an array")]
+    [InlineData("1", "Expected the start of an array")]
+    [InlineData("\"1,2\"", "Expected the start of an array")]
+    [InlineData("[]", "Failed to read x value")]
+    [InlineData("[\"1\",2]", "Failed to read x value")]
+    [InlineData("[null,2]", "Failed to read x value")]
+    [InlineData("[[1],2]", "Failed to read x value")]
+    [InlineData("[1]", "Failed to read y value")]
+    [InlineData("[1,\"2\"]", "Failed to read y value")]
+    [InlineData("[1,true]", "Failed to read y value")]
+    [InlineData("[1,2,3]", "Expected the end of an array")]
+    [InlineData("[1,2,[]]", "Expected the end of an array")]
+    public void Read2D_MalformedPoint_ThrowsJsonException(string json, string expectedMessage)
+    {
+        var exception = Assert.Throws<JsonException>(() => Read2D(json));
+        Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
+
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DataPoint<int>>(json, s_options));
+        _ = Assert.Throws<JsonException>(
+            () => JsonSerializer.Deserialize<DataPoint<int>>(json, NumericsJsonSharedOptions.SourceGenerated));
+    }
+
+    [Theory]
+    [InlineData("{}", "Expected the start of an array")]
+    [InlineData("7", "Expected the start of an array")]
+    [InlineData("[]", "Failed to read x value")]
+    [InlineData("[false,2,3]", "Failed to read x value")]
+    [InlineData("[1]", "Failed to read y value")]
+    [InlineData("[1,{},3]", "Failed to read y value")]
+    [InlineData("[1,2]", "Failed to read z value")]
+    [InlineData("[1,2,\"3\"]", "Failed to read z value")]
+    [InlineData("[1,2,null]", "Failed to read z value")]
+    [InlineData("[1,2,3,4]", "Expected the end of an array")]
+    public void Read3D_MalformedPoint_ThrowsJsonException(string json, string expectedMessage)
+    {
+        var exception = Assert.Throws<JsonException>(() => Read3D(json));
+        Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
+
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DataPoint3D<int>>(json, s_options));
+        _ = Assert.Throws<JsonException>(
+            () => JsonSerializer.Deserialize<DataPoint3D<int>>(json, NumericsJsonSharedOptions.SourceGenerated));
+    }
+
+    [Theory]
+    [InlineData("[", "Failed to read x value")]
+    [InlineData("[1,", "Failed to read y value")]
+    [InlineData("[1,2 ", "Expected the end of an array")]
+    public void Read2D_TruncatedPoint_ThrowsJsonException(string json, string expectedMessage)
+    {
+        var exception = Assert.Throws<JsonException>(() => Read2D(json, isFinalBlock: false));
+
+        Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("[", "Failed to read x value")]
+    [InlineData("[1,", "Failed to read y value")]
+    [InlineData("[1,2,", "Failed to read z value")]
+    [InlineData("[1,2,3 ", "Expected the end of an array")]
+    public void Read3D_TruncatedPoint_ThrowsJsonException(string json, string expectedMessage)
+    {
+        var exception = Assert.Throws<JsonException>(() => Read3D(json, isFinalBlock: false));
+
+        Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Write_NullWriter_ThrowsArgumentNullException()
+    {
+        _ = Assert.Throws<ArgumentNullException>(
+            () => new DataPointArrayJsonConverter<int>().Write(null!, new DataPoint<int>(1, 2), s_options));
+        _ = Assert.Throws<ArgumentNullException>(
+            () => new DataPoint3DArrayJsonConverter<int>().Write(null!, new DataPoint3D<int>(1, 2, 3), s_options));
+    }
+
+    [Fact]
+    public void DefaultOptions_AreTheSourceGeneratedOptions()
+    {
+        Assert.Same(NumericsJsonSharedOptions.SourceGenerated, NumericsJsonSharedOptions.Default);
+        Assert.NotSame(NumericsJsonSharedOptions.Reflected, NumericsJsonSharedOptions.Default);
+        Assert.True(NumericsJsonSharedOptions.Default.IsReadOnly);
+    }
+}

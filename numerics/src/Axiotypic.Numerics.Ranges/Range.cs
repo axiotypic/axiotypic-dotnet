@@ -1,0 +1,293 @@
+// Licensed to Axiotypic under one or more agreements.
+// Axiotypic licenses this file to you under the MIT license.
+
+using System.Buffers;
+using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text.Json.Serialization;
+using Axiotypic.Numerics.Serialization;
+
+namespace Axiotypic.Numerics;
+
+/// <summary>
+/// Specifies a range of numeric values given an inclusive <see cref="Start"/> and inclusive <see cref="End"/>.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+[SuppressMessage("Design", "CA1000:Do not declare static members on generic types", Justification = "<Pending>")]
+[JsonConverter(typeof(JsonStringRangeConverterFactory))]
+public readonly record struct Range<T> : ISpanFormattable, ISpanParsable<Range<T>>
+    where T : INumber<T>, IMinMaxValue<T>
+{
+    /// <summary>
+    /// The maximum length, in characters, of a formatted <see cref="Range{T}"/>.
+    /// </summary>
+    public const int MaxLength = 64;
+
+    /// <summary>
+    /// Gets an empty range value - that is a range with default values for
+    /// <see cref="Start"/> and <see cref="End"/>.
+    /// </summary>
+    public static readonly Range<T> Empty;
+
+    /// <summary>
+    /// Gets an unbounded range value - that is a range with <c>T.MinValue</c> for
+    /// <see cref="Start"/> and <c>T.MaxValue</c> for <see cref="End"/>.
+    /// </summary>
+    public static readonly Range<T> Unbounded = new(T.MinValue, T.MaxValue);
+
+    private readonly bool _hasValue;
+
+    /// <summary>
+    /// Initialises a new <see cref="Range{T}"/> with the inclusive <paramref name="start"/> and inclusive <paramref name="end"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="start"/> is greater than <paramref name="end"/>, or either bound is <c>NaN</c>.</exception>
+    [JsonConstructor]
+    public Range(T start, T end)
+    {
+        if (T.IsNaN(start))
+        {
+            ThrowHelper.ThrowArgumentOutOfRangeException(nameof(start), "Range start cannot be NaN.");
+        }
+
+        if (T.IsNaN(end))
+        {
+            ThrowHelper.ThrowArgumentOutOfRangeException(nameof(end), "Range end cannot be NaN.");
+        }
+
+        Guard.IsLessThanOrEqualTo(start, end);
+
+        Start = start;
+        End = end;
+        _hasValue = true;
+    }
+
+    /// <summary>
+    /// The inclusive start of the range of values.
+    /// </summary>
+    public T Start { get; }
+
+    /// <summary>
+    /// The inclusive end of the range of values.
+    /// </summary>
+    public T End { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether this range is <see cref="Empty"/>.
+    /// </summary>
+    public bool IsEmpty => !_hasValue;
+
+    /// <summary>
+    /// Gets the difference between <see cref="End"/> and <see cref="Start"/>
+    /// (the geometric length of the closed interval).
+    /// </summary>
+    /// <remarks>
+    /// Because <see cref="End"/> is inclusive, the number of distinct integers
+    /// in an integer-typed range is <c>Difference + 1</c>, not <c>Difference</c>.
+    /// Compute that explicitly at the call site if needed.
+    /// </remarks>
+    public T Difference => End - Start;
+
+    /// <summary>
+    /// Gets the difference between <see cref="End"/> and <see cref="Start"/>.
+    /// </summary>
+    [Obsolete("Use " + nameof(Difference) + " instead. The name 'Length' was misleading for integer ranges: it returns End - Start, not the inclusive integer count (which is End - Start + 1).")]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public T Length => Difference;
+
+    /// <summary>
+    /// Indicates if the value is within the range specified.
+    /// </summary>
+    /// <returns><see langword="true"/> if <paramref name="value"/> is greater than or equal to
+    /// <see cref="Start"/> and less than or equal to <see cref="End"/>, otherwise
+    /// <see langword="false"/>.</returns>
+    public bool Includes(T value)
+    {
+        if (!_hasValue || T.IsNaN(value))
+        {
+            return false;
+        }
+
+        return Start <= value && value <= End;
+    }
+
+    /// <summary>
+    /// Deconstructs this range into its start and end values.
+    /// </summary>
+    public void Deconstruct(out T start, out T end)
+    {
+        start = Start;
+        end = End;
+    }
+
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        return ToString(null, null);
+    }
+
+    /// <inheritdoc/>
+    public string ToString(string? format, IFormatProvider? formatProvider)
+    {
+        if (!_hasValue)
+        {
+            return string.Empty;
+        }
+
+        Span<char> buffer = stackalloc char[128];
+        if (TryFormat(buffer, out var charsWritten, format, formatProvider))
+        {
+            return buffer[..charsWritten].ToString();
+        }
+
+        var length = 256;
+        while (true)
+        {
+            var rented = ArrayPool<char>.Shared.Rent(length);
+            try
+            {
+                if (TryFormat(rented, out charsWritten, format, formatProvider))
+                {
+                    return rented.AsSpan(0, charsWritten).ToString();
+                }
+
+                length = checked(rented.Length * 2);
+            }
+            finally
+            {
+                ArrayPool<char>.Shared.Return(rented);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tries to format this range into <paramref name="destination"/>.
+    /// </summary>
+    public bool TryFormat(Span<char> destination, out int charsWritten)
+    {
+        return TryFormat(destination, out charsWritten, default, default);
+    }
+
+    /// <summary>
+    /// Tries to format this range into <paramref name="destination"/> using the specified <paramref name="format"/>.
+    /// </summary>
+    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format)
+    {
+        return TryFormat(destination, out charsWritten, format, null);
+    }
+
+    /// <inheritdoc/>
+    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+    {
+        if (!_hasValue)
+        {
+            charsWritten = 0;
+            return true;
+        }
+
+        if (!Start.TryFormat(destination, out var charsWritten1, format, provider))
+        {
+            charsWritten = 0;
+            return false;
+        }
+
+        if (charsWritten1 >= destination.Length)
+        {
+            charsWritten = 0;
+            return false;
+        }
+
+        destination[charsWritten1++] = ':';
+
+        if (!End.TryFormat(destination[charsWritten1..], out var charsWritten2, format, provider))
+        {
+            charsWritten = 0;
+            return false;
+        }
+
+        charsWritten = charsWritten1 + charsWritten2;
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out Range<T> result)
+    {
+        if (s.IsEmpty)
+        {
+            result = Empty;
+            return true;
+        }
+
+        var colonIndex = s.IndexOf(':');
+
+        if (colonIndex == -1)
+        {
+            result = default;
+            return false;
+        }
+
+        if (!T.TryParse(s[..colonIndex], provider, out var start)
+            || !T.TryParse(s[(colonIndex + 1)..], provider, out var end)
+            || T.IsNaN(start)
+            || T.IsNaN(end)
+            || start > end)
+        {
+            result = default;
+            return false;
+        }
+
+        result = new(start, end);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out Range<T> result)
+    {
+        if (s is null)
+        {
+            result = default;
+            return false;
+        }
+
+        return TryParse(s.AsSpan(), provider, out result);
+    }
+
+    /// <inheritdoc/>
+    public static Range<T> Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
+    {
+        return TryParse(s, provider, out var result)
+            ? result
+            : ThrowHelper.ThrowFormatException<Range<T>>($"Could not parse {nameof(Range)} from value: {s}");
+    }
+
+    /// <inheritdoc/>
+    public static Range<T> Parse(string s, IFormatProvider? provider)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        return Parse(s.AsSpan(), provider);
+    }
+
+#pragma warning disable CA2225 // Operator overloads have named alternates
+
+    /// <summary>
+    /// Implicitly converts a tuple of <c>(start, end)</c> to a <see cref="Range{T}"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static implicit operator Range<T>((T start, T end) valueTuple)
+    {
+        return new(valueTuple.start, valueTuple.end);
+    }
+
+    /// <summary>
+    /// Implicitly converts a <see cref="Range{T}"/> to a tuple of <c>(start, end)</c>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static implicit operator (T start, T end)(Range<T> range)
+    {
+        return (range.Start, range.End);
+    }
+
+#pragma warning restore CA2225 // Operator overloads have named alternates
+}

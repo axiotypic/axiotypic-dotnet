@@ -8,6 +8,7 @@
   <ItemGroup Label="Libraries">
     <PackageVersion Include="CommunityToolkit.Diagnostics" Version="8.4.2" />
     <PackageVersion Include="CommunityToolkit.HighPerformance" Version="8.4.2" />
+    <PackageVersion Include="System.IO.Hashing" Version="11.0.0" />
     <PackageVersion Include="System.Numerics.Tensors" Version="11.0.0" />
   </ItemGroup>
 

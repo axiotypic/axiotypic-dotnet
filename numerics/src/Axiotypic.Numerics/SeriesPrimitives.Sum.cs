@@ -1,0 +1,59 @@
+// Licensed to Axiotypic under one or more agreements.
+// Axiotypic licenses this file to you under the MIT license.
+
+using System.Numerics;
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Numerics;
+
+public static partial class SeriesPrimitives
+{
+    /// <summary>
+    /// Computes the sum of the elements using the <see cref="IAdditionOperators{TSelf, TOther, TResult}"/>
+    /// implementation of <typeparamref name="T"/>.
+    /// </summary>
+    /// <param name="series">The series to sum.</param>
+    /// <returns>The sum of the elements, zero if <paramref name="series"/> is empty, or NaN if any element
+    /// is <see cref="IFloatingPointIeee754{TSelf}.NaN"/>.</returns>
+    /// <remarks>
+    /// <para>Addition is unchecked and may overflow. Use <c>SumChecked</c> to detect overflow.</para>
+    /// <para>The call goes to <see cref="TensorPrimitives"/>, which may use instructions specific to the
+    /// current architecture, so exact floating-point results may differ between machines.</para>
+    /// <para>This member exists so that <c>series.Sum()</c> does not bind to LINQ, which enumerates the
+    /// series and checks integer overflow.</para>
+    /// </remarks>
+    public static T Sum<T>(this IReadOnlySeries<T> series)
+        where T : IEquatable<T>, IAdditionOperators<T, T, T>, IAdditiveIdentity<T, T>
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        return TensorPrimitives.Sum(series.AsReadOnlySpan());
+    }
+
+    /// <summary>Returns the overflow-checked sum of all elements.</summary>
+    public static TResult SumChecked<T, TResult>(this IReadOnlySeries<T> series)
+        where T : struct, INumberBase<T>
+        where TResult : struct, INumberBase<TResult>
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        return SpanPrimitives.SumChecked<T, TResult>(series.AsReadOnlySpan());
+    }
+
+    /// <summary>Returns the overflow-checked sum of all elements.</summary>
+    public static T SumChecked<T>(this IReadOnlySeries<T> series)
+        where T : struct, INumberBase<T>
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        return SpanPrimitives.SumChecked(series.AsReadOnlySpan());
+    }
+
+    /// <summary>Returns the overflow-checked sum of all elements.</summary>
+    public static TResult SumChecked<T, TResult>(
+        this IReadOnlySeries<T> series,
+        SummationCompensation summation = SummationCompensation.None)
+        where T : struct, IFloatingPointIeee754<T>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        return SpanPrimitives.SumChecked<T, TResult>(series.AsReadOnlySpan(), summation);
+    }
+}

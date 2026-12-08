@@ -1,0 +1,299 @@
+// Licensed to Axiotypic under one or more agreements.
+// Axiotypic licenses this file to you under the MIT license.
+
+namespace Axiotypic.Collections.Generic;
+
+public class ValueSetTests
+{
+    private static readonly int[] s_seedItems = [1, 2, 3];
+    private static readonly int[] s_seedItemsWithDuplicates = [1, 2, 3, 2, 1];
+
+    [Fact]
+    public void AddStoresItemInBackingSet()
+    {
+        var set = new ValueSet<int>();
+
+        var added = set.Add(42);
+
+        Assert.True(added);
+        _ = Assert.Single(set);
+        Assert.Contains(42, set);
+    }
+
+    [Fact]
+    public void AddReturnsFalseForDuplicate()
+    {
+        var set = new ValueSet<int>();
+        _ = set.Add(1);
+
+        var addedAgain = set.Add(1);
+
+        Assert.False(addedAgain);
+        _ = Assert.Single(set);
+    }
+
+    [Fact]
+    public void EnumerableConstructorCopiesItems()
+    {
+        var set = new ValueSet<int>(s_seedItemsWithDuplicates);
+
+        Assert.Equal(3, set.Count);
+        Assert.Contains(1, set);
+        Assert.Contains(2, set);
+        Assert.Contains(3, set);
+    }
+
+    [Fact]
+    public void EnumerableConstructorFromValueSetCopiesBackingSet()
+    {
+        var source = new ValueSet<int>(s_seedItems);
+
+        var copy = new ValueSet<int>(source);
+        _ = copy.Add(99);
+
+        Assert.Equal(3, source.Count);
+        Assert.DoesNotContain(99, source);
+        Assert.Equal(4, copy.Count);
+        Assert.Contains(1, copy);
+        Assert.Contains(2, copy);
+        Assert.Contains(3, copy);
+        Assert.Contains(99, copy);
+    }
+
+    [Fact]
+    public void EnumerableConstructor_Null_Throws()
+    {
+        _ = Assert.Throws<ArgumentNullException>(() => new ValueSet<int>((IEnumerable<int>)null!));
+    }
+
+    [Fact]
+    public void StaticCreate_FromEmptySpan_ReturnsFreshEmptySetWithoutAliasingEmptySingleton()
+    {
+        var set = ValueSet.Create<int>([]);
+        Assert.Empty(set);
+        Assert.NotSame(ValueSet<int>.Empty, set);
+
+        _ = set.Add(1);
+        Assert.Empty(ValueSet<int>.Empty);
+    }
+
+    [Fact]
+    public void StaticCreate_FromSpan_PopulatesDistinct()
+    {
+        var set = ValueSet.Create([1, 2, 2, 3]);
+        Assert.Equal(3, set.Count);
+    }
+
+    [Fact]
+    public void CollectionExpression_BuildsValueSet()
+    {
+        ValueSet<int> set = [1, 2, 3];
+        Assert.Equal(3, set.Count);
+    }
+
+    [Fact]
+    public void Remove_RemovesItem()
+    {
+        var set = new ValueSet<int>([1, 2, 3]);
+        Assert.True(set.Remove(2));
+        Assert.False(set.Remove(99));
+        Assert.Equal(2, set.Count);
+    }
+
+    [Fact]
+    public void Clear_EmptiesSet()
+    {
+        var set = new ValueSet<int>([1, 2, 3]);
+        set.Clear();
+        Assert.Empty(set);
+    }
+
+    [Fact]
+    public void Contains_FindsItem()
+    {
+        var set = new ValueSet<int>([1, 2, 3]);
+        Assert.Contains(1, set);
+        Assert.DoesNotContain(99, set);
+    }
+
+    [Fact]
+    public void CopyTo_CopiesAllItems()
+    {
+        var set = new ValueSet<int>([1, 2, 3]);
+        var array = new int[3];
+        set.CopyTo(array, 0);
+        Assert.Equal(3, array.Distinct().Count());
+    }
+
+    [Fact]
+    public void GetEnumerator_NonGeneric_IteratesItems()
+    {
+        var set = new ValueSet<int>([1, 2, 3]);
+        var count = 0;
+        foreach (var _ in (System.Collections.IEnumerable)set)
+        {
+            count++;
+        }
+
+        Assert.Equal(3, count);
+    }
+
+    [Fact]
+    public void ICollectionAdd_DuplicateIsNoOp()
+    {
+        var set = new ValueSet<int>([1]);
+        ((ICollection<int>)set).Add(1);
+        _ = Assert.Single(set);
+    }
+
+    [Fact]
+    public void ICollectionIsReadOnly_ReturnsFalse()
+    {
+        Assert.False(((ICollection<int>)new ValueSet<int>()).IsReadOnly);
+    }
+
+    [Fact]
+    public void SetOperations_DelegateToInnerHashSet()
+    {
+        var a = new ValueSet<int>([1, 2, 3]);
+        var b = new[] { 1, 2, 3, 4 };
+        var c = new[] { 1, 2 };
+        var same = new[] { 1, 2, 3 };
+        var disjoint = new[] { 9, 10 };
+
+        Assert.True(a.IsProperSubsetOf(b));
+        Assert.True(a.IsProperSupersetOf(c));
+        Assert.True(a.IsSubsetOf(same));
+        Assert.True(a.IsSupersetOf(same));
+        Assert.True(a.Overlaps(b));
+        Assert.False(a.Overlaps(disjoint));
+        Assert.True(a.SetEquals(same));
+    }
+
+    [Fact]
+    public void ExceptWith_RemovesMatchingItems()
+    {
+        var set = new ValueSet<int>([1, 2, 3]);
+        set.ExceptWith([2, 3]);
+        Assert.Equal([1], set);
+    }
+
+    [Fact]
+    public void IntersectWith_KeepsCommonItems()
+    {
+        var set = new ValueSet<int>([1, 2, 3]);
+        set.IntersectWith([2, 3, 4]);
+        Assert.Equal(2, set.Count);
+        Assert.Contains(2, set);
+    }
+
+    [Fact]
+    public void SymmetricExceptWith_KeepsUniqueItems()
+    {
+        var set = new ValueSet<int>([1, 2, 3]);
+        set.SymmetricExceptWith([3, 4]);
+        Assert.Equal(3, set.Count);
+        Assert.Contains(1, set);
+        Assert.Contains(2, set);
+        Assert.Contains(4, set);
+    }
+
+    [Fact]
+    public void UnionWith_AddsNewItems()
+    {
+        var set = new ValueSet<int>([1, 2]);
+        set.UnionWith([2, 3]);
+        Assert.Equal(3, set.Count);
+    }
+
+    [Fact]
+    public void Equality_SameContent_AreEqual()
+    {
+        var a = new ValueSet<int>([1, 2, 3]);
+        var b = new ValueSet<int>([3, 2, 1]);
+        Assert.True(a.Equals(b));
+        Assert.True(a.Equals((object)b));
+    }
+
+    [Fact]
+    public void GetHashCode_DoesNotThrow()
+    {
+        _ = new ValueSet<int>([1, 2, 3]).GetHashCode();
+    }
+
+    [Fact]
+    public void EqualSets_CanBeUsedInterchangeablyAsDictionaryKeys()
+    {
+        ValueSet<int> first = [1, 2, 3];
+        ValueSet<int> reordered = [3, 2, 1];
+        var dictionary = new Dictionary<ValueSet<int>, string> { [first] = "value" };
+
+        Assert.Equal(first.GetHashCode(), reordered.GetHashCode());
+        Assert.Equal("value", dictionary[reordered]);
+    }
+
+    [Fact]
+    public void EqualCaseInsensitiveSets_HaveEqualHashes()
+    {
+        var first = new StringValueSet(["first", "second"], StringComparer.OrdinalIgnoreCase);
+        var second = new StringValueSet(["SECOND", "FIRST"], StringComparer.OrdinalIgnoreCase);
+        var dictionary = new Dictionary<ValueSet<string>, string> { [first] = "value" };
+
+        Assert.True(first.Equals(second));
+        Assert.True(second.Equals(first));
+        Assert.Equal(first.GetHashCode(), second.GetHashCode());
+        Assert.Equal("value", dictionary[second]);
+    }
+
+    [Fact]
+    public void AlignedIntegerQuartets_HaveWellDistributedHashes()
+    {
+        const int sampleCount = 256;
+        var hashes = new HashSet<int>();
+
+        for (var sample = 0; sample < sampleCount; sample++)
+        {
+            var start = sample * 4;
+            ValueSet<int> set = [start, start + 1, start + 2, start + 3];
+            _ = hashes.Add(set.GetHashCode());
+        }
+
+        Assert.True(hashes.Count >= sampleCount * 0.95,
+            $"Only {hashes.Count} distinct hashes for {sampleCount} different sets.");
+    }
+
+    [Theory]
+    [InlineData("value")]
+    [InlineData("VALUE")]
+    public void SetsWithDifferentComparers_AreNotEqual(string otherValue)
+    {
+        var first = new StringValueSet(["value"], StringComparer.OrdinalIgnoreCase);
+        var second = new StringValueSet([otherValue], StringComparer.Ordinal);
+
+        Assert.False(first.Equals(second));
+        Assert.False(second.Equals(first));
+    }
+
+    private sealed class StringValueSet(IEnumerable<string> values, IEqualityComparer<string> comparer)
+        : ValueSet<string>(new HashSet<string>(values, comparer), noCopy: true);
+
+    [Fact]
+    public void Equality_DifferentContent_AreNotEqual()
+    {
+        var a = new ValueSet<int>([1, 2, 3]);
+        var b = new ValueSet<int>([4, 5]);
+        Assert.False(a.Equals(b));
+    }
+
+    [Fact]
+    public void Equality_DifferentType_ReturnsFalse()
+    {
+        Assert.False(new ValueSet<int>([1]).Equals("not-a-set"));
+    }
+
+    [Fact]
+    public void Equality_NullOther_ReturnsFalse()
+    {
+        Assert.False(new ValueSet<int>([1]).Equals(null));
+    }
+}

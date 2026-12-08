@@ -1,0 +1,213 @@
+// Licensed to Axiotypic under one or more agreements.
+// Axiotypic licenses this file to you under the MIT license.
+
+using System.Numerics;
+using System.Text.Json.Serialization;
+using Axiotypic.Numerics.Serialization;
+
+namespace Axiotypic.Numerics;
+
+/// <summary>
+/// A serializable, contiguous sequence of values of known length and data type.
+/// Optionally named, labelled or categorised for use with a <see cref="DataFrame"/>.
+/// </summary>
+[JsonConverter(typeof(SeriesJsonConverter))]
+public abstract partial class Series : SeriesBase, ISeries
+{
+    /// <summary>
+    /// Initializes a series with the metadata of its storage and an optional name.
+    /// </summary>
+    /// <param name="dataType">The data type tag of the elements.</param>
+    /// <param name="itemType">The CLR type of the elements.</param>
+    /// <param name="length">The number of elements.</param>
+    /// <param name="name">The optional series name.</param>
+    protected internal Series(SeriesDataType dataType, Type itemType, int length, string? name)
+        : base(dataType, itemType, length)
+    {
+        Name = name;
+    }
+
+    /// <summary>
+    /// Gets or sets a name for the series (optional).
+    /// </summary>
+    public string? Name { get; set; }
+
+    /// <summary>
+    /// Returns the element at <paramref name="index"/> boxed into a
+    /// type-erased <see cref="SeriesValue"/>.
+    /// </summary>
+    public abstract SeriesValue GetValue(int index);
+
+    /// <summary>
+    /// Returns a read-only view of this series. Implemented by derived types to
+    /// produce a strongly-typed <see cref="ReadOnlySeries{T}"/>.
+    /// </summary>
+    protected abstract ReadOnlySeries CreateReadOnly();
+
+    /// <summary>
+    /// Returns a read-only view of this series. See <see cref="Series{T}.AsReadOnly"/>
+    /// for details of which data is shared or copied.
+    /// </summary>
+    public ReadOnlySeries AsReadOnly()
+    {
+        return CreateReadOnly();
+    }
+
+    IReadOnlySeries ISeries.AsReadOnly()
+    {
+        return AsReadOnly();
+    }
+
+#pragma warning disable CA1033 // Interface methods should be callable by child types
+
+    IReadOnlyCategorySet IReadOnlySeries.Categories => GetReadOnlyCategorySet();
+
+    IReadOnlyValueLabelCollection IReadOnlySeries.ValueLabels => GetReadOnlyValueLabelCollection();
+
+#pragma warning restore CA1033 // Interface methods should be callable by child types
+
+    /// <summary>
+    /// Returns the value-label collection as a read-only view. Implemented by
+    /// derived types.
+    /// </summary>
+    protected abstract IReadOnlyValueLabelCollection GetReadOnlyValueLabelCollection();
+
+    /// <summary>
+    /// Gets <see langword="true"/> when at least one value-label is attached
+    /// to the series.
+    /// </summary>
+    public abstract bool HasValueLabels { get; }
+
+    /// <summary>
+    /// Returns the category set as a read-only view. Implemented by derived types.
+    /// </summary>
+    protected abstract IReadOnlyCategorySet GetReadOnlyCategorySet();
+
+    /// <summary>
+    /// Creates a series backed by <paramref name="values"/> (taken by reference)
+    /// with optional name, category set and value-label collection.
+    /// </summary>
+    public static Series<T> Create<T>(
+        Memory<T> values,
+        string? name = null,
+        CategorySet<T>? categories = null,
+        ValueLabelCollection<T>? valueLabels = null)
+        where T : IEquatable<T>
+    {
+        return new Series<T>(values, name, categories, valueLabels);
+    }
+
+    /// <summary>
+    /// Creates a series backed by <paramref name="values"/> (taken by reference)
+    /// with optional name, category set and value-label collection.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is <see langword="null"/>.</exception>
+    public static Series<T> Create<T>(
+        T[] values,
+        string? name = null,
+        CategorySet<T>? categories = null,
+        ValueLabelCollection<T>? valueLabels = null)
+        where T : IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        return new Series<T>(values.AsMemory(), name, categories, valueLabels);
+    }
+
+    /// <summary>
+    /// Collection-initializer-friendly overload that copies <paramref name="values"/>
+    /// into a fresh array.
+    /// </summary>
+    public static Series<T> Create<T>(ReadOnlySpan<T> values)
+        where T : IEquatable<T>
+    {
+        return Create(values, null, null);
+    }
+
+    /// <summary>
+    /// Creates a series by copying <paramref name="values"/> into a fresh
+    /// array, with optional name, category set and value-label collection.
+    /// </summary>
+    public static Series<T> Create<T>(
+        ReadOnlySpan<T> values,
+        string? name = null,
+        CategorySet<T>? categories = null,
+        ValueLabelCollection<T>? valueLabels = null)
+        where T : IEquatable<T>
+    {
+        return new Series<T>(CopyToNewArray(values).AsMemory(), name, categories, valueLabels);
+    }
+
+    /// <summary>
+    /// Creates a zero-initialised series of the given <paramref name="length"/>
+    /// with optional name, category set and value-label collection.
+    /// </summary>
+    public static Series<T> Create<T>(
+        int length,
+        string? name = null,
+        CategorySet<T>? categories = null,
+        ValueLabelCollection<T>? valueLabels = null)
+        where T : IEquatable<T>
+    {
+        return Create(NewArray<T>(length), name, categories, valueLabels);
+    }
+
+    /// <summary>
+    /// Creates a series of the given <paramref name="length"/> with all
+    /// elements initialised to <paramref name="scalar"/>.
+    /// </summary>
+    public static Series<T> Create<T>(
+        int length,
+        T scalar,
+        string? name = null,
+        CategorySet<T>? categories = null,
+        ValueLabelCollection<T>? valueLabels = null)
+        where T : IEquatable<T>
+    {
+        var values = NewArray<T>(length);
+        values.AsSpan().Fill(scalar);
+        return Create(values, name, categories, valueLabels);
+    }
+
+    /// <summary>
+    /// Creates a series of the given <paramref name="length"/> with all
+    /// elements initialised to <see cref="INumberBase{TSelf}.Zero"/>.
+    /// </summary>
+    public static Series<T> CreateZeroes<T>(
+        int length,
+        string? name = null,
+        CategorySet<T>? categories = null,
+        ValueLabelCollection<T>? valueLabels = null)
+        where T : struct, INumber<T>
+    {
+        return Create(length, T.Zero, name, categories, valueLabels);
+    }
+
+    /// <summary>
+    /// Creates a series of the given <paramref name="length"/> with all
+    /// elements initialised to <see cref="INumberBase{TSelf}.One"/>.
+    /// </summary>
+    public static Series<T> CreateOnes<T>(
+        int length,
+        string? name = null,
+        CategorySet<T>? categories = null,
+        ValueLabelCollection<T>? valueLabels = null)
+        where T : struct, INumber<T>
+    {
+        return Create(length, T.One, name, categories, valueLabels);
+    }
+
+    /// <summary>
+    /// Creates a series of the given <paramref name="length"/> whose contents are
+    /// unspecified until written. Useful as a destination for primitive operations
+    /// that overwrite every element. The array is zeroed, so it holds no stale data.
+    /// </summary>
+    public static Series<T> CreateUninitialized<T>(
+        int length,
+        string? name = null,
+        CategorySet<T>? categories = null,
+        ValueLabelCollection<T>? valueLabels = null)
+        where T : IEquatable<T>
+    {
+        return Create(NewArray<T>(length), name, categories, valueLabels);
+    }
+}
