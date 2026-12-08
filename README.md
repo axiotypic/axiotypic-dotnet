@@ -31,7 +31,7 @@ annotations and a localization generator.
 - **Target frameworks.** Libraries target `$(LibraryTargetFrameworks)` unless the family sets its own.
 - **Tests.** Projects named `*.Tests` are test projects. `Directory.Build.targets` sets them up with xUnit v3
   on Microsoft.Testing.Platform.
-- **Release tags** take the form `<family>/v<version>`.
+- **Release tags** take the form `<family>/v<version>`. See [releases](#releases).
 - **CI.** Each family's workflow calls `.github/workflows/build.yml` with its solution filter. It runs on
   changes to the family's own paths and to the shared build files.
 
@@ -43,6 +43,16 @@ You need the .NET SDK version that `global.json` names.
 dotnet build Axiotypic.slnx
 dotnet test --solution Axiotypic.slnx
 ```
+
+## Releases
+
+1. Set the family's `Version` in its `Directory.Build.props`, and merge that change to `main`.
+2. Tag the merge commit `<family>/v<version>` and push the tag.
+
+`publish.yml` checks that the tag is on `main` and matches the family's version, builds and tests the
+family, and pushes the family's own packages to the repository owner's GitHub Packages feed. A package
+that depends on another family needs that family's version on the feed first: release Collections and
+Values before Numerics. A rerun skips versions already on the feed.
 
 ## Rules
 
