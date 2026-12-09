@@ -1,8 +1,6 @@
 # axiotypic-dotnet
 
-General-purpose .NET libraries, published as `Axiotypic.*`.
-
-**Status:** private and pre-release. The first package set contains Numerics, Ranges, Collections and Values.Primitives under MIT.
+General-purpose .NET libraries.
 
 ## Families
 
@@ -62,8 +60,6 @@ Values before Numerics. A rerun skips versions already on the feed.
   Public APIs need XML documentation.
 - **Package versions are central,** in `Directory.Packages.props`.
 
-## Before going public
+## License
 
-- Add a repository-level `LICENSE`, and set the package licence, authors and icon.
-- Add a contribution guide, a security policy and a code of conduct.
-- Protect `main`.
+This repository is licensed under the [MIT License](LICENSE).
