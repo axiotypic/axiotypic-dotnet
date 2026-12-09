@@ -30,11 +30,15 @@ public class ReadOnlyValueSetTests
     }
 
     [Fact]
-    public void EnumerableCtor_FromAnotherReadOnlyValueSet_SharesBackingSet()
+    public void EnumerableCtor_FromAnotherReadOnlyValueSet_CopiesBackingSet()
     {
         var source = new ReadOnlyValueSet<int>([1, 2, 3]);
         var copy = new ReadOnlyValueSet<int>(source);
-        Assert.Equal(3, copy.Count);
+
+        ((ICollection<int>)source).Add(4);
+
+        Assert.Contains(4, (IReadOnlySet<int>)source);
+        Assert.True(copy.SetEquals([1, 2, 3]));
     }
 
     [Fact]
@@ -263,7 +267,7 @@ public class ReadOnlyValueSetTests
     }
 
     [Fact]
-    public void ExplicitConversion_FromDseCollection_BuildsSet()
+    public void ExplicitConversion_FromListCollection_BuildsSet()
     {
         var coll = new ListCollection<int>([1, 2, 3]);
         var set = (ReadOnlyValueSet<int>)coll;
@@ -271,7 +275,7 @@ public class ReadOnlyValueSetTests
     }
 
     [Fact]
-    public void ExplicitConversion_FromDseReadOnlyCollection_BuildsSet()
+    public void ExplicitConversion_FromReadOnlyListCollection_BuildsSet()
     {
         var ro = new ReadOnlyListCollection<int>([1, 2, 3]);
         var set = (ReadOnlyValueSet<int>)ro;
