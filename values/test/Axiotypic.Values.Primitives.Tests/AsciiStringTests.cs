@@ -202,6 +202,8 @@ public class AsciiStringTests
             Assert.Equal(value[i], item);
             i++;
         }
+
+        Assert.Equal(value.Length, i);
     }
 
     [Fact]

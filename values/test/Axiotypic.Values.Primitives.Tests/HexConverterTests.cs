@@ -11,7 +11,7 @@ public class HexConverterTests
     public void TryEncodeToHex_WithValidBytesData_ShouldReturnTrue_Upper()
     {
         // Arrange
-        ReadOnlySpan<byte> data = stackalloc byte[] { 0x0 };
+        ReadOnlySpan<byte> data = stackalloc byte[] { 0xAB };
         var buffer = new byte[2];
 
         // Act
@@ -20,14 +20,14 @@ public class HexConverterTests
         // Assert
         Assert.True(result);
         Assert.Equal(2, bytesWritten);
-        Assert.Equal("00", Encoding.ASCII.GetString(buffer));
+        Assert.Equal("AB", Encoding.ASCII.GetString(buffer));
     }
 
     [Fact]
     public void TryEncodeToHex_WithValidCharsData_ShouldReturnTrue_Upper()
     {
         // Arrange
-        ReadOnlySpan<byte> data = stackalloc byte[] { 0x0 };
+        ReadOnlySpan<byte> data = stackalloc byte[] { 0xAB };
         var buffer = new char[2];
 
         // Act
@@ -36,14 +36,14 @@ public class HexConverterTests
         // Assert
         Assert.True(result);
         Assert.Equal(2, charsWritten);
-        Assert.Equal("00", new(buffer));
+        Assert.Equal("AB", new(buffer));
     }
 
     [Fact]
     public void TryEncodeToHex_WithValidBytesData_ShouldReturnTrue_Lower()
     {
         // Arrange
-        ReadOnlySpan<byte> data = stackalloc byte[] { 0x0 };
+        ReadOnlySpan<byte> data = stackalloc byte[] { 0xAB };
         var buffer = new byte[2];
 
         // Act
@@ -52,14 +52,14 @@ public class HexConverterTests
         // Assert
         Assert.True(result);
         Assert.Equal(2, bytesWritten);
-        Assert.Equal("00", Encoding.ASCII.GetString(buffer));
+        Assert.Equal("ab", Encoding.ASCII.GetString(buffer));
     }
 
     [Fact]
     public void TryEncodeToHex_WithValidCharsData_ShouldReturnTrue_Lower()
     {
         // Arrange
-        ReadOnlySpan<byte> data = stackalloc byte[] { 0x0 };
+        ReadOnlySpan<byte> data = stackalloc byte[] { 0xAB };
         var buffer = new char[2];
 
         // Act
@@ -68,7 +68,7 @@ public class HexConverterTests
         // Assert
         Assert.True(result);
         Assert.Equal(2, charsWritten);
-        Assert.Equal("00", new(buffer));
+        Assert.Equal("ab", new(buffer));
     }
 
     [Fact]

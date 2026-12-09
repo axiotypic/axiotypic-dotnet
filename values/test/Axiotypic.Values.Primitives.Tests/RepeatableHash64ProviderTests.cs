@@ -39,9 +39,11 @@ public sealed class RepeatableHash64ProviderTests
     [Fact]
     public void GetRepeatableHashCode_UInt32_ReturnsExpected()
     {
-        const ulong value = 424242424242u;
-        const ulong expected = 5997179928398961107u;
-        var actual = RepeatableHash64Provider.Default.GetRepeatableHashCode(value);
+        const uint value = 0xFEDC_BA98u;
+        ReadOnlySpan<byte> littleEndianBytes = [0x98, 0xBA, 0xDC, 0xFE];
+        var provider = RepeatableHash64Provider.Default;
+        var expected = provider.GetRepeatableHashCode(littleEndianBytes);
+        var actual = provider.GetRepeatableHashCode(value);
         Assert.Equal(expected, actual);
     }
 
@@ -77,7 +79,7 @@ public sealed class RepeatableHash64ProviderTests
     {
         ReadOnlySpan<char> value = "A test value";
         const ulong expected = 9838420940477837270u;
-        var actual = RepeatableHash64Provider.Default.GetRepeatableHashCode(value, true);
+        var actual = RepeatableHash64Provider.Default.GetRepeatableHashCode(value, reverseEndianness: BitConverter.IsLittleEndian);
         Assert.Equal(expected, actual);
     }
 
@@ -95,7 +97,7 @@ public sealed class RepeatableHash64ProviderTests
     {
         ReadOnlySpan<short> value = [-42, 0, 1, 42];
         const ulong expected = 17659265717773422113u;
-        var actual = RepeatableHash64Provider.Default.GetRepeatableHashCode(value, true);
+        var actual = RepeatableHash64Provider.Default.GetRepeatableHashCode(value, reverseEndianness: BitConverter.IsLittleEndian);
         Assert.Equal(expected, actual);
     }
 
@@ -113,7 +115,7 @@ public sealed class RepeatableHash64ProviderTests
     {
         ReadOnlySpan<int> value = [-42, 0, 1, 42];
         const ulong expected = 1543474647417320130u;
-        var actual = RepeatableHash64Provider.Default.GetRepeatableHashCode(value, true);
+        var actual = RepeatableHash64Provider.Default.GetRepeatableHashCode(value, reverseEndianness: BitConverter.IsLittleEndian);
         Assert.Equal(expected, actual);
     }
 
@@ -131,7 +133,7 @@ public sealed class RepeatableHash64ProviderTests
     {
         ReadOnlySpan<long> value = [long.MinValue, 0, 1, long.MaxValue];
         const ulong expected = 11982527232425785625u;
-        var actual = RepeatableHash64Provider.Default.GetRepeatableHashCode(value, true);
+        var actual = RepeatableHash64Provider.Default.GetRepeatableHashCode(value, reverseEndianness: BitConverter.IsLittleEndian);
         Assert.Equal(expected, actual);
     }
 
@@ -149,7 +151,7 @@ public sealed class RepeatableHash64ProviderTests
     {
         ReadOnlySpan<ushort> value = [0, 1, 42];
         const ulong expected = 1011185303802023267u;
-        var actual = RepeatableHash64Provider.Default.GetRepeatableHashCode(value, true);
+        var actual = RepeatableHash64Provider.Default.GetRepeatableHashCode(value, reverseEndianness: BitConverter.IsLittleEndian);
         Assert.Equal(expected, actual);
     }
 
@@ -167,7 +169,7 @@ public sealed class RepeatableHash64ProviderTests
     {
         ReadOnlySpan<uint> value = [0, 1, 42];
         const ulong expected = 1609210568001055618u;
-        var actual = RepeatableHash64Provider.Default.GetRepeatableHashCode(value, true);
+        var actual = RepeatableHash64Provider.Default.GetRepeatableHashCode(value, reverseEndianness: BitConverter.IsLittleEndian);
         Assert.Equal(expected, actual);
     }
 
@@ -185,12 +187,12 @@ public sealed class RepeatableHash64ProviderTests
     {
         ReadOnlySpan<ulong> value = [0, 1, long.MaxValue, ulong.MaxValue];
         const ulong expected = 6043940069377282815u;
-        var actual = RepeatableHash64Provider.Default.GetRepeatableHashCode(value, true);
+        var actual = RepeatableHash64Provider.Default.GetRepeatableHashCode(value, reverseEndianness: BitConverter.IsLittleEndian);
         Assert.Equal(expected, actual);
     }
 
     [Fact]
-    public void GetRepeatableHashCode_ReadOnlySpanInt16_BigEndian_LargeInput_MatchesManualReversal()
+    public void GetRepeatableHashCode_ReadOnlySpanInt16_ReverseEndianness_LargeInput_MatchesManualReversal()
     {
         // Length chosen to exceed MemoryThresholds.StackallocByteThreshold / sizeof(short) = 256,
         // exercising the heap-rent branch of GetRepeatableHashCodeSpan.
