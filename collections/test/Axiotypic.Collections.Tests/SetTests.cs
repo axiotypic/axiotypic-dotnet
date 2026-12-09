@@ -1,0 +1,153 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Collections.Generic;
+
+public class SetTests
+{
+    [Fact]
+    public void Create()
+    {
+        Set<int> set = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+        Assert.Equal(9, set.Count);
+        Assert.All(Enumerable.Range(1, 9), i => Assert.Contains(i, set));
+    }
+
+    [Fact]
+    public void EnumerableConstructor_EnumeratesSourceOnceAndDisposesEnumerator()
+    {
+        var enumerations = 0;
+        var disposals = 0;
+
+        var set = new Set<int>(Items());
+
+        Assert.True(set.SetEquals([1, 2, 3]));
+        Assert.Equal(1, enumerations);
+        Assert.Equal(1, disposals);
+
+        IEnumerable<int> Items()
+        {
+            enumerations++;
+            try
+            {
+                yield return 1;
+                yield return 2;
+                yield return 3;
+            }
+            finally
+            {
+                disposals++;
+            }
+        }
+    }
+
+    [Fact]
+    public void IsReadOnly_ReflectsMutableBackingSet()
+    {
+        var set = new Set<int>();
+
+        Assert.False(set.IsReadOnly);
+        Assert.True(set.Add(1));
+    }
+
+    private static Set<int> Empty => [];
+    private static Set<int> NonEmpty => [1];
+
+    [Fact]  // ∅ ⊆ ∅  → true
+    public void Empty_IsSubsetOf_Empty()
+    {
+        Assert.True(Empty.IsSubsetOf(Empty));
+    }
+
+    [Fact]  // ∅ ⊆ {x}  → true
+    public void Empty_IsSubsetOf_NonEmpty()
+    {
+        Assert.True(Empty.IsSubsetOf(NonEmpty));
+    }
+
+    [Fact]  // ∅ ⊂ ∅  → false
+    public void Empty_IsProperSubsetOf_Empty()
+    {
+        Assert.False(Empty.IsProperSubsetOf(Empty));
+    }
+
+    [Fact]  // ∅ ⊂ {x}  → true
+    public void Empty_IsProperSubsetOf_NonEmpty()
+    {
+        Assert.True(Empty.IsProperSubsetOf(NonEmpty));
+    }
+
+    [Fact]  // ∅ ⊇ ∅  → true
+    public void Empty_IsSupersetOf_Empty()
+    {
+        Assert.True(Empty.IsSupersetOf(Empty));
+    }
+
+    [Fact]  // ∅ ⊇ {x}  → false
+    public void Empty_IsSupersetOf_NonEmpty()
+    {
+        Assert.False(Empty.IsSupersetOf(NonEmpty));
+    }
+
+    [Fact]  // ∅ ⊃ ∅  → false
+    public void Empty_IsProperSupersetOf_Empty()
+    {
+        Assert.False(Empty.IsProperSupersetOf(Empty));
+    }
+
+    [Fact]  // ∅ ⊃ {x}  → false
+    public void Empty_IsProperSupersetOf_NonEmpty()
+    {
+        Assert.False(Empty.IsProperSupersetOf(NonEmpty));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LazyEmpty_IsSupersetOf_EnumeratesOtherOnce(bool hasItem)
+    {
+        var enumerations = 0;
+        var set = new Set<int>();
+
+        Assert.Equal(!hasItem, set.IsSupersetOf(Items()));
+        Assert.Equal(1, enumerations);
+
+        IEnumerable<int> Items()
+        {
+            Assert.Equal(1, ++enumerations);
+            if (hasItem)
+            {
+                yield return 1;
+            }
+        }
+    }
+
+    [Fact]
+    public void LazyEmpty_IsProperSubsetOf_EnumeratesEmptyOtherOnce()
+    {
+        var enumerations = 0;
+        var set = new Set<int>();
+
+        Assert.False(set.IsProperSubsetOf(Items()));
+        Assert.Equal(1, enumerations);
+
+        IEnumerable<int> Items()
+        {
+            Assert.Equal(1, ++enumerations);
+            yield break;
+        }
+    }
+
+    [Fact]
+    public void LazyEmpty_SetQueries_RejectNullOther()
+    {
+        var set = new Set<int>();
+
+        _ = Assert.Throws<ArgumentNullException>(() => set.IsProperSubsetOf(null!));
+        _ = Assert.Throws<ArgumentNullException>(() => set.IsProperSupersetOf(null!));
+        _ = Assert.Throws<ArgumentNullException>(() => set.IsSubsetOf(null!));
+        _ = Assert.Throws<ArgumentNullException>(() => set.IsSupersetOf(null!));
+        _ = Assert.Throws<ArgumentNullException>(() => set.Overlaps(null!));
+        _ = Assert.Throws<ArgumentNullException>(() => set.SetEquals(null!));
+    }
+}

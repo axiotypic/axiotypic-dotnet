@@ -15,4 +15,8 @@
   <ItemGroup>
     <None Update="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Axiotypic.Values.Primitives.Tests" />
+  </ItemGroup>
+
 </Project>

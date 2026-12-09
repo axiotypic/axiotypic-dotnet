@@ -138,4 +138,11 @@ public class UnboundedRangeTests
         Assert.NotEqual(a, b);
         Assert.True(a != b);
     }
+
+    [Fact]
+    public void LessThanOrEqual_RejectsNaNBoundsAndExcludesNaNValues()
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => UnboundedRange.LessThanOrEqual(double.NaN));
+        Assert.False(UnboundedRange.LessThanOrEqual(10.0).Includes(double.NaN));
+    }
 }
