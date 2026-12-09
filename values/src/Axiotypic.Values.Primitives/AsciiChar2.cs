@@ -1,5 +1,5 @@
-// Licensed to Axiotypic under one or more agreements.
-// Axiotypic licenses this file to you under the MIT license.
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
 
 using System.ComponentModel;
 using System.Diagnostics;
