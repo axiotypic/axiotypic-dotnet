@@ -163,4 +163,12 @@ public class Base62ConverterTests
             "7SV7pJHP2QYm18yr6naoggbJoylyTFryGTE5Q5kj58nU7A0mWg7J4A55C5qDmegD4Gp9P3AukZ3BjXfL9YnFlAcf73lxohbMKKERlljHdtmqW1jetkhaqMt6VEyBDFaR1Y3Pvd3ZsrIDV4164SZl5dkkFSGIQ1MXNTUUgzhExpo94XAz0OTobuqpTnZ8a8GLCT1y5p3KWjSH3k0l4FS26ZeJL5TahJqQ2fbKrBvZxn3vlekiuV5R5H9pMAfbcdce9jOJQBXjoMqysuw29PEavTOkK4yB3hMTjRDB0usdP5DMErbN468rxau2n3LasLmBoL1gJzKO8LHRhLYEdLrmACVyog5EWBcSHV2GCblTkr5OmO4RKQDQaZ4543FfH64tMfiRju4ValfqC346ULDdhqfWckE5DNNr4d08Do77HV4K5KnLND2JnpWkUPtBs8yjXGskPoEpgGeh0kLHqddLFdeSqqI84GiZzoinLIu8yawyAw4veClhexXVgX4Lyy3vabpd4witHLRMvDlU3hJIsY6f7FUcN0kwz4xMnMOjCoDjTJII3kmHm7G9I1JwVuNNJpqmriCqCoOmztA18HaKYhQIh4tduteaRvuD1rsAIlHQefoh52YNkeCLhYvIb7ZNqbgZkpc9J0boAf41rmZXwlKT5hkQLQPgZIngzqDLGgJxX1686KhAY3hUxGvUhZhFFKHQ65ud15ncqEYPFBeuteE3IH2qor7qiBVvp3jzrTyYgTHKrHC3o12COVVkEUdGvOtUauT7tpeiglFjsLpbPkGz8I2EiE8re"
         }
     };
+
+    [Fact]
+    public void RoundTrip_PreservesLeadingZeroBytes()
+    {
+        byte[] sample = [0, 0, 1, 2, 3, 255];
+        var encoded = Base62Converter.ToBase62String(sample);
+        Assert.Equal(sample, Base62Converter.FromBase62(encoded));
+    }
 }

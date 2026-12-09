@@ -162,4 +162,29 @@ public class RangeTests
         Assert.False(Range<int>.TryParse("20:10", CultureInfo.InvariantCulture, out _));
         _ = Assert.Throws<FormatException>(() => Range<int>.Parse("20:10", CultureInfo.InvariantCulture));
     }
+
+    [Fact]
+    public void Range_DistinguishesZeroZeroFromEmpty_RejectsNaN_AndFormatsInt128()
+    {
+        var zeroRange = new Range<int>(0, 0);
+        Assert.False(zeroRange.IsEmpty);
+        Assert.True(Range<int>.Empty.IsEmpty);
+        Assert.NotEqual(Range<int>.Empty, zeroRange);
+        Assert.Equal("0:0", zeroRange.ToString());
+        Assert.Equal(string.Empty, Range<int>.Empty.ToString());
+        Assert.True(zeroRange.Includes(0));
+        Assert.False(Range<int>.Empty.Includes(0));
+        Assert.Equal("\"0:0\"", JsonSerializer.Serialize(zeroRange));
+        Assert.Equal(zeroRange, JsonSerializer.Deserialize<Range<int>>("\"0:0\""));
+
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new Range<double>(double.NaN, 1.0));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new Range<double>(1.0, double.NaN));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new Range<double>(double.NaN, double.NaN));
+        Assert.False(Range<double>.TryParse("NaN:1", CultureInfo.InvariantCulture, out _));
+
+        var int128Range = Range<Int128>.Unbounded;
+        var formatted = int128Range.ToString(null, CultureInfo.InvariantCulture);
+        Assert.NotEmpty(formatted);
+        Assert.Equal(int128Range, Range<Int128>.Parse(formatted, CultureInfo.InvariantCulture));
+    }
 }
