@@ -8,8 +8,8 @@
   <ItemGroup Label="Libraries">
     <PackageVersion Include="CommunityToolkit.Diagnostics" Version="8.4.2" />
     <PackageVersion Include="CommunityToolkit.HighPerformance" Version="8.4.2" />
-    <PackageVersion Include="System.IO.Hashing" Version="11.0.0" />
-    <PackageVersion Include="System.Numerics.Tensors" Version="11.0.0" />
+    <PackageVersion Include="System.IO.Hashing" Version="11.0.1" />
+    <PackageVersion Include="System.Numerics.Tensors" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup Label="Source generators">
@@ -20,8 +20,8 @@
   <ItemGroup Label="Tests">
     <PackageVersion Include="Microsoft.Testing.Platform" Version="2.5.3" />
     <PackageVersion Include="Microsoft.Testing.Platform.MSBuild" Version="2.5.3" />
-    <PackageVersion Include="xunit.analyzers" Version="2.3.0" />
-    <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.3" />
+    <PackageVersion Include="xunit.analyzers" Version="2.4.0" />
+    <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.4" />
   </ItemGroup>
 
 </Project>
