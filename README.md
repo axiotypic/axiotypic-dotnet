@@ -49,8 +49,8 @@ dotnet test --solution Axiotypic.slnx
 
 `publish.yml` checks that the tag is on `main` and matches the family's version, builds and tests the
 family, and pushes the family's own packages to the repository owner's GitHub Packages feed. A package
-that depends on another family needs that family's version on the feed first: release Collections and
-Values before Numerics. A rerun skips versions already on the feed.
+that depends on another family needs that family's version on the feed first: release Collections,
+then Values, then Numerics. A rerun skips versions already on the feed.
 
 ## Rules
 

@@ -12,5 +12,11 @@
   <Folder Name="/Values/">
     <Project Path="values/src/Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj" />
     <Project Path="values/test/Axiotypic.Values.Primitives.Tests/Axiotypic.Values.Primitives.Tests.csproj" />
+    <Project Path="values/src/Axiotypic.Values.Abstractions/Axiotypic.Values.Abstractions.csproj" />
+    <Project Path="values/src/Axiotypic.Values.Generators/Axiotypic.Values.Generators.csproj" />
+    <Project Path="values/src/Axiotypic.Values/Axiotypic.Values.csproj" />
+    <Project Path="values/test/Axiotypic.Values.Generators.Tests/Axiotypic.Values.Generators.Tests.csproj" />
+    <Project Path="values/test/Axiotypic.Values.Tests/Axiotypic.Values.Tests.csproj" />
+    <Project Path="values/test/Axiotypic.Values.TestValues/Axiotypic.Values.TestValues.csproj" />
   </Folder>
 </Solution>

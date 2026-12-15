@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Values</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.Globalization" />
+    <ProjectReference Include="../../src/Axiotypic.Values/Axiotypic.Values.csproj" />
+    <ProjectReference Include="../Axiotypic.Values.TestValues/Axiotypic.Values.TestValues.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Values.Generators/Axiotypic.Values.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

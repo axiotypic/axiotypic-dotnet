@@ -1,0 +1,244 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Linq.Expressions;
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+
+namespace Axiotypic.Values.Generators.Tests;
+
+/// <summary>
+/// Runs the EF Core converter generator against a stand-in for EF Core's <c>ValueConverter</c>.
+/// No test here compiles the generated converters against EF Core itself.
+/// </summary>
+public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTests
+{
+    private const string ValueConverterStandIn = """
+        namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion
+        {
+            public class ValueConverter<TModel, TProvider>
+            {
+                public ValueConverter(
+                    System.Linq.Expressions.Expression<System.Func<TModel, TProvider>> convertToProviderExpression,
+                    System.Linq.Expressions.Expression<System.Func<TProvider, TModel>> convertFromProviderExpression)
+                {
+                    ConvertToProviderExpression = convertToProviderExpression;
+                    ConvertFromProviderExpression = convertFromProviderExpression;
+                }
+
+                public System.Linq.Expressions.Expression<System.Func<TModel, TProvider>> ConvertToProviderExpression { get; }
+
+                public System.Linq.Expressions.Expression<System.Func<TProvider, TModel>> ConvertFromProviderExpression { get; }
+            }
+        }
+        """;
+
+    private const string ValueTypes = """
+        namespace Stored
+        {
+            using Axiotypic.Values.Primitives;
+            using Axiotypic.Values;
+
+            [ComparableValue]
+            public readonly partial struct Slug : IComparableValue<Slug, AsciiString>, IUtf8SpanSerializable<Slug>
+            {
+                public static int MaxSerializedCharLength => 32;
+
+                public static int MaxSerializedByteLength => 32;
+
+                public static bool IsValidValue(AsciiString value) => value.Length is > 0 and <= 32;
+            }
+
+            [EquatableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Level : IEquatableValue<Level, int>
+            {
+                public static bool IsValidValue(int value) => value is >= 1 and <= 40_000;
+            }
+
+            [EquatableValue(MaxSerializedCharLength = 20)]
+            public readonly partial struct HashId : IEquatableValue<HashId, ulong>
+            {
+                public static bool IsValidValue(ulong value) => value != 0;
+            }
+
+            [EquatableValue(MaxSerializedCharLength = 1)]
+            public readonly partial struct Flag : IEquatableValue<Flag, byte>
+            {
+                public static bool IsValidValue(byte value) => value < 2;
+
+                public static implicit operator bool(Flag value) => (byte)value == 1;
+
+                public static implicit operator Flag(bool value) => FromValue(value ? (byte)1 : (byte)0);
+            }
+        }
+        """;
+
+    public EfCoreValueConverterGenerationTests(ITestOutputHelper testOutput) : base(testOutput)
+    {
+    }
+
+    [Fact]
+    public void Formats_and_parses_a_string_store_with_the_invariant_culture()
+    {
+        var converter = Generate("[EfCoreValueConverter<Slug, string>] public sealed partial class SlugToStringConverter;");
+
+        var slug = Invoke(converter, "FromStore", "a-slug");
+        Assert.Equal("a-slug", Invoke(converter, "ToStore", slug));
+        AssertExpressionsCallTheStaticMethods(converter);
+        Assert.IsType<FormatException>(Unwrap(() => Invoke(converter, "FromStore", "")));
+    }
+
+    [Fact]
+    public void Stores_the_underlying_value_and_validates_it_on_read()
+    {
+        var converter = Generate("[EfCoreValueConverter<Level, int>] public sealed partial class LevelToInt32Converter;");
+
+        Assert.Equal(7, Invoke(converter, "ToStore", Invoke(converter, "FromStore", 7)));
+        Assert.IsType<ArgumentOutOfRangeException>(Unwrap(() => Invoke(converter, "FromStore", 0)));
+    }
+
+    [Fact]
+    public void Keeps_every_bit_between_integers_of_the_same_size()
+    {
+        var converter = Generate("[EfCoreValueConverter<HashId, long>] public sealed partial class HashIdToInt64Converter;");
+
+        var large = Invoke(converter, "FromStore", -1L);
+        Assert.Equal(-1L, Invoke(converter, "ToStore", large));
+        Assert.Equal(ulong.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture), large.ToString());
+    }
+
+    [Fact]
+    public void Checks_a_narrowing_conversion_for_overflow()
+    {
+        var converter = Generate("[EfCoreValueConverter<Level, short>] public sealed partial class LevelToInt16Converter;");
+
+        Assert.Equal((short)40, Invoke(converter, "ToStore", Invoke(converter, "FromStore", (short)40)));
+
+        var outOfRange = GetValueType(converter, "Level").GetMethod("FromValue")!.Invoke(null, [40_000])!;
+        Assert.IsType<OverflowException>(Unwrap(() => Invoke(converter, "ToStore", outOfRange)));
+    }
+
+    [Fact]
+    public void Uses_conversions_the_value_type_declares()
+    {
+        var converter = Generate("[EfCoreValueConverter<Flag, bool>] public sealed partial class FlagToBooleanConverter;");
+
+        Assert.Equal(true, Invoke(converter, "ToStore", Invoke(converter, "FromStore", true)));
+        Assert.Equal(false, Invoke(converter, "ToStore", Invoke(converter, "FromStore", false)));
+    }
+
+    [Fact]
+    public void Generates_a_nested_converter()
+    {
+        var converter = Generate("""
+            public static partial class Converters
+            {
+                [EfCoreValueConverter<Level, int>]
+                internal sealed partial class LevelConverter;
+            }
+            """, "Stored.Storage.Converters+LevelConverter");
+
+        Assert.Equal(3, Invoke(converter, "ToStore", Invoke(converter, "FromStore", 3)));
+    }
+
+    [Theory]
+    [InlineData("[EfCoreValueConverter<Level, int>] public sealed class Converter;", "the class must be partial")]
+    [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial record Converter;", "must be a class, not a record")]
+    [InlineData("public static class Holder { [EfCoreValueConverter<Level, int>] public sealed partial class Converter; }", "containing type 'Holder' must be partial")]
+    [InlineData("[EfCoreValueConverter<Level, int>] public abstract partial class Converter;", "must not be static, abstract or generic")]
+    [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class Converter<T>;", "must not be static, abstract or generic")]
+    [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class Converter : System.Exception;", "derives from 'System.Exception'")]
+    [InlineData("[EfCoreValueConverter<System.DateTime, int>] public sealed partial class Converter;", "does not implement IValue<TSelf, T>")]
+    [InlineData("[EfCoreValueConverter<Slug, System.Guid>] public sealed partial class Converter;", "no conversions exist between 'System.Guid'")]
+    public void Reports_a_converter_it_cannot_generate(string declaration, string reason)
+    {
+        var result = Run(declaration, includeEfCore: true);
+
+        var diagnostic = Assert.Single(result.Diagnostics, static diagnostic => diagnostic.Id.StartsWith("AXVG", StringComparison.Ordinal));
+        Assert.Equal("AXVG0006", diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Contains(reason, diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.True(diagnostic.Location.IsInSource);
+    }
+
+    [Fact]
+    public void Reports_a_project_without_EF_Core()
+    {
+        var result = Run("[EfCoreValueConverter<Level, int>] public sealed partial class Converter;", includeEfCore: false);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal("AXVG0006", diagnostic.Id);
+        Assert.Contains("does not reference EF Core", diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    private Type Generate(string declaration, string converterName = "")
+    {
+        var result = Run(declaration, includeEfCore: true);
+
+        AssertDiagnosticsCount(0, result.Diagnostics);
+        var errors = result.NewCompilation.GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
+            .ToArray();
+        AssertDiagnosticsCount(0, [.. errors]);
+
+        var converterTree = result.NewCompilation.SyntaxTrees.Last();
+        WriteSyntax(converterTree);
+
+        var assembly = CompilationHelper.EmitAndLoad(result.NewCompilation);
+        if (string.IsNullOrEmpty(converterName))
+        {
+            var name = declaration.Split("partial class ")[1].TrimEnd(';', ' ');
+            converterName = "Stored.Storage." + name;
+        }
+
+        return assembly.GetType(converterName, throwOnError: true)!;
+    }
+
+    private static SourceGenerationResult Run(string declaration, bool includeEfCore)
+    {
+        var source = ValueTypes + $$"""
+
+            namespace Stored.Storage
+            {
+                using Axiotypic.Values;
+
+                {{declaration}}
+            }
+            """;
+
+        if (includeEfCore)
+        {
+            source += Environment.NewLine + ValueConverterStandIn;
+        }
+
+        var compilation = CompilationHelper.CreateCompilation(source, CompilationHelper.ExpressionReferences);
+        return CompilationHelper.RunAllSourceGenerators(compilation);
+    }
+
+    private static void AssertExpressionsCallTheStaticMethods(Type converter)
+    {
+        var instance = converter.GetField("Default")!.GetValue(null)!;
+        var toStore = (LambdaExpression)converter.GetProperty("ConvertToProviderExpression")!.GetValue(instance)!;
+        var fromStore = (LambdaExpression)converter.GetProperty("ConvertFromProviderExpression")!.GetValue(instance)!;
+
+        // EF Core compiled models call the public static methods that these expressions name.
+        Assert.Equal("ToStore", Assert.IsAssignableFrom<MethodCallExpression>(toStore.Body).Method.Name);
+        Assert.Equal("FromStore", Assert.IsAssignableFrom<MethodCallExpression>(fromStore.Body).Method.Name);
+    }
+
+    private static Type GetValueType(Type converter, string name)
+    {
+        return converter.Assembly.GetType("Stored." + name, throwOnError: true)!;
+    }
+
+    private static object Invoke(Type converter, string methodName, object argument)
+    {
+        return converter.GetMethod(methodName, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [argument])!;
+    }
+
+    private static Exception? Unwrap(Action action)
+    {
+        var exception = Record.Exception(action);
+        return exception is TargetInvocationException { InnerException: { } inner } ? inner : exception;
+    }
+}

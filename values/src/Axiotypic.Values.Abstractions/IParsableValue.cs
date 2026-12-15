@@ -1,0 +1,35 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Diagnostics.CodeAnalysis;
+
+namespace Axiotypic.Values;
+
+/// <summary>
+/// Indicates that an <see cref="IValue{TSelf, T}"/> type can be read from a string.
+/// </summary>
+/// <typeparam name="TSelf">The type that implements the interface.</typeparam>
+/// <typeparam name="T">The underlying value type.</typeparam>
+[SuppressMessage("Design", "CA1000:Do not declare static members on generic types", Justification = "Required for static interface methods")]
+public interface IParsableValue<TSelf, T> : IValue<TSelf, T>, IParsable<TSelf>
+    where T : IEquatable<T>, IParsable<T>
+    where TSelf : struct, IParsableValue<TSelf, T>
+{
+    /// <inheritdoc/>
+    static new TSelf Parse(string s, IFormatProvider? provider)
+    {
+        return TSelf.FromValue(T.Parse(s, provider));
+    }
+
+    /// <inheritdoc/>
+    static new bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out TSelf result)
+    {
+        if (T.TryParse(s, provider, out var valueResult) && TSelf.TryFromValue(valueResult, out result))
+        {
+            return true;
+        }
+
+        result = default;
+        return false;
+    }
+}

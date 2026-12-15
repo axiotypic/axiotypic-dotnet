@@ -1,0 +1,290 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Runtime.InteropServices;
+using System.Text.Json.Serialization;
+using Axiotypic.Values.Text.Json.Serialization;
+
+namespace Axiotypic.Values;
+
+/// <summary>
+/// Represents a full date or a year alone, as permitted by the OpenID Connect birthdate claim.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+[JsonConverter(typeof(JsonStringYearDateConverter))]
+public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<YearDate>, ISpanFormattable
+{
+    private const byte KindEmpty = 0;
+    private const byte KindYearOnly = 1;
+    private const byte KindFullDate = 2;
+
+    private readonly DateOnly _date;
+    private readonly byte _kind;
+
+    /// <summary>
+    /// The default empty <see cref="YearDate"/>.
+    /// </summary>
+    public static readonly YearDate Empty;
+
+    /// <summary>
+    /// Initialises a new value with a year value only.
+    /// </summary>
+    /// <param name="year">The year, from 1 through 9999.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="year"/> is outside the range 1 through 9999.</exception>
+    public YearDate(int year)
+    {
+        _date = new(year, 1, 1);
+        _kind = KindYearOnly;
+    }
+
+    /// <summary>
+    /// Initialises a new value with a year, month and day.
+    /// </summary>
+    /// <param name="year">The year, from 1 through 9999.</param>
+    /// <param name="month">The month, from 1 through 12.</param>
+    /// <param name="day">A valid day in the given month and year.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The components do not form a valid <see cref="DateOnly"/>.</exception>
+    public YearDate(int year, int month, int day)
+    {
+        _date = new(year, month, day);
+        _kind = KindFullDate;
+    }
+
+    /// <summary>
+    /// Initialises a new value with the year, month and day configured from the <see cref="DateOnly"/> value.
+    /// </summary>
+    public YearDate(DateOnly date)
+    {
+        _date = date;
+        _kind = KindFullDate;
+    }
+
+    /// <summary>
+    /// Initialises a new value with the year, month and day configured from the <see cref="DateTime"/> value.
+    /// </summary>
+    public YearDate(DateTime date)
+    {
+        _date = DateOnly.FromDateTime(date);
+        _kind = KindFullDate;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the value is <see cref="Empty"/>.
+    /// </summary>
+    public bool IsEmpty => _kind == KindEmpty;
+
+    /// <summary>
+    /// Gets a value indicating whether the value carries a full date (day and month) in addition to the year.
+    /// </summary>
+    public bool HasDayAndMonth => _kind == KindFullDate;
+
+    /// <summary>
+    /// Gets a value indicating whether the value carries only a year (no day or month).
+    /// </summary>
+    public bool HasYearOnly => _kind == KindYearOnly;
+
+    /// <summary>
+    /// Gets the year component, or <c>0</c> if the value is <see cref="Empty"/>.
+    /// </summary>
+    public int Year => _kind == KindEmpty ? 0 : _date.Year;
+
+    /// <summary>
+    /// Gets the month component, or <see langword="null"/> if the value carries only a year.
+    /// </summary>
+    public int? Month => HasDayAndMonth ? _date.Month : null;
+
+    /// <summary>
+    /// Gets the day component, or <see langword="null"/> if the value carries only a year.
+    /// </summary>
+    public int? Day => HasDayAndMonth ? _date.Day : null;
+
+    /// <summary>
+    /// Gets the day number (days since 0001-01-01), or <see langword="null"/> if the value carries only a year.
+    /// </summary>
+    public int? DayNumber => HasDayAndMonth ? _date.DayNumber : null;
+
+    /// <summary>
+    /// Gets the day of the week, or <see langword="null"/> if the value carries only a year.
+    /// </summary>
+    public DayOfWeek? DayOfWeek => HasDayAndMonth ? _date.DayOfWeek : null;
+
+    /// <summary>
+    /// Gets the day of the year, or <see langword="null"/> if the value carries only a year.
+    /// </summary>
+    public int? DayOfYear => HasDayAndMonth ? _date.DayOfYear : null;
+
+    /// <inheritdoc/>
+    public int CompareTo(YearDate other)
+    {
+        if (_kind == KindEmpty)
+        {
+            return other._kind == KindEmpty ? 0 : -1;
+        }
+
+        if (other._kind == KindEmpty)
+        {
+            return 1;
+        }
+
+        var dateComparison = _date.CompareTo(other._date);
+        return dateComparison != 0 ? dateComparison : _kind.CompareTo(other._kind);
+    }
+
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        return ToString(null, null);
+    }
+
+    /// <summary>
+    /// Returns the underlying date as a <see cref="DateOnly"/>. When the value has only a year, the day and month are <c>1</c>.
+    /// </summary>
+    public DateOnly ToDateOnly()
+    {
+        return _date;
+    }
+
+    /// <summary>
+    /// Returns the underlying date as a <see cref="DateTime"/> at midnight. When the value has only a year, the day and month are <c>1</c>.
+    /// </summary>
+    public DateTime ToDateTime()
+    {
+        return _date.ToDateTime(TimeOnly.MinValue);
+    }
+
+    /// <inheritdoc/>
+    public string ToString(string? format, IFormatProvider? formatProvider)
+    {
+        if (_kind == KindEmpty)
+        {
+            return string.Empty;
+        }
+
+        Span<char> buffer = stackalloc char[25]; // 25 is the length of DateOnly.MaxValue.ToLongDateString()
+        return TryFormat(buffer, out var charsWritten, format, formatProvider)
+            ? buffer[..charsWritten].ToString()
+            : _kind == KindFullDate
+                ? _date.ToString(format, formatProvider)
+                : _date.Year.ToString("0000", formatProvider);
+    }
+
+    /// <inheritdoc/>
+    public bool TryFormat(
+        Span<char> destination,
+        out int charsWritten,
+        ReadOnlySpan<char> format,
+        IFormatProvider? provider)
+    {
+        if (_kind == KindEmpty)
+        {
+            charsWritten = 0;
+            return true;
+        }
+
+        if (format.IsEmpty)
+        {
+            format = "yyyy-MM-dd";
+        }
+
+        return _kind == KindFullDate
+            ? _date.TryFormat(destination, out charsWritten, format, provider)
+            : _date.Year.TryFormat(destination, out charsWritten, "0000", provider);
+    }
+
+    /// <inheritdoc cref="Parse(string, IFormatProvider?)"/>
+    public static YearDate Parse(string s)
+    {
+        return Parse(s, null);
+    }
+
+    /// <inheritdoc/>
+    public static YearDate Parse(string s, IFormatProvider? provider)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        return Parse(s.AsSpan(), provider);
+    }
+
+    /// <inheritdoc/>
+    public static YearDate Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
+    {
+        if (TryParse(s, provider, out var result))
+        {
+            return result;
+        }
+
+        ThrowHelper.ThrowFormatException($"Could not parse {nameof(YearDate)} value: {s}");
+        return default; // unreachable
+    }
+
+    /// <inheritdoc cref="TryParse(string?, IFormatProvider?, out YearDate)"/>
+    public static bool TryParse(string? s, out YearDate result)
+    {
+        return TryParse(s, null, out result);
+    }
+
+    /// <inheritdoc/>
+    public static bool TryParse(string? s, IFormatProvider? provider, out YearDate result)
+    {
+        if (s is null)
+        {
+            result = Empty;
+            return false;
+        }
+
+        return TryParse(s.AsSpan(), provider, out result);
+    }
+
+    /// <inheritdoc/>
+    public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out YearDate result)
+    {
+        switch (s.Length)
+        {
+            case 0:
+                result = Empty;
+                return true;
+            case 4 when int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var year) && year is >= 1 and <= 9999:
+                result = new(year);
+                return true;
+            case 4:
+                result = default;
+                return false;
+            default:
+                break;
+        }
+
+        if (DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var dateOnly)
+            && (!TimeOnly.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+                || DateOnly.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out _)))
+        {
+            result = new(dateOnly);
+            return true;
+        }
+
+        result = default;
+        return false;
+    }
+
+    /// <inheritdoc/>
+    public static bool operator <(YearDate left, YearDate right)
+    {
+        return left.CompareTo(right) < 0;
+    }
+
+    /// <inheritdoc/>
+    public static bool operator <=(YearDate left, YearDate right)
+    {
+        return left.CompareTo(right) <= 0;
+    }
+
+    /// <inheritdoc/>
+    public static bool operator >(YearDate left, YearDate right)
+    {
+        return left.CompareTo(right) > 0;
+    }
+
+    /// <inheritdoc/>
+    public static bool operator >=(YearDate left, YearDate right)
+    {
+        return left.CompareTo(right) >= 0;
+    }
+}
