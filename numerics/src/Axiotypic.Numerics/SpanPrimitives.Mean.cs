@@ -27,6 +27,8 @@ public static partial class SpanPrimitives
     /// <param name="span">The values to calculate the mean of.</param>
     /// <typeparam name="T">The type of the elements.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
+    /// <exception cref="OverflowException">A value is outside the range of <typeparamref name="TResult"/>, or is
+    /// missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
     public static TResult Mean<T, TResult>(ReadOnlySpan<T> span)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>

@@ -23,6 +23,8 @@ public static partial class SeriesPrimitives
     /// <typeparamref name="TResult"/>. If the series is empty, an
     /// <see cref="EmptySequenceException"/> is thrown.
     /// </summary>
+    /// <exception cref="OverflowException">A value is outside the range of <typeparamref name="TResult"/>, or is
+    /// missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
     public static TResult Mean<T, TResult>(this IReadOnlySeries<T> series)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>

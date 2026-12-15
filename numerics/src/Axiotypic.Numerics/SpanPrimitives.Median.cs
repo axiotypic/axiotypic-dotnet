@@ -31,6 +31,8 @@ public static partial class SpanPrimitives
     /// Gets the median (middle value) of a non-empty sequence, accumulating into
     /// <typeparamref name="TResult"/>.
     /// </summary>
+    /// <exception cref="OverflowException">A value is outside the range of <typeparamref name="TResult"/>, or is
+    /// missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
     public static TResult Median<T, TResult>(
         ReadOnlySpan<T> span,
         MedianMethod median = MedianMethod.MeanOfMiddleTwo)
@@ -44,7 +46,7 @@ public static partial class SpanPrimitives
         {
             if (T.IsNaN(span[i]))
             {
-                return TResult.CreateChecked(span[i]);
+                return NumericsNumberHelper.ConvertInputChecked<T, TResult>(span[i]);
             }
         }
 
@@ -67,6 +69,8 @@ public static partial class SpanPrimitives
     /// Gets the median (middle value) of a non-empty sequence by sorting <paramref name="span"/>
     /// in place.
     /// </summary>
+    /// <exception cref="OverflowException">A value is outside the range of <typeparamref name="TResult"/>, or is
+    /// missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
     public static TResult Median<T, TResult, TComparer>(
         Span<T> span,
         TComparer comparer,
@@ -83,7 +87,7 @@ public static partial class SpanPrimitives
         {
             if (T.IsNaN(span[i]))
             {
-                return TResult.CreateChecked(span[i]);
+                return NumericsNumberHelper.ConvertInputChecked<T, TResult>(span[i]);
             }
         }
 

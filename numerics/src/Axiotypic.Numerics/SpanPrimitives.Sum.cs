@@ -16,8 +16,8 @@ public static partial class SpanPrimitives
     /// <remarks>
     /// ⚠️ If <typeparamref name="TResult"/> is a floating-point type and any element equals
     /// <see cref="IFloatingPointIeee754{TSelf}.NaN"/>, the result propagates as NaN.
-    /// If <typeparamref name="TResult"/> is an integer type, encountering a NaN input throws
-    /// <see cref="OverflowException"/> from <see cref="INumberBase{TSelf}.CreateChecked{TOther}(TOther)"/>.
+    /// If <typeparamref name="TResult"/> has no NaN or NA, as with an integer type, a missing input throws
+    /// <see cref="OverflowException"/> with a message that says a value was missing.
     /// </remarks>
     public static TResult SumChecked<T, TResult>(ReadOnlySpan<T> span)
         where T : struct, INumberBase<T>
@@ -29,7 +29,7 @@ public static partial class SpanPrimitives
         {
             foreach (var value in span)
             {
-                result += TResult.CreateChecked(value);
+                result += NumericsNumberHelper.ConvertInputChecked<T, TResult>(value);
             }
         }
 

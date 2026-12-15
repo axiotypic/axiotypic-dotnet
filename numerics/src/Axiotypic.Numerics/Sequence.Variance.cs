@@ -25,6 +25,8 @@ public static partial class Sequence
     }
 
     /// <summary>Returns the sample variance using <typeparamref name="TResult"/> for accumulation.</summary>
+    /// <exception cref="OverflowException">A value is outside the range of <typeparamref name="TResult"/>, or is
+    /// missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
     public static TResult Variance<T, TResult>(IEnumerable<T> sequence, T? mean = default)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>

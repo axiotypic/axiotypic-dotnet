@@ -26,9 +26,10 @@ public sealed class SequenceCompletionTests
     }
 
     [Fact]
-    public void ModeTreatsNaNAsAnEqualValueAndChecksOutputConversion()
+    public void ModePropagatesNaNAndChecksOutputConversion()
     {
         Assert.True(double.IsNaN(Sequence.Mode(new[] { double.NaN, 1.0, double.NaN })));
+        Assert.True(double.IsNaN(Sequence.Mode(new[] { 1.0, double.NaN, 1.0 })));
         _ = Assert.Throws<OverflowException>(() => Sequence.Mode<int, byte>([300, 300]));
         _ = Assert.Throws<EmptySequenceException>(() => Sequence.Mode(Array.Empty<int>()));
         _ = Assert.Throws<ArgumentNullException>(() => Sequence.Mode<int>(null!));
