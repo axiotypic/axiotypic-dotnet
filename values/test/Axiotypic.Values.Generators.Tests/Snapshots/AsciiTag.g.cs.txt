@@ -90,7 +90,7 @@ public readonly partial struct AsciiTag
     // IEquatable<T>
 
     /// <inheritdoc/>
-    public bool Equals(AsciiTag other) => _value.Equals(other._value);
+    public bool Equals(AsciiTag other) => global::System.Collections.Generic.EqualityComparer<global::Axiotypic.Values.Primitives.AsciiString>.Default.Equals(_value, other._value);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is AsciiTag other && Equals(other);
@@ -307,7 +307,7 @@ public readonly partial struct AsciiTag
     /// <inheritdoc/>
     public int CompareTo(AsciiTag other)
     {
-        return _value.CompareTo(other._value);
+        return global::System.Collections.Generic.Comparer<global::Axiotypic.Values.Primitives.AsciiString>.Default.Compare(_value, other._value);
     }
 
     // IComparisonOperators<AsciiTag, AsciiTag, bool>

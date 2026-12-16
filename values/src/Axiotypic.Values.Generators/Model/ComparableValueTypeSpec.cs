@@ -5,11 +5,7 @@ namespace Axiotypic.Values.Generators.Model;
 
 internal record ComparableValueTypeSpec : EquatableValueTypeSpec
 {
-    public override ValueTypeKind ValueTypeKind => ValueTypeKind.Comparable;
-
     public MemberEmission CompareToMethod { get; set; }
-
-    public bool EmitCompareToObjectMethod { get; set; } = true;
 
     public bool EmitComparisonOperators { get; set; } = true;
 }

@@ -144,13 +144,13 @@ public sealed class DefaultGuardGenerationTests : ValueTypeGenerationTests
         WriteSyntax(GetGeneratedTree(result, "OneBased"));
 
         Assert.Contains($"return value.{GuardMethod}();", source, StringComparison.Ordinal);
-        Assert.Contains($"(left.{GuardMethod}() + right.{GuardMethod}())", source, StringComparison.Ordinal);
+        Assert.Contains($"__Add(left.{GuardMethod}(), right.{GuardMethod}())", source, StringComparison.Ordinal);
         Assert.Contains($"__Negate(value.{GuardMethod}())", source, StringComparison.Ordinal);
         Assert.Contains($"__Increment(value.{GuardMethod}())", source, StringComparison.Ordinal);
         Assert.Contains($"__Decrement(value.{GuardMethod}())", source, StringComparison.Ordinal);
-        Assert.Contains("public bool Equals(OneBased other) => _value.Equals(other._value);", source, StringComparison.Ordinal);
+        Assert.Contains("EqualityComparer<int>.Default.Equals(_value, other._value)", source, StringComparison.Ordinal);
         Assert.Contains("return _value.GetHashCode();", source, StringComparison.Ordinal);
-        Assert.Contains("return _value.CompareTo(other._value);", source, StringComparison.Ordinal);
+        Assert.Contains("Comparer<int>.Default.Compare(_value, other._value)", source, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -216,6 +216,33 @@ public sealed class DefaultGuardGenerationTests : ValueTypeGenerationTests
         Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(probe, "AsAscii", uninitialised)));
         Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(probe, "ToAscii", uninitialised)));
         Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(probe, "TryFormatUtf8", uninitialised)));
+    }
+
+    [Fact]
+    public void Guard_does_not_rewrite_the_namespace_of_the_wrapped_type()
+    {
+        var compilation = CompilationHelper.CreateCompilation("""
+            using Axiotypic.Values;
+
+            namespace _value;
+
+            [EquatableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Inner : IEquatableValue<Inner, int>
+            {
+                public static bool IsValidValue(int value) => value > 0;
+            }
+
+            [EquatableValue(RejectDefault = true, MaxSerializedCharLength = 11)]
+            public readonly partial struct Outer : IEquatableValue<Outer, Inner>
+            {
+                public static bool IsValidValue(Inner value) => value != default;
+            }
+            """);
+
+        var result = CompilationHelper.RunValuesSourceGenerator(compilation);
+
+        Assert.Empty(result.Diagnostics);
+        AssertDiagnosticsCount(0, [.. Errors(result.NewCompilation)]);
     }
 
     [Fact]

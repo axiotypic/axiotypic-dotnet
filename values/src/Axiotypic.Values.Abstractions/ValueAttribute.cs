@@ -12,8 +12,8 @@ namespace Axiotypic.Values;
 public abstract class ValueAttribute : Attribute
 {
     /// <summary>
-    /// If specified, source generator will generate a <see cref="ISpanSerializable{TSelf}.MaxSerializedCharLength"/>
-    /// property that returns the specified value. Otherwise, the property must be implemented.
+    /// A positive value generates a <see cref="ISpanSerializable{TSelf}.MaxSerializedCharLength"/>
+    /// property that returns this value. Otherwise, the struct must supply the property.
     /// </summary>
     public int MaxSerializedCharLength { get; set; }
 
@@ -25,7 +25,8 @@ public abstract class ValueAttribute : Attribute
     /// <summary>
     /// Defines whether to emit an <c>AsAsciiString()</c> method and an implicit conversion to
     /// <c>Axiotypic.Values.Primitives.AsciiString</c> that return the inner value. The inner value type must convert to
-    /// <c>AsciiString</c>, as <c>Axiotypic.Values.Identifier</c> does. Defaults to <see langword="false"/>.
+    /// <c>AsciiString</c>, as <c>Axiotypic.Values.Identifier</c> does. When the inner type is already
+    /// <c>AsciiString</c>, <see cref="ImplicitDowncast"/> controls that conversion. Defaults to <see langword="false"/>.
     /// </summary>
     public bool AsciiStringConversion { get; set; }
 
@@ -51,8 +52,8 @@ public abstract class ValueAttribute : Attribute
     /// </summary>
     /// <remarks>
     /// The generated <c>[JsonConverter]</c> names one of the converters in
-    /// <c>Axiotypic.Values.Text.Json.Serialization</c>, so the type keeps the wire form and OpenAPI
-    /// schema of the same attribute written by hand. System.Text.Json source generation cannot see
+    /// <c>Axiotypic.Values.Text.Json.Serialization</c>, preserving the JSON form of the same
+    /// attribute written by hand. System.Text.Json source generation cannot see
     /// an attribute added by another generator, so declare the attribute by hand on a type that a
     /// <c>JsonSerializerContext</c> in the same project serializes.
     /// </remarks>

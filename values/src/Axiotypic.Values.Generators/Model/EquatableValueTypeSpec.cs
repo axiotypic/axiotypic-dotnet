@@ -3,9 +3,4 @@
 
 namespace Axiotypic.Values.Generators.Model;
 
-internal record EquatableValueTypeSpec : ValueTypeSpec
-{
-    public override ValueTypeKind ValueTypeKind => ValueTypeKind.Equatable;
-
-    // TODO: sets?
-}
+internal record EquatableValueTypeSpec : ValueTypeSpec;

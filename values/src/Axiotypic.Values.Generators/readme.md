@@ -11,7 +11,7 @@ The generator targets `netstandard2.0` (`IsRoslynComponent=true`).
 For each annotated struct, the generator emits a partial declaration containing some or all of the following, depending on the marker attribute and the interfaces present:
 
 - A private `readonly` backing field (`_value`) and a constructor that calls `EnsureIsValidValue`.
-- `[TypeConverter(typeof(ValueTypeConverter<TSelf, T>))]`.
+- `[TypeConverter(typeof(ValueTypeConverter<TSelf, T>))]` unless the struct is nested in a generic type.
 - `IEquatable<TSelf>` members: `Equals(TSelf)`, `Equals(object?)`, `GetHashCode()`.
 - Equality operators `==` / `!=`.
 - `IComparable<TSelf>` members and `<`, `<=`, `>`, `>=` operators (Comparable kind and above).
@@ -19,7 +19,7 @@ For each annotated struct, the generator emits a partial declaration containing 
 - `*`, `/`, `%` operators (Divisible kind).
 - `ISpanFormattable` / `IFormattable` members: `ToString()`, `ToString(string?, IFormatProvider?)`, `TryFormat(...)`.
 - `IParsable<TSelf>` and `ISpanParsable<TSelf>` members: `Parse` / `TryParse` (string and `ReadOnlySpan<char>` overloads).
-- Optional `IUtf8SpanFormattable`, `IUtf8SpanParsable<TSelf>` and `IUtf8SpanSerializable<TSelf>` members when the underlying type implements the matching UTF-8 interface and the value type itself declares `IUtf8SpanSerializable<TSelf>`.
+- UTF-8 formatting and parsing when the underlying type implements the matching UTF-8 interfaces and the value type implements `IUtf8SpanSerializable<TSelf>`. Supply `MaxSerializedByteLength` yourself.
 - `MaxSerializedCharLength` static property when supplied via the attribute.
 - An explicit conversion from `T`, and a conversion to `T` that is implicit by default or explicit when `ImplicitDowncast=false`.
 - `AsAsciiString()` and an implicit conversion to `AsciiString` when `AsciiStringConversion=true`.
@@ -29,7 +29,8 @@ For each annotated struct, the generator emits a partial declaration containing 
 A second generator, `EfCoreValueConverterGenerator`, writes EF Core value converters. See
 [EF Core value converters](#ef-core-value-converters).
 
-The generator never emits a member the user has already defined on the partial struct; it inspects the syntax for `Equals`, `CompareTo`, `GetHashCode`, `TryFormat`, `ToString`, `Parse` and `TryParse` and skips those it finds.
+The generator checks the signatures of existing constructors and selected methods across partial declarations.
+See [customisation hooks](#customisation-hooks) for the members you can supply.
 
 ## How to use it
 
@@ -37,18 +38,20 @@ The marker attributes and supporting interfaces live in `Axiotypic.Values.Abstra
 
 ```csharp
 using Axiotypic.Values;
+using Axiotypic.Values.Primitives;
 
 [ComparableValue(Json = ValueJson.String)]
-[StructLayout(LayoutKind.Sequential)]
-public readonly partial struct AlphaCode
-    : IComparableValue<AlphaCode, AsciiString>,
-      IUtf8SpanSerializable<AlphaCode>
+public readonly partial struct ShortCode
+    : IComparableValue<ShortCode, AsciiString>,
+      IUtf8SpanSerializable<ShortCode>
 {
     public const int MaxLength = 32;
 
     public static int MaxSerializedCharLength => MaxLength;
 
-    public static bool IsValidValue(AsciiString value) => /* ... */;
+    public static int MaxSerializedByteLength => MaxLength;
+
+    public static bool IsValidValue(AsciiString value) => value.Length is > 0 and <= MaxLength;
 }
 ```
 
@@ -69,16 +72,18 @@ These are defined on the `ValueAttribute` base class:
 - `ImplicitDowncast` — when `false`, suppresses the implicit conversion to `T` and emits an explicit conversion to `T` instead. Defaults to `true`.
 - `AsciiStringConversion` — when `true`, emits `AsAsciiString()` and an implicit conversion to `AsciiString`, both
   read from the backing field. Use it on identifiers that wrap `Identifier` instead of writing these members by hand:
-  a hand-written `implicit operator AsciiString(TSelf value) => value;` compiles and calls itself. Defaults to `false`.
+  a hand-written `implicit operator AsciiString(TSelf value) => value;` compiles and calls itself.
+  When the underlying type is already `AsciiString`, `ImplicitDowncast` controls that conversion. Defaults to `false`.
 - `RejectDefault` — when `true`, generated members that read the value throw `InvalidOperationException` for an
   instance created with `default`, if `IsValidValue` rejects the default underlying value. See
   [Default guard](#default-guard). Defaults to `false`.
 - `Json` — attaches a generated `[JsonConverter]`. See [JSON converters](#json-converters). Defaults to
   `ValueJson.None`.
 
-### Unary operators
+### Arithmetic operators
 
-`++`, `--` and unary `-` call the underlying type's own generic-math operators, then validate the result. Negating a
+Addition, subtraction, `++`, `--`, unary `+` and unary `-` call the underlying type's generic-math operators,
+including explicit interface implementations, then validate the result. Negating a
 value that wraps an unsigned type (`byte`, `ushort`, `uint`, `ulong`, `nuint`, `UInt128` or `char`) throws
 `NotImplementedException`.
 
@@ -99,8 +104,8 @@ rejects that value. When `T` is a reference type, it throws whenever the field i
 
 `Equals`, `GetHashCode`, `CompareTo` and the equality and comparison operators still read the field, so
 `value == default` tests for an uninitialised instance. The guard adds no field, so the struct's size and layout do not
-change. Members you write yourself are not guarded. A type that does not set `RejectDefault` generates the same source
-as before.
+change. Calling a member you write yourself bypasses the guard. Generated formatting overloads check the guard
+before calling a custom formatter.
 
 ### JSON converters
 
@@ -111,7 +116,7 @@ the same wire form.
 | `Json`             | Underlying type                                             | Converter                                            |
 | ------------------ | ----------------------------------------------------------- | ---------------------------------------------------- |
 | `ValueJson.Number` | `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double`, `decimal` | `JsonXxxValueConverter<TSelf>`, such as `JsonInt32ValueConverter<TSelf>` |
-| `ValueJson.String` | Implements `IUtf8SpanFormattable` and `IUtf8SpanParsable<T>`, and the value type declares `IUtf8SpanSerializable<TSelf>` | `JsonUtf8SpanSerializableValueConverter<TSelf, T>` |
+| `ValueJson.String` | Implements `IUtf8SpanFormattable` and `IUtf8SpanParsable<T>`, and the value type implements `IUtf8SpanSerializable<TSelf>` | `JsonUtf8SpanSerializableValueConverter<TSelf, T>` |
 | `ValueJson.String` | Implements `ISpanFormattable` and `ISpanParsable<T>`         | `JsonSpanSerializableValueConverter<TSelf, T>`       |
 
 System.Text.Json source generation cannot see an attribute that another generator adds. A `JsonSerializerContext` in
@@ -155,10 +160,10 @@ Stored text that is not a valid value throws `FormatException` from `Parse`.
 
 ### Customisation hooks
 
-- Define a static `GetString(string)` or `GetString(ReadOnlySpan<char>)` method on the struct to route formatted strings through interning or pooling (see `CodeStringPool`).
+- Define a static `GetString(string)` or `GetString(ReadOnlySpan<char>)` method returning `string` on the struct to route formatted strings through interning or pooling (see `CodeStringPool`).
 - Define `Equals(TSelf)`, `CompareTo(TSelf)`, `GetHashCode()`, `TryFormat`, `ToString`, `Parse` or `TryParse` on the struct to opt out of generating that member. The generator matches by signature, not just name, and an alias, a qualified name or a nullable annotation makes no difference. An `Equals(object)` override is kept too.
 - Implement `IEquatable<TSelf>.Equals` or `IComparable<TSelf>.CompareTo` explicitly and the generator emits a public member that calls it, so the operators use your implementation.
-- Implementing `IUtf8SpanFormattable` / `IUtf8SpanParsable<TSelf>` on the underlying type enables UTF-8 method emission; you must also declare `IUtf8SpanSerializable<TSelf>` on the value type to opt in.
+- Generated convenience overloads also call explicit implementations of `IFormattable.ToString`, `ISpanFormattable.TryFormat` and `ISpanParsable<TSelf>.TryParse`.
 
 ## Project layout
 
@@ -179,7 +184,7 @@ AccessibilityHelper.cs           # Maps Roslyn Accessibility values to keywords
 ## Pipeline
 
 1. `SyntaxProvider.ForAttributeWithMetadataName` — registers an incremental pipeline for each of the four marker attributes (`EquatableValueAttribute`, `ComparableValueAttribute`, `AddableValueAttribute` and `DivisibleValueAttribute`).
-2. `GetValueTypeSpec` — resolves the wrapped type from the value-type interface, inspects declared constructors and methods across all partial declarations of the target struct to decide what to skip, reads attribute arguments, and builds a value-equatable `ValueTypeSpec` of the appropriate subtype once per symbol.
+2. `Analyse` checks the markers and resolves the required interface for the annotated struct. `GetValueTypeSpec` reads attribute arguments and inspects members across partial declarations to build a value-equatable `ValueTypeSpec`.
 3. `Emitter.GenerateValueStruct` — writes one source file per value type via `RegisterSourceOutput`.
    Its hint combines the namespace and containing-type metadata identity with a stable digest, so
    equal simple names and names differing only by case remain distinct.

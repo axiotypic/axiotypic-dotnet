@@ -33,6 +33,9 @@ public sealed class GlobalTypes
     public const string EqualityComparer = "global::System.Collections.Generic.EqualityComparer";
 
     // System.Numerics
+    public const string IAdditionOperators = "global::System.Numerics.IAdditionOperators";
+    public const string ISubtractionOperators = "global::System.Numerics.ISubtractionOperators";
+    public const string IUnaryPlusOperators = "global::System.Numerics.IUnaryPlusOperators";
     public const string IDecrementOperators = "global::System.Numerics.IDecrementOperators";
     public const string IIncrementOperators = "global::System.Numerics.IIncrementOperators";
     public const string IUnaryNegationOperators = "global::System.Numerics.IUnaryNegationOperators";

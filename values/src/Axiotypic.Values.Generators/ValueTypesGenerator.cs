@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text;
 using Axiotypic.Values.Generators.Extensions;
@@ -9,7 +8,6 @@ using Axiotypic.Values.Generators.Model;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Text;
 
 namespace Axiotypic.Values.Generators;
 
@@ -44,26 +42,24 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         ValueTypeKind valueTypeKind,
         IncrementalValueProvider<bool> hasJsonSerializerContext)
     {
-        var diagnostics = context.SyntaxProvider.ForAttributeWithMetadataName(
+        var analyses = context.SyntaxProvider.ForAttributeWithMetadataName(
             attributeMetadataName,
             predicate: static (node, _) => node is StructDeclarationSyntax,
-            transform: static (ctx, ct) => GetUsageDiagnostic(ctx, ct))
-            .Where(static diagnostic => diagnostic is not null);
+            transform: (ctx, ct) => Analyse(ctx, valueTypeKind, ct));
+
         context.RegisterSourceOutput(
-            diagnostics.Combine(context.CompilationProvider),
-            static (spc, pair) => spc.ReportDiagnostic(pair.Left!.Value.ToDiagnostic(pair.Right)));
+            analyses.Where(static result => result.Diagnostic is not null).Combine(context.CompilationProvider),
+            static (spc, pair) => spc.ReportDiagnostic(pair.Left.Diagnostic!.Value.ToDiagnostic(pair.Right)));
 
-        var specs = context.SyntaxProvider
-            .ForAttributeWithMetadataName(
-                attributeMetadataName,
-                predicate: static (node, _) => node is StructDeclarationSyntax,
-                transform: (ctx, ct) => GetValueTypeSpec(ctx, valueTypeKind, ct))
-            .Where(static spec => spec is not null);
-
-        context.RegisterSourceOutput(specs, static (spc, spec) => EmitSpec(spc, spec!));
+        var specs = analyses.Where(static result => result.Spec is not null).Select(static (result, _) => result.Spec!);
+        context.RegisterSourceOutput(specs, static (spc, spec) =>
+        {
+            spc.CancellationToken.ThrowIfCancellationRequested();
+            spc.AddSource(spec.SourceHintName, Emitter.GenerateValueStruct(spec));
+        });
 
         var jsonDiagnostics = specs
-            .Where(static spec => spec!.JsonDiagnostic is not null || spec.JsonSourceGenerationDiagnostic is not null)
+            .Where(static spec => spec.JsonDiagnostic is not null || spec.JsonSourceGenerationDiagnostic is not null)
             .Combine(hasJsonSerializerContext)
             .Combine(context.CompilationProvider);
 
@@ -71,7 +67,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         {
             var ((spec, hasContext), compilation) = pair;
 
-            if (spec!.JsonDiagnostic is { } diagnostic)
+            if (spec.JsonDiagnostic is { } diagnostic)
             {
                 spc.ReportDiagnostic(diagnostic.ToDiagnostic(compilation));
             }
@@ -83,90 +79,86 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         });
     }
 
-    private static EquatableDiagnostic? GetUsageDiagnostic(GeneratorAttributeSyntaxContext context, CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        var type = (INamedTypeSymbol)context.TargetSymbol;
-        var markers = type.GetAttributes().Where(static attribute => attribute.AttributeClass?.ToDisplayString()
-            is TypeNames.EquatableValueAttributeFullName or TypeNames.ComparableValueAttributeFullName
-            or TypeNames.AddableValueAttributeFullName or TypeNames.DivisibleValueAttributeFullName).ToArray();
-        if (markers.Length == 0
-            || !ReferenceEquals(context.Attributes[0].ApplicationSyntaxReference?.GetSyntax(ct),
-                markers[0].ApplicationSyntaxReference?.GetSyntax(ct)))
-        {
-            return null;
-        }
-
-        var descriptor = markers.Length > 1 ? Diagnostics.MultipleMarkers
-            : !type.AllInterfaces.Any(IsValueTypeInterface) ? Diagnostics.MissingValueInterface : null;
-        if (descriptor is null)
-        {
-            return null;
-        }
-
-        var location = context.TargetNode.GetLocation();
-        return EquatableDiagnostic.Create(descriptor, location, type.Name);
-    }
-
-    private static void EmitSpec(SourceProductionContext context, ValueTypeSpec value)
-    {
-        context.CancellationToken.ThrowIfCancellationRequested();
-
-        var diagnostics = new List<Diagnostic>();
-        var result = Emitter.GenerateValueStruct(value, diagnostics.Add);
-
-        context.AddSource(value.SourceHintName, result);
-
-        foreach (var d in diagnostics)
-        {
-            context.ReportDiagnostic(d);
-        }
-    }
-
-    private static ValueTypeSpec? GetValueTypeSpec(
+    private static (ValueTypeSpec? Spec, EquatableDiagnostic? Diagnostic) Analyse(
         GeneratorAttributeSyntaxContext context,
         ValueTypeKind valueTypeKind,
         CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
 
-        if (context.TargetNode is not StructDeclarationSyntax structDeclarationSyntax
-            || context.TargetSymbol is not INamedTypeSymbol namedTypeSymbol
-            || context.Attributes.IsDefaultOrEmpty)
-        {
-            return null;
-        }
+        var syntax = (StructDeclarationSyntax)context.TargetNode;
+        var type = (INamedTypeSymbol)context.TargetSymbol;
+        var marker = context.Attributes[0];
 
-        // Ensure exactly one value-type marker attribute is applied across all partial declarations,
-        // and emit once for the primary attribute application.
-        AttributeData? primaryAttribute = null;
-        var markerAttributeCount = 0;
-
-        foreach (var attr in namedTypeSymbol.GetAttributes())
+        // Each marker has its own pipeline. Only the first reports conflicts across partial declarations.
+        var foundMarker = false;
+        foreach (var attribute in type.GetAttributes())
         {
-            var attrFullName = attr.AttributeClass?.ToDisplayString();
-            if (attrFullName is TypeNames.EquatableValueAttributeFullName
+            if (attribute.AttributeClass?.ToDisplayString() is TypeNames.EquatableValueAttributeFullName
                 or TypeNames.ComparableValueAttributeFullName
                 or TypeNames.AddableValueAttributeFullName
                 or TypeNames.DivisibleValueAttributeFullName)
             {
-                primaryAttribute ??= attr;
-                markerAttributeCount++;
+                if (foundMarker)
+                {
+                    return (null, EquatableDiagnostic.Create(Diagnostics.MultipleMarkers, syntax.Identifier.GetLocation(), type.Name));
+                }
+
+                if (attribute.ApplicationSyntaxReference?.SyntaxTree != marker.ApplicationSyntaxReference?.SyntaxTree
+                    || attribute.ApplicationSyntaxReference?.Span != marker.ApplicationSyntaxReference?.Span)
+                {
+                    return default;
+                }
+
+                foundMarker = true;
             }
         }
 
-        if (markerAttributeCount != 1 || primaryAttribute is null)
+        var interfaceName = valueTypeKind switch
         {
-            return null;
+            ValueTypeKind.Equatable => TypeNames.IEquatableValueInterfaceName,
+            ValueTypeKind.Comparable => TypeNames.IComparableValueInterfaceName,
+            ValueTypeKind.Addable => TypeNames.AddableValueInterfaceName,
+            ValueTypeKind.Divisible => TypeNames.IDivisibleValueInterfaceName,
+            _ => throw new ArgumentOutOfRangeException(nameof(valueTypeKind)),
+        };
+
+        var compilation = context.SemanticModel.Compilation;
+        var contract = compilation.GetTypeByMetadataName($"{TypeNames.ValueTypesNamespace}.{interfaceName}`2");
+        var valueInterface = FindSelfInterface(type, contract);
+        if (valueInterface is null)
+        {
+            return (null, EquatableDiagnostic.Create(
+                Diagnostics.MissingValueInterface, syntax.Identifier.GetLocation(), type.Name, interfaceName));
         }
 
-        var currentAttrSyntax = context.Attributes[0].ApplicationSyntaxReference?.GetSyntax(ct);
-        var primaryAttrSyntax = primaryAttribute.ApplicationSyntaxReference?.GetSyntax(ct);
-        if (!ReferenceEquals(currentAttrSyntax, primaryAttrSyntax))
+        var utf8 = FindSelfInterface(type, compilation.GetTypeByMetadataName("Axiotypic.Values.Primitives.IUtf8SpanSerializable`1"));
+        return (GetValueTypeSpec(syntax, type, marker, valueTypeKind, valueInterface.TypeArguments[1], utf8 is not null, ct), null);
+    }
+
+    internal static INamedTypeSymbol? FindSelfInterface(ITypeSymbol type, INamedTypeSymbol? definition)
+    {
+        foreach (var contract in type.AllInterfaces)
         {
-            return null;
+            if (SymbolEqualityComparer.Default.Equals(contract.OriginalDefinition, definition)
+                && SymbolEqualityComparer.Default.Equals(contract.TypeArguments[0], type))
+            {
+                return contract;
+            }
         }
 
+        return null;
+    }
+
+    private static ValueTypeSpec GetValueTypeSpec(
+        StructDeclarationSyntax structDeclarationSyntax,
+        INamedTypeSymbol namedTypeSymbol,
+        AttributeData primaryAttribute,
+        ValueTypeKind valueTypeKind,
+        ITypeSymbol containedTypeSymbol,
+        bool implementsUtf8,
+        CancellationToken ct)
+    {
         var emitConstructor = true;
         var maxSerializedCharLength = 0;
         var emitImplicitDowncast = true;
@@ -198,71 +190,24 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
 
         ct.ThrowIfCancellationRequested();
 
-        var ns = GetNamespace(structDeclarationSyntax);
+        var ns = GetNamespace(namedTypeSymbol);
         var parent = GetParentClasses(structDeclarationSyntax);
 
-        var implementedInterfaces = namedTypeSymbol.AllInterfaces;
-        var valueTypeInterface = implementedInterfaces
-            .Where(static i => IsValueTypeInterface(i) && i.TypeArguments.Length == 2)
-            .OrderByDescending(GetValueTypeInterfaceRank)
-            .FirstOrDefault();
-        var utf8SerializableInterface = namedTypeSymbol.Interfaces.FirstOrDefault(static i => i.Name == TargetNames.IUtf8SpanSerializableInterfaceName);
-
-        ct.ThrowIfCancellationRequested();
-
-        if (valueTypeInterface is null)
-        {
-            return null;
-        }
-
-        var containedTypeSymbol = valueTypeInterface.TypeArguments[1];
         var containedTypeFullName = containedTypeSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        var containedTypeInterfaces = containedTypeSymbol.AllInterfaces;
-
-        var emitTryParseUtf8SpanMethod = false;
-        var emitParseUtf8Method = false;
-        var emitTryFormatUtf8Method = false;
-        var emitUtf8SpanSerializableInterface = false;
-
-        // Only attempt to find UTF8 interfaces on contained type if `IUtf8SpanSerializable` interface is present
-        if (utf8SerializableInterface is not null)
-        {
-            foreach (var i in containedTypeInterfaces)
-            {
-                if (i.Name == TargetNames.IUtf8SpanSerializableInterfaceName)
-                {
-                    emitTryFormatUtf8Method = true;
-                    emitTryParseUtf8SpanMethod = true;
-                    emitParseUtf8Method = true;
-                    emitUtf8SpanSerializableInterface = true;
-                    break;
-                }
-
-                if (i.Name == TargetNames.IUtf8SpanFormattableInterfaceName)
-                {
-                    emitTryFormatUtf8Method = true;
-                    continue;
-                }
-
-                if (i.Name == TargetNames.IUtf8SpanParsableInterfaceName)
-                {
-                    emitTryParseUtf8SpanMethod = true;
-                    emitParseUtf8Method = true;
-                    continue;
-                }
-            }
-
-            if (!emitUtf8SpanSerializableInterface)
-            {
-                emitUtf8SpanSerializableInterface = emitTryFormatUtf8Method && emitTryParseUtf8SpanMethod && emitParseUtf8Method;
-            }
-        }
+        var emitTryFormatUtf8Method = implementsUtf8
+            && ImplementsSystemInterface(containedTypeSymbol, TargetNames.IUtf8SpanFormattableInterfaceName);
+        var emitParseUtf8Method = implementsUtf8
+            && ImplementsSystemInterface(containedTypeSymbol, TargetNames.IUtf8SpanParsableInterfaceName, selfTyped: true);
+        var emitTryParseUtf8SpanMethod = emitParseUtf8Method;
+        var supportsUtf8 = emitTryFormatUtf8Method && emitParseUtf8Method;
 
         // Check declared constructors across all partial declarations of the struct.
         foreach (var constructor in namedTypeSymbol.InstanceConstructors)
         {
             if (!constructor.IsImplicitlyDeclared
                 && constructor.Parameters.Length == 2
+                && constructor.Parameters[0].RefKind == RefKind.None
+                && constructor.Parameters[1].RefKind == RefKind.None
                 && SymbolEqualityComparer.Default.Equals(constructor.Parameters[0].Type, containedTypeSymbol)
                 && constructor.Parameters[1].Type.SpecialType == SpecialType.System_Boolean)
             {
@@ -401,7 +346,6 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         spec.EmitTryParseSpanMethod = emitTryParseSpanMethod;
 
         // IUtf8SpanSerializable
-        spec.EmitUtf8SpanSerializableInterface = emitUtf8SpanSerializableInterface;
         spec.EmitTryFormatUtf8Method = emitTryFormatUtf8Method;
         spec.EmitParseUtf8Method = emitParseUtf8Method;
         spec.EmitTryParseUtf8Method = emitTryParseUtf8SpanMethod;
@@ -412,7 +356,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
 
         if (jsonForm != JsonForm.None)
         {
-            SetJsonConverter(spec, jsonForm, namedTypeSymbol, containedTypeSymbol, utf8SerializableInterface is not null,
+            SetJsonConverter(spec, jsonForm, namedTypeSymbol, containedTypeSymbol, supportsUtf8,
                 parent, structDeclarationSyntax.Identifier.GetLocation());
         }
 
@@ -443,7 +387,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         JsonForm jsonForm,
         INamedTypeSymbol valueType,
         ITypeSymbol containedType,
-        bool declaresUtf8SpanSerializable,
+        bool supportsUtf8,
         ParentClass? parent,
         Location location)
     {
@@ -463,14 +407,10 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
                 break;
 
             case JsonForm.String:
-                var containedInterfaces = containedType.AllInterfaces;
-                var utf8 = declaresUtf8SpanSerializable
-                    && containedInterfaces.Any(static i => i.Name == TargetNames.IUtf8SpanFormattableInterfaceName)
-                    && containedInterfaces.Any(static i => i.Name == TargetNames.IUtf8SpanParsableInterfaceName);
-                var span = containedInterfaces.Any(static i => i.Name == TargetNames.ISpanFormattableInterfaceName)
-                    && containedInterfaces.Any(static i => i.Name == TargetNames.ISpanParsableInterfaceName);
+                var span = ImplementsSystemInterface(containedType, TargetNames.ISpanFormattableInterfaceName)
+                    && ImplementsSystemInterface(containedType, TargetNames.ISpanParsableInterfaceName, selfTyped: true);
 
-                converter = utf8 ? "JsonUtf8SpanSerializableValueConverter"
+                converter = supportsUtf8 ? "JsonUtf8SpanSerializableValueConverter"
                     : span ? "JsonSpanSerializableValueConverter"
                     : null;
                 typeArguments = $"{spec.ValueTypeName}, {spec.ContainedValueTypeName}";
@@ -587,94 +527,47 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         return hint.ToString();
     }
 
-    private static bool IsValueTypeInterface(INamedTypeSymbol? interfaceSymbol)
+    private static bool ImplementsSystemInterface(ITypeSymbol type, string name, bool selfTyped = false)
     {
-        return interfaceSymbol?.Name is "IEquatableValue" or "IComparableValue" or "IAddableValue" or "IDivisibleValue";
-    }
-
-    private static int GetValueTypeInterfaceRank(INamedTypeSymbol interfaceSymbol)
-    {
-        return interfaceSymbol.Name switch
+        foreach (var contract in type.AllInterfaces)
         {
-            "IDivisibleValue" => 4,
-            "IAddableValue" => 3,
-            "IComparableValue" => 2,
-            "IEquatableValue" => 1,
-            _ => 0,
-        };
-    }
-
-    internal static string GetNamespace(BaseTypeDeclarationSyntax syntax)
-    {
-        var nameSpace = string.Empty;
-
-        // Get the containing syntax node for the type declaration (could be a nested type, for example)
-        var potentialNamespaceParent = syntax.Parent;
-
-        // Keep moving "out" of nested classes etc until we get to a namespace or until we run out of parents
-        while (potentialNamespaceParent is not null and
-               not NamespaceDeclarationSyntax
-               and not FileScopedNamespaceDeclarationSyntax)
-        {
-            potentialNamespaceParent = potentialNamespaceParent.Parent;
-        }
-
-        // Build up the final namespace by looping until we no longer have a namespace declaration
-        if (potentialNamespaceParent is not BaseNamespaceDeclarationSyntax namespaceParent)
-        {
-            return nameSpace;
-        }
-
-        // We have a namespace. Use that as the type
-        nameSpace = namespaceParent.Name.ToString();
-
-        // Keep moving "out" of the namespace declarations until we run out of nested namespace declarations
-        while (true)
-        {
-            if (namespaceParent.Parent is not NamespaceDeclarationSyntax parent)
+            if (contract.Name == name && contract.IsInSystemNamespace()
+                && contract.Arity == (selfTyped ? 1 : 0)
+                && (!selfTyped || SymbolEqualityComparer.Default.Equals(contract.TypeArguments[0], type)))
             {
-                break;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal static string GetNamespace(INamedTypeSymbol type)
+    {
+        return type.ContainingNamespace.IsGlobalNamespace
+            ? string.Empty
+            : type.ContainingNamespace.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat);
+    }
+
+    internal static ParentClass? GetParentClasses(BaseTypeDeclarationSyntax syntax)
+    {
+        ParentClass? child = null;
+        for (var parent = syntax.Parent as TypeDeclarationSyntax; parent is not null; parent = parent.Parent as TypeDeclarationSyntax)
+        {
+            var keyword = parent.IsKind(SyntaxKind.RecordStructDeclaration) ? "record struct" : parent.Keyword.ValueText;
+            var name = parent.Identifier.Text;
+            if (parent.TypeParameterList is { } parameters)
+            {
+                // Repeat names and variance, without duplicating attributes on type parameters.
+                name += "<" + string.Join(", ", parameters.Parameters.Select(static parameter =>
+                    parameter.VarianceKeyword.IsKind(SyntaxKind.None)
+                        ? parameter.Identifier.Text
+                        : $"{parameter.VarianceKeyword.Text} {parameter.Identifier.Text}")) + ">";
             }
 
-            // Add the outer namespace as a prefix to the final namespace
-            nameSpace = $"{parent.Name}.{nameSpace}";
-            namespaceParent = parent;
+            child = new ParentClass(keyword, name, child);
         }
 
-        return nameSpace;
-    }
-
-    internal static ParentClass? GetParentClasses(BaseTypeDeclarationSyntax typeSyntax)
-    {
-        // Try and get the parent syntax. If it isn't a type like class/struct, this will be null
-        var parentSyntax = typeSyntax.Parent as TypeDeclarationSyntax;
-        ParentClass? parentClassInfo = null;
-
-        // Keep looping while we're in a supported nested type
-        while (parentSyntax != null && IsAllowedKind(parentSyntax.Kind()))
-        {
-            // Record the parent type keyword (class/struct etc) and name
-            parentClassInfo = new(
-                keyword: parentSyntax.IsKind(SyntaxKind.RecordStructDeclaration)
-                    ? "record struct"
-                    : parentSyntax.Keyword.ValueText,
-                name: parentSyntax.Identifier.ToString() + parentSyntax.TypeParameterList,
-                child: parentClassInfo); // set the child link (null initially)
-
-            // Move to the next outer type
-            parentSyntax = parentSyntax.Parent as TypeDeclarationSyntax;
-        }
-
-        // return a link to the outermost parent type
-        return parentClassInfo;
-    }
-
-    // We can only be nested in class/struct/record/record struct
-    private static bool IsAllowedKind(SyntaxKind kind)
-    {
-        return kind is SyntaxKind.ClassDeclaration or
-            SyntaxKind.StructDeclaration or
-            SyntaxKind.RecordDeclaration or
-            SyntaxKind.RecordStructDeclaration;
+        return child;
     }
 }

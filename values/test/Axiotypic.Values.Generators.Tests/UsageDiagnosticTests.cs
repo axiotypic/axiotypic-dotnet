@@ -18,4 +18,43 @@ public sealed class UsageDiagnosticTests
         Assert.True(diagnostic.Location.IsInSource);
         Assert.Single(result.NewCompilation.SyntaxTrees);
     }
+
+    [Theory]
+    [InlineData("ComparableValue", "IEquatableValue<Invalid, int>", "IComparableValue")]
+    [InlineData("EquatableValue", "IEquatableValue<Label, Axiotypic.Values.Primitives.CharSequence>", "IEquatableValue")]
+    [InlineData("AddableValue", "Other.IAddableValue<Invalid, int>", "IAddableValue")]
+    public void Marker_requires_its_own_interface_for_the_annotated_type(string marker, string contract, string expected)
+    {
+        var compilation = CompilationHelper.CreateCompilation(
+            $$"""
+            using Axiotypic.Values;
+            namespace Other { public interface IAddableValue<TSelf, T> {} }
+
+            [{{marker}}]
+            public readonly partial struct Invalid : {{contract}} {}
+            """);
+
+        var result = CompilationHelper.RunValuesSourceGenerator(compilation);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal("AXVG0002", diagnostic.Id);
+        Assert.Contains(expected, diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.Single(result.NewCompilation.SyntaxTrees);
+    }
+
+    [Fact]
+    public void Reports_conflicting_markers_on_partial_declarations_only_once()
+    {
+        var compilation = CompilationHelper.CreateCompilation(
+            """
+            using Axiotypic.Values;
+            [EquatableValue] public readonly partial struct Invalid {}
+            [ComparableValue] public readonly partial struct Invalid {}
+            """);
+
+        var result = CompilationHelper.RunValuesSourceGenerator(compilation);
+
+        Assert.Equal("AXVG0001", Assert.Single(result.Diagnostics).Id);
+        Assert.Single(result.NewCompilation.SyntaxTrees);
+    }
 }

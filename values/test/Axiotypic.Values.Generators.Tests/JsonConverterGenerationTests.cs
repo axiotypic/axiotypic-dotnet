@@ -14,39 +14,32 @@ public sealed class JsonConverterGenerationTests : ValueTypeGenerationTests
     }
 
     /// <summary>
-    /// Each row mirrors the hand-written attribute on an existing type, named in the comment.
+    /// Each row gives the underlying type, JSON form, UTF-8 support and expected converter.
     /// </summary>
     public static TheoryData<string, string, bool, string> Converters => new()
     {
-        // Count, MeasureId and the other ulong identifiers.
         { "ulong", "Number", true, "JsonUInt64ValueConverter<Shapes.Wrapper>" },
-        // AgreementLevel.
         { "int", "Number", false, "JsonInt32ValueConverter<Shapes.Wrapper>" },
-        // BehaviorFrequency, Completeness and SpeechClarity.
         { "byte", "Number", true, "JsonByteValueConverter<Shapes.Wrapper>" },
-        // Amount, Percent, Proportion and SignedRatio.
         { "decimal", "Number", true, "JsonDecimalValueConverter<Shapes.Wrapper>" },
-        // UInt16Value.
         { "ushort", "Number", false, "JsonUInt16ValueConverter<Shapes.Wrapper>" },
-        // RoleId.
         { "uint", "Number", true, "JsonUInt32ValueConverter<Shapes.Wrapper>" },
-        // Binary, whose 0 and 1 are JSON strings.
+        { "sbyte", "Number", false, "JsonSByteValueConverter<Shapes.Wrapper>" },
+        { "short", "Number", true, "JsonInt16ValueConverter<Shapes.Wrapper>" },
+        { "long", "Number", false, "JsonInt64ValueConverter<Shapes.Wrapper>" },
+        { "float", "Number", true, "JsonSingleValueConverter<Shapes.Wrapper>" },
+        { "double", "Number", false, "JsonDoubleValueConverter<Shapes.Wrapper>" },
         { "byte", "String", true, "JsonUtf8SpanSerializableValueConverter<Shapes.Wrapper, byte>" },
-        // ClinicalConceptCode.
         { "long", "String", true, "JsonUtf8SpanSerializableValueConverter<Shapes.Wrapper, long>" },
-        // A short code, written as text.
         { "short", "String", false, "JsonSpanSerializableValueConverter<Shapes.Wrapper, short>" },
-        // Tag and Identifier.
         { "Axiotypic.Values.Primitives.AsciiString", "String", true, "JsonUtf8SpanSerializableValueConverter<Shapes.Wrapper, Axiotypic.Values.Primitives.AsciiString>" },
-        // TrafficLight, which does not declare UTF-8 support.
         { "Axiotypic.Values.Primitives.AsciiString", "String", false, "JsonSpanSerializableValueConverter<Shapes.Wrapper, Axiotypic.Values.Primitives.AsciiString>" },
-        // Label.
         { "Axiotypic.Values.Primitives.CharSequence", "String", false, "JsonSpanSerializableValueConverter<Shapes.Wrapper, Axiotypic.Values.Primitives.CharSequence>" },
     };
 
     [Theory]
     [MemberData(nameof(Converters))]
-    public void Attaches_the_converter_that_matches_the_hand_written_attribute(
+    public void Attaches_the_converter_for_the_requested_json_form(
         string underlying, string json, bool utf8, string expectedConverter)
     {
         var result = Run(Wrapper(underlying, $"Json = ValueJson.{json}", utf8));
@@ -83,6 +76,45 @@ public sealed class JsonConverterGenerationTests : ValueTypeGenerationTests
         Assert.Contains(reason, diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
         Assert.True(diagnostic.Location.IsInSource);
         Assert.Null(GetJsonConverter(result.NewCompilation));
+    }
+
+    [Fact]
+    public void Inherited_utf8_contract_enables_utf8_members_and_converter()
+    {
+        var result = Run("""
+            using Axiotypic.Values;
+            using Axiotypic.Values.Primitives;
+
+            namespace Shapes;
+
+            public interface ICode<T> : IEquatableValue<T, int>, IUtf8SpanSerializable<T> where T : struct, ICode<T>;
+
+            [EquatableValue(Json = ValueJson.String, MaxSerializedCharLength = 11)]
+            public readonly partial struct Wrapper : ICode<Wrapper>
+            {
+                public static int MaxSerializedByteLength => 11;
+                public static bool IsValidValue(int value) => true;
+            }
+            """);
+
+        Assert.Empty(result.Diagnostics);
+        AssertDiagnosticsCount(0, [.. Errors(result.NewCompilation)]);
+        Assert.Equal("JsonUtf8SpanSerializableValueConverter", GetJsonConverter(result.NewCompilation)?.Name);
+    }
+
+    [Fact]
+    public void Unrelated_utf8_interface_does_not_enable_utf8_generation()
+    {
+        var source = Wrapper("int", "Json = ValueJson.String", utf8: true) + """
+
+            public interface IUtf8SpanSerializable<T>;
+            """;
+
+        var result = Run(source);
+
+        Assert.Empty(result.Diagnostics);
+        AssertDiagnosticsCount(0, [.. Errors(result.NewCompilation)]);
+        Assert.Equal("JsonSpanSerializableValueConverter", GetJsonConverter(result.NewCompilation)?.Name);
     }
 
     [Fact]

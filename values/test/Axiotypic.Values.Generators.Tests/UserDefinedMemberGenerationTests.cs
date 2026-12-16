@@ -186,6 +186,84 @@ public sealed class UserDefinedMemberGenerationTests : ValueTypeGenerationTests
     }
 
     [Fact]
+    public void Overloads_with_incompatible_signatures_do_not_replace_generated_members()
+    {
+        var type = GenerateAndLoad(
+            """
+            [EquatableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IEquatableValue<Sample, int>
+            {
+                public static bool IsValidValue(int value) => true;
+
+                private Sample(ref int value, bool skipValidation) => _value = value;
+
+                private static int GetString(string s) => 0;
+            }
+            """);
+
+        Assert.Equal("42", Create(type, 42).ToString());
+    }
+
+    [Fact]
+    public void Convenience_members_use_explicit_formatting_and_parsing_implementations()
+    {
+        var type = GenerateAndLoad(
+            """
+            [EquatableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IEquatableValue<Sample, int>
+            {
+                public static bool IsValidValue(int value) => true;
+
+                string IFormattable.ToString(string? format, IFormatProvider? provider) => "custom";
+
+                bool ISpanFormattable.TryFormat(Span<char> destination, out int written, ReadOnlySpan<char> format, IFormatProvider? provider)
+                {
+                    written = 1;
+                    destination[0] = 'A';
+                    return true;
+                }
+
+                static bool ISpanParsable<Sample>.TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out Sample result)
+                {
+                    result = new(42);
+                    return true;
+                }
+
+                public string Format()
+                {
+                    Span<char> buffer = stackalloc char[11];
+                    TryFormatInvariant(buffer, out var written);
+                    return buffer[..written].ToString();
+                }
+            }
+            """);
+
+        var value = Create(type, 42);
+        Assert.Equal("custom", value.ToString());
+        Assert.Equal("A", Invoke(type, "Format", [], value));
+        Assert.Equal(value, Invoke(type, "Parse", [typeof(string)], null, "ignored"));
+    }
+
+    [Fact]
+    public void Generated_ToString_checks_the_default_before_calling_a_custom_formatter()
+    {
+        var type = GenerateAndLoad(
+            """
+            [EquatableValue(RejectDefault = true, MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IEquatableValue<Sample, int>
+            {
+                public static bool IsValidValue(int value) => value > 0;
+
+                public bool TryFormat(Span<char> destination, out int written, ReadOnlySpan<char> format, IFormatProvider? provider)
+                    => _value.TryFormat(destination, out written, format, provider);
+            }
+            """);
+
+        Assert.Throws<InvalidOperationException>(() => Activator.CreateInstance(type)!.ToString());
+        Assert.Equal("42", Create(type, 42).ToString());
+    }
+
+    [Fact]
     public void GetString_is_used_however_its_parameter_type_is_spelled()
     {
         var type = GenerateAndLoad(

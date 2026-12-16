@@ -90,7 +90,7 @@ public readonly partial struct ByteBinary
     // IEquatable<T>
 
     /// <inheritdoc/>
-    public bool Equals(ByteBinary other) => _value.Equals(other._value);
+    public bool Equals(ByteBinary other) => global::System.Collections.Generic.EqualityComparer<byte>.Default.Equals(_value, other._value);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is ByteBinary other && Equals(other);
