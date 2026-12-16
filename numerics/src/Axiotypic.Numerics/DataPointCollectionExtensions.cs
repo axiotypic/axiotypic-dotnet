@@ -7,9 +7,6 @@ using Axiotypic.Collections.Memory;
 
 namespace Axiotypic.Numerics;
 
-#pragma warning disable AXIOTYPIC001 // ArrayBuilder ref struct
-
-
 /// <summary>
 /// Extensions for materialising sequences of <see cref="DataPoint{T}"/> values
 /// into <see cref="Memory{T}"/>, <see cref="TensorSpan{T}"/>, or <see cref="Tensor{T}"/>
@@ -25,14 +22,7 @@ public static class DataPointCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(source);
 
-        using var builder = new ArrayBuilder<DataPoint<T>>();
-
-        foreach (var item in source)
-        {
-            builder.Add(item);
-        }
-
-        return builder.ToMemory();
+        return source.ToArray();
     }
 
     /// <summary>
@@ -46,26 +36,8 @@ public static class DataPointCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(source);
 
-        var initialCapacity = 512;
-
-        if (source is ICollection<DataPoint<T>> collection)
-        {
-            initialCapacity = collection.Count * 2;
-        }
-        else if (source is IReadOnlyCollection<DataPoint<T>> ReadOnlyListCollection)
-        {
-            initialCapacity = ReadOnlyListCollection.Count * 2;
-        }
-
-        using var builder = new ArrayBuilder<T>(initialCapacity, rentFromPool: true);
-
-        foreach (var point in source)
-        {
-            builder.Add(point.X);
-            builder.Add(point.Y);
-        }
-
-        return new TensorSpan<T>(builder.ToMemory().Span, [builder.Count / 2, 2], []);
+        var coordinates = CollectCoordinates(source);
+        return new TensorSpan<T>(coordinates, [coordinates.Length / 2, 2], []);
     }
 
     /// <summary>
@@ -79,18 +51,24 @@ public static class DataPointCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(source);
 
-        var initialCapacity = 512;
+        var coordinates = CollectCoordinates(source);
+        return Tensor.Create(coordinates, [coordinates.Length / 2, 2]);
+    }
 
-        if (source is ICollection<DataPoint<T>> collection)
+    private static T[] CollectCoordinates<T>(IEnumerable<DataPoint<T>> source)
+        where T : struct, INumber<T>
+    {
+        // Fill the result directly when the count is known. If it changes during
+        // enumeration the builder can still grow or trim to the actual size.
+        if (!source.TryGetNonEnumeratedCount(out var count) && source is IReadOnlyCollection<DataPoint<T>> points)
         {
-            initialCapacity = collection.Count * 2;
-        }
-        else if (source is IReadOnlyCollection<DataPoint<T>> ReadOnlyListCollection)
-        {
-            initialCapacity = ReadOnlyListCollection.Count * 2;
+            count = points.Count;
         }
 
-        using var builder = new ArrayBuilder<T>(initialCapacity, rentFromPool: true);
+        T[] coordinates = count == 0 ? [] : new T[checked(count * 2)];
+#pragma warning disable AXIOTYPIC001 // The builder stays in this scope and owns any overflow buffer.
+        using var builder = new ArrayBuilder<T>(coordinates, rentFromPool: true);
+#pragma warning restore AXIOTYPIC001
 
         foreach (var point in source)
         {
@@ -98,6 +76,6 @@ public static class DataPointCollectionExtensions
             builder.Add(point.Y);
         }
 
-        return Tensor.Create(builder.ToArray(), [builder.Count / 2, 2]);
+        return builder.Count == coordinates.Length ? coordinates : builder.ToArray();
     }
 }
