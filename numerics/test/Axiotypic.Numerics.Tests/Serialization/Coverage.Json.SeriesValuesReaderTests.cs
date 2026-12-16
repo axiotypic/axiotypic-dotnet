@@ -153,6 +153,32 @@ public class CoverageJsonSeriesValuesReaderTests
     }
 
     [Fact]
+    public void ReadValues_FloatingPointPreservesNegativeZeroAndRoundsOnce()
+    {
+        var doubles = Assert.IsType<Series<double>>(ReadValues("""{"d":"float64","v":[-0]}"""));
+        var singles = Assert.IsType<Series<float>>(
+            ReadValues("""{"d":"float32","v":[-0,1.000000059604644775390626]}"""));
+        var halves = Assert.IsType<Series<Half>>(
+            ReadValues("""{"d":"float16","v":[-0,1.000488281250000001]}"""));
+
+        Assert.True(double.IsNegative(doubles[0]));
+        Assert.True(float.IsNegative(singles[0]));
+        Assert.True(Half.IsNegative(halves[0]));
+        // Both decimals lie just above the midpoint between 1 and its successor.
+        Assert.Equal(float.BitIncrement(1), singles[1]);
+        Assert.Equal(Half.BitIncrement(Half.One), halves[1]);
+    }
+
+    [Fact]
+    public void ReadValues_WholeNumberExponentCanOffsetALongMantissa()
+    {
+        var zeros = new string('0', 1_000_000);
+        var values = Assert.IsType<Series<int>>(
+            ReadValues("{\"d\":\"int32\",\"v\":[0." + zeros + "1e1000001,1" + zeros + "0e-1000001]}"));
+        Assert.Equal([1, 1], values.ToArray());
+    }
+
+    [Fact]
     public void ReadValues_FloatingPointSeries_ReadsIntegersAndExponentForm()
     {
         var doubles = Assert.IsType<Series<double>>(
