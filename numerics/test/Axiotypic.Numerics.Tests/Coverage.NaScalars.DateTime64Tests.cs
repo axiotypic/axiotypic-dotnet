@@ -195,6 +195,14 @@ public class NaScalarsDateTime64Tests
     }
 
     [Fact]
+    public void Multiply_WhenTheProductWrapsToTheEpoch_ThrowsOverflowException()
+    {
+        var value = new DateTime64(1L << 32);
+
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.Multiply(value, value));
+    }
+
+    [Fact]
     public void DivisionAndRemainder_ByZero_ThrowDivideByZeroException()
     {
         var five = new DateTime64(5);

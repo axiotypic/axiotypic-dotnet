@@ -179,6 +179,16 @@ public class NaScalarsNaValueTests
     }
 
     [Fact]
+    public void Equals_WithANullString_ReturnsFalse()
+    {
+        NaValue<string> text = "hello";
+
+        Assert.False(text.Equals((string?)null));
+        Assert.False(NaValue.Equals(text, null));
+        Assert.False(NaValue.Equals(NaValue<string>.Na, null));
+    }
+
+    [Fact]
     public void CompareTo_Object_ComparesNaValuesAndRejectsOtherTypes()
     {
         var one = Assert.IsAssignableFrom<IComparable>((NaValue<int>)1);

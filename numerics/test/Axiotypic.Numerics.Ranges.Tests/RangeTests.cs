@@ -42,6 +42,15 @@ public class RangeTests
     }
 
     [Fact]
+    public void Difference_WhenTheIntegerDistanceDoesNotFit_ThrowsOverflowException()
+    {
+        Assert.Equal(42, new Range<int>(-2, 40).Difference);
+        Assert.Equal(uint.MaxValue, Range<uint>.Unbounded.Difference);
+        _ = Assert.Throws<OverflowException>(() => Range<int>.Unbounded.Difference);
+        _ = Assert.Throws<OverflowException>(() => Range<long>.Unbounded.Difference);
+    }
+
+    [Fact]
     public void Includes_int32()
     {
         var r = new Range<int>(501, 9468);
@@ -139,7 +148,7 @@ public class RangeTests
     [InlineData("489512:6489512", 489512, 6489512)]
     public void TryParseInt32(string value, int start, int end)
     {
-        Assert.True(Range<long>.TryParse(value, CultureInfo.InvariantCulture, out var range));
+        Assert.True(Range<int>.TryParse(value, CultureInfo.InvariantCulture, out var range));
         Assert.Equal(start, range.Start);
         Assert.Equal(end, range.End);
     }

@@ -14,8 +14,7 @@ public readonly record struct UnboundedRange<T>
     where T : struct, IComparable<T>
 {
     /// <summary>
-    /// A range with no lower or upper bound. <see cref="Includes"/> returns <see langword="true"/>
-    /// for any value.
+    /// A range with no lower or upper bound. Floating-point NaN is still excluded.
     /// </summary>
     public static readonly UnboundedRange<T> Infinite;
 
@@ -57,31 +56,13 @@ public readonly record struct UnboundedRange<T>
     /// <summary>
     /// Indicates if the value is within the range specified.
     /// </summary>
-    /// <returns><see langword="true"/> if <paramref name="value"/> is greater that or equal to
-    /// <see cref="Start"/> and less than or equal to <see cref="End"/>, otherwise
-    /// <see langword="false"/>.</returns>
+    /// <returns><see langword="true"/> if <paramref name="value"/> satisfies every
+    /// specified bound and is not a floating-point NaN.</returns>
     public bool Includes(T value)
     {
-        if (IsFloatingPointNaN(value))
-        {
-            return false;
-        }
-
-        if (Start is not null)
-        {
-            return End is not null
-                ? Start.Value.CompareTo(value) <= 0 && End.Value.CompareTo(value) >= 0
-                : Start.Value.CompareTo(value) <= 0;
-        }
-
-        if (End is not null)
-        {
-            return End.Value.CompareTo(value) >= 0;
-        }
-
-        // Both null
-
-        return true;
+        return !IsFloatingPointNaN(value)
+            && (Start is null || Start.Value.CompareTo(value) <= 0)
+            && (End is null || End.Value.CompareTo(value) >= 0);
     }
 
     private static bool IsFloatingPointNaN(T value)

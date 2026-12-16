@@ -470,7 +470,7 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
 
     private DateTime64 Multiply(DateTime64 value)
     {
-        return new(TotalMilliseconds * value.TotalMilliseconds);
+        return new(checked(TotalMilliseconds * value.TotalMilliseconds));
     }
 
     private DateTime64 Subtract(DateTime64 value)
