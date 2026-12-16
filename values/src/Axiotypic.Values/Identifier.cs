@@ -208,7 +208,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
         if (prefix.Length > MaxPrefixLength)
         {
             return ThrowHelper.ThrowArgumentException<Identifier>(nameof(prefix),
-                $"Invalid {nameof(Identifier)} prefix '{prefix.ToString()}'");
+                $"Invalid {nameof(Identifier)} prefix.");
         }
 
         Span<byte> utf8 = stackalloc byte[MaxPrefixLength];
@@ -224,7 +224,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
         Debug.Assert(status is OperationStatus.InvalidData);
 
         return ThrowHelper.ThrowArgumentException<Identifier>(nameof(prefix),
-            $"Invalid {nameof(Identifier)} prefix '{prefix.ToString()}'");
+            $"Invalid {nameof(Identifier)} prefix.");
     }
 
     /// <summary>
@@ -240,7 +240,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
         if (!utf8Prefix.IsEmpty && !IsValidPrefix(utf8Prefix))
         {
             ThrowHelper.ThrowArgumentException(nameof(utf8Prefix),
-                $"Invalid {nameof(Identifier)} prefix '{Encoding.UTF8.GetString(utf8Prefix)}'");
+                $"Invalid {nameof(Identifier)} prefix.");
         }
 
         var idStartIndex = utf8Prefix.IsEmpty ? 0 : utf8Prefix.Length + 1;
@@ -322,7 +322,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
         if (prefix.Length > MaxPrefixLength)
         {
             return ThrowHelper.ThrowArgumentException<Identifier>(nameof(prefix),
-                $"Invalid {nameof(Identifier)} prefix '{prefix.ToString()}'");
+                $"Invalid {nameof(Identifier)} prefix.");
         }
 
         Span<byte> utf8 = stackalloc byte[MaxPrefixLength];
@@ -338,7 +338,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
         Debug.Assert(status is OperationStatus.InvalidData);
 
         return ThrowHelper.ThrowArgumentException<Identifier>(nameof(prefix),
-            $"Invalid {nameof(Identifier)} prefix '{prefix.ToString()}'");
+            $"Invalid {nameof(Identifier)} prefix.");
     }
 
     /// <summary>
@@ -357,7 +357,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
         if (!utf8Prefix.IsEmpty && !IsValidPrefix(utf8Prefix))
         {
             ThrowHelper.ThrowArgumentException(nameof(utf8Prefix),
-                $"Invalid {nameof(Identifier)} prefix '{Encoding.UTF8.GetString(utf8Prefix)}'");
+                $"Invalid {nameof(Identifier)} prefix.");
         }
 
         var idStartIndex = utf8Prefix.IsEmpty ? 0 : utf8Prefix.Length + 1;

@@ -688,7 +688,7 @@ public readonly partial struct UriSlug
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"Cannot parse the value '{Encoding.UTF8.GetString(utf8Text)}' as a {nameof(UriSlug)}");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(UriSlug)} value.");
         return default; // unreachable
     }
 

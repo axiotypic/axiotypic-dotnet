@@ -224,7 +224,7 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     {
         return TryParse(s, provider, out var result)
             ? result
-            : ThrowHelper.ThrowFormatException<LikePattern>($"Could not parse {nameof(LikePattern)} with value: {s}");
+            : ThrowHelper.ThrowFormatException<LikePattern>($"Invalid {nameof(LikePattern)} value.");
     }
 
     /// <summary>

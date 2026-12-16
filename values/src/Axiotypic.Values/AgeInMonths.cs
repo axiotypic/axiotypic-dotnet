@@ -140,7 +140,7 @@ public readonly record struct AgeInMonths : ISpanFormattable, ISpanParsable<AgeI
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"Could not parse {nameof(AgeInMonths)} value: {s}");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(AgeInMonths)} value.");
         return default;
     }
 

@@ -39,8 +39,8 @@ public readonly partial struct TextLabel
     {
         if (!IsValidValue(value))
         {
-            throw new global::System.ArgumentOutOfRangeException(nameof(value), value,
-                $"'{value}' is not a valid {nameof(TextLabel)} value");
+            throw new global::System.ArgumentOutOfRangeException(nameof(value),
+                $"Invalid {nameof(TextLabel)} value.");
         }
     }
 

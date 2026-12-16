@@ -92,7 +92,7 @@ public readonly record struct EmailAddress
 
         if (!IsValid(email.AsSpan(), out var splitIndex))
         {
-            ThrowHelper.ThrowFormatException($"Invalid {nameof(EmailAddress)}: '{email}'");
+            ThrowHelper.ThrowFormatException($"Invalid {nameof(EmailAddress)} value.");
         }
 
         _value = email;
@@ -382,7 +382,7 @@ public readonly record struct EmailAddress
     {
         return TryParse(s, provider, out var result)
             ? result
-            : ThrowHelper.ThrowFormatException<EmailAddress>($"Failed to parse {nameof(EmailAddress)}: '{s}'");
+            : ThrowHelper.ThrowFormatException<EmailAddress>($"Invalid {nameof(EmailAddress)} value.");
     }
 
     /// <summary>

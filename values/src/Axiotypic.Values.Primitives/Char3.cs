@@ -218,7 +218,7 @@ public readonly struct Char3
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"Cannot parse the value '{s}' as a {nameof(Char3)}");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(Char3)} value.");
         return default; // unreachable
     }
 

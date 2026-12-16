@@ -550,7 +550,7 @@ public readonly partial struct UriAsciiPath
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"Cannot parse the value '{Encoding.UTF8.GetString(utf8Text)}' as a {nameof(UriAsciiPath)}");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(UriAsciiPath)} value.");
         return default; // unreachable
     }
 

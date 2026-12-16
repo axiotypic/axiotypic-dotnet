@@ -212,7 +212,7 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"Could not parse {nameof(YearDate)} value: {s}");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(YearDate)} value.");
         return default; // unreachable
     }
 

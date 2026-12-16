@@ -41,7 +41,7 @@ public interface ITryConvertibleFrom<TSelf, TFrom>
     static virtual TSelf FromValue(TFrom value)
     {
         return !TSelf.TryFromValue(value, out var result)
-            ? throw new InvalidCastException($"Cannot convert {value} to {typeof(TSelf)}")
+            ? throw new InvalidCastException($"Cannot convert {typeof(TFrom)} to {typeof(TSelf)}.")
             : result;
     }
 }

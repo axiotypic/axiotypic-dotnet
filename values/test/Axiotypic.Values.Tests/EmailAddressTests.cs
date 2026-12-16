@@ -5,6 +5,16 @@ namespace Axiotypic.Values;
 
 public class EmailAddressTests
 {
+    [Fact]
+    public void InvalidAddress_IsOmittedFromValidationErrors()
+    {
+        const string Address = "example@invalid";
+        var error = Assert.Throws<FormatException>(() => new EmailAddress(Address));
+        Assert.DoesNotContain(Address, error.Message, StringComparison.Ordinal);
+        error = Assert.Throws<FormatException>(() => EmailAddress.Parse(Address, CultureInfo.InvariantCulture));
+        Assert.DoesNotContain(Address, error.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(63, true)]
     [InlineData(64, false)]

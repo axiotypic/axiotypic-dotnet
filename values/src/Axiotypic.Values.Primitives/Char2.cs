@@ -202,7 +202,7 @@ public readonly struct Char2
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"Cannot parse the value '{s}' as a {nameof(Char2)}");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(Char2)} value.");
         return default; // unreachable
     }
 

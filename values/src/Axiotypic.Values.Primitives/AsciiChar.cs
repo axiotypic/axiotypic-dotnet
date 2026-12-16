@@ -6,7 +6,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.Json.Serialization;
 using Axiotypic.Values.Primitives.Text.Json.Serialization;
 
@@ -344,7 +343,7 @@ public readonly partial struct AsciiChar
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"Cannot parse the value '{s}' as a {nameof(AsciiChar)}");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(AsciiChar)} value.");
         return default; // unreachable
     }
 
@@ -388,7 +387,7 @@ public readonly partial struct AsciiChar
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"Cannot parse the value '{Encoding.UTF8.GetString(utf8Text)}' as a {nameof(AsciiChar)}");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(AsciiChar)} value.");
         return default; // unreachable
     }
 

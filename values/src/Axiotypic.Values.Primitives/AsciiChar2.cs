@@ -369,7 +369,7 @@ public readonly struct AsciiChar2
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"Cannot parse the value '{s}' as a {nameof(AsciiChar2)}");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(AsciiChar2)} value.");
         return default; // unreachable
     }
 

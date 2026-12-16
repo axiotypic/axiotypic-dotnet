@@ -41,8 +41,8 @@ partial class Outer
         {
             if (!IsValidValue(value))
             {
-                throw new global::System.ArgumentOutOfRangeException(nameof(value), value,
-                    $"'{value}' is not a valid {nameof(NestedLevel)} value");
+                throw new global::System.ArgumentOutOfRangeException(nameof(value),
+                    $"Invalid {nameof(NestedLevel)} value.");
             }
         }
 

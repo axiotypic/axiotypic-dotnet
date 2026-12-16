@@ -128,8 +128,8 @@ public partial class ValueTypesGenerator
                                     {
                                         if (!IsValidValue(value))
                                         {
-                                            throw new {{GlobalTypes.ArgumentOutOfRangeException}}(nameof(value), value,
-                                                $"'{value}' is not a valid {nameof({{spec.ValueTypeName}})} value");
+                                            throw new {{GlobalTypes.ArgumentOutOfRangeException}}(nameof(value),
+                                                $"Invalid {nameof({{spec.ValueTypeName}})} value.");
                                         }
                                     }
                                     """);

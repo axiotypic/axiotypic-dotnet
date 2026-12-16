@@ -34,6 +34,17 @@ public sealed class EtagTests
     }
 
     [Fact]
+    public void ValidationErrors_OmitRejectedText()
+    {
+        const string Text = "untrusted\r\nline";
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() => new Etag(Text));
+        Assert.Null(error.ActualValue);
+        Assert.DoesNotContain(Text, error.Message, StringComparison.Ordinal);
+        var parseError = Assert.Throws<FormatException>(() => Etag.Parse(Text, null));
+        Assert.DoesNotContain(Text, parseError.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AcceptsVisibleAsciiBoundaries()
     {
         Assert.Equal("!~", new Etag("!~").ToString());

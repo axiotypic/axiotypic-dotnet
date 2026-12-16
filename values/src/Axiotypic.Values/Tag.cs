@@ -96,7 +96,7 @@ public readonly partial struct Tag
             return result;
         }
 
-        return ThrowHelper.ThrowFormatException<Tag>($"Cannot parse '{(s.Length > 64 ? s[..64] : s)}' as {nameof(Tag)}.");
+        return ThrowHelper.ThrowFormatException<Tag>($"Invalid {nameof(Tag)} value.");
     }
 
     /// <summary>

@@ -174,7 +174,7 @@ public readonly struct AsciiString
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"'{s}' is not a valid {nameof(AsciiString)} value.");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(AsciiString)} value.");
         return default; // unreachable
     }
 
@@ -267,7 +267,7 @@ public readonly struct AsciiString
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"'{Encoding.UTF8.GetString(utf8Text)}' is not a valid {nameof(AsciiString)} value.");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(AsciiString)} value.");
         return default; // unreachable
     }
 

@@ -34,8 +34,8 @@ public readonly partial struct UInt64Count
     {
         if (!IsValidValue(value))
         {
-            throw new global::System.ArgumentOutOfRangeException(nameof(value), value,
-                $"'{value}' is not a valid {nameof(UInt64Count)} value");
+            throw new global::System.ArgumentOutOfRangeException(nameof(value),
+                $"Invalid {nameof(UInt64Count)} value.");
         }
     }
 
