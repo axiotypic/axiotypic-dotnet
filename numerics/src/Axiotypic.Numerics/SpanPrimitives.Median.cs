@@ -13,9 +13,7 @@ public static partial class SpanPrimitives
     /// Gets the median (middle value) of a non-empty sequence.
     /// </summary>
     /// <remarks>
-    /// The input is copied before sorting so the original span is not mutated. The copy lives in a
-    /// buffer rented from <see cref="ArrayPool{T}.Shared"/>, so the call makes no allocation of its
-    /// own. Use the destructive
+    /// Sorts a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>. Use the
     /// <see cref="Median{T, TResult, TComparer}(Span{T}, TComparer, MedianMethod)"/> overload to sort
     /// in place and avoid the copy.
     /// </remarks>
@@ -56,7 +54,8 @@ public static partial class SpanPrimitives
         {
             var buffer = rented.AsSpan(0, span.Length);
             span.CopyTo(buffer);
-            return Median<T, TResult, Comparer<T>>(buffer, Comparer<T>.Default, median);
+            buffer.Sort();
+            return MedianOfSorted<T, TResult>(buffer, median);
         }
         finally
         {
@@ -92,7 +91,13 @@ public static partial class SpanPrimitives
         }
 
         span.Sort(comparer);
+        return MedianOfSorted<T, TResult>(span, median);
+    }
 
+    private static TResult MedianOfSorted<T, TResult>(ReadOnlySpan<T> span, MedianMethod median)
+        where T : struct, INumber<T>
+        where TResult : struct, INumberBase<TResult>
+    {
         var n = span.Length;
         var mid = n / 2;
 

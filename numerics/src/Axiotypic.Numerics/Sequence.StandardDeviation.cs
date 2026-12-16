@@ -19,12 +19,6 @@ public static partial class Sequence
         where T : struct, INumberBase<T>
         where TResult : struct, IRootFunctions<TResult>
     {
-        ArgumentNullException.ThrowIfNull(sequence);
-        if (sequence.TryGetSpan(out var span))
-        {
-            return SpanPrimitives.StandardDeviation<T, TResult>(span);
-        }
-
-        return SpanPrimitives.StandardDeviation<T, TResult>([.. sequence]);
+        return TResult.Sqrt(Variance<T, TResult>(sequence));
     }
 }

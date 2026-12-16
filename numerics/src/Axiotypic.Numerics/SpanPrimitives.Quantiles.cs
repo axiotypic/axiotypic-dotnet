@@ -21,8 +21,8 @@ public static partial class SpanPrimitives
     /// they are not extrapolated. A singleton therefore produces repeated copies of its value.
     /// </para>
     /// <para>
-    /// The input is not mutated. It is sorted in a buffer rented from <see cref="ArrayPool{T}.Shared"/>,
-    /// so the call makes no allocation of its own.
+    /// Sorts a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>.
+    /// The destination may overlap the input.
     /// </para>
     /// </remarks>
     /// <exception cref="EmptySequenceException"><paramref name="span"/> is empty.</exception>
@@ -65,24 +65,23 @@ public static partial class SpanPrimitives
         // Index arithmetic is done in double to avoid overflowing narrow FP types
         // (e.g. Half) when sorted.Length or n exceeds the type's max finite value.
         // Only the final interpolation is performed in T.
-        var n = destination.Length + 1;
+        var n = destination.Length + 1.0;
         var lengthD = sorted.Length + 1.0;
-        var nD = (double)n;
 
-        for (var i = 1; i < n; i++)
+        for (var i = 0; i < destination.Length; i++)
         {
-            var h = i * lengthD / nD;
+            var h = (i + 1.0) * lengthD / n;
             var hFloor = Math.Floor(h);
             var j = (int)hFloor;
             var frac = h - hFloor;
 
             if (j < 1)
             {
-                destination[i - 1] = sorted[0];
+                destination[i] = sorted[0];
             }
             else if (j >= sorted.Length)
             {
-                destination[i - 1] = sorted[^1];
+                destination[i] = sorted[^1];
             }
             else
             {
@@ -90,13 +89,19 @@ public static partial class SpanPrimitives
                 var b = sorted[j];
                 if (a == b || frac == 0.0)
                 {
-                    destination[i - 1] = a;
+                    destination[i] = a;
+                }
+                else if (!T.IsFinite(a) || !T.IsFinite(b))
+                {
+                    // Interior weights can round to 0 or 1 in Half. Avoid
+                    // multiplying a lone infinity by zero in that case.
+                    destination[i] = a + b;
                 }
                 else
                 {
                     var w = T.CreateChecked(frac);
                     var diff = b - a;
-                    destination[i - 1] = T.IsFinite(diff) ? a + (w * diff) : ((T.One - w) * a) + (w * b);
+                    destination[i] = T.IsFinite(diff) ? a + (w * diff) : ((T.One - w) * a) + (w * b);
                 }
             }
         }

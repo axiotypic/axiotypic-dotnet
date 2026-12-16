@@ -47,6 +47,18 @@ public sealed class SequenceLayerCoverageTests
     }
 
     [Fact]
+    public void MaxAndMin_PreserveTheSignOfZeroAcrossSourceTypes()
+    {
+        double[] negativeFirst = [-0.0, +0.0];
+        double[] positiveFirst = [+0.0, -0.0];
+
+        Assert.True(double.IsPositive(Sequence.Max(negativeFirst)));
+        Assert.True(double.IsPositive(Sequence.Max(Lazy(negativeFirst))));
+        Assert.True(double.IsNegative(Sequence.Min(positiveFirst)));
+        Assert.True(double.IsNegative(Sequence.Min(Lazy(positiveFirst))));
+    }
+
+    [Fact]
     public void MaxAndMin_WithNaN_AreNaN()
     {
         double[] array = [1.0, double.NaN, 2.0];

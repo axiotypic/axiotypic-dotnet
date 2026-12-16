@@ -25,37 +25,14 @@ public static partial class SpanPrimitives
     /// Gets the population variance (divided by <c>n</c>) of a sequence of at least one number,
     /// accumulating into <typeparamref name="TResult"/>.
     /// </summary>
-    /// <exception cref="OverflowException">A value is outside the range of <typeparamref name="TResult"/>, or is
-    /// missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
+    /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
+    /// or the result type cannot represent a missing input.</exception>
     public static TResult PopulationVariance<T, TResult>(ReadOnlySpan<T> span, T? mean = default)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {
         EmptySequenceException.ThrowIfEmpty(span);
 
-        TResult meanResult;
-
-        if (mean.HasValue)
-        {
-            meanResult = NumericsNumberHelper.ConvertInputChecked<T, TResult>(mean.Value);
-        }
-        else
-        {
-            var sum = TResult.AdditiveIdentity;
-            for (var i = 0; i < span.Length; i++)
-            {
-                sum += NumericsNumberHelper.ConvertInputChecked<T, TResult>(span[i]);
-            }
-            meanResult = sum / TResult.CreateChecked(span.Length);
-        }
-
-        var sumSquaredDeviations = TResult.AdditiveIdentity;
-        for (var i = 0; i < span.Length; i++)
-        {
-            var diff = NumericsNumberHelper.ConvertInputChecked<T, TResult>(span[i]) - meanResult;
-            sumSquaredDeviations += diff * diff;
-        }
-
-        return sumSquaredDeviations / TResult.CreateChecked(span.Length);
+        return SumSquaredDeviations<T, TResult>(span, mean) / TResult.CreateChecked(span.Length);
     }
 }

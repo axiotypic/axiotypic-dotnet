@@ -77,9 +77,9 @@ public static partial class Sequence
 
         foreach (var value in sequence)
         {
-            size++;
             checked
             {
+                size++;
                 result += NumericsNumberHelper.ConvertInputChecked<T, TResult>(value);
             }
         }

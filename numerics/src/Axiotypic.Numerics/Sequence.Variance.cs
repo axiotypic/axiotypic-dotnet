@@ -14,19 +14,12 @@ public static partial class Sequence
     public static T Variance<T>(IEnumerable<T> sequence, T? mean = default)
         where T : struct, INumberBase<T>
     {
-        ArgumentNullException.ThrowIfNull(sequence);
-
-        if (sequence.TryGetSpan(out var span))
-        {
-            return SpanPrimitives.Variance(span, mean);
-        }
-
-        return SpanPrimitives.Variance([.. sequence], mean);
+        return Variance<T, T>(sequence, mean);
     }
 
     /// <summary>Returns the sample variance using <typeparamref name="TResult"/> for accumulation.</summary>
-    /// <exception cref="OverflowException">A value is outside the range of <typeparamref name="TResult"/>, or is
-    /// missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
+    /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
+    /// or the result type cannot represent a missing input.</exception>
     public static TResult Variance<T, TResult>(IEnumerable<T> sequence, T? mean = default)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
