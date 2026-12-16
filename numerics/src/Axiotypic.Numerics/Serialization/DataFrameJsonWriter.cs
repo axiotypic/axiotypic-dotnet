@@ -7,7 +7,7 @@ namespace Axiotypic.Numerics.Serialization;
 
 /// <summary>
 /// JSON serialization helper for <see cref="IReadOnlyDataFrame"/>. Writes
-/// <c>{ "name": ..., "columns": [ Series, Series, ... ] }</c>; each column is
+/// <c>{ "name": ..., "col": [ Series, Series, ... ] }</c>. Each column is
 /// emitted via <see cref="SeriesJsonWriter"/>.
 /// </summary>
 public static class DataFrameJsonWriter
