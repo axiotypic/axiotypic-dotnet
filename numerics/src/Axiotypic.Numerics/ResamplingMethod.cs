@@ -10,12 +10,12 @@ namespace Axiotypic.Numerics;
 public enum ResamplingMethod
 {
     /// <summary>
-    /// Resample by taking the mean of the values in each new bin.
+    /// Take the arithmetic mean. Integer accumulation is checked and division truncates.
     /// </summary>
     Mean,
 
     /// <summary>
-    /// Resample by taking the sum of the values in each new bin.
+    /// Sum the values in each bin using unchecked addition.
     /// </summary>
     Sum,
 

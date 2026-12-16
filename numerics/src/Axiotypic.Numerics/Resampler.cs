@@ -7,10 +7,8 @@ using System.Numerics.Tensors;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Time-series resampling utilities. <see cref="Resample{T}(ReadOnlySpan{DateTimeOffset}, ReadOnlySpan{T}, ResamplingFrequency, ResamplingMethod)"/>
-/// and friends bin a sequence of timestamped values to a coarser
-/// <see cref="ResamplingFrequency"/> using a chosen aggregation
-/// <see cref="ResamplingMethod"/>.
+/// Aggregates chronologically ordered observations into calendar periods.
+/// Weekly periods start on Sunday. Periods without observations are omitted.
 /// </summary>
 public static class Resampler
 {
@@ -21,17 +19,16 @@ public static class Resampler
     public const string ValueSeriesName = "value";
 
     /// <summary>
-    /// Resamples the specified series in the data frame to a new frequency using the specified method.
+    /// Aggregates each UTC period of paired dates and values into one data frame row.
     /// </summary>
     /// <param name="dates">Dates in chronological order, one per value.</param>
     /// <param name="values">The values to resample, paired with dates by index.</param>
     /// <param name="frequency">The frequency to resample the series to.</param>
     /// <param name="method">The method to use for resampling the series.</param>
-    /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a type a series can hold, such as <see cref="decimal"/>.</exception>
+    /// <exception cref="ArgumentException"><typeparamref name="T"/> is unsupported, the spans differ in length, or dates are out of order.</exception>
     /// <returns>A new <see cref="ReadOnlyDataFrame"/> containing the resampled series, with a <c>"period"</c> series of type <see cref="ReadOnlySeries{DateTimeOffset}"/> and a <c>"value"</c> series of type <see cref="ReadOnlySeries{T}"/> for the resampled values.</returns>
     /// <remarks>
-    /// Periods are UTC calendar periods with zero offset. Each input is converted to UTC before bucketing;
-    /// this does not group by the caller's local day. The DateTime overload instead uses wall-clock dates.
+    /// Converts each input to UTC before grouping. Period starts have zero offset.
     /// </remarks>
     public static ReadOnlyDataFrame Resample<T>(
         ReadOnlySpan<DateTimeOffset> dates,
@@ -44,13 +41,13 @@ public static class Resampler
     }
 
     /// <summary>
-    /// Resamples the specified series in the data frame to a new frequency using the specified method.
+    /// Aggregates each UTC period of paired dates and values into one data frame row.
     /// </summary>
     /// <param name="dates">Dates in chronological order, one per value.</param>
     /// <param name="values">The values to resample, paired with dates by index.</param>
     /// <param name="frequency">The frequency to resample the series to.</param>
     /// <param name="method">The method to use for resampling the series.</param>
-    /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a type a series can hold, such as <see cref="decimal"/>.</exception>
+    /// <exception cref="ArgumentException"><typeparamref name="T"/> is unsupported, the spans differ in length, or dates are out of order.</exception>
     /// <returns>A new <see cref="ReadOnlyDataFrame"/> containing the resampled series, with a <c>"period"</c> series of type <see cref="ReadOnlySeries{DateTime64}"/> and a <c>"value"</c> series of type <see cref="ReadOnlySeries{T}"/> for the resampled values.</returns>
     public static ReadOnlyDataFrame Resample<T>(
         ReadOnlySpan<DateTime64> dates,
@@ -63,13 +60,13 @@ public static class Resampler
     }
 
     /// <summary>
-    /// Resamples the specified series in the data frame to a new frequency using the specified method.
+    /// Aggregates each wall-clock period into one row, ignoring <see cref="DateTime.Kind"/>.
     /// </summary>
     /// <param name="dates">Dates in chronological order, one per value.</param>
     /// <param name="values">The values to resample, paired with dates by index.</param>
     /// <param name="frequency">The frequency to resample the series to.</param>
     /// <param name="method">The method to use for resampling the series.</param>
-    /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a type a series can hold, such as <see cref="decimal"/>.</exception>
+    /// <exception cref="ArgumentException"><typeparamref name="T"/> is unsupported, the spans differ in length, or dates are out of order.</exception>
     /// <returns>A new <see cref="ReadOnlyDataFrame"/> containing the resampled series, with a <c>"period"</c> series of type <see cref="ReadOnlySeries{DateTime}"/> and a <c>"value"</c> series of type <see cref="ReadOnlySeries{T}"/> for the resampled values.</returns>
     public static ReadOnlyDataFrame Resample<T>(
         ReadOnlySpan<DateTime> dates,
@@ -99,31 +96,49 @@ public static class Resampler
             throw new ArgumentException($"`{nameof(dates)}` and `{nameof(values)}` must have the same length.");
         }
 
-        var idx = 0;
-        var n = dates.Length;
+        if (!Enum.IsDefined(frequency))
+        {
+            throw new NotSupportedException($"Unsupported frequency: {frequency}");
+        }
+
+        if (!Enum.IsDefined(method))
+        {
+            throw new NotSupportedException($"Unsupported method: {method}");
+        }
 
         List<TDate> periods = [];
         List<TValue> resampledValues = [];
 
-        while (idx < n)
+        var next = 0;
+        var date = dates.IsEmpty ? default : toDto(dates[0]);
+        var period = dates.IsEmpty ? default : GetPeriodStart(date, frequency);
+        while (next < dates.Length)
         {
-            // Determine the start of the current resampling period
-            var periodStart = GetPeriodStart(toDto(dates[idx]), frequency);
-
-            // Find the end of this period
-            var start = idx;
-            idx++;
-            while (idx < n && GetPeriodStart(toDto(dates[idx]), frequency) == periodStart)
+            var start = next;
+            var periodStart = period;
+            while (++next < dates.Length)
             {
-                idx++;
+                var previous = date;
+                date = toDto(dates[next]);
+                if (date < previous)
+                {
+                    throw new ArgumentException("Dates must be in chronological order.", nameof(dates));
+                }
+
+                period = GetPeriodStart(date, frequency);
+                if (period != periodStart)
+                {
+                    break;
+                }
             }
 
-            var length = idx - start;
-            var span = values.Slice(start, length);
+            var span = values[start..next];
 
             var result = method switch
             {
-                ResamplingMethod.Mean => TensorPrimitives.Average(span),
+                ResamplingMethod.Mean => NumericsNumberHelper.IsKnownFloatingPointIeee754Type<TValue>()
+                    ? TensorPrimitives.Average(span)
+                    : SpanPrimitives.Mean(span),
                 ResamplingMethod.Min => TensorPrimitives.Min(span),
                 ResamplingMethod.Max => TensorPrimitives.Max(span),
                 ResamplingMethod.First => span[0],

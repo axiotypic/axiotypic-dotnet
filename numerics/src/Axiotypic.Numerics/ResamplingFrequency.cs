@@ -11,7 +11,7 @@ public enum ResamplingFrequency
     /// <summary>One bin per calendar day.</summary>
     Daily,
 
-    /// <summary>One bin per calendar week.</summary>
+    /// <summary>One bin per calendar week starting on Sunday.</summary>
     Weekly,
 
     /// <summary>One bin per calendar month.</summary>

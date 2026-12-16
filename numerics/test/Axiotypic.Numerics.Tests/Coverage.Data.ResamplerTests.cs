@@ -131,6 +131,15 @@ public class CoverageDataResamplerTests
     }
 
     [Fact]
+    public void Resample_Mean_RejectsIntegerOverflow()
+    {
+        DateTimeOffset[] dates = [DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch];
+
+        _ = Assert.Throws<OverflowException>(
+            () => Resampler.Resample<int>(dates, [int.MaxValue, 1], ResamplingFrequency.Daily, ResamplingMethod.Mean));
+    }
+
+    [Fact]
     public void Resample_Mean_OfIntegers_Truncates()
     {
         DateTimeOffset[] dates = [Utc(2024, 1, 1, 1), Utc(2024, 1, 1, 2), Utc(2024, 1, 2, 1)];
@@ -155,6 +164,30 @@ public class CoverageDataResamplerTests
             () => Resampler.Resample<int>(new DateTime[dates], new int[values], ResamplingFrequency.Daily, ResamplingMethod.Sum));
         _ = Assert.Throws<ArgumentException>(
             () => Resampler.Resample<int>(new DateTime64[dates], new int[values], ResamplingFrequency.Daily, ResamplingMethod.Sum));
+    }
+
+    [Fact]
+    public void Resample_WithNoInput_StillRejectsUndefinedOptions()
+    {
+        DateTimeOffset[] dates = [];
+
+        _ = Assert.Throws<NotSupportedException>(
+            () => Resampler.Resample<int>(dates, [], ResamplingFrequency.Daily, (ResamplingMethod)99));
+        _ = Assert.Throws<NotSupportedException>(
+            () => Resampler.Resample<int>(dates, [], (ResamplingFrequency)99, ResamplingMethod.Sum));
+    }
+
+    [Theory]
+    [InlineData(ResamplingFrequency.Daily)]
+    [InlineData(ResamplingFrequency.Yearly)]
+    public void Resample_RejectsOutOfOrderInstantsEvenInOnePeriod(ResamplingFrequency frequency)
+    {
+        DateTimeOffset[] dates = [Utc(2024, 1, 1), Utc(2024, 1, 2), Utc(2024, 1, 1)];
+
+        var error = Assert.Throws<ArgumentException>(
+            () => Resampler.Resample<int>(dates, [1, 2, 3], frequency, ResamplingMethod.First));
+
+        Assert.Equal("dates", error.ParamName);
     }
 
     [Fact]
