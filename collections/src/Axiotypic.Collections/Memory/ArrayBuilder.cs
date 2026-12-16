@@ -192,19 +192,7 @@ public ref struct ArrayBuilder<T>
     /// <summary>
     /// Copies the contents of this builder to a new array.
     /// </summary>
-    public readonly T[] ToArray()
-    {
-        if (_count == 0)
-        {
-            return [];
-        }
-
-        var toReturn = new T[_count];
-
-        _buffer[.._count].CopyTo(toReturn);
-
-        return toReturn;
-    }
+    public readonly T[] ToArray() => Buffer.ToArray();
 
     /// <summary>
     /// If the buffer is owned (rather than rented from the pool), returns a <see cref="Memory{T}"/>
@@ -213,14 +201,7 @@ public ref struct ArrayBuilder<T>
     /// </summary>
     public readonly Memory<T> ToMemory()
     {
-        if (_ownedBuffer is not null)
-        {
-            return new Memory<T>(_ownedBuffer, 0, _count);
-        }
-        else
-        {
-            return _buffer[.._count].ToArray();
-        }
+        return _ownedBuffer is null ? ToArray() : _ownedBuffer.AsMemory(0, _count);
     }
 
     /// <summary>
@@ -228,22 +209,13 @@ public ref struct ArrayBuilder<T>
     /// over the owned array, otherwise returns a <see cref="ReadOnlyMemory{T}"/> over a new array into which
     /// the items are copied.
     /// </summary>
-    public readonly ReadOnlyMemory<T> ToReadOnlyMemory()
-    {
-        if (_ownedBuffer is not null)
-        {
-            return new ReadOnlyMemory<T>(_ownedBuffer, 0, _count);
-        }
-        else
-        {
-            return _buffer[.._count].ToArray();
-        }
-    }
+    public readonly ReadOnlyMemory<T> ToReadOnlyMemory() => ToMemory();
 
     /// <summary>
-    /// Gets a read-only span over the current backing buffer (including unused capacity beyond <see cref="Count"/>).
+    /// Gets a span over the <see cref="Count"/> items written so far.
+    /// Use it only until the next resize or disposal, when pooled storage may be returned.
     /// </summary>
-    public readonly ReadOnlySpan<T> Buffer => _buffer;
+    public readonly ReadOnlySpan<T> Buffer => _buffer[.._count];
 
     /// <summary>
     /// Returns any pooled buffer to <see cref="ArrayPool{T}.Shared"/> and resets the builder.

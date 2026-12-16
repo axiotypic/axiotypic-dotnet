@@ -7,6 +7,36 @@ namespace Axiotypic.Collections.Memory;
 
 public class ArrayBuilderTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Buffer_OnlyExposesWrittenItemsBeforeAndAfterGrowth(bool rentFromPool)
+    {
+        Span<int> initial = stackalloc int[] { 41, 42 };
+        using var builder = new ArrayBuilder<int>(initial, rentFromPool);
+        Assert.True(builder.Buffer.IsEmpty);
+        builder.Add(1);
+        Assert.Equal([1], builder.Buffer.ToArray());
+
+        builder.Add(2);
+        builder.Add(3);
+        Assert.True(builder.Capacity > builder.Count);
+        Assert.Equal([1, 2, 3], builder.Buffer.ToArray());
+    }
+
+    [Fact]
+    public void RentedBuffer_MemoryCopiesRemainIndependent()
+    {
+        using var builder = new ArrayBuilder<int>(rentFromPool: true);
+        Assert.True(builder.Buffer.IsEmpty);
+        builder.Add(1);
+        var memory = builder.ToMemory();
+        var readOnly = builder.ToReadOnlyMemory();
+        memory.Span[0] = 2;
+        Assert.Equal(1, builder[0]);
+        Assert.Equal([1], readOnly.ToArray());
+    }
+
     [Fact]
     public void InitialiseOwned()
     {
