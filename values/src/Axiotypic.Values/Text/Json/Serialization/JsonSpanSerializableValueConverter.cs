@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Axiotypic.Values.Primitives;
@@ -35,25 +34,8 @@ public sealed class JsonSpanSerializableValueConverter<TValue, T> : JsonConverte
 
         var maxLength = TValue.MaxSerializedCharLength;
 
-        var valueLength = reader.HasValueSequence
-            ? checked((int)reader.ValueSequence.Length)
-            : reader.ValueSpan.Length;
-
-        // Escaped UTF-8 bytes can exceed the decoded character count. Reject only values that
-        // cannot fit, then check the actual length after decoding.
-        if (JsonEscapedValue.CannotFit(valueLength, maxLength))
-        {
-            ThrowValueTooLong();
-        }
-
-        // Decoding never yields more characters than the wire form has bytes, so a buffer that long
-        // always holds the result; the guard above keeps that within `MaxDecodeRatio` times the
-        // type's limit.
-        var length = Math.Max(maxLength, valueLength);
+        var length = JsonEscapedValue.GetBufferLength<TValue>(ref reader, maxLength, utf8: false);
         var rented = SpanOwner<char>.Empty;
-
-        // Stack allocate if we can, otherwise get an array of size >= `length` from the `ArrayPool`
-        // (via `SpanOwner`).
         Span<char> buffer = MemoryThresholds.CanStackalloc<char>(length)
             ? stackalloc char[length]
             : (rented = SpanOwner<char>.Allocate(length)).Span;
@@ -64,19 +46,12 @@ public sealed class JsonSpanSerializableValueConverter<TValue, T> : JsonConverte
 
             if (chars > maxLength)
             {
-                ThrowValueTooLong();
+                JsonEscapedValue.ThrowValueTooLong<TValue>();
             }
 
-            var span = buffer[..chars];
-
-            var success = TValue.TryParse(span, CultureInfo.InvariantCulture, out var value);
-
-            return success switch
-            {
-                true => value,
-                // The value is left out because it may be personal data.
-                _ => throw new JsonException($"Could not convert {typeof(TValue).Name} value.")
-            };
+            return TValue.TryParse(buffer[..chars], CultureInfo.InvariantCulture, out var value)
+                ? value
+                : throw new JsonException($"Could not convert {typeof(TValue).Name} value.");
         }
     }
 
@@ -101,15 +76,8 @@ public sealed class JsonSpanSerializableValueConverter<TValue, T> : JsonConverte
             }
             else
             {
-                throw new FormatException($"Could not convert {typeof(TValue).Name} value: {value}");
+                throw new FormatException($"Could not convert {typeof(TValue).Name} value.");
             }
         }
-    }
-
-    // JsonException lets ASP.NET Core model binding treat an oversized input as invalid JSON.
-    [DoesNotReturn]
-    private static void ThrowValueTooLong()
-    {
-        throw new JsonException($"Could not convert {typeof(TValue).Name} value: value was too long.");
     }
 }

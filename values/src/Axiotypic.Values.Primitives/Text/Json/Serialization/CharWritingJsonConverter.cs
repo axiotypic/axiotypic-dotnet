@@ -98,7 +98,7 @@ public abstract class CharWritingJsonConverter<TValue> : JsonConverter<TValue>
             }
             else
             {
-                ThrowHelper.ThrowFormatException($"Could not convert {typeof(TValue).Name} value: {value}");
+                ThrowHelper.ThrowFormatException($"Could not convert {typeof(TValue).Name} value.");
             }
         }
     }

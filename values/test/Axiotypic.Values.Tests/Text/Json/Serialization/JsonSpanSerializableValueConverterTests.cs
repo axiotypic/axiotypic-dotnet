@@ -44,6 +44,14 @@ public class JsonSpanSerializableValueConverterTests
         }
     }
 
+    [Fact]
+    public void Deserialize_UnescapedThreeByteCharactersAtLimit()
+    {
+        var text = new string('\u4e2d', Label.MaxLength);
+        var json = Encoding.UTF8.GetBytes($"\"{text}\"");
+        Assert.Equal(new Label(text), JsonSerializer.Deserialize<Label>(json));
+    }
+
     /// <summary>
     /// A value at the character limit with every character escaped - six raw bytes each, the most a
     /// single character can occupy, and so the widest gap the read has to tolerate.

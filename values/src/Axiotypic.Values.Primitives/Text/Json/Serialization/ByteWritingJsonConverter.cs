@@ -115,7 +115,7 @@ public abstract class ByteWritingJsonConverter<TValue> : JsonConverter<TValue>
             }
             else
             {
-                ThrowHelper.ThrowFormatException($"Could not convert {typeof(TValue).Name} value: {value}");
+                ThrowHelper.ThrowFormatException($"Could not convert {typeof(TValue).Name} value.");
             }
         }
     }

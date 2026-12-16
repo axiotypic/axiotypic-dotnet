@@ -11,8 +11,7 @@ using Axiotypic.Values.Text.Json.Serialization;
 namespace Axiotypic.Values;
 
 /// <summary>
-/// The test values set <see cref="ValueAttribute.Json"/> in place of the <c>[JsonConverter]</c> attributes they
-/// used to declare. <c>SerializableValueTests</c> and the OpenAPI schema tests cover the same types.
+/// Verifies the converters selected by <see cref="ValueAttribute.Json"/>.
 /// </summary>
 public class ValueJsonTests
 {
@@ -27,7 +26,7 @@ public class ValueJsonTests
 
     [Theory]
     [MemberData(nameof(Converters))]
-    public void Generated_attribute_names_the_converter_that_was_hand_written(Type valueType, Type converterType)
+    public void Generated_attribute_names_the_expected_converter(Type valueType, Type converterType)
     {
         var attribute = valueType.GetCustomAttribute<JsonConverterAttribute>();
 
@@ -41,7 +40,8 @@ public class ValueJsonTests
         Assert.Equal("1", JsonSerializer.Serialize(AgreementLevel.Agree));
         Assert.Equal("-2", JsonSerializer.Serialize(AgreementLevel.DisagreeStrongly));
         Assert.Equal(AgreementLevel.DisagreeStrongly, JsonSerializer.Deserialize<AgreementLevel>("-2"));
-        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<AgreementLevel>("3"));
+        var error = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<AgreementLevel>("987654321"));
+        Assert.DoesNotContain("987654321", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
