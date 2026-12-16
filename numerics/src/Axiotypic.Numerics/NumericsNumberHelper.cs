@@ -12,7 +12,7 @@ namespace Axiotypic.Numerics;
 /// dispatch on numeric / floating-point / NA-aware element types without
 /// resorting to reflection (which is incompatible with AOT/trimming).
 /// </summary>
-public static partial class NumericsNumberHelper
+internal static partial class NumericsNumberHelper
 {
     private static readonly FrozenSet<Type> s_knownNumberTypes = FrozenSet.Create(
     [
@@ -65,22 +65,6 @@ public static partial class NumericsNumberHelper
     public static bool IsKnownNumberType<T>()
     {
         return IsKnownNumberType(typeof(T));
-    }
-
-    /// <summary>Returns <see langword="true"/> when <paramref name="type"/> is one of the recognised floating-point types (IEEE 754 plus <see cref="decimal"/>).</summary>
-    /// <exception cref="ArgumentNullException"><paramref name="type"/> is <see langword="null"/>.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool IsKnownFloatingPointType(Type type)
-    {
-        ArgumentNullException.ThrowIfNull(type);
-        return IsKnownFloatingPointIeee754Type(type) || type == typeof(decimal);
-    }
-
-    /// <summary>Generic-arg overload of <see cref="IsKnownFloatingPointType(Type)"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool IsKnownFloatingPointType<T>()
-    {
-        return IsKnownFloatingPointType(typeof(T));
     }
 
     /// <summary>Returns <see langword="true"/> when <paramref name="type"/> is <see cref="float"/>, <see cref="double"/>, or <see cref="Half"/>.</summary>

@@ -17,15 +17,24 @@ rounding otherwise follow the selected numeric type. An integer result truncates
 
 ## Mode and variance
 
-Mode requires at least one value. It compares values with `EqualityComparer<T>.Default`, so floating
-NaN values count together. For tied final frequencies, the first value to reach that frequency wins.
-The result is converted only after the mode is chosen. The input is read once and the count map
-uses memory proportional to its distinct values.
+Mode requires at least one value. If any value is missing, the mode is missing too: the result is NaN,
+or NA for a result type that has it, so the mode of 1, 2, 2 and NaN is NaN. A missing value is one that
+the element type reports as `IsNaN`, which covers floating NaN and the NA of `NaInt<T>` and `NaFloat<T>`.
+`NaValue<T>` is not a numeric type, so it has no mode here. Other values are compared with
+`EqualityComparer<T>.Default`. For tied final frequencies, the first value to reach that frequency wins.
+The result is converted only after the mode is chosen. The input is read at most once, stopping at the
+first missing value, and the count map uses memory proportional to its distinct values.
 
 Sample variance requires two values and divides squared deviations by `n - 1`; population variance
 requires one and divides by `n`. A supplied mean is used as the centre. Available spans are reused;
 other input sequences are materialized once for the two passes. IEEE NaN and infinity follow
 the arithmetic of the selected result type; no observations are silently omitted.
+
+An integer or `decimal` result cannot hold NaN or NA. Mode, mean, median, variance, harmonic mean and
+checked sum then throw `OverflowException` with a message that says the input contains a missing value.
+A number outside the result type's range throws the same exception with its own overflow message. If an
+input has both faults, the message names the one reached first.
+Choose a result type such as `double` or `NaInt<T>` to get a missing result instead.
 
 ## Floating-point summation
 

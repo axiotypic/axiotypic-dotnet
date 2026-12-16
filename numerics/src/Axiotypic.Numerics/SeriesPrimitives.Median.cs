@@ -23,6 +23,8 @@ public static partial class SeriesPrimitives
     /// Gets the median (middle value) of a non-empty series, accumulating into
     /// <typeparamref name="TResult"/>.
     /// </summary>
+    /// <exception cref="OverflowException">A value is outside the range of <typeparamref name="TResult"/>, or is
+    /// missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
     public static TResult Median<T, TResult>(
         this IReadOnlySeries<T> series,
         MedianMethod median = MedianMethod.MeanOfMiddleTwo)

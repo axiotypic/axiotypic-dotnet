@@ -371,10 +371,10 @@ public sealed class SeriesStatisticsCoverageTests
     }
 
     [Fact]
-    public void Mode_CountsNaNAsOneValue()
+    public void Mode_OfAnyNaN_IsNaN()
     {
         Assert.True(double.IsNaN(Series.Create([1.0, double.NaN, double.NaN]).Mode()));
-        Assert.Equal(1.0, Series.Create([1.0, double.NaN, 1.0]).Mode());
+        Assert.True(double.IsNaN(Series.Create([1.0, double.NaN, 1.0]).Mode()));
     }
 
     [Fact]

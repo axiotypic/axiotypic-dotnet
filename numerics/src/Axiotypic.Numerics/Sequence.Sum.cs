@@ -52,7 +52,9 @@ public static partial class Sequence
     /// An empty sequence returns the additive identity and a count of zero.
     /// </summary>
     /// <remarks>
-    /// Both element conversions and additions are checked.
+    /// Both element conversions and additions are checked. A NaN or NA element makes the sum NaN or NA. If
+    /// <typeparamref name="TResult"/> has neither, as with an integer type, it throws
+    /// <see cref="OverflowException"/> with a message that says a value was missing.
     /// </remarks>
     /// <typeparam name="T">The type of the elements in the sequence.</typeparam>
     /// <typeparam name="TResult">The type to use for the calculation and the result.</typeparam>
@@ -78,7 +80,7 @@ public static partial class Sequence
             size++;
             checked
             {
-                result += TResult.CreateChecked(value);
+                result += NumericsNumberHelper.ConvertInputChecked<T, TResult>(value);
             }
         }
 

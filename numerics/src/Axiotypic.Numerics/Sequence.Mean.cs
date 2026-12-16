@@ -24,6 +24,8 @@ public static partial class Sequence
     /// accumulated in a <typeparamref name="TResult"/> value. Throws
     /// <see cref="EmptySequenceException"/> when the sequence is empty.
     /// </summary>
+    /// <exception cref="OverflowException">A value is outside the range of <typeparamref name="TResult"/>, or is
+    /// missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
     public static TResult Mean<T, TResult>(IEnumerable<T> sequence)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
