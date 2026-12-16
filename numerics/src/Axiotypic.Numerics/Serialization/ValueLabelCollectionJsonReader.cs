@@ -3,11 +3,8 @@
 
 using System.Numerics;
 using System.Text.Json;
-using Axiotypic.Collections.Memory;
 
 namespace Axiotypic.Numerics.Serialization;
-
-#pragma warning disable AXIOTYPIC001 // ArrayBuilder ref struct warning
 
 internal static class ValueLabelCollectionJsonReader
 {
@@ -481,27 +478,19 @@ internal static class ValueLabelCollectionJsonReader
             throw new JsonException("Expected start of object for labels");
         }
 
-        const int MaxUnverifiedInitialCapacity = 4096;
-
-        using var builder = length switch
-        {
-            > MaxUnverifiedInitialCapacity => new ArrayBuilder<ValueLabel<T>>(MaxUnverifiedInitialCapacity, rentFromPool: true),
-            > -1 => new ArrayBuilder<ValueLabel<T>>(length, rentFromPool: false),
-            _ => new ArrayBuilder<ValueLabel<T>>(rentFromPool: true),
-        };
-        var seenLabels = new HashSet<string>(StringComparer.Ordinal);
-        var seenValues = new HashSet<T>();
+        // Build the final indexes as we read. Avoid reserving the full unverified length.
+        var labels = new ValueLabelCollection<T>(Math.Min(length, 4096));
 
         while (reader.Read())
         {
             if (reader.TokenType == JsonTokenType.EndObject)
             {
-                if (builder.Count != length)
+                if (labels.Count != length)
                 {
                     throw new JsonException("Declared length does not match the number of labels");
                 }
 
-                return [.. builder.ToArray()];
+                return labels;
             }
 
             if (reader.TokenType == JsonTokenType.Comment)
@@ -535,7 +524,7 @@ internal static class ValueLabelCollectionJsonReader
                 throw new JsonException("Expected scalar label value");
             }
 
-            if (builder.Count >= SeriesJsonConstants.MaximumSerializedLength || builder.Count >= length)
+            if (labels.Count >= SeriesJsonConstants.MaximumSerializedLength || labels.Count >= length)
             {
                 throw new JsonException("Label values exceed the allowed length");
             }
@@ -550,12 +539,10 @@ internal static class ValueLabelCollectionJsonReader
                 throw new JsonException("Label value is outside the declared data type's range.", exception);
             }
 
-            if (!seenLabels.Add(label) || !seenValues.Add(value))
+            if (!labels.TryAdd(new(value, label)))
             {
                 throw new JsonException("Label names and values must be unique.");
             }
-
-            builder.Add((value, label));
         }
 
         throw new JsonException("Expected end of label values");

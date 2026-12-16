@@ -45,8 +45,18 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
     private readonly ListCollection<ValueLabel<T>> _valueLabels;
 
     /// <summary>Creates an empty collection.</summary>
-    public ValueLabelCollection() : this([])
+    public ValueLabelCollection() : this(0)
     {
+    }
+
+    internal ValueLabelCollection(int capacity)
+    {
+        _valueLabels = new ListCollection<ValueLabel<T>>(capacity);
+        if (capacity > 0)
+        {
+            _valueIndexLookup = new(capacity);
+            _labelIndexLookup = new(capacity, StringComparer.Ordinal);
+        }
     }
 
     /// <summary>Creates a collection seeded from <paramref name="dataLabels"/>.</summary>
@@ -67,30 +77,35 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
 
         if (valueLabels.Count > 0)
         {
-            var valueIndexLookup = new Dictionary<T, int>(valueLabels.Count, EqualityComparer<T>.Default);
-            var labelIndexLookup = new Dictionary<string, int>(valueLabels.Count, StringComparer.Ordinal);
-
-            for (var i = 0; i < valueLabels.Count; i++)
-            {
-                var entry = valueLabels[i];
-                ArgumentNullException.ThrowIfNull(entry.Label);
-
-                if (!valueIndexLookup.TryAdd(entry.Value, i))
-                {
-                    throw new ArgumentException($"Duplicate value '{entry.Value}' in value label collection.", nameof(valueLabels));
-                }
-
-                if (!labelIndexLookup.TryAdd(entry.Label, i))
-                {
-                    throw new ArgumentException($"Duplicate label '{entry.Label}' in value label collection.", nameof(valueLabels));
-                }
-            }
-
-            _valueIndexLookup = valueIndexLookup;
-            _labelIndexLookup = labelIndexLookup;
+            (_valueIndexLookup, _labelIndexLookup) = BuildIndexes(valueLabels.AsSpan());
         }
 
         _valueLabels = valueLabels;
+    }
+
+    internal static (Dictionary<T, int> Values, Dictionary<string, int> Labels) BuildIndexes(
+        ReadOnlySpan<ValueLabel<T>> valueLabels)
+    {
+        var values = new Dictionary<T, int>(valueLabels.Length);
+        var labels = new Dictionary<string, int>(valueLabels.Length, StringComparer.Ordinal);
+
+        for (var i = 0; i < valueLabels.Length; i++)
+        {
+            var entry = valueLabels[i];
+            ArgumentNullException.ThrowIfNull(entry.Label);
+
+            if (!values.TryAdd(entry.Value, i))
+            {
+                throw new ArgumentException($"Duplicate value '{entry.Value}' in value label collection.", nameof(valueLabels));
+            }
+
+            if (!labels.TryAdd(entry.Label, i))
+            {
+                throw new ArgumentException($"Duplicate label '{entry.Label}' in value label collection.", nameof(valueLabels));
+            }
+        }
+
+        return (values, labels);
     }
 
     /// <summary>
@@ -123,17 +138,25 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
     /// <exception cref="ArgumentException">A label is already registered for <c>label.Value</c>.</exception>
     public void Add(ValueLabel<T> label)
     {
+        if (!TryAdd(label))
+        {
+            throw new ArgumentException("The value or label is already registered.", nameof(label));
+        }
+    }
+
+    internal bool TryAdd(ValueLabel<T> label)
+    {
         ArgumentNullException.ThrowIfNull(label.Label);
 
         if (ValueIndexLookup.ContainsKey(label.Value) || LabelIndexLookup.ContainsKey(label.Label))
         {
-            throw new ArgumentException($"Label already included for label {label}", nameof(label));
+            return false;
         }
 
         ValueIndexLookup.Add(label.Value, _valueLabels.Count);
         LabelIndexLookup.Add(label.Label, _valueLabels.Count);
-
         _valueLabels.Add(label);
+        return true;
     }
 
     /// <summary>Adds <paramref name="data"/> with the given <paramref name="label"/>.</summary>
@@ -313,46 +336,7 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
         return false;
     }
 
-    private Dictionary<T, int> ValueIndexLookup
-    {
-        get
-        {
-            if (_valueIndexLookup is not null)
-            {
-                return _valueIndexLookup;
-            }
-
-            _valueIndexLookup = new Dictionary<T, int>(_valueLabels.Count, EqualityComparer<T>.Default);
-
-            for (var i = 0; i < _valueLabels.Count; i++)
-            {
-                _valueIndexLookup.Add(_valueLabels[i].Value, i);
-            }
-
-            return _valueIndexLookup;
-        }
-    }
-
-    private Dictionary<string, int> LabelIndexLookup
-    {
-        get
-        {
-            if (_labelIndexLookup is not null)
-            {
-                return _labelIndexLookup;
-            }
-
-#pragma warning disable IDE0028 // Simplify collection initialization
-            _labelIndexLookup = new(_valueLabels.Count);
-#pragma warning restore IDE0028 // Simplify collection initialization
-
-
-            for (var i = 0; i < _valueLabels.Count; i++)
-            {
-                _labelIndexLookup.Add(_valueLabels[i].Label, i);
-            }
-
-            return _labelIndexLookup;
-        }
-    }
+    // Non-empty constructors build both indexes. Empty collections allocate on first insertion.
+    private Dictionary<T, int> ValueIndexLookup => _valueIndexLookup ??= new();
+    private Dictionary<string, int> LabelIndexLookup => _labelIndexLookup ??= new(StringComparer.Ordinal);
 }
