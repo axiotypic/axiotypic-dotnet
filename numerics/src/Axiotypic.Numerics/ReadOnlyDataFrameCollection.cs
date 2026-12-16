@@ -30,6 +30,11 @@ public class ReadOnlyDataFrameCollection : IReadOnlyList<ReadOnlyDataFrame>
     public ReadOnlyDataFrameCollection(ReadOnlyListCollection<ReadOnlyDataFrame> dataFrames, string? name = null)
     {
         ArgumentNullException.ThrowIfNull(dataFrames);
+        foreach (var frame in dataFrames.AsSpan())
+        {
+            ArgumentNullException.ThrowIfNull(frame);
+        }
+
         _dataFrames = dataFrames;
         Name = name;
     }

@@ -24,11 +24,6 @@ public static class DataFrameExtensions
 
         series = dataFrame[name];
 
-        if (series is null)
-        {
-            return false;
-        }
-
-        return true;
+        return series is not null;
     }
 }

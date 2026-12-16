@@ -56,7 +56,6 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var column in _columns)
         {
-            ArgumentNullException.ThrowIfNull(column);
             if (column.Name is { } columnName)
             {
                 _ = names.Add(columnName);
@@ -105,12 +104,12 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
             var index = FindColumnIndex(name);
             if (index >= 0)
             {
-                EnsureLengthMatchesOtherColumns(value, replacingIndex: index);
+                EnsureCompatibleColumnLength(value, replacingIndex: index);
                 _columns[index] = value;
             }
             else
             {
-                EnsureCompatibleColumnLength(value, requireMatch: _columns.Count > 0);
+                EnsureCompatibleColumnLength(value);
                 _columns.Add(value);
             }
 
@@ -133,7 +132,7 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
             ArgumentNullException.ThrowIfNull(value);
             ArgumentOutOfRangeException.ThrowIfNegative(index);
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _columns.Count);
-            EnsureLengthMatchesOtherColumns(value, replacingIndex: index);
+            EnsureCompatibleColumnLength(value, replacingIndex: index);
             _columns[index] = value;
             value.Name ??= GetUniqueAutoColumnName(index);
         }
@@ -188,7 +187,7 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
         ArgumentNullException.ThrowIfNull(item);
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, _columns.Count);
-        EnsureCompatibleColumnLength(item, requireMatch: _columns.Count > 0);
+        EnsureCompatibleColumnLength(item);
         _columns.Insert(index, item);
         item.Name ??= GetUniqueAutoColumnName(index);
     }
@@ -210,7 +209,7 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
     public void Add(Series item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        EnsureCompatibleColumnLength(item, requireMatch: _columns.Count > 0);
+        EnsureCompatibleColumnLength(item);
         _columns.Add(item);
         item.Name ??= GetUniqueAutoColumnName(_columns.Count - 1);
     }
@@ -240,32 +239,15 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
         }
     }
 
-    private void EnsureCompatibleColumnLength(Series candidate, bool requireMatch)
+    private void EnsureCompatibleColumnLength(Series candidate, int? replacingIndex = null)
     {
-        if (!requireMatch || _columns.Count == 0)
+        // Replacing the only column may change the frame's row count.
+        if (_columns.Count == 0 || (replacingIndex.HasValue && _columns.Count == 1))
         {
             return;
         }
 
-        var expected = _columns[0].Length;
-
-        if (candidate.Length != expected)
-        {
-            NumericsArgumentException.Throw(
-                $"Column length {candidate.Length} does not match the data frame's column length of {expected}.");
-        }
-    }
-
-    // Replacing the only column may change the frame's row count.
-    private void EnsureLengthMatchesOtherColumns(Series candidate, int replacingIndex)
-    {
-        if (_columns.Count <= 1)
-        {
-            return;
-        }
-
-        var referenceIndex = replacingIndex == 0 ? 1 : 0;
-        var expected = _columns[referenceIndex].Length;
+        var expected = _columns[replacingIndex == 0 ? 1 : 0].Length;
 
         if (candidate.Length != expected)
         {

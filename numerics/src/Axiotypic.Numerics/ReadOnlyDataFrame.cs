@@ -44,11 +44,6 @@ public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnly
         ArgumentNullException.ThrowIfNull(columns);
         NumericsArgumentException.ThrowIfNotEqualLength(columns);
 
-        for (var i = 0; i < columns.Count; i++)
-        {
-            ArgumentNullException.ThrowIfNull(columns[i]);
-        }
-
         Name = name;
 
         _columns = columns;
@@ -114,8 +109,9 @@ public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnly
     public int Count => _columns.Count;
 
     /// <summary>Gets the total number of cells in the frame (rows × columns).</summary>
+    /// <exception cref="OverflowException">The cell count exceeds <see cref="int.MaxValue"/>.</exception>
     public int FlattenedLength => _columns.Count > 0
-        ? _columns.Count * _columns[0].Length
+        ? checked(_columns.Count * _columns[0].Length)
         : 0;
 
     /// <summary>Gets a row-wise view of the frame.</summary>
