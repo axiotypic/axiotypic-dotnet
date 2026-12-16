@@ -5,6 +5,17 @@ namespace Axiotypic.Values.Units;
 
 public class UnitOfMassTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void RejectsInvalidScaleFactors(double factor)
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new UnitOfMass(factor, "custom", "cu"));
+    }
+
     [Fact]
     public void TryParseGram()
     {

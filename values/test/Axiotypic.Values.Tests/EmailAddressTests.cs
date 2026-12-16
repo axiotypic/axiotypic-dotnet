@@ -6,6 +6,17 @@ namespace Axiotypic.Values;
 public class EmailAddressTests
 {
     [Theory]
+    [InlineData(63, true)]
+    [InlineData(64, false)]
+    public void EnforcesDnsLabelLengthAtEveryPosition(int length, bool valid)
+    {
+        var label = new string('a', length);
+        Assert.Equal(valid, EmailAddress.TryParse($"user@{label}.example", out _));
+        Assert.Equal(valid, EmailAddress.TryParse($"user@sub.{label}.example", out _));
+        Assert.Equal(valid, EmailAddress.TryParse($"user@example.{label}", out _));
+    }
+
+    [Theory]
     [InlineData("email@example.com")]
     [InlineData("firstname.lastname@example.com")]
     [InlineData("email@subdomain.example.com")]

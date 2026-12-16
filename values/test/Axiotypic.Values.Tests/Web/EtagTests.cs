@@ -1,12 +1,44 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text;
 using System.Text.Json;
+using Axiotypic.Values.Primitives;
 
 namespace Axiotypic.Values.Web;
 
 public sealed class EtagTests
 {
+    [Theory]
+    [InlineData("a\rb")]
+    [InlineData("a\nb")]
+    [InlineData("a\0b")]
+    [InlineData("a\tb")]
+    [InlineData("a b")]
+    [InlineData("a\u007fb")]
+    public void RejectsCharactersOutsideVisibleAscii(string text)
+    {
+        var ascii = AsciiString.Parse(text, CultureInfo.InvariantCulture);
+        Assert.False(Etag.IsValidValue(ascii));
+        Assert.False(Etag.TryFromValue(ascii, out _));
+        Assert.False(Etag.TryParse(text, null, out _));
+        Assert.False(Etag.TryParse(text.AsSpan(), null, out _));
+        Assert.False(Etag.TryParse(Encoding.UTF8.GetBytes(text), null, out _));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new Etag(text));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new Etag(text.AsSpan()));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new Etag(ascii));
+
+        var json = JsonSerializer.Serialize(text);
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Etag>(json));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Dictionary<Etag, int>>($"{{{json}:1}}"));
+    }
+
+    [Fact]
+    public void AcceptsVisibleAsciiBoundaries()
+    {
+        Assert.Equal("!~", new Etag("!~").ToString());
+    }
+
     [Theory]
     [InlineData("abc", "abc", true)]
     [InlineData("abc", "xyz", false)]

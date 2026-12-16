@@ -10,10 +10,11 @@ using Axiotypic.Values.Text.Json.Serialization;
 namespace Axiotypic.Values;
 
 /// <summary>
-/// An ASCII email address with the following validation rules:
+/// An ASCII email address subject to the following restrictions.
 /// <list type="bullet">
 /// <item>Quoted strings are not supported (e.g. <c>"john..doe"@example.org</c> is treated as invalid).</item>
 /// <item>Domains must contain one or more periods (e.g. <c>user@localhost</c> is treated as invalid).</item>
+/// <item>Each domain label must contain 1 to 63 ASCII characters.</item>
 /// <item>Domain literals are not supported (e.g. <c>user@[IPv6:2001:db8::1]</c>).</item>
 /// <item>Domains must contain at least one ASCII letter (e.g. <c>email@123.123.123.123</c> is treated as invalid).</item>
 /// <item>Top-level domains are not checked against the registry of assigned domains.</item>
@@ -204,7 +205,7 @@ public readonly record struct EmailAddress
 
     private static bool IsValidDomainLabel(ReadOnlySpan<char> label, ref bool anyAsciiLetters)
     {
-        if (label.Length < 1)
+        if (label.Length is < 1 or > 63)
         {
             return false;
         }
