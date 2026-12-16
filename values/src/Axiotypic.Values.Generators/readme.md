@@ -34,7 +34,10 @@ See [customisation hooks](#customisation-hooks) for the members you can supply.
 
 ## How to use it
 
-The marker attributes and supporting interfaces live in `Axiotypic.Values.Abstractions`. Add `[EquatableValue]`, `[ComparableValue]`, `[AddableValue]` or `[DivisibleValue]` to a `partial readonly struct` and declare the matching `IEquatableValue<TSelf, T>` (or sub-interface).
+Reference `Axiotypic.Values.Generators` as an analyzer and `Axiotypic.Values` for the generated
+type converter and JSON converters. The latter brings in the marker attributes and interfaces
+from `Axiotypic.Values.Abstractions`. Add a marker attribute to a `readonly partial struct`
+and declare the matching interface.
 
 ```csharp
 using Axiotypic.Values;

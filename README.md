@@ -6,9 +6,9 @@ General-purpose .NET libraries.
 
 | Directory | Family |
 | --- | --- |
-| `collections/` | Value-equality collections and pooled array builders |
-| [`numerics/`](numerics/src/Axiotypic.Numerics/README.md) | Ranges, labelled series, data frames and statistics over spans and tensors |
-| `values/` | Primitives, value types, abstractions and [source generators](values/src/Axiotypic.Values.Generators/readme.md) |
+| `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
+| `numerics/` | [Ranges](numerics/src/Axiotypic.Numerics.Ranges/README.md), [labelled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md) |
+| `values/` | [Primitives](values/src/Axiotypic.Values.Primitives/README.md), [value types](values/src/Axiotypic.Values/README.md), [abstractions](values/src/Axiotypic.Values.Abstractions/README.md) and [source generators](values/src/Axiotypic.Values.Generators/readme.md) |
 
 ### Layout of a family
 
