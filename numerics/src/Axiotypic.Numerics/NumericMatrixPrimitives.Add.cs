@@ -11,7 +11,8 @@ namespace Axiotypic.Numerics;
 /// Element-wise primitive operations over <see cref="ReadOnlySpan2D{T}"/> and
 /// <see cref="Span2D{T}"/>. Where the underlying spans are contiguous the
 /// operation runs as a single <see cref="TensorPrimitives"/>
-/// call; otherwise it falls back to a row-by-row loop.
+/// call. Strided views are processed row by row. The destination must be
+/// disjoint from each input or match its exact view.
 /// </summary>
 public static partial class NumericMatrixPrimitives
 {
@@ -28,6 +29,8 @@ public static partial class NumericMatrixPrimitives
         }
         else
         {
+            GuardMatrix.EnsureNoPartialOverlap(x, destination);
+
             for (var i = 0; i < x.Height; i++)
             {
                 var xRow = x.GetRowSpan(i);
@@ -51,6 +54,9 @@ public static partial class NumericMatrixPrimitives
         }
         else
         {
+            GuardMatrix.EnsureNoPartialOverlap(x, destination);
+            GuardMatrix.EnsureNoPartialOverlap(y, destination);
+
             for (var i = 0; i < x.Height; i++)
             {
                 var xRow = x.GetRowSpan(i);
@@ -65,39 +71,13 @@ public static partial class NumericMatrixPrimitives
     public static void AddInPlace<T>(Span2D<T> x, T y)
         where T : struct, INumber<T>
     {
-        if (x.TryGetSpan(out var thisSpan))
-        {
-            TensorPrimitives.Add(thisSpan, y, thisSpan);
-        }
-        else
-        {
-            for (var i = 0; i < x.Height; i++)
-            {
-                var xRow = x.GetRowSpan(i);
-                TensorPrimitives.Add(xRow, y, xRow);
-            }
-        }
+        Add(x, y, x);
     }
 
     /// <summary>Element-wise <paramref name="x"/> += <paramref name="y"/> in place.</summary>
     public static void AddInPlace<T>(Span2D<T> x, ReadOnlySpan2D<T> y)
         where T : struct, INumber<T>
     {
-        GuardMatrix.EnsureSameDimensions(x, y);
-
-        if (x.TryGetSpan(out var thisSpan)
-            && y.TryGetSpan(out var otherSpan))
-        {
-            TensorPrimitives.Add(thisSpan, otherSpan, thisSpan);
-        }
-        else
-        {
-            for (var i = 0; i < x.Height; i++)
-            {
-                var xRow = x.GetRowSpan(i);
-                var yRow = y.GetRowSpan(i);
-                TensorPrimitives.Add(xRow, yRow, xRow);
-            }
-        }
+        Add(x, y, x);
     }
 }
