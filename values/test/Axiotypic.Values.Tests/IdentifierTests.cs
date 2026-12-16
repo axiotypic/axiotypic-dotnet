@@ -574,6 +574,7 @@ public class IdentifierTests
     [InlineData(Identifier.MaxIdLength, true)]
     [InlineData(Identifier.MaxIdLength + 1, false)]
     [InlineData(Identifier.MaxLength, false)]
+    [InlineData(Identifier.MaxLength + 1, false)]
     public void TryParse_WithoutPrefix_ShouldLimitTheIdLength(int length, bool expected)
     {
         var text = new string('a', length);

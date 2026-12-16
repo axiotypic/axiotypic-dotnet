@@ -42,34 +42,21 @@ public readonly partial struct Label : IComparableValue<Label, CharSequence>, IR
     /// <summary>
     /// Initialises a new <see cref="Label"/> from the supplied string, validating its contents.
     /// </summary>
-    public Label(string label) : this(label, skipValidation: false)
+    public Label(string label)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        EnsureIsValidValue(label);
+        _value = string.IsInterned(label) ?? LabelStringPool.Shared.GetOrAdd(label);
     }
 
     /// <summary>
     /// Initialises a new <see cref="Label"/> from the supplied character span, validating its contents.
     /// </summary>
-    public Label(ReadOnlySpan<char> label) : this(label, skipValidation: false)
+    public Label(ReadOnlySpan<char> label)
     {
-    }
-
-    private Label(string label, bool skipValidation)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(label);
-
-        if (!skipValidation)
+        if (!IsValidLabel(label))
         {
-            EnsureIsValidValue(label);
-        }
-
-        _value = string.IsInterned(label) ?? LabelStringPool.Shared.GetOrAdd(label);
-    }
-
-    private Label(ReadOnlySpan<char> label, bool skipValidation)
-    {
-        if (!skipValidation)
-        {
-            EnsureIsValidValue(CharSequence.Parse(label, CultureInfo.InvariantCulture));
+            ThrowHelper.ThrowArgumentOutOfRangeException(nameof(label));
         }
 
         _value = LabelStringPool.Shared.GetOrAdd(label);
@@ -104,11 +91,6 @@ public readonly partial struct Label : IComparableValue<Label, CharSequence>, IR
     {
         var span = _value.Span;
 
-        if (span.Length <= MinLength)
-        {
-            return [];
-        }
-
         var firstColonIndex = span.IndexOf(':');
 
         return firstColonIndex switch
@@ -123,7 +105,9 @@ public readonly partial struct Label : IComparableValue<Label, CharSequence>, IR
     /// </summary>
     public static bool IsValidLabel(ReadOnlySpan<char> label)
     {
-        return CharSequence.TryParse(label, out var charSequence) && IsValidValue(charSequence);
+        // The two ends already supply the required non-whitespace characters.
+        return label.Length is >= MinLength and <= MaxLength
+            && !char.IsWhiteSpace(label[0]) && !char.IsWhiteSpace(label[^1]);
     }
 
     /// <summary>
@@ -132,34 +116,7 @@ public readonly partial struct Label : IComparableValue<Label, CharSequence>, IR
     /// </summary>
     public static bool IsValidValue(CharSequence value)
     {
-        if (value.Length is < MinLength or > MaxLength)
-        {
-            return false;
-        }
-
-        if (char.IsWhiteSpace(value[0]) || char.IsWhiteSpace(value[^1]))
-        {
-            return false;
-        }
-
-        var nonWhitespaceCount = 0;
-
-        foreach (var c in value.Span)
-        {
-            if (char.IsWhiteSpace(c))
-            {
-                continue;
-            }
-
-            nonWhitespaceCount++;
-
-            if (nonWhitespaceCount == 2)
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return IsValidLabel(value.Span);
     }
 
     /// <summary>
