@@ -29,7 +29,13 @@ public sealed class GlobalTypes
     public const string FormatException = "global::System.FormatException";
 
     // System.Collections.Generic
+    public const string Comparer = "global::System.Collections.Generic.Comparer";
     public const string EqualityComparer = "global::System.Collections.Generic.EqualityComparer";
+
+    // System.Numerics
+    public const string IDecrementOperators = "global::System.Numerics.IDecrementOperators";
+    public const string IIncrementOperators = "global::System.Numerics.IIncrementOperators";
+    public const string IUnaryNegationOperators = "global::System.Numerics.IUnaryNegationOperators";
 
     // System.Text.Json
     public const string JsonConverterAttribute = "global::System.Text.Json.Serialization.JsonConverter";
@@ -41,8 +47,6 @@ public sealed class GlobalTypes
     public const string ArrayPool = "global::System.Buffers.ArrayPool";
 
     // System.Globalization
-    public const string NumberStyles = "global::System.Globalization.NumberStyles";
-
     public const string CultureInfo = "global::System.Globalization.CultureInfo";
 
     public const string CultureInfoInvariantCulture = $"{CultureInfo}.InvariantCulture";

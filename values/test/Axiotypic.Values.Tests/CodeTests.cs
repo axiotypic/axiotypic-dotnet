@@ -230,4 +230,46 @@ public sealed class CodeTests
         Assert.False(success);
         Assert.Equal(0, charsWritten);
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void New_WithEmptyCode_ShouldOrderEquallyWithEmpty(string value)
+    {
+        var code = new Code(value);
+
+        Assert.Equal(0, Comparer<Code>.Default.Compare(code, Code.Empty));
+        Assert.Equal(0, code.CompareOrdinal(Code.Empty));
+        Assert.Equal(0, code.CompareOrdinalIgnoreCase(Code.Empty));
+        Assert.Equal(Code.Empty.GetHashCode(), code.GetHashCode());
+        _ = Assert.Single(new SortedSet<Code> { code, Code.Empty });
+    }
+
+    [Theory]
+    [InlineData(StringComparison.Ordinal)]
+    [InlineData(StringComparison.OrdinalIgnoreCase)]
+    [InlineData(StringComparison.InvariantCulture)]
+    public void Equals_WithComparison_ShouldTreatEmptyCodesAsEqual(StringComparison comparison)
+    {
+        Assert.True(Code.Empty.Equals(Code.Empty, comparison));
+        Assert.True(Code.Empty.Equals(new Code(""), comparison));
+        Assert.True(new Code("").Equals(Code.Empty, comparison));
+        Assert.True(Code.Empty.Equals("", comparison));
+        Assert.True(new Code("").Equals("", comparison));
+        Assert.False(Code.Empty.Equals((string?)null, comparison));
+        Assert.False(Code.Empty.Equals(new Code("a"), comparison));
+        Assert.False(new Code("a").Equals(Code.Empty, comparison));
+    }
+
+    [Fact]
+    public void Equals_WithComparison_ShouldUseTheComparison()
+    {
+        var lower = new Code("abc");
+        var upper = new Code("ABC");
+
+        Assert.False(lower.Equals(upper, StringComparison.Ordinal));
+        Assert.True(lower.Equals(upper, StringComparison.OrdinalIgnoreCase));
+        Assert.False(lower.Equals("ABC", StringComparison.Ordinal));
+        Assert.True(lower.Equals("ABC", StringComparison.OrdinalIgnoreCase));
+    }
 }

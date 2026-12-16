@@ -110,7 +110,7 @@ internal abstract record ValueTypeSpec
 
     // IEquatable<TSelf>
 
-    public bool EmitEqualsMethod { get; set; } = true;
+    public MemberEmission EqualsMethod { get; set; }
 
     public bool EmitEqualsObjectMethod { get; set; } = true;
 
@@ -133,18 +133,10 @@ internal abstract record ValueTypeSpec
 
     public bool EmitTryParseSpanMethod { get; set; }
 
-    public bool EmitParseSpanNumberStylesMethod { get; set; }
-
-    public bool EmitTryParseSpanNumberStylesMethod { get; set; }
-
     // IParsable<TSelf>
     public bool EmitParseStringMethod { get; set; }
 
     public bool EmitTryParseStringMethod { get; set; }
-
-    public bool EmitParseStringNumberStylesMethod { get; set; }
-
-    public bool EmitTryParseStringNumberStylesMethod { get; set; }
 
     // IUtf8SpanFormattable
 

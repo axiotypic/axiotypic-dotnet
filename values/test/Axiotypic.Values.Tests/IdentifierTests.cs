@@ -569,4 +569,17 @@ public class IdentifierTests
         // Assert
         Assert.Equal(new string('0', Identifier.UuidIdLength), identifier.ToString());
     }
+
+    [Theory]
+    [InlineData(Identifier.MaxIdLength, true)]
+    [InlineData(Identifier.MaxIdLength + 1, false)]
+    [InlineData(Identifier.MaxLength, false)]
+    public void TryParse_WithoutPrefix_ShouldLimitTheIdLength(int length, bool expected)
+    {
+        var text = new string('a', length);
+
+        Assert.Equal(expected, Identifier.TryParse(text, null, out _));
+        Assert.Equal(expected, Identifier.IsValid(text));
+        Assert.Equal(expected, Identifier.TryParse("ab_" + text, null, out _));
+    }
 }

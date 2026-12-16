@@ -112,7 +112,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
         switch (prefixEndIndex)
         {
             case -1:
-                return value.AsSpan().ContainsOnlyAsciiLettersOrDigits();
+                return value.Length <= MaxIdLength && value.AsSpan().ContainsOnlyAsciiLettersOrDigits();
             case < MinPrefixLength:
             case > MaxPrefixLength:
                 // '_' is not valid in id (beyond prefix) and cannot start with '_'

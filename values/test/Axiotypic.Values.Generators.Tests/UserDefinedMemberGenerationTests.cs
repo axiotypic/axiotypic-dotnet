@@ -1,0 +1,243 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+
+namespace Axiotypic.Values.Generators.Tests;
+
+public sealed class UserDefinedMemberGenerationTests : ValueTypeGenerationTests
+{
+    public UserDefinedMemberGenerationTests(ITestOutputHelper testOutput) : base(testOutput)
+    {
+    }
+
+    [Fact]
+    public void Explicit_equality_is_used_by_every_generated_equality_member()
+    {
+        var type = GenerateAndLoad(
+            """
+            [EquatableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IEquatableValue<Sample, int>
+            {
+                public static bool IsValidValue(int value) => true;
+
+                bool IEquatable<Sample>.Equals(Sample other) => _value % 10 == other._value % 10;
+
+                public override int GetHashCode() => _value % 10;
+            }
+            """);
+        var first = Create(type, 1);
+        var same = Create(type, 11);
+        var different = Create(type, 2);
+
+        Assert.True(first.Equals(same));
+        Assert.False(first.Equals(different));
+        Assert.True((bool)Invoke(type, "Equals", [type], first, same)!);
+        Assert.False((bool)Invoke(type, "Equals", [type], first, different)!);
+        Assert.True((bool)Invoke(type, "op_Equality", [type, type], null, first, same)!);
+        Assert.True((bool)Invoke(type, "op_Inequality", [type, type], null, first, different)!);
+    }
+
+    [Fact]
+    public void Explicit_comparison_is_used_by_every_generated_comparison_member()
+    {
+        var type = GenerateAndLoad(
+            """
+            [ComparableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IComparableValue<Sample, int>
+            {
+                public static bool IsValidValue(int value) => true;
+
+                int IComparable<Sample>.CompareTo(Sample other) => other._value.CompareTo(_value);
+            }
+            """);
+        var one = Create(type, 1);
+        var two = Create(type, 2);
+
+        Assert.True((int)Invoke(type, "CompareTo", [type], one, two)! > 0);
+        Assert.True((bool)Invoke(type, "op_GreaterThan", [type, type], null, one, two)!);
+        Assert.False((bool)Invoke(type, "op_LessThan", [type, type], null, one, two)!);
+    }
+
+    [Fact]
+    public void Explicit_members_of_other_interfaces_do_not_replace_generated_members()
+    {
+        var type = GenerateAndLoad(
+            """
+            public interface IMatcher<T>
+            {
+                bool Equals(T other);
+
+                int CompareTo(T other);
+            }
+
+            [ComparableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IComparableValue<Sample, int>, IMatcher<Sample>
+            {
+                public static bool IsValidValue(int value) => true;
+
+                bool IMatcher<Sample>.Equals(Sample other) => throw new InvalidOperationException();
+
+                int IMatcher<Sample>.CompareTo(Sample other) => throw new InvalidOperationException();
+            }
+            """);
+
+        Assert.Equal(Create(type, 1), Create(type, 1));
+        Assert.NotEqual(Create(type, 1), Create(type, 2));
+        Assert.True((bool)Invoke(type, "op_LessThan", [type, type], null, Create(type, 1), Create(type, 2))!);
+    }
+
+    [Fact]
+    public void Declared_object_equality_is_kept()
+    {
+        var type = GenerateAndLoad(
+            """
+            [EquatableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IEquatableValue<Sample, int>
+            {
+                public static bool IsValidValue(int value) => true;
+
+                public override bool Equals(object? obj) => obj is int number ? number == _value : obj is Sample other && Equals(other);
+            }
+            """);
+        var one = Create(type, 1);
+
+        Assert.True(one.Equals(1));
+        Assert.True(one.Equals(Create(type, 1)));
+        Assert.False(one.Equals(Create(type, 2)));
+    }
+
+    [Theory]
+    [InlineData("System.ReadOnlySpan<char>", "System.IFormatProvider?", "string", "Sample")]
+    [InlineData("global::System.ReadOnlySpan<System.Char>", "IFormatProvider", "System.String", "global::Members.Sample")]
+    [InlineData("CharSpan", "Provider", "Text", "Self")]
+    public void Declared_members_are_recognised_however_their_types_are_spelled(
+        string charSpan, string provider, string text, string self)
+    {
+        var type = GenerateAndLoad(
+            $$"""
+            [ComparableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IComparableValue<Sample, int>
+            {
+                public static bool IsValidValue(int value) => true;
+
+                public static Sample Parse({{charSpan}} s, {{provider}} provider) => new(1);
+
+                public static Sample Parse({{text}} s, {{provider}} provider) => new(2);
+
+                public static bool TryParse({{charSpan}} s, {{provider}} provider, out {{self}} result)
+                {
+                    result = new(3);
+                    return true;
+                }
+
+                public static bool TryParse({{text}} s, {{provider}} provider, out {{self}} result)
+                {
+                    result = new(4);
+                    return true;
+                }
+
+                public bool Equals({{self}} other) => _value == other._value;
+
+                public int CompareTo({{self}} other) => _value.CompareTo(other._value);
+
+                public {{text}} ToString({{text}} format, {{provider}} formatProvider) => "declared";
+
+                public bool TryFormat(Span<char> destination, out System.Int32 charsWritten, {{charSpan}} format, {{provider}} provider)
+                {
+                    charsWritten = 0;
+                    return true;
+                }
+            }
+            """);
+
+        Assert.Equal("declared", Create(type, 1).ToString());
+        Assert.Equal(Create(type, 2), Invoke(type, "Parse", [typeof(string), typeof(IFormatProvider)], null, "9", null));
+    }
+
+    [Fact]
+    public void Declared_utf8_members_are_recognised_however_their_types_are_spelled()
+    {
+        _ = GenerateAndLoad(
+            """
+            [EquatableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IEquatableValue<Sample, int>, Axiotypic.Values.Primitives.IUtf8SpanSerializable<Sample>
+            {
+                public static bool IsValidValue(int value) => true;
+
+                public static int MaxSerializedByteLength => 11;
+
+                public static Sample Parse(System.ReadOnlySpan<System.Byte> utf8Text, System.IFormatProvider provider) => new(1);
+
+                public static bool TryParse(System.ReadOnlySpan<System.Byte> utf8Text, System.IFormatProvider provider, out Sample result)
+                {
+                    result = new(1);
+                    return true;
+                }
+
+                public bool TryFormat(System.Span<System.Byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider provider)
+                {
+                    bytesWritten = 0;
+                    return true;
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public void GetString_is_used_however_its_parameter_type_is_spelled()
+    {
+        var type = GenerateAndLoad(
+            """
+            [EquatableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IEquatableValue<Sample, int>
+            {
+                public static bool IsValidValue(int value) => true;
+
+                private static string GetString(System.ReadOnlySpan<System.Char> s) => "pooled";
+            }
+            """);
+
+        Assert.Equal("pooled", Create(type, 1).ToString());
+    }
+
+    private Type GenerateAndLoad(string declaration)
+    {
+        var compilation = CompilationHelper.CreateCompilation(
+            """
+            using System;
+            using Axiotypic.Values;
+            using CharSpan = System.ReadOnlySpan<char>;
+            using Provider = System.IFormatProvider;
+            using Self = Members.Sample;
+            using Text = string;
+
+            namespace Members;
+
+            #nullable enable annotations
+
+            """ + declaration,
+            assemblyName: "Members" + Guid.NewGuid().ToString("N"));
+        var result = CompilationHelper.RunValuesSourceGenerator(compilation);
+
+        Assert.Empty(result.Diagnostics);
+        WriteSyntax(result.NewCompilation.SyntaxTrees.Last());
+        Assert.Empty(result.NewCompilation.GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+
+        return CompilationHelper.EmitAndLoad(result.NewCompilation).GetType("Members.Sample", throwOnError: true)!;
+    }
+
+    private static object Create(Type type, int value)
+    {
+        return Invoke(type, "FromValue", [typeof(int)], null, value)!;
+    }
+
+    private static object? Invoke(Type type, string name, Type[] parameterTypes, object? instance, params object?[] arguments)
+    {
+        var method = type.GetMethod(name, BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance, parameterTypes);
+        Assert.NotNull(method);
+        return method.Invoke(instance, arguments);
+    }
+}

@@ -271,29 +271,6 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
             }
         }
 
-        // Inspect methods across all partial declarations of the struct.
-        var methods = new List<MethodDeclarationSyntax>();
-        foreach (var syntaxRef in namedTypeSymbol.DeclaringSyntaxReferences)
-        {
-            ct.ThrowIfCancellationRequested();
-            if (syntaxRef.GetSyntax(ct) is StructDeclarationSyntax partialDeclaration)
-            {
-                foreach (var member in partialDeclaration.Members)
-                {
-                    if (member is MethodDeclarationSyntax methodSyntax)
-                    {
-                        methods.Add(methodSyntax);
-                    }
-                }
-            }
-        }
-
-        var staticMethods = methods.Where(static s => s.Modifiers.Any(SyntaxKind.StaticKeyword)).ToArray();
-        var instanceMethods = methods.Where(static s => !s.Modifiers.Any(SyntaxKind.StaticKeyword)).ToArray();
-
-        var useGetStringMethod = false;
-        var useGetStringSpanMethod = false;
-
         // IValue<TSelf, T> requires IParsable<TSelf> and ISpanParsable<TSelf>.
         // Generate these members unless the struct already defines them.
         var emitParseStringMethod = true;
@@ -301,166 +278,90 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         var emitParseSpanMethod = true;
         var emitTryParseSpanMethod = true;
 
-        foreach (var method in staticMethods)
-        {
-            if ((!useGetStringMethod || !useGetStringSpanMethod) && method.Identifier.ValueText == TargetNames.GetStringMethodName)
-            {
-                useGetStringMethod |= method.ParameterList.Parameters.Count == 1
-                    && method.ParameterList.Parameters[0] is ParameterSyntax ps
-                    && ps.Type is PredefinedTypeSyntax pds
-                    && pds.Keyword.Text == "string";
+        var useGetStringMethod = false;
+        var useGetStringSpanMethod = false;
 
-                useGetStringSpanMethod |= method.ParameterList.Parameters.Count == 1
-                    && method.ParameterList.Parameters[0] is ParameterSyntax psSpan
-                    && psSpan.Type is GenericNameSyntax gns
-                    && gns.Identifier.ValueText == "ReadOnlySpan"
-                    && gns.TypeArgumentList.Arguments.Count == 1
-                    && gns.TypeArgumentList.Arguments[0] is PredefinedTypeSyntax pdsSpan
-                    && pdsSpan.Keyword.Text == "char";
-            }
-
-            if (method.Identifier.ValueText == TargetNames.ParseMethodName)
-            {
-                if (emitParseStringMethod && method.IsIParsableParseMethod())
-                {
-                    emitParseStringMethod = false;
-                    continue;
-                }
-
-                if (emitParseSpanMethod && method.IsISpanParsableParseMethod())
-                {
-                    emitParseSpanMethod = false;
-                    continue;
-                }
-
-                if (emitParseUtf8Method && method.IsIUtf8SpanParsableParseMethod())
-                {
-                    emitParseUtf8Method = false;
-                    continue;
-                }
-
-                continue;
-            }
-
-            if (method.Identifier.ValueText == TargetNames.TryParseMethodName)
-            {
-                if (emitTryParseStringMethod && method.IsIParsableTryParseMethod())
-                {
-                    emitTryParseStringMethod = false;
-                    continue;
-                }
-
-                if (emitTryParseSpanMethod && method.IsISpanParsableTryParseMethod())
-                {
-                    emitTryParseSpanMethod = false;
-                    continue;
-                }
-
-                if (emitTryParseUtf8SpanMethod && method.IsIUtf8SpanParsableTryParseMethod())
-                {
-                    emitTryParseUtf8SpanMethod = false;
-                    continue;
-                }
-
-                continue;
-            }
-        }
-
-        var emitEqualsMethod = true;
-        var emitCompareToMethod = true;
+        var equalsMethod = MemberEmission.Default;
+        var compareToMethod = MemberEmission.Default;
+        var emitEqualsObjectMethod = true;
         var emitGetHashCodeMethod = true;
         var emitTryFormatMethod = true;
         var emitToStringOverrideMethod = true;
         var emitIFormattableToStringMethod = true;
 
-        foreach (var method in instanceMethods)
+        // GetMembers covers all partial declarations of the struct.
+        foreach (var method in namedTypeSymbol.GetMembers().OfType<IMethodSymbol>())
         {
-            if (emitEqualsMethod && method.Identifier.ValueText == TargetNames.EqualsMethodName)
+            ct.ThrowIfCancellationRequested();
+
+            switch (method.GetMemberName())
             {
-                emitEqualsMethod = !(
-                    method.ParameterList.Parameters.Count == 1
-                    && method.ParameterList.Parameters[0] is ParameterSyntax ps
-                    && ps.Type is IdentifierNameSyntax ins
-                    && ins.Identifier.ValueText == namedTypeSymbol.Name);
+                case TargetNames.GetStringMethodName when method.IsStatic:
+                    useGetStringMethod |= method.IsGetStringMethod();
+                    useGetStringSpanMethod |= method.IsGetStringSpanMethod();
+                    break;
 
-                continue;
-            }
+                case TargetNames.ParseMethodName when method.IsStatic:
+                    emitParseStringMethod &= !method.TakesStringAndProvider();
+                    emitParseSpanMethod &= !method.IsSpanParseMethod(SpecialType.System_Char);
+                    emitParseUtf8Method &= !method.IsSpanParseMethod(SpecialType.System_Byte);
+                    break;
 
-            if (emitCompareToMethod && method.Identifier.ValueText == TargetNames.CompareToMethodName)
-            {
-                emitCompareToMethod = !(
-                    method.ParameterList.Parameters.Count == 1
-                    && method.ParameterList.Parameters[0] is ParameterSyntax ps
-                    && ps.Type is IdentifierNameSyntax ins
-                    && ins.Identifier.ValueText == namedTypeSymbol.Name);
+                case TargetNames.TryParseMethodName when method.IsStatic:
+                    emitTryParseStringMethod &= !method.IsStringTryParseMethod();
+                    emitTryParseSpanMethod &= !method.IsSpanTryParseMethod(SpecialType.System_Char);
+                    emitTryParseUtf8SpanMethod &= !method.IsSpanTryParseMethod(SpecialType.System_Byte);
+                    break;
 
-                continue;
-            }
+                case TargetNames.EqualsMethodName when !method.IsStatic:
+                    equalsMethod = GetSelfMethodEmission(method, equalsMethod);
+                    emitEqualsObjectMethod &= !method.TakesOnlyObject();
+                    break;
 
-            if (method.Identifier.ValueText == TargetNames.GetHashCodeMethodName)
-            {
-                if (emitGetHashCodeMethod && method.ParameterList.Parameters.Count == 0)
-                {
-                    emitGetHashCodeMethod = false;
-                }
+                case TargetNames.CompareToMethodName when !method.IsStatic:
+                    compareToMethod = GetSelfMethodEmission(method, compareToMethod);
+                    break;
 
-                continue;
-            }
+                case TargetNames.GetHashCodeMethodName when !method.IsStatic:
+                    emitGetHashCodeMethod &= !method.TakesNothing();
+                    break;
 
-            if (method.Identifier.ValueText == TargetNames.TryFormatMethodName)
-            {
-                if (emitTryFormatMethod && method.IsISpanFormattableTryFormatMethod())
-                {
-                    emitTryFormatMethod = false;
-                    continue;
-                }
+                case TargetNames.TryFormatMethodName when !method.IsStatic:
+                    emitTryFormatMethod &= !method.IsTryFormatMethod(SpecialType.System_Char);
+                    emitTryFormatUtf8Method &= !method.IsTryFormatMethod(SpecialType.System_Byte);
+                    break;
 
-                if (emitTryFormatUtf8Method && method.IsIUtf8SpanFormattableTryFormatMethod())
-                {
-                    emitTryFormatUtf8Method = false;
-                }
-
-                continue;
-            }
-
-            if (method.Identifier.ValueText == TargetNames.ToStringMethodName)
-            {
-                if (emitToStringOverrideMethod && method.ParameterList.Parameters.Count == 0)
-                {
-                    emitToStringOverrideMethod = false;
-                    continue;
-                }
-
-                if (emitIFormattableToStringMethod && method.IsIFormattableToStringMethod())
-                {
-                    emitIFormattableToStringMethod = false;
-                }
-
-                continue;
+                case TargetNames.ToStringMethodName when !method.IsStatic:
+                    emitToStringOverrideMethod &= !method.TakesNothing();
+                    emitIFormattableToStringMethod &= !method.TakesStringAndProvider();
+                    break;
             }
         }
 
         ct.ThrowIfCancellationRequested();
 
-        var useDefaultUnaryNegation = containedTypeFullName is "sbyte" or "short" or "int" or "long" or "nint"
-            or "global::System.Int128" or "global::System.Half" or "float" or "double" or "decimal";
+        // The unsigned types implement negation, but its result is not a negative number.
+        var supportsUnaryNegation = containedTypeSymbol.SpecialType is not (SpecialType.System_Byte
+            or SpecialType.System_UInt16 or SpecialType.System_UInt32 or SpecialType.System_UInt64
+            or SpecialType.System_UIntPtr or SpecialType.System_Char)
+            && containedTypeFullName is not "global::System.UInt128";
 
         ValueTypeSpec spec = valueTypeKind switch
         {
             ValueTypeKind.Equatable => new EquatableValueTypeSpec(),
             ValueTypeKind.Comparable => new ComparableValueTypeSpec
             {
-                EmitCompareToMethod = emitCompareToMethod
+                CompareToMethod = compareToMethod
             },
             ValueTypeKind.Addable => new AddableValueTypeSpec
             {
-                EmitCompareToMethod = emitCompareToMethod,
-                UseDefaultUnaryNegationImplementation = useDefaultUnaryNegation,
+                CompareToMethod = compareToMethod,
+                SupportsUnaryNegation = supportsUnaryNegation,
             },
             ValueTypeKind.Divisible => new DivisibleValueTypeGenerationSpec
             {
-                EmitCompareToMethod = emitCompareToMethod,
-                UseDefaultUnaryNegationImplementation = useDefaultUnaryNegation,
+                CompareToMethod = compareToMethod,
+                SupportsUnaryNegation = supportsUnaryNegation,
             },
             _ => throw new NotImplementedException()
         };
@@ -473,7 +374,8 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         spec.Accessibility = namedTypeSymbol.DeclaredAccessibility;
         spec.ParentClass = parent;
         spec.EmitConstructor = emitConstructor;
-        spec.EmitEqualsMethod = emitEqualsMethod;
+        spec.EqualsMethod = equalsMethod;
+        spec.EmitEqualsObjectMethod = emitEqualsObjectMethod;
         spec.EmitGetHashCodeMethod = emitGetHashCodeMethod;
 
         // IFormattable
@@ -515,6 +417,25 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         }
 
         return spec;
+    }
+
+    /// <summary>
+    /// Decides how to emit a public <c>Equals(TSelf)</c> or <c>CompareTo(TSelf)</c>, given a declared overload.
+    /// </summary>
+    private static MemberEmission GetSelfMethodEmission(IMethodSymbol method, MemberEmission current)
+    {
+        if (!method.TakesOnlySelf())
+        {
+            return current;
+        }
+
+        if (method.ExplicitInterfaceImplementations.IsEmpty)
+        {
+            return MemberEmission.None;
+        }
+
+        // The generated operators call the public overload, which an explicit implementation does not provide.
+        return current == MemberEmission.None ? current : MemberEmission.ForwardToInterface;
     }
 
     private static void SetJsonConverter(

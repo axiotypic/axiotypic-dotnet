@@ -50,7 +50,8 @@ public readonly record struct Code
             return; // Unreachable
         }
 
-        _code = string.IsInterned(code) ?? CodeStringPool.Shared.GetOrAdd(code);
+        // An empty code is always held as null, so that it matches Empty in every comparison.
+        _code = code.Length == 0 ? null : string.IsInterned(code) ?? CodeStringPool.Shared.GetOrAdd(code);
     }
 
     private Code(ReadOnlySpan<char> code, bool valid)
@@ -121,7 +122,7 @@ public readonly record struct Code
     /// </summary>
     public bool Equals(Code other, StringComparison comparison)
     {
-        return Equals(other._code, comparison);
+        return _code.AsSpan().Equals(other._code, comparison);
     }
 
     /// <summary>
@@ -138,7 +139,7 @@ public readonly record struct Code
     public bool Equals(string? other, StringComparison comparison)
     {
         return other != null
-               && string.Equals(_code, other, comparison);
+               && _code.AsSpan().Equals(other, comparison);
     }
 
     /// <summary>

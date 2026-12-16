@@ -76,6 +76,12 @@ These are defined on the `ValueAttribute` base class:
 - `Json` — attaches a generated `[JsonConverter]`. See [JSON converters](#json-converters). Defaults to
   `ValueJson.None`.
 
+### Unary operators
+
+`++`, `--` and unary `-` call the underlying type's own generic-math operators, then validate the result. Negating a
+value that wraps an unsigned type (`byte`, `ushort`, `uint`, `ulong`, `nuint`, `UInt128` or `char`) throws
+`NotImplementedException`.
+
 ### Default guard
 
 A value type is a struct, so `default(TSelf)` skips the constructor and its validation. Most value types accept their
@@ -150,7 +156,8 @@ Stored text that is not a valid value throws `FormatException` from `Parse`.
 ### Customisation hooks
 
 - Define a static `GetString(string)` or `GetString(ReadOnlySpan<char>)` method on the struct to route formatted strings through interning or pooling (see `CodeStringPool`).
-- Define `Equals(TSelf)`, `CompareTo(TSelf)`, `GetHashCode()`, `TryFormat`, `ToString`, `Parse` or `TryParse` on the struct to opt out of generating that member. The generator matches by signature, not just name.
+- Define `Equals(TSelf)`, `CompareTo(TSelf)`, `GetHashCode()`, `TryFormat`, `ToString`, `Parse` or `TryParse` on the struct to opt out of generating that member. The generator matches by signature, not just name, and an alias, a qualified name or a nullable annotation makes no difference. An `Equals(object)` override is kept too.
+- Implement `IEquatable<TSelf>.Equals` or `IComparable<TSelf>.CompareTo` explicitly and the generator emits a public member that calls it, so the operators use your implementation.
 - Implementing `IUtf8SpanFormattable` / `IUtf8SpanParsable<TSelf>` on the underlying type enables UTF-8 method emission; you must also declare `IUtf8SpanSerializable<TSelf>` on the value type to opt in.
 
 ## Project layout
@@ -162,7 +169,7 @@ EfCoreValueConverterGenerator.cs # Builds and emits EF Core value converters
 EquatableDiagnostic.cs           # Value-equatable diagnostic carried through the pipelines
 SourceWriter.cs                  # Indented writer used by the emitter
 Model/                           # ValueTypeSpec hierarchy (Equatable -> Comparable -> Addable -> Divisible) and EfCoreValueConverterSpec
-Extensions/                      # Syntax helpers used to recognise interface method shapes
+Extensions/                      # Symbol helpers used to recognise members the struct declares
 TypeNames.cs / TargetNames.cs    # Attribute, interface and member name constants
 Namespaces.cs / GlobalTypes.cs   # Fully-qualified names used in emitted source
 ParentClass.cs                   # Captures nesting for partial declarations inside types

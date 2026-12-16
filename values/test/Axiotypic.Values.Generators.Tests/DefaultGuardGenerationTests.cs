@@ -145,7 +145,9 @@ public sealed class DefaultGuardGenerationTests : ValueTypeGenerationTests
 
         Assert.Contains($"return value.{GuardMethod}();", source, StringComparison.Ordinal);
         Assert.Contains($"(left.{GuardMethod}() + right.{GuardMethod}())", source, StringComparison.Ordinal);
-        Assert.Contains($"(-value.{GuardMethod}())", source, StringComparison.Ordinal);
+        Assert.Contains($"__Negate(value.{GuardMethod}())", source, StringComparison.Ordinal);
+        Assert.Contains($"__Increment(value.{GuardMethod}())", source, StringComparison.Ordinal);
+        Assert.Contains($"__Decrement(value.{GuardMethod}())", source, StringComparison.Ordinal);
         Assert.Contains("public bool Equals(OneBased other) => _value.Equals(other._value);", source, StringComparison.Ordinal);
         Assert.Contains("return _value.GetHashCode();", source, StringComparison.Ordinal);
         Assert.Contains("return _value.CompareTo(other._value);", source, StringComparison.Ordinal);
@@ -165,6 +167,9 @@ public sealed class DefaultGuardGenerationTests : ValueTypeGenerationTests
         Assert.IsType<InvalidOperationException>(Unwrap(() => uninitialised.ToString()));
         Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(oneBased, "op_Implicit", uninitialised)));
         Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(oneBased, "op_Addition", uninitialised, one)));
+        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(oneBased, "op_Increment", uninitialised)));
+        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(oneBased, "op_Decrement", uninitialised)));
+        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(oneBased, "op_UnaryNegation", uninitialised)));
         Assert.True((bool)Invoke(oneBased, "op_Equality", uninitialised, Activator.CreateInstance(oneBased)!));
         _ = uninitialised.GetHashCode();
         Assert.Equal("1", one.ToString());

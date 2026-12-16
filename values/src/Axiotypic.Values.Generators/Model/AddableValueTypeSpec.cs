@@ -19,5 +19,5 @@ internal record AddableValueTypeSpec : ComparableValueTypeSpec
 
     public bool EmitUnaryNegationOperator { get; set; } = true;
 
-    public bool UseDefaultUnaryNegationImplementation { get; set; }
+    public bool SupportsUnaryNegation { get; set; }
 }

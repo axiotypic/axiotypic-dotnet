@@ -7,7 +7,7 @@ internal record ComparableValueTypeSpec : EquatableValueTypeSpec
 {
     public override ValueTypeKind ValueTypeKind => ValueTypeKind.Comparable;
 
-    public bool EmitCompareToMethod { get; set; } = true;
+    public MemberEmission CompareToMethod { get; set; }
 
     public bool EmitCompareToObjectMethod { get; set; } = true;
 
