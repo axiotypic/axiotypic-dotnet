@@ -43,11 +43,6 @@ public class ReadOnlyKeyedCollection<TKey, TItem> : IReadOnlyKeyedCollection<TKe
         throw new NotSupportedException();
     }
 
-    void ICollection<TItem>.Clear()
-    {
-        throw new NotSupportedException();
-    }
-
     /// <inheritdoc/>
     public bool Contains(TItem item)
     {
@@ -119,11 +114,11 @@ public class ReadOnlyKeyedCollection<TKey, TItem> : IReadOnlyKeyedCollection<TKe
     }
 
     /// <summary>
-    /// Clears the underlying keyed collection.
+    /// Always throws <see cref="NotSupportedException"/> because this view is read-only.
     /// </summary>
     public void Clear()
     {
-        _innerCollection.Clear();
+        throw new NotSupportedException();
     }
 
     void IList<TItem>.Insert(int index, TItem item)
@@ -141,15 +136,9 @@ public class ReadOnlyKeyedCollection<TKey, TItem> : IReadOnlyKeyedCollection<TKe
         throw new NotSupportedException();
     }
 
-    bool IList.Contains(object? value)
-    {
-        throw new NotSupportedException();
-    }
+    bool IList.Contains(object? value) => ((IList)_innerCollection).Contains(value);
 
-    int IList.IndexOf(object? value)
-    {
-        throw new NotSupportedException();
-    }
+    int IList.IndexOf(object? value) => ((IList)_innerCollection).IndexOf(value);
 
     void IList.Insert(int index, object? value)
     {
