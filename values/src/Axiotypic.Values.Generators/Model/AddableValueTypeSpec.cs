@@ -5,8 +5,6 @@ namespace Axiotypic.Values.Generators.Model;
 
 internal record AddableValueTypeSpec : ComparableValueTypeSpec
 {
-    public override ValueTypeKind ValueTypeKind => ValueTypeKind.Addable;
-
     public bool EmitAdditionOperator { get; set; } = true;
 
     public bool EmitDecrementOperator { get; set; } = true;

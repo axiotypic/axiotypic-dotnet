@@ -116,9 +116,6 @@ public readonly struct NaInt<T>
     /// </summary>
     public bool Equals(NaInt<T> other)
     {
-        // bool Equals(T) is true for NaInteger<T> Na == NaInteger<T> Na
-        // bool == operator is false for NaInteger<T> Na == NaInteger<T> Na
-        // as https://learn.microsoft.com/en-us/dotnet/api/system.single.nan?view=net-9.0#remarks
         return EqualOrBothNa(other);
     }
 
@@ -350,9 +347,6 @@ public readonly struct NaInt<T>
     /// </summary>
     public static bool operator ==(NaInt<T> left, NaInt<T> right)
     {
-        // bool == operator is false for NaInteger<T> Na == NaInteger<T> Na
-        // bool Equals(T) is true for NaInteger<T> Na == NaInteger<T> Na
-        // as https://learn.microsoft.com/en-us/dotnet/api/system.single.nan?view=net-9.0#remarks
         return left.EqualAndNotNa(right);
     }
 

@@ -9,16 +9,16 @@ namespace Axiotypic.Values.Generators.Tests;
 
 public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
 {
-    // Steps by ten, and implements its unary operators explicitly, so only generic math can reach them.
+    // Steps by ten and exposes arithmetic and comparison only through its interfaces.
     private const string StepSource = """
         public readonly record struct Step(int Amount) :
             IAdditionOperators<Step, Step, Step>, IDecrementOperators<Step>, IComparable<Step>,
             IComparisonOperators<Step, Step, bool>, IIncrementOperators<Step>, ISpanFormattable, ISpanParsable<Step>,
             ISubtractionOperators<Step, Step, Step>, IUnaryPlusOperators<Step, Step>, IUnaryNegationOperators<Step, Step>
         {
-            public static Step operator +(Step left, Step right) => new(left.Amount + right.Amount);
-            public static Step operator -(Step left, Step right) => new(left.Amount - right.Amount);
-            public static Step operator +(Step value) => value;
+            static Step IAdditionOperators<Step, Step, Step>.operator +(Step left, Step right) => new(left.Amount + right.Amount);
+            static Step ISubtractionOperators<Step, Step, Step>.operator -(Step left, Step right) => new(left.Amount - right.Amount);
+            static Step IUnaryPlusOperators<Step, Step>.operator +(Step value) => value;
             static Step IUnaryNegationOperators<Step, Step>.operator -(Step value) => new(-value.Amount);
             static Step IDecrementOperators<Step>.operator --(Step value) => new(value.Amount - 10);
             static Step IIncrementOperators<Step>.operator ++(Step value) => new(value.Amount + 10);
@@ -26,7 +26,7 @@ public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
             public static bool operator >(Step left, Step right) => left.Amount > right.Amount;
             public static bool operator <=(Step left, Step right) => left.Amount <= right.Amount;
             public static bool operator >=(Step left, Step right) => left.Amount >= right.Amount;
-            public int CompareTo(Step other) => Amount.CompareTo(other.Amount);
+            int IComparable<Step>.CompareTo(Step other) => Amount.CompareTo(other.Amount);
             public override string ToString() => Amount.ToString();
             public string ToString(string? format, IFormatProvider? provider) => Amount.ToString(format, provider);
             public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
@@ -67,9 +67,22 @@ public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
         var type = GenerateAndLoad(underlyingType, "true");
         var sample = Parse(type, value);
 
+        Assert.Equal(value, Apply(type, "op_UnaryPlus", sample));
         Assert.Equal(incremented, Apply(type, "op_Increment", sample));
         Assert.Equal(decremented, Apply(type, "op_Decrement", sample));
         Assert.Equal(negated, Apply(type, "op_UnaryNegation", sample));
+    }
+
+    [Fact]
+    public void Uses_explicit_arithmetic_and_comparison_on_the_underlying_value()
+    {
+        var type = GenerateAndLoad("Step", "true");
+        var five = Parse(type, "5");
+        var two = Parse(type, "2");
+
+        Assert.Equal(Parse(type, "7"), type.GetMethod("op_Addition")!.Invoke(null, [five, two]));
+        Assert.Equal(Parse(type, "3"), type.GetMethod("op_Subtraction")!.Invoke(null, [five, two]));
+        Assert.True((bool)type.GetMethod("op_GreaterThan")!.Invoke(null, [five, two])!);
     }
 
     [Theory]

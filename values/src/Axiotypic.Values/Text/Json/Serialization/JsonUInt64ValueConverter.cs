@@ -20,7 +20,7 @@ public class JsonUInt64ValueConverter<TValue> : JsonConverter<TValue>
         var val = reader.GetUInt64();
         return TValue.TryFromValue(val, out var result)
             ? result
-            : throw new JsonException($"'{val}' is not a valid {typeof(TValue).Name} value.");
+            : throw new JsonException($"Invalid {typeof(TValue).Name} value.");
     }
 
     /// <inheritdoc/>
@@ -36,8 +36,6 @@ public class JsonUInt64ValueConverter<TValue> : JsonConverter<TValue>
         Type typeToConvert,
         JsonSerializerOptions options)
     {
-        Debug.Assert(typeToConvert is not null);
-
         var name = reader.GetString();
 
         if (name is null)
@@ -47,7 +45,7 @@ public class JsonUInt64ValueConverter<TValue> : JsonConverter<TValue>
 
         if (!ulong.TryParse(name, CultureInfo.InvariantCulture, out var value) || !TValue.TryFromValue(value, out var result))
         {
-            throw new JsonException($"Invalid property name '{name}' for type {typeToConvert.FullName}.");
+            throw new JsonException($"Invalid property name for {typeof(TValue).Name}.");
         }
 
         return result;

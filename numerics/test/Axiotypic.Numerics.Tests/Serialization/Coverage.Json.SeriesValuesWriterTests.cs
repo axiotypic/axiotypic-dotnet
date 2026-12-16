@@ -219,8 +219,7 @@ public class CoverageJsonSeriesValuesWriterTests
         Assert.Equal("{\"d\":\"na_string\",\"l\":0,\"v\":[]}", WriteValues(nullable));
     }
 
-    // Series<T> cannot hold decimal, Int128 or UInt128, because those have no type tag. A caller's own
-    // IReadOnlySeries<T> that reports itself as numeric still has its values written as numbers.
+    // A custom series can supply decimals under a numeric tag. The writer rejects 128-bit integers.
     [Fact]
     public void WriteValues_CustomNumericSeriesOfWideNumbers_WritesDecimalsAndRejectsWideIntegers()
     {

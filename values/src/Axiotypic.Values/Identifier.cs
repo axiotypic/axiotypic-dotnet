@@ -35,7 +35,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// <summary>
     /// The minimum length of an identifier, excluding the prefix.
     /// </summary>
-    public const int MinIdLength = 12; // e.g. Stripe customer id is 14 (cus_AbCdEf01234567)
+    public const int MinIdLength = 12;
 
     /// <summary>
     /// The maximum length of an identifier, excluding the prefix.
@@ -102,32 +102,24 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// </summary>
     public static bool IsValidValue(AsciiString value)
     {
+        return IsValidAscii(value.AsSpan());
+    }
+
+    private static bool IsValidAscii(ReadOnlySpan<AsciiChar> value)
+    {
         if (value.Length is < MinIdLength or > MaxLength)
         {
             return false;
         }
 
-        var prefixEndIndex = value.AsSpan().LastIndexOf((AsciiChar)PrefixDelimiter);
-
-        switch (prefixEndIndex)
+        var delimiter = value.LastIndexOf((AsciiChar)PrefixDelimiter);
+        if (delimiter >= 0 && !IsValidPrefix(value[..delimiter].AsBytes()))
         {
-            case -1:
-                return value.Length <= MaxIdLength && value.AsSpan().ContainsOnlyAsciiLettersOrDigits();
-            case < MinPrefixLength:
-            case > MaxPrefixLength:
-                // '_' is not valid in id (beyond prefix) and cannot start with '_'
-                return false;
-            default:
-                break;
+            return false;
         }
 
-        var prefix = value.AsSpan()[..prefixEndIndex];
-        var id = value.AsSpan()[(prefixEndIndex + 1)..];
-
-        return prefix[0] != (AsciiChar)PrefixDelimiter
-               && prefix.All(id => id == PrefixDelimiter || AsciiChar.IsLetterOrDigit(id))
-               && id.Length is >= MinIdLength and <= MaxIdLength
-               && id.ContainsOnlyAsciiLettersOrDigits();
+        var id = value[(delimiter + 1)..];
+        return id.Length is >= MinIdLength and <= MaxIdLength && id.ContainsOnlyAsciiLettersOrDigits();
     }
 
     /// <summary>
@@ -135,12 +127,14 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// </summary>
     public static bool IsValid(ReadOnlySpan<char> id)
     {
-        if (!AsciiString.TryParse(id, out var value))
+        if (id.Length is < MinIdLength or > MaxLength)
         {
             return false;
         }
 
-        return IsValidValue(value);
+        Span<byte> bytes = stackalloc byte[id.Length];
+        return Ascii.FromUtf16(id, bytes, out _) == OperationStatus.Done
+            && IsValidAscii(ValuesMarshal.AsAsciiChars(bytes));
     }
 
     /// <summary>
@@ -166,7 +160,8 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
 
     private static bool IsValidPrefix(ReadOnlySpan<byte> prefix)
     {
-        return prefix.Length is >= MinPrefixLength and <= MaxPrefixLength && prefix[0] != (byte)PrefixDelimiter && prefix.IndexOfAnyExcept(s_validPrefixBytes) < 0;
+        return prefix.Length is >= MinPrefixLength and <= MaxPrefixLength
+            && prefix[0] != (byte)PrefixDelimiter && !prefix.ContainsAnyExcept(s_validPrefixBytes);
     }
 
     /// <summary>
@@ -213,7 +208,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
         if (prefix.Length > MaxPrefixLength)
         {
             return ThrowHelper.ThrowArgumentException<Identifier>(nameof(prefix),
-                $"Invalid {nameof(Identifier)} prefix '{prefix.ToString()}'");
+                $"Invalid {nameof(Identifier)} prefix.");
         }
 
         Span<byte> utf8 = stackalloc byte[MaxPrefixLength];
@@ -229,7 +224,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
         Debug.Assert(status is OperationStatus.InvalidData);
 
         return ThrowHelper.ThrowArgumentException<Identifier>(nameof(prefix),
-            $"Invalid {nameof(Identifier)} prefix '{prefix.ToString()}'");
+            $"Invalid {nameof(Identifier)} prefix.");
     }
 
     /// <summary>
@@ -245,7 +240,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
         if (!utf8Prefix.IsEmpty && !IsValidPrefix(utf8Prefix))
         {
             ThrowHelper.ThrowArgumentException(nameof(utf8Prefix),
-                $"Invalid {nameof(Identifier)} prefix '{Encoding.UTF8.GetString(utf8Prefix)}'");
+                $"Invalid {nameof(Identifier)} prefix.");
         }
 
         var idStartIndex = utf8Prefix.IsEmpty ? 0 : utf8Prefix.Length + 1;
@@ -327,7 +322,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
         if (prefix.Length > MaxPrefixLength)
         {
             return ThrowHelper.ThrowArgumentException<Identifier>(nameof(prefix),
-                $"Invalid {nameof(Identifier)} prefix '{prefix.ToString()}'");
+                $"Invalid {nameof(Identifier)} prefix.");
         }
 
         Span<byte> utf8 = stackalloc byte[MaxPrefixLength];
@@ -343,7 +338,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
         Debug.Assert(status is OperationStatus.InvalidData);
 
         return ThrowHelper.ThrowArgumentException<Identifier>(nameof(prefix),
-            $"Invalid {nameof(Identifier)} prefix '{prefix.ToString()}'");
+            $"Invalid {nameof(Identifier)} prefix.");
     }
 
     /// <summary>
@@ -362,7 +357,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
         if (!utf8Prefix.IsEmpty && !IsValidPrefix(utf8Prefix))
         {
             ThrowHelper.ThrowArgumentException(nameof(utf8Prefix),
-                $"Invalid {nameof(Identifier)} prefix '{Encoding.UTF8.GetString(utf8Prefix)}'");
+                $"Invalid {nameof(Identifier)} prefix.");
         }
 
         var idStartIndex = utf8Prefix.IsEmpty ? 0 : utf8Prefix.Length + 1;

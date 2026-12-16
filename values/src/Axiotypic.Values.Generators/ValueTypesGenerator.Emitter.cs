@@ -1,9 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Text.RegularExpressions;
 using Axiotypic.Values.Generators.Model;
-using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Axiotypic.Values.Generators;
@@ -15,37 +13,37 @@ namespace Axiotypic.Values.Generators;
 
 public partial class ValueTypesGenerator
 {
-    private class Emitter
+    private static class Emitter
     {
         private const string GuardedValueMethodName = "__GetInitializedValue";
 
-        private static readonly Regex FieldReference = new(@"\b_value\b", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-
-        public static SourceText GenerateValueStruct(ValueTypeSpec spec, Action<Diagnostic> reportDiagnostic)
+        public static SourceText GenerateValueStruct(ValueTypeSpec spec)
         {
             var writer = new SourceWriter();
 
-            // A type that rejects its default value reads the wrapped value through a guard in every
-            // generated member that writes it out or does arithmetic with it. Other types keep the field.
-            // Only whole identifiers are replaced, so a type name that contains "_value" is left alone.
-            string Read(string code)
-            {
-                return spec.RejectDefault ? FieldReference.Replace(code, GuardedValueMethodName + "()") : code;
-            }
+            // Only conversions, formatting and arithmetic use the guard. Equality and comparison
+            // must still work for an uninitialised instance.
+            var readValue = spec.RejectDefault ? GuardedValueMethodName + "()" : spec.ValueFieldName;
 
             // Applies the operator through its generic-math interface, the only form every underlying type
             // has: a type can implement the interface explicitly and need not support arithmetic with int.
-            void WriteGenericUnaryOperator(string operatorToken, string name, string constraint, string summary)
+            void WriteGenericOperator(string operatorToken, string name, string constraint, string summary, bool binary = false)
             {
+                var parameters = binary
+                    ? $"{spec.ValueTypeName} left, {spec.ValueTypeName} right"
+                    : $"{spec.ValueTypeName} value";
+                var arguments = binary ? $"left.{readValue}, right.{readValue}" : $"value.{readValue}";
+                var operands = binary ? "__T x, __T y" : "__T operand";
+                var expression = binary ? $"x {operatorToken} y" : $"{operatorToken}operand";
+
                 writer.WriteBlock($$"""
                                     /// <summary>
                                     /// {{summary}}
                                     /// </summary>
-                                    public static {{spec.ValueTypeName}} operator {{operatorToken}}({{spec.ValueTypeName}} value)
+                                    public static {{spec.ValueTypeName}} operator {{operatorToken}}({{parameters}})
                                     {
-                                        return ({{spec.ValueTypeName}})__{{name}}({{Read("value._value")}});
-
-                                        static __T __{{name}}<__T>(__T operand) where __T : {{constraint}} => {{operatorToken}}operand;
+                                        return ({{spec.ValueTypeName}})__{{name}}({{arguments}});
+                                        static __T __{{name}}<__T>({{operands}}) where __T : {{constraint}} => {{expression}};
                                     }
                                     """);
             }
@@ -60,36 +58,9 @@ public partial class ValueTypesGenerator
 
                               """);
 
-            // If we don't have a namespace, generate the code in the "default"
-            // namespace, either global:: or a different <RootNamespace>
-            var hasNamespace = !string.IsNullOrEmpty(spec.Namespace);
+            writer.OpenContainingTypes(spec.Namespace, spec.ParentClass);
 
-            if (hasNamespace)
-            {
-                writer.WriteBlock($"namespace {spec.Namespace};");
-            }
-
-            var parentsCount = 0;
-            var hasGenericParent = false;
-
-            if (spec.ParentClass is not null)
-            {
-                var parentClass = spec.ParentClass;
-
-                // Loop through the full parent type hierarchy, starting with the outermost
-                while (parentClass is not null)
-                {
-                    hasGenericParent |= parentClass.Name.IndexOf('<') >= 0;
-                    writer.WriteLine($"partial {parentClass.Keyword} {parentClass.Name}");
-                    writer.WriteLine("{");
-                    writer.Indentation++;
-
-                    parentsCount++; // keep track of how many layers deep we are
-                    parentClass = parentClass.Child; // repeat with the next child
-                }
-            }
-
-            if (!hasGenericParent)
+            if (!HasGenericParent(spec.ParentClass))
             {
                 writer.WriteLine(
                     $"[{GlobalTypes.TypeConverter}(typeof({Namespaces.Values}.ValueTypeConverter<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>))]");
@@ -157,8 +128,8 @@ public partial class ValueTypesGenerator
                                     {
                                         if (!IsValidValue(value))
                                         {
-                                            throw new {{GlobalTypes.ArgumentOutOfRangeException}}(nameof(value), value,
-                                                $"'{value}' is not a valid {nameof({{spec.ValueTypeName}})} value");
+                                            throw new {{GlobalTypes.ArgumentOutOfRangeException}}(nameof(value),
+                                                $"Invalid {nameof({{spec.ValueTypeName}})} value.");
                                         }
                                     }
                                     """);
@@ -257,7 +228,7 @@ public partial class ValueTypesGenerator
                                   /// </summary>
                                   public static implicit operator {{spec.ContainedValueTypeName}}({{spec.ValueTypeName}} value)
                                   {
-                                      return {{Read("value._value")}};
+                                      return value.{{readValue}};
                                   }
                                   """);
             }
@@ -269,7 +240,7 @@ public partial class ValueTypesGenerator
                                   /// </summary>
                                   public static explicit operator {{spec.ContainedValueTypeName}}({{spec.ValueTypeName}} value)
                                   {
-                                     return {{Read("value._value")}};
+                                     return value.{{readValue}};
                                   }
                                   """);
             }
@@ -283,15 +254,20 @@ public partial class ValueTypesGenerator
                                   /// </summary>
                                   public {{GlobalTypes.AsciiString}} AsAsciiString()
                                   {
-                                      return ({{GlobalTypes.AsciiString}}){{Read("_value")}};
+                                      return ({{GlobalTypes.AsciiString}}){{readValue}};
                                   }
+                                  """);
+            }
 
+            if (spec.EmitAsciiStringConversion && spec.ContainedValueTypeName != GlobalTypes.AsciiString)
+            {
+                writer.WriteBlock($$"""
                                   /// <summary>
                                   /// Returns the underlying value of <paramref name="value"/> as an <see cref="{{GlobalTypes.AsciiString}}"/>.
                                   /// </summary>
                                   public static implicit operator {{GlobalTypes.AsciiString}}({{spec.ValueTypeName}} value)
                                   {
-                                      return ({{GlobalTypes.AsciiString}}){{Read("value._value")}};
+                                      return ({{GlobalTypes.AsciiString}})value.{{readValue}};
                                   }
                                   """);
             }
@@ -303,9 +279,7 @@ public partial class ValueTypesGenerator
                 // The default comparer calls IEquatable<T> without boxing.
                 var equalsExpression = spec.EqualsMethod is MemberEmission.ForwardToInterface
                     ? $"{GlobalTypes.EqualityComparer}<{spec.ValueTypeName}>.Default.Equals(this, other)"
-                    : spec.ContainedTypeIsValueType
-                        ? "_value.Equals(other._value)"
-                        : "_value is null ? other._value is null : _value.Equals(other._value)";
+                    : $"{GlobalTypes.EqualityComparer}<{spec.ContainedValueTypeName}>.Default.Equals(_value, other._value)";
 
                 writer.WriteBlock($"""
                                    /// <inheritdoc/>
@@ -352,6 +326,9 @@ public partial class ValueTypesGenerator
 
             writer.WriteBlock("// ISpanFormattable");
 
+            // A user-supplied formatter may implement ISpanFormattable explicitly. Use a constrained
+            // call for all convenience overloads so they can reach it without boxing the value.
+            var tryFormat = spec.EmitTryFormatMethod ? "TryFormat" : "__TryFormat";
             if (spec.EmitTryFormatMethod)
             {
                 writer.WriteLine($$"""
@@ -364,8 +341,47 @@ public partial class ValueTypesGenerator
                                  {
                                  """);
 
+                if (spec.ContainedTypeIsValueType)
+                {
+                    writer.WriteLine($"    return {Namespaces.Values}.ValueFormatter.TryFormat<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>(this, destination, out charsWritten, format, provider);");
+                }
+                else
+                {
+                    writer.WriteLine($$"""
+                                         if ({{readValue}} is null)
+                                         {
+                                             charsWritten = 0;
+                                             return true;
+                                         }
+
+                                         return (({{GlobalTypes.ISpanFormattable}})_value).TryFormat(destination, out charsWritten, format, provider);
+                                     """);
+                }
+
+                writer.WriteBlock("}");
+            }
+            else
+            {
+                writer.WriteLine($$"""
+                                    private bool __TryFormat(
+                                        {{GlobalTypes.Span}}<char> destination, out int charsWritten,
+                                        {{GlobalTypes.ReadOnlySpan}}<char> format, {{GlobalTypes.IFormatProvider}}? provider)
+                                    {
+                                    """);
+
+                if (spec.RejectDefault)
+                {
+                    writer.WriteLine($"    _ = {readValue};");
+                }
+
                 writer.WriteBlock($$"""
-                                      return {{Read(spec.ContainedValueTypeName is "string" or "global::System.String" ? $"{GlobalTypes.MemoryExtensions}.AsSpan(_value ?? string.Empty).TryCopyTo(destination) ? (charsWritten = (_value?.Length ?? 0)) >= 0 : (charsWritten = 0) < 0" : spec.ContainedTypeIsValueType ? $"{Namespaces.Values}.ValueFormatter.TryFormat<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>(this, destination, out charsWritten, format, provider)" : $"_value is null ? (charsWritten = 0) == 0 : (({GlobalTypes.ISpanFormattable})_value).TryFormat(destination, out charsWritten, format, provider)")}};
+                                      return __Format(this, destination, out charsWritten, format, provider);
+
+                                      static bool __Format<__T>(
+                                          __T value, {{GlobalTypes.Span}}<char> destination, out int written,
+                                          {{GlobalTypes.ReadOnlySpan}}<char> format, {{GlobalTypes.IFormatProvider}}? provider)
+                                          where __T : {{GlobalTypes.ISpanFormattable}}
+                                          => value.TryFormat(destination, out written, format, provider);
                                   }
                                   """);
             }
@@ -377,7 +393,7 @@ public partial class ValueTypesGenerator
                               public bool TryFormat(
                                   {GlobalTypes.Span}<char> destination,
                                   out int charsWritten)
-                                  => TryFormat(destination, out charsWritten, default, default);
+                                  => {tryFormat}(destination, out charsWritten, default, default);
                               """);
 
             writer.WriteBlock($"""
@@ -388,7 +404,7 @@ public partial class ValueTypesGenerator
                                   {GlobalTypes.Span}<char> destination,
                                   out int charsWritten,
                                   {GlobalTypes.Span}<char> format)
-                                  => TryFormat(destination, out charsWritten, ({GlobalTypes.ReadOnlySpan}<char>)format, {GlobalTypes.CultureInfoInvariantCulture});
+                                  => {tryFormat}(destination, out charsWritten, ({GlobalTypes.ReadOnlySpan}<char>)format, {GlobalTypes.CultureInfoInvariantCulture});
                               """);
 
             writer.WriteBlock($"""
@@ -400,7 +416,7 @@ public partial class ValueTypesGenerator
                                   {GlobalTypes.Span}<char> destination,
                                   out int charsWritten,
                                   {GlobalTypes.ReadOnlySpan}<char> format)
-                                  => TryFormat(destination, out charsWritten, format, {GlobalTypes.CultureInfoInvariantCulture});
+                                  => {tryFormat}(destination, out charsWritten, format, {GlobalTypes.CultureInfoInvariantCulture});
                               """);
 
             writer.WriteBlock($"""
@@ -410,7 +426,7 @@ public partial class ValueTypesGenerator
                               public bool TryFormatInvariant(
                                   {GlobalTypes.Span}<char> destination,
                                   out int charsWritten)
-                                  => TryFormat(destination, out charsWritten, default, {GlobalTypes.CultureInfoInvariantCulture});
+                                  => {tryFormat}(destination, out charsWritten, default, {GlobalTypes.CultureInfoInvariantCulture});
                               """);
 
             if (spec.EmitToStringFormattableMethod)
@@ -423,6 +439,10 @@ public partial class ValueTypesGenerator
                                    {
                                    """);
 
+                var formattedValue = spec.ContainedTypeIsValueType
+                    ? $"{Namespaces.Values}.ValueFormatter.Format<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>(this, format, formatProvider)"
+                    : $"{readValue} is null ? string.Empty : (({GlobalTypes.IFormattable})_value).ToString(format, formatProvider)";
+
                 if (spec.UseGetStringSpan || spec.UseGetString || !spec.EmitTryFormatMethod)
                 {
                     var returnExpression = spec.UseGetStringSpan
@@ -431,25 +451,11 @@ public partial class ValueTypesGenerator
                             ? "GetString(new string(buffer[..charsWritten]))"
                             : "new string(buffer[..charsWritten])";
 
-                    string fallbackStatement;
-                    if (spec.EmitTryFormatMethod)
-                    {
-                        var rawFormattedExpression = Read(spec.ContainedValueTypeName is "string" or "global::System.String"
-                            ? "(_value ?? string.Empty)"
-                            : !spec.ContainedTypeIsValueType
-                                ? $"(_value is null ? string.Empty : (({GlobalTypes.IFormattable})_value).ToString(format, formatProvider))"
-                                : $"{Namespaces.Values}.ValueFormatter.Format<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>(this, format, formatProvider)");
-
-                        fallbackStatement = spec.UseGetStringSpan
-                            ? $"return GetString({GlobalTypes.MemoryExtensions}.AsSpan({rawFormattedExpression}));"
-                            : spec.UseGetString
-                                ? $"return GetString({rawFormattedExpression});"
-                                : $"return {rawFormattedExpression};";
-                    }
-                    else
-                    {
-                        fallbackStatement = "throw new global::System.FormatException($\"Format '{format}' is invalid or exceeded the maximum buffer length.\");";
-                    }
+                    var fallbackStatement = !spec.EmitTryFormatMethod
+                        ? "throw new global::System.FormatException($\"Format '{format}' is invalid or exceeded the maximum buffer length.\");"
+                        : spec.UseGetStringSpan
+                            ? $"return GetString({GlobalTypes.MemoryExtensions}.AsSpan({formattedValue}));"
+                            : $"return GetString({formattedValue});";
 
                     writer.WriteLine($$"""
                                          const int MaxPooledCharLength = 65_536;
@@ -468,7 +474,7 @@ public partial class ValueTypesGenerator
                                                  : (rented = {{GlobalTypes.ArrayPool}}<char>.Shared.Rent(initialLength));
 
                                              int charsWritten;
-                                             while (!TryFormat(buffer, out charsWritten, format, formatProvider))
+                                             while (!{{tryFormat}}(buffer, out charsWritten, format, formatProvider))
                                              {
                                                  if (buffer.Length >= maxPooledLength)
                                                  {
@@ -499,18 +505,7 @@ public partial class ValueTypesGenerator
                 }
                 else
                 {
-                    if (spec.ContainedValueTypeName is "string" or "global::System.String")
-                    {
-                        writer.WriteLine($"    return {Read("_value")} ?? string.Empty;");
-                    }
-                    else if (!spec.ContainedTypeIsValueType)
-                    {
-                        writer.WriteLine(Read($"    return _value is null ? string.Empty : (({GlobalTypes.IFormattable})_value).ToString(format, formatProvider);"));
-                    }
-                    else
-                    {
-                        writer.WriteLine($"    return {Namespaces.Values}.ValueFormatter.Format<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>(this, format, formatProvider);");
-                    }
+                    writer.WriteLine($"    return {formattedValue};");
                 }
 
                 writer.WriteBlock("}");
@@ -538,7 +533,7 @@ public partial class ValueTypesGenerator
 
             if (spec.EmitToStringOverrideMethod)
             {
-                writer.WriteBlock($$"""
+                writer.WriteLine($$"""
                                     /// <summary>
                                     /// Gets a representation of the {{spec.ValueTypeName}} value as a string with default formatting options.
                                     /// </summary>
@@ -547,9 +542,26 @@ public partial class ValueTypesGenerator
                                     /// </returns>
                                     public override string ToString()
                                     {
-                                        return ToString(default, default);
-                                    }
                                     """);
+                if (spec.EmitToStringFormattableMethod)
+                {
+                    writer.WriteLine("    return ToString(default, default);");
+                }
+                else
+                {
+                    if (spec.RejectDefault)
+                    {
+                        writer.WriteLine($"    _ = {readValue};");
+                    }
+
+                    writer.WriteLine($"""
+                                          return __Format(this);
+
+                                          static string __Format<__T>(__T value) where __T : {GlobalTypes.IFormattable}
+                                              => value.ToString(default, default);
+                                      """);
+                }
+                writer.WriteBlock("}");
             }
 
             if (spec.EmitParseSpanMethod || spec.EmitTryParseSpanMethod)
@@ -638,7 +650,7 @@ public partial class ValueTypesGenerator
 
             if (spec.EmitTryParseStringMethod)
             {
-                writer.WriteBlock($$"""
+                writer.WriteLine($$"""
                                     /// <inheritdoc/>
                                     public static bool TryParse(
                                         string? s,
@@ -651,9 +663,22 @@ public partial class ValueTypesGenerator
                                             return false;
                                         }
 
-                                        return TryParse({{GlobalTypes.MemoryExtensions}}.AsSpan(s), provider, out result);
-                                    }
                                     """);
+                if (spec.EmitTryParseSpanMethod)
+                {
+                    writer.WriteLine($"    return TryParse({GlobalTypes.MemoryExtensions}.AsSpan(s), provider, out result);");
+                }
+                else
+                {
+                    writer.WriteLine($"""
+                                          return __TryParse({GlobalTypes.MemoryExtensions}.AsSpan(s), provider, out result);
+
+                                          static bool __TryParse<__T>({GlobalTypes.ReadOnlySpan}<char> text, {GlobalTypes.IFormatProvider}? provider, out __T value)
+                                              where __T : {GlobalTypes.ISpanParsable}<__T>
+                                              => __T.TryParse(text, provider, out value);
+                                      """);
+                }
+                writer.WriteBlock("}");
 
                 writer.WriteBlock($"""
                                    /// <summary>
@@ -702,7 +727,7 @@ public partial class ValueTypesGenerator
                                           {{GlobalTypes.ReadOnlySpan}}<char> format,
                                           {{GlobalTypes.IFormatProvider}}? provider)
                                       {
-                                          if ({{Read("_value")}} is null)
+                                          if ({{readValue}} is null)
                                           {
                                               bytesWritten = 0;
                                               return true;
@@ -749,9 +774,7 @@ public partial class ValueTypesGenerator
                     // The default comparer calls IComparable<T> without boxing.
                     var compareToExpression = ordinalSpec.CompareToMethod is MemberEmission.ForwardToInterface
                         ? $"{GlobalTypes.Comparer}<{spec.ValueTypeName}>.Default.Compare(this, other)"
-                        : spec.ContainedTypeIsValueType
-                            ? "_value.CompareTo(other._value)"
-                            : "_value is null ? (other._value is null ? 0 : -1) : (other._value is null ? 1 : _value.CompareTo(other._value))";
+                        : $"{GlobalTypes.Comparer}<{spec.ContainedValueTypeName}>.Default.Compare(_value, other._value)";
 
                     writer.WriteBlock($$"""
                                       /// <inheritdoc/>
@@ -797,58 +820,39 @@ public partial class ValueTypesGenerator
                     writer.WriteBlock(
                         $"// IAdditionOperators<{spec.ValueTypeName}, {spec.ValueTypeName}, {spec.ValueTypeName}>");
 
-                    writer.WriteBlock(
-                        $"""
-                         /// <summary>
-                         /// Adds two <see cref="{spec.ValueTypeName}"/> values.
-                         /// </summary>
-                         public static {spec.ValueTypeName} operator +({spec.ValueTypeName} left, {spec.ValueTypeName} right) => ({spec.ValueTypeName})({Read("left._value + right._value")});
-                         """);
+                    WriteGenericOperator("+", "Add", $"{GlobalTypes.IAdditionOperators}<__T, __T, __T>",
+                        $"Adds two <see cref=\"{spec.ValueTypeName}\"/> values.", binary: true);
                 }
 
                 if (intervalSpec.EmitDecrementOperator)
                 {
-                    WriteGenericUnaryOperator(
+                    WriteGenericOperator(
                         "--", "Decrement", $"{GlobalTypes.IDecrementOperators}<__T>", $"Decrements a <see cref=\"{spec.ValueTypeName}\"/> by one.");
                 }
 
                 if (intervalSpec.EmitIncrementOperator)
                 {
-                    WriteGenericUnaryOperator(
+                    WriteGenericOperator(
                         "++", "Increment", $"{GlobalTypes.IIncrementOperators}<__T>", $"Increments a <see cref=\"{spec.ValueTypeName}\"/> by one.");
                 }
 
                 if (intervalSpec.EmitSubtractionOperator)
                 {
-                    writer.WriteBlock(
-                        $"""
-                         /// <summary>
-                         /// Subtracts one <see cref="{spec.ValueTypeName}"/> from another.
-                         /// </summary>
-                         public static {spec.ValueTypeName} operator -({spec.ValueTypeName} left, {spec.ValueTypeName} right) => ({spec.ValueTypeName})({Read("left._value - right._value")});
-                         """);
-
-                    // todo: not public if unsigned integer
+                    WriteGenericOperator("-", "Subtract", $"{GlobalTypes.ISubtractionOperators}<__T, __T, __T>",
+                        $"Subtracts one <see cref=\"{spec.ValueTypeName}\"/> from another.", binary: true);
                 }
 
                 if (intervalSpec.EmitUnaryPlusOperator)
                 {
-                    writer.WriteBlock(
-                        $"""
-                         /// <summary>
-                         /// Returns the value of <paramref name="value"/> unchanged.
-                         /// </summary>
-                         public static {spec.ValueTypeName} operator +({spec.ValueTypeName} value) => ({spec.ValueTypeName})({Read("+value._value")});
-                         """);
-
-                    // todo: not public if unsigned integer
+                    WriteGenericOperator("+", "Plus", $"{GlobalTypes.IUnaryPlusOperators}<__T, __T>",
+                        "Applies unary plus to <paramref name=\"value\"/>.");
                 }
 
                 if (intervalSpec.EmitUnaryNegationOperator)
                 {
                     if (intervalSpec.SupportsUnaryNegation)
                     {
-                        WriteGenericUnaryOperator(
+                        WriteGenericOperator(
                             "-", "Negate", $"{GlobalTypes.IUnaryNegationOperators}<__T, __T>", $"Negates the specified <see cref=\"{spec.ValueTypeName}\"/> value.");
                     }
                     else
@@ -873,7 +877,7 @@ public partial class ValueTypesGenerator
                          /// <summary>
                          /// Multiplies two <see cref="{spec.ValueTypeName}"/> values.
                          /// </summary>
-                         public static {spec.ValueTypeName} operator *({spec.ValueTypeName} left, {spec.ValueTypeName} right) => ({spec.ValueTypeName})({Read("left._value * right._value")});
+                         public static {spec.ValueTypeName} operator *({spec.ValueTypeName} left, {spec.ValueTypeName} right) => ({spec.ValueTypeName})(left.{readValue} * right.{readValue});
                          """);
                 }
 
@@ -884,7 +888,7 @@ public partial class ValueTypesGenerator
                          /// <summary>
                          /// Divides one <see cref="{spec.ValueTypeName}"/> by another.
                          /// </summary>
-                         public static {spec.ValueTypeName} operator /({spec.ValueTypeName} left, {spec.ValueTypeName} right) => ({spec.ValueTypeName})({Read("left._value / right._value")});
+                         public static {spec.ValueTypeName} operator /({spec.ValueTypeName} left, {spec.ValueTypeName} right) => ({spec.ValueTypeName})(left.{readValue} / right.{readValue});
                          """);
                 }
 
@@ -895,7 +899,7 @@ public partial class ValueTypesGenerator
                          /// <summary>
                          /// Returns the remainder of dividing <paramref name="left"/> by <paramref name="right"/>.
                          /// </summary>
-                         public static {spec.ValueTypeName} operator %({spec.ValueTypeName} left, {spec.ValueTypeName} right) => ({spec.ValueTypeName})({Read("left._value % right._value")});
+                         public static {spec.ValueTypeName} operator %({spec.ValueTypeName} left, {spec.ValueTypeName} right) => ({spec.ValueTypeName})(left.{readValue} % right.{readValue});
                          """);
                 }
             }
@@ -903,13 +907,7 @@ public partial class ValueTypesGenerator
             writer.Indentation--;
             writer.WriteBlock("}");
 
-            // We need to "close" each of the parent types, so write
-            // the required number of '}'
-            for (var i = 0; i < parentsCount; i++)
-            {
-                writer.Indentation--;
-                writer.WriteBlock("}");
-            }
+            writer.CloseContainingTypes();
 
             return writer.ToSourceText();
         }

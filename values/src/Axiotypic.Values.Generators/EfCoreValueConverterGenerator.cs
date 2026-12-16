@@ -56,17 +56,15 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
         {
             ClassName = syntax.Identifier.Text,
             SourceHintName = ValueTypesGenerator.GetSourceHintName(converter),
-            Namespace = ValueTypesGenerator.GetNamespace(syntax),
+            Namespace = ValueTypesGenerator.GetNamespace(converter),
             ParentClass = ValueTypesGenerator.GetParentClasses(syntax),
             ValueTypeName = valueType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
             StoreTypeName = storeType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
         };
 
         var valueConverterType = compilation.GetTypeByMetadataName(TypeNames.EfCoreValueConverterMetadataName);
-        var valueInterface = valueType.AllInterfaces.FirstOrDefault(i =>
-            i is { Name: "IValue", TypeArguments.Length: 2 }
-            && i.ContainingNamespace.ToDisplayString() == TypeNames.ValueTypesNamespace
-            && SymbolEqualityComparer.Default.Equals(i.TypeArguments[0], valueType));
+        var valueInterface = ValueTypesGenerator.FindSelfInterface(
+            valueType, compilation.GetTypeByMetadataName("Axiotypic.Values.IValue`2"));
 
         string? problem = null;
 
@@ -183,19 +181,7 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
 
                           """);
 
-        if (!string.IsNullOrEmpty(spec.Namespace))
-        {
-            writer.WriteBlock($"namespace {spec.Namespace};");
-        }
-
-        var parentsCount = 0;
-        for (var parent = spec.ParentClass; parent is not null; parent = parent.Child)
-        {
-            writer.WriteLine($"partial {parent.Keyword} {parent.Name}");
-            writer.WriteLine("{");
-            writer.Indentation++;
-            parentsCount++;
-        }
+        writer.OpenContainingTypes(spec.Namespace, spec.ParentClass);
 
         var check = spec.Unchecked ? "unchecked" : "checked";
         var (toStore, fromStore) = spec.Mapping switch
@@ -267,11 +253,7 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
         writer.Indentation--;
         writer.WriteBlock("}");
 
-        for (var i = 0; i < parentsCount; i++)
-        {
-            writer.Indentation--;
-            writer.WriteBlock("}");
-        }
+        writer.CloseContainingTypes();
 
         return writer.ToSourceText();
     }

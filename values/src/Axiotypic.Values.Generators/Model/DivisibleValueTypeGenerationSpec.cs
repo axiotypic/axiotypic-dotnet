@@ -5,8 +5,6 @@ namespace Axiotypic.Values.Generators.Model;
 
 internal sealed record DivisibleValueTypeGenerationSpec : AddableValueTypeSpec
 {
-    public override ValueTypeKind ValueTypeKind => ValueTypeKind.Divisible;
-
     public bool EmitMultiplicationOperator { get; set; } = true;
 
     public bool EmitDivisionOperator { get; set; } = true;

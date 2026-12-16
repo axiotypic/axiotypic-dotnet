@@ -80,17 +80,26 @@ internal sealed class SourceWriter
             return;
         }
 
-        bool isFinalLine;
-        var remainingText = text.AsSpan();
-
-        do
+        // Append directly from the source string to avoid allocating a substring for each line.
+        var start = 0;
+        while (true)
         {
-            var nextLine = GetNextLine(ref remainingText, out isFinalLine);
+            var newline = text.IndexOf('\n', start);
+            var end = newline < 0 ? text.Length : newline;
+            if (end > start && text[end - 1] == '\r')
+            {
+                end--;
+            }
 
             AddIndentation();
-            AppendSpan(_sb, nextLine);
-            _ = _sb.AppendLine();
-        } while (!isFinalLine);
+            _ = _sb.Append(text, start, end - start).AppendLine();
+            if (newline < 0)
+            {
+                return;
+            }
+
+            start = newline + 1;
+        }
     }
 
     /// <summary>
@@ -107,6 +116,30 @@ internal sealed class SourceWriter
         _ = _sb.AppendLine();
     }
 
+    public void OpenContainingTypes(string namespaceName, ParentClass? parent)
+    {
+        if (!string.IsNullOrEmpty(namespaceName))
+        {
+            WriteBlock($"namespace {namespaceName};");
+        }
+
+        for (; parent is not null; parent = parent.Child)
+        {
+            WriteLine($"partial {parent.Keyword} {parent.Name}");
+            WriteLine("{");
+            Indentation++;
+        }
+    }
+
+    public void CloseContainingTypes()
+    {
+        while (Indentation > 0)
+        {
+            Indentation--;
+            WriteBlock("}");
+        }
+    }
+
     public SourceText ToSourceText()
     {
         Debug.Assert(_indentation == 0 && _sb.Length > 0);
@@ -117,44 +150,4 @@ internal sealed class SourceWriter
     {
         _ = _sb.Append(IndentationChar, CharsPerIndentation * _indentation);
     }
-
-    private static ReadOnlySpan<char> GetNextLine(ref ReadOnlySpan<char> remainingText, out bool isFinalLine)
-    {
-        if (remainingText.IsEmpty)
-        {
-            isFinalLine = true;
-            return default;
-        }
-
-        ReadOnlySpan<char> next;
-        ReadOnlySpan<char> rest;
-
-        var lineLength = remainingText.IndexOf('\n');
-
-        if (lineLength == -1)
-        {
-            lineLength = remainingText.Length;
-            isFinalLine = true;
-            rest = default;
-        }
-        else
-        {
-            rest = remainingText.Slice(lineLength + 1);
-            isFinalLine = false;
-        }
-
-        if ((uint)lineLength > 0 && remainingText[lineLength - 1] == '\r')
-        {
-            lineLength--;
-        }
-
-        next = remainingText.Slice(0, lineLength);
-        remainingText = rest;
-        return next;
-    }
-
-    // netstandard2.0's StringBuilder has no span overload. Copying the span runs only at generation time
-    // and keeps the generator free of unsafe code.
-    private static void AppendSpan(StringBuilder builder, ReadOnlySpan<char> span)
-        => _ = builder.Append(span.ToString());
 }

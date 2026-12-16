@@ -52,6 +52,13 @@ public class JsonUtf8SpanSerializableValueConverterTests
             () => JsonSerializer.Deserialize<Etag>(json, TestJsonOptions.UnicodeRangesAll));
     }
 
+    [Fact]
+    public void Deserialize_ChecksDecodedLengthWhenOnlyOneCharacterIsEscaped()
+    {
+        var json = $"\"{new string('a', Etag.MaxLength)}\\u0062\"";
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Etag>(json));
+    }
+
     private static JsonSerializerOptions[] Encoders =>
         [TestJsonOptions.UnicodeRangesAll, TestJsonOptions.RelaxedJsonEscaping];
 }

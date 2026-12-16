@@ -6,13 +6,9 @@ General-purpose .NET libraries.
 
 | Directory | Family |
 | --- | --- |
-| `collections/` | Value-equality collections and pooled array builders |
-| `numerics/` | Typed, labelled series and data frames, with generic maths and statistics over spans and tensors |
-| `values/` | Value-type primitives, the value-type generator, its abstractions and the concrete values |
-| `outcomes/` | The outcome union contract and its generator |
-
-Further families are proposed: language and region codes, an IPA core, language
-annotations and a localization generator.
+| `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
+| `numerics/` | [Ranges](numerics/src/Axiotypic.Numerics.Ranges/README.md), [labelled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md) |
+| `values/` | [Primitives](values/src/Axiotypic.Values.Primitives/README.md), [value types](values/src/Axiotypic.Values/README.md), [abstractions](values/src/Axiotypic.Values.Abstractions/README.md) and [source generators](values/src/Axiotypic.Values.Generators/readme.md) |
 
 ### Layout of a family
 
@@ -26,12 +22,12 @@ annotations and a localization generator.
 
 - **Build properties.** The family's `Directory.Build.props` imports the root one with `GetPathOfFileAbove`
   and sets the family's version.
-- **Target frameworks.** Libraries target `$(LibraryTargetFrameworks)` unless the family sets its own.
+- **Target frameworks.** Libraries target `$(LibraryTargetFrameworks)` by default. The source generator targets `netstandard2.0`.
 - **Tests.** Projects named `*.Tests` are test projects. `Directory.Build.targets` sets them up with xUnit v3
   on Microsoft.Testing.Platform.
 - **Release tags** take the form `<family>/v<version>`. See [releases](#releases).
-- **CI.** Each family's workflow calls `.github/workflows/build.yml` with its solution filter. It runs on
-  changes to the family's own paths and to the shared build files.
+- **CI.** Pull requests and pushes to `main` build and test the whole solution. Release builds use
+  the tagged family's solution filter.
 
 ## Build and test
 
@@ -42,6 +38,8 @@ dotnet build Axiotypic.slnx
 dotnet test --solution Axiotypic.slnx
 ```
 
+To check one family, substitute its solution filter in both commands, for example `numerics/numerics.slnf`.
+
 ## Releases
 
 1. Set the family's `Version` in its `Directory.Build.props`, and merge that change to `main`.
@@ -49,15 +47,15 @@ dotnet test --solution Axiotypic.slnx
 
 `publish.yml` checks that the tag is on `main` and matches the family's version, builds and tests the
 family, and pushes the family's own packages to the repository owner's GitHub Packages feed. A package
-that depends on another family needs that family's version on the feed first: release Collections,
+that depends on another family needs that family's version on the feed first. Release Collections,
 then Values, then Numerics. A rerun skips versions already on the feed.
 
 ## Rules
 
 - **Public inputs only.** Packages come from nuget.org. Actions are public and pinned by commit. The SDK is a
   public release. Add no private feed, package, workflow, URL or internal identifier.
-- **Warnings are errors.** All .NET analyzers are on, with the severities in `eng/analyzers.globalconfig`.
-  Public APIs need XML documentation.
+- **Warnings are errors.** NuGet vulnerability advisories remain warnings. See
+  [analyzer settings](eng/analyzers.globalconfig) for rule severities. Public library APIs need XML documentation.
 - **Package versions are central,** in `Directory.Packages.props`.
 
 ## License

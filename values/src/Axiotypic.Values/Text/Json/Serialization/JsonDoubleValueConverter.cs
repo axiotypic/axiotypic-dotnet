@@ -19,7 +19,7 @@ public class JsonDoubleValueConverter<TValue> : JsonConverter<TValue>
         var val = reader.GetDouble();
         return TValue.TryFromValue(val, out var result)
             ? result
-            : throw new JsonException($"'{val}' is not a valid {typeof(TValue).Name} value.");
+            : throw new JsonException($"Invalid {typeof(TValue).Name} value.");
     }
 
     /// <inheritdoc/>

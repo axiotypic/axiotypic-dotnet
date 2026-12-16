@@ -5,6 +5,26 @@ namespace Axiotypic.Values;
 
 public class LabelTests
 {
+    [Theory]
+    [InlineData("a", false)]
+    [InlineData("a ", false)]
+    [InlineData(" a", false)]
+    [InlineData("ab", true)]
+    [InlineData("a   b", true)]
+    public void CharacterAndStringValidationAgree(string text, bool valid)
+    {
+        Assert.Equal(valid, Label.IsValidLabel(text));
+        Assert.Equal(valid, Label.TryParse(text, null, out var label));
+        if (valid)
+        {
+            Assert.Equal(label, new Label(text.AsSpan()));
+        }
+        else
+        {
+            _ = Assert.Throws<ArgumentOutOfRangeException>(() => new Label(text.AsSpan()));
+        }
+    }
+
     [Fact]
     public void Parse_WithEmptySpan_ShouldThrowFormatException()
     {
@@ -97,6 +117,7 @@ public class LabelTests
     }
 
     [Theory]
+    [InlineData("x:", "x")]
     [InlineData("type: Online Course", "type")]
     [InlineData("topic: Reading: Literacy", "topic")]
     public void GetPrefixReturnsPrefix(string label, string prefix)

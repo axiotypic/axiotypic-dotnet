@@ -411,6 +411,14 @@ public class CoverageDataReadOnlyDataFrameTests
     }
 
     [Fact]
+    public void FlattenedLength_RejectsOverflowWhenColumnsShareStorage()
+    {
+        var column = new ReadOnlySeries<byte>(new byte[65536]);
+        var frame = new ReadOnlyDataFrame([.. Enumerable.Repeat(column, 32768)]);
+        _ = Assert.Throws<OverflowException>(() => frame.FlattenedLength);
+    }
+
+    [Fact]
     public void FlattenedLength_OfAFrameOfEmptyColumns_IsZero()
     {
         var frame = new ReadOnlyDataFrame([ReadOnlySeries.Create<int>([], "a"), ReadOnlySeries.Create<int>([], "b")]);
@@ -848,6 +856,12 @@ public class CoverageDataDataFrameCollectionTests
 
 public class CoverageDataReadOnlyDataFrameCollectionTests
 {
+    [Fact]
+    public void Constructor_RejectsNullFrames()
+    {
+        _ = Assert.Throws<ArgumentNullException>(() => new ReadOnlyDataFrameCollection([null!]));
+    }
+
     [Fact]
     public void Empty_HasNoFramesAndNoName()
     {

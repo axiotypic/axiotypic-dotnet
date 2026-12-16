@@ -17,10 +17,10 @@ public static class NaValue
     internal const string NullValueLabel = "NULL";
 
     /// <summary>Returns <see langword="true"/> when <paramref name="n1"/> has a value equal to <paramref name="n2"/>.</summary>
-    public static bool Equals<T>(NaValue<T> n1, T n2)
+    public static bool Equals<T>(NaValue<T> n1, T? n2)
         where T : IEquatable<T>, IComparable<T>, ISpanParsable<T>
     {
-        return n1.HasValue && n2.Equals(n1.Value);
+        return n1.HasValue && n2 is not null && n2.Equals(n1.Value);
     }
 
     /// <summary>Returns <see langword="true"/> only when both values are non-NA and equal.</summary>
@@ -131,7 +131,7 @@ public readonly struct NaValue<T> :
     }
 
     /// <summary>Returns <see langword="true"/> when this instance has a value equal to <paramref name="value"/>.</summary>
-    public bool Equals(T value)
+    public bool Equals(T? value)
     {
         return NaValue.Equals(this, value);
     }
@@ -248,7 +248,7 @@ public readonly struct NaValue<T> :
             return value;
         }
 
-        ThrowHelper.ThrowFormatException($"Invalid {nameof(NaValue)}: {s}");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(NaValue)} value.");
         return default; // unreachable
     }
 

@@ -150,10 +150,11 @@ jobs:
           for dependency_id, minimum in sorted(needed):
               if dependency_id in ids:
                   continue
-              request = urllib.request.Request(f"{base}{dependency_id.lower()}/index.json",
-                                               headers={"Authorization": auth})
+              request = urllib.request.Request(f"{base}{dependency_id.lower()}/index.json")
+              # Send the package token only to the configured feed, never to a redirect target.
+              request.add_unredirected_header("Authorization", auth)
               try:
-                  with urllib.request.urlopen(request) as response:
+                  with urllib.request.urlopen(request, timeout=30) as response:
                       versions = json.load(response).get("versions", [])
               except urllib.error.HTTPError as error:
                   if error.code != 404:

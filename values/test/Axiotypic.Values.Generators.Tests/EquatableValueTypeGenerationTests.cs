@@ -12,6 +12,56 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
     }
 
     [Fact]
+    public void Generates_type_nested_in_a_partial_interface()
+    {
+        var compilation = CompilationHelper.CreateCompilation(
+            """
+            using Axiotypic.Values;
+
+            public partial interface IContainer
+            {
+                [EquatableValue(MaxSerializedCharLength = 11)]
+                public readonly partial struct Code : IEquatableValue<Code, int>
+                {
+                    public static bool IsValidValue(int value) => true;
+                }
+            }
+            """);
+
+        var result = CompilationHelper.RunValuesSourceGenerator(compilation);
+
+        Assert.Empty(result.Diagnostics);
+        AssertDiagnosticsCount(0, result.NewCompilation.GetDiagnostics(TestContext.Current.CancellationToken));
+        Assert.Null(result.NewCompilation.GetTypeByMetadataName("Code"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Ascii_backed_value_emits_only_one_conversion_to_ascii(bool implicitDowncast)
+    {
+        var compilation = CompilationHelper.CreateCompilation(
+            $$"""
+            using Axiotypic.Values;
+            using Axiotypic.Values.Primitives;
+
+            [EquatableValue(MaxSerializedCharLength = 16, AsciiStringConversion = true, ImplicitDowncast = {{(implicitDowncast ? "true" : "false")}})]
+            public readonly partial struct Code : IEquatableValue<Code, AsciiString>
+            {
+                public static bool IsValidValue(AsciiString value) => true;
+            }
+            """);
+
+        var result = CompilationHelper.RunValuesSourceGenerator(compilation);
+
+        Assert.Empty(result.Diagnostics);
+        AssertDiagnosticsCount(0, result.NewCompilation.GetDiagnostics(TestContext.Current.CancellationToken));
+        var code = result.NewCompilation.GetTypeByMetadataName("Code")!;
+        Assert.Single(code.GetMembers("AsAsciiString"));
+        Assert.Equal(implicitDowncast, code.GetMembers("op_Implicit").Length == 1);
+    }
+
+    [Fact]
     public void Generates_escaped_keyword_namespace_and_type_names()
     {
         var inputCompilation = CompilationHelper.CreateCompilation(

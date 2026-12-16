@@ -8,8 +8,7 @@ using System.Text.Json.Serialization;
 namespace Axiotypic.Numerics.Serialization;
 
 /// <summary>
-/// JSON converter for <see cref="ReadOnlyDataFrameCollection"/>. Reads via
-/// <see cref="DataFrameCollectionJsonConverter"/> and snapshots the result as read-only.
+/// JSON converter for <see cref="ReadOnlyDataFrameCollection"/>. Preserves unnamed columns in each frame.
 /// </summary>
 public class ReadOnlyDataFrameCollectionJsonConverter : JsonConverter<ReadOnlyDataFrameCollection>
 {
@@ -23,7 +22,9 @@ public class ReadOnlyDataFrameCollectionJsonConverter : JsonConverter<ReadOnlyDa
     /// <inheritdoc />
     public override ReadOnlyDataFrameCollection Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        return DataFrameCollectionJsonConverter.Default.Read(ref reader, typeToConvert, options).AsReadOnly();
+        var (name, frames) = DataFrameJsonReader.Read(
+            ref reader, options, NumericsPropertyNames.Frames, ReadOnlyDataFrameJsonConverter.Default);
+        return new ReadOnlyDataFrameCollection(frames.AsReadOnly(), name);
     }
 
     /// <inheritdoc />

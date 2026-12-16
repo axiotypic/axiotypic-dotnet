@@ -6,8 +6,7 @@
     <LibraryTargetFrameworks>net11.0</LibraryTargetFrameworks>
   </PropertyGroup>
 
-  <!-- Language, nullability and analysis. Warnings are errors; a project that still has some lists
-       their codes in WarningsNotAsErrors. -->
+  <!-- Language, nullability and analysis. -->
   <PropertyGroup>
     <LangVersion>preview</LangVersion>
     <Nullable>enable</Nullable>
@@ -44,12 +43,12 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
-  <!-- Every other project is a library. The licence, authors and icon are set before the first release,
-       once the terms are agreed. Source generators, named *.Generators, target netstandard2.0 and are
-       not AOT-compatible. -->
+  <!-- Shared library and package settings. The AOT checks apply to runtime libraries. -->
   <PropertyGroup Condition=" '$(IsTestProject)' != 'true' ">
     <IsPackable>true</IsPackable>
     <Authors>Axiotypic</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
     <IsAotCompatible Condition=" !$(MSBuildProjectName.EndsWith('.Generators')) ">true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>

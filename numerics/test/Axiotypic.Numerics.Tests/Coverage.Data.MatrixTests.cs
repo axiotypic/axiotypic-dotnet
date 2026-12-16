@@ -9,6 +9,48 @@ namespace Axiotypic.Numerics;
 public class CoverageDataNumericMatrixTests
 {
     [Fact]
+    public void Arithmetic_WithOverlappingRows_RejectsTheDestinationBeforeWriting()
+    {
+        int[] data = [1, 2, 0, 3, 4, 0, 5, 6];
+        var original = data.ToArray();
+        var source = new NumericMatrix<int>(new Memory2D<int>(data, 0, 2, 2, 1));
+        var destination = new NumericMatrix<int>(new Memory2D<int>(data, 3, 2, 2, 1));
+        var other = new NumericMatrix<int>([1, 2, 3, 4], 2, 2);
+
+        _ = Assert.Throws<ArgumentException>(() => Matrix.Add<int>(source, 1, destination));
+        _ = Assert.Throws<ArgumentException>(() => Matrix.Add<int>(other, source, destination));
+        _ = Assert.Throws<ArgumentException>(() => Matrix.AddInPlace<int>(destination, source));
+        _ = Assert.Throws<ArgumentException>(
+            () => NumericMatrixPrimitives.Multiply<int>(source.Span, other.Span, destination.Span));
+
+        Assert.Equal(original, data);
+    }
+
+    [Fact]
+    public void Arithmetic_SameStartWithDifferentStrides_RejectsTheDestinationBeforeWriting()
+    {
+        int[] data = [1, 2, 3, 4, 5, 6];
+        var source = new NumericMatrix<int>(new Memory2D<int>(data, 0, 2, 2, 1));
+        var destination = new NumericMatrix<int>(data, 2, 2);
+
+        _ = Assert.Throws<ArgumentException>(() => Matrix.Add<int>(source, 1, destination));
+        Assert.Equal([1, 2, 3, 4, 5, 6], data);
+    }
+
+    [Fact]
+    public void Arithmetic_DisjointColumnsAndInPlaceOperations_AreAllowed()
+    {
+        int[] data = [1, 0, 2, 0, 3, 0];
+        var left = new NumericMatrix<int>(new Memory2D<int>(data, 0, 3, 1, 1));
+        var right = new NumericMatrix<int>(new Memory2D<int>(data, 1, 3, 1, 1));
+
+        Matrix.Add<int>(left, 10, right);
+        Matrix.AddInPlace<int>(right, right);
+
+        Assert.Equal([1, 22, 2, 24, 3, 26], data);
+    }
+
+    [Fact]
     public void Empty_HasNoRowsOrColumns()
     {
         var empty = NumericMatrix<int>.Empty;

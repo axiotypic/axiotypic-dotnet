@@ -39,8 +39,8 @@ public readonly partial struct TextLabel
     {
         if (!IsValidValue(value))
         {
-            throw new global::System.ArgumentOutOfRangeException(nameof(value), value,
-                $"'{value}' is not a valid {nameof(TextLabel)} value");
+            throw new global::System.ArgumentOutOfRangeException(nameof(value),
+                $"Invalid {nameof(TextLabel)} value.");
         }
     }
 
@@ -95,7 +95,7 @@ public readonly partial struct TextLabel
     // IEquatable<T>
 
     /// <inheritdoc/>
-    public bool Equals(TextLabel other) => _value.Equals(other._value);
+    public bool Equals(TextLabel other) => global::System.Collections.Generic.EqualityComparer<global::Axiotypic.Values.Primitives.CharSequence>.Default.Equals(_value, other._value);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is TextLabel other && Equals(other);
@@ -287,7 +287,7 @@ public readonly partial struct TextLabel
     /// <inheritdoc/>
     public int CompareTo(TextLabel other)
     {
-        return _value.CompareTo(other._value);
+        return global::System.Collections.Generic.Comparer<global::Axiotypic.Values.Primitives.CharSequence>.Default.Compare(_value, other._value);
     }
 
     // IComparisonOperators<TextLabel, TextLabel, bool>

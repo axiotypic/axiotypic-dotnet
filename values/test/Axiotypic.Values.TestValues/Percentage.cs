@@ -6,9 +6,9 @@ namespace Axiotypic.Values.TestValues;
 [DivisibleValue]
 public readonly partial struct Percentage : IDivisibleValue<Percentage, float>
 {
-    public static int MaxSerializedCharLength => 128; // TODO
+    public static int MaxSerializedCharLength => 15;
 
-    public static int MaxSerializedByteLength => 128; // TODO
+    public static int MaxSerializedByteLength => MaxSerializedCharLength;
 
     public static Percentage Zero { get; } = new(0);
 

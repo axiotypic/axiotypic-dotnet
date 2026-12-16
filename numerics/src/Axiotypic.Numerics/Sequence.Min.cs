@@ -51,10 +51,7 @@ public static partial class Sequence
                     return x;
                 }
 
-                if (x < result)
-                {
-                    result = x;
-                }
+                result = T.Min(result, x);
             }
         }
 

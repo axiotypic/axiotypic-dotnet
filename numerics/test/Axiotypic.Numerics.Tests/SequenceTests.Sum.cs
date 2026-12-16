@@ -80,8 +80,8 @@ public partial class SequenceTests
             .Select(i => i / 3.33)
             .ToArray();
         var sum = Sequence.SumChecked(v, SummationCompensation.KahanBabushkaNeumaier);
-        // TODO: definitive test
-        Assert.Equal(3754504.5045045046, sum, 0.0000000005);
+        var expected = (double)(5000m * 5001m / 2m / 3.33m);
+        Assert.Equal(expected, sum, 0.0000000005);
     }
 
     [Fact]

@@ -10,10 +10,8 @@ namespace Axiotypic.Values;
 /// <typeparam name="TSelf">The type that implements this interface.</typeparam>
 /// <remarks>
 /// Implement this interface only when validation rejects values outside the set.
-/// Consumers treat <see cref="All"/> as exhaustive. OpenAPI schema
-/// generation publishes the serialized form of each value as the schema's
-/// <c>enum</c>; clients may reject other values. Implement the member
-/// implicitly (as a public static property): it is discovered by reflection.
+/// Consumers may treat <see cref="All"/> as exhaustive when publishing a schema.
+/// Use a public static property so reflection-based consumers can discover it.
 /// </remarks>
 public interface IEnumeratedValue<TSelf>
     where TSelf : IEnumeratedValue<TSelf>

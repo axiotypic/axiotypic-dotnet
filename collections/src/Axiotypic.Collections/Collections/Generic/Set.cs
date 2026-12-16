@@ -83,6 +83,7 @@ public class Set<T> : ISet<T>
     /// </summary>
     public Set(ISet<T> set)
     {
+        ArgumentNullException.ThrowIfNull(set);
         _inner = set;
     }
 
@@ -111,7 +112,7 @@ public class Set<T> : ISet<T>
     /// </summary>
     public ReadOnlyWrappedSet<T> AsReadOnly()
     {
-        return new ReadOnlyWrappedSet<T>(this);
+        return new ReadOnlyWrappedSet<T>(Inner as IReadOnlySet<T> ?? new System.Collections.ObjectModel.ReadOnlySet<T>(Inner));
     }
 
     /// <inheritdoc/>

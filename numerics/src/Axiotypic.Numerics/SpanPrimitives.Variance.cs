@@ -31,8 +31,8 @@ public static partial class SpanPrimitives
     /// <param name="mean">An optional precomputed arithmetic mean. When supplied, the
     /// first pass over <paramref name="span"/> is skipped and the supplied value is
     /// used as the centre of the squared deviations.</param>
-    /// <exception cref="OverflowException">A value is outside the range of <typeparamref name="TResult"/>, or is
-    /// missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
+    /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
+    /// or the result type cannot represent a missing input.</exception>
     public static TResult Variance<T, TResult>(ReadOnlySpan<T> span, T? mean = default)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
@@ -42,29 +42,33 @@ public static partial class SpanPrimitives
             NumericsArgumentException.Throw();
         }
 
-        TResult meanResult;
+        return SumSquaredDeviations<T, TResult>(span, mean) / TResult.CreateChecked(span.Length - 1);
+    }
 
-        if (mean.HasValue)
-        {
-            meanResult = NumericsNumberHelper.ConvertInputChecked<T, TResult>(mean.Value);
-        }
-        else
-        {
-            var sum = TResult.AdditiveIdentity;
-            for (var i = 0; i < span.Length; i++)
-            {
-                sum += NumericsNumberHelper.ConvertInputChecked<T, TResult>(span[i]);
-            }
-            meanResult = sum / TResult.CreateChecked(span.Length);
-        }
+    private static TResult SumSquaredDeviations<T, TResult>(ReadOnlySpan<T> span, T? mean)
+        where T : struct, INumberBase<T>
+        where TResult : struct, INumberBase<TResult>
+    {
+        var centre = mean.HasValue
+            ? NumericsNumberHelper.ConvertInputChecked<T, TResult>(mean.Value)
+            : Mean<T, TResult>(span);
 
+        // Unsigned types saturate -1 to zero. Subtract the smaller value from
+        // the larger for these types so a negative deviation can still be squared.
+        var unsigned = TResult.CreateSaturating(-1) == TResult.Zero;
         var sumSquaredDeviations = TResult.AdditiveIdentity;
-        for (var i = 0; i < span.Length; i++)
+        foreach (var item in span)
         {
-            var diff = NumericsNumberHelper.ConvertInputChecked<T, TResult>(span[i]) - meanResult;
-            sumSquaredDeviations += diff * diff;
+            var value = NumericsNumberHelper.ConvertInputChecked<T, TResult>(item);
+            checked
+            {
+                var diff = unsigned && TResult.MaxMagnitude(value, centre) == centre
+                    ? centre - value
+                    : value - centre;
+                sumSquaredDeviations += diff * diff;
+            }
         }
 
-        return sumSquaredDeviations / TResult.CreateChecked(span.Length - 1);
+        return sumSquaredDeviations;
     }
 }

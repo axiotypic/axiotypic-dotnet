@@ -6,9 +6,9 @@ namespace Axiotypic.Values.TestValues;
 [EquatableValue(Json = ValueJson.Number)]
 public readonly partial struct BinaryInt32Value : IEquatableValue<BinaryInt32Value, int>
 {
-    public static int MaxSerializedCharLength => 128; // TODO
+    public static int MaxSerializedCharLength => 1;
 
-    public static int MaxSerializedByteLength => 128; // TODO
+    public static int MaxSerializedByteLength => MaxSerializedCharLength;
 
     public static readonly BinaryInt32Value False = new(0);
 

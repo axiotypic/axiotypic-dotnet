@@ -52,11 +52,6 @@ public static class ReadOnlyListCollection
             return CreateUnsafe(r._items);
         }
 
-        if (items is ReadOnlyValueCollection<T> rv)
-        {
-            return CreateUnsafe(rv._items);
-        }
-
         return CreateUnsafe(items.ToList());
     }
 

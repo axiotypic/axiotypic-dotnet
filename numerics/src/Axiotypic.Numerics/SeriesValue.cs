@@ -9,12 +9,11 @@ namespace Axiotypic.Numerics;
 /// </summary>
 /// <remarks>
 /// <see cref="SeriesValue"/> is a small (≈24-byte) tagged union of a <see cref="ulong"/>
-/// bit pattern, an optional reference (used for strings and as the NA sentinel), and a
+/// bit pattern, an optional reference (for strings, boxed 128-bit integers or the NA sentinel), and a
 /// <see cref="SeriesDataType"/> tag. It is the type used by
 /// <see cref="IReadOnlySeries.GetValue(int)"/> and the row collection types
 /// (<see cref="DataFrameRow"/>, <see cref="ReadOnlyDataFrameRow"/>) so that callers
-/// can read individual cells without knowing the column's element type at compile time
-/// and without boxing.
+/// can read individual cells without knowing the column's element type at compile time.
 /// <para>
 /// Use the <see cref="FromValue{T}(T)"/> generic factory or one of the typed
 /// <c>From*</c> factories to construct a value, and the corresponding <c>To*</c>
@@ -1162,21 +1161,11 @@ public readonly struct SeriesValue
             && _bits == BitConverter.DoubleToUInt64Bits(other);
     }
 
-    /// <inheritdoc />
-    public override bool Equals(object? obj)
-    {
-        if (obj is SeriesValue other)
-        {
-            return Equals(other);
-        }
-
-        if (obj is double otherDouble)
-        {
-            return Equals(otherDouble);
-        }
-
-        return false;
-    }
+    /// <summary>
+    /// Compares two boxed series values. Use <see cref="Equals(double)"/> to compare
+    /// the bits of a Float64 cell with a double.
+    /// </summary>
+    public override bool Equals(object? obj) => obj is SeriesValue other && Equals(other);
 
     /// <summary>Returns a hash code derived from the data type, the bit pattern and the optional reference.</summary>
     public override int GetHashCode()

@@ -10,11 +10,11 @@ using Axiotypic.Values.Text.Json.Serialization;
 namespace Axiotypic.Values.Web;
 
 /// <summary>
-/// An immutable sequence of ASCII characters used to identify a specific version of a resource.
-/// Limited to a maximum of 4096 characters.
+/// Identifies a resource version using one to <see cref="MaxLength"/> visible ASCII characters.
 /// </summary>
 /// <remarks>
-/// See <see href="https://datatracker.ietf.org/doc/html/rfc9110#section-8.8.3">RFC 9110, section 8.8.3.</see>
+/// Accepts both bare and quoted values. Callers writing HTTP headers must supply the quoting
+/// required by <see href="https://datatracker.ietf.org/doc/html/rfc9110#section-8.8.3">RFC 9110</see>.
 /// </remarks>
 [ComparableValue]
 [JsonConverter(typeof(JsonUtf8SpanSerializableValueConverter<Etag, AsciiString>))]
@@ -42,16 +42,8 @@ public readonly partial struct Etag
     /// <summary>
     /// Initializes a new <see cref="Etag"/> by parsing the specified string.
     /// </summary>
-    public Etag(string code)
+    public Etag(string code) : this((code ?? throw new ArgumentNullException(nameof(code))).AsSpan())
     {
-        ArgumentNullException.ThrowIfNull(code);
-
-        if (code.Length is 0 or > MaxLength)
-        {
-            ThrowHelper.ThrowArgumentOutOfRangeException(nameof(code), $"'{(code.Length > 64 ? code[..64] : code)}' is not a valid {nameof(Etag)} value.");
-        }
-
-        _value = AsciiString.Parse(code, CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -61,10 +53,10 @@ public readonly partial struct Etag
     {
         if (code.Length is 0 or > MaxLength)
         {
-            ThrowHelper.ThrowArgumentOutOfRangeException(nameof(code), $"'{(code.Length > 64 ? code[..64] : code)}' is not a valid {nameof(Etag)} value.");
+            ThrowHelper.ThrowArgumentOutOfRangeException(nameof(code));
         }
 
-        _value = AsciiString.Parse(code, CultureInfo.InvariantCulture);
+        this = new Etag(AsciiString.Parse(code, CultureInfo.InvariantCulture));
     }
 
     /// <summary>
@@ -81,12 +73,13 @@ public readonly partial struct Etag
     public int Length => _value.Length;
 
     /// <summary>
-    /// Returns <see langword="true"/> if the specified value is a valid <see cref="Etag"/>;
-    /// that is, non-empty and no longer than <see cref="MaxLength"/> characters.
+    /// Returns <see langword="true"/> for a nonempty sequence of at most <see cref="MaxLength"/>
+    /// visible ASCII characters.
     /// </summary>
     public static bool IsValidValue(AsciiString value)
     {
-        return value is { IsEmpty: false, Length: <= MaxLength };
+        return value.Length is > 0 and <= MaxLength
+            && !value.AsBytes().ContainsAnyExceptInRange((byte)'!', (byte)'~');
     }
 
     /// <inheritdoc/>
@@ -97,7 +90,7 @@ public readonly partial struct Etag
             return result;
         }
 
-        return ThrowHelper.ThrowFormatException<Etag>($"Cannot parse '{(s.Length > 64 ? s[..64] : s)}' as {nameof(Etag)}.");
+        return ThrowHelper.ThrowFormatException<Etag>($"Cannot parse input as {nameof(Etag)}.");
     }
 
     /// <summary>
@@ -111,12 +104,6 @@ public readonly partial struct Etag
     /// <inheritdoc/>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out Etag result)
     {
-        if (s.Length is 0 or > MaxLength || !System.Text.Ascii.IsValid(s))
-        {
-            result = default;
-            return false;
-        }
-
         return ValueParser.TryParse<Etag, AsciiString>(s, provider, out result);
     }
 
@@ -150,12 +137,6 @@ public readonly partial struct Etag
     /// <inheritdoc/>
     public static bool TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out Etag result)
     {
-        if (utf8Text.Length is 0 or > MaxLength || !System.Text.Ascii.IsValid(utf8Text))
-        {
-            result = default;
-            return false;
-        }
-
         return ValueParser.TryParse<Etag, AsciiString>(utf8Text, provider, out result);
     }
 

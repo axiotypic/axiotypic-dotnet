@@ -16,19 +16,19 @@ namespace Axiotypic.Numerics;
 /// Specifies a range of numeric values given an inclusive <see cref="Start"/> and inclusive <see cref="End"/>.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
-[SuppressMessage("Design", "CA1000:Do not declare static members on generic types", Justification = "<Pending>")]
+[SuppressMessage("Design", "CA1000:Do not declare static members on generic types", Justification = "The bounds and parsing rules depend on the numeric type.")]
 [JsonConverter(typeof(JsonStringRangeConverterFactory))]
 public readonly record struct Range<T> : ISpanFormattable, ISpanParsable<Range<T>>
     where T : INumber<T>, IMinMaxValue<T>
 {
     /// <summary>
-    /// The maximum length, in characters, of a formatted <see cref="Range{T}"/>.
+    /// Buffer size sufficient for two invariant, default-formatted 64-bit integers and their separator.
+    /// Wider types, custom formats and other cultures may require more space.
     /// </summary>
     public const int MaxLength = 64;
 
     /// <summary>
-    /// Gets an empty range value - that is a range with default values for
-    /// <see cref="Start"/> and <see cref="End"/>.
+    /// Gets the empty range. It includes no values, even when the bounds default to zero.
     /// </summary>
     public static readonly Range<T> Empty;
 
@@ -84,11 +84,11 @@ public readonly record struct Range<T> : ISpanFormattable, ISpanParsable<Range<T
     /// (the geometric length of the closed interval).
     /// </summary>
     /// <remarks>
-    /// Because <see cref="End"/> is inclusive, the number of distinct integers
-    /// in an integer-typed range is <c>Difference + 1</c>, not <c>Difference</c>.
-    /// Compute that explicitly at the call site if needed.
+    /// A non-empty integer range includes <c>Difference + 1</c> values. Convert both
+    /// bounds to a wider type before subtracting if the difference may overflow.
     /// </remarks>
-    public T Difference => End - Start;
+    /// <exception cref="OverflowException">Checked subtraction overflows <typeparamref name="T"/>.</exception>
+    public T Difference => checked(End - Start);
 
     /// <summary>
     /// Gets the difference between <see cref="End"/> and <see cref="Start"/>.
@@ -259,7 +259,7 @@ public readonly record struct Range<T> : ISpanFormattable, ISpanParsable<Range<T
     {
         return TryParse(s, provider, out var result)
             ? result
-            : ThrowHelper.ThrowFormatException<Range<T>>($"Could not parse {nameof(Range)} from value: {s}");
+            : ThrowHelper.ThrowFormatException<Range<T>>($"Invalid {nameof(Range)} value.");
     }
 
     /// <inheritdoc/>

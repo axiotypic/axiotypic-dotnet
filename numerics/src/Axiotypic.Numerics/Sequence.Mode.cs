@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
@@ -31,6 +32,11 @@ public static partial class Sequence
         where TResult : struct, INumberBase<TResult>
     {
         ArgumentNullException.ThrowIfNull(sequence);
+        if (sequence.TryGetSpan(out var span))
+        {
+            return SpanPrimitives.Mode<T, TResult>(span);
+        }
+
         var counts = new Dictionary<T, long>();
         var mode = default(T);
         var peak = 0L;
@@ -41,9 +47,7 @@ public static partial class Sequence
                 return NumericsNumberHelper.ConvertInputChecked<T, TResult>(value);
             }
 
-            _ = counts.TryGetValue(value, out var count);
-            count = checked(count + 1);
-            counts[value] = count;
+            var count = checked(++CollectionsMarshal.GetValueRefOrAddDefault(counts, value, out _));
             if (count > peak)
             {
                 mode = value;

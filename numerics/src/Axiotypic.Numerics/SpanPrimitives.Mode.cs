@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
@@ -52,9 +53,7 @@ public static partial class SpanPrimitives
                 return NumericsNumberHelper.ConvertInputChecked<T, TResult>(value);
             }
 
-            _ = counts.TryGetValue(value, out var count);
-            count++;
-            counts[value] = count;
+            var count = ++CollectionsMarshal.GetValueRefOrAddDefault(counts, value, out _);
 
             if (count > modeCount)
             {

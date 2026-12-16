@@ -32,8 +32,6 @@ public partial class SpanPrimitivesTests
     [Fact]
     public void Variance_Span_Double_WithShiftedMean_IsUsed()
     {
-        // Regression test for #360: mean parameter was silently ignored.
-        // Supplying an off-centre mean must change the result.
         ReadOnlySpan<double> sequence = [1, 2, 3, 4, 5];
         var variance = SpanPrimitives.Variance(sequence, mean: 0.0);
         // Σ(xᵢ − 0)² / (n − 1) = (1 + 4 + 9 + 16 + 25) / 4 = 13.75
@@ -43,10 +41,26 @@ public partial class SpanPrimitivesTests
     [Fact]
     public void Variance_Span_IntToDouble()
     {
-        // Regression test for #361: integer input accumulating into a floating-point
-        // result must not truncate intermediate values.
         ReadOnlySpan<int> sequence = [1, 2, 3, 4, 5];
         var variance = SpanPrimitives.Variance<int, double>(sequence);
         Assert.Equal(2.5, variance);
+    }
+
+    [Fact]
+    public void Variance_RejectsOverflowInTheMeanDeviationOrSumOfSquares()
+    {
+        _ = Assert.Throws<OverflowException>(() => SpanPrimitives.Variance<int>([int.MaxValue, 1]));
+        _ = Assert.Throws<OverflowException>(() => SpanPrimitives.Variance<int>([int.MinValue, 1], int.MaxValue));
+        _ = Assert.Throws<OverflowException>(() => SpanPrimitives.PopulationVariance<int>([-40_000, 40_000]));
+        _ = Assert.Throws<OverflowException>(() => Sequence.Variance([50_000, 0], 0));
+        Assert.Equal(1_600_000_000L, SpanPrimitives.PopulationVariance<int, long>([-40_000, 40_000]));
+    }
+
+    [Fact]
+    public void Variance_WithUnsignedResults_CanSquareDeviationsBelowTheMean()
+    {
+        Assert.Equal(8u, SpanPrimitives.Variance<uint>([0, 4]));
+        Assert.Equal((byte)4, SpanPrimitives.PopulationVariance<byte>([0, 4], 2));
+        Assert.Equal((NaInt<uint>)8u, SpanPrimitives.Variance<NaInt<uint>>([0u, 4u]));
     }
 }

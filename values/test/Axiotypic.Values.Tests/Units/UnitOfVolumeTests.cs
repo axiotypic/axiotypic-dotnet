@@ -5,6 +5,17 @@ namespace Axiotypic.Values.Units;
 
 public class UnitOfVolumeTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void RejectsInvalidScaleFactors(double factor)
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new UnitOfVolume(factor, "custom", "cu"));
+    }
+
     // ------------------------------------------------------------------
     //  Static instances
     // ------------------------------------------------------------------

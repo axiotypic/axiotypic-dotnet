@@ -29,13 +29,15 @@ internal static class MethodSymbolExtensions
     // string GetString(string s)
     public static bool IsGetStringMethod(this IMethodSymbol method)
     {
-        return method.HasParameters(1) && method.Parameters[0].IsString();
+        return method.ReturnType.SpecialType == SpecialType.System_String
+            && method.HasParameters(1) && method.Parameters[0].IsString();
     }
 
     // string GetString(ReadOnlySpan<char> s)
     public static bool IsGetStringSpanMethod(this IMethodSymbol method)
     {
-        return method.HasParameters(1) && method.Parameters[0].IsSpan("ReadOnlySpan", SpecialType.System_Char);
+        return method.ReturnType.SpecialType == SpecialType.System_String
+            && method.HasParameters(1) && method.Parameters[0].IsSpan("ReadOnlySpan", SpecialType.System_Char);
     }
 
     // bool Equals(TSelf other) and int CompareTo(TSelf other)
@@ -137,7 +139,7 @@ internal static class MethodSymbolExtensions
             && type.IsInSystemNamespace();
     }
 
-    private static bool IsInSystemNamespace(this INamedTypeSymbol type)
+    internal static bool IsInSystemNamespace(this INamedTypeSymbol type)
     {
         return type.ContainingType is null
             && type.ContainingNamespace is { Name: "System", ContainingNamespace.IsGlobalNamespace: true };

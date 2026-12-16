@@ -14,22 +14,15 @@ public static partial class Sequence
     public static T PopulationVariance<T>(IEnumerable<T> sequence, T? mean = default)
         where T : struct, INumberBase<T>
     {
-        ArgumentNullException.ThrowIfNull(sequence);
-
-        if (sequence.TryGetSpan(out var span))
-        {
-            return SpanPrimitives.PopulationVariance(span, mean);
-        }
-
-        return SpanPrimitives.PopulationVariance<T>([.. sequence], mean);
+        return PopulationVariance<T, T>(sequence, mean);
     }
 
     /// <summary>
     /// Returns the population variance of <paramref name="sequence"/> using <typeparamref name="TResult"/>
     /// for accumulation and the result.
     /// </summary>
-    /// <exception cref="OverflowException">A value is outside the range of <typeparamref name="TResult"/>, or is
-    /// missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
+    /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
+    /// or the result type cannot represent a missing input.</exception>
     public static TResult PopulationVariance<T, TResult>(IEnumerable<T> sequence, T? mean = default)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>

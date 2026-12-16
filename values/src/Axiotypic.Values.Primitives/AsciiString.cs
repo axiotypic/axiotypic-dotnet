@@ -174,7 +174,7 @@ public readonly struct AsciiString
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"'{s}' is not a valid {nameof(AsciiString)} value.");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(AsciiString)} value.");
         return default; // unreachable
     }
 
@@ -267,7 +267,7 @@ public readonly struct AsciiString
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"'{Encoding.UTF8.GetString(utf8Text)}' is not a valid {nameof(AsciiString)} value.");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(AsciiString)} value.");
         return default; // unreachable
     }
 
@@ -459,7 +459,7 @@ public readonly struct AsciiString
 
         if (format.Length != 1)
         {
-            ThrowHelper.ThrowFormatException($"The format '{format}' is not supported.");
+            ThrowHelper.ThrowFormatException("Expected an empty format, L, l, U or u.");
         }
 
         switch (format[0] | 0x20)
@@ -472,7 +472,7 @@ public readonly struct AsciiString
                 break;
         }
 
-        ThrowHelper.ThrowFormatException($"The format '{format}' is not supported.");
+        ThrowHelper.ThrowFormatException("Expected an empty format, L, l, U or u.");
         charsWritten = default;
         return false;
     }
@@ -502,6 +502,11 @@ public readonly struct AsciiString
             return ValuesMarshal.AsBytes(_value.Span).TryCopyTo(utf8Destination);
         }
 
+        if (format.Length != 1)
+        {
+            ThrowHelper.ThrowFormatException("Expected an empty format, L, l, U or u.");
+        }
+
         switch (format[0] | 0x20)
         {
             case 'l':
@@ -512,7 +517,7 @@ public readonly struct AsciiString
                 break;
         }
 
-        ThrowHelper.ThrowFormatException($"The format '{format}' is not supported.");
+        ThrowHelper.ThrowFormatException("Expected an empty format, L, l, U or u.");
         bytesWritten = default;
         return false;
     }

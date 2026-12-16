@@ -92,9 +92,9 @@ public class ReadOnlyListCollection<T>
 
     bool IList.IsReadOnly => true;
 
-    bool ICollection.IsSynchronized => true;
+    bool ICollection.IsSynchronized => false;
 
-    object ICollection.SyncRoot => ((IList)_items).SyncRoot;
+    object ICollection.SyncRoot => this;
 
     bool ICollection<T>.IsReadOnly => true;
 
@@ -291,25 +291,9 @@ public class ReadOnlyListCollection<T>
         throw new InvalidOperationException("Cannot change a read-only collection.");
     }
 
-    bool IList.Contains(object? value)
-    {
-        if (value is not T item)
-        {
-            return false;
-        }
+    bool IList.Contains(object? value) => ((IList)_items).Contains(value);
 
-        return Contains(item);
-    }
-
-    int IList.IndexOf(object? value)
-    {
-        if (value is not T item)
-        {
-            return -1;
-        }
-
-        return IndexOf(item);
-    }
+    int IList.IndexOf(object? value) => ((IList)_items).IndexOf(value);
 
     void IList.Insert(int index, object? value)
     {

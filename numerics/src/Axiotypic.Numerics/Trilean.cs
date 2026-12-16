@@ -656,7 +656,7 @@ public readonly struct Trilean
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"Invalid {nameof(Trilean)}: {s}");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(Trilean)} value.");
         return default; // unreachable
     }
 
@@ -738,7 +738,7 @@ public readonly struct Trilean
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"Invalid {nameof(Trilean)}: {s}");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(Trilean)} value.");
         return default; // unreachable
     }
 

@@ -13,8 +13,8 @@ using CommunityToolkit.HighPerformance.Buffers;
 namespace Axiotypic.Values;
 
 /// <summary>
-/// A path containing only lowercase ASCII letters and digits, hyphens ('-') and
-/// forward slashes ('/') at locations other than the first and last character.
+/// A path of slash-separated segments containing lowercase ASCII letters, digits and hyphens.
+/// The path can be empty, but individual segments cannot.
 /// </summary>
 [ComparableValue]
 [JsonConverter(typeof(JsonUtf8SpanSerializableValueConverter<UriSlug, AsciiString>))]
@@ -688,7 +688,7 @@ public readonly partial struct UriSlug
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"Cannot parse the value '{Encoding.UTF8.GetString(utf8Text)}' as a {nameof(UriSlug)}");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(UriSlug)} value.");
         return default; // unreachable
     }
 

@@ -43,14 +43,7 @@ public abstract class ReadOnlyValueLabelCollection : IReadOnlyValueLabelCollecti
             return ReadOnlyValueLabelCollection<T>.Empty;
         }
 
-        var labels = new ValueLabel<T>[span.Length];
-
-        for (var i = 0; i < span.Length; i++)
-        {
-            labels[i] = span[i];
-        }
-
-        return new ReadOnlyValueLabelCollection<T>(labels);
+        return new ReadOnlyValueLabelCollection<T>(ReadOnlyListCollection.Create(span));
     }
 }
 
@@ -89,27 +82,7 @@ public sealed class ReadOnlyValueLabelCollection<T>
     {
         ArgumentNullException.ThrowIfNull(valueLabels);
 
-        var valueIndexLookup = new Dictionary<T, int>(valueLabels.Count, EqualityComparer<T>.Default);
-        var labelIndexLookup = new Dictionary<string, int>(valueLabels.Count, StringComparer.Ordinal);
-
-        for (var i = 0; i < valueLabels.Count; i++)
-        {
-            var entry = valueLabels[i];
-            ArgumentNullException.ThrowIfNull(entry.Label);
-
-            if (!valueIndexLookup.TryAdd(entry.Value, i))
-            {
-                throw new ArgumentException($"Duplicate value '{entry.Value}' in value label collection.", nameof(valueLabels));
-            }
-
-            if (!labelIndexLookup.TryAdd(entry.Label, i))
-            {
-                throw new ArgumentException($"Duplicate label '{entry.Label}' in value label collection.", nameof(valueLabels));
-            }
-        }
-
-        _valueIndexLookup = valueIndexLookup;
-        _labelIndexLookup = labelIndexLookup;
+        (_valueIndexLookup, _labelIndexLookup) = ValueLabelCollection<T>.BuildIndexes(valueLabels.AsSpan());
 
         _valueLabels = valueLabels;
     }

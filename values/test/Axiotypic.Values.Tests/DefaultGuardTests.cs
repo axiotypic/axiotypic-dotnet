@@ -7,8 +7,7 @@ using Axiotypic.Values.TestValues;
 namespace Axiotypic.Values;
 
 /// <summary>
-/// Covers <see cref="ValueAttribute.RejectDefault"/>. <c>TagTests</c> and the Observations tests check that
-/// types which do not opt in, such as <see cref="Tag.Empty"/>, still read their default.
+/// Checks default-value handling with and without <see cref="ValueAttribute.RejectDefault"/>.
 /// </summary>
 public class DefaultGuardTests
 {

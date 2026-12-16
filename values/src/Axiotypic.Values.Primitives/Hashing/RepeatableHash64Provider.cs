@@ -116,7 +116,8 @@ public abstract class RepeatableHash64Provider
     }
 
     /// <summary>
-    /// Computes a repeatable 64-bit hash from the tick count of the specified <see cref="DateTimeOffset"/>.
+    /// Hashes the local clock ticks of the specified <see cref="DateTimeOffset"/>. The offset is ignored.
+    /// Use <see cref="DateTimeOffset.UtcTicks"/> to hash the instant instead.
     /// </summary>
     public ulong GetRepeatableHashCode(DateTimeOffset value)
     {
@@ -492,7 +493,8 @@ public abstract class RepeatableHash64Provider
 
     /// <summary>
     /// Attempts to compute a repeatable 64-bit hash for <paramref name="value"/> by dispatching on
-    /// its runtime type. Returns <see langword="false"/> when the runtime type is not supported.
+    /// its runtime type. Uses this provider for the supported primitives and falls back to
+    /// <see cref="IRepeatableHash64"/> for other values. Returns <see langword="false"/> for unsupported types.
     /// </summary>
     public bool TryGetRepeatableHashCode<T>(T value, out ulong hash)
     {
@@ -503,8 +505,42 @@ public abstract class RepeatableHash64Provider
 
         switch (value)
         {
-            case IRepeatableHash64:
-                hash = ((IRepeatableHash64)value).GetRepeatableHashCode();
+            // These types' own implementations always use Default, even when this is a different provider.
+            case BinaryValue binary:
+                hash = GetRepeatableHashCode(binary);
+                return true;
+            case AsciiString ascii:
+                hash = GetRepeatableHashCode(ascii);
+                return true;
+            case CharSequence chars:
+                hash = GetRepeatableHashCode(chars);
+                return true;
+            case AsciiChar2 pair:
+                hash = GetRepeatableHashCode(pair.AsSpan());
+                return true;
+            case AsciiChar3 triple:
+                hash = GetRepeatableHashCode(triple.AsSpan());
+                return true;
+            case Char2 pair:
+                hash = GetRepeatableHashCode(pair.AsSpan());
+                return true;
+            case Char3 triple:
+                hash = GetRepeatableHashCode(triple.AsSpan());
+                return true;
+            case IRepeatableHash64 repeatable:
+                hash = repeatable.GetRepeatableHashCode();
+                return true;
+            case DateTime dateTime:
+                hash = GetRepeatableHashCode(dateTime);
+                return true;
+            case DateTimeOffset dateTimeOffset:
+                hash = GetRepeatableHashCode(dateTimeOffset);
+                return true;
+            case char character:
+                hash = GetRepeatableHashCode(character);
+                return true;
+            case AsciiChar asciiChar:
+                hash = GetRepeatableHashCode(asciiChar.ToByte());
                 return true;
             case bool boolValue:
                 hash = GetRepeatableHashCode(boolValue);
@@ -542,6 +578,12 @@ public abstract class RepeatableHash64Provider
             case string stringValue:
                 hash = GetRepeatableHashCode(stringValue);
                 return true;
+            case byte[] byteArray:
+                hash = GetRepeatableHashCode(byteArray);
+                return true;
+            case AsciiChar[] asciiArray:
+                hash = GetRepeatableHashCode(asciiArray);
+                return true;
             case char[] charArray:
                 hash = GetRepeatableHashCode(charArray);
                 return true;
@@ -562,6 +604,12 @@ public abstract class RepeatableHash64Provider
                 return true;
             case ulong[] ulongArray:
                 hash = GetRepeatableHashCode(ulongArray);
+                return true;
+            case ReadOnlyMemory<byte> byteMemory:
+                hash = GetRepeatableHashCode(byteMemory.Span);
+                return true;
+            case ReadOnlyMemory<AsciiChar> asciiMemory:
+                hash = GetRepeatableHashCode(asciiMemory.Span);
                 return true;
             case ReadOnlyMemory<char> charMemory:
                 hash = GetRepeatableHashCode(charMemory.Span);

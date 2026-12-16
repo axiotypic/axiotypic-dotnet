@@ -48,9 +48,7 @@ public static class CategorySetJsonReader
                 throw new JsonException("Expected property name");
             }
 
-            var propertyName = reader.GetString();
-
-            if (propertyName == NumericsPropertyNames.DataType)
+            if (reader.ValueTextEquals(NumericsPropertyNames.DataType))
             {
                 if (seenDataType)
                 {
@@ -64,14 +62,9 @@ public static class CategorySetJsonReader
                     throw new JsonException("Data type must be specified as a string");
                 }
 
-                dataType = reader.GetString();
-
-                if (dataType is null)
-                {
-                    throw new JsonException("Data type must be specified");
-                }
+                dataType = reader.GetSchemaName();
             }
-            else if (propertyName == NumericsPropertyNames.Length)
+            else if (reader.ValueTextEquals(NumericsPropertyNames.Length))
             {
                 if (seenLength)
                 {
@@ -101,7 +94,7 @@ public static class CategorySetJsonReader
                     throw new JsonException("Declared length does not match the number of category set values");
                 }
             }
-            else if (propertyName == NumericsPropertyNames.Values)
+            else if (reader.ValueTextEquals(NumericsPropertyNames.Values))
             {
                 if (seenValues)
                 {
@@ -166,7 +159,7 @@ public static class CategorySetJsonReader
             }
             else
             {
-                throw new JsonException($"Unexpected property name: {propertyName}");
+                throw new JsonException($"Unexpected property name: {reader.GetSchemaName()}");
             }
         }
 

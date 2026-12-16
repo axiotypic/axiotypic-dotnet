@@ -7,8 +7,6 @@ namespace Axiotypic.Values.Generators.Model;
 
 internal abstract record ValueTypeSpec
 {
-    public abstract ValueTypeKind ValueTypeKind { get; }
-
     public string ValueTypeName { get; set; } = default!;
 
     public string SourceHintName { get; set; } = default!;
@@ -22,17 +20,6 @@ internal abstract record ValueTypeSpec
     public string ContainedValueTypeName { get; set; } = default!;
 
     public bool ContainedTypeIsValueType { get; set; } = true;
-
-    public string ImplementedInterface => ValueTypeKind switch
-    {
-        ValueTypeKind.Equatable => $"{TypeNames.IEquatableValueInterfaceName}<{ValueTypeName}, {ContainedValueTypeName}>",
-        ValueTypeKind.Comparable => $"{TypeNames.IComparableValueInterfaceName}<{ValueTypeName}, {ContainedValueTypeName}>",
-        ValueTypeKind.Addable => $"{TypeNames.AddableValueInterfaceName}<{ValueTypeName}, {ContainedValueTypeName}>",
-        ValueTypeKind.Divisible => $"{TypeNames.IDivisibleValueInterfaceName}<{ValueTypeName}, {ContainedValueTypeName}>",
-        _ => throw new NotSupportedException(),
-    };
-
-    public bool EmitUtf8SpanSerializableInterface { get; set; }
 
     public bool EmitValueField { get; set; } = true;
 

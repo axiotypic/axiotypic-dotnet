@@ -41,8 +41,8 @@ partial class Outer
         {
             if (!IsValidValue(value))
             {
-                throw new global::System.ArgumentOutOfRangeException(nameof(value), value,
-                    $"'{value}' is not a valid {nameof(NestedLevel)} value");
+                throw new global::System.ArgumentOutOfRangeException(nameof(value),
+                    $"Invalid {nameof(NestedLevel)} value.");
             }
         }
 
@@ -97,7 +97,7 @@ partial class Outer
         // IEquatable<T>
 
         /// <inheritdoc/>
-        public bool Equals(NestedLevel other) => _value.Equals(other._value);
+        public bool Equals(NestedLevel other) => global::System.Collections.Generic.EqualityComparer<int>.Default.Equals(_value, other._value);
 
         /// <inheritdoc/>
         public override bool Equals(object? obj) => obj is NestedLevel other && Equals(other);
@@ -289,7 +289,7 @@ partial class Outer
         /// <inheritdoc/>
         public int CompareTo(NestedLevel other)
         {
-            return _value.CompareTo(other._value);
+            return global::System.Collections.Generic.Comparer<int>.Default.Compare(_value, other._value);
         }
 
         // IComparisonOperators<NestedLevel, NestedLevel, bool>
@@ -319,7 +319,11 @@ partial class Outer
         /// <summary>
         /// Adds two <see cref="NestedLevel"/> values.
         /// </summary>
-        public static NestedLevel operator +(NestedLevel left, NestedLevel right) => (NestedLevel)(left._value + right._value);
+        public static NestedLevel operator +(NestedLevel left, NestedLevel right)
+        {
+            return (NestedLevel)__Add(left._value, right._value);
+            static __T __Add<__T>(__T x, __T y) where __T : global::System.Numerics.IAdditionOperators<__T, __T, __T> => x + y;
+        }
 
         /// <summary>
         /// Decrements a <see cref="NestedLevel"/> by one.
@@ -327,7 +331,6 @@ partial class Outer
         public static NestedLevel operator --(NestedLevel value)
         {
             return (NestedLevel)__Decrement(value._value);
-        
             static __T __Decrement<__T>(__T operand) where __T : global::System.Numerics.IDecrementOperators<__T> => --operand;
         }
 
@@ -337,19 +340,26 @@ partial class Outer
         public static NestedLevel operator ++(NestedLevel value)
         {
             return (NestedLevel)__Increment(value._value);
-        
             static __T __Increment<__T>(__T operand) where __T : global::System.Numerics.IIncrementOperators<__T> => ++operand;
         }
 
         /// <summary>
         /// Subtracts one <see cref="NestedLevel"/> from another.
         /// </summary>
-        public static NestedLevel operator -(NestedLevel left, NestedLevel right) => (NestedLevel)(left._value - right._value);
+        public static NestedLevel operator -(NestedLevel left, NestedLevel right)
+        {
+            return (NestedLevel)__Subtract(left._value, right._value);
+            static __T __Subtract<__T>(__T x, __T y) where __T : global::System.Numerics.ISubtractionOperators<__T, __T, __T> => x - y;
+        }
 
         /// <summary>
-        /// Returns the value of <paramref name="value"/> unchanged.
+        /// Applies unary plus to <paramref name="value"/>.
         /// </summary>
-        public static NestedLevel operator +(NestedLevel value) => (NestedLevel)(+value._value);
+        public static NestedLevel operator +(NestedLevel value)
+        {
+            return (NestedLevel)__Plus(value._value);
+            static __T __Plus<__T>(__T operand) where __T : global::System.Numerics.IUnaryPlusOperators<__T, __T> => +operand;
+        }
 
         /// <summary>
         /// Negates the specified <see cref="NestedLevel"/> value.
@@ -357,7 +367,6 @@ partial class Outer
         public static NestedLevel operator -(NestedLevel value)
         {
             return (NestedLevel)__Negate(value._value);
-        
             static __T __Negate<__T>(__T operand) where __T : global::System.Numerics.IUnaryNegationOperators<__T, __T> => -operand;
         }
 

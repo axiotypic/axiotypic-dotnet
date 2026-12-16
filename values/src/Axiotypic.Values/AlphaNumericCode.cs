@@ -44,7 +44,7 @@ public readonly partial struct AlphaNumericCode
 
         if (code.Length is 0 or > MaxLength)
         {
-            ThrowHelper.ThrowArgumentOutOfRangeException(nameof(code), $"'{(code.Length > MaxLength ? code[..MaxLength] : code)}' is not a valid {nameof(AlphaNumericCode)} value.");
+            ThrowHelper.ThrowArgumentOutOfRangeException(nameof(code), $"Invalid {nameof(AlphaNumericCode)} value.");
         }
 
         var parsed = AsciiString.Parse(code, CultureInfo.InvariantCulture);
@@ -59,7 +59,7 @@ public readonly partial struct AlphaNumericCode
     {
         if (code.Length is 0 or > MaxLength)
         {
-            ThrowHelper.ThrowArgumentOutOfRangeException(nameof(code), $"'{(code.Length > MaxLength ? code[..MaxLength] : code)}' is not a valid {nameof(AlphaNumericCode)} value.");
+            ThrowHelper.ThrowArgumentOutOfRangeException(nameof(code), $"Invalid {nameof(AlphaNumericCode)} value.");
         }
 
         var parsed = AsciiString.Parse(code, CultureInfo.InvariantCulture);
@@ -101,7 +101,7 @@ public readonly partial struct AlphaNumericCode
             return result;
         }
 
-        return ThrowHelper.ThrowFormatException<AlphaNumericCode>($"Cannot parse '{(s.Length > MaxLength ? s[..MaxLength] : s)}' as {nameof(AlphaNumericCode)}.");
+        return ThrowHelper.ThrowFormatException<AlphaNumericCode>($"Invalid {nameof(AlphaNumericCode)} value.");
     }
 
     /// <summary>

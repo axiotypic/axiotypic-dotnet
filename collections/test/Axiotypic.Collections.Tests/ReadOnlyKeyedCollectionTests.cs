@@ -134,10 +134,10 @@ public class ReadOnlyKeyedCollectionTests
     [Fact]
     public void SyncRoot_DelegatesToInner()
     {
-        var ro = new ReadOnlyKeyedCollection<string, Item>(CreateInner());
-        Assert.NotNull(ro.SyncRoot);
-        // Reading IsSynchronized just to exercise the property.
-        _ = ro.IsSynchronized;
+        var inner = CreateInner();
+        var ro = new ReadOnlyKeyedCollection<string, Item>(inner);
+        Assert.Same(((ICollection)inner).SyncRoot, ro.SyncRoot);
+        Assert.Equal(((ICollection)inner).IsSynchronized, ro.IsSynchronized);
     }
 
     [Fact]
@@ -175,12 +175,14 @@ public class ReadOnlyKeyedCollectionTests
     }
 
     [Fact]
-    public void IListMembers_Throw()
+    public void IList_AllowsQueriesAndRejectsMutation()
     {
         var ro = (IList)new ReadOnlyKeyedCollection<string, Item>(CreateInner());
         _ = Assert.Throws<NotSupportedException>(() => ro.Add(new Item("z", 99)));
-        _ = Assert.Throws<NotSupportedException>(() => ro.Contains(new Item("a", 1)));
-        _ = Assert.Throws<NotSupportedException>(() => ro.IndexOf(new Item("a", 1)));
+        Assert.True(ro.Contains(new Item("a", 1)));
+        Assert.Equal(0, ro.IndexOf(new Item("a", 1)));
+        Assert.Equal(-1, ro.IndexOf("a"));
+        _ = Assert.Throws<NotSupportedException>(ro.Clear);
         _ = Assert.Throws<NotSupportedException>(() => ro.Insert(0, new Item("z", 99)));
         _ = Assert.Throws<NotSupportedException>(() => ro.Remove(new Item("a", 1)));
         _ = Assert.Throws<NotSupportedException>(() => ro.RemoveAt(0));
@@ -196,11 +198,11 @@ public class ReadOnlyKeyedCollectionTests
     }
 
     [Fact]
-    public void Clear_ClearsInner()
+    public void Clear_ThrowsAndPreservesInner()
     {
         var inner = CreateInner();
         var ro = new ReadOnlyKeyedCollection<string, Item>(inner);
-        ro.Clear();
-        Assert.Empty(inner);
+        _ = Assert.Throws<NotSupportedException>(ro.Clear);
+        Assert.Equal(3, inner.Count);
     }
 }

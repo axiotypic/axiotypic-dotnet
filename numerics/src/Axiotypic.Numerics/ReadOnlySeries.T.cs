@@ -6,7 +6,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Numerics;
@@ -24,7 +23,7 @@ namespace Axiotypic.Numerics;
 /// </typeparam>
 /// <remarks>
 /// <para>
-/// <b>A view, not a snapshot.</b> A read-only series never writes to its storage, but it does not
+/// <b>Storage.</b> A read-only series never writes to its storage, but it does not
 /// own it either. One made from an array or a <see cref="ReadOnlyMemory{T}"/>, or by
 /// <see cref="Series{T}.AsReadOnly"/>, wraps that storage, and whoever can write to it, the caller
 /// that supplied the array or any <see cref="Series{T}"/> over it, may keep doing so. Each write
@@ -342,7 +341,7 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
     }
 
     /// <summary>
-    /// Returns a slice of this series.
+    /// Returns a slice that shares element storage even when metadata is copied.
     /// </summary>
     /// <param name="start">Start index of the slice.</param>
     /// <param name="length">Length of the slice.</param>

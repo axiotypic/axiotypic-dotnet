@@ -320,7 +320,7 @@ public readonly struct AsciiChar3
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"Cannot parse the value '{s}' as a {nameof(AsciiChar3)}");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(AsciiChar3)} value.");
         return default; // unreachable
     }
 
@@ -372,7 +372,7 @@ public readonly struct AsciiChar3
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"Cannot parse the value '{Encoding.UTF8.GetString(utf8Text)}' as a {nameof(AsciiChar3)}");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(AsciiChar3)} value.");
         return default; // unreachable
     }
 

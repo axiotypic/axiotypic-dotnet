@@ -6,6 +6,26 @@ namespace Axiotypic.Numerics;
 public class NumericsNumberHelperTryConvertTests
 {
     [Fact]
+    public void ConvertToInt64_WideIntegers_DistinguishesCheckedSaturatingAndTruncating()
+    {
+        _ = Assert.Throws<OverflowException>(() => NumericsNumberHelper.TryConvertToInt64Checked(UInt128.MaxValue, out _));
+        Assert.True(NumericsNumberHelper.TryConvertToInt64Saturating(UInt128.MaxValue, out var clamped));
+        Assert.True(NumericsNumberHelper.TryConvertToInt64Truncating(UInt128.MaxValue, out var truncated));
+        Assert.Equal(long.MaxValue, clamped);
+        Assert.Equal(-1L, truncated);
+    }
+
+    [Fact]
+    public void ConvertToInt64_LeavesCustomTypesToTheSourceConversion()
+    {
+        NaInt<int> custom = 42;
+
+        Assert.False(NumericsNumberHelper.TryConvertToInt64Checked(custom, out _));
+        Assert.False(NumericsNumberHelper.TryConvertToInt64Saturating(custom, out _));
+        Assert.False(NumericsNumberHelper.TryConvertToInt64Truncating(custom, out _));
+    }
+
+    [Fact]
     public void TryConvertToInt64Saturating_WithInt64_ShouldReturnValue()
     {
         var success = NumericsNumberHelper.TryConvertToInt64Saturating(123L, out var result);

@@ -7,6 +7,14 @@ namespace Axiotypic.Values.Text;
 
 public class LikePatternTests
 {
+    [Fact]
+    public void InvalidPattern_IsOmittedFromValidationErrors()
+    {
+        const string Input = "bad\r\npattern\\";
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() => LikePattern.EnsureIsValid(Input));
+        Assert.DoesNotContain(Input, error.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("", "")]
     [InlineData("a", "a")]

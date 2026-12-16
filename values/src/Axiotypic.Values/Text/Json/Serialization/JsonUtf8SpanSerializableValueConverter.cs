@@ -25,29 +25,13 @@ public sealed class JsonUtf8SpanSerializableValueConverter<TValue, T> : JsonConv
     {
         if (reader.TokenType is not (JsonTokenType.String or JsonTokenType.PropertyName))
         {
-            throw new JsonException($"Could not convert {typeof(TValue).Name} value");
+            throw new JsonException($"Could not convert {typeof(TValue).Name} value.");
         }
 
         var maxLength = TValue.MaxSerializedByteLength;
 
-        var valueLength = reader.HasValueSequence
-            ? checked((int)reader.ValueSequence.Length)
-            : reader.ValueSpan.Length;
-
-        // Escaped UTF-8 bytes can exceed the decoded byte count. Reject only values that
-        // cannot fit, then check the actual length after decoding.
-        if (JsonEscapedValue.CannotFit(valueLength, maxLength))
-        {
-            ThrowValueTooLong();
-        }
-
-        // Decoding never grows a value, so a buffer the length of the wire form always holds the
-        // result; the guard above keeps that within `MaxDecodeRatio` times the type's limit.
-        var length = Math.Max(maxLength, valueLength);
+        var length = JsonEscapedValue.GetBufferLength<TValue>(ref reader, maxLength, utf8: true);
         var rented = SpanOwner<byte>.Empty;
-
-        // Stack allocate if we can, otherwise get an array of size >= `length` from the `ArrayPool`
-        // (via `SpanOwner`).
         Span<byte> buffer = MemoryThresholds.CanStackalloc<byte>(length)
             ? stackalloc byte[length]
             : (rented = SpanOwner<byte>.Allocate(length)).Span;
@@ -58,16 +42,12 @@ public sealed class JsonUtf8SpanSerializableValueConverter<TValue, T> : JsonConv
 
             if (bytes > maxLength)
             {
-                ThrowValueTooLong();
+                JsonEscapedValue.ThrowValueTooLong<TValue>();
             }
 
-            var success = TValue.TryParse(buffer[..bytes], CultureInfo.InvariantCulture, out var value);
-
-            return success switch
-            {
-                true => value,
-                _ => throw new JsonException($"Could not convert {typeof(TValue).Name} value")
-            };
+            return TValue.TryParse(buffer[..bytes], CultureInfo.InvariantCulture, out var value)
+                ? value
+                : throw new JsonException($"Could not convert {typeof(TValue).Name} value.");
         }
     }
 
@@ -80,16 +60,16 @@ public sealed class JsonUtf8SpanSerializableValueConverter<TValue, T> : JsonConv
     /// <inheritdoc/>
     public override void Write(Utf8JsonWriter writer, TValue value, JsonSerializerOptions options)
     {
-        Write(writer, value, options, false);
+        Write(writer, value, asPropertyName: false);
     }
 
     /// <inheritdoc/>
     public override void WriteAsPropertyName(Utf8JsonWriter writer, [DisallowNull] TValue value, JsonSerializerOptions options)
     {
-        Write(writer, value, options, true);
+        Write(writer, value, asPropertyName: true);
     }
 
-    private void Write(Utf8JsonWriter writer, TValue value, JsonSerializerOptions options, bool asPropertyName = false)
+    private static void Write(Utf8JsonWriter writer, TValue value, bool asPropertyName)
     {
         ArgumentNullException.ThrowIfNull(writer);
 
@@ -116,17 +96,8 @@ public sealed class JsonUtf8SpanSerializableValueConverter<TValue, T> : JsonConv
             }
             else
             {
-                ThrowHelper.ThrowFormatException(
-                    $"Could not convert {typeof(TValue).Name} value: {value}");
+                ThrowHelper.ThrowFormatException($"Could not convert {typeof(TValue).Name} value.");
             }
         }
-    }
-
-    // JsonException (not FormatException) so ASP.NET Core model binding translates the failure to a
-    // 400 Bad Request rather than a 500 — the oversized value came off the wire.
-    [DoesNotReturn]
-    private static void ThrowValueTooLong()
-    {
-        throw new JsonException($"Could not convert {typeof(TValue).Name} value: value was too long.");
     }
 }

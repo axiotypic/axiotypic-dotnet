@@ -34,8 +34,8 @@ public readonly partial struct ByteBinary
     {
         if (!IsValidValue(value))
         {
-            throw new global::System.ArgumentOutOfRangeException(nameof(value), value,
-                $"'{value}' is not a valid {nameof(ByteBinary)} value");
+            throw new global::System.ArgumentOutOfRangeException(nameof(value),
+                $"Invalid {nameof(ByteBinary)} value.");
         }
     }
 
@@ -90,7 +90,7 @@ public readonly partial struct ByteBinary
     // IEquatable<T>
 
     /// <inheritdoc/>
-    public bool Equals(ByteBinary other) => _value.Equals(other._value);
+    public bool Equals(ByteBinary other) => global::System.Collections.Generic.EqualityComparer<byte>.Default.Equals(_value, other._value);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is ByteBinary other && Equals(other);

@@ -6,9 +6,9 @@ namespace Axiotypic.Values.TestValues;
 [ComparableValue(Json = ValueJson.Number)]
 public readonly partial struct AgreementLevel : IComparableValue<AgreementLevel, int>
 {
-    public static int MaxSerializedCharLength => 128; // TODO
+    public static int MaxSerializedCharLength => 2;
 
-    public static int MaxSerializedByteLength => 128; // TODO
+    public static int MaxSerializedByteLength => MaxSerializedCharLength;
 
     public static readonly AgreementLevel DisagreeStrongly = new(-2);
     public static readonly AgreementLevel Disagree = new(-1);

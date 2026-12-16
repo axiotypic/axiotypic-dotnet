@@ -1,5 +1,13 @@
 <Project>
 
+  <!-- Pack a library's local guide. Projects can override the filename. -->
+  <PropertyGroup Condition=" '$(IsPackable)' == 'true' and '$(PackageReadmeFile)' == '' and Exists('$(MSBuildProjectDirectory)/README.md') ">
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup Condition=" '$(IsPackable)' == 'true' and '$(PackageReadmeFile)' != '' ">
+    <None Update="$(PackageReadmeFile)" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
   <!-- Runtime async, a .NET 11 preview: the runtime suspends and resumes async methods instead of a
        generated state machine. Only net11.0 and later have the support. -->
   <PropertyGroup Condition=" '$(UseRuntimeAsync)' == 'true' and '$(TargetFramework)' != '' and $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net11.0')) ">

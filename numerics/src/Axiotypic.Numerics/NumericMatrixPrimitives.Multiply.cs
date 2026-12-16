@@ -28,6 +28,9 @@ public static partial class NumericMatrixPrimitives
         }
         else
         {
+            GuardMatrix.EnsureNoPartialOverlap(x, destination);
+            GuardMatrix.EnsureNoPartialOverlap(y, destination);
+
             for (var i = 0; i < x.Height; i++)
             {
                 var xRow = x.GetRowSpan(i);

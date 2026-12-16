@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Text;
-
 using Axiotypic.Values.Primitives;
 
 namespace Axiotypic.Values;
@@ -38,7 +36,7 @@ public static class ValueParser
             return result;
         }
 
-        return ThrowHelper.ThrowFormatException<TValue>($"Cannot parse '{s}' as {typeof(TValue).Name}.");
+        return ThrowHelper.ThrowFormatException<TValue>($"Invalid {typeof(TValue).Name} value.");
     }
 
     /// <summary>
@@ -85,7 +83,7 @@ public static class ValueParser
             return result;
         }
 
-        return ThrowHelper.ThrowFormatException<TValue>($"Cannot parse '{s}' as {typeof(TValue).Name}.");
+        return ThrowHelper.ThrowFormatException<TValue>($"Invalid {typeof(TValue).Name} value.");
     }
 
     /// <summary>
@@ -137,7 +135,7 @@ public static class ValueParser
             return result;
         }
 
-        return ThrowHelper.ThrowFormatException<TValue>($"Cannot parse '{Encoding.UTF8.GetString(utf8Text)}' as {typeof(TValue).Name}.");
+        return ThrowHelper.ThrowFormatException<TValue>($"Invalid {typeof(TValue).Name} value.");
     }
 
     /// <summary>
@@ -155,6 +153,6 @@ public static class ValueParser
             return result;
         }
 
-        return ThrowHelper.ThrowFormatException<TValue>($"Cannot parse '{Encoding.UTF8.GetString(utf8Text)}' as {typeof(TValue).Name}.");
+        return ThrowHelper.ThrowFormatException<TValue>($"Invalid {typeof(TValue).Name} value.");
     }
 }

@@ -160,7 +160,7 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
             return string.Empty;
         }
 
-        Span<char> buffer = stackalloc char[25]; // 25 is the length of DateOnly.MaxValue.ToLongDateString()
+        Span<char> buffer = stackalloc char[25]; // Longer culture-specific formats use the fallback below.
         return TryFormat(buffer, out var charsWritten, format, formatProvider)
             ? buffer[..charsWritten].ToString()
             : _kind == KindFullDate
@@ -212,7 +212,7 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
             return result;
         }
 
-        ThrowHelper.ThrowFormatException($"Could not parse {nameof(YearDate)} value: {s}");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(YearDate)} value.");
         return default; // unreachable
     }
 

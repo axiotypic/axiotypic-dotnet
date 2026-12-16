@@ -618,11 +618,14 @@ public class CoverageDataSeriesValueTests
     }
 
     [Fact]
-    public void EqualsObject_AcceptsABoxedDouble()
+    public void EqualsObject_IsSymmetricForBoxedDoubles()
     {
         SeriesValue value = 42.5;
 
-        Assert.True(value.Equals((object)42.5));
+        object number = 42.5;
+        Assert.True(value.Equals(42.5));
+        Assert.False(value.Equals(number));
+        Assert.False(number.Equals(value));
         Assert.False(value.Equals((object)42.0));
         Assert.False(value.Equals((object)42.5f));
         Assert.False(value.Equals((object)"42.5"));

@@ -12,6 +12,30 @@ namespace Axiotypic.Numerics.Serialization;
 /// </summary>
 public class CoverageJsonSeriesValuesReaderTests
 {
+    [Fact]
+    public void EscapedPropertyNamesAndTypeTagsAreDecoded()
+    {
+        var values = ReadValues("""{"\u0064":"int\u00332","\u0076":[1]}""");
+        Assert.IsType<Series<int>>(values);
+    }
+
+    [Fact]
+    public void RejectedNamesAndValuesCannotAddLinesOrLongStringsToDiagnostics()
+    {
+        var input = new string('x', 1024);
+        foreach (var json in new[]
+        {
+            JsonSerializer.Serialize(new Dictionary<string, int> { [input] = 1 }),
+            """{"d":"bad\r\nlabel","v":[]}""",
+            """{"d":"na_int32","v":["bad\r\nvalue"]}""",
+        })
+        {
+            var error = Assert.Throws<JsonException>(() => ReadValues(json));
+            Assert.DoesNotContain(input, error.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("bad", error.Message, StringComparison.Ordinal);
+        }
+    }
+
     public static TheoryData<string> Tags => CoverageJson.Tags;
 
     private static Series? ReadValues(string json, bool allowComments = false, bool isFinalBlock = true)
@@ -153,6 +177,32 @@ public class CoverageJsonSeriesValuesReaderTests
     }
 
     [Fact]
+    public void ReadValues_FloatingPointPreservesNegativeZeroAndRoundsOnce()
+    {
+        var doubles = Assert.IsType<Series<double>>(ReadValues("""{"d":"float64","v":[-0]}"""));
+        var singles = Assert.IsType<Series<float>>(
+            ReadValues("""{"d":"float32","v":[-0,1.000000059604644775390626]}"""));
+        var halves = Assert.IsType<Series<Half>>(
+            ReadValues("""{"d":"float16","v":[-0,1.000488281250000001]}"""));
+
+        Assert.True(double.IsNegative(doubles[0]));
+        Assert.True(float.IsNegative(singles[0]));
+        Assert.True(Half.IsNegative(halves[0]));
+        // Both decimals lie just above the midpoint between 1 and its successor.
+        Assert.Equal(float.BitIncrement(1), singles[1]);
+        Assert.Equal(Half.BitIncrement(Half.One), halves[1]);
+    }
+
+    [Fact]
+    public void ReadValues_WholeNumberExponentCanOffsetALongMantissa()
+    {
+        var zeros = new string('0', 1_000_000);
+        var values = Assert.IsType<Series<int>>(
+            ReadValues("{\"d\":\"int32\",\"v\":[0." + zeros + "1e1000001,1" + zeros + "0e-1000001]}"));
+        Assert.Equal([1, 1], values.ToArray());
+    }
+
+    [Fact]
     public void ReadValues_FloatingPointSeries_ReadsIntegersAndExponentForm()
     {
         var doubles = Assert.IsType<Series<double>>(
@@ -262,10 +312,10 @@ public class CoverageJsonSeriesValuesReaderTests
     [InlineData("float64", "[null]", "Expected number value")]
     [InlineData("float32", "[\"1.5\"]", "Expected number value")]
     [InlineData("float16", "[false]", "Expected number value")]
-    [InlineData("na_int32", "[\"x\"]", "Invalid string value for number: x")]
-    [InlineData("na_int32", "[\"Infinity\"]", "Invalid string value for number: Infinity")]
-    [InlineData("na_float64", "[\"x\"]", "Invalid string value for number: x")]
-    [InlineData("na_float16", "[\"1.5\"]", "Invalid string value for number: 1.5")]
+    [InlineData("na_int32", "[\"x\"]", "Invalid string value for number.")]
+    [InlineData("na_int32", "[\"Infinity\"]", "Invalid string value for number.")]
+    [InlineData("na_float64", "[\"x\"]", "Invalid string value for number.")]
+    [InlineData("na_float16", "[\"1.5\"]", "Invalid string value for number.")]
     [InlineData("na_int32", "[true]", "Expected number value")]
     [InlineData("na_float32", "[false]", "Expected number value")]
     [InlineData("na_int8", "[127]", "Invalid series element value")]

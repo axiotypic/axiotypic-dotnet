@@ -186,6 +186,19 @@ public class CoverageJsonDataFrameAndDataFrameCollectionTests
     }
 
     [Fact]
+    public void ReadOnlySet_PreservesUnnamedColumnsAlongsideExplicitNumericNames()
+    {
+        const string json = "{\"frames\":[{\"col\":[" + UnnamedColumn
+            + ",{\"name\":\"0\",\"vec\":{\"d\":\"int32\",\"l\":2,\"v\":[1,2]}}]}]}";
+
+        var frames = ReadReadOnlySet(json);
+        Assert.Null(frames[0][0].Name);
+        Assert.Same(frames[0][1], frames[0]["0"]);
+        Assert.Equal(json, JsonSerializer.Serialize(frames, NumericsJsonSharedOptions.SourceGenerated));
+        Assert.Equal("1", ReadSet(json)[0][0].Name);
+    }
+
+    [Fact]
     public void ReadSet_NameAndFramesInEitherOrder_ReadsTheSet()
     {
         const string expected = "{\"name\":\"s\",\"frames\":[" + Frame + ",{\"col\":[]}]}";

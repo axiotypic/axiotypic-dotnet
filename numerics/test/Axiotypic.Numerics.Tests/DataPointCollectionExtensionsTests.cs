@@ -5,6 +5,44 @@ namespace Axiotypic.Numerics;
 
 public class DataPointCollectionExtensionsTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void TensorMaterialization_UsesEnumeratedCountWhenCountChanges(int reportedCount)
+    {
+        var points = new Points(reportedCount);
+        var flat = new int[4];
+        var tensor = points.ToTensor();
+        Assert.Equal(2, tensor.Lengths[0]);
+        tensor.FlattenTo(flat);
+        Assert.Equal([1, 2, 3, 4], flat);
+
+        var span = points.ToTensorSpan();
+        Assert.Equal(2, span.Lengths[0]);
+        Assert.Equal(4, span[1, 1]);
+    }
+
+    [Fact]
+    public void TensorMaterialization_RejectsAnUnrepresentableCoordinateCount()
+    {
+        var points = new Points(int.MaxValue);
+        _ = Assert.Throws<OverflowException>(() => points.ToTensor());
+    }
+
+    private sealed class Points(int count) : IReadOnlyCollection<DataPoint<int>>
+    {
+        public int Count => count;
+
+        public IEnumerator<DataPoint<int>> GetEnumerator()
+        {
+            yield return new(1, 2);
+            yield return new(3, 4);
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     [Fact]
     public void ToTensorSpan()
     {

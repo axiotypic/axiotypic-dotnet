@@ -34,8 +34,8 @@ public readonly partial struct UInt64Count
     {
         if (!IsValidValue(value))
         {
-            throw new global::System.ArgumentOutOfRangeException(nameof(value), value,
-                $"'{value}' is not a valid {nameof(UInt64Count)} value");
+            throw new global::System.ArgumentOutOfRangeException(nameof(value),
+                $"Invalid {nameof(UInt64Count)} value.");
         }
     }
 
@@ -90,7 +90,7 @@ public readonly partial struct UInt64Count
     // IEquatable<T>
 
     /// <inheritdoc/>
-    public bool Equals(UInt64Count other) => _value.Equals(other._value);
+    public bool Equals(UInt64Count other) => global::System.Collections.Generic.EqualityComparer<ulong>.Default.Equals(_value, other._value);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is UInt64Count other && Equals(other);
@@ -307,7 +307,7 @@ public readonly partial struct UInt64Count
     /// <inheritdoc/>
     public int CompareTo(UInt64Count other)
     {
-        return _value.CompareTo(other._value);
+        return global::System.Collections.Generic.Comparer<ulong>.Default.Compare(_value, other._value);
     }
 
     // IComparisonOperators<UInt64Count, UInt64Count, bool>
@@ -337,7 +337,11 @@ public readonly partial struct UInt64Count
     /// <summary>
     /// Adds two <see cref="UInt64Count"/> values.
     /// </summary>
-    public static UInt64Count operator +(UInt64Count left, UInt64Count right) => (UInt64Count)(left._value + right._value);
+    public static UInt64Count operator +(UInt64Count left, UInt64Count right)
+    {
+        return (UInt64Count)__Add(left._value, right._value);
+        static __T __Add<__T>(__T x, __T y) where __T : global::System.Numerics.IAdditionOperators<__T, __T, __T> => x + y;
+    }
 
     /// <summary>
     /// Decrements a <see cref="UInt64Count"/> by one.
@@ -345,7 +349,6 @@ public readonly partial struct UInt64Count
     public static UInt64Count operator --(UInt64Count value)
     {
         return (UInt64Count)__Decrement(value._value);
-    
         static __T __Decrement<__T>(__T operand) where __T : global::System.Numerics.IDecrementOperators<__T> => --operand;
     }
 
@@ -355,19 +358,26 @@ public readonly partial struct UInt64Count
     public static UInt64Count operator ++(UInt64Count value)
     {
         return (UInt64Count)__Increment(value._value);
-    
         static __T __Increment<__T>(__T operand) where __T : global::System.Numerics.IIncrementOperators<__T> => ++operand;
     }
 
     /// <summary>
     /// Subtracts one <see cref="UInt64Count"/> from another.
     /// </summary>
-    public static UInt64Count operator -(UInt64Count left, UInt64Count right) => (UInt64Count)(left._value - right._value);
+    public static UInt64Count operator -(UInt64Count left, UInt64Count right)
+    {
+        return (UInt64Count)__Subtract(left._value, right._value);
+        static __T __Subtract<__T>(__T x, __T y) where __T : global::System.Numerics.ISubtractionOperators<__T, __T, __T> => x - y;
+    }
 
     /// <summary>
-    /// Returns the value of <paramref name="value"/> unchanged.
+    /// Applies unary plus to <paramref name="value"/>.
     /// </summary>
-    public static UInt64Count operator +(UInt64Count value) => (UInt64Count)(+value._value);
+    public static UInt64Count operator +(UInt64Count value)
+    {
+        return (UInt64Count)__Plus(value._value);
+        static __T __Plus<__T>(__T operand) where __T : global::System.Numerics.IUnaryPlusOperators<__T, __T> => +operand;
+    }
 
     /// <summary>
     /// Not supported for this <see cref="UInt64Count"/>; always throws <see cref="global::System.NotImplementedException"/>.

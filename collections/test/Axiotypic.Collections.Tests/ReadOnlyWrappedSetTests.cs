@@ -6,6 +6,21 @@ namespace Axiotypic.Collections.Generic;
 public class ReadOnlyWrappedSetTests
 {
     [Fact]
+    public void Views_TrackAnInitiallyEmptySetAndPreserveItsComparer()
+    {
+        var inner = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var wrapped = ReadOnlyWrappedSet.Create(inner);
+        var set = new Set<string>(inner);
+        var view = set.AsReadOnly();
+
+        _ = set.Add("one");
+        Assert.True(wrapped.Contains("ONE"));
+        Assert.True(view.Contains("ONE"));
+        set.Clear();
+        Assert.Empty(view);
+    }
+
+    [Fact]
     public void Create()
     {
         ReadOnlyWrappedSet<int> set = [1, 2, 3, 4, 5, 6, 7, 8, 9];

@@ -6,8 +6,7 @@ using Axiotypic.Values.Primitives;
 namespace Axiotypic.Values.TestValues;
 
 /// <summary>
-/// An enumerated string-backed value with a closed set of known values, mirroring
-/// the shape of production status/role values (for example, <c>NoteStatus</c>).
+/// An ASCII-backed value whose only valid values are red, amber and green.
 /// </summary>
 [EquatableValue(Json = ValueJson.String)]
 public readonly partial struct TrafficLight

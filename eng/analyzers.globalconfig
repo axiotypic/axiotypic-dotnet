@@ -302,9 +302,7 @@ dotnet_diagnostic.CA5405.severity = error # CA5405: Do not always skip token val
 
 dotnet_diagnostic.IDE0045.severity = suggestion # IDE0045: Use conditional expression for assignment
 
-# **************************************************************************************************
-# TODO: making these not warnings as they are noisy - but we should come back to them later
-# **************************************************************************************************
+# Advisory rules for property design, URI APIs and logging.
 
 # CA1024: Use properties where appropriate
 dotnet_diagnostic.CA1024.severity = suggestion

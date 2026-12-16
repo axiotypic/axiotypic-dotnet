@@ -34,8 +34,13 @@ public sealed class UnitOfVolume : UnitOfMeasure<double>, IRepeatableHash64
     /// <param name="units">The number of microlitres represented by one of these units.</param>
     /// <param name="name">The full name of the unit.</param>
     /// <param name="abbreviation">The abbreviation for the unit.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The scale factor must be finite and positive.</exception>
     public UnitOfVolume(double units, string name, string abbreviation) : base(units, name, abbreviation)
     {
+        if (!double.IsFinite(units) || units <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(units), units, "The scale factor must be finite and positive.");
+        }
     }
 
     /// <inheritdoc/>

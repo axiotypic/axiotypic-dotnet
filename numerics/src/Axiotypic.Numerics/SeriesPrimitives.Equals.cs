@@ -24,6 +24,7 @@ public static partial class SeriesPrimitives
     {
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
+        NumericsArgumentException.ThrowIfNot(x.Length == y.Length);
         var result = new bool[x.Length];
         SpanPrimitives.Equals(x.AsReadOnlySpan(), y.AsReadOnlySpan(), result);
         return WrapTypeChange(result, x);

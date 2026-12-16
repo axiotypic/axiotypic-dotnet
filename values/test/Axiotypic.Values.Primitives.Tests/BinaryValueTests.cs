@@ -8,6 +8,33 @@ namespace Axiotypic.Values.Primitives;
 
 public class BinaryValueTests
 {
+    [Theory]
+    [InlineData("")]
+    [InlineData("B")]
+    [InlineData("b")]
+    [InlineData("x")]
+    [InlineData("X")]
+    public void EmptyValueFormatsIntoEmptyDestination(string format)
+    {
+        Assert.True(BinaryValue.Empty.TryFormat(Span<char>.Empty, out var chars, format, null));
+        Assert.True(BinaryValue.Empty.TryFormat(Span<byte>.Empty, out var bytes, format, null));
+        Assert.Equal(0, chars);
+        Assert.Equal(0, bytes);
+        Assert.Equal(string.Empty, BinaryValue.Empty.ToString(format, null));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("abc")]
+    public void RejectsUnknownEncodingEvenWhenEmpty(string text)
+    {
+        var value = BinaryValue.FromEncodedString(text);
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => value.ToString((BinaryStringEncoding)123));
+        _ = Assert.Throws<FormatException>(() => value.ToString("q", null));
+        _ = Assert.Throws<FormatException>(() => value.TryFormat(new byte[8], out _, "xx", null));
+        _ = Assert.Throws<FormatException>(() => value.TryFormat(new char[8], out _, "q", null));
+    }
+
     [Fact]
     public void Base62_RoundTrip_String()
     {
@@ -277,7 +304,7 @@ public class BinaryValueTests
     }
 
     [Fact]
-    public void TryFromHexLowerString_WithWithValidData_ShouldReturnTrue()
+    public void TryFromHexLowerString_WithValidData_ShouldReturnTrue()
     {
         // Arrange
         var value = BinaryValue.GetRandomValue();
@@ -428,7 +455,7 @@ public class BinaryValueTests
     [Theory]
     [InlineData("B")]
     [InlineData("b")]
-    public void TryFormat_Base62WithShortDestination_ReturnsFalse(string format)
+    public void TryFormat_Base62OrBase64WithShortDestination_ReturnsFalse(string format)
     {
         var value = new BinaryValue([0, 0, 1, 2, 3, 255]);
         Span<byte> destination = stackalloc byte[2];

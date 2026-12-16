@@ -7,153 +7,54 @@ namespace Axiotypic.Values.Primitives;
 
 public class HexConverterTests
 {
-    [Fact]
-    public void TryEncodeToHex_WithValidBytesData_ShouldReturnTrue_Upper()
+    [Theory]
+    [InlineData("X", BinaryStringEncoding.HexUpper, "00ABFF")]
+    [InlineData("x", BinaryStringEncoding.HexLower, "00abff")]
+    public void FormatAndDecodeInBothEncodings(string format, BinaryStringEncoding encoding, string expected)
     {
-        // Arrange
-        ReadOnlySpan<byte> data = stackalloc byte[] { 0xAB };
-        var buffer = new byte[2];
+        var value = new BinaryValue([0x00, 0xab, 0xff]);
+        Span<byte> bytes = stackalloc byte[6];
+        Span<char> chars = stackalloc char[6];
 
-        // Act
-        var result = HexConverter.TryEncodeToHexUpper(data, buffer, out var bytesWritten);
-
-        // Assert
-        Assert.True(result);
-        Assert.Equal(2, bytesWritten);
-        Assert.Equal("AB", Encoding.ASCII.GetString(buffer));
+        Assert.True(value.TryFormat(bytes, out var bytesWritten, format, null));
+        Assert.True(value.TryFormat(chars, out var charsWritten, format, null));
+        Assert.Equal(bytes.Length, bytesWritten);
+        Assert.Equal(chars.Length, charsWritten);
+        Assert.Equal(expected, Encoding.UTF8.GetString(bytes));
+        Assert.Equal(expected, chars.ToString());
+        Assert.Equal(expected, value.ToString(encoding));
+        Assert.True(BinaryValue.TryFromEncodedBytes(bytes, encoding, out var decodedBytes));
+        Assert.True(BinaryValue.TryFromEncodedChars(chars, encoding, out var decodedChars));
+        Assert.Equal(value, decodedBytes);
+        Assert.Equal(value, decodedChars);
     }
 
-    [Fact]
-    public void TryEncodeToHex_WithValidCharsData_ShouldReturnTrue_Upper()
+    [Theory]
+    [InlineData("X")]
+    [InlineData("x")]
+    public void ShortDestinationsReportNoOutput(string format)
     {
-        // Arrange
-        ReadOnlySpan<byte> data = stackalloc byte[] { 0xAB };
-        var buffer = new char[2];
+        var value = new BinaryValue([0xab, 0xcd]);
 
-        // Act
-        var result = HexConverter.TryEncodeToHexUpper(data, buffer, out var charsWritten);
-
-        // Assert
-        Assert.True(result);
-        Assert.Equal(2, charsWritten);
-        Assert.Equal("AB", new(buffer));
-    }
-
-    [Fact]
-    public void TryEncodeToHex_WithValidBytesData_ShouldReturnTrue_Lower()
-    {
-        // Arrange
-        ReadOnlySpan<byte> data = stackalloc byte[] { 0xAB };
-        var buffer = new byte[2];
-
-        // Act
-        var result = HexConverter.TryEncodeToHexLower(data, buffer, out var bytesWritten);
-
-        // Assert
-        Assert.True(result);
-        Assert.Equal(2, bytesWritten);
-        Assert.Equal("ab", Encoding.ASCII.GetString(buffer));
-    }
-
-    [Fact]
-    public void TryEncodeToHex_WithValidCharsData_ShouldReturnTrue_Lower()
-    {
-        // Arrange
-        ReadOnlySpan<byte> data = stackalloc byte[] { 0xAB };
-        var buffer = new char[2];
-
-        // Act
-        var result = HexConverter.TryEncodeToHexLower(data, buffer, out var charsWritten);
-
-        // Assert
-        Assert.True(result);
-        Assert.Equal(2, charsWritten);
-        Assert.Equal("ab", new(buffer));
-    }
-
-    [Fact]
-    public void TryEncodeToHexUpper_BytesDestination_TooSmall_ReturnsFalse()
-    {
-        ReadOnlySpan<byte> data = stackalloc byte[] { 0xAB, 0xCD };
-        var buffer = new byte[3]; // needs 4
-
-        var result = HexConverter.TryEncodeToHexUpper(data, buffer, out var bytesWritten);
-
-        Assert.False(result);
+        Assert.False(value.TryFormat(new byte[3], out var bytesWritten, format, null));
+        Assert.False(value.TryFormat(new char[3], out var charsWritten, format, null));
         Assert.Equal(0, bytesWritten);
-    }
-
-    [Fact]
-    public void TryEncodeToHexLower_BytesDestination_TooSmall_ReturnsFalse()
-    {
-        ReadOnlySpan<byte> data = stackalloc byte[] { 0xAB, 0xCD };
-        var buffer = new byte[3]; // needs 4
-
-        var result = HexConverter.TryEncodeToHexLower(data, buffer, out var bytesWritten);
-
-        Assert.False(result);
-        Assert.Equal(0, bytesWritten);
-    }
-
-    [Fact]
-    public void TryEncodeToHexUpper_CharsDestination_TooSmall_ReturnsFalse()
-    {
-        ReadOnlySpan<byte> data = stackalloc byte[] { 0xAB, 0xCD };
-        var buffer = new char[3]; // needs 4
-
-        var result = HexConverter.TryEncodeToHexUpper(data, buffer, out var charsWritten);
-
-        Assert.False(result);
         Assert.Equal(0, charsWritten);
     }
 
-    [Fact]
-    public void TryEncodeToHexLower_CharsDestination_TooSmall_ReturnsFalse()
+    [Theory]
+    [InlineData("ABC", BinaryStringEncoding.HexUpper)]
+    [InlineData("abc", BinaryStringEncoding.HexLower)]
+    [InlineData("0a", BinaryStringEncoding.HexUpper)]
+    [InlineData("0A", BinaryStringEncoding.HexLower)]
+    [InlineData("0G", BinaryStringEncoding.HexUpper)]
+    [InlineData("0g", BinaryStringEncoding.HexLower)]
+    public void RejectInvalidInputInBothEncodings(string text, BinaryStringEncoding encoding)
     {
-        ReadOnlySpan<byte> data = stackalloc byte[] { 0xAB, 0xCD };
-        var buffer = new char[3]; // needs 4
-
-        var result = HexConverter.TryEncodeToHexLower(data, buffer, out var charsWritten);
-
-        Assert.False(result);
-        Assert.Equal(0, charsWritten);
-    }
-
-    [Fact]
-    public void TryConvertFromUtf8_DestinationTooSmall_ReturnsFalse()
-    {
-        ReadOnlySpan<byte> source = "ABCD"u8; // decodes to 2 bytes
-        var buffer = new byte[1]; // needs 2
-
-        var result = HexConverter.TryConvertFromUtf8(source, buffer, out var bytesWritten);
-
-        Assert.False(result);
-        Assert.Equal(0, bytesWritten);
-    }
-
-    [Fact]
-    public void TryConvertFromUtf8_OddSourceLength_ReturnsFalse()
-    {
-        ReadOnlySpan<byte> source = "ABC"u8;
-        var buffer = new byte[2];
-
-        var result = HexConverter.TryConvertFromUtf8(source, buffer, out var bytesWritten);
-
-        Assert.False(result);
-        Assert.Equal(0, bytesWritten);
-    }
-
-    [Fact]
-    public void TryConvertFromUtf8_WithValidInput_ReturnsTrue()
-    {
-        ReadOnlySpan<byte> source = "ABCD"u8;
-        var buffer = new byte[2];
-
-        var result = HexConverter.TryConvertFromUtf8(source, buffer, out var bytesWritten);
-
-        Assert.True(result);
-        Assert.Equal(2, bytesWritten);
-        Assert.Equal(0xAB, buffer[0]);
-        Assert.Equal(0xCD, buffer[1]);
+        Assert.False(BinaryValue.TryFromEncodedBytes(Encoding.UTF8.GetBytes(text), encoding, out var bytes));
+        Assert.False(BinaryValue.TryFromEncodedChars(text, encoding, out var chars));
+        Assert.Equal(BinaryValue.Empty, bytes);
+        Assert.Equal(BinaryValue.Empty, chars);
+        _ = Assert.Throws<FormatException>(() => BinaryValue.FromEncodedString(text, encoding));
     }
 }

@@ -7,9 +7,7 @@ using System.Text;
 namespace Axiotypic.Values.Generators.Tests;
 
 /// <summary>
-/// Pins the generated source for value types that use no opt-in setting. The snapshots were
-/// recorded before the default guard and the JSON setting existed, so a type that does not opt in
-/// must keep generating exactly this source.
+/// Pins the generated source for representative wrappers without a default guard or JSON converter.
 /// </summary>
 /// <remarks>
 /// Set <c>AXIOTYPIC_UPDATE_SNAPSHOTS=1</c> in a local run to rewrite the files under <c>Snapshots/</c>
@@ -39,7 +37,7 @@ public sealed class GeneratedSourceSnapshotTests
             }
             """,
 
-        // A count whose zero is valid, like Count.
+        // An unsigned count whose zero is valid.
         ["UInt64Count"] = """
             using Axiotypic.Values.Primitives;
             using Axiotypic.Values;
@@ -59,7 +57,7 @@ public sealed class GeneratedSourceSnapshotTests
             }
             """,
 
-        // A binary value whose default means false, like Binary.
+        // A binary value whose default means false.
         ["ByteBinary"] = """
             using Axiotypic.Values.Primitives;
             using Axiotypic.Values;

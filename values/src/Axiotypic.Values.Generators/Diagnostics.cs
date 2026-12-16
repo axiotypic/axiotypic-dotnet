@@ -14,7 +14,7 @@ internal static class Diagnostics
 
     internal static readonly DiagnosticDescriptor MissingValueInterface = new(
         "AXVG0002", "Missing value interface",
-        "Value type '{0}' must implement IValue<TSelf, T> or a derived value interface",
+        "Value type '{0}' must implement {1}<{0}, T> for its underlying type T",
         "Axiotypic.Values", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     internal static readonly DiagnosticDescriptor UnsupportedJsonForm = new(

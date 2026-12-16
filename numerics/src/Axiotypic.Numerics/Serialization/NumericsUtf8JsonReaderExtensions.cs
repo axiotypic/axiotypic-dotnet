@@ -2,18 +2,34 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers;
+using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 
 namespace Axiotypic.Numerics.Serialization;
 
 /// <summary>
-/// Reads numeric values for the series and category converters.
+/// Reads schema names and numeric values for the JSON converters.
 /// </summary>
 internal static class NumericsUtf8JsonReaderExtensions
 {
-    // Far beyond the 39 digits of a UInt128, so nothing is lost by stopping here.
-    private const int ExponentLimit = 1_000_000;
+    // Even the longest span of digits cannot offset a larger exponent into UInt128 range.
+    private const long ExponentLimit = (long)int.MaxValue + 40;
+
+    // Schema names are short ASCII tokens. Bound both the allocation and the text in diagnostics.
+    // A single ASCII character can take six bytes when escaped as a JSON Unicode sequence.
+    public static string GetSchemaName(this ref Utf8JsonReader reader)
+    {
+        const int MaxLength = 64;
+        var bytes = reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length;
+        if (bytes <= MaxLength * 6 && reader.GetString() is { Length: <= MaxLength } name
+            && !name.AsSpan().ContainsAnyExceptInRange(' ', '~'))
+        {
+            return name;
+        }
+
+        throw new JsonException("Expected a short, printable ASCII property name or data type.");
+    }
 
     /// <summary>
     /// Attempts to read the current JSON number token as a value of type <typeparamref name="T"/>.
@@ -50,6 +66,20 @@ internal static class NumericsUtf8JsonReaderExtensions
                 return false;
             }
 
+            if (!WholeNumbersOnly<T>.Value)
+            {
+                // Parsing as an integer loses the sign of -0. Parsing through double
+                // can round twice for values just above or below a midpoint.
+                var token = reader.HasValueSequence ? reader.ValueSequence.ToArray() : reader.ValueSpan;
+                if (!T.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+                {
+                    return false;
+                }
+
+                value = Finite(parsed);
+                return true;
+            }
+
             if (reader.TryGetInt64(out var int64Value))
             {
                 value = Finite(T.CreateChecked(int64Value));
@@ -62,27 +92,14 @@ internal static class NumericsUtf8JsonReaderExtensions
                 return true;
             }
 
-            if (WholeNumbersOnly<T>.Value)
-            {
-                // A whole number written with a fraction or an exponent, such as 1.0 or 1e3, or one
-                // with more digits than a 64-bit integer. A double holds 53 bits, so reading it through
-                // one could hide a fraction or bring a value just outside the range back inside it.
-                value = ReadWholeNumber<T>(ref reader);
-                return true;
-            }
-
-            if (reader.TryGetDouble(out var doubleValue))
-            {
-                value = Finite(T.CreateChecked(doubleValue));
-                return true;
-            }
+            // A fraction, an exponent or more than 64 bits requires an exact check.
+            value = ReadWholeNumber<T>(ref reader);
+            return true;
         }
         catch (OverflowException exception)
         {
             throw new JsonException("The number is outside the declared data type's range.", exception);
         }
-
-        return false;
     }
 
     // A JSON number is finite, so a result that is not has overflowed the type.
@@ -122,7 +139,7 @@ internal static class NumericsUtf8JsonReaderExtensions
 
         // The number of leading digits, counted across both parts, that stand before the decimal
         // point once the exponent has moved it.
-        var wholeDigitCount = integerDigits.Length + (long)exponent;
+        var wholeDigitCount = integerDigits.Length + exponent;
 
         var magnitude = UInt128.Zero;
         var position = 0L;
@@ -178,7 +195,7 @@ internal static class NumericsUtf8JsonReaderExtensions
         }
     }
 
-    private static int ReadExponent(ReadOnlySpan<byte> text)
+    private static long ReadExponent(ReadOnlySpan<byte> text)
     {
         var negative = text[0] == (byte)'-';
 
@@ -187,7 +204,7 @@ internal static class NumericsUtf8JsonReaderExtensions
             text = text[1..];
         }
 
-        var exponent = 0;
+        var exponent = 0L;
 
         foreach (var digit in text)
         {

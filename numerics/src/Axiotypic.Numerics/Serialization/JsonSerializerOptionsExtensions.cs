@@ -32,9 +32,7 @@ public static class JsonSerializerOptionsExtensions
     /// <summary>
     /// Registers <see cref="DataPointArrayJsonConverter{T}"/> and
     /// <see cref="DataPoint3DArrayJsonConverter{T}"/> instances for every
-    /// supported numeric element type. Idempotent for these specific
-    /// converters but does not deduplicate against entries that may already
-    /// exist on <paramref name="options"/>.
+    /// default coordinate type. Each call appends the converters to <paramref name="options"/>.
     /// </summary>
     public static void AddDefaultNumericsJsonConverters(this JsonSerializerOptions options)
     {

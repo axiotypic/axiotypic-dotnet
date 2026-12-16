@@ -1,7 +1,6 @@
 name: Build
 
-# Restores, builds and tests a solution or solution filter. ci.yml calls it for the whole repository;
-# a family's own workflow calls it for the family's solution filter.
+# CI passes the whole solution. Publish passes the tagged family's solution filter.
 
 on:
   workflow_call:
@@ -26,29 +25,15 @@ jobs:
         with:
           persist-credentials: false
 
-      # dotnet test fails on a solution with no projects, so skip until the first one lands.
-      - name: Find projects
-        id: projects
-        run: |
-          if git ls-files '*.csproj' | grep -q .; then
-            echo "found=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "No projects yet."
-          fi
-
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        if: steps.projects.outputs.found == 'true'
         with:
           global-json-file: global.json
 
       - name: Restore
-        if: steps.projects.outputs.found == 'true'
         run: dotnet restore "$SOLUTION"
 
       - name: Build
-        if: steps.projects.outputs.found == 'true'
         run: dotnet build "$SOLUTION" --no-restore --configuration Release
 
       - name: Test
-        if: steps.projects.outputs.found == 'true'
         run: dotnet test --solution "$SOLUTION" --no-build --configuration Release

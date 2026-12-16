@@ -6,9 +6,9 @@ namespace Axiotypic.Values.TestValues;
 [EquatableValue]
 public readonly partial struct NominalByteValue : IEquatableValue<NominalByteValue, byte>
 {
-    public static int MaxSerializedCharLength => 128; // TODO
+    public static int MaxSerializedCharLength => 1;
 
-    public static int MaxSerializedByteLength => 128; // TODO
+    public static int MaxSerializedByteLength => MaxSerializedCharLength;
 
     public static readonly NominalByteValue Value1;
     public static readonly NominalByteValue Value2 = new(1);

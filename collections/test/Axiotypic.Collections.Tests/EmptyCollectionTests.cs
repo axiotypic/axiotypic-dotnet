@@ -8,6 +8,13 @@ namespace Axiotypic.Collections.Generic;
 public sealed class EmptyCollectionTests
 {
     [Fact]
+    public void SyncRoot_DoesNotExposeMutableListStorage()
+    {
+        Assert.IsNotAssignableFrom<List<int>>(((ICollection)ReadOnlyListCollection<int>.Empty).SyncRoot);
+        Assert.IsNotAssignableFrom<List<int>>(((ICollection)ReadOnlyValueCollection<int>.Empty).SyncRoot);
+    }
+
+    [Fact]
     public void EmptyCollections_AreImmutableAndThrowNotSupportedException()
     {
         Assert.True(ListCollection<int>.Empty.IsReadOnly);

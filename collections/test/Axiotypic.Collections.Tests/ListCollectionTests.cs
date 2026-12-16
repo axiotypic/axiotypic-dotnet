@@ -5,10 +5,39 @@
 // Copyright (c) Down Syndrome Education International and Contributors. All Rights Reserved.
 // Down Syndrome Education International and Contributors licence this file to you under the MIT license.
 
+using System.Collections;
+
 namespace Axiotypic.Collections.Generic;
 
 public class ListCollectionTests
 {
+    [Fact]
+    public void NonGenericList_UsesBackingListTypeAndNullChecks()
+    {
+        IList list = new ListCollection<string?>();
+        Assert.Equal(0, list.Add(null));
+        list.Insert(0, "first");
+        list.Remove(1);
+        Assert.True(list.Contains(null));
+        Assert.Equal(1, list.IndexOf(null));
+        IList snapshot = ReadOnlyListCollection.CreateRange((IEnumerable<string?>)list);
+        IList values = ReadOnlyValueCollection.CreateRange((IEnumerable<string?>)list);
+        Assert.True(snapshot.Contains(null));
+        Assert.Equal(1, values.IndexOf(null));
+        list.Remove(null);
+        Assert.Single(list);
+        _ = Assert.Throws<ArgumentException>(() => list[0] = 42);
+    }
+
+    [Fact]
+    public void NonGenericCopyTo_CanBoxValueTypes()
+    {
+        ICollection list = new ListCollection<int> { 1, 2 };
+        var array = new object?[3];
+        list.CopyTo(array, 1);
+        Assert.Equal([null, 1, 2], array);
+    }
+
     [Fact]
     public void CreateFromArray()
     {
