@@ -63,6 +63,7 @@ public class ReadOnlyValueCollection<T>
     [EditorBrowsable(EditorBrowsableState.Never)]
     internal ReadOnlyValueCollection(List<T> items)
     {
+        ArgumentNullException.ThrowIfNull(items);
         _items = items;
     }
 
@@ -103,7 +104,7 @@ public class ReadOnlyValueCollection<T>
 
     bool ICollection.IsSynchronized => ((IList)_items).IsSynchronized;
 
-    object ICollection.SyncRoot => ((IList)_items).SyncRoot;
+    object ICollection.SyncRoot => this;
 
     object? IList.this[int index] { get => this[index]; set => throw new InvalidOperationException("Cannot change a read-only collection."); }
 
@@ -219,25 +220,9 @@ public class ReadOnlyValueCollection<T>
         throw new InvalidOperationException("Cannot change a read-only collection.");
     }
 
-    bool IList.Contains(object? value)
-    {
-        if (value is not T item)
-        {
-            return false;
-        }
+    bool IList.Contains(object? value) => ((IList)_items).Contains(value);
 
-        return Contains(item);
-    }
-
-    int IList.IndexOf(object? value)
-    {
-        if (value is not T item)
-        {
-            return -1;
-        }
-
-        return IndexOf(item);
-    }
+    int IList.IndexOf(object? value) => ((IList)_items).IndexOf(value);
 
     void IList.Insert(int index, object? value)
     {

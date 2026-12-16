@@ -9,6 +9,26 @@ namespace Axiotypic.Collections.Generic;
 public class ReadOnlyValueCollectionTests
 {
     [Fact]
+    public void CreateRange_IsolatesChangesThroughSerializationInterfaces()
+    {
+        ICollection<int> source = new ReadOnlyValueCollection<int>([1]);
+        var list = ReadOnlyListCollection.CreateRange(source);
+        var copy = ReadOnlyValueCollection.CreateRange(source);
+        source.Clear();
+
+        Assert.Equal([1], list.ToArray());
+        Assert.Equal([1], copy.AsSpan().ToArray());
+    }
+
+    [Fact]
+    public void CreateRange_CannotMutateSharedEmpty()
+    {
+        ICollection<Guid> copy = ReadOnlyValueCollection.CreateRange(ReadOnlyValueCollection<Guid>.Empty);
+        copy.Add(Guid.Empty);
+        Assert.Empty(ReadOnlyValueCollection<Guid>.Empty);
+    }
+
+    [Fact]
     public void Equal_returns_true_identical_value_collections()
     {
         var c1 = new ReadOnlyValueCollection<int>(Enumerable.Range(0, 20));

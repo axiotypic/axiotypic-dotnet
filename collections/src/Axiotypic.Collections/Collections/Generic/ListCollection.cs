@@ -108,7 +108,15 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     object ICollection.SyncRoot => SyncRoot;
 #pragma warning restore CS9216 // A value of type 'System.Threading.Lock' converted to a different type will use likely unintended monitor-based locking in 'lock' statement.
 
-    object? IList.this[int index] { get => this[index]; set => this[index] = (T)value!; }
+    object? IList.this[int index]
+    {
+        get => this[index];
+        set
+        {
+            EnsureNotReadOnly();
+            ((IList)_items)[index] = value;
+        }
+    }
 
     /// <inheritdoc/>
     public void Add(T item)
@@ -482,47 +490,27 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     int IList.Add(object? value)
     {
         EnsureNotReadOnly();
-        ArgumentNullException.ThrowIfNull(value);
-        Add((T)value);
-        return Count - 1;
+        return ((IList)_items).Add(value);
     }
 
-    bool IList.Contains(object? value)
-    {
-        if (value is not T item)
-        {
-            return false;
-        }
+    bool IList.Contains(object? value) => ((IList)_items).Contains(value);
 
-        return Contains(item);
-    }
-
-    int IList.IndexOf(object? value)
-    {
-        if (value is not T item)
-        {
-            return -1;
-        }
-
-        return IndexOf(item);
-    }
+    int IList.IndexOf(object? value) => ((IList)_items).IndexOf(value);
 
     void IList.Insert(int index, object? value)
     {
         EnsureNotReadOnly();
-        ArgumentNullException.ThrowIfNull(value);
-        Insert(index, (T)value);
+        ((IList)_items).Insert(index, value);
     }
 
     void IList.Remove(object? value)
     {
         EnsureNotReadOnly();
-        ArgumentNullException.ThrowIfNull(value);
-        _ = Remove((T)value);
+        ((IList)_items).Remove(value);
     }
 
     void ICollection.CopyTo(Array array, int index)
     {
-        _items.CopyTo((T[])array, index);
+        ((ICollection)_items).CopyTo(array, index);
     }
 }

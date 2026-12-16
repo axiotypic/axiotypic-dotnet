@@ -196,7 +196,6 @@ public sealed class ValueDictionary<TKey, TValue>
     public override string ToString()
     {
         return CollectionWriter.WriteToString(this);
-        // Only null if `this` is null, which it isn't
     }
 
     /// <inheritdoc/>
@@ -211,7 +210,7 @@ public sealed class ValueDictionary<TKey, TValue>
     }
 
     /// <summary>
-    /// Returns a <see cref="ReadOnlyValueDictionary{TKey, TValue}"/> view over this dictionary.
+    /// Returns a snapshot of the current entries.
     /// </summary>
     public ReadOnlyValueDictionary<TKey, TValue> AsReadOnly()
     {

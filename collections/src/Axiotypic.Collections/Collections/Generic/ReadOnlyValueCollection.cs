@@ -48,13 +48,8 @@ public static class ReadOnlyValueCollection
     /// <returns>A <see cref="ReadOnlyValueCollection{T}"/>.</returns>
     public static ReadOnlyValueCollection<T> CreateRange<T>(IEnumerable<T> items)
     {
-        if (items is ReadOnlyValueCollection<T> r)
-        {
-            // If the provided instance is a `ReadOnlyValueCollection<T>`, then the underlying backing store can be shared.
-            return CreateUnsafe(r._items);
-        }
-
-        return CreateUnsafe(items.ToList());
+        // ICollection<T>.Add and Clear are available to deserializers, so copies must own their lists.
+        return new(items);
     }
 
     /// <summary>
