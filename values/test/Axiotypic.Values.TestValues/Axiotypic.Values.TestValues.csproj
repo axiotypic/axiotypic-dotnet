@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Value types the tests generate members for. A library, so that the tests read its compiled metadata. -->
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.Globalization" />
+    <ProjectReference Include="../../src/Axiotypic.Values/Axiotypic.Values.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Values.Generators/Axiotypic.Values.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>
