@@ -18,11 +18,6 @@ public static class ReadOnlyWrappedSet
     {
         ArgumentNullException.ThrowIfNull(set);
 
-        if (set.Count == 0)
-        {
-            return ReadOnlyWrappedSet<T>.Empty;
-        }
-
         return new ReadOnlyWrappedSet<T>(set);
     }
 
