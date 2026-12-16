@@ -12,7 +12,7 @@ namespace Axiotypic.Numerics;
 /// dispatch on numeric / floating-point / NA-aware element types without
 /// resorting to reflection (which is incompatible with AOT/trimming).
 /// </summary>
-public static partial class NumericsNumberHelper
+internal static partial class NumericsNumberHelper
 {
     private static readonly FrozenSet<Type> s_knownNumberTypes = FrozenSet.Create(
     [

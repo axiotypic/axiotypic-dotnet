@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class NumericsNumberHelper
+internal static partial class NumericsNumberHelper
 {
     /// <summary>
     /// Tries to convert a <typeparamref name="TOther"/> value to a <see cref="long"/> value,

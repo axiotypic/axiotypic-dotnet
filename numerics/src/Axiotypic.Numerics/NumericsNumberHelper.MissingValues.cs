@@ -7,7 +7,7 @@ using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics;
 
-public static partial class NumericsNumberHelper
+internal static partial class NumericsNumberHelper
 {
     /// <summary>
     /// Converts an input value of a statistic to its result type with overflow checking. A missing value
