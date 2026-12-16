@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <!-- BenchmarkDotNet needs public benchmark classes for its separate runner assembly. -->
+    <NoWarn>$(NoWarn);CA1515</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+    <PackageReference Include="System.Numerics.Tensors" />
+    <ProjectReference Include="../../src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+  </ItemGroup>
+</Project>

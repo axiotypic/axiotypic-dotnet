@@ -16,6 +16,7 @@ General-purpose .NET libraries.
 <family>/
   src/<project>/
   test/<project>.Tests/
+  benchmarks/<project>.Benchmarks/
   <family>.slnf
   Directory.Build.props
 ```
@@ -25,6 +26,7 @@ General-purpose .NET libraries.
 - **Target frameworks.** Libraries target `$(LibraryTargetFrameworks)` by default. The source generator targets `netstandard2.0`.
 - **Tests.** Projects named `*.Tests` are test projects. `Directory.Build.targets` sets them up with xUnit v3
   on Microsoft.Testing.Platform.
+- **Benchmarks.** Optional `*.Benchmarks` projects use BenchmarkDotNet. CI builds them without running them.
 - **Release tags** take the form `<family>/v<version>`. See [releases](#releases).
 - **CI.** Pull requests and pushes to `main` build and test the whole solution. Release builds use
   the tagged family's solution filter.
@@ -39,6 +41,17 @@ dotnet test --solution Axiotypic.slnx
 ```
 
 To check one family, substitute its solution filter in both commands, for example `numerics/numerics.slnf`.
+
+### Run benchmarks
+
+Run the Numerics benchmarks in Release mode from the repository root.
+
+```shell
+dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- --filter "*"
+```
+
+Use a narrower filter such as `"*Sum*"` or `"*SeriesValue*"` to select benchmarks. Add `--job Dry` for
+a quick check that the selected cases run. BenchmarkDotNet writes reports to `BenchmarkDotNet.Artifacts/results/`.
 
 ## Releases
 
