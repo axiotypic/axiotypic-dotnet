@@ -259,7 +259,7 @@ public readonly record struct Range<T> : ISpanFormattable, ISpanParsable<Range<T
     {
         return TryParse(s, provider, out var result)
             ? result
-            : ThrowHelper.ThrowFormatException<Range<T>>($"Could not parse {nameof(Range)} from value: {s}");
+            : ThrowHelper.ThrowFormatException<Range<T>>($"Invalid {nameof(Range)} value.");
     }
 
     /// <inheritdoc/>

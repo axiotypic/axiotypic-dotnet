@@ -248,7 +248,7 @@ public readonly struct NaValue<T> :
             return value;
         }
 
-        ThrowHelper.ThrowFormatException($"Invalid {nameof(NaValue)}: {s}");
+        ThrowHelper.ThrowFormatException($"Invalid {nameof(NaValue)} value.");
         return default; // unreachable
     }
 

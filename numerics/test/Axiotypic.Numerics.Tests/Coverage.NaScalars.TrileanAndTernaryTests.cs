@@ -44,9 +44,9 @@ public class NaScalarsTrileanAndTernaryTests
     public void ParseAndTryParse_UnrecognisedText_ThrowFormatExceptionOrReturnFalse(string text)
     {
         var exception = Assert.Throws<FormatException>(() => Trilean.Parse(text, s_invariant));
-        Assert.Equal($"Invalid Trilean: {text}", exception.Message);
+        Assert.Equal("Invalid Trilean value.", exception.Message);
         exception = Assert.Throws<FormatException>(() => Trilean.Parse(text.AsSpan(), s_invariant));
-        Assert.Equal($"Invalid Trilean: {text}", exception.Message);
+        Assert.Equal("Invalid Trilean value.", exception.Message);
 
         Assert.False(Trilean.TryParse(text, s_invariant, out var fromString));
         Assert.True(fromString.IsNa);

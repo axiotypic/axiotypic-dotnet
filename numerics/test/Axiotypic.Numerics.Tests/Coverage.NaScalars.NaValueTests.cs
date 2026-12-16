@@ -238,7 +238,7 @@ public class NaScalarsNaValueTests
     public void ParseAndTryParse_InvalidText_ThrowFormatExceptionOrReturnFalse(string text)
     {
         var exception = Assert.Throws<FormatException>(() => NaValue<int>.Parse(text, s_invariant));
-        Assert.Equal($"Invalid NaValue: {text}", exception.Message);
+        Assert.Equal("Invalid NaValue value.", exception.Message);
         _ = Assert.Throws<FormatException>(() => NaValue<int>.Parse(text.AsSpan(), s_invariant));
 
         Assert.False(NaValue<int>.TryParse(text, s_invariant, out var fromString));
