@@ -19,8 +19,6 @@ public static class ValueExtensions
     {
         return TValue.TryFromValue(value, out var result)
            ? result
-           : throw new InvalidCastException(
-               $"The {typeof(T).Name} value '{value}' cannot be cast " +
-               $"to a value of type {typeof(TValue).Name}");
+           : throw new InvalidCastException($"Cannot convert {typeof(T).Name} to {typeof(TValue).Name}.");
     }
 }

@@ -56,36 +56,21 @@ public readonly partial struct Tag
     /// <summary>
     /// Initialises a new <see cref="Tag"/> from the supplied string, validating its contents.
     /// </summary>
-    public Tag(string tag) : this(tag is not null ? tag.AsSpan() : throw new ArgumentNullException(nameof(tag)), false)
+    public Tag(string tag) : this(tag is not null ? tag.AsSpan() : throw new ArgumentNullException(nameof(tag)))
     {
     }
 
     /// <summary>
     /// Initialises a new <see cref="Tag"/> from the supplied character span, validating its contents.
     /// </summary>
-    public Tag(ReadOnlySpan<char> tag) : this(tag, false)
+    public Tag(ReadOnlySpan<char> tag)
     {
-    }
-
-    private Tag(ReadOnlySpan<char> tag, bool skipValidation)
-    {
-        if (!skipValidation && !IsValidTag(tag))
+        if (!TryParse(tag, out var result))
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(tag),
-                tag.Length > MaxLength ? tag[..MaxLength].ToString() : tag.ToString(),
-                $"'{(tag.Length > 64 ? tag[..64] : tag)}' is not a valid {nameof(Tag)} value");
+            throw new ArgumentOutOfRangeException(nameof(tag), $"Invalid {nameof(Tag)} value.");
         }
 
-        if (!AsciiString.TryParse(tag, out var value))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(tag),
-                tag.Length > MaxLength ? tag[..MaxLength].ToString() : tag.ToString(),
-                $"'{(tag.Length > 64 ? tag[..64] : tag)}' is not a valid {nameof(Tag)} value");
-        }
-
-        _value = value;
+        this = result;
     }
 
     /// <inheritdoc/>

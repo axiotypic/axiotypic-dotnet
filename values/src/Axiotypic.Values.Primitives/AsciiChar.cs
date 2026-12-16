@@ -282,7 +282,7 @@ public readonly partial struct AsciiChar
                     destination[0] = (char)ToLower(_asciiByte);
                     break;
                 default:
-                    ThrowHelper.ThrowFormatException($"The format '{format}' is not supported for {nameof(AsciiChar)}");
+                    ThrowHelper.ThrowFormatException("Expected an empty format, L, l, U or u.");
                     break;
             }
 
@@ -311,7 +311,7 @@ public readonly partial struct AsciiChar
                     utf8Destination[0] = ToLower(_asciiByte);
                     break;
                 default:
-                    ThrowHelper.ThrowFormatException($"The format '{format}' is not supported for {nameof(AsciiChar)}");
+                    ThrowHelper.ThrowFormatException("Expected an empty format, L, l, U or u.");
                     break;
             }
 

@@ -102,7 +102,7 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     {
         if (!IsValid(pattern))
         {
-            ThrowHelper.ThrowArgumentOutOfRangeException(nameof(pattern), $"Invalid {nameof(LikePattern)}: {pattern}");
+            ThrowHelper.ThrowArgumentOutOfRangeException(nameof(pattern), $"Invalid {nameof(LikePattern)} value.");
         }
     }
 
@@ -510,7 +510,7 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
 
                 if (rangeStart > rangeEnd)
                 {
-                    throw new FormatException($"The specified range ('[{rangeStart}-{rangeEnd}']) is invalid.");
+                    throw new FormatException("The range start exceeds its end.");
                 }
 
                 if (!(char.IsAscii(rangeStart) && char.IsAscii(rangeEnd)))

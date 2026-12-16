@@ -10,6 +10,18 @@ namespace Axiotypic.Values;
 public class TagTests
 {
     [Fact]
+    public void InvalidTag_IsOmittedFromConstructionAndConversionErrors()
+    {
+        const string Input = "bad\r\ntag";
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() => new Tag(Input));
+        Assert.Null(error.ActualValue);
+        Assert.DoesNotContain(Input, error.Message, StringComparison.Ordinal);
+
+        var castError = Assert.Throws<InvalidCastException>(() => ((AsciiString)Input).CastToValue<Tag, AsciiString>());
+        Assert.DoesNotContain(Input, castError.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Parse_WithEmptySpan_ShouldThrowFormatException()
     {
         // Act

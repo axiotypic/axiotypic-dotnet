@@ -14,8 +14,10 @@ public class AsciiStringTests
     public void RejectsMultiCharacterFormats(string format)
     {
         var value = AsciiString.Parse("Ab", CultureInfo.InvariantCulture);
-        _ = Assert.Throws<FormatException>(() => value.TryFormat(new char[2], out _, format, null));
-        _ = Assert.Throws<FormatException>(() => value.TryFormat(new byte[2], out _, format, null));
+        var error = Assert.Throws<FormatException>(() => value.TryFormat(new char[2], out _, format, null));
+        Assert.DoesNotContain(format, error.Message, StringComparison.Ordinal);
+        error = Assert.Throws<FormatException>(() => value.TryFormat(new byte[2], out _, format, null));
+        Assert.DoesNotContain(format, error.Message, StringComparison.Ordinal);
     }
 
     [Theory]

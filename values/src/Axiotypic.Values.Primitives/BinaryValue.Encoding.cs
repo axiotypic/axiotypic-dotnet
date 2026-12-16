@@ -48,7 +48,7 @@ public readonly partial record struct BinaryValue
             "b" => BinaryStringEncoding.Base62,
             "x" => BinaryStringEncoding.HexLower,
             "X" => BinaryStringEncoding.HexUpper,
-            _ => ThrowHelper.ThrowFormatException<BinaryStringEncoding>($"Invalid format string: '{format}'.")
+            _ => ThrowHelper.ThrowFormatException<BinaryStringEncoding>("Expected an empty format, B, b, x or X.")
         };
     }
 

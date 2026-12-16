@@ -459,7 +459,7 @@ public readonly struct AsciiString
 
         if (format.Length != 1)
         {
-            ThrowHelper.ThrowFormatException($"The format '{format}' is not supported.");
+            ThrowHelper.ThrowFormatException("Expected an empty format, L, l, U or u.");
         }
 
         switch (format[0] | 0x20)
@@ -472,7 +472,7 @@ public readonly struct AsciiString
                 break;
         }
 
-        ThrowHelper.ThrowFormatException($"The format '{format}' is not supported.");
+        ThrowHelper.ThrowFormatException("Expected an empty format, L, l, U or u.");
         charsWritten = default;
         return false;
     }
@@ -504,7 +504,7 @@ public readonly struct AsciiString
 
         if (format.Length != 1)
         {
-            ThrowHelper.ThrowFormatException($"The format '{format}' is not supported.");
+            ThrowHelper.ThrowFormatException("Expected an empty format, L, l, U or u.");
         }
 
         switch (format[0] | 0x20)
@@ -517,7 +517,7 @@ public readonly struct AsciiString
                 break;
         }
 
-        ThrowHelper.ThrowFormatException($"The format '{format}' is not supported.");
+        ThrowHelper.ThrowFormatException("Expected an empty format, L, l, U or u.");
         bytesWritten = default;
         return false;
     }
