@@ -15,8 +15,8 @@ namespace Axiotypic.Values;
 /// <summary>
 /// A path containing only <see href="https://datatracker.ietf.org/doc/html/rfc3986#section-2.3">
 /// Unreserved Characters</see> - ASCII letters, digits, '-', '.', '_' and '~'.
-/// Forward slashes ('/') are interpreted to define segments and may only occur at locations other
-/// than the first and last character.
+/// Forward slashes separate segments. Nonempty paths cannot contain empty segments or
+/// the segments <c>.</c> and <c>..</c>.
 /// </summary>
 [ComparableValue]
 [JsonConverter(typeof(JsonUtf8SpanSerializableValueConverter<UriAsciiPath, AsciiString>))]

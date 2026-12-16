@@ -163,9 +163,8 @@ public readonly struct Char2
         return ToLower(CultureInfo.InvariantCulture);
     }
 
-    // TODO: support format provider?
-
     /// <inheritdoc/>
+    /// <remarks>Copies the characters unchanged, ignoring the format and provider.</remarks>
     public bool TryFormat(
         Span<char> destination,
         out int charsWritten,
@@ -184,8 +183,8 @@ public readonly struct Char2
         return false;
     }
 
-    // TODO: support format provider?
     /// <inheritdoc/>
+    /// <remarks>Returns the characters unchanged, ignoring the format and provider.</remarks>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
         return string.Create(CharCount, this, (span, value) =>

@@ -27,8 +27,8 @@ namespace Axiotypic.Values.Text;
 /// <item>
 /// <term>[ ]</term>
 /// <description>Any single character within the specified range
-/// <c>[a-f]</c> or set <c>[abcdef]</c>. Brackets inside a set are treated as
-/// literals.</description>
+/// <c>[a-f]</c> or set <c>[abcdef]</c>. An opening bracket inside a set is
+/// literal. The first closing bracket ends the set.</description>
 /// </item>
 /// <item>
 /// <term>[^ ]</term>
@@ -574,10 +574,11 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     }
 
     /// <summary>
-    /// Returns the equivalent SQL <c>LIKE</c> pattern, mapping <c>*</c> to <c>%</c>, <c>?</c> to <c>_</c>,
+    /// Returns a SQL Server <c>LIKE</c> pattern, mapping <c>*</c> to <c>%</c>, <c>?</c> to <c>_</c>,
     /// escaping the SQL wildcards <c>%</c> and <c>_</c> as character classes, and translating escape sequences
     /// (<c>\*</c>, <c>\?</c>) to their literal characters or character classes as appropriate.
     /// </summary>
+    /// <remarks>Pass the result as a query parameter. Matching depends on the database collation.</remarks>
     public string ToSqlLikePattern()
     {
         if (_pattern is null)
@@ -614,7 +615,7 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
                     continue;
                 }
 
-                // E.g., `\*` should be outputted as `*` not `%`
+                // An escaped asterisk stays literal.
                 _ = builder.Append(current);
                 continue;
             }
