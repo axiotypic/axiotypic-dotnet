@@ -62,7 +62,7 @@ internal static class DataFrameJsonReader
 
             if (!reader.ValueTextEquals(arrayProperty))
             {
-                throw new JsonException($"Unexpected property name: {reader.GetString()}");
+                throw new JsonException($"Unexpected property name: {reader.GetSchemaName()}");
             }
 
             if (seenArray)

@@ -39,9 +39,7 @@ internal static class ValueLabelCollectionJsonReader
                 throw new JsonException("Expected property name");
             }
 
-            var property = reader.GetString();
-
-            if (property == NumericsPropertyNames.Length)
+            if (reader.ValueTextEquals(NumericsPropertyNames.Length))
             {
                 if (length >= 0)
                 {
@@ -63,7 +61,7 @@ internal static class ValueLabelCollectionJsonReader
                     throw new JsonException("Length must be less than or equal to " + SeriesJsonConstants.MaximumSerializedLength);
                 }
             }
-            else if (property == NumericsPropertyNames.DataType)
+            else if (reader.ValueTextEquals(NumericsPropertyNames.DataType))
             {
                 if (dataType is not null)
                 {
@@ -75,14 +73,9 @@ internal static class ValueLabelCollectionJsonReader
                     throw new JsonException("Data type must be specified as a string");
                 }
 
-                dataType = reader.GetString();
-
-                if (dataType is null)
-                {
-                    throw new JsonException("Data type must be specified");
-                }
+                dataType = reader.GetSchemaName();
             }
-            else if (property == NumericsPropertyNames.Values)
+            else if (reader.ValueTextEquals(NumericsPropertyNames.Values))
             {
                 if (seenValues || labels is not null)
                 {
@@ -144,7 +137,7 @@ internal static class ValueLabelCollectionJsonReader
             }
             else
             {
-                throw new JsonException($"Unexpected property: {property}");
+                throw new JsonException($"Unexpected property: {reader.GetSchemaName()}");
             }
         }
 

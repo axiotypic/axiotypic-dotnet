@@ -9,12 +9,27 @@ using System.Text.Json;
 namespace Axiotypic.Numerics.Serialization;
 
 /// <summary>
-/// Reads numeric values for the series and category converters.
+/// Reads schema names and numeric values for the JSON converters.
 /// </summary>
 internal static class NumericsUtf8JsonReaderExtensions
 {
     // Even the longest span of digits cannot offset a larger exponent into UInt128 range.
     private const long ExponentLimit = (long)int.MaxValue + 40;
+
+    // Schema names are short ASCII tokens. Bound both the allocation and the text in diagnostics.
+    // A single ASCII character can take six bytes when escaped as a JSON Unicode sequence.
+    public static string GetSchemaName(this ref Utf8JsonReader reader)
+    {
+        const int MaxLength = 64;
+        var bytes = reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length;
+        if (bytes <= MaxLength * 6 && reader.GetString() is { Length: <= MaxLength } name
+            && !name.AsSpan().ContainsAnyExceptInRange(' ', '~'))
+        {
+            return name;
+        }
+
+        throw new JsonException("Expected a short, printable ASCII property name or data type.");
+    }
 
     /// <summary>
     /// Attempts to read the current JSON number token as a value of type <typeparamref name="T"/>.

@@ -43,9 +43,7 @@ internal static class SeriesJsonReader
                 throw new JsonException("Expected property name");
             }
 
-            var propertyName = reader.GetString();
-
-            if (propertyName == NumericsPropertyNames.Name)
+            if (reader.ValueTextEquals(NumericsPropertyNames.Name))
             {
                 if (seenName)
                 {
@@ -61,7 +59,7 @@ internal static class SeriesJsonReader
 
                 name = reader.GetString();
             }
-            else if (propertyName == NumericsPropertyNames.Categories)
+            else if (reader.ValueTextEquals(NumericsPropertyNames.Categories))
             {
                 if (seenCategories)
                 {
@@ -77,7 +75,7 @@ internal static class SeriesJsonReader
 
                 categories = reader.TokenType == JsonTokenType.Null ? null : CategorySetJsonReader.Read(ref reader);
             }
-            else if (propertyName == NumericsPropertyNames.Labels)
+            else if (reader.ValueTextEquals(NumericsPropertyNames.Labels))
             {
                 if (seenLabels)
                 {
@@ -93,7 +91,7 @@ internal static class SeriesJsonReader
 
                 valueLabelCollection = reader.TokenType == JsonTokenType.Null ? null : ValueLabelCollectionJsonReader.ReadLabels(ref reader);
             }
-            else if (propertyName == NumericsPropertyNames.Data)
+            else if (reader.ValueTextEquals(NumericsPropertyNames.Data))
             {
                 if (seenValues)
                 {
@@ -111,7 +109,7 @@ internal static class SeriesJsonReader
             }
             else
             {
-                throw new JsonException($"Unexpected property name: {propertyName}");
+                throw new JsonException($"Unexpected property name: {reader.GetSchemaName()}");
             }
         }
 
