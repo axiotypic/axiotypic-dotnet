@@ -3,8 +3,6 @@
 
 using System.Buffers;
 using System.Buffers.Text;
-using System.Diagnostics;
-using System.Text;
 
 namespace Axiotypic.Values.Primitives;
 
@@ -23,54 +21,35 @@ public readonly partial record struct BinaryValue
 
     /// <inheritdoc />
     /// <remarks>
-    /// <para>
-    /// The format string is a single character that indicates how to format the value.
-    /// <list>
-    ///     <item><c>null</c> or <c>Empty</c> - Base64</item>
-    ///     <item><c>'B'</c> - Base64</item>
-    ///     <item><c>'b'</c> - Base62</item>
-    ///     <item><c>'x'</c> - Hexadecimal (lowercase)</item>
-    ///     <item><c>'X'</c> - Hexadecimal (uppercase)</item>
-    ///     <item>Any other character will throw a <see cref="FormatException"/>.</item>
-    /// </list>
-    /// </para>
+    /// Use an empty format or <c>B</c> for Base64, <c>b</c> for Base62, <c>x</c> for lowercase
+    /// hexadecimal or <c>X</c> for uppercase hexadecimal.
     /// </remarks>
+    /// <exception cref="FormatException">The format is unsupported.</exception>
     public bool TryFormat(
         Span<char> destination,
         out int charsWritten,
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
-        if (_value.Length == 0)
+        return ParseFormat(format) switch
         {
-            charsWritten = 0;
-            return true;
-        }
+            BinaryStringEncoding.Base62 => Base62Converter.TryEncodeToBase62(_value.Span, destination, out charsWritten),
+            BinaryStringEncoding.HexLower => Convert.TryToHexStringLower(_value.Span, destination, out charsWritten),
+            BinaryStringEncoding.HexUpper => Convert.TryToHexString(_value.Span, destination, out charsWritten),
+            _ => Convert.TryToBase64Chars(_value.Span, destination, out charsWritten)
+        };
+    }
 
-        if (format.Length > 1)
+    private static BinaryStringEncoding ParseFormat(ReadOnlySpan<char> format)
+    {
+        return format switch
         {
-            ThrowHelper.ThrowFormatException($"Invalid format string: '{format}'.");
-            charsWritten = 0; // unreachable
-            return false;
-        }
-
-        if (format.Length == 0 || format[0] == 'B')
-        {
-            return Convert.TryToBase64Chars(_value.Span, destination, out charsWritten);
-        }
-
-        switch (format[0])
-        {
-            case 'b':
-                return Base62Converter.TryEncodeToBase62(_value.Span, destination, out charsWritten);
-            case 'x':
-                return HexConverter.TryEncodeToHexLower(_value.Span, destination, out charsWritten);
-            case 'X':
-                return HexConverter.TryEncodeToHexUpper(_value.Span, destination, out charsWritten);
-            default:
-                charsWritten = 0;
-                return ThrowHelper.ThrowFormatException<bool>($"Invalid format string: '{format}'.");
-        }
+            "" or "B" => BinaryStringEncoding.Base64,
+            "b" => BinaryStringEncoding.Base62,
+            "x" => BinaryStringEncoding.HexLower,
+            "X" => BinaryStringEncoding.HexUpper,
+            _ => ThrowHelper.ThrowFormatException<BinaryStringEncoding>($"Invalid format string: '{format}'.")
+        };
     }
 
     internal static int GetRequiredBufferSize(int inputLength, BinaryStringEncoding encoding)
@@ -101,127 +80,59 @@ public readonly partial record struct BinaryValue
 
     /// <inheritdoc />
     /// <remarks>
-    /// <para>
-    /// The format string is a single character that indicates how to format the value.
-    /// <list>
-    ///     <item><c>null</c> or <c>Empty</c> - Base64</item>
-    ///     <item><c>'B'</c> - Base64</item>
-    ///     <item><c>'b'</c> - Base62</item>
-    ///     <item><c>'x'</c> - Hexadecimal (lowercase)</item>
-    ///     <item><c>'X'</c> - Hexadecimal (uppercase)</item>
-    ///     <item>Any other character will throw a <see cref="FormatException"/>.</item>
-    /// </list>
-    /// </para>
+    /// Use an empty format or <c>B</c> for Base64, <c>b</c> for Base62, <c>x</c> for lowercase
+    /// hexadecimal or <c>X</c> for uppercase hexadecimal.
     /// </remarks>
+    /// <exception cref="FormatException">The format is unsupported.</exception>
     public bool TryFormat(
         Span<byte> utf8Destination,
         out int bytesWritten,
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
-        if (_value.Length == 0)
+        switch (ParseFormat(format))
         {
-            bytesWritten = 0;
-            return true;
-        }
-
-        if (format.Length > 1)
-        {
-            ThrowHelper.ThrowFormatException($"Invalid format string: '{format}'.");
-            bytesWritten = 0; // unreachable
-            return false;
-        }
-
-        if (format.Length == 0 || format[0] == 'B')
-        {
-            if (Base64.EncodeToUtf8(_value.Span, utf8Destination, out _, out bytesWritten) == OperationStatus.Done)
-            {
-                return true;
-            }
-
-            bytesWritten = 0;
-            return false;
-        }
-
-        switch (format[0])
-        {
-            case 'b':
+            case BinaryStringEncoding.Base62:
                 return Base62Converter.TryEncodeToBase62Utf8(_value.Span, utf8Destination, out bytesWritten);
-            case 'x':
-                return HexConverter.TryEncodeToHexLower(_value.Span, utf8Destination, out bytesWritten);
-            case 'X':
-                return HexConverter.TryEncodeToHexUpper(_value.Span, utf8Destination, out bytesWritten);
+            case BinaryStringEncoding.HexLower:
+                return Convert.TryToHexStringLower(_value.Span, utf8Destination, out bytesWritten);
+            case BinaryStringEncoding.HexUpper:
+                return Convert.TryToHexString(_value.Span, utf8Destination, out bytesWritten);
             default:
+                if (Base64.EncodeToUtf8(_value.Span, utf8Destination, out _, out bytesWritten) == OperationStatus.Done)
+                {
+                    return true;
+                }
+
                 bytesWritten = 0;
-                return ThrowHelper.ThrowFormatException<bool>($"Invalid format string: '{format}'.");
+                return false;
         }
     }
 
     /// <inheritdoc />
     /// <remarks>
-    /// <para>
-    /// The format string is a single character that indicates how to format the value.
-    /// <list>
-    ///     <item><c>null</c> or <c>Empty</c> - Base64</item>
-    ///     <item><c>'B'</c> - Base64</item>
-    ///     <item><c>'b'</c> - Base62</item>
-    ///     <item><c>'x'</c> - Hexadecimal (lowercase)</item>
-    ///     <item><c>'X'</c> - Hexadecimal (uppercase)</item>
-    ///     <item>Any other character will throw a <see cref="FormatException"/>.</item>
-    /// </list>
-    /// </para>
+    /// Use an empty format or <c>B</c> for Base64, <c>b</c> for Base62, <c>x</c> for lowercase
+    /// hexadecimal or <c>X</c> for uppercase hexadecimal.
     /// </remarks>
+    /// <exception cref="FormatException">The format is unsupported.</exception>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        if (string.IsNullOrEmpty(format))
-        {
-            format = "B";
-        }
-
-        if (format.Length > 1)
-        {
-            ThrowHelper.ThrowFormatException($"Invalid format string: '{format}'.");
-        }
-
-        if (_value.Length == 0)
-        {
-            return string.Empty;
-        }
-
-        return format[0] switch
-        {
-            'B' => ToString(BinaryStringEncoding.Base64),
-            'b' => ToString(BinaryStringEncoding.Base62),
-            'x' => ToString(BinaryStringEncoding.HexLower),
-            'X' => ToString(BinaryStringEncoding.HexUpper),
-            _ => ThrowHelper.ThrowFormatException<string>($"Invalid format string: '{format}'."),
-        };
+        return ToString(ParseFormat(format));
     }
 
     /// <summary>
     /// Returns a string representation of the value using the specified <paramref name="format"/>.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The encoding is unsupported.</exception>
     public string ToString(BinaryStringEncoding format)
     {
-        if (_value.Length == 0)
-        {
-            return string.Empty;
-        }
-
         return format switch
         {
             BinaryStringEncoding.Base62 => Base62Converter.ToBase62String(_value.Span),
-            BinaryStringEncoding.HexUpper => string.Create(_value.Length * 2, this, (span, value) =>
-            {
-                _ = value.TryFormat(span, out var charsWritten, format: "X", provider: null);
-                Debug.Assert(charsWritten == span.Length);
-            }),
-            BinaryStringEncoding.HexLower => string.Create(_value.Length * 2, this, (span, value) =>
-            {
-                _ = value.TryFormat(span, out var charsWritten, format: "x", provider: null);
-                Debug.Assert(charsWritten == span.Length);
-            }),
-            _ => Convert.ToBase64String(_value.Span)
+            BinaryStringEncoding.HexUpper => Convert.ToHexString(_value.Span),
+            BinaryStringEncoding.HexLower => Convert.ToHexStringLower(_value.Span),
+            BinaryStringEncoding.Base64 => Convert.ToBase64String(_value.Span),
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, null)
         };
     }
 

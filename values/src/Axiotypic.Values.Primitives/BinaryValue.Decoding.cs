@@ -47,7 +47,8 @@ public readonly partial record struct BinaryValue
     /// <summary>
     /// Decodes a string into a <see cref="BinaryValue"/> using the specified <paramref name="encoding"/>.
     /// </summary>
-    /// <exception cref="FormatException"><paramref name="value"/> is not valid for the specified encoding.</exception>
+    /// <exception cref="InvalidDataException">The Base62 input is invalid or exceeds <see cref="Base62Converter.MaxDecodeLength"/>.</exception>
+    /// <exception cref="FormatException">The encoding is unsupported or the Base64 or hexadecimal input is invalid.</exception>
     public static BinaryValue FromEncodedString(string value, BinaryStringEncoding encoding)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -211,9 +212,10 @@ public readonly partial record struct BinaryValue
 
     private static bool TryDecodeFromUpperHex(ReadOnlySpan<byte> hex, out BinaryValue binaryValue)
     {
-        if (HexConverter.IsValidUpperHex(hex))
+        if (hex.Length % 2 == 0 && HexConverter.IsValidUpperHex(hex))
         {
-            return TryDecodeFromHex(hex, out binaryValue);
+            binaryValue = new(Convert.FromHexString(hex), noCopy: true);
+            return true;
         }
 
         binaryValue = default;
@@ -234,41 +236,14 @@ public readonly partial record struct BinaryValue
 
     private static bool TryDecodeFromLowerHex(ReadOnlySpan<byte> hex, out BinaryValue binaryValue)
     {
-        if (HexConverter.IsValidLowerHex(hex))
+        if (hex.Length % 2 == 0 && HexConverter.IsValidLowerHex(hex))
         {
-            return TryDecodeFromHex(hex, out binaryValue);
+            binaryValue = new(Convert.FromHexString(hex), noCopy: true);
+            return true;
         }
 
         binaryValue = default;
         return false;
-    }
-
-    private static bool TryDecodeFromHex(ReadOnlySpan<byte> hex, out BinaryValue binaryValue)
-    {
-        if (hex.Length % 2 != 0)
-        {
-            binaryValue = default;
-            return false;
-        }
-
-        var decodedLength = hex.Length / 2;
-        var rented = SpanOwner<byte>.Empty;
-
-        Span<byte> buffer = MemoryThresholds.CanStackalloc<byte>(decodedLength)
-            ? stackalloc byte[decodedLength]
-            : (rented = SpanOwner<byte>.Allocate(decodedLength)).Span;
-
-        using (rented)
-        {
-            if (HexConverter.TryConvertFromUtf8(hex, buffer, out var bytesWritten))
-            {
-                binaryValue = new(buffer[..bytesWritten].ToArray(), noCopy: true);
-                return true;
-            }
-
-            binaryValue = default;
-            return false;
-        }
     }
 
     private static bool TryDecodeFromBase62(ReadOnlySpan<char> base62, out BinaryValue binaryValue)
@@ -285,21 +260,15 @@ public readonly partial record struct BinaryValue
 
     private static BinaryValue FromLowerHex(string value)
     {
-        if (value.Length % 2 == 0 && HexConverter.IsValidLowerHex(value))
-        {
-            return new(Convert.FromHexString(value), true);
-        }
-
-        return ThrowHelper.ThrowFormatException<BinaryValue>("Invalid lower-case hex value.");
+        return TryDecodeFromLowerHex(value, out var result)
+            ? result
+            : ThrowHelper.ThrowFormatException<BinaryValue>("Invalid lower-case hex value.");
     }
 
     private static BinaryValue FromUpperHex(string value)
     {
-        if (value.Length % 2 == 0 && HexConverter.IsValidUpperHex(value))
-        {
-            return new(Convert.FromHexString(value), true);
-        }
-
-        return ThrowHelper.ThrowFormatException<BinaryValue>("Invalid upper-case hex value.");
+        return TryDecodeFromUpperHex(value, out var result)
+            ? result
+            : ThrowHelper.ThrowFormatException<BinaryValue>("Invalid upper-case hex value.");
     }
 }

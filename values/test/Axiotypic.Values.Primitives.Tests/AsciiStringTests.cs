@@ -9,6 +9,16 @@ namespace Axiotypic.Values.Primitives;
 public class AsciiStringTests
 {
     [Theory]
+    [InlineData("Upper")]
+    [InlineData("ll")]
+    public void RejectsMultiCharacterFormats(string format)
+    {
+        var value = AsciiString.Parse("Ab", CultureInfo.InvariantCulture);
+        _ = Assert.Throws<FormatException>(() => value.TryFormat(new char[2], out _, format, null));
+        _ = Assert.Throws<FormatException>(() => value.TryFormat(new byte[2], out _, format, null));
+    }
+
+    [Theory]
     [MemberData(nameof(AsciiTestData.ValidAsciiCharSequenceStrings), MemberType = typeof(AsciiTestData))]
     public void Cast_from_valid_value(string value)
     {

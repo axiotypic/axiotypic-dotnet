@@ -502,6 +502,11 @@ public readonly struct AsciiString
             return ValuesMarshal.AsBytes(_value.Span).TryCopyTo(utf8Destination);
         }
 
+        if (format.Length != 1)
+        {
+            ThrowHelper.ThrowFormatException($"The format '{format}' is not supported.");
+        }
+
         switch (format[0] | 0x20)
         {
             case 'l':
