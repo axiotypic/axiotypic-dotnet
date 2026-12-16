@@ -5,8 +5,6 @@ namespace Axiotypic.Numerics;
 
 public partial class SeriesTests
 {
-    // -------- Slice preserves Name (existing behaviour, re-asserted) --------
-
     [Fact]
     public void Slice_Preserves_Name()
     {
@@ -14,8 +12,6 @@ public partial class SeriesTests
         var slice = series.Slice(1, 3);
         Assert.Equal("x", slice.Name);
     }
-
-    // -------- Slice preserves Categories (#264) --------
 
     [Fact]
     public void Slice_Preserves_Categories_ByReference()
@@ -55,8 +51,6 @@ public partial class SeriesTests
 
         Assert.Same(categories, slice.Categories);
     }
-
-    // -------- Slice(..., copy: true) isolates metadata --------
 
     [Fact]
     public void Slice_WithCopyTrue_Copies_Categories()
@@ -104,7 +98,6 @@ public partial class SeriesTests
     [Fact]
     public void Slice_WithCopyFalse_ParentCategoryMutation_IsVisible()
     {
-        // Documents the share-by-reference behaviour (the #252 caveat in action).
         var categories = new CategorySet<int>([1, 2, 3]);
         var series = new Series<int>([1, 2, 3], name: "x", categories: categories);
 
@@ -152,8 +145,6 @@ public partial class SeriesTests
 
         Assert.False(slice.IsCategorical);
     }
-
-    // -------- ReadOnlySeries<T>.Slice --------
 
     [Fact]
     public void ReadOnlySlice_Preserves_Categories_ByReference()

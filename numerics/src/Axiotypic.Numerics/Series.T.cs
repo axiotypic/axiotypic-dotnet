@@ -415,7 +415,7 @@ public class Series<T>
     }
 
     /// <summary>
-    /// Returns a slice of this series.
+    /// Returns a slice that shares element storage even when metadata is copied.
     /// </summary>
     /// <param name="start">Start index of the slice.</param>
     /// <param name="length">Length of the slice.</param>
