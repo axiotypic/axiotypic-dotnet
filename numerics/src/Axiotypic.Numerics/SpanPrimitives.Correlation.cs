@@ -63,8 +63,7 @@ public static partial class SpanPrimitives
         }
 
         // Rounding can carry a perfect correlation just past one. Clamp keeps NaN.
-        return TResult.Clamp(
-            products / (TResult.Sqrt(squaresX) * TResult.Sqrt(squaresY)), TResult.NegativeOne, TResult.One);
+        return TResult.Clamp(products / TResult.Sqrt(squaresX * squaresY), TResult.NegativeOne, TResult.One);
     }
 
     /// <summary>
