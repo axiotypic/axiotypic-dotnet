@@ -87,6 +87,35 @@ consistently one value rises with the other. Equal values share the mean of thei
 two pairs. A missing value on either side, or a side whose values are all the same, gives NaN. To correlate
 two element types, name them and the result: `ages.PearsonCorrelation<int, double, double>(scores)`.
 
+## Distributions
+
+`NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution` and `FDistribution` calculate in `double`.
+Degrees of freedom can be fractions, from 0.01 to 1e15.
+
+| Method | SciPy name | Result |
+| --- | --- | --- |
+| `Density(x)` | `pdf` | The probability density at `x` |
+| `CumulativeProbability(x)` | `cdf` | The probability of a value up to `x` |
+| `UpperProbability(x)` | `sf` | The probability of a value above `x` |
+| `Quantile(p)` | `ppf` | The value with probability `p` below it |
+| `UpperQuantile(p)` | `isf` | The value with probability `p` above it |
+
+```csharp
+var t = new StudentTDistribution(degreesOfFreedom: 24);
+var pValue = 2 * t.UpperProbability(Math.Abs(statistic)); // Two-sided.
+var critical = t.UpperQuantile(0.025);                    // 2.0639 for a 95% interval.
+```
+
+For a small probability in the upper tail use the upper methods. `1 - CumulativeProbability(x)` loses digits, and
+is zero once the probability is below about 1e-16. NaN gives NaN, and a probability outside 0 to 1 throws
+`ArgumentOutOfRangeException`. A quantile too close to zero for a normal `double`, or too large for one, can be zero
+or infinite. These few exist only for very small degrees of freedom or probabilities.
+
+Compared with exact values, the normal distribution is right to within two units in the 16th digit. For the others,
+the largest relative error found is about 1e-14 for probabilities from 1e-8 and 1 to 300 degrees of freedom. It
+reaches 1e-13 for a probability of 1e-300 or less than one degree of freedom, and 1e-12 for a million degrees of
+freedom, where rounding the argument alone changes the probability as much.
+
 ## Resampling
 
 `Resampler.Resample` groups observations into calendar periods, with weeks starting on Sunday.

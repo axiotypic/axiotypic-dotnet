@@ -1,0 +1,219 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics;
+
+/// <summary>The regularized incomplete gamma function, and the parts of it that the beta function shares.</summary>
+internal static class GammaFunctions
+{
+    /// <summary>A continued fraction or a series stops when a further term changes it by less than this.</summary>
+    public const double Negligible = 1.0 / (1L << 54);
+
+    // From this shape up, Temme's expansion to its tenth order is accurate.
+    private const double SmallestExpandedShape = 60.0;
+    private const double LargestExpandedEta = 0.8;
+
+    /// <summary>
+    /// Gets the natural logarithm of <c>Γ(z)</c> divided by Stirling's <c>√(2π / z) (z / e)ᶻ</c>.
+    /// </summary>
+    public static double StirlingError(double z)
+    {
+        var sum = 0.0;
+
+        // Stirling's series needs a large argument. Each step up adds (z + 1/2) ln(1 + 1 / z) - 1.
+        for (; z < 12.0; z++)
+        {
+            sum += StirlingStep(z);
+        }
+
+        var r = 1.0 / z;
+        var s = r * r;
+        var series = 1.0 / 156.0;
+        series = (691.0 / 360_360.0) - (s * series);
+        series = (1.0 / 1_188.0) - (s * series);
+        series = (1.0 / 1_680.0) - (s * series);
+        series = (1.0 / 1_260.0) - (s * series);
+        series = (1.0 / 360.0) - (s * series);
+        series = (1.0 / 12.0) - (s * series);
+        return sum + (r * series);
+    }
+
+    /// <summary>
+    /// Gets <c>µ - ln(1 + µ)</c>, which is never negative. The caller supplies <c>1 + µ</c> too, because adding
+    /// one would round away a <paramref name="ratio"/> near zero.
+    /// </summary>
+    public static double Deviance(double mu, double ratio)
+    {
+        if (Math.Abs(mu) > 0.5)
+        {
+            return mu - Math.Log(ratio);
+        }
+
+        // ln(1 + µ) is 2 atanh(s).
+        var s = mu / (2.0 + mu);
+        var square = s * s;
+        return s * (mu - (2.0 * square * AtanhTail(square)));
+    }
+
+    /// <summary>Gets <c>ln(1 + x)</c>, with full accuracy for an <paramref name="x"/> near zero.</summary>
+    public static double LogOnePlus(double x)
+    {
+        return Math.Abs(x) > 0.5 ? Math.Log(1.0 + x) : x - Deviance(x, 1.0 + x);
+    }
+
+    /// <summary>Gets <c>xᵃ exp(-x) / Γ(a + 1)</c>, divided by a number.</summary>
+    /// <param name="a">The shape.</param>
+    /// <param name="x">The argument.</param>
+    /// <param name="stirlingError">The <see cref="StirlingError"/> of <paramref name="a"/>.</param>
+    /// <param name="divisor">The number to divide by.</param>
+    public static double Front(double a, double x, double stirlingError, double divisor = 1.0)
+    {
+        return ExpOver(-(a * Deviance((x - a) / a, x / a)) - stirlingError, divisor)
+            / (NormalFunctions.SqrtTwoPi * Math.Sqrt(a));
+    }
+
+    /// <summary>
+    /// Gets <c>exp(x) / divisor</c>. The exponential can be too small for a <see cref="double"/> when the result is
+    /// not, so this divides its square root.
+    /// </summary>
+    public static double ExpOver(double x, double divisor)
+    {
+        var root = Math.Exp(0.5 * x);
+        return root / divisor * root;
+    }
+
+    /// <summary>Gets the lower and the upper regularized incomplete gamma function.</summary>
+    /// <param name="a">The shape.</param>
+    /// <param name="x">The argument, which is positive and finite.</param>
+    /// <param name="stirlingError">The <see cref="StirlingError"/> of <paramref name="a"/>.</param>
+    public static (double Lower, double Upper) Tails(double a, double x, double stirlingError)
+    {
+        var mu = (x - a) / a;
+
+        if (a >= SmallestExpandedShape && Math.Abs(mu) < 1.5)
+        {
+            var deviance = Deviance(mu, x / a);
+            var eta = Math.CopySign(Math.Sqrt(2.0 * deviance), mu);
+
+            if (Math.Abs(eta) <= LargestExpandedEta)
+            {
+                return Expansion(a, eta, deviance);
+            }
+        }
+
+        var front = Front(a, x, stirlingError);
+
+        if (x <= Math.Max(a, 1.0))
+        {
+            var lower = front * Series(a, x);
+            return (lower, 1.0 - lower);
+        }
+
+        var upper = front * a * Fraction(a, x);
+        return (1.0 - upper, upper);
+    }
+
+    /// <summary>Sums <c>1 + x / (a + 1) + x² / ((a + 1) (a + 2)) + …</c>.</summary>
+    private static double Series(double a, double x)
+    {
+        var sum = 1.0;
+        var term = 1.0;
+
+        for (var n = 1.0; term > sum * Negligible; n++)
+        {
+            term *= x / (a + n);
+            sum += term;
+        }
+
+        return sum;
+    }
+
+    /// <summary>
+    /// Evaluates <c>1 / (x + 1 - a - 1 (1 - a) / (x + 3 - a - 2 (2 - a) / (x + 5 - a - …)))</c> from the front,
+    /// by Lentz's method.
+    /// </summary>
+    private static double Fraction(double a, double x)
+    {
+        var b = x - a + 1.0;
+        var c = double.PositiveInfinity;
+        var d = 1.0 / b;
+        var result = d;
+
+        for (var n = 1.0; ; n++)
+        {
+            var numerator = n * (a - n);
+            b += 2.0;
+            d = 1.0 / ((numerator * d) + b);
+            c = b + (numerator / c);
+            var factor = c * d;
+            result *= factor;
+
+            if (Math.Abs(factor - 1.0) <= 4.0 * Negligible)
+            {
+                return result;
+            }
+        }
+    }
+
+    /// <summary>Evaluates Temme's expansion, which holds for a large shape on both sides of the mean.</summary>
+    private static (double Lower, double Upper) Expansion(double a, double eta, double deviance)
+    {
+        const int Length = DistributionCoefficients.GammaExpansionLength;
+        var coefficients = DistributionCoefficients.GammaExpansion;
+        var sum = 0.0;
+
+        for (var order = (coefficients.Length / Length) - 1; order >= 0; order--)
+        {
+            var row = coefficients.Slice(order * Length, Length);
+            var value = 0.0;
+
+            for (var i = Length - 1; i >= 0; i--)
+            {
+                value = Math.FusedMultiplyAdd(value, eta, row[i]);
+            }
+
+            sum = (sum / a) + value;
+        }
+
+        // The tail on the far side of the mean from the argument, which is the larger, is one less the other.
+        var correction = sum / (NormalFunctions.SqrtTwoPi * Math.Sqrt(a));
+        var tail = NormalFunctions.ScaledTail(Math.Sqrt(2.0 * a * deviance));
+        var gaussian = Math.Exp(-a * deviance);
+
+        if (eta > 0.0)
+        {
+            var upper = gaussian * (tail + correction);
+            return (1.0 - upper, upper);
+        }
+
+        var lower = gaussian * (tail - correction);
+        return (lower, 1.0 - lower);
+    }
+
+    /// <summary>Gets <c>(z + 1/2) ln(1 + 1 / z) - 1</c>.</summary>
+    private static double StirlingStep(double z)
+    {
+        if (z < 0.5)
+        {
+            return ((z + 0.5) * Math.Log((z + 1.0) / z)) - 1.0;
+        }
+
+        // This is atanh(s) / s - 1, where s is 1 / (2 z + 1).
+        var s = 1.0 / ((2.0 * z) + 1.0);
+        return s * s * AtanhTail(s * s);
+    }
+
+    /// <summary>Sums <c>1/3 + s/5 + s²/7 + …</c> for an <paramref name="s"/> up to a quarter.</summary>
+    private static double AtanhTail(double s)
+    {
+        var terms = s > 0.05 ? 27 : s > 0.002 ? 13 : 6;
+        var sum = 0.0;
+
+        for (var n = terms; n >= 1; n--)
+        {
+            sum = Math.FusedMultiplyAdd(sum, s, 1.0 / ((2.0 * n) + 1.0));
+        }
+
+        return sum;
+    }
+}
