@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics;
 
@@ -22,7 +21,7 @@ internal readonly struct SampleVariance
     }
 
     /// <summary>Divides the sum of the squared deviations of a non-empty sample by <paramref name="divisor"/>.</summary>
-    public static SampleVariance Create<T>(ReadOnlySpan<T> span, int divisor)
+    public static SampleVariance Create<T>(ReadOnlySpan<T> span, double divisor)
         where T : struct, INumberBase<T>
     {
         var mean = SpanPrimitives.Mean<T, double>(span);
@@ -69,9 +68,10 @@ internal readonly struct SampleVariance
         return double.ScaleB(_scaled, 2 * _exponent);
     }
 
-    public double GetStandardDeviation()
+    /// <summary>Gets the standard deviation, divided by two to the power of <paramref name="exponent"/>.</summary>
+    public double GetStandardDeviation(int exponent = 0)
     {
-        return double.ScaleB(Math.Sqrt(_scaled), _exponent);
+        return double.ScaleB(Math.Sqrt(_scaled), _exponent - exponent);
     }
 
     private static bool IsAccurate<T>(double squares, double mean, int count)
@@ -84,9 +84,9 @@ internal readonly struct SampleVariance
         }
 
         // The mean rounds, and so do large integers and decimals when they are converted. Compare that with the
-        // size of the deviations. Types of four bytes or fewer convert exactly, as the floating-point types do, and
-        // the rounding of the mean is already allowed for, so they can be much closer together.
-        var smallestRatio = Unsafe.SizeOf<T>() <= 4 || NumericsNumberHelper.IsComputedInDouble<T>()
+        // size of the deviations. The rounding of the mean is already allowed for, so values that convert exactly can
+        // be much closer together.
+        var smallestRatio = NumericsNumberHelper.ConvertsExactlyToDouble<T>()
             ? 1.0 / (1L << 30)
             : 1.0 / (1L << 10);
 

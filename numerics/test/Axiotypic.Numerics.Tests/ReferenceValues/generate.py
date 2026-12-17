@@ -1,8 +1,8 @@
 """Writes the NumPy, SciPy and pandas results that the reference tests compare with.
 
-statistics.json serves StatisticsReferenceTests, and resampling.json serves ResamplingReferenceTests. Run
-`uv run --locked generate.py` in this directory. uv installs the versions in uv.lock, so running it again without
-changing anything leaves both files as they were.
+statistics.json serves StatisticsReferenceTests, resampling.json serves ResamplingReferenceTests, and
+hypothesis_tests.json serves HypothesisTestReferenceTests. Run `uv run --locked generate.py` in this directory. uv
+installs the versions in uv.lock, so running it again without changing anything leaves the files as they were.
 """
 
 import json
@@ -167,6 +167,107 @@ def observation_entry(name, times, values):
     }
 
 
+ALTERNATIVES = {"TwoSided": "two-sided", "Greater": "greater", "Less": "less"}
+LEVELS = [0.5, 0.95, 0.999]
+
+
+def samples_to_compare():
+    """Pairs of samples, each with a difference to test. Those of equal length also serve the paired test."""
+    rng = np.random.default_rng(20261218)
+    before = rng.normal(100, 15, 24)
+    yield "before_and_after", before, before + rng.normal(4, 6, 24), -2.5
+    yield "unequal_sizes", rng.normal(10, 1, 8), rng.normal(11, 5, 40), 0.0
+    yield "far_apart", rng.normal(0, 1, 30), rng.normal(20, 2, 30), 0.0
+    yield "close_together", rng.normal(5, 1, 50), rng.normal(5, 1, 50), 0.25
+    yield "whole_numbers", rng.integers(0, 10, 15), rng.integers(2, 12, 18), 1.0
+    yield "two_each", [1.0, 2.5], [4.0, 4.5], 0.0
+    yield "one_constant", [3.0, 3.0, 3.0, 3.0], [1.0, 2.0, 4.0, 4.5], 0.0
+    yield "large", rng.normal(0, 1, 2000), rng.normal(0.1, 1.5, 1000), 0.0
+
+
+def t_test_entry(run):
+    results = {}
+    for name, alternative in ALTERNATIVES.items():
+        result = run(alternative)
+        # JSON has no infinity, so a one-sided interval has one null end.
+        ends = [result.confidence_interval(level) for level in LEVELS]
+        results[name] = {
+            "pValue": float(result.pvalue),
+            "intervals": [[float(e) if np.isfinite(e) else None for e in (i.low, i.high)] for i in ends],
+        }
+    return {"statistic": float(result.statistic), "degreesOfFreedom": float(result.df), "alternatives": results}
+
+
+def comparison_entry(name, x, y, difference):
+    x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    tests = {
+        "oneSample": lambda a: stats.ttest_1samp(x, 2.25, alternative=a),
+        # SciPy tests for no difference, so move the first sample by the one to test.
+        "welch": lambda a: stats.ttest_ind(x - difference, y, equal_var=False, alternative=a),
+        "equalVariances": lambda a: stats.ttest_ind(x - difference, y, equal_var=True, alternative=a),
+        "paired": lambda a: stats.ttest_rel(x - difference, y, alternative=a),
+    }
+    if name == "one_constant":
+        del tests["oneSample"]
+    if len(x) != len(y):
+        del tests["paired"]
+    return {
+        "name": name,
+        "x": round_trip(x),
+        "y": round_trip(y),
+        "difference": difference,
+        **{test: t_test_entry(run) for test, run in tests.items()},
+    }
+
+
+def goodness_of_fit_entries():
+    cases = [
+        ("fair_die", [16, 18, 16, 14, 12, 12], None, 0),
+        ("unfair_die", [160, 18, 16, 14, 12, 12], None, 0),
+        ("mendel", [315, 108, 101, 32], [312.75, 104.25, 104.25, 34.75], 0),
+        ("estimated", [35, 39, 18, 6, 2], [36.5, 36.5, 18.25, 6.25, 2.5], 1),
+        ("fractions", [10, 20, 30], [60 / 7, 120 / 7, 240 / 7], 0),
+        ("exact_fit", [5, 10, 15], [5, 10, 15], 0),
+        ("many", list(range(50, 250)), None, 0),
+    ]
+    for name, observed, expected, estimated in cases:
+        result = stats.chisquare(observed, expected, ddof=estimated)
+        yield {
+            "name": name,
+            "observed": observed,
+            "expected": None if expected is None else round_trip(expected),
+            "estimatedParameters": estimated,
+            "statistic": float(result.statistic),
+            "pValue": float(result.pvalue),
+        }
+
+
+def independence_entries():
+    rng = np.random.default_rng(1218)
+    cases = [
+        ("two_by_two", [[12, 5], [7, 15]]),
+        ("nearly_independent", [[10, 11], [20, 21]]),
+        ("independent", [[10, 20], [30, 60]]),
+        ("with_a_zero", [[0, 12], [9, 4]]),
+        ("strong", [[900, 100], [100, 900]]),
+        ("two_by_three", [[10, 10, 20], [20, 20, 20]]),
+        ("five_by_four", rng.integers(1, 60, (5, 4)).tolist()),
+        ("large_counts", rng.integers(10**8, 10**8 + 10**5, (3, 3)).tolist()),
+    ]
+    for name, observed in cases:
+        results = {}
+        for key, correction in (("corrected", True), ("uncorrected", False)):
+            result = stats.chi2_contingency(observed, correction=correction)
+            results[key] = {"statistic": float(result.statistic), "pValue": float(result.pvalue)}
+        yield {
+            "name": name,
+            "observed": observed,
+            "degreesOfFreedom": int(result.dof),
+            "smallestExpected": float(result.expected_freq.min()),
+            **results,
+        }
+
+
 def write(name, document):
     text = json.dumps(document, indent=1, allow_nan=False) + "\n"
     (DIRECTORY / name).write_text(text, encoding="utf-8", newline="\n")
@@ -183,3 +284,14 @@ write(
     },
 )
 write("resampling.json", {"versions": versions, "observations": [observation_entry(*o) for o in observations()]})
+write(
+    "hypothesis_tests.json",
+    {
+        "versions": versions,
+        "populationMean": 2.25,
+        "levels": LEVELS,
+        "comparisons": [comparison_entry(*c) for c in samples_to_compare()],
+        "goodnessOfFit": list(goodness_of_fit_entries()),
+        "independence": list(independence_entries()),
+    },
+)

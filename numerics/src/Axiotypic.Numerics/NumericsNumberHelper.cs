@@ -107,4 +107,14 @@ internal static partial class NumericsNumberHelper
             || typeof(T) == typeof(NaFloat<float>)
             || typeof(T) == typeof(NaFloat<Half>);
     }
+
+    /// <summary>
+    /// Returns <see langword="true"/> for the types whose values all convert to <see cref="double"/> without rounding.
+    /// Converting large integers and decimals can merge values that differ.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool ConvertsExactlyToDouble<T>()
+    {
+        return Unsafe.SizeOf<T>() <= 4 || IsComputedInDouble<T>();
+    }
 }
