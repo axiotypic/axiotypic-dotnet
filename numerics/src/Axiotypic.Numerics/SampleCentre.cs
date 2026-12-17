@@ -35,13 +35,21 @@ internal readonly struct SampleCentre<T, TResult>
         IsConstant = smallest == largest;
         _unit = TResult.One;
 
-        // The sum of finite values can overflow, and so can the distance between two of opposite sign. A power of
-        // two brings the values near one without rounding them.
+        // A power of two brings the values near one without rounding them. Otherwise the sum of large values, or the
+        // distance between two of opposite sign, can overflow, and the mean of the smallest values loses its digits.
         var magnitude = TResult.Max(TResult.Abs(smallest), TResult.Abs(largest));
 
-        if (TResult.IsFinite(magnitude) && !TResult.IsFinite(magnitude * (count + count)))
+        if (TResult.IsFinite(magnitude) && !TResult.IsZero(magnitude))
         {
-            _unit = TResult.ScaleB(TResult.One, -TResult.ILogB(magnitude));
+            var exponent = -TResult.ILogB(magnitude);
+            _unit = TResult.ScaleB(TResult.One, exponent);
+
+            if (!TResult.IsFinite(_unit))
+            {
+                // The smallest values need a larger power than the type holds. Half of it is enough to give the
+                // mean its digits.
+                _unit = TResult.ScaleB(TResult.One, exponent / 2);
+            }
         }
 
         var sum = new FloatingPointSummation<TResult>(SummationCompensation.KahanBabushkaNeumaier);

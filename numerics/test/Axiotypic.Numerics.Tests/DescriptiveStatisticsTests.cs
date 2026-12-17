@@ -334,6 +334,26 @@ public sealed class DescriptiveStatisticsTests
         _ = Assert.Throws<ArgumentNullException>(() => two.PearsonCorrelation(null!));
     }
 
+    [Theory]
+    [InlineData(double.Epsilon)]
+    [InlineData(1024 * double.Epsilon)]
+    [InlineData(2.2250738585072014E-308)]
+    public void Statistics_NearTheSmallestDouble_MatchLargerValues(double unit)
+    {
+        // Whole multiples of these units are exact, and their mean is not.
+        double[] large = [0.0, 1.0, 3.0, 10.0];
+        double[] other = [1.0, 2.0, 4.0, 3.0];
+        var small = Array.ConvertAll(large, v => v * unit);
+
+        Assert.Equal(1.0, SpanPrimitives.PearsonCorrelation<double>([0.0, unit], [1.0, 2.0]), 1e-15);
+        Assert.Equal(SpanPrimitives.Skewness<double>(large), SpanPrimitives.Skewness<double>(small), 1e-12);
+        Assert.Equal(SpanPrimitives.Kurtosis<double>(large), SpanPrimitives.Kurtosis<double>(small), 1e-12);
+        Assert.Equal(
+            SpanPrimitives.PearsonCorrelation<double>(large, other),
+            SpanPrimitives.PearsonCorrelation<double>(small, other),
+            1e-12);
+    }
+
     private static void AssertRounded<T>(T[] x, T[] y)
         where T : struct, IFloatingPointIeee754<T>
     {
