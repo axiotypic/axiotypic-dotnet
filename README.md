@@ -28,9 +28,8 @@ General-purpose .NET libraries.
   on Microsoft.Testing.Platform.
 - **Benchmarks.** Optional `*.Benchmarks` projects use BenchmarkDotNet. CI builds them without running them.
 - **Release tags** take the form `<family>/v<version>`. See [releases](#releases).
-- **CI.** Pull requests and pushes to `main` build and test the whole solution on Ubuntu (x64 and Arm64),
-  Windows (x64 and Arm64) and macOS (Arm64). Releases run on Ubuntu 26.04 (Arm64) and use the tagged
-  family's solution filter.
+- **CI.** Pull requests and pushes to `main` build and test the whole solution on Ubuntu and Windows
+  (x64 and Arm64). Releases run on Ubuntu 26.04 (Arm64) and use the tagged family's solution filter.
 
 ## Build and test
 
