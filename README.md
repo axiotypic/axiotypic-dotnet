@@ -45,15 +45,20 @@ To check one family, substitute its solution filter in both commands, for exampl
 
 ### Update the Python reference values
 
-Numerics tests compare results with recorded NumPy, SciPy and pandas values. The tests read JSON files, so
-building and testing need no Python. To add a case or move to newer Python packages, install
-[uv](https://docs.astral.sh/uv/), edit `generate.py` or `pyproject.toml`, and run:
+Numerics tests compare results with recorded NumPy, SciPy and pandas values, and the distributions with values
+calculated by mpmath to at least 50 digits. The tests read JSON files, so building and testing need no Python. To add
+a case or move to newer Python packages, install [uv](https://docs.astral.sh/uv/), edit a script or `pyproject.toml`,
+and run:
 
 ```shell
 cd numerics/test/Axiotypic.Numerics.Tests/ReferenceValues
 uv lock
 uv run --locked generate.py
+uv run --locked distributions.py
 ```
+
+`coefficients.py` derives the constants that the distributions use, and writes `DistributionCoefficients.cs`. Run it
+only to change a fit.
 
 uv installs the Python version and packages that the project names. Commit `uv.lock` and the JSON files with
 the change, and check any value that moved.
