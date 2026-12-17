@@ -76,11 +76,9 @@ internal readonly struct BetaFunction
         var front = Front(x, y);
         var excess = (_b * x) - (_a * y);
 
-        // The fraction converges quickly for an argument below the mean. With a small shape it also does so a little
-        // above the mean, where the fraction for the other tail is slow and neither tail is small.
-        var fromBelow = excess <= 0.0
-            ? !(_b < 1.0 && _a * y < 1.0 && y < 0.5)
-            : _a < 1.0 && _b * x < 1.0 && x < 0.5;
+        // The fraction converges quickly for an argument below the mean. Close to an end with a small shape, the
+        // fraction for the other tail is quicker.
+        var fromBelow = excess <= 0.0 ? !IsCloseToEnd(_b, _a, y) : IsCloseToEnd(_a, _b, x);
 
         if (fromBelow)
         {
@@ -90,6 +88,17 @@ internal readonly struct BetaFunction
 
         var upper = front / Fraction(_b, _a, y, excess);
         return (1.0 - upper, upper);
+    }
+
+    /// <summary>
+    /// Gets whether a share is so near zero, for its shape, that the fraction beyond it is slow. One less the other
+    /// tail is then accurate enough. With a shape under a half it loses digits further out, because the tail beyond
+    /// is small there and the first term of the other fraction cancels.
+    /// </summary>
+    private static bool IsCloseToEnd(double shape, double otherShape, double share)
+    {
+        var limit = shape < 0.5 ? 0.25 : 1.0;
+        return shape < 1.0 && otherShape * share < limit && share < 0.5 * limit;
     }
 
     /// <summary>

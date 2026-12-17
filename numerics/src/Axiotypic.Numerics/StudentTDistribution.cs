@@ -73,10 +73,24 @@ public sealed class StudentTDistribution : ContinuousDistribution
             return 0.0;
         }
 
-        // Near the centre this is already close, and further out it is in the right direction.
-        var start = Math.Min((0.5 - probability) / _peak, NormalFunctions.UpperQuantile(probability));
-        var value = SolvePositive(probability, upper: true, Math.Log(start));
+        var value = probability > 0.25 ? GetCentralQuantile(1.0 - (2.0 * probability)) : GetTailQuantile(probability);
         return upper ? value : -value;
+    }
+
+    /// <summary>
+    /// Gets the distance from zero that a value is within, with <paramref name="probability"/>. Near the centre this
+    /// probability keeps the digits that a tail close to a half loses. The square of t has an F distribution.
+    /// </summary>
+    private double GetCentralQuantile(double probability)
+    {
+        return Math.Sqrt(new FDistribution(1.0, DegreesOfFreedom).Quantile(probability));
+    }
+
+    private double GetTailQuantile(double probability)
+    {
+        // This is close unless the tail is long, and then it is in the right direction.
+        var start = Math.Min((0.5 - probability) / _peak, NormalFunctions.UpperQuantile(probability));
+        return SolvePositive(probability, upper: true, Math.Log(start));
     }
 
     /// <summary>

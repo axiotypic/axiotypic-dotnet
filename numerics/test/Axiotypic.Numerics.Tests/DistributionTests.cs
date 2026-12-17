@@ -36,23 +36,67 @@ public sealed class DistributionTests
                 Assert.True(lower >= last, $"{name} at {probability:R}: {lower:R} follows {last:R}.");
                 last = lower;
 
-                AssertGivesBack(probability, lower, distribution.CumulativeProbability(lower), $"{name}, lower");
-                AssertGivesBack(probability, upper, distribution.UpperProbability(upper), $"{name}, upper");
+                AssertGivesBack(probability, lower, distribution.CumulativeProbability, isUpper: false);
+                AssertGivesBack(probability, upper, distribution.UpperProbability, isUpper: true);
             }
 
-            void AssertGivesBack(double probability, double value, double actual, string what)
+            void AssertGivesBack(double probability, double value, Func<double, double> getTail, bool isUpper)
             {
-                // A subnormal probability has few digits, and the furthest quantiles do not fit in a double.
-                if (value == 0.0 || double.IsInfinity(value) || probability < 1e-307)
+                if (value == 0.0 || double.IsInfinity(value))
+                {
+                    // The true quantile is beyond the smallest normal number or the largest number.
+                    var limit = value == 0.0 ? 2.2250738585072014E-308 : Math.CopySign(double.MaxValue, value);
+                    var excess = getTail(limit) - probability;
+                    var isBelowLimit = value <= 0.0;
+
+                    Assert.True(
+                        (isBelowLimit == isUpper ? excess : -excess) <= (1e-12 * probability) + double.Epsilon,
+                        $"{name}: the {(isUpper ? "upper" : "lower")} quantile of {probability:R} is {value:R}.");
+                    return;
+                }
+
+                // A subnormal probability has few digits.
+                if (probability < 1e-307)
                 {
                     return;
                 }
 
                 // An error of 1e-15 in the quantile changes the probability by its density.
                 var rounding = 1e-15 * Math.Abs(value) * distribution.Density(value);
-                Assert.Equal(probability, actual, (1e-12 * probability) + rounding);
+                Assert.Equal(probability, getTail(value), (1e-12 * probability) + rounding);
             }
         }
+    }
+
+    [Theory]
+    [InlineData(1.0, 1e-12, 3.1415231561563748e-12)]
+    [InlineData(1.0, 5.5511151231257827e-17, 1.7439342490043159e-16)]
+    [InlineData(10.0, 1e-9, 2.5699781049089891e-9)]
+    [InlineData(1e6, 9.9920072216264089e-15, 2.5046254083608641e-14)]
+    public void StudentTQuantile_NearTheCentre_KeepsItsDigits(
+        double degreesOfFreedom, double fromCentre, double expected)
+    {
+        // A tail this close to a half can't tell such small values apart. The references are mpmath's, for the
+        // probability that the subtraction rounds to.
+        var t = new StudentTDistribution(degreesOfFreedom);
+
+        AssertRelative(expected, t.UpperQuantile(0.5 - fromCentre), 1e-14);
+        Assert.Equal(-t.UpperQuantile(0.5 - fromCentre), t.Quantile(0.5 - fromCentre));
+    }
+
+    [Fact]
+    public void SmallTails_BelowOneDegreeOfFreedom_AreNotSubtractedFromOne()
+    {
+        // Each of these tails is a few thousandths, close to where the method changes. The references are mpmath's.
+        AssertRelative(
+            0.0016976083209815562,
+            new FDistribution(7.063765882156273, 0.010406191464004545).CumulativeProbability(0.005105754083014258));
+        AssertRelative(
+            0.0020464333870381158,
+            new FDistribution(0.013850395568138543, 49.54545630757764).UpperProbability(124.57391897101071));
+        AssertRelative(
+            0.0016787857438392452,
+            new ChiSquaredDistribution(0.011553783858563982).UpperProbability(1.6799577673181831));
     }
 
     [Theory]
@@ -223,6 +267,9 @@ public sealed class DistributionTests
         Assert.Equal(0.5, new ChiSquaredDistribution(2).Density(double.Epsilon), 1e-12);
         Assert.Equal(0.0, new ChiSquaredDistribution(1).Density(-double.Epsilon));
 
+        // Even the square root of the exponential is too small for a normal number here.
+        AssertRelative(2.6412756832920452e-305, new ChiSquaredDistribution(3.9).Density(1e-320), 5e-13);
+
         var small = new ChiSquaredDistribution(0.01);
         AssertRelative(0.0241661948617129, small.CumulativeProbability(double.Epsilon));
 
@@ -253,6 +300,7 @@ public sealed class DistributionTests
         AssertRelative(2.4064965221324946e-307, small.Quantile(0.00082), 5e-13);
         AssertRelative(0.0008174689566705722, new FDistribution(0.02, 1e15).CumulativeProbability(1e-307));
         Assert.Equal(1.0, new FDistribution(2, 1e15).Density(double.Epsilon), 1e-12);
+        AssertRelative(3.9583213790472932e-307, new FDistribution(3.9, 4).Density(double.Epsilon), 5e-13);
     }
 
     [Fact]
@@ -261,6 +309,7 @@ public sealed class DistributionTests
         Assert.Equal(1e200, new NormalDistribution(0, 1e200).StandardDeviation);
         Assert.Equal(1e-200, new NormalDistribution(0, 1e-200).StandardDeviation);
         AssertRelative(1.4632702508383808e-48, new NormalDistribution(0, 1e-300).Density(4e-299), 5e-13);
+        AssertRelative(1.1923534138593848e-300, new NormalDistribution(0, 1e-322).Density(5.287e-321));
 
         // The difference from the mean does not fit in a double, nor does the distance to the quantile.
         var wide = new NormalDistribution(-1e308, 1e308);

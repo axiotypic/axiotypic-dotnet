@@ -14,11 +14,11 @@ from scipy import stats
 
 mp.dps = 50
 
-PROBABILITIES = [1e-300, 1e-100, 1e-20, 1e-8, 0.001, 0.025, 0.2, 0.4]
+PROBABILITIES = [1e-300, 1e-100, 1e-20, 1e-8, 0.001, 0.002, 0.005, 0.025, 0.2, 0.4, 0.4999999]
 CHI_SQUARED = [0.01, 0.3, 1, 2, 3, 4.5, 10, 37, 99, 150, 250, 1000, 12345, 1e6]
 STUDENT_T = [0.1, 0.5, 1, 2, 3, 4.5, 10, 30, 99, 250, 1000, 12345, 1e6, 1e9]
-F = [(0.01, 3), (0.3, 0.3), (1, 1), (1, 10), (2, 7), (3, 4), (5, 2), (10, 1), (4.5, 12.5), (12, 30), (30, 12), (5, 1e6),
-     (1e6, 5), (0.3, 1e6), (200, 300), (5000, 4000), (1e6, 1e6)]  # fmt: skip
+F = [(0.01, 3), (0.02, 50), (7, 0.01), (0.3, 0.3), (1, 1), (1, 10), (2, 7), (3, 4), (5, 2), (10, 1), (4.5, 12.5),
+     (12, 30), (30, 12), (5, 1e6), (1e6, 5), (0.3, 1e6), (200, 300), (5000, 4000), (1e6, 1e6)]  # fmt: skip
 
 
 def positive_series(ratio):
@@ -128,6 +128,31 @@ def agree(ours, theirs, what):
         raise ValueError(f"{what}: {float(ours)!r}, but SciPy gives {theirs!r}")
 
 
+def nearby(distribution, probability, upper):
+    """An argument near a quantile that SciPy can't find, from SciPy's tails, or None if it is out of range."""
+    # A symmetric distribution has its small probabilities far from zero on both sides, and the others near zero.
+    symmetric = isinstance(distribution, (Normal, StudentT))
+
+    tail = distribution.scipy.sf if upper else distribution.scipy.cdf
+
+    def argument(exponent):
+        power = 10.0 ** (exponent if upper or symmetric else -exponent)
+        return -power if symmetric and not upper else power
+
+    def is_beyond(exponent):
+        return tail(argument(exponent)) < probability
+
+    low, high = -5.0, 5.0
+    while not is_beyond(high):
+        if high > 290:
+            return None
+        low, high = high, high + 5
+    while high - low > 0.01:
+        middle = (low + high) / 2
+        low, high = (low, middle) if is_beyond(middle) else (middle, high)
+    return argument(high)
+
+
 def quantile(distribution, probability, upper, start):
     """The argument with this probability in one tail, by Newton's method on the logarithm of the tail."""
     target, x = mpf(probability), mpf(start)
@@ -148,9 +173,10 @@ def entry(name, parameters, distribution):
         for p in PROBABILITIES:
             start = float(distribution.scipy.isf(p) if upper else distribution.scipy.ppf(p))
             if not 1e-300 < abs(start) < 1e300:
-                continue
-            x = quantile(distribution, p, upper, start)
-            if not 1e-290 < abs(x) < 1e290:
+                start = nearby(distribution, p, upper)
+            x = quantile(distribution, p, upper, start) if start else None
+            if x is None or not 1e-290 < abs(x) < 1e290:
+                print(f"{name} {parameters}: the {'upper' if upper else 'lower'} quantile of {p} is out of range")
                 continue
             # How fast the logarithm of the tail changes with the logarithm of the argument.
             slope = abs(x) * distribution.density(x) / mpf(p)

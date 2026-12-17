@@ -87,7 +87,7 @@ internal static class GammaFunctions
 
     /// <summary>
     /// Gets <c>exp(x) factor / divisor</c>. The exponential can be too small for a <see cref="double"/> when the
-    /// result is not, and then this divides its square root.
+    /// result is not, and then this divides its square root, or its fourth root when that is too small as well.
     /// </summary>
     public static double ScaledExp(double x, double factor, double divisor)
     {
@@ -96,8 +96,14 @@ internal static class GammaFunctions
             return Math.Exp(x) * factor / divisor;
         }
 
-        var root = Math.Exp(0.5 * x);
-        return root * factor / divisor * root;
+        if (x > -1400.0)
+        {
+            var root = Math.Exp(0.5 * x);
+            return root * factor / divisor * root;
+        }
+
+        var fourthRoot = Math.Exp(0.25 * x);
+        return fourthRoot * factor / divisor * fourthRoot * fourthRoot * fourthRoot;
     }
 
     /// <summary>Gets the lower and the upper regularized incomplete gamma function.</summary>
@@ -123,7 +129,9 @@ internal static class GammaFunctions
 
         var front = Front(degreesOfFreedom, x, stirlingError);
 
-        if (z <= Math.Max(a, 1.0))
+        // The fraction is slow near zero. With a shape under a half the upper tail is small well before one, so one
+        // less the lower tail would lose digits.
+        if (z <= Math.Max(a, a < 0.5 ? 0.25 : 1.0))
         {
             var lower = front * Series(a, z);
             return (lower, 1.0 - lower);

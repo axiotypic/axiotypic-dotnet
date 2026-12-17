@@ -112,8 +112,8 @@ is zero once the probability is below about 1e-16. NaN gives NaN, and a probabil
 or infinite. These few exist only for very small degrees of freedom or probabilities.
 
 Compared with exact values, the normal distribution is right to within two units in the 16th digit. For the others,
-the largest relative error found is about 1e-14 for probabilities from 1e-8 and 1 to 300 degrees of freedom. It
-reaches 1e-13 for a probability of 1e-300 or less than one degree of freedom, and 1e-12 for a million degrees of
+the largest relative error found is about 3e-14 for probabilities from 1e-8 and 1 to 300 degrees of freedom. It
+reaches 2e-13 for a probability of 1e-300 or less than one degree of freedom, and 1e-12 for a million degrees of
 freedom, where rounding the argument alone changes the probability as much.
 
 ## Resampling

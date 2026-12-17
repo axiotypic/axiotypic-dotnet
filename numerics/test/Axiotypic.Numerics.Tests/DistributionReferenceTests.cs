@@ -60,8 +60,16 @@ public sealed class DistributionReferenceTests
             var expected = entry.GetProperty("value").GetDouble();
             var actual = upper ? distribution.UpperQuantile(probability) : distribution.Quantile(probability);
 
+            var slope = entry.GetProperty("slope").GetDouble();
+
+            if (probability > 0.25 && distribution is NormalDistribution or StudentTDistribution)
+            {
+                // Near the centre the quantile comes from the probability between it and zero, on both sides.
+                slope *= 2.0 * probability / (1.0 - (2.0 * probability));
+            }
+
             // An error in the probability moves the quantile by the inverse of the slope.
-            var limit = (Limit(distribution, probability) / entry.GetProperty("slope").GetDouble()) + 16.0;
+            var limit = (Limit(distribution, probability) / slope) + 16.0;
 
             Assert.True(limit < 1e5, $"The limit at {probability:R} is {limit}.");
             AssertClose(expected, actual, limit, $"{(upper ? "upper" : "lower")} quantile of {probability:R}");
@@ -98,13 +106,14 @@ public sealed class DistributionReferenceTests
 
     /// <summary>
     /// Gets the steps of rounding to allow. The exponent of a small probability carries its own rounding, which grows
-    /// with its logarithm. Below one degree of freedom, an upper tail of a few hundredths is one less the lower
-    /// tail, which loses a digit or two.
+    /// with its logarithm. Below one degree of freedom, a tail of a few hundredths can be one less the other tail,
+    /// which loses a digit or two.
     /// </summary>
     private static double Limit(ContinuousDistribution distribution, double probability)
     {
         var isSubtracted = distribution is ChiSquaredDistribution { DegreesOfFreedom: < 1.0 }
-            or FDistribution { NumeratorDegreesOfFreedom: < 1.0 };
+            or FDistribution { NumeratorDegreesOfFreedom: < 1.0 }
+            or FDistribution { DenominatorDegreesOfFreedom: < 1.0 };
 
         return (isSubtracted ? 200.0 : 64.0) + (4.0 * Math.Abs(Math.Log(probability)));
     }
