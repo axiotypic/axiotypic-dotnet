@@ -244,6 +244,16 @@ public class NotificationTests
             $$"""{"code":{{code}},"level":"error","message":"Message"}"""));
     }
 
+    [Fact]
+    public void An_empty_code_round_trips()
+    {
+        var notification = Notification.Error(DiagnosticCode.Empty, "Message");
+
+        Assert.Equal("\"\"", JsonSerializer.Serialize(DiagnosticCode.Empty));
+        Assert.Equal(DiagnosticCode.Empty, JsonSerializer.Deserialize<DiagnosticCode>("\"\""));
+        Assert.Equal(notification, JsonSerializer.Deserialize<Notification>(JsonSerializer.Serialize(notification)));
+    }
+
     // Longer than any escaped code, so the converter refuses it before copying it to its stack buffer.
     [Fact]
     public void Rejects_a_code_longer_than_any_escaped_code()

@@ -36,6 +36,12 @@ public class JsonStringDiagnosticCodeConverter : JsonConverter<DiagnosticCode>
 
         Span<char> buffer = stackalloc char[MaxEscapedLength];
         var written = reader.CopyString(buffer);
+        if (written == 0)
+        {
+            // The form Write gives an empty code.
+            return DiagnosticCode.Empty;
+        }
+
         if (!DiagnosticCode.TryParse(buffer[..written], CultureInfo.InvariantCulture, out var code))
         {
             ThrowCannotRead();
