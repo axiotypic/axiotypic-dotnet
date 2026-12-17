@@ -10,7 +10,10 @@ namespace Axiotypic.Numerics;
 /// Student's t-tests of means. They assume that the values are independent and that each mean is close to normally
 /// distributed, as it is for normal values or large samples.
 /// </summary>
-/// <remarks>Values are converted to <see cref="double"/>, and all the arithmetic is in that type.</remarks>
+/// <remarks>
+/// The arithmetic is in <see cref="double"/>. Large integers and decimals are subtracted before they are converted, so
+/// that the differences between close values are kept.
+/// </remarks>
 public static class TTest
 {
     /// <summary>Tests whether the mean of a population is <paramref name="populationMean"/>.</summary>
@@ -32,11 +35,15 @@ public static class TTest
             NumericsArgumentException.Throw("A one-sample t-test needs at least two values.");
         }
 
-        var exponent = GetExponent(Math.Max(GetMagnitude(sample), Math.Abs(populationMean)));
+        var exponent = GetExponent(GetMagnitude(sample));
+        var scale = double.ScaleB(1.0, -exponent);
         var deviation = SampleVariance.Create(sample, sample.Length - 1).GetStandardDeviation(exponent);
+        var (mean, rest) = GetMean(sample, scale, deviation == 0.0);
 
         return CreateResult(
-            GetMeanDistance(sample, double.ScaleB(populationMean, -exponent), exponent),
+            // The value tested is a double, so compare a sample without any spread with it in that type.
+            Sum(mean, -populationMean * scale, deviation == 0.0 ? 0.0 : rest),
+            exponent,
             deviation / Math.Sqrt(sample.Length),
             exponent,
             sample.Length - 1,
@@ -87,27 +94,22 @@ public static class TTest
             NumericsArgumentException.Throw("A paired t-test needs at least two pairs.");
         }
 
-        var exponent = GetExponent(Math.Max(Math.Max(GetMagnitude(x), GetMagnitude(y)), Math.Abs(difference)));
         var rented = ArrayPool<double>.Shared.Rent(x.Length);
 
         try
         {
             var differences = rented.AsSpan(0, x.Length);
 
-            var scale = double.ScaleB(1.0, -exponent);
-
-            for (var i = 0; i < differences.Length; i++)
+            if (TryGetDifferences(x, y, 1.0, differences))
             {
-                differences[i] = GetScaled(x[i], scale) - GetScaled(y[i], scale);
+                return OneSample<double>(differences, difference, alternative);
             }
 
-            var result = OneSample<double>(differences, double.ScaleB(difference, -exponent), alternative);
-
-            return result with
-            {
-                Estimate = double.ScaleB(result.Estimate, exponent),
-                StandardError = double.ScaleB(result.StandardError, exponent),
-            };
+            // A difference of finite values can overflow, and half of it cannot. If a value is itself infinite, so is
+            // half of it, and the statistic is NaN either way.
+            TryGetDifferences(x, y, 0.5, differences);
+            var half = OneSample<double>(differences, 0.5 * difference, alternative);
+            return half with { Estimate = 2.0 * half.Estimate, StandardError = 2.0 * half.StandardError };
         }
         finally
         {
@@ -168,28 +170,33 @@ public static class TTest
                 "A t-test with equal variances needs a value in each sample, and three values in all.");
         }
 
-        var exponent = GetExponent(Math.Max(Math.Max(GetMagnitude(x), GetMagnitude(y)), Math.Abs(difference)));
+        var exponent = GetExponent(Math.Max(GetMagnitude(x), GetMagnitude(y)));
+        var scale = double.ScaleB(1.0, -exponent);
         var pooled = (double)x.Length + y.Length - 2.0;
 
         // With equal variances, each sample adds its share of the one variance. Otherwise these are standard errors.
+        // They can be far smaller than the values, so they have a scale of their own. A quarter cannot overflow.
         var sizeFactor = Math.Sqrt((1.0 / x.Length) + (1.0 / y.Length));
-        var partX = equalVariances
-            ? SampleVariance.Create(x, pooled).GetStandardDeviation(exponent) * sizeFactor
-            : SampleVariance.Create(x, x.Length - 1).GetStandardDeviation(exponent) / Math.Sqrt(x.Length);
-        var partY = equalVariances
-            ? SampleVariance.Create(y, pooled).GetStandardDeviation(exponent) * sizeFactor
-            : SampleVariance.Create(y, y.Length - 1).GetStandardDeviation(exponent) / Math.Sqrt(y.Length);
+        var varianceX = SampleVariance.Create(x, equalVariances ? pooled : x.Length - 1);
+        var varianceY = SampleVariance.Create(y, equalVariances ? pooled : y.Length - 1);
+        var errorExponent = 2 + GetExponent(
+            double.MaxNumber(varianceX.GetStandardDeviation(2), varianceY.GetStandardDeviation(2)));
+        var partX = varianceX.GetStandardDeviation(errorExponent)
+            * (equalVariances ? sizeFactor : 1.0 / Math.Sqrt(x.Length));
+        var partY = varianceY.GetStandardDeviation(errorExponent)
+            * (equalVariances ? sizeFactor : 1.0 / Math.Sqrt(y.Length));
 
-        // Measuring both samples from the mean of one keeps the digits of a small difference between large means.
-        var origin = double.ScaleB(SpanPrimitives.Mean<TX, double>(x), -exponent);
-        var distance = GetMeanDistance(x, origin, exponent) - GetMeanDistance(y, origin, exponent);
+        // Large means can nearly cancel each other or the difference to test, so what each one rounds off matters.
+        var (meanX, restX) = GetMean(x, scale, partX == 0.0);
+        var (meanY, restY) = GetMean(y, scale, partY == 0.0);
 
         return CreateResult(
-            distance - double.ScaleB(difference, -exponent),
-            double.Hypot(partX, partY),
+            Sum(meanX, -meanY, -difference * scale, restX, -restY),
             exponent,
+            double.Hypot(partX, partY),
+            errorExponent,
             equalVariances ? pooled : GetWelchDegreesOfFreedom(partX, partY, x.Length - 1.0, y.Length - 1.0),
-            double.ScaleB(distance, exponent),
+            double.ScaleB(Sum(meanX, -meanY, restX, -restY), exponent),
             alternative);
     }
 
@@ -217,16 +224,17 @@ public static class TTest
         }
     }
 
-    /// <summary>Creates a result from a distance and its standard error, both divided by a power of two.</summary>
+    /// <summary>Creates a result from a distance and its standard error, each divided by a power of two.</summary>
     private static TTestResult CreateResult(
         double distance,
+        int distanceExponent,
         double standardError,
-        int exponent,
+        int errorExponent,
         double degreesOfFreedom,
         double estimate,
         AlternativeHypothesis alternative)
     {
-        var statistic = distance / standardError;
+        var statistic = double.ScaleB(distance / standardError, distanceExponent - errorExponent);
         var distribution = double.IsNaN(statistic) ? null : new StudentTDistribution(degreesOfFreedom);
 
         return new TTestResult
@@ -239,7 +247,7 @@ public static class TTest
                 : 2.0 * distribution.UpperProbability(Math.Abs(statistic)),
             Alternative = alternative,
             Estimate = estimate,
-            StandardError = double.ScaleB(standardError, exponent),
+            StandardError = double.ScaleB(standardError, errorExponent),
         };
     }
 
@@ -260,6 +268,7 @@ public static class TTest
         return total * total / ((shareX * shareX / freedomX) + (shareY * shareY / freedomY));
     }
 
+    /// <summary>Gets the largest magnitude of the finite values, or zero if there are none.</summary>
     private static double GetMagnitude<T>(ReadOnlySpan<T> span)
         where T : struct, INumberBase<T>
     {
@@ -267,7 +276,12 @@ public static class TTest
 
         foreach (var item in span)
         {
-            largest = Math.Max(largest, Math.Abs(NumericsNumberHelper.ConvertInputChecked<T, double>(item)));
+            var magnitude = Math.Abs(NumericsNumberHelper.ConvertInputChecked<T, double>(item));
+
+            if (magnitude > largest && double.IsFinite(magnitude))
+            {
+                largest = magnitude;
+            }
         }
 
         return largest;
@@ -279,27 +293,89 @@ public static class TTest
     private static int GetExponent(double magnitude)
     {
         // Below this limit, one over the power of two would be infinite.
-        return magnitude > 0.0 && double.IsFinite(magnitude) ? Math.Max(Math.ILogB(magnitude), -1022) : 0;
+        return magnitude > 0.0 ? Math.Max(Math.ILogB(magnitude), -1022) : 0;
     }
 
-    private static double GetScaled<T>(T item, double scale)
+    /// <summary>Gets the mean of scaled values in two parts, which are a rounded mean and what is left over.</summary>
+    private static (double Mean, double Remainder) GetMean<T>(ReadOnlySpan<T> span, double scale, bool isConstant)
         where T : struct, INumberBase<T>
     {
-        return NumericsNumberHelper.ConvertInputChecked<T, double>(item) * scale;
-    }
+        // Dividing by the count can round, so one value stands for a sample whose values are all the same.
+        var values = isConstant ? span[..1] : span;
+        var mean = SpanPrimitives.Mean<T, double>(values);
+        var rest = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
 
-    /// <summary>Gets the mean distance of scaled values from an origin.</summary>
-    private static double GetMeanDistance<T>(ReadOnlySpan<T> span, double origin, int exponent)
-        where T : struct, INumberBase<T>
-    {
-        var scale = double.ScaleB(1.0, -exponent);
-        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
-
-        foreach (var item in span)
+        foreach (var item in values)
         {
-            sum.Add(GetScaled(item, scale) - origin);
+            rest.Add(GetDistance(item, mean, scale));
         }
 
-        return sum.GetSum() / span.Length;
+        return (mean * scale, rest.GetSum() / values.Length);
+    }
+
+    /// <summary>Gets the scaled difference of each pair, and whether they are all finite.</summary>
+    private static bool TryGetDifferences<TX, TY>(
+        ReadOnlySpan<TX> x, ReadOnlySpan<TY> y, double scale, Span<double> differences)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        var isFinite = true;
+
+        for (var i = 0; i < differences.Length; i++)
+        {
+            differences[i] = GetDifference(x[i], y[i], scale);
+            isFinite &= double.IsFinite(differences[i]);
+        }
+
+        return isFinite;
+    }
+
+    /// <summary>Gets the scaled difference between two values, which can be of different types.</summary>
+    private static double GetDifference<TX, TY>(TX x, TY y, double scale)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        var origin = NumericsNumberHelper.ConvertInputChecked<TY, double>(y);
+        var distance = GetDistance(x, origin, scale);
+
+        return NumericsNumberHelper.ConvertsExactlyToDouble<TY>()
+            ? distance
+            : distance - GetDistance(y, origin, scale);
+    }
+
+    /// <summary>Gets the scaled distance of a value from an origin.</summary>
+    private static double GetDistance<T>(T item, double origin, double scale)
+        where T : struct, INumberBase<T>
+    {
+        if (!NumericsNumberHelper.ConvertsExactlyToDouble<T>() && double.IsFinite(origin))
+        {
+            var nearest = T.CreateSaturating(origin);
+
+            // Values of the same sign can be subtracted without overflow, the smaller from the larger if the type is
+            // unsigned. Those of different signs add up, so converting them first loses nothing that matters.
+            if (T.IsNegative(item) == T.IsNegative(nearest))
+            {
+                var distance = T.MaxMagnitude(item, nearest) == item
+                    ? NumericsNumberHelper.ConvertInputChecked<T, double>(item - nearest)
+                    : -NumericsNumberHelper.ConvertInputChecked<T, double>(nearest - item);
+
+                return (distance - (origin - NumericsNumberHelper.ConvertInputChecked<T, double>(nearest))) * scale;
+            }
+        }
+
+        return (NumericsNumberHelper.ConvertInputChecked<T, double>(item) * scale) - (origin * scale);
+    }
+
+    /// <summary>Adds values that can nearly cancel.</summary>
+    private static double Sum(params ReadOnlySpan<double> values)
+    {
+        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+
+        foreach (var value in values)
+        {
+            sum.Add(value);
+        }
+
+        return sum.GetSum();
     }
 }

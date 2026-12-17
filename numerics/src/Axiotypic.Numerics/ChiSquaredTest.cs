@@ -23,14 +23,7 @@ public static class ChiSquaredTest
         where T : struct, INumber<T>
     {
         ValidateCategories(observed.Length, 1);
-        var total = 0.0;
-
-        foreach (var item in observed)
-        {
-            total += GetCount(item);
-        }
-
-        var expected = total / observed.Length;
+        var expected = SpanPrimitives.Mean<T, double>(observed);
         var statistic = 0.0;
 
         foreach (var item in observed)
@@ -75,8 +68,6 @@ public static class ChiSquaredTest
         ValidateCategories(observed.Length, 1 + (long)estimatedParameters);
 
         var statistic = 0.0;
-        var totalObserved = 0.0;
-        var totalExpected = 0.0;
         var smallest = double.PositiveInfinity;
 
         for (var i = 0; i < observed.Length; i++)
@@ -85,12 +76,14 @@ public static class ChiSquaredTest
             var expectation = GetCount(expected[i]);
             var distance = count - expectation;
             statistic += distance / expectation * distance;
-            totalObserved += count;
-            totalExpected += expectation;
             smallest = Math.Min(smallest, expectation);
         }
 
-        if (Math.Abs(totalObserved - totalExpected) > TotalTolerance * Math.Min(totalObserved, totalExpected))
+        // The totals can be too large for a double, and the means cannot.
+        var meanObserved = SpanPrimitives.Mean<T, double>(observed);
+        var meanExpected = SpanPrimitives.Mean<double>(expected);
+
+        if (Math.Abs(meanObserved - meanExpected) > TotalTolerance * Math.Min(meanObserved, meanExpected))
         {
             NumericsArgumentException.Throw("Observed and expected counts must have the same total.");
         }
@@ -129,6 +122,8 @@ public static class ChiSquaredTest
             NumericsArgumentException.Throw("A test of independence needs at least two rows and two columns.");
         }
 
+        var exponent = GetExponent(observed);
+        var scale = double.ScaleB(1.0, -exponent);
         var rows = new double[observed.RowCount];
         var columns = new double[observed.ColumnCount];
         var total = 0.0;
@@ -139,7 +134,7 @@ public static class ChiSquaredTest
 
             for (var column = 0; column < columns.Length; column++)
             {
-                var count = GetCount(counts[column]);
+                var count = GetCount(counts[column]) * scale;
                 rows[row] += count;
                 columns[column] += count;
                 total += count;
@@ -161,11 +156,11 @@ public static class ChiSquaredTest
                 var product = rows[row] * columns[column];
                 var lost = Math.FusedMultiplyAdd(rows[row], columns[column], -product);
                 var distance = Math.Abs(
-                    Math.FusedMultiplyAdd(GetCount(counts[column]), total, -product) - lost) / total;
+                    Math.FusedMultiplyAdd(GetCount(counts[column]) * scale, total, -product) - lost) / total;
 
                 if (isCorrected)
                 {
-                    distance -= Math.Min(distance, 0.5);
+                    distance -= Math.Min(distance, 0.5 * scale);
                 }
 
                 var expected = product / total;
@@ -174,7 +169,10 @@ public static class ChiSquaredTest
             }
         }
 
-        return CreateResult(statistic, (rows.Length - 1) * (columns.Length - 1), smallest);
+        return CreateResult(
+            double.ScaleB(statistic, exponent),
+            (rows.Length - 1) * (columns.Length - 1),
+            double.ScaleB(smallest, exponent));
     }
 
     /// <inheritdoc cref="Independence{T}(ReadOnlyNumericMatrix{T}, bool)"/>
@@ -202,6 +200,34 @@ public static class ChiSquaredTest
             NumericsArgumentException.Throw(
                 $"A test with {categories} categories has no degrees of freedom left. It needs at least {used + 1}.");
         }
+    }
+
+    /// <summary>
+    /// Gets the power of two to divide counts by, so that the product of two totals fits in a <see cref="double"/>.
+    /// It is zero for counts of any ordinary size.
+    /// </summary>
+    private static int GetExponent<T>(ReadOnlyNumericMatrix<T> observed)
+        where T : struct, INumber<T>
+    {
+        // A total has fewer than 2³¹ counts, so this leaves room for the product of two.
+        const int Limit = 400;
+        var largest = 0.0;
+
+        for (var row = 0; row < observed.RowCount; row++)
+        {
+            foreach (var item in observed.RowSpan(row))
+            {
+                var count = GetCount(item);
+
+                if (count > largest && double.IsFinite(count))
+                {
+                    largest = count;
+                }
+            }
+        }
+
+        var exponent = largest > 0.0 ? Math.ILogB(largest) : 0;
+        return exponent - Math.Clamp(exponent, -Limit, Limit);
     }
 
     private static double GetCount<T>(T item)

@@ -118,7 +118,8 @@ of freedom, or 1e9 for t.
 
 ## Hypothesis tests
 
-`TTest` and `ChiSquaredTest` accept spans and series of any number type, and calculate in `double`.
+`TTest` and `ChiSquaredTest` accept spans and series of any number type, and calculate in `double`. `Independence`
+takes its table as a `NumericMatrix<T>` or `ReadOnlyNumericMatrix<T>`.
 
 | Method | SciPy name | Question |
 | --- | --- | --- |
@@ -141,8 +142,8 @@ var (lower, upper) = result.GetConfidenceInterval();  // 0.353 to 2.747, for the
 same result, set `equalVariances: true`. Pass an `AlternativeHypothesis` for a one-sided test, and a `difference` to
 test for one other than zero.
 
-A missing or infinite value gives a p-value of NaN. Samples without any spread give an infinite statistic and a
-p-value of zero, as in SciPy, or NaN if there is also no difference.
+A missing or infinite value gives a p-value of NaN. Samples without any spread give an infinite statistic, as in
+SciPy, or NaN if there is also no difference. The p-value is then zero, or one if a one-sided test looks the other way.
 
 The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` tests whether every category is equally
 likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless

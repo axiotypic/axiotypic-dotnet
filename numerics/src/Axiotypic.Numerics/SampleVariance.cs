@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics;
 
@@ -85,9 +84,9 @@ internal readonly struct SampleVariance
         }
 
         // The mean rounds, and so do large integers and decimals when they are converted. Compare that with the
-        // size of the deviations. Types of four bytes or fewer convert exactly, as the floating-point types do, and
-        // the rounding of the mean is already allowed for, so they can be much closer together.
-        var smallestRatio = Unsafe.SizeOf<T>() <= 4 || NumericsNumberHelper.IsComputedInDouble<T>()
+        // size of the deviations. The rounding of the mean is already allowed for, so values that convert exactly can
+        // be much closer together.
+        var smallestRatio = NumericsNumberHelper.ConvertsExactlyToDouble<T>()
             ? 1.0 / (1L << 30)
             : 1.0 / (1L << 10);
 

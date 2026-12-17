@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+
 namespace Axiotypic.Numerics;
 
 /// <summary>Checks the parts of the hypothesis tests that have no reference values: edge cases and errors.</summary>
@@ -57,6 +59,90 @@ public sealed class HypothesisTestTests
     }
 
     [Fact]
+    public void ConfidenceInterval_OfATinyLevel_IsFinite()
+    {
+        // One less this level rounds to one. Far from zero, the tail of the t distribution with four degrees of
+        // freedom is 3 / t⁴.
+        const double Level = 1e-17;
+        var both = TTest.OneSample(s_sample, 0.0).GetConfidenceInterval(Level);
+        var greater = TTest.OneSample(s_sample, 0.0, AlternativeHypothesis.Greater);
+        var less = TTest.OneSample(s_sample, 0.0, AlternativeHypothesis.Less);
+        var margin = Math.Pow(3.0 / Level, 0.25) * greater.StandardError;
+
+        Assert.Equal((greater.Estimate, greater.Estimate), both);
+        Assert.Equal(greater.Estimate + margin, greater.GetConfidenceInterval(Level).Lower, 1e-7 * margin);
+        Assert.Equal(less.Estimate - margin, less.GetConfidenceInterval(Level).Upper, 1e-7 * margin);
+    }
+
+    [Fact]
+    public void StandardError_DoesNotDependOnTheValueTested()
+    {
+        double[] small = [1e-200, 2e-200, 4e-200];
+        double[] other = [3e-200, 5e-200, 4e-200];
+
+        Check(TTest.OneSample(small, 0.0), TTest.OneSample(small, 1e150));
+        Check(TTest.Paired(small, other), TTest.Paired(small, other, 1e150));
+        Check(TTest.TwoSample(small, other), TTest.TwoSample(small, other, 1e150));
+
+        static void Check(TTestResult expected, TTestResult actual)
+        {
+            Assert.True(expected.StandardError > 0.0);
+            Assert.Equal(expected.StandardError, actual.StandardError);
+            Assert.Equal(expected.GetConfidenceInterval(), actual.GetConfidenceInterval());
+            Assert.Equal(double.NegativeInfinity, actual.Statistic);
+        }
+    }
+
+    [Fact]
+    public void ConfidenceInterval_KeepsAnEndThatFits()
+    {
+        // The margin is 3.08 standard errors, which is more than the largest double. The lower end is not.
+        var result = TTest.OneSample([0.0, 1.2e308], 0.0);
+        var (lower, upper) = result.GetConfidenceInterval(0.8);
+
+        Assert.Equal(-1.2466e308, lower, 1e304);
+        Assert.Equal(double.PositiveInfinity, upper);
+    }
+
+    [Fact]
+    public void Paired_WithALargeEqualPair_KeepsTheOtherDifferences()
+    {
+        var result = TTest.Paired([1e300, 1e-100, 2e-100], [1e300, 0.0, 0.0]);
+
+        Assert.Equal(Math.Sqrt(3.0), result.Statistic, 1e-14);
+        Assert.Equal(1e-100, result.Estimate, 1e-114);
+        Assert.Equal(1e-100 / Math.Sqrt(3.0), result.StandardError, 1e-114);
+    }
+
+    [Fact]
+    public void Paired_WithADifferenceThatOverflows_GivesTheResult()
+    {
+        // The differences are 3e308, which is more than the largest double, and two zeros.
+        var result = TTest.Paired([1.5e308, 0.0, 1e308], [-1.5e308, 0.0, 1e308], 5e307);
+
+        Assert.Equal(0.5, result.Statistic, 1e-14);
+        Assert.Equal(1e308, result.Estimate, 1e294);
+        Assert.Equal(1e308, result.StandardError, 1e294);
+    }
+
+    [Fact]
+    public void TwoSample_FarFromALargeConstant_KeepsItsStandardError()
+    {
+        double[] small = [1e-200, 2e-200, 3e-200];
+        double[] constant = [1e200, 1e200];
+        var alone = TTest.OneSample(small, 0.0);
+
+        var welch = TTest.TwoSample(small, constant);
+        Assert.Equal(alone.StandardError, welch.StandardError, 1e-214);
+        Assert.Equal(2.0, welch.DegreesOfFreedom, 1e-14);
+        Assert.Equal(double.NegativeInfinity, welch.Statistic);
+
+        // Each value contributes a third of the variance, and the pooled estimate has three degrees of freedom.
+        var pooled = TTest.TwoSample(small, constant, equalVariances: true);
+        Assert.Equal(1e-200 * Math.Sqrt(2.0 / 3.0 * (5.0 / 6.0)), pooled.StandardError, 1e-214);
+    }
+
+    [Fact]
     public void TTests_OfAnotherNumberType_MatchThoseOfDoubles()
     {
         int[] whole = [3, 5, 8, 13];
@@ -78,6 +164,13 @@ public sealed class HypothesisTestTests
         NaInt<int>[] missing = [1, NaInt<int>.Na, 3];
         AssertNaN(TTest.OneSample(missing, 1.0));
 
+        // A whole number can be too large for a double.
+        BigInteger[] beyond = [BigInteger.Pow(10, 400), 1, 2, 3, 4];
+        AssertNaN(TTest.OneSample(beyond, 1.0));
+        AssertNaN(TTest.TwoSample(beyond, s_sample));
+        AssertNaN(TTest.Paired(s_sample, beyond));
+        AssertNaN(TTest.Paired(beyond, beyond));
+
         // The interval of the mean does not depend on the one tested.
         var untested = TTest.OneSample(s_sample, double.NaN);
         Assert.Equal(double.NaN, untested.PValue);
@@ -98,6 +191,11 @@ public sealed class HypothesisTestTests
                 AssertNaN(TTest.TwoSample(sample, s_sample, equalVariances: equalVariances));
                 AssertNaN(TTest.TwoSample(s_sample, sample, equalVariances: equalVariances));
                 AssertNaN(TTest.TwoSample(sample, sample, equalVariances: equalVariances));
+
+                // The spread of the other sample must not overflow.
+                AssertNaN(TTest.TwoSample(
+                    sample, [double.MaxValue, double.MinValue], equalVariances: equalVariances));
+                AssertNaN(TTest.TwoSample(sample, [1e-200, 3e-200], equalVariances: equalVariances));
             }
         }
 
@@ -105,6 +203,7 @@ public sealed class HypothesisTestTests
         {
             Assert.Equal(double.NaN, result.Statistic);
             Assert.Equal(double.NaN, result.PValue);
+            Assert.Equal(double.NaN, result.StandardError);
             Assert.Equal((double.NaN, double.NaN), result.GetConfidenceInterval());
         }
     }
@@ -135,6 +234,18 @@ public sealed class HypothesisTestTests
                     double.PositiveInfinity,
                     0.0);
             }
+
+            // A third to 28 digits differs from the nearest double, and large neighbouring integers share one.
+            var thirds = Enumerable.Repeat(1m / 3m, count).ToArray();
+            var moreThirds = Enumerable.Repeat(1m / 3m, count + 1).ToArray();
+            var whole = Enumerable.Repeat(long.MaxValue - 1, count).ToArray();
+            var next = Enumerable.Repeat(long.MaxValue, count + 1).ToArray();
+
+            Check(TTest.OneSample(thirds, 1.0 / 3.0), double.NaN, double.NaN);
+            Check(TTest.TwoSample(thirds, moreThirds), double.NaN, double.NaN);
+            Check(TTest.OneSample(whole, long.MaxValue), double.NaN, double.NaN);
+            Check(TTest.TwoSample(next, whole), double.PositiveInfinity, 0.0);
+            Check(TTest.Paired(whole, next.AsSpan(1)), double.NegativeInfinity, 0.0);
         }
 
         static void Check(TTestResult result, double statistic, double probability)
@@ -221,6 +332,47 @@ public sealed class HypothesisTestTests
 
         // The correction is for two rows and two columns only.
         Assert.Equal(result, ChiSquaredTest.Independence(table, continuityCorrection: false));
+    }
+
+    [Fact]
+    public void ChiSquaredTests_OfCountsWhoseTotalsOverflow_GiveTheirResults()
+    {
+        double[] large = [1e308, 1e308];
+        CheckExactFit(ChiSquaredTest.GoodnessOfFit(large), 1e308);
+        CheckExactFit(ChiSquaredTest.GoodnessOfFit(large, large), 1e308);
+        Assert.Throws<NumericsArgumentException>(() => ChiSquaredTest.GoodnessOfFit(large, [1.5e308, 1.5e308]));
+
+        foreach (var isCorrected in new[] { true, false })
+        {
+            foreach (var count in new[] { 1e200, 1e308, 1e-200 })
+            {
+                CheckExactFit(Independence(isCorrected, count, count, count, count), count);
+            }
+
+            // A row far smaller than the other still has its expected counts.
+            CheckExactFit(Independence(isCorrected, 1e-150, 1e-150, 1e200, 1e200), 1e-150);
+        }
+
+        // A statistic grows with the counts. The correction is too small to matter in the first of these, and
+        // brings every count to the expected one in the second.
+        var ordinary = ChiSquaredTest.Independence(new NumericMatrix<double>([3.0, 1.0, 1.0, 3.0], 2, 2), false);
+        var factor = double.ScaleB(1.0, 600);
+        var scaled = Independence(true, 3.0 * factor, factor, factor, 3.0 * factor);
+        Assert.Equal(ordinary.Statistic * factor, scaled.Statistic);
+        Assert.Equal(2.0 * factor, scaled.SmallestExpectedCount);
+        Assert.Equal(0.0, Independence(true, 3.0 / factor, 1.0 / factor, 1.0 / factor, 3.0 / factor).Statistic);
+
+        static void CheckExactFit(ChiSquaredTestResult result, double expected)
+        {
+            Assert.Equal(0.0, result.Statistic);
+            Assert.Equal(1.0, result.PValue);
+            Assert.Equal(expected, result.SmallestExpectedCount, 1e-14 * expected);
+        }
+
+        static ChiSquaredTestResult Independence(bool isCorrected, params double[] cells)
+        {
+            return ChiSquaredTest.Independence(new NumericMatrix<double>(cells, 2, 2), isCorrected);
+        }
     }
 
     [Fact]

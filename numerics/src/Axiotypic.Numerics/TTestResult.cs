@@ -52,11 +52,18 @@ public readonly record struct TTestResult
             return (double.NaN, double.NaN);
         }
 
-        var tail = Alternative == AlternativeHypothesis.TwoSided ? 0.5 * (1.0 - level) : 1.0 - level;
-        var margin = new StudentTDistribution(DegreesOfFreedom).UpperQuantile(tail) * StandardError;
+        var distribution = new StudentTDistribution(DegreesOfFreedom);
+        var errors = Alternative == AlternativeHypothesis.TwoSided
+            ? distribution.UpperQuantile(0.5 * (1.0 - level))
+            : distribution.Quantile(level);
 
+        // The product alone can overflow when the end of the interval does not.
         return (
-            Alternative == AlternativeHypothesis.Less ? double.NegativeInfinity : Estimate - margin,
-            Alternative == AlternativeHypothesis.Greater ? double.PositiveInfinity : Estimate + margin);
+            Alternative == AlternativeHypothesis.Less
+                ? double.NegativeInfinity
+                : Math.FusedMultiplyAdd(-errors, StandardError, Estimate),
+            Alternative == AlternativeHypothesis.Greater
+                ? double.PositiveInfinity
+                : Math.FusedMultiplyAdd(errors, StandardError, Estimate));
     }
 }
