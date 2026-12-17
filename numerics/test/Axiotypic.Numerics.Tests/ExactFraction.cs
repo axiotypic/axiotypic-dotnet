@@ -17,6 +17,8 @@ internal readonly struct ExactFraction : IComparable<ExactFraction>
         Denominator = denominator;
     }
 
+    public static ExactFraction Zero { get; } = new(0, 1);
+
     public BigInteger Numerator { get; }
 
     public BigInteger Denominator { get; }

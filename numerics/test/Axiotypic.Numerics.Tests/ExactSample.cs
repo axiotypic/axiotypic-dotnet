@@ -70,8 +70,11 @@ internal sealed class ExactSample
         return new ExactFraction(products, 1) / ExactFraction.Sqrt(new(x.SumOfPowers(2) * y.SumOfPowers(2), 1));
     }
 
-    /// <summary>Gets the quantile from the definitions in <see cref="QuantileMethod"/>.</summary>
-    public ExactFraction Quantile(ExactFraction probability, QuantileMethod method)
+    /// <summary>
+    /// Gets the quantile from the definitions in <see cref="QuantileMethod"/>, and the larger magnitude of the two
+    /// values it comes from, which its rounding grows with.
+    /// </summary>
+    public (ExactFraction Value, ExactFraction Magnitude) Quantile(ExactFraction probability, QuantileMethod method)
     {
         // Positions count from one.
         ExactFraction n = Count;
@@ -82,7 +85,7 @@ internal sealed class ExactSample
         {
             QuantileMethod.Linear => At(((n - 1L) * probability) + 1L),
             QuantileMethod.InvertedCdf => At(Ceiling(share)),
-            QuantileMethod.AveragedInvertedCdf => (At(Ceiling(share)) + At(Floor(share) + 1L)) * half,
+            QuantileMethod.AveragedInvertedCdf => Middle(At(Ceiling(share)), At(Floor(share) + 1L)),
             QuantileMethod.ClosestObservation => At(RoundHalfToEven(share)),
             QuantileMethod.InterpolatedInvertedCdf => At(share),
             QuantileMethod.Hazen => At(share + half),
@@ -93,6 +96,12 @@ internal sealed class ExactSample
                 At(((n + new ExactFraction(1, 4)) * probability) + new ExactFraction(3, 8)),
             _ => throw new ArgumentOutOfRangeException(nameof(method)),
         };
+
+        (ExactFraction Value, ExactFraction Magnitude) Middle(
+            (ExactFraction Value, ExactFraction Magnitude) a, (ExactFraction Value, ExactFraction Magnitude) b)
+        {
+            return ((a.Value + b.Value) * half, ExactFraction.Max(a.Magnitude, b.Magnitude));
+        }
     }
 
     /// <summary>Gets whether a quantile falls on a value of the sample instead of between two.</summary>
@@ -102,14 +111,16 @@ internal sealed class ExactSample
         return remainder.IsZero && Array.BinarySearch(_sorted, whole) >= 0;
     }
 
-    private ExactFraction At(ExactFraction position)
+    private (ExactFraction Value, ExactFraction Magnitude) At(ExactFraction position)
     {
         var whole = Floor(position);
         var below = (int)BigInteger.Clamp(whole.Numerator, 1, Count);
         var above = (int)BigInteger.Clamp(whole.Numerator + 1, 1, Count);
         ExactFraction lower = new(_sorted[below - 1], _parts);
         ExactFraction upper = new(_sorted[above - 1], _parts);
-        return lower + ((position - whole) * (upper - lower));
+        return (
+            lower + ((position - whole) * (upper - lower)),
+            ExactFraction.Max(ExactFraction.Abs(lower), ExactFraction.Abs(upper)));
     }
 
     private BigInteger SumOfPowers(int power)

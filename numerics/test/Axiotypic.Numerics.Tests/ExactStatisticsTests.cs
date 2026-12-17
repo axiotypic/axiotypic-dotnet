@@ -18,14 +18,15 @@ public sealed class ExactStatisticsTests
 
     // The limits for a double result, in rounding steps.
     private const double SpreadLimit = 64;
+
+    // The direct variance allows a spread of a thousandth of the mean, which magnifies the rounding of values that
+    // double cannot hold.
+    private const double ConvertedSpreadLimit = 4_096;
     private const double ShapeLimit = 256;
     private const double CorrelationLimit = 16;
     private const double QuantileLimit = 32;
 
     private const double Step = 1.0 / (1L << 53);
-    private const double HalfStep = 1.0 / (1L << 11);
-    private const double SingleStep = 1.0 / (1L << 24);
-    private const double SmallestNormal = 2.2250738585072014E-308;
 
     public static TheoryData<SampleKind> Kinds => [.. Enum.GetValues<SampleKind>()];
 
@@ -120,38 +121,7 @@ public sealed class ExactStatisticsTests
     [MemberData(nameof(Kinds))]
     public void Quantiles_MatchTheirDefinitions(SampleKind kind)
     {
-        // These are exact in binary, so the positions are too.
-        double[] probabilities = [.. Enumerable.Range(0, 17).Select(i => i / 16.0)];
-        var quantiles = new double[probabilities.Length];
-        var cutPoints = new double[6];
-
-        ForEachSample(kind, (values, exact, name) =>
-        {
-            ExactFraction largest = values.Max(Math.Abs);
-
-            foreach (var method in Enum.GetValues<QuantileMethod>())
-            {
-                SpanPrimitives.Quantiles<double>(values, probabilities, quantiles, method);
-                SpanPrimitives.Quantiles<double>(values, cutPoints, method);
-
-                for (var i = 0; i < quantiles.Length; i++)
-                {
-                    AssertQuantile(exact.Quantile(probabilities[i], method), quantiles[i], $"{method} at {i}/16");
-                }
-
-                for (var i = 0; i < cutPoints.Length; i++)
-                {
-                    AssertQuantile(exact.Quantile(new(i + 1, 7), method), cutPoints[i], $"{method} at {i + 1}/7");
-                }
-            }
-
-            void AssertQuantile(ExactFraction expected, double actual, string position)
-            {
-                // A quantile that falls on a value must be that value.
-                var limit = exact.Contains(expected) ? 0.0 : QuantileLimit * Step;
-                AssertClose(expected, actual, largest, limit, $"{name}, {position}");
-            }
-        });
+        ForEachSample(kind, (values, exact, name) => AssertQuantiles(values, exact, name));
     }
 
     [Fact]
@@ -160,8 +130,12 @@ public sealed class ExactStatisticsTests
         for (var seed = 0; seed < 4 * Samples; seed++)
         {
             var values = GeneratedSamples.CreateIntegers(seed);
-            AssertStatistics(values, v => (long)v, $"integers {seed}");
-            AssertStatistics(Array.ConvertAll(values, v => new NaInt<long>(v)), v => (long)v, $"NA integers {seed}");
+            AssertStatistics(values, v => (long)v, ConvertedSpreadLimit, $"integers {seed}");
+            AssertStatistics(
+                Array.ConvertAll(values, v => new NaInt<long>(v)),
+                v => (long)v,
+                ConvertedSpreadLimit,
+                $"NA integers {seed}");
         }
     }
 
@@ -173,7 +147,7 @@ public sealed class ExactStatisticsTests
             // Hundredths, which double cannot hold, at sizes up to the 28 digits of a decimal.
             var unit = seed % 2 == 0 ? 0.01m : 1_000_000.01m;
             var values = Array.ConvertAll(GeneratedSamples.CreateIntegers(seed), v => v * unit);
-            AssertStatistics(values, v => v, $"decimals {seed}");
+            AssertStatistics(values, v => v, ConvertedSpreadLimit, $"decimals {seed}");
         }
     }
 
@@ -186,66 +160,103 @@ public sealed class ExactStatisticsTests
             var halves = Array.ConvertAll(ordinary, v => (Half)(v * 600));
             var floats = Array.ConvertAll(ordinary, v => (float)(v * 1e36));
 
-            AssertNarrow(halves, HalfStep, $"Half {seed}");
-            AssertNarrow(floats, SingleStep, $"float {seed}");
+            AssertNarrow(halves, $"Half {seed}");
+            AssertNarrow(floats, $"float {seed}");
         }
     }
 
-    private static void AssertNarrow<T>(T[] values, double step, string name)
+    /// <summary>
+    /// Checks that each result is the <see cref="double"/> one rounded to the narrow type, and that the
+    /// <see cref="double"/> one is as close to the exact answer as for any other sample.
+    /// </summary>
+    private static void AssertNarrow<T>(T[] values, string name)
         where T : struct, IFloatingPointIeee754<T>
     {
-        var exact = new ExactSample(values.Select(v => (ExactFraction)double.CreateChecked(v)));
-        var summary = SpanPrimitives.Describe<T>(values);
-        var cutPoints = new T[6];
-
-        // A quantile near zero can come from large values, whose rounding in double still counts.
-        var smallest = (ExactFraction)(values.Max(v => Math.Abs(double.CreateChecked(v))) / (1L << 30));
-
-        // One rounding to the narrow type, and the far smaller errors of double before it.
-        var limit = step * 1.0001;
-
-        AssertClose(exact.Mean, Wide(SpanPrimitives.Mean<T>(values)), exact.MeanMagnitude, limit, name);
-        AssertClose(exact.Mean, Wide(summary.Mean), exact.MeanMagnitude, limit, name);
-        AssertClose(
-            ExactFraction.Sqrt(exact.Variance),
-            Wide(summary.StandardDeviation),
-            ExactFraction.Sqrt(exact.Variance),
-            limit,
-            name);
-        AssertClose(exact.Skewness, Wide(summary.Skewness), Scale(exact.Skewness), limit, name);
-        AssertClose(exact.Kurtosis, Wide(summary.Kurtosis), Scale(exact.Kurtosis), limit, name);
-        AssertQuantile(exact.Quantile(0.25, QuantileMethod.Linear), summary.LowerQuartile);
-        AssertQuantile(exact.Quantile(0.5, QuantileMethod.Linear), summary.Median);
-
-        foreach (var method in Enum.GetValues<QuantileMethod>())
-        {
-            SpanPrimitives.Quantiles<T>(values, cutPoints, method);
-
-            for (var i = 0; i < cutPoints.Length; i++)
-            {
-                AssertQuantile(exact.Quantile(new(i + 1, 7), method), cutPoints[i]);
-            }
-        }
-
-        void AssertQuantile(ExactFraction expected, T actual)
-        {
-            AssertClose(
-                expected, Wide(actual), ExactFraction.Max(ExactFraction.Abs(expected), smallest), limit, name);
-        }
-
-        static double Wide(T value)
+        static ExactFraction Convert(T value)
         {
             return double.CreateChecked(value);
         }
+
+        AssertStatistics(values, Convert, SpreadLimit, name);
+        AssertQuantiles(values, new ExactSample(values.Select(Convert)), name);
+
+        ReadOnlySpan<T> span = values;
+        var narrow = SpanPrimitives.Describe(span);
+        var wide = SpanPrimitives.Describe<T, double>(span);
+
+        AssertRounded(wide.Mean, narrow.Mean);
+        AssertRounded(wide.Mean, SpanPrimitives.Mean(span));
+        AssertRounded(wide.StandardDeviation, narrow.StandardDeviation);
+        AssertRounded(wide.StandardDeviation, SpanPrimitives.StandardDeviation(span));
+        AssertRounded(SpanPrimitives.Variance<T, double>(span), SpanPrimitives.Variance(span));
+        AssertRounded(wide.LowerQuartile, narrow.LowerQuartile);
+        AssertRounded(wide.Median, narrow.Median);
+        AssertRounded(wide.UpperQuartile, narrow.UpperQuartile);
+        AssertRounded(wide.Skewness, narrow.Skewness);
+        AssertRounded(wide.Skewness, SpanPrimitives.Skewness(span));
+        AssertRounded(wide.Kurtosis, narrow.Kurtosis);
+        AssertRounded(wide.Kurtosis, SpanPrimitives.Kurtosis(span));
+
+        var cutPoints = new T[6];
+        var wideCutPoints = new double[6];
+
+        foreach (var method in Enum.GetValues<QuantileMethod>())
+        {
+            SpanPrimitives.Quantiles<T>(span, cutPoints, method);
+            SpanPrimitives.Quantiles<T, double>(span, wideCutPoints, method);
+
+            for (var i = 0; i < cutPoints.Length; i++)
+            {
+                AssertRounded(wideCutPoints[i], cutPoints[i]);
+            }
+        }
+
+        void AssertRounded(double expected, T actual)
+        {
+            Assert.True(
+                T.CreateChecked(expected).Equals(actual), $"{name}: expected {expected:R} rounded, got {actual}.");
+        }
     }
 
-    /// <summary>Checks the statistics of a type whose values can round when they become double.</summary>
-    private static void AssertStatistics<T>(T[] values, Func<T, ExactFraction> convert, string name)
+    private static void AssertQuantiles<T>(T[] values, ExactSample exact, string name)
         where T : struct, INumber<T>
     {
-        // The direct variance allows a spread of a thousandth of the mean, which magnifies that rounding.
-        const double Limit = 4_096 * Step;
+        // These are exact in binary, so the positions are too.
+        double[] probabilities = [.. Enumerable.Range(0, 17).Select(i => i / 16.0)];
+        var quantiles = new double[probabilities.Length];
+        var cutPoints = new double[6];
 
+        foreach (var method in Enum.GetValues<QuantileMethod>())
+        {
+            SpanPrimitives.Quantiles<T, double>(values, probabilities, quantiles, method);
+            SpanPrimitives.Quantiles<T, double>(values, cutPoints, method);
+
+            for (var i = 0; i < quantiles.Length; i++)
+            {
+                AssertQuantile(exact.Quantile(probabilities[i], method), quantiles[i], $"{method} at {i}/16");
+            }
+
+            for (var i = 0; i < cutPoints.Length; i++)
+            {
+                AssertQuantile(exact.Quantile(new(i + 1, 7), method), cutPoints[i], $"{method} at {i + 1}/7");
+            }
+        }
+
+        void AssertQuantile(
+            (ExactFraction Value, ExactFraction Magnitude) expected, double actual, string position)
+        {
+            // A quantile that falls on a value must be that value.
+            var limit = exact.Contains(expected.Value) ? 0.0 : QuantileLimit * Step;
+            AssertClose(expected.Value, actual, expected.Magnitude, limit, $"{name}, {position}");
+        }
+    }
+
+    /// <summary>Checks the <see cref="double"/> statistics of values of any type.</summary>
+    private static void AssertStatistics<T>(
+        T[] values, Func<T, ExactFraction> convert, double spreadLimit, string name)
+        where T : struct, INumber<T>
+    {
+        var limit = spreadLimit * Step;
         var exact = new ExactSample(values.Select(convert));
         var deviation = ExactFraction.Sqrt(exact.Variance);
 
@@ -255,8 +266,8 @@ public sealed class ExactStatisticsTests
             exact.MeanMagnitude,
             ((2 * values.Length) + 2) * Step,
             name);
-        AssertClose(exact.Variance, SpanPrimitives.Variance<T, double>(values), exact.Variance, Limit, name);
-        AssertClose(deviation, SpanPrimitives.StandardDeviation<T, double>(values), deviation, Limit, name);
+        AssertClose(exact.Variance, SpanPrimitives.Variance<T, double>(values), exact.Variance, limit, name);
+        AssertClose(deviation, SpanPrimitives.StandardDeviation<T, double>(values), deviation, limit, name);
 
         if (!exact.IsConstant)
         {
@@ -289,8 +300,8 @@ public sealed class ExactStatisticsTests
 
         Assert.True(double.IsFinite(actual), $"{name}: expected {nearest:R}, got {actual}.");
 
-        // Below the smallest normal number the representable values stop getting closer together.
-        var allowed = ExactFraction.Max(scale, SmallestNormal) * limit;
+        // Near zero the representable values stop getting closer together, so a result can also be one of them out.
+        var allowed = limit == 0.0 ? ExactFraction.Zero : (scale * limit) + double.Epsilon;
         var error = ExactFraction.Abs(actual - expected);
 
         Assert.False(
