@@ -32,13 +32,13 @@ public partial class SpanPrimitivesTests
     public void Quantiles_WhenAnInteriorWeightRoundsToOne_PreservesALoneInfinity()
     {
         var cuts = new Half[15_000];
-        SpanPrimitives.Quantiles([Half.NegativeInfinity, Half.One], cuts);
+        SpanPrimitives.Quantiles([Half.NegativeInfinity, Half.One], cuts, QuantileMethod.Weibull);
 
         // The 10,000th cut falls just below the upper endpoint.
         Assert.Equal(Half.NegativeInfinity, cuts[9_999]);
         Assert.Equal(Half.One, cuts[10_000]);
 
-        SpanPrimitives.Quantiles([Half.NegativeInfinity, Half.PositiveInfinity], cuts);
+        SpanPrimitives.Quantiles([Half.NegativeInfinity, Half.PositiveInfinity], cuts, QuantileMethod.Weibull);
         Assert.True(Half.IsNaN(cuts[9_999]));
     }
 
@@ -51,7 +51,7 @@ public partial class SpanPrimitivesTests
         SpanPrimitives.Quantiles(values, quartiles);
 
         Assert.Equal([5.0, 1.0, 4.0, 2.0, 3.0], values);
-        Assert.Equal([1.5, 3.0, 4.5], quartiles);
+        Assert.Equal([2.0, 3.0, 4.0], quartiles);
     }
 
     [Fact]

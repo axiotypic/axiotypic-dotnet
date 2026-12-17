@@ -56,8 +56,31 @@ even for empty input.
 
 ## Quantiles
 
-Quantiles use positions `(i / n) * (length + 1) - 1` in the sorted sample and clamp outside positions
-to the endpoints. They do not extrapolate. A singleton repeats its value at each cut point.
+`Quantile` takes one probability from 0 to 1. `Quantiles` takes several, or divides the data into equal
+intervals and returns the cut points. `QuantileMethod` names the nine methods of Hyndman and Fan as NumPy
+does. The default is `Linear`, which is also the default in NumPy and R.
+
+Positions outside the sample take its smallest or largest value. They are not extrapolated. A singleton
+repeats its value at each cut point. A missing value makes every quantile NaN. Name the result type for an
+integer or NA input, as in `series.Quantile<NaInt<int>, double>(0.9)`.
+
+## Skewness, kurtosis and Describe
+
+`Skewness` and `Kurtosis` are the sample forms, as `Variance` is. They need at least three and four values.
+`PopulationSkewness` and `PopulationKurtosis` are the uncorrected forms, which SciPy returns by default.
+Kurtosis is excess kurtosis, so a normal distribution has a kurtosis of zero. Data whose values are all the
+same has neither, and gives NaN.
+
+`Describe` returns the count, mean, sample standard deviation, extrema, quartiles, skewness and kurtosis. A
+statistic that needs more values than the sample has is NaN. A missing value makes every statistic except the
+count NaN.
+
+## Correlation
+
+`PearsonCorrelation` measures how close pairs lie to a straight line, and `SpearmanCorrelation` how
+consistently one value rises with the other. Equal values share the mean of their ranks. Both need at least
+two pairs. A missing value on either side, or a side whose values are all the same, gives NaN. To correlate
+two element types, name them and the result: `ages.PearsonCorrelation<int, double, double>(scores)`.
 
 ## Resampling
 

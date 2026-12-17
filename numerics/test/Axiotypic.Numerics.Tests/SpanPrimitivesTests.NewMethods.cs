@@ -122,7 +122,7 @@ public partial class SpanPrimitivesTests
         //   → [1.5, 3.0, 4.5]
         ReadOnlySpan<double> x = [1, 2, 3, 4, 5];
         var q = new double[3];
-        SpanPrimitives.Quantiles(x, q);
+        SpanPrimitives.Quantiles(x, q, QuantileMethod.Weibull);
         Assert.Equal(3, q.Length);
         Assert.Equal(1.5, q[0], 1e-10);
         Assert.Equal(3.0, q[1], 1e-10);

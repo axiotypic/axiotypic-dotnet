@@ -164,9 +164,9 @@ public partial class SeriesPrimitivesTests
         Series<double> x = [1.0, 2.0, 3.0, 4.0, 5.0];
         var q = x.Quantiles(4).ToArray();
         Assert.Equal(3, q.Length);
-        Assert.Equal(1.5, q[0], 1e-10);
+        Assert.Equal(2.0, q[0], 1e-10);
         Assert.Equal(3.0, q[1], 1e-10);
-        Assert.Equal(4.5, q[2], 1e-10);
+        Assert.Equal(4.0, q[2], 1e-10);
     }
 
     // -------- Element-wise math --------
