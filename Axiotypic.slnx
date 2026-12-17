@@ -10,6 +10,13 @@
     <Project Path="numerics/test/Axiotypic.Numerics.Tests/Axiotypic.Numerics.Tests.csproj" />
     <Project Path="numerics/benchmarks/Axiotypic.Numerics.Benchmarks/Axiotypic.Numerics.Benchmarks.csproj" />
   </Folder>
+  <Folder Name="/Outcomes/">
+    <Project Path="outcomes/src/Axiotypic.Notifications/Axiotypic.Notifications.csproj" />
+    <Project Path="outcomes/src/Axiotypic.Outcomes.Generators/Axiotypic.Outcomes.Generators.csproj" />
+    <Project Path="outcomes/src/Axiotypic.Outcomes/Axiotypic.Outcomes.csproj" />
+    <Project Path="outcomes/test/Axiotypic.Notifications.Tests/Axiotypic.Notifications.Tests.csproj" />
+    <Project Path="outcomes/test/Axiotypic.Outcomes.Tests/Axiotypic.Outcomes.Tests.csproj" />
+  </Folder>
   <Folder Name="/Values/">
     <Project Path="values/src/Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj" />
     <Project Path="values/test/Axiotypic.Values.Primitives.Tests/Axiotypic.Values.Primitives.Tests.csproj" />

@@ -8,6 +8,7 @@ General-purpose .NET libraries.
 | --- | --- |
 | `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
 | `numerics/` | [Ranges](numerics/src/Axiotypic.Numerics.Ranges/README.md), [labelled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md) |
+| `outcomes/` | [Operation outcomes as C# unions](outcomes/src/Axiotypic.Outcomes/README.md), [notifications and diagnostic codes](outcomes/src/Axiotypic.Notifications/README.md) |
 | `values/` | [Primitives](values/src/Axiotypic.Values.Primitives/README.md), [value types](values/src/Axiotypic.Values/README.md), [abstractions](values/src/Axiotypic.Values.Abstractions/README.md) and [source generators](values/src/Axiotypic.Values.Generators/readme.md) |
 
 ### Layout of a family
@@ -23,7 +24,7 @@ General-purpose .NET libraries.
 
 - **Build properties.** The family's `Directory.Build.props` imports the root one with `GetPathOfFileAbove`
   and sets the family's version.
-- **Target frameworks.** Libraries target `$(LibraryTargetFrameworks)` by default. The source generator targets `netstandard2.0`.
+- **Target frameworks.** Libraries target `$(LibraryTargetFrameworks)` by default. Source generators target `netstandard2.0`.
 - **Tests.** Projects named `*.Tests` are test projects. `Directory.Build.targets` sets them up with xUnit v3
   on Microsoft.Testing.Platform.
 - **Benchmarks.** Optional `*.Benchmarks` projects use BenchmarkDotNet. CI builds them without running them.
@@ -76,7 +77,7 @@ a quick check that the selected cases run. BenchmarkDotNet writes reports to `Be
 `publish.yml` checks that the tag is on `main` and matches the family's version, builds and tests the
 family, and pushes the family's own packages to the repository owner's GitHub Packages feed. A package
 that depends on another family needs that family's version on the feed first. Release Collections,
-then Values, then Numerics. A rerun skips versions already on the feed.
+then Values, then Numerics. Outcomes depends on no other family. A rerun skips versions already on the feed.
 
 ## Rules
 

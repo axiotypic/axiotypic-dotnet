@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>The contract for operations that return a C# union of named success and failure records, with the generator for its common view.</Description>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackOutcomeGenerator</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Axiotypic.Notifications/Axiotypic.Notifications.csproj" />
+    <ProjectReference Include="../Axiotypic.Outcomes.Generators/Axiotypic.Outcomes.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="buildTransitive/Axiotypic.Outcomes.props" Pack="true" PackagePath="build;buildTransitive" />
+  </ItemGroup>
+  <Target Name="PackOutcomeGenerator" DependsOnTargets="ResolveProjectReferences">
+    <ItemGroup>
+      <_OutcomeGenerator Include="@(Analyzer)" Condition="'%(Filename)%(Extension)' == 'Axiotypic.Outcomes.Generators.dll'" />
+      <TfmSpecificPackageFile Include="@(_OutcomeGenerator)" PackagePath="analyzers/dotnet/cs/" />
+    </ItemGroup>
+    <Error Condition="'@(_OutcomeGenerator)' == ''" Text="The outcome union generator is missing from the package." />
+  </Target>
+</Project>
