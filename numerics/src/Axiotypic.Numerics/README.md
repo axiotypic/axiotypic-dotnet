@@ -116,6 +116,39 @@ the largest relative error found is about 2e-14 for probabilities from 1e-8 and 
 reaches 2e-13 for a probability of 1e-300 or less than one degree of freedom. These checks go up to a million degrees
 of freedom, or 1e9 for t.
 
+## Hypothesis tests
+
+`TTest` and `ChiSquaredTest` accept spans and series of any number type, and calculate in `double`.
+
+| Method | SciPy name | Question |
+| --- | --- | --- |
+| `TTest.OneSample(sample, mean)` | `ttest_1samp` | Is the population's mean this value? |
+| `TTest.Paired(x, y)` | `ttest_rel` | Is the mean difference between pairs zero? |
+| `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
+| `ChiSquaredTest.GoodnessOfFit(observed, expected)` | `chisquare` | Do counts fit a distribution? |
+| `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
+
+```csharp
+double[] treated = [10.2, 11.5, 9.8, 12.1, 10.9];
+double[] control = [8.9, 9.4, 10.1, 9.0];
+
+var result = TTest.TwoSample(treated, control);
+var p = result.PValue;                                // 0.0188
+var (lower, upper) = result.GetConfidenceInterval();  // 0.353 to 2.747, for the difference of 1.55.
+```
+
+`TwoSample` is Welch's test, which does not assume that the variances are equal. SciPy assumes it by default. For the
+same result, set `equalVariances: true`. Pass an `AlternativeHypothesis` for a one-sided test, and a `difference` to
+test for one other than zero.
+
+A missing or infinite value gives a p-value of NaN. Samples without any spread give an infinite statistic and a
+p-value of zero, as in SciPy, or NaN if there is also no difference.
+
+The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` tests whether every category is equally
+likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless
+`continuityCorrection` is `false`. A row or column of zeros gives NaN, so leave it out. The p-values are
+approximations, so check `SmallestExpectedCount`. A common rule is that it should be at least five.
+
 ## Resampling
 
 `Resampler.Resample` groups observations into calendar periods, with weeks starting on Sunday.

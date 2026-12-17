@@ -22,7 +22,7 @@ internal readonly struct SampleVariance
     }
 
     /// <summary>Divides the sum of the squared deviations of a non-empty sample by <paramref name="divisor"/>.</summary>
-    public static SampleVariance Create<T>(ReadOnlySpan<T> span, int divisor)
+    public static SampleVariance Create<T>(ReadOnlySpan<T> span, double divisor)
         where T : struct, INumberBase<T>
     {
         var mean = SpanPrimitives.Mean<T, double>(span);
@@ -69,9 +69,10 @@ internal readonly struct SampleVariance
         return double.ScaleB(_scaled, 2 * _exponent);
     }
 
-    public double GetStandardDeviation()
+    /// <summary>Gets the standard deviation, divided by two to the power of <paramref name="exponent"/>.</summary>
+    public double GetStandardDeviation(int exponent = 0)
     {
-        return double.ScaleB(Math.Sqrt(_scaled), _exponent);
+        return double.ScaleB(Math.Sqrt(_scaled), _exponent - exponent);
     }
 
     private static bool IsAccurate<T>(double squares, double mean, int count)
