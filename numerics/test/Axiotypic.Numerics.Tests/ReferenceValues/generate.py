@@ -1,14 +1,20 @@
-"""Writes statistics.json, the NumPy and SciPy results that StatisticsReferenceTests compares with.
+"""Writes the NumPy, SciPy and pandas results that the reference tests compare with.
 
-Run it with `python generate.py` in this directory after installing numpy and scipy.
+statistics.json serves StatisticsReferenceTests, and resampling.json serves ResamplingReferenceTests. Run
+`uv run --locked generate.py` in this directory. uv installs the versions in uv.lock, so running it again without
+changing anything leaves both files as they were.
 """
 
 import json
+import math
+from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
-import scipy
+import pandas as pd
 from scipy import stats
+
+DIRECTORY = Path(__file__).parent
 
 METHODS = [
     "linear",
@@ -22,6 +28,16 @@ METHODS = [
     "normal_unbiased",
 ]
 PROBABILITIES = [0.0, 0.01, 0.05, 0.1, 0.25, 0.3, 1 / 3, 0.5, 0.625, 0.75, 0.9, 0.95, 0.99, 1.0]
+
+
+# The pandas rule for each ResamplingFrequency. Weeks run from Sunday up to the next Sunday.
+FREQUENCIES = {
+    "Daily": {"rule": "D"},
+    "Weekly": {"rule": "W-SUN", "closed": "left", "label": "left"},
+    "Monthly": {"rule": "MS"},
+    "Yearly": {"rule": "YS"},
+}
+METHODS_OF_RESAMPLING = ["Mean", "Sum", "First", "Last", "Min", "Max"]
 
 
 def round_trip(values):
@@ -64,13 +80,30 @@ def pairs():
     yield "different_scales", 1e-120 * x, 1e120 * (x + rng.normal(0, 1, 60))
 
 
+def single_mode(x):
+    """The most frequent value, or None for a tie, which libraries break differently."""
+    values, counts = np.unique(x, return_counts=True)
+    modes = values[counts == counts.max()]
+    return float(modes[0]) if len(modes) == 1 else None
+
+
 def sample_entry(name, values):
     x = np.asarray(values, dtype=float)
+    positive = bool(np.min(x) > 0)
     return {
         "name": name,
         "values": round_trip(x),
+        # The standard library's sum is exact before its one rounding.
+        "sum": math.fsum(x),
         "mean": float(np.mean(x)),
+        "geometricMean": float(stats.gmean(x)) if positive else None,
+        "harmonicMean": float(stats.hmean(x)) if positive else None,
+        "median": float(np.median(x)),
+        "mode": single_mode(x),
+        "variance": float(np.var(x, ddof=1)),
+        "populationVariance": float(np.var(x)),
         "standardDeviation": float(np.std(x, ddof=1)),
+        "populationStandardDeviation": float(np.std(x)),
         # SciPy calls the population forms biased.
         "skewness": float(stats.skew(unscaled(x), bias=False)),
         "populationSkewness": float(stats.skew(unscaled(x))),
@@ -90,14 +123,63 @@ def pair_entry(name, x, y):
     }
 
 
-document = {
-    "numpy": np.__version__,
-    "scipy": scipy.__version__,
-    "probabilities": PROBABILITIES,
-    "samples": [sample_entry(*s) for s in samples()],
-    "pairs": [pair_entry(*p) for p in pairs()],
-}
+def observation_times(rng, start, count):
+    """Irregular times in milliseconds, with gaps of several days and times on and just before midnight."""
+    day = 86_400_000
+    times = np.datetime64(start, "ms").astype(np.int64) + np.cumsum(rng.exponential(1.5 * day, count).astype(np.int64))
+    midnight = times // day * day
+    times = np.where(np.arange(count) % 7 == 0, midnight, times)
+    times = np.where(np.arange(count) % 11 == 0, midnight + day - 1, times)
+    return np.sort(times)
 
-Path(__file__).with_name("statistics.json").write_text(
-    json.dumps(document, indent=1, allow_nan=False) + "\n", encoding="utf-8", newline="\n"
+
+def observations():
+    rng = np.random.default_rng(20201217)
+    # Two year ends and a leap day.
+    yield "leap_year", observation_times(rng, "2019-12-20", 260), rng.normal(100, 15, 260)
+    # Times before and after zero in Unix time.
+    yield "around_1970", observation_times(rng, "1969-10-30", 80), rng.normal(0, 1, 80)
+    yield "whole_numbers", observation_times(rng, "2023-11-01", 80), rng.integers(-50, 50, 80)
+
+
+def resampled(series, frequency, method):
+    groups = series.resample(**FREQUENCIES[frequency])
+    # pandas keeps the periods without observations, and the resampler leaves them out.
+    return groups.agg(method.lower())[groups.count() > 0]
+
+
+def observation_entry(name, times, values):
+    series = pd.Series(np.asarray(values, dtype=float), index=pd.DatetimeIndex(times.astype("datetime64[ms]")))
+    results = {}
+    for frequency in FREQUENCIES:
+        columns = {m: resampled(series, frequency, m) for m in METHODS_OF_RESAMPLING}
+        results[frequency] = {
+            "Period": [t.strftime("%Y-%m-%d") for t in columns["Mean"].index],
+            **{m: round_trip(c) for m, c in columns.items()},
+            # The sum of the magnitudes, which the rounding of a sum or a mean is measured against.
+            "Magnitude": round_trip(resampled(series.abs(), frequency, "Sum")),
+        }
+    return {
+        "name": name,
+        "unixMilliseconds": [int(t) for t in times],
+        "values": round_trip(values),
+        "results": results,
+    }
+
+
+def write(name, document):
+    text = json.dumps(document, indent=1, allow_nan=False) + "\n"
+    (DIRECTORY / name).write_text(text, encoding="utf-8", newline="\n")
+
+
+versions = {package: version(package) for package in ("numpy", "pandas", "scipy")}
+write(
+    "statistics.json",
+    {
+        "versions": versions,
+        "probabilities": PROBABILITIES,
+        "samples": [sample_entry(*s) for s in samples()],
+        "pairs": [pair_entry(*p) for p in pairs()],
+    },
 )
+write("resampling.json", {"versions": versions, "observations": [observation_entry(*o) for o in observations()]})
