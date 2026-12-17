@@ -100,7 +100,7 @@ public sealed class DiagnosticCodeTests
     [InlineData("ABCD12345678", "", false)]
     [InlineData("ABCD12345678", "not a code", false)]
     [InlineData("ABCD12345678", null, false)]
-    [InlineData("", null, false)]
+    [InlineData("", null, true)]
     public void String_equality_is_the_same_in_both_orders(string value, string? text, bool expected)
     {
         var code = string.IsNullOrEmpty(value) ? DiagnosticCode.Empty : new DiagnosticCode(value);
@@ -109,6 +109,60 @@ public sealed class DiagnosticCodeTests
         Assert.Equal(expected, text == code);
         Assert.Equal(!expected, code != text);
         Assert.Equal(!expected, text != code);
+    }
+
+    [Theory]
+    [InlineData("ABCD12345678", "ABCD12345678", true)]
+    [InlineData("ABCD12345678", "", false)]
+    [InlineData("ABCD12345678", "not a code", false)]
+    [InlineData("ABCD12345678", null, false)]
+    [InlineData("", "", true)]
+    [InlineData("", null, false)]
+    [InlineData(null, "ABCD12345678", false)]
+    [InlineData(null, "not a code", false)]
+    [InlineData(null, "", false)]
+    [InlineData(null, null, true)]
+    public void Nullable_codes_compare_with_strings(string? value, string? text, bool expected)
+    {
+        var code = CreateNullable(value);
+
+        Assert.Equal(expected, code == text);
+        Assert.Equal(expected, text == code);
+        Assert.Equal(!expected, code != text);
+        Assert.Equal(!expected, text != code);
+    }
+
+    // Each comparison must also compile: conversions in both directions once made several of them ambiguous.
+    [Fact]
+    public void Codes_compare_with_literals_nullable_codes_null_and_default()
+    {
+        var code = new DiagnosticCode("ABCD12345678");
+        var some = CreateNullable("ABCD12345678");
+        var none = CreateNullable(null);
+        var notification = Notification.Error(code, "Message");
+
+        Assert.True(notification?.Code == "ABCD12345678");
+        Assert.True("ABCD12345678" == some);
+        Assert.True(some == code);
+        Assert.True(code == some);
+        Assert.False(none == code);
+        Assert.True(none == null);
+        Assert.True(null == none);
+        Assert.False(some == null);
+        Assert.True(none == default);
+        Assert.False(code == default);
+        Assert.True(DiagnosticCode.Empty == default);
+        Assert.False(CreateNullable("") == null);
+    }
+
+    private static DiagnosticCode? CreateNullable(string? value)
+    {
+        return value switch
+        {
+            null => (DiagnosticCode?)null,
+            "" => DiagnosticCode.Empty,
+            _ => new DiagnosticCode(value),
+        };
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using Axiotypic.Notifications;
 
 namespace Axiotypic.Outcomes.Tests;
@@ -50,8 +51,30 @@ public sealed partial class OutcomeTests
         Assert.Throws<ArgumentException>(() => ok with { Notifications = [error] });
         Assert.Throws<ArgumentException>(() => ok with { Notifications = [null!] });
         Assert.Throws<ArgumentNullException>(() => ok with { Notifications = null! });
+        Assert.Throws<ArgumentException>(() => ok with { Notifications = default(ImmutableArray<Notification>) });
         var failed = new ValidationFailedOutcome { Notifications = [error] };
         Assert.Same(error, Assert.Single(failed.Notifications));
-        Assert.DoesNotContain(ok.Value, ok.ToString(), StringComparison.Ordinal);
+        Assert.Equal("Found", ok.ToString());
+        Assert.Equal("ValidationFailedOutcome", failed.ToString());
+    }
+
+    [Fact]
+    public void Equality_compares_the_case_identifier_values_and_notifications()
+    {
+        var id = Guid.NewGuid();
+        Found<int> Create(int value, params string[] codes) => new(value)
+        {
+            ResultId = id,
+            Notifications = [.. codes.Select(code => Notification.Warning(code, "A warning."))],
+        };
+        var found = Create(1, "TEST123001", "TEST123002");
+
+        Assert.Equal(found, Create(1, "TEST123001", "TEST123002"));
+        Assert.Equal(found.GetHashCode(), Create(1, "TEST123001", "TEST123002").GetHashCode());
+        Assert.NotEqual(found, Create(2, "TEST123001", "TEST123002"));
+        Assert.NotEqual(found, Create(1, "TEST123002", "TEST123001"));
+        Assert.NotEqual(found, Create(1));
+        Assert.NotEqual(found, found with { ResultId = Guid.NewGuid() });
+        Assert.NotEqual<Outcome>(new NotFoundOutcome { ResultId = id }, new ConflictOutcome { ResultId = id });
     }
 }

@@ -37,6 +37,11 @@ public abstract record Outcome : IHasNotifications
         init
         {
             ArgumentNullException.ThrowIfNull(value);
+            if (value is ImmutableArray<Notification> { IsDefault: true })
+            {
+                throw new ArgumentException("Notifications must not be a default array.", nameof(value));
+            }
+
             var snapshot = value.ToImmutableArray();
             foreach (var notification in snapshot)
             {
@@ -50,8 +55,30 @@ public abstract record Outcome : IHasNotifications
         }
     } = ImmutableArray<Notification>.Empty;
 
+    /// <summary>
+    /// Determines whether two outcomes are the same case, with the same identifier and equal notifications in the
+    /// same order. Derived records also compare their own values.
+    /// </summary>
+    public virtual bool Equals(Outcome? other)
+    {
+        return ReferenceEquals(this, other)
+            || (other is not null
+                && EqualityContract == other.EqualityContract
+                && ResultId == other.ResultId
+                && Notifications.SequenceEqual(other.Notifications));
+    }
+
+    /// <inheritdoc />
+    public override int GetHashCode() => HashCode.Combine(EqualityContract, ResultId);
+
     /// <summary>Returns the case name without including its payload or notifications.</summary>
-    public sealed override string ToString() => GetType().Name;
+    public sealed override string ToString()
+    {
+        // A generic type's name ends with its arity, such as Found`1.
+        var name = GetType().Name;
+        var arity = name.IndexOf('`', StringComparison.Ordinal);
+        return arity < 0 ? name : name[..arity];
+    }
 }
 
 /// <summary>Base for successful cases, including completions with warnings.</summary>

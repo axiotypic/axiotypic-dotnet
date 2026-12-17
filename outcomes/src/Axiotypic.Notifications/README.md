@@ -17,7 +17,8 @@ if (notifications.AnyErrors())
 ```
 
 A `DiagnosticCode` is three or four uppercase ASCII letters followed by six to eight digits. Converting an
-invalid string throws an exception, so use `DiagnosticCode.TryParse` for input you do not control.
+invalid string throws an exception, so use `DiagnosticCode.TryParse` for input you do not control. Comparing a
+code with a string never throws. Call `ToString` to get the text of a code.
 
 `System.Text.Json` writes a code as a string and a level by its name in lowercase:
 

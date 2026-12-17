@@ -4,9 +4,8 @@
 namespace Axiotypic.Notifications;
 
 /// <summary>
-/// Represents a notification produced by application code to communicate a
-/// diagnostic message, optionally accompanied by a <see cref="DiagnosticCode"/>
-/// and a <see cref="NotificationLevel"/> severity.
+/// Represents a notification produced by application code. It has a <see cref="DiagnosticCode"/>, a
+/// <see cref="NotificationLevel"/> severity and a message.
 /// </summary>
 public interface INotification
 {

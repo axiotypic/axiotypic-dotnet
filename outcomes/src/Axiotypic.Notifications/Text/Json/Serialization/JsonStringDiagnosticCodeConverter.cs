@@ -28,6 +28,33 @@ public class JsonStringDiagnosticCodeConverter : JsonConverter<DiagnosticCode>
             ThrowCannotRead();
         }
 
+        return ReadText(ref reader);
+    }
+
+    /// <inheritdoc/>
+    public override void Write(Utf8JsonWriter writer, DiagnosticCode value, JsonSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteStringValue(value.AsSpan());
+    }
+
+    /// <inheritdoc/>
+    public override DiagnosticCode ReadAsPropertyName(
+        ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        return ReadText(ref reader);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteAsPropertyName(
+        Utf8JsonWriter writer, DiagnosticCode value, JsonSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WritePropertyName(value.AsSpan());
+    }
+
+    private static DiagnosticCode ReadText(ref Utf8JsonReader reader)
+    {
         var length = reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length;
         if (length > MaxEscapedLength)
         {
@@ -48,13 +75,6 @@ public class JsonStringDiagnosticCodeConverter : JsonConverter<DiagnosticCode>
         }
 
         return code;
-    }
-
-    /// <inheritdoc/>
-    public override void Write(Utf8JsonWriter writer, DiagnosticCode value, JsonSerializerOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteStringValue(value.AsSpan());
     }
 
     // JsonException (not FormatException) because the input is at fault: a web framework can

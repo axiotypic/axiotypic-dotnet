@@ -84,6 +84,8 @@ public sealed record Notification : INotification
     /// <inheritdoc />
     [JsonPropertyName("level")]
     [JsonRequired]
+    // Reading requires the level, so write Trace even when the options ignore default values.
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public NotificationLevel Level
     {
         get;

@@ -165,11 +165,12 @@ public readonly struct DiagnosticCode
     }
 
     /// <summary>
-    /// Determines whether the specified <see cref="DiagnosticCode"/> equals the specified string.
+    /// Determines whether the specified <see cref="DiagnosticCode"/> equals the specified string. A null string
+    /// equals an empty code.
     /// </summary>
     public static bool Equals(DiagnosticCode a, string? b)
     {
-        return b is not null && Equals(a, b.AsSpan());
+        return Equals(a, b.AsSpan());
     }
 
     /// <summary>
@@ -187,7 +188,7 @@ public readonly struct DiagnosticCode
     }
 
     /// <summary>
-    /// Determines whether this code equals the specified string.
+    /// Determines whether this code equals the specified string. A null string equals an empty code.
     /// </summary>
     public bool Equals(string? other)
     {
@@ -225,8 +226,12 @@ public readonly struct DiagnosticCode
     }
 
     /// <summary>
-    /// Determines whether the specified <see cref="DiagnosticCode"/> is equal to the specified string.
+    /// Determines whether the specified <see cref="DiagnosticCode"/> is equal to the specified string. A null
+    /// string equals an empty code.
     /// </summary>
+    /// <remarks>
+    /// The compiler also chooses this operator for <c>code == default</c>.
+    /// </remarks>
     public static bool operator ==(DiagnosticCode left, string? right)
     {
         return left.Equals(right);
@@ -241,7 +246,8 @@ public readonly struct DiagnosticCode
     }
 
     /// <summary>
-    /// Determines whether the specified string is equal to the specified <see cref="DiagnosticCode"/>.
+    /// Determines whether the specified string is equal to the specified <see cref="DiagnosticCode"/>. A null
+    /// string equals an empty code.
     /// </summary>
     public static bool operator ==(string? left, DiagnosticCode right)
     {
@@ -252,6 +258,40 @@ public readonly struct DiagnosticCode
     /// Determines whether the specified string is not equal to the specified <see cref="DiagnosticCode"/>.
     /// </summary>
     public static bool operator !=(string? left, DiagnosticCode right)
+    {
+        return !(left == right);
+    }
+
+    /// <summary>
+    /// Determines whether a nullable <see cref="DiagnosticCode"/> is equal to the specified string. A null string
+    /// equals only a null code.
+    /// </summary>
+    public static bool operator ==(DiagnosticCode? left, string? right)
+    {
+        return left is { } code ? right is not null && code.Equals(right) : right is null;
+    }
+
+    /// <summary>
+    /// Determines whether a nullable <see cref="DiagnosticCode"/> is not equal to the specified string.
+    /// </summary>
+    public static bool operator !=(DiagnosticCode? left, string? right)
+    {
+        return !(left == right);
+    }
+
+    /// <summary>
+    /// Determines whether the specified string is equal to a nullable <see cref="DiagnosticCode"/>. A null string
+    /// equals only a null code.
+    /// </summary>
+    public static bool operator ==(string? left, DiagnosticCode? right)
+    {
+        return right == left;
+    }
+
+    /// <summary>
+    /// Determines whether the specified string is not equal to a nullable <see cref="DiagnosticCode"/>.
+    /// </summary>
+    public static bool operator !=(string? left, DiagnosticCode? right)
     {
         return !(left == right);
     }
@@ -383,9 +423,12 @@ public readonly struct DiagnosticCode
     }
 
     /// <summary>
-    /// Implicitly converts the specified <see cref="DiagnosticCode"/> to its string representation.
+    /// Explicitly converts the specified <see cref="DiagnosticCode"/> to its string representation.
     /// </summary>
-    public static implicit operator string(DiagnosticCode code)
+    /// <remarks>
+    /// Implicit conversions in both directions would make comparisons with a nullable code ambiguous.
+    /// </remarks>
+    public static explicit operator string(DiagnosticCode code)
     {
         return code.ToString();
     }

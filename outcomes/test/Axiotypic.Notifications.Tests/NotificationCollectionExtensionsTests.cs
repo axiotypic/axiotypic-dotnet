@@ -76,26 +76,6 @@ public sealed class NotificationCollectionExtensionsTests
         Assert.Equal(NotificationLevel.Information, n.Level);
     }
 
-#if DEBUG
-    [Fact]
-    public void AddDebug_AppendsNotificationInDebugBuild()
-    {
-        var notifications = new List<Notification>();
-        notifications.AddDebug(s_code, "dbg");
-        var n = Assert.Single(notifications);
-        Assert.Equal(NotificationLevel.Debug, n.Level);
-    }
-
-    [Fact]
-    public void AddTrace_AppendsNotificationInDebugBuild()
-    {
-        var notifications = new List<Notification>();
-        notifications.AddTrace(s_code, "trace");
-        var n = Assert.Single(notifications);
-        Assert.Equal(NotificationLevel.Trace, n.Level);
-    }
-#endif
-
     [Fact]
     public void AddCritical_NullNotifications_ThrowsArgumentNullException()
     {

@@ -68,4 +68,5 @@ To generate `AsOutcome` for other types, set these MSBuild properties to their m
 | `OutcomeUnionSuccessBase` | `SuccessfulOutcome` in the contract's namespace |
 | `OutcomeUnionFailureBase` | `UnsuccessfulOutcome` in the contract's namespace |
 
-The contract must declare or inherit an `AsOutcome` property.
+The contract must declare or inherit an `AsOutcome` property. The generator then ignores unions that implement
+only `Axiotypic.Outcomes.IOutcomeUnion`.

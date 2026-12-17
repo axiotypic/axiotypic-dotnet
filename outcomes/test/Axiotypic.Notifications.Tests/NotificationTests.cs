@@ -313,6 +313,32 @@ public class NotificationTests
     }
 
     [Fact]
+    public void Codes_round_trip_as_dictionary_keys()
+    {
+        var counts = new Dictionary<DiagnosticCode, int> { ["CODE123456"] = 2, [DiagnosticCode.Empty] = 1 };
+
+        var json = JsonSerializer.Serialize(counts);
+
+        Assert.Equal("""{"CODE123456":2,"":1}""", json);
+        Assert.Equal(counts, JsonSerializer.Deserialize<Dictionary<DiagnosticCode, int>>(json));
+        _ = Assert.Throws<JsonException>(
+            () => JsonSerializer.Deserialize<Dictionary<DiagnosticCode, int>>("""{"not a code":2}"""));
+    }
+
+    // Trace is the default level, and reading requires a level.
+    [Theory]
+    [InlineData(NotificationLevel.Trace)]
+    [InlineData(NotificationLevel.Error)]
+    public void Round_trips_when_the_options_ignore_default_values(NotificationLevel level)
+    {
+        var options = new JsonSerializerOptions { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault };
+        var notification = new Notification("CODE123456", level, "Message");
+
+        Assert.Equal(notification,
+            JsonSerializer.Deserialize<Notification>(JsonSerializer.Serialize(notification, options), options));
+    }
+
+    [Fact]
     public void An_empty_code_round_trips_on_its_own_but_not_in_a_notification()
     {
         Assert.Equal("\"\"", JsonSerializer.Serialize(DiagnosticCode.Empty));
