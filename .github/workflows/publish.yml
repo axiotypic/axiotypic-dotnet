@@ -23,7 +23,7 @@ env:
 jobs:
   release:
     name: Check the tag
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     outputs:
       family: ${{ steps.tag.outputs.family }}
       version: ${{ steps.tag.outputs.version }}
@@ -82,11 +82,12 @@ jobs:
     needs: release
     uses: ./.github/workflows/build.yml
     with:
+      runner: ubuntu-26.04-arm
       solution: ${{ needs.release.outputs.family }}/${{ needs.release.outputs.family }}.slnf
 
   publish:
     needs: [release, build]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     permissions:
       contents: read
       packages: write
