@@ -238,6 +238,26 @@ public sealed class OutcomeUnionGeneratorTests
         Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
     }
 
+    [Fact]
+    public void Targets_a_contract_whose_namespace_is_a_keyword()
+    {
+        var (output, generator) = Compile("""
+            namespace @event.Operations
+            {
+                public abstract record Outcome { public abstract bool IsSuccess { get; } }
+                public abstract record SuccessfulOutcome : Outcome { public sealed override bool IsSuccess => true; }
+                public abstract record UnsuccessfulOutcome : Outcome { public sealed override bool IsSuccess => false; }
+                public interface IOutcomeUnion { Outcome AsOutcome { get; } }
+                public sealed record Done : SuccessfulOutcome;
+                public partial union Choice(Done) : IOutcomeUnion;
+            }
+            """, new Dictionary<string, string> { ["build_property.OutcomeUnionContract"] = "event.Operations.IOutcomeUnion" });
+
+        Assert.Empty(generator.Diagnostics);
+        _ = Assert.Single(generator.GeneratedTrees);
+        Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
     private sealed class BuildProperties(IReadOnlyDictionary<string, string> values) : AnalyzerConfigOptionsProvider
     {
         private static readonly Options s_none = new(new Dictionary<string, string>());

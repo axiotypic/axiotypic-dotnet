@@ -1,8 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.ComponentModel;
+using System.Text.Json;
 using System.Text.Json.Serialization;
-using Axiotypic.Notifications.Text.Json.Serialization;
 
 namespace Axiotypic.Notifications;
 
@@ -37,17 +38,34 @@ public sealed record Notification : INotification
     /// <param name="message">A non-empty human-readable message.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is not a defined
     /// <see cref="NotificationLevel"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="message"/> is empty.</exception>
+    /// <exception cref="ArgumentException"><paramref name="code"/> or <paramref name="message"/> is empty.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="message"/> is <see langword="null"/>.</exception>
-    [JsonConstructor]
     public Notification(DiagnosticCode code, NotificationLevel level, string message)
     {
-        if (!Enum.IsDefined(level))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level), level, "Invalid notification level.");
-        }
+        Code = CheckCode(code, nameof(code));
+        Level = CheckLevel(level, nameof(level));
+        Message = CheckMessage(message, nameof(message));
+    }
 
-        ArgumentException.ThrowIfNullOrEmpty(message);
+    /// <summary>
+    /// Initialises a <see cref="Notification"/> read from JSON. Use the other constructors in code.
+    /// </summary>
+    /// <param name="level">The severity of the notification.</param>
+    /// <param name="message">The message.</param>
+    /// <param name="code">The diagnostic code.</param>
+    /// <exception cref="JsonException">A value is missing or invalid.</exception>
+    /// <remarks>
+    /// Public because source-generated metadata cannot call a private constructor. Checking here rather than in a
+    /// converter keeps the type of the message in generated JSON schemas.
+    /// </remarks>
+    [JsonConstructor]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public Notification(NotificationLevel level, string message, DiagnosticCode code)
+    {
+        if (code == DiagnosticCode.Empty || !Enum.IsDefined(level) || string.IsNullOrEmpty(message))
+        {
+            throw new JsonException("A notification must have a code, a level and a message.");
+        }
 
         Code = code;
         Level = level;
@@ -55,20 +73,31 @@ public sealed record Notification : INotification
     }
 
     /// <inheritdoc />
-    [JsonInclude]
     [JsonPropertyName("code")]
-    [JsonConverter(typeof(JsonStringDiagnosticCodeConverter))]
-    public DiagnosticCode Code { get; }
+    [JsonRequired]
+    public DiagnosticCode Code
+    {
+        get;
+        init => field = CheckCode(value, nameof(value));
+    }
 
     /// <inheritdoc />
-    [JsonInclude]
     [JsonPropertyName("level")]
-    public NotificationLevel Level { get; }
+    [JsonRequired]
+    public NotificationLevel Level
+    {
+        get;
+        init => field = CheckLevel(value, nameof(value));
+    }
 
     /// <inheritdoc />
-    [JsonInclude]
     [JsonPropertyName("message")]
-    public string Message { get; }
+    [JsonRequired]
+    public string Message
+    {
+        get;
+        init => field = CheckMessage(value, nameof(value));
+    }
 
     /// <summary>The request field this notification describes, when applicable.</summary>
     [JsonPropertyName("field")]
@@ -153,5 +182,25 @@ public sealed record Notification : INotification
     public static Notification Warning(string code, string message)
     {
         return new(code, NotificationLevel.Warning, message);
+    }
+
+    private static DiagnosticCode CheckCode(DiagnosticCode code, string parameter)
+    {
+        return code != DiagnosticCode.Empty
+            ? code
+            : throw new ArgumentException("A notification must have a code.", parameter);
+    }
+
+    private static NotificationLevel CheckLevel(NotificationLevel level, string parameter)
+    {
+        return Enum.IsDefined(level)
+            ? level
+            : throw new ArgumentOutOfRangeException(parameter, level, "Invalid notification level.");
+    }
+
+    private static string CheckMessage(string message, string parameter)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(message, parameter);
+        return message;
     }
 }

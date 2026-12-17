@@ -227,7 +227,7 @@ public readonly struct DiagnosticCode
     /// <summary>
     /// Determines whether the specified <see cref="DiagnosticCode"/> is equal to the specified string.
     /// </summary>
-    public static bool operator ==(DiagnosticCode left, string right)
+    public static bool operator ==(DiagnosticCode left, string? right)
     {
         return left.Equals(right);
     }
@@ -235,7 +235,23 @@ public readonly struct DiagnosticCode
     /// <summary>
     /// Determines whether the specified <see cref="DiagnosticCode"/> is not equal to the specified string.
     /// </summary>
-    public static bool operator !=(DiagnosticCode left, string right)
+    public static bool operator !=(DiagnosticCode left, string? right)
+    {
+        return !(left == right);
+    }
+
+    /// <summary>
+    /// Determines whether the specified string is equal to the specified <see cref="DiagnosticCode"/>.
+    /// </summary>
+    public static bool operator ==(string? left, DiagnosticCode right)
+    {
+        return right.Equals(left);
+    }
+
+    /// <summary>
+    /// Determines whether the specified string is not equal to the specified <see cref="DiagnosticCode"/>.
+    /// </summary>
+    public static bool operator !=(string? left, DiagnosticCode right)
     {
         return !(left == right);
     }

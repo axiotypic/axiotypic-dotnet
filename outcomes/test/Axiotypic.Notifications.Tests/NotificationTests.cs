@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using System.Text.Json.Schema;
 using System.Text.Json.Serialization;
 
 namespace Axiotypic.Notifications.Tests;
@@ -154,6 +155,19 @@ public class NotificationTests
     }
 
     [Fact]
+    public void Copies_follow_the_same_rules_as_new_notifications()
+    {
+        var notification = Notification.Warning("CODE123456", "Message");
+
+        Assert.Equal(Notification.Error("CODE123456", "Other"),
+            notification with { Level = NotificationLevel.Error, Message = "Other" });
+        _ = Assert.Throws<ArgumentException>(() => notification with { Code = DiagnosticCode.Empty });
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => notification with { Level = (NotificationLevel)999 });
+        _ = Assert.Throws<ArgumentException>(() => notification with { Message = "" });
+        _ = Assert.Throws<ArgumentNullException>(() => notification with { Message = null! });
+    }
+
+    [Fact]
     public void Value_Equality_DifferentMessage_NotEqual()
     {
         var n1 = Notification.Warning("CODE123456", "Message A");
@@ -244,14 +258,66 @@ public class NotificationTests
             $$"""{"code":{{code}},"level":"error","message":"Message"}"""));
     }
 
-    [Fact]
-    public void An_empty_code_round_trips()
+    [Theory]
+    [InlineData("""{"level":"error","message":"Message"}""")]
+    [InlineData("""{"code":"","level":"error","message":"Message"}""")]
+    [InlineData("""{"code":"CODE123456","message":"Message"}""")]
+    [InlineData("""{"code":"CODE123456","level":null,"message":"Message"}""")]
+    [InlineData("""{"code":"CODE123456","level":"error"}""")]
+    [InlineData("""{"code":"CODE123456","level":"error","message":null}""")]
+    [InlineData("""{"code":"CODE123456","level":"error","message":""}""")]
+    [InlineData("""{"code":"CODE123456","level":"error","message":1}""")]
+    public void Rejects_a_missing_or_invalid_property(string json)
     {
-        var notification = Notification.Error(DiagnosticCode.Empty, "Message");
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Notification>(json));
+        _ = Assert.Throws<JsonException>(
+            () => JsonSerializer.Deserialize(json, NotificationJsonContext.Default.Notification));
+    }
 
+    [Fact]
+    public void The_schema_types_the_message_and_requires_the_properties_that_reading_does()
+    {
+        var schema = JsonSerializerOptions.Default.GetJsonSchemaAsNode(typeof(Notification));
+
+        Assert.Equal("string", (string?)schema["properties"]!["message"]!["type"]);
+        Assert.Equal(["code", "level", "message"], schema["required"]!.AsArray().Select(name => (string?)name).Order());
+    }
+
+    [Theory]
+    [InlineData("\"debug,information\"")]
+    [InlineData("\"debug, information\"")]
+    [InlineData("\"unknown\"")]
+    [InlineData("\"\"")]
+    [InlineData("\"2\"")]
+    [InlineData("100")]
+    [InlineData("-1")]
+    [InlineData("2.5")]
+    [InlineData("99999999999")]
+    [InlineData("true")]
+    public void Rejects_a_level_that_is_not_one_defined_level(string level)
+    {
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<NotificationLevel>(level));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Notification>(
+            $$"""{"code":"CODE123456","level":{{level}},"message":"Message"}"""));
+    }
+
+    [Fact]
+    public void Levels_round_trip_as_dictionary_keys()
+    {
+        var counts = new Dictionary<NotificationLevel, int> { [NotificationLevel.Warning] = 2 };
+
+        var json = JsonSerializer.Serialize(counts);
+
+        Assert.Equal("""{"warning":2}""", json);
+        Assert.Equal(counts, JsonSerializer.Deserialize<Dictionary<NotificationLevel, int>>(json));
+    }
+
+    [Fact]
+    public void An_empty_code_round_trips_on_its_own_but_not_in_a_notification()
+    {
         Assert.Equal("\"\"", JsonSerializer.Serialize(DiagnosticCode.Empty));
         Assert.Equal(DiagnosticCode.Empty, JsonSerializer.Deserialize<DiagnosticCode>("\"\""));
-        Assert.Equal(notification, JsonSerializer.Deserialize<Notification>(JsonSerializer.Serialize(notification)));
+        _ = Assert.Throws<ArgumentException>(() => Notification.Error(DiagnosticCode.Empty, "Message"));
     }
 
     // Longer than any escaped code, so the converter refuses it before copying it to its stack buffer.

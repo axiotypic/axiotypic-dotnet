@@ -94,6 +94,23 @@ public sealed class DiagnosticCodeTests
         Assert.False((DiagnosticCode)"ABCD12345678" == "ABD12345678");
     }
 
+    [Theory]
+    [InlineData("", "", true)]
+    [InlineData("ABCD12345678", "ABCD12345678", true)]
+    [InlineData("ABCD12345678", "", false)]
+    [InlineData("ABCD12345678", "not a code", false)]
+    [InlineData("ABCD12345678", null, false)]
+    [InlineData("", null, false)]
+    public void String_equality_is_the_same_in_both_orders(string value, string? text, bool expected)
+    {
+        var code = string.IsNullOrEmpty(value) ? DiagnosticCode.Empty : new DiagnosticCode(value);
+
+        Assert.Equal(expected, code == text);
+        Assert.Equal(expected, text == code);
+        Assert.Equal(!expected, code != text);
+        Assert.Equal(!expected, text != code);
+    }
+
     [Fact]
     public void NotEqualsStringOperatorTest()
     {

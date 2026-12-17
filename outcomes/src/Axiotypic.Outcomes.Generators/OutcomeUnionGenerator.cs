@@ -159,7 +159,13 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
             name = outer.MetadataName + "+" + name;
         }
 
-        return type.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() + "." + name : name;
+        // Not ToDisplayString, which escapes a segment that is a C# keyword.
+        for (var ns = type.ContainingNamespace; ns is { IsGlobalNamespace: false }; ns = ns.ContainingNamespace)
+        {
+            name = ns.MetadataName + "." + name;
+        }
+
+        return name;
     }
 
     private static string SimpleName(string metadataName)

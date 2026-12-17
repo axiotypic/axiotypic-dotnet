@@ -25,4 +25,9 @@ invalid string throws an exception, so use `DiagnosticCode.TryParse` for input y
 {"code":"SHOP100002","level":"error","message":"Enter a quantity.","field":"quantity"}
 ```
 
+Reading requires `code`, `level` and `message`. It throws a `JsonException` if one is missing or invalid.
+
+Codes and levels use their own converters, so generated JSON schemas and OpenAPI documents leave their types
+open. Describe them with a schema transformer if your clients need the details.
+
 `AddDebug` and `AddTrace` are compiled only into callers that define `DEBUG`.
