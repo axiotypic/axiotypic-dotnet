@@ -5,6 +5,10 @@ name: Build
 on:
   workflow_call:
     inputs:
+      runner:
+        description: The GitHub-hosted runner to build and test on.
+        required: true
+        type: string
       solution:
         description: The solution or solution filter to build and test.
         required: true
@@ -15,7 +19,10 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner }}
+    defaults:
+      run:
+        shell: bash
     env:
       SOLUTION: ${{ inputs.solution }}
       DOTNET_NOLOGO: true
