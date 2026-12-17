@@ -22,8 +22,10 @@ public static partial class SpanPrimitives
     /// </summary>
     /// <remarks>
     /// The method applies to the quartiles and the median. See <see cref="DescriptiveStatistics{T}"/> for small
-    /// samples and missing values. When the result type is <see cref="Half"/> or <see cref="float"/>, every
-    /// statistic that adds up the sample is computed in <see cref="double"/> and converted.
+    /// samples and missing values. A <see cref="Half"/> or <see cref="float"/> result is computed in
+    /// <see cref="double"/> and converted.
+    /// The mean and the standard deviation are also right for finite values so large or so small that the sum in
+    /// <c>Mean</c>, or the squares in <c>StandardDeviation</c>, would overflow or vanish.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The method is not a named method.</exception>
@@ -36,32 +38,44 @@ public static partial class SpanPrimitives
         EmptySequenceException.ThrowIfEmpty(span);
         ValidateQuantileMethod(method);
 
-        TResult mean, standardDeviation;
-
         if (NumericsNumberHelper.IsNarrowerThanDouble<TResult>())
         {
-            mean = TResult.CreateChecked(Mean<T, double>(span));
-            standardDeviation = span.Length < 2
-                ? TResult.NaN
-                : TResult.CreateChecked(StandardDeviation<T, double>(span));
-        }
-        else
-        {
-            mean = Mean<T, TResult>(span);
-            standardDeviation = span.Length < 2 ? TResult.NaN : StandardDeviation<T, TResult>(span);
+            var wide = Describe<T, double>(span, method);
+
+            return new DescriptiveStatistics<TResult>
+            {
+                Count = wide.Count,
+                Mean = TResult.CreateChecked(wide.Mean),
+                StandardDeviation = TResult.CreateChecked(wide.StandardDeviation),
+                Minimum = TResult.CreateChecked(wide.Minimum),
+                LowerQuartile = TResult.CreateChecked(wide.LowerQuartile),
+                Median = TResult.CreateChecked(wide.Median),
+                UpperQuartile = TResult.CreateChecked(wide.UpperQuartile),
+                Maximum = TResult.CreateChecked(wide.Maximum),
+                Skewness = TResult.CreateChecked(wide.Skewness),
+                Kurtosis = TResult.CreateChecked(wide.Kurtosis),
+            };
         }
 
+        var centre = new SampleCentre<T, TResult>(span);
         var rented = RentSorted<T, TResult>(span);
 
         try
         {
             ReadOnlySpan<TResult> sorted = rented.AsSpan(0, span.Length);
+            var mean = Mean<T, TResult>(span);
+
+            if (!TResult.IsFinite(mean) && TResult.IsFinite(sorted[0]) && TResult.IsFinite(sorted[^1]))
+            {
+                // The sum overflowed, but the mean of finite values is finite.
+                mean = centre.GetMean();
+            }
 
             return new DescriptiveStatistics<TResult>
             {
                 Count = span.Length,
                 Mean = mean,
-                StandardDeviation = standardDeviation,
+                StandardDeviation = span.Length < 2 ? TResult.NaN : StandardDeviationFrom(span, centre),
                 Minimum = sorted[0],
                 LowerQuartile = QuantileOfSorted(sorted, 0.25, 1.0, method),
                 Median = QuantileOfSorted(sorted, 0.5, 1.0, method),
@@ -77,5 +91,25 @@ public static partial class SpanPrimitives
         {
             ReturnRented(rented);
         }
+    }
+
+    /// <summary>
+    /// Gets the sample standard deviation from scaled distances, whose squares cannot overflow or vanish.
+    /// </summary>
+    private static TResult StandardDeviationFrom<T, TResult>(
+        ReadOnlySpan<T> span,
+        in SampleCentre<T, TResult> centre)
+        where T : struct, INumberBase<T>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        var squares = TResult.Zero;
+
+        foreach (var item in span)
+        {
+            var deviation = centre.GetDeviation(item);
+            squares += deviation * deviation;
+        }
+
+        return centre.Unscale(TResult.Sqrt(squares / TResult.CreateChecked(span.Length - 1)));
     }
 }

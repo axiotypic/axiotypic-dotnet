@@ -29,7 +29,8 @@ public static partial class SpanPrimitives
     /// </summary>
     /// <remarks>
     /// Sorts a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>. If a value is missing, the
-    /// result is NaN.
+    /// result is NaN. A <see cref="Half"/> or <see cref="float"/> result is computed in <see cref="double"/> and
+    /// converted.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The probability is NaN or outside 0 to 1, or the method is
@@ -74,6 +75,7 @@ public static partial class SpanPrimitives
     /// <remarks>
     /// Sorts a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>.
     /// The destination may overlap the input. If a value is missing, every cut point is NaN.
+    /// A <see cref="Half"/> or <see cref="float"/> result is computed in <see cref="double"/> and converted.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="ArgumentException">The destination is empty.</exception>
@@ -93,22 +95,7 @@ public static partial class SpanPrimitives
             throw new ArgumentException("The destination must hold at least one cut point.", nameof(destination));
         }
 
-        var rented = RentSorted<T, TResult>(span);
-
-        try
-        {
-            var sorted = rented.AsSpan(0, span.Length);
-
-            for (var i = 0; i < destination.Length; i++)
-            {
-                // The probability stays a fraction, so that a cut point that falls on a value is exact.
-                destination[i] = QuantileOfSorted<TResult>(sorted, i + 1.0, destination.Length + 1.0, method);
-            }
-        }
-        finally
-        {
-            ReturnRented(rented);
-        }
+        WriteQuantiles(span, [], destination, method);
     }
 
     /// <summary>
@@ -134,6 +121,7 @@ public static partial class SpanPrimitives
     /// <remarks>
     /// Sorts a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>. The destination may overlap
     /// the input but not the probabilities. If a value is missing, every result is NaN.
+    /// A <see cref="Half"/> or <see cref="float"/> result is computed in <see cref="double"/> and converted.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="NumericsArgumentException">The destination and the probabilities differ in
@@ -161,15 +149,56 @@ public static partial class SpanPrimitives
             ValidateProbability(probability, nameof(probabilities));
         }
 
-        var rented = RentSorted<T, TResult>(span);
+        WriteQuantiles(span, probabilities, destination, method);
+    }
+
+    /// <summary>
+    /// Writes the quantile at each probability, or the cut points of equal intervals if there are no
+    /// probabilities.
+    /// </summary>
+    private static void WriteQuantiles<T, TResult>(
+        ReadOnlySpan<T> span,
+        ReadOnlySpan<double> probabilities,
+        Span<TResult> destination,
+        QuantileMethod method)
+        where T : struct, INumberBase<T>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        // In a narrow type the values, their difference and the weight can all round, which can carry a quantile
+        // past the largest value.
+        if (NumericsNumberHelper.IsNarrowerThanDouble<TResult>())
+        {
+            WriteQuantiles<T, double, TResult>(span, probabilities, destination, method);
+        }
+        else
+        {
+            WriteQuantiles<T, TResult, TResult>(span, probabilities, destination, method);
+        }
+    }
+
+    private static void WriteQuantiles<T, TWork, TResult>(
+        ReadOnlySpan<T> span,
+        ReadOnlySpan<double> probabilities,
+        Span<TResult> destination,
+        QuantileMethod method)
+        where T : struct, INumberBase<T>
+        where TWork : struct, IFloatingPointIeee754<TWork>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        var rented = RentSorted<T, TWork>(span);
 
         try
         {
-            var sorted = rented.AsSpan(0, span.Length);
+            ReadOnlySpan<TWork> sorted = rented.AsSpan(0, span.Length);
 
             for (var i = 0; i < destination.Length; i++)
             {
-                destination[i] = QuantileOfSorted<TResult>(sorted, probabilities[i], 1.0, method);
+                // The probability of a cut point stays a fraction, so that one that falls on a value is exact.
+                var quantile = probabilities.IsEmpty
+                    ? QuantileOfSorted(sorted, i + 1.0, destination.Length + 1.0, method)
+                    : QuantileOfSorted(sorted, probabilities[i], 1.0, method);
+
+                destination[i] = TResult.CreateChecked(quantile);
             }
         }
         finally
@@ -227,8 +256,7 @@ public static partial class SpanPrimitives
             return T.NaN;
         }
 
-        // Index arithmetic is done in double to avoid overflowing narrow FP types (e.g. Half) when the length
-        // exceeds the type's max finite value. Only the final interpolation is performed in T.
+        // The position is found in double, and only the interpolation is in T.
         var length = (double)sorted.Length;
         var share = numerator * length / denominator;
 
@@ -257,7 +285,10 @@ public static partial class SpanPrimitives
                 return InterpolateAt(sorted, (numerator * (length + 1.0) / denominator) - 1.0);
 
             case QuantileMethod.MedianUnbiased:
-                return InterpolateAt(sorted, (numerator * (length + (1.0 / 3.0)) / denominator) - (2.0 / 3.0));
+                // A third is not exact, so the whole expression is over three. A position on a value stays there.
+                return InterpolateAt(
+                    sorted,
+                    ((((3.0 * length) + 1.0) * numerator) - (2.0 * denominator)) / (3.0 * denominator));
 
             case QuantileMethod.NormalUnbiased:
                 return InterpolateAt(sorted, (numerator * (length + 0.25) / denominator) - 0.625);
@@ -291,8 +322,7 @@ public static partial class SpanPrimitives
 
         if (!T.IsFinite(a) || !T.IsFinite(b))
         {
-            // Interior weights can round to 0 or 1 in Half. Avoid
-            // multiplying a lone infinity by zero in that case.
+            // A weight could round to zero, and zero times an infinity is NaN.
             return a + b;
         }
 

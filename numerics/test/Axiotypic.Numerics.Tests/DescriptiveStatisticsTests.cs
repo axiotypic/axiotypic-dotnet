@@ -354,6 +354,99 @@ public sealed class DescriptiveStatisticsTests
             1e-12);
     }
 
+    [Fact]
+    public void Quantile_NarrowResult_IsRoundedOnce()
+    {
+        // In Half the weight rounds to one and the difference to 10,000, which gave 0, above the largest value.
+        Half[] values = [(Half)(-10_000), (Half)(-1)];
+
+        Assert.Equal((Half)(-2), SpanPrimitives.Quantile<Half>(values, 0.9999));
+
+        // These values do not fit in Half, but their median does.
+        ReadOnlySpan<int> wide = [-100_000, 100_000];
+        Span<Half> cutPoint = stackalloc Half[1];
+        SpanPrimitives.Quantiles(wide, cutPoint);
+
+        Assert.Equal(Half.Zero, SpanPrimitives.Quantile<int, Half>(wide, 0.5));
+        Assert.Equal(Half.Zero, cutPoint[0]);
+        Assert.Equal(Half.Zero, SpanPrimitives.Describe<int, Half>(wide).Median);
+    }
+
+    [Fact]
+    public void Quantile_MedianUnbiased_KeepsExactPositions()
+    {
+        const QuantileMethod Method = QuantileMethod.MedianUnbiased;
+
+        Assert.Equal(0.0, SpanPrimitives.Quantile<double>([-1e16, 1e16], 0.5, Method));
+        Assert.Equal(0.0, SpanPrimitives.Describe<double>([-1e16, 1e16], Method).Median);
+
+        Span<double> cutPoints = stackalloc double[4];
+        SpanPrimitives.Quantiles<double>([0.0, 1e16, 1e16], cutPoints, Method);
+
+        Assert.Equal(0.0, cutPoints[0]);
+    }
+
+    [Fact]
+    public void Statistics_CloseLargeIntegers_MatchSmallOnes()
+    {
+        // Neighbouring integers this large become the same double.
+        AssertMatchesSmall<long>(1L << 60);
+        AssertMatchesSmall<long>(long.MinValue);
+        AssertMatchesSmall<long>(long.MaxValue - 10);
+        AssertMatchesSmall<ulong>(ulong.MaxValue - 10);
+        AssertMatchesSmall<Int128>(Int128.MaxValue - 10);
+        AssertMatchesSmall<decimal>(decimal.MaxValue - 10);
+        AssertMatchesSmall<NaInt<long>>(new NaInt<long>(1L << 60));
+
+        static void AssertMatchesSmall<T>(T origin)
+            where T : struct, INumberBase<T>
+        {
+            int[] small = [3, 0, 1, 10];
+            int[] other = [4, 1, 2, 3];
+            var large = Array.ConvertAll(small, v => origin + T.CreateChecked(v));
+
+            Assert.Equal(
+                SpanPrimitives.Skewness<int, double>(small), SpanPrimitives.Skewness<T, double>(large), 1e-14);
+            Assert.Equal(
+                SpanPrimitives.Kurtosis<int, double>(small), SpanPrimitives.Kurtosis<T, double>(large), 1e-14);
+            Assert.Equal(
+                SpanPrimitives.PearsonCorrelation<int, int, double>(small, other),
+                SpanPrimitives.PearsonCorrelation<T, int, double>(large, other),
+                1e-14);
+            Assert.Equal(
+                SpanPrimitives.StandardDeviation<int, double>(small),
+                SpanPrimitives.Describe<T, double>(large).StandardDeviation,
+                1e-14);
+        }
+    }
+
+    [Fact]
+    public void Statistics_IntegersAcrossTheWholeRange_DoNotOverflow()
+    {
+        ReadOnlySpan<long> signed = [long.MinValue, long.MaxValue, 0];
+        ReadOnlySpan<ulong> unsigned = [ulong.MaxValue, 0, 1UL << 63];
+
+        Assert.Equal(0.0, SpanPrimitives.Skewness<long, double>(signed), 1e-14);
+        Assert.Equal(0.0, SpanPrimitives.Skewness<ulong, double>(unsigned), 1e-14);
+        Assert.Equal(-1.0, SpanPrimitives.PearsonCorrelation<long, int, double>(signed, [3, 1, 2]), 1e-14);
+        Assert.Equal(1.0, SpanPrimitives.PearsonCorrelation<ulong, int, double>(unsigned, [3, 1, 2]), 1e-14);
+    }
+
+    [Theory]
+    [InlineData(1e308, 1e308, 1e308, 0.0)]
+    [InlineData(-1e308, -1e308, -1e308, 0.0)]
+    [InlineData(1.2e308, 1.6e308, 1.4e308, 2.8284271247461901e307)]
+    [InlineData(-1e308, 1e308, 0.0, 1.4142135623730951e308)]
+    [InlineData(1e-200, 3e-200, 2e-200, 1.4142135623730951e-200)]
+    public void Describe_ExtremeValues_KeepsAFiniteMeanAndDeviation(
+        double first, double second, double mean, double standardDeviation)
+    {
+        var summary = SpanPrimitives.Describe<double>([first, second]);
+
+        Assert.Equal(mean, summary.Mean, Math.Abs(mean) * 1e-15);
+        Assert.Equal(standardDeviation, summary.StandardDeviation, standardDeviation * 1e-15);
+    }
+
     private static void AssertRounded<T>(T[] x, T[] y)
         where T : struct, IFloatingPointIeee754<T>
     {
