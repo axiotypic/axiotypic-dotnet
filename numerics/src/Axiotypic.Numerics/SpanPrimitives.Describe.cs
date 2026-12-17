@@ -24,8 +24,6 @@ public static partial class SpanPrimitives
     /// The method applies to the quartiles and the median. See <see cref="DescriptiveStatistics{T}"/> for small
     /// samples and missing values. A <see cref="Half"/> or <see cref="float"/> result is computed in
     /// <see cref="double"/> and converted.
-    /// The mean and the standard deviation are also right for finite values so large or so small that the sum in
-    /// <c>Mean</c>, or the squares in <c>StandardDeviation</c>, would overflow or vanish.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The method is not a named method.</exception>
@@ -57,25 +55,17 @@ public static partial class SpanPrimitives
             };
         }
 
-        var centre = new SampleCentre<T, TResult>(span);
         var rented = RentSorted<T, TResult>(span);
 
         try
         {
             ReadOnlySpan<TResult> sorted = rented.AsSpan(0, span.Length);
-            var mean = Mean<T, TResult>(span);
-
-            if (!TResult.IsFinite(mean) && TResult.IsFinite(sorted[0]) && TResult.IsFinite(sorted[^1]))
-            {
-                // The sum overflowed, but the mean of finite values is finite.
-                mean = centre.GetMean();
-            }
 
             return new DescriptiveStatistics<TResult>
             {
                 Count = span.Length,
-                Mean = mean,
-                StandardDeviation = span.Length < 2 ? TResult.NaN : StandardDeviationFrom(span, centre),
+                Mean = Mean<T, TResult>(span),
+                StandardDeviation = span.Length < 2 ? TResult.NaN : StandardDeviation<T, TResult>(span),
                 Minimum = sorted[0],
                 LowerQuartile = QuantileOfSorted(sorted, 0.25, 1.0, method),
                 Median = QuantileOfSorted(sorted, 0.5, 1.0, method),
@@ -91,25 +81,5 @@ public static partial class SpanPrimitives
         {
             ReturnRented(rented);
         }
-    }
-
-    /// <summary>
-    /// Gets the sample standard deviation from scaled distances, whose squares cannot overflow or vanish.
-    /// </summary>
-    private static TResult StandardDeviationFrom<T, TResult>(
-        ReadOnlySpan<T> span,
-        in SampleCentre<T, TResult> centre)
-        where T : struct, INumberBase<T>
-        where TResult : struct, IFloatingPointIeee754<TResult>
-    {
-        var squares = TResult.Zero;
-
-        foreach (var item in span)
-        {
-            var deviation = centre.GetDeviation(item);
-            squares += deviation * deviation;
-        }
-
-        return centre.Unscale(TResult.Sqrt(squares / TResult.CreateChecked(span.Length - 1)));
     }
 }

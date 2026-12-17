@@ -14,7 +14,6 @@ internal readonly struct SampleCentre<T, TResult>
     where TResult : struct, IFloatingPointIeee754<TResult>
 {
     private readonly T _origin;
-    private readonly int _exponent;
     private readonly TResult _mean;
 
     public SampleCentre(ReadOnlySpan<T> span)
@@ -27,7 +26,7 @@ internal readonly struct SampleCentre<T, TResult>
         }
 
         _origin = T.Zero;
-        _exponent = 0;
+        Exponent = 0;
         var (smallest, largest) = GetRange(span);
         var magnitude = TResult.Max(TResult.Abs(smallest), TResult.Abs(largest));
 
@@ -48,7 +47,7 @@ internal readonly struct SampleCentre<T, TResult>
         // between two of opposite sign, while the mean of the smallest values loses its digits.
         if (TResult.IsFinite(magnitude) && !TResult.IsZero(magnitude))
         {
-            _exponent = TResult.ILogB(magnitude);
+            Exponent = TResult.ILogB(magnitude);
         }
 
         var sum = new FloatingPointSummation<TResult>(SummationCompensation.KahanBabushkaNeumaier);
@@ -64,11 +63,8 @@ internal readonly struct SampleCentre<T, TResult>
     /// <summary>Gets whether every value is the same, so that the sample has no spread to divide by.</summary>
     public bool IsConstant { get; }
 
-    /// <summary>Gets the mean at the sample's own scale.</summary>
-    public TResult GetMean()
-    {
-        return NumericsNumberHelper.ConvertInputChecked<T, TResult>(_origin) + Unscale(_mean);
-    }
+    /// <summary>Gets the power of two that the distances are divided by.</summary>
+    public int Exponent { get; }
 
     /// <summary>Gets the scaled distance of a value from the mean.</summary>
     public TResult GetDeviation(T item)
@@ -76,15 +72,9 @@ internal readonly struct SampleCentre<T, TResult>
         return GetValue(item) - _mean;
     }
 
-    /// <summary>Returns a scaled distance to the sample's own scale.</summary>
-    public TResult Unscale(TResult distance)
-    {
-        return TResult.ScaleB(distance, _exponent);
-    }
-
     private TResult GetValue(T item)
     {
-        return TResult.ScaleB(NumericsNumberHelper.ConvertInputChecked<T, TResult>(item - _origin), -_exponent);
+        return TResult.ScaleB(NumericsNumberHelper.ConvertInputChecked<T, TResult>(item - _origin), -Exponent);
     }
 
     private (TResult Smallest, TResult Largest) GetRange(ReadOnlySpan<T> span)

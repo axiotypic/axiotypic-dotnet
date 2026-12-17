@@ -31,6 +31,10 @@ public static partial class SpanPrimitives
     /// <param name="mean">An optional precomputed arithmetic mean. When supplied, the
     /// first pass over <paramref name="span"/> is skipped and the supplied value is
     /// used as the centre of the squared deviations.</param>
+    /// <remarks>
+    /// A <see cref="double"/>, <see cref="float"/> or <see cref="Half"/> result, with or without NA, is computed in
+    /// <see cref="double"/>. Unless a mean is supplied, small differences between large values are kept.
+    /// </remarks>
     /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
     /// or the result type cannot represent a missing input.</exception>
     public static TResult Variance<T, TResult>(ReadOnlySpan<T> span, T? mean = default)
@@ -40,6 +44,11 @@ public static partial class SpanPrimitives
         if (span.Length < 2)
         {
             NumericsArgumentException.Throw();
+        }
+
+        if (mean is null && NumericsNumberHelper.IsComputedInDouble<TResult>())
+        {
+            return TResult.CreateChecked(SampleVariance.Create(span, span.Length - 1).GetVariance());
         }
 
         return SumSquaredDeviations<T, TResult>(span, mean) / TResult.CreateChecked(span.Length - 1);
