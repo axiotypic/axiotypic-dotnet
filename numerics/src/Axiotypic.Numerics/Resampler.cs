@@ -136,9 +136,7 @@ public static class Resampler
 
             var result = method switch
             {
-                ResamplingMethod.Mean => NumericsNumberHelper.IsKnownFloatingPointIeee754Type<TValue>()
-                    ? TensorPrimitives.Average(span)
-                    : SpanPrimitives.Mean(span),
+                ResamplingMethod.Mean => SpanPrimitives.Mean(span),
                 ResamplingMethod.Min => TensorPrimitives.Min(span),
                 ResamplingMethod.Max => TensorPrimitives.Max(span),
                 ResamplingMethod.First => span[0],

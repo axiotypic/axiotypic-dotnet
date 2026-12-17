@@ -93,6 +93,8 @@ two element types, name them and the result: `ages.PearsonCorrelation<int, doubl
 Supply one timestamp per value in nondecreasing order. Equal times retain their input order.
 `DateTimeOffset` and `DateTime64` use UTC periods. `DateTime` uses the supplied wall-clock times.
 The result has `period` and `value` columns and skips periods that contain no observations.
+Values keep their type, and the mean of a period is the one that `SpanPrimitives.Mean` gives. An integer mean
+drops its fraction, so resample `double` values to keep it.
 
 ## Series storage
 
