@@ -9,6 +9,7 @@ namespace Axiotypic.Numerics;
 public sealed class FDistribution : ContinuousDistribution
 {
     private readonly BetaFunction _beta;
+    private readonly double _unit;
 
     /// <summary>
     /// Initializes an F distribution from the degrees of freedom of its numerator and its denominator, which can be
@@ -21,6 +22,7 @@ public sealed class FDistribution : ContinuousDistribution
             ValidateDegreesOfFreedom(numeratorDegreesOfFreedom, nameof(numeratorDegreesOfFreedom));
         DenominatorDegreesOfFreedom =
             ValidateDegreesOfFreedom(denominatorDegreesOfFreedom, nameof(denominatorDegreesOfFreedom));
+        _unit = numeratorDegreesOfFreedom / denominatorDegreesOfFreedom;
         _beta = new BetaFunction(0.5 * numeratorDegreesOfFreedom, 0.5 * denominatorDegreesOfFreedom);
     }
 
@@ -61,14 +63,12 @@ public sealed class FDistribution : ContinuousDistribution
                 : double.PositiveInfinity;
         }
 
-        var (below, above) = GetShares(x);
-        return above == 0.0 ? 0.0 : _beta.Front(below, above, x);
+        return double.IsInfinity(x) ? 0.0 : GetFront(x, x);
     }
 
     private protected override double GetScaledDensity(double x)
     {
-        var (below, above) = GetShares(x);
-        return above == 0.0 ? 0.0 : _beta.Front(below, above);
+        return GetFront(x, 1.0);
     }
 
     private protected override (double Lower, double Upper) GetTails(double x)
@@ -78,8 +78,16 @@ public sealed class FDistribution : ContinuousDistribution
             return (0.0, 1.0);
         }
 
-        var (below, above) = GetShares(x);
-        return _beta.Tails(below, above);
+        if (double.IsInfinity(x))
+        {
+            return (1.0, 0.0);
+        }
+
+        var ratio = _unit * x;
+
+        return IsAtEnd(ratio)
+            ? _beta.TailsAtEnd(GetLogOfSmallerShare(x, ratio), isLower: ratio < 1.0)
+            : _beta.Tails(ratio / (1.0 + ratio), 1.0 / (1.0 + ratio));
     }
 
     private protected override double GetQuantile(double probability, bool upper)
@@ -89,13 +97,31 @@ public sealed class FDistribution : ContinuousDistribution
         var q = 1.0 / DenominatorDegreesOfFreedom;
         var z = NormalFunctions.UpperQuantile(probability);
         var start = q - p + ((upper ? z : -z) * Math.Sqrt(2.0 * (p + q)));
-        return SolvePositive(probability, upper, start, NumeratorDegreesOfFreedom / DenominatorDegreesOfFreedom);
+        return SolvePositive(probability, upper, start);
     }
 
-    /// <summary>Gets the argument of the beta function and one less it, each without cancelling.</summary>
-    private (double Below, double Above) GetShares(double x)
+    /// <summary>
+    /// Gets whether the argument of the beta function is so near 0 or 1 that the ratio, or its inverse, could be out
+    /// of range.
+    /// </summary>
+    private static bool IsAtEnd(double ratio)
     {
-        var ratio = NumeratorDegreesOfFreedom / DenominatorDegreesOfFreedom * x;
-        return double.IsInfinity(ratio) ? (1.0, 0.0) : (ratio / (1.0 + ratio), 1.0 / (1.0 + ratio));
+        return ratio is < 1e-290 or > 1e290;
+    }
+
+    private double GetFront(double x, double divisor)
+    {
+        var ratio = _unit * x;
+
+        return IsAtEnd(ratio)
+            ? _beta.FrontAtEnd(GetLogOfSmallerShare(x, ratio), isLower: ratio < 1.0, divisor)
+            : _beta.Front(ratio / (1.0 + ratio), 1.0 / (1.0 + ratio), divisor);
+    }
+
+    /// <summary>Gets the logarithm of the ratio or its inverse, whichever is below one.</summary>
+    private double GetLogOfSmallerShare(double x, double ratio)
+    {
+        var log = Math.Log(_unit) + Math.Log(x);
+        return ratio < 1.0 ? log : -log;
     }
 }

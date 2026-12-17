@@ -25,7 +25,7 @@ public abstract class ContinuousDistribution
     public abstract double Variance { get; }
 
     /// <summary>Gets the square root of the variance.</summary>
-    public double StandardDeviation => Math.Sqrt(Variance);
+    public virtual double StandardDeviation => Math.Sqrt(Variance);
 
     /// <summary>Gets the probability density at <paramref name="x"/>.</summary>
     public double Density(double x)
@@ -102,21 +102,18 @@ public abstract class ContinuousDistribution
     /// <summary>
     /// Finds the positive value with <paramref name="probability"/> in one tail, by Newton's method on the logarithms
     /// of both, between limits that each step tightens. Both tails are close to a power of the value far from the
-    /// centre, which makes the logarithms close to a straight line. A value below the limits gives zero, and one
-    /// above them gives infinity.
+    /// centre, which makes the logarithms close to a straight line. A value too small for a normal number gives
+    /// zero, and one too large for a <see cref="double"/> gives infinity.
     /// </summary>
     /// <param name="probability">The probability in the tail, from 0 to 0.5.</param>
     /// <param name="upper">Whether the tail is the upper one.</param>
     /// <param name="start">An estimate of the natural logarithm of the value.</param>
-    /// <param name="unit">A number that the tails multiply the value by. The product also stays in range.</param>
-    private protected double SolvePositive(double probability, bool upper, double start, double unit = 1.0)
+    private protected double SolvePositive(double probability, bool upper, double start)
     {
         const double SmallestNormal = 2.2250738585072014E-308;
 
-        var lowest = SmallestNormal / Math.Min(unit, 1.0);
-        var highest = double.MaxValue / Math.Max(unit, 1.0);
-        var low = lowest;
-        var high = highest;
+        var low = SmallestNormal;
+        var high = double.MaxValue;
 
         if (probability == 0.0)
         {
@@ -146,8 +143,8 @@ public abstract class ContinuousDistribution
 
             if (high <= low * (1.0 + 1e-15))
             {
-                return high <= lowest * (1.0 + 1e-9) ? 0.0
-                    : low >= highest * (1.0 - 1e-9) ? double.PositiveInfinity
+                return high <= SmallestNormal * (1.0 + 1e-9) ? 0.0
+                    : low >= double.MaxValue * (1.0 - 1e-9) ? double.PositiveInfinity
                     : x;
             }
 

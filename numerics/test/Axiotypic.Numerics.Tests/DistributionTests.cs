@@ -215,6 +215,61 @@ public sealed class DistributionTests
     }
 
     [Fact]
+    public void ChiSquared_AtTheEndsOfTheRange_IsInRange()
+    {
+        // Halving the smallest number gives zero. Dividing the largest by a small shape gives infinity.
+        AssertRelative(1.7948069285245254e161, new ChiSquaredDistribution(1).Density(double.Epsilon), 5e-13);
+        AssertRelative(2.5566693402183834e307, new ChiSquaredDistribution(0.09).Density(double.Epsilon), 5e-13);
+        Assert.Equal(0.5, new ChiSquaredDistribution(2).Density(double.Epsilon), 1e-12);
+        Assert.Equal(0.0, new ChiSquaredDistribution(1).Density(-double.Epsilon));
+
+        var small = new ChiSquaredDistribution(0.01);
+        AssertRelative(0.0241661948617129, small.CumulativeProbability(double.Epsilon));
+
+        foreach (var x in new[] { 1e308, double.MaxValue })
+        {
+            Assert.Equal(
+                (0.0, 1.0, 0.0), (small.Density(x), small.CumulativeProbability(x), small.UpperProbability(x)));
+        }
+    }
+
+    [Fact]
+    public void F_AtTheEndsOfTheRange_IsInRange()
+    {
+        // With two degrees of freedom on one side, the tails have a closed form.
+        var large = new FDistribution(2, 0.02);
+        var small = new FDistribution(0.02, 2);
+
+        foreach (var x in new[] { 1e280, 1e289, 1e291, 1e306, 1e308, double.MaxValue })
+        {
+            // This is (1 + 100x) to the power -0.01.
+            var expected = Math.Exp(-0.01 * (Math.Log(100) + Math.Log(x)));
+            AssertRelative(expected, large.UpperProbability(x));
+            Assert.Equal(0.01 * expected / x, large.Density(x), 1e-12 * (expected / x));
+            AssertRelative(expected, small.CumulativeProbability(1 / x));
+        }
+
+        AssertRelative(4.155418430082996e306, large.UpperQuantile(0.00082), 5e-13);
+        AssertRelative(2.4064965221324946e-307, small.Quantile(0.00082), 5e-13);
+        AssertRelative(0.0008174689566705722, new FDistribution(0.02, 1e15).CumulativeProbability(1e-307));
+        Assert.Equal(1.0, new FDistribution(2, 1e15).Density(double.Epsilon), 1e-12);
+    }
+
+    [Fact]
+    public void Normal_AtTheEndsOfTheRange_IsInRange()
+    {
+        Assert.Equal(1e200, new NormalDistribution(0, 1e200).StandardDeviation);
+        Assert.Equal(1e-200, new NormalDistribution(0, 1e-200).StandardDeviation);
+        AssertRelative(1.4632702508383808e-48, new NormalDistribution(0, 1e-300).Density(4e-299), 5e-13);
+
+        // The difference from the mean does not fit in a double, nor does the distance to the quantile.
+        var wide = new NormalDistribution(-1e308, 1e308);
+        Assert.Equal(5.3990966513188051e-310, wide.Density(1e308), 1e-322);
+        AssertRelative(0.02275013194817921, wide.UpperProbability(1e308));
+        AssertRelative(9.599639845400541e307, wide.UpperQuantile(0.025));
+    }
+
+    [Fact]
     public void MomentsThatDoNotExist_AreNaNOrInfinite()
     {
         Assert.Equal((7.0, 14.0), Moments(new ChiSquaredDistribution(7)));

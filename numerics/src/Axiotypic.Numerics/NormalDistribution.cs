@@ -23,7 +23,7 @@ public sealed class NormalDistribution : ContinuousDistribution
         }
 
         Mean = mean;
-        Scale = standardDeviation;
+        StandardDeviation = standardDeviation;
     }
 
     /// <summary>Gets the distribution with a mean of zero and a standard deviation of one.</summary>
@@ -33,18 +33,19 @@ public sealed class NormalDistribution : ContinuousDistribution
     public override double Mean { get; }
 
     /// <inheritdoc/>
-    public override double Variance => Scale * Scale;
+    public override double Variance => StandardDeviation * StandardDeviation;
 
-    private double Scale { get; }
+    /// <inheritdoc/>
+    public override double StandardDeviation { get; }
 
     private protected override double GetDensity(double x)
     {
-        return NormalFunctions.Gaussian((x - Mean) / Scale) / NormalFunctions.SqrtTwoPi / Scale;
+        return NormalFunctions.Density(Standardize(x), StandardDeviation);
     }
 
     private protected override (double Lower, double Upper) GetTails(double x)
     {
-        var z = (x - Mean) / Scale;
+        var z = Standardize(x);
         var beyond = NormalFunctions.Tail(Math.Abs(z));
         return z > 0.0 ? (1.0 - beyond, beyond) : (beyond, 1.0 - beyond);
     }
@@ -52,6 +53,17 @@ public sealed class NormalDistribution : ContinuousDistribution
     private protected override double GetQuantile(double probability, bool upper)
     {
         var z = NormalFunctions.UpperQuantile(probability);
-        return Mean + (Scale * (upper ? z : -z));
+
+        // The product alone can overflow.
+        return Math.FusedMultiplyAdd(StandardDeviation, upper ? z : -z, Mean);
+    }
+
+    private double Standardize(double x)
+    {
+        var difference = x - Mean;
+
+        return double.IsInfinity(difference)
+            ? 2.0 * (((0.5 * x) - (0.5 * Mean)) / StandardDeviation)
+            : difference / StandardDeviation;
     }
 }

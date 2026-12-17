@@ -61,9 +61,9 @@ public sealed class DistributionReferenceTests
             var actual = upper ? distribution.UpperQuantile(probability) : distribution.Quantile(probability);
 
             // An error in the probability moves the quantile by the inverse of the slope.
-            var slope = Math.Abs(expected) * distribution.Density(expected) / probability;
-            var limit = (Limit(distribution, probability) / slope) + 16.0;
+            var limit = (Limit(distribution, probability) / entry.GetProperty("slope").GetDouble()) + 16.0;
 
+            Assert.True(limit < 1e5, $"The limit at {probability:R} is {limit}.");
             AssertClose(expected, actual, limit, $"{(upper ? "upper" : "lower")} quantile of {probability:R}");
         }
     }

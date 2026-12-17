@@ -3,7 +3,11 @@
 
 namespace Axiotypic.Numerics;
 
-/// <summary>The regularized incomplete gamma function, and the parts of it that the beta function shares.</summary>
+/// <summary>
+/// The regularized incomplete gamma function, and the parts of it that the beta function shares. It is written for a
+/// chi-squared distribution, so it takes twice the shape and twice the argument. Halving the smallest numbers would
+/// round them.
+/// </summary>
 internal static class GammaFunctions
 {
     /// <summary>A continued fraction or a series stops when a further term changes it by less than this.</summary>
@@ -61,38 +65,54 @@ internal static class GammaFunctions
         return Math.Abs(x) > 0.5 ? Math.Log(1.0 + x) : x - Deviance(x, 1.0 + x);
     }
 
-    /// <summary>Gets <c>xᵃ exp(-x) / Γ(a + 1)</c>, divided by a number.</summary>
-    /// <param name="a">The shape.</param>
-    /// <param name="x">The argument.</param>
-    /// <param name="stirlingError">The <see cref="StirlingError"/> of <paramref name="a"/>.</param>
-    /// <param name="divisor">The number to divide by.</param>
-    public static double Front(double a, double x, double stirlingError, double divisor = 1.0)
+    /// <summary>
+    /// Gets <c>zᵃ exp(-z) / Γ(a + 1)</c> times a factor and over a divisor, where <c>a</c> and <c>z</c> are half the
+    /// degrees of freedom and half the argument.
+    /// </summary>
+    /// <param name="degreesOfFreedom">Twice the shape.</param>
+    /// <param name="x">Twice the argument, which is positive and finite.</param>
+    /// <param name="stirlingError">The <see cref="StirlingError"/> of the shape.</param>
+    /// <param name="factor">The factor.</param>
+    /// <param name="divisor">The divisor.</param>
+    public static double Front(
+        double degreesOfFreedom, double x, double stirlingError, double factor = 1.0, double divisor = 1.0)
     {
-        return ExpOver(-(a * Deviance((x - a) / a, x / a)) - stirlingError, divisor)
-            / (NormalFunctions.SqrtTwoPi * Math.Sqrt(a));
+        var a = 0.5 * degreesOfFreedom;
+
+        return ScaledExp(
+            -(a * DevianceOf(x, degreesOfFreedom)) - stirlingError,
+            factor / (NormalFunctions.SqrtTwoPi * Math.Sqrt(a)),
+            divisor);
     }
 
     /// <summary>
-    /// Gets <c>exp(x) / divisor</c>. The exponential can be too small for a <see cref="double"/> when the result is
-    /// not, so this divides its square root.
+    /// Gets <c>exp(x) factor / divisor</c>. The exponential can be too small for a <see cref="double"/> when the
+    /// result is not, and then this divides its square root.
     /// </summary>
-    public static double ExpOver(double x, double divisor)
+    public static double ScaledExp(double x, double factor, double divisor)
     {
+        if (x > -600.0)
+        {
+            return Math.Exp(x) * factor / divisor;
+        }
+
         var root = Math.Exp(0.5 * x);
-        return root / divisor * root;
+        return root * factor / divisor * root;
     }
 
     /// <summary>Gets the lower and the upper regularized incomplete gamma function.</summary>
-    /// <param name="a">The shape.</param>
-    /// <param name="x">The argument, which is positive and finite.</param>
-    /// <param name="stirlingError">The <see cref="StirlingError"/> of <paramref name="a"/>.</param>
-    public static (double Lower, double Upper) Tails(double a, double x, double stirlingError)
+    /// <param name="degreesOfFreedom">Twice the shape.</param>
+    /// <param name="x">Twice the argument, which is positive and finite.</param>
+    /// <param name="stirlingError">The <see cref="StirlingError"/> of the shape.</param>
+    public static (double Lower, double Upper) Tails(double degreesOfFreedom, double x, double stirlingError)
     {
-        var mu = (x - a) / a;
+        var a = 0.5 * degreesOfFreedom;
+        var z = 0.5 * x;
+        var mu = (x - degreesOfFreedom) / degreesOfFreedom;
 
         if (a >= SmallestExpandedShape && Math.Abs(mu) < 1.5)
         {
-            var deviance = Deviance(mu, x / a);
+            var deviance = Deviance(mu, x / degreesOfFreedom);
             var eta = Math.CopySign(Math.Sqrt(2.0 * deviance), mu);
 
             if (Math.Abs(eta) <= LargestExpandedEta)
@@ -101,16 +121,29 @@ internal static class GammaFunctions
             }
         }
 
-        var front = Front(a, x, stirlingError);
+        var front = Front(degreesOfFreedom, x, stirlingError);
 
-        if (x <= Math.Max(a, 1.0))
+        if (z <= Math.Max(a, 1.0))
         {
-            var lower = front * Series(a, x);
+            var lower = front * Series(a, z);
             return (lower, 1.0 - lower);
         }
 
-        var upper = front * a * Fraction(a, x);
+        var upper = front * a * Fraction(a, z);
         return (1.0 - upper, upper);
+    }
+
+    /// <summary>
+    /// Gets the <see cref="Deviance"/> of a positive value from a mean, also when their ratio is out of range.
+    /// </summary>
+    private static double DevianceOf(double x, double mean)
+    {
+        var mu = (x - mean) / mean;
+        var ratio = x / mean;
+
+        return double.IsInfinity(ratio) ? double.PositiveInfinity
+            : ratio < 1e-290 ? mu - (Math.Log(x) - Math.Log(mean))
+            : Deviance(mu, ratio);
     }
 
     /// <summary>Sums <c>1 + x / (a + 1) + x² / ((a + 1) (a + 2)) + …</c>.</summary>

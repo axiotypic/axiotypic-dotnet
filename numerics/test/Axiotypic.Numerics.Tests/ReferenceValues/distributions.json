@@ -108,82 +108,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": -37.0470962993612
+     "value": -37.0470962993612,
+     "slope": 1373.4858922860208
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": -21.273453560965326
+     "value": -21.273453560965326,
+     "slope": 453.55545514902576
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": -9.262340089798407
+     "value": -9.262340089798407,
+     "slope": 86.76888445225406
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": -5.612001244174789
+     "value": -5.612001244174789,
+     "slope": 32.439298756316
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": -3.0902323061678136
+     "value": -3.0902323061678136,
+     "slope": 10.405090533920216
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": -1.9599639845400543
+     "value": -1.9599639845400543,
+     "slope": 4.582009275671949
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": -0.8416212335729142
+     "value": -0.8416212335729142,
+     "slope": 1.1781094840353081
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": -0.2533471031357997
+     "value": -0.2533471031357997,
+     "slope": 0.24469690419893816
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 37.0470962993612
+     "value": 37.0470962993612,
+     "slope": 1373.4858922860208
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 21.273453560965326
+     "value": 21.273453560965326,
+     "slope": 453.55545514902576
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 9.262340089798407
+     "value": 9.262340089798407,
+     "slope": 86.76888445225406
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 5.612001244174789
+     "value": 5.612001244174789,
+     "slope": 32.439298756316
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 3.0902323061678136
+     "value": 3.0902323061678136,
+     "slope": 10.405090533920216
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 1.9599639845400543
+     "value": 1.9599639845400543,
+     "slope": 4.582009275671949
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 0.8416212335729142
+     "value": 0.8416212335729142,
+     "slope": 1.1781094840353081
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 0.2533471031357997
+     "value": 0.2533471031357997,
+     "slope": 0.24469690419893816
     }
    ]
   },
@@ -255,52 +271,62 @@
     {
      "probability": 0.2,
      "upper": false,
-     "value": 1.8118789481356269e-140
+     "value": 1.8118789481356269e-140,
+     "slope": 0.005
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 2.9115772133510925e-80
+     "value": 2.9115772133510925e-80,
+     "slope": 0.005
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 1357.9812192893583
+     "value": 1357.9812192893583,
+     "slope": 679.984150657133
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 439.1874732283151
+     "value": 439.1874732283151,
+     "slope": 220.58426612993216
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 74.26799927740251
+     "value": 74.26799927740251,
+     "slope": 38.10414565701929
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 21.37104017781416
+     "value": 21.37104017781416,
+     "slope": 11.606360918624567
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 2.1177497230823192
+     "value": 2.1177497230823192,
+     "slope": 1.7397034226117791
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 0.007154803834608382
+     "value": 0.007154803834608382,
+     "slope": 0.19430710810898155
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 4.6787241929313665e-20
+     "value": 4.6787241929313665e-20,
+     "slope": 0.02
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 4.81260394774517e-45
+     "value": 4.81260394774517e-45,
+     "slope": 0.0075
     }
    ]
   },
@@ -396,72 +422,86 @@
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 5.848367240402975e-134
+     "value": 5.848367240402975e-134,
+     "slope": 0.15
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 5.848367240403019e-54
+     "value": 5.848367240403019e-54,
+     "slope": 0.15
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 1.2599925262770335e-20
+     "value": 1.2599925262770335e-20,
+     "slope": 0.15
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 2.630074356629362e-11
+     "value": 2.630074356629362e-11,
+     "slope": 0.14999999999828473
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 2.7578659170567948e-05
+     "value": 2.7578659170567948e-05,
+     "slope": 0.14999820140182415
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 0.0028052018477034467
+     "value": 0.0028052018477034467,
+     "slope": 0.14981715580205465
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 1366.7969131042842
+     "value": 1366.7969131042842,
+     "slope": 684.247217923988
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 447.65535370975266
+     "value": 447.65535370975266,
+     "slope": 224.67392676930135
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 82.09271529928513
+     "value": 82.09271529928513,
+     "slope": 41.87695808859936
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 28.556855835331955
+     "value": 28.556855835331955,
+     "slope": 15.078223177761197
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 7.5552071455606695
+     "value": 7.5552071455606695,
+     "slope": 4.489320728764849
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 2.545055437452549
+     "value": 2.545055437452549,
+     "slope": 1.8676645507358858
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 0.3265735862327388
+     "value": 0.3265735862327388,
+     "slope": 0.5202219505531499
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 0.04259760807156652
+     "value": 0.04259760807156652,
+     "slope": 0.22086856081590325
     }
    ]
   },
@@ -563,77 +603,92 @@
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 1.5707963267948966e-200
+     "value": 1.5707963267948966e-200,
+     "slope": 0.5
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 1.5707963267948964e-40
+     "value": 1.5707963267948964e-40,
+     "slope": 0.5
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 1.5707963267948967e-16
+     "value": 1.5707963267948967e-16,
+     "slope": 0.5
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 1.57079714926249e-06
+     "value": 1.57079714926249e-06,
+     "slope": 0.49999973820052995
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 0.000982069117175256
+     "value": 0.000982069117175256,
+     "slope": 0.4998363432452407
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 0.06418475466730159
+     "value": 0.06418475466730159,
+     "slope": 0.4893938083978765
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 0.27499589772845606
+     "value": 0.27499589772845606,
+     "slope": 0.45582546287829423
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 1373.8726312223941
+     "value": 1373.8726312223941,
+     "slope": 687.4355903764866
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 453.943082238799
+     "value": 453.943082238799,
+     "slope": 227.46936207687818
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 87.16173342690982
+     "value": 87.16173342690982,
+     "slope": 44.07000146500513
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 32.84125336123679
+     "value": 32.84125336123679,
+     "slope": 16.893995364229866
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 10.827566170662733
+     "value": 10.827566170662733,
+     "slope": 5.847892343513068
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 5.023886187314889
+     "value": 5.023886187314889,
+     "slope": 2.901128255081342
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 1.6423744151498163
+     "value": 1.6423744151498163,
+     "slope": 1.124550810192722
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 0.7083263008007937
+     "value": 0.7083263008007937,
+     "slope": 0.5890547420176541
     }
    ]
   },
@@ -735,77 +790,92 @@
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 2e-100
+     "value": 2e-100,
+     "slope": 1.0
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 2e-20
+     "value": 2e-20,
+     "slope": 1.0
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 2.0000000100000002e-08
+     "value": 2.0000000100000002e-08,
+     "slope": 0.999999995
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 0.002001000667167067
+     "value": 0.002001000667167067,
+     "slope": 0.99949983324995
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 0.05063561596857975
+     "value": 0.05063561596857975,
+     "slope": 0.9873945113873052
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 0.44628710262841953
+     "value": 0.44628710262841953,
+     "slope": 0.8925742052568391
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 1.0216512475319814
+     "value": 1.0216512475319814,
+     "slope": 0.766238435648986
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 1381.5510557964274
+     "value": 1381.5510557964274,
+     "slope": 690.7755278982137
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 460.51701859880916
+     "value": 460.51701859880916,
+     "slope": 230.25850929940458
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 92.10340371976183
+     "value": 92.10340371976183,
+     "slope": 46.051701859880914
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 36.841361487904734
+     "value": 36.841361487904734,
+     "slope": 18.420680743952367
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 13.815510557964274
+     "value": 13.815510557964274,
+     "slope": 6.907755278982137
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 7.3777589082278725
+     "value": 7.3777589082278725,
+     "slope": 3.6888794541139363
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 3.2188758248682006
+     "value": 3.2188758248682006,
+     "slope": 1.6094379124341003
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 1.83258146374831
+     "value": 1.83258146374831,
+     "slope": 0.916290731874155
     }
    ]
   },
@@ -913,82 +983,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 2.4179879310247046e-200
+     "value": 2.4179879310247046e-200,
+     "slope": 1.5
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 5.209397078678045e-67
+     "value": 5.209397078678045e-67,
+     "slope": 1.5
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 1.1223305780454986e-13
+     "value": 1.1223305780454986e-13,
+     "slope": 1.4999999999999662
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 1.1223330973050008e-05
+     "value": 1.1223330973050008e-05,
+     "slope": 1.4999966330028676
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 0.024297585815692732
+     "value": 0.024297585815692732,
+     "slope": 1.492720850378135
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 0.21579528262389788
+     "value": 0.21579528262389788,
+     "slope": 1.436063443103737
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 1.0051740130523494
+     "value": 1.0051740130523494,
+     "slope": 1.2161053100590398
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 1.8691684033887157
+     "value": 1.8691684033887157,
+     "slope": 1.001008947449665
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 1388.3367738546858
+     "value": 1388.3367738546858,
+     "slope": 693.6691056620729
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 466.2143575712914
+     "value": 466.2143575712914,
+     "slope": 232.609310046125
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 96.23912393809381
+     "value": 96.23912393809381,
+     "slope": 47.629642582134416
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 40.12999901768822
+     "value": 40.12999901768822,
+     "slope": 19.58823129185435
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 16.266236196238133
+     "value": 16.266236196238133,
+     "slope": 7.6855042402281
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 9.348403604496148
+     "value": 9.348403604496148,
+     "slope": 4.256926859704588
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 4.641627676087445
+     "value": 4.641627676087445,
+     "slope": 1.9587043067647156
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 2.94616607310195
+     "value": 2.94616607310195,
+     "slope": 1.1560698535856433
     }
    ]
   },
@@ -1096,82 +1182,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 1.4070999110687212e-133
+     "value": 1.4070999110687212e-133,
+     "slope": 2.25
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 1.0894663590443544e-44
+     "value": 1.0894663590443544e-44,
+     "slope": 2.25
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 3.915339089747522e-09
+     "value": 3.915339089747522e-09,
+     "slope": 2.2499999986446904
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 0.0008436437241847508
+     "value": 0.0008436437241847508,
+     "slope": 2.2497079783987264
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 0.14385041609010082
+     "value": 0.14385041609010082,
+     "slope": 2.2004662786483227
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 0.6493845992113174
+     "value": 0.6493845992113174,
+     "slope": 2.030620638525686
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 1.9906496862681717
+     "value": 1.9906496862681717,
+     "slope": 1.6139709732370784
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 3.202353616916389
+     "value": 3.202353616916389,
+     "slope": 1.2832612034267774
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 1397.67843956082
+     "value": 1397.67843956082,
+     "slope": 697.5910065413996
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 473.9476825682934
+     "value": 473.9476825682934,
+     "slope": 235.7290994401049
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 101.72527190726412
+     "value": 101.72527190726412,
+     "slope": 49.63685045029017
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 44.455558001478124
+     "value": 44.455558001478124,
+     "slope": 21.032131873430266
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 19.50636547083375
+     "value": 19.50636547083375,
+     "slope": 8.621737043102042
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 11.998539402698976
+     "value": 11.998539402698976,
+     "slope": 4.932879847008595
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 6.64363127449537
+     "value": 6.64363127449537,
+     "slope": 2.372398485490328
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 4.589442526189426
+     "value": 4.589442526189426,
+     "slope": 1.4413401834437674
     }
    ]
   },
@@ -1279,82 +1381,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 5.210342169394704e-60
+     "value": 5.210342169394704e-60,
+     "slope": 5.0
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 5.210342169394704e-20
+     "value": 5.210342169394704e-20,
+     "slope": 5.0
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 0.000521056841397433
+     "value": 0.000521056841397433,
+     "slope": 4.999782894329508
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 0.13232794458438146
+     "value": 0.13232794458438146,
+     "slope": 4.9449506953954065
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 1.4787434638356651
+     "value": 1.4787434638356651,
+     "slope": 4.395394969942507
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 3.2469727802368413
+     "value": 3.2469727802368413,
+     "slope": 3.706985012100671
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 6.179079256039392
+     "value": 6.179079256039392,
+     "slope": 2.6696701211187666
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 8.295471760941085
+     "value": 8.295471760941085,
+     "slope": 2.0204375422340113
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 1427.7719561298886
+     "value": 1427.7719561298886,
+     "slope": 709.8915968759609
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 498.33820041617923
+     "value": 498.33820041617923,
+     "slope": 245.18528188443463
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 118.54144259104658
+     "value": 118.54144259104658,
+     "slope": 55.340441978018035
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 57.663961626199686
+     "value": 57.663961626199686,
+     "slope": 24.97991695596878
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 29.588298445074418
+     "value": 29.588298445074418,
+     "slope": 11.097403090508758
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 20.483177350807395
+     "value": 20.483177350807395,
+     "slope": 6.6960694611548774
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 13.441957574973111
+     "value": 13.441957574973111,
+     "slope": 3.443795749912954
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 10.473236231395452
+     "value": 10.473236231395452,
+     "slope": 2.1814684410779313
     }
    ]
   },
@@ -1462,82 +1580,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 9.41059479986913e-16
+     "value": 9.41059479986913e-16,
+     "slope": 18.5
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 6.087354063713933e-05
+     "value": 6.087354063713933e-05,
+     "slope": 18.499971124091896
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 1.3290447178064848
+     "value": 1.3290447178064848,
+     "slope": 17.870633534131834
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 6.804911389358754
+     "value": 6.804911389358754,
+     "slope": 15.303962816001
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 15.965290293197798
+     "value": 15.965290293197798,
+     "slope": 11.148290675755712
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 22.105627161169515
+     "value": 22.105627161169515,
+     "slope": 8.520056173150127
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 29.635469423690925
+     "value": 29.635469423690925,
+     "slope": 5.590928571107587
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 34.221627164500696
+     "value": 34.221627164500696,
+     "slope": 4.042277031885141
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 1544.4345161026147
+     "value": 1544.4345161026147,
+     "slope": 754.7403829293125
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 589.7835879170387
+     "value": 589.7835879170387,
+     "slope": 277.4544037492883
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 180.1684208013446
+     "value": 180.1684208013446,
+     "slope": 72.81750692196167
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 107.01616470779506
+     "value": 107.01616470779506,
+     "slope": 36.45898141956526
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 69.34645249624121
+     "value": 69.34645249624121,
+     "slope": 18.022442060872557
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 55.6679732642611
+     "value": 55.6679732642611,
+     "slope": 11.557639160802186
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 43.978217522608126
+     "value": 43.978217522608126,
+     "slope": 6.373431056726833
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 38.53484800657548
+     "value": 38.53484800657548,
+     "slope": 4.204869033405886
     }
    ]
   },
@@ -1645,82 +1779,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 3.3568289639959804e-05
+     "value": 3.3568289639959804e-05,
+     "slope": 49.49998354821459
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 0.3697626258777028
+     "value": 0.3697626258777028,
+     "slope": 49.31879262940317
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 18.22699823204994
+     "value": 18.22699823204994,
+     "slope": 40.60447329418493
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 39.10509003476756
+     "value": 39.10509003476756,
+     "slope": 30.556366814977743
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 61.136506210447784
+     "value": 61.136506210447784,
+     "slope": 20.29425551834262
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 73.36108019128366
+     "value": 73.36108019128366,
+     "slope": 14.913277771729755
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 87.0052119108777
+     "value": 87.0052119108777,
+     "slope": 9.43268589212149
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 94.82588485981034
+     "value": 94.82588485981034,
+     "slope": 6.6951259086032815
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 1753.7367668480715
+     "value": 1753.7367668480715,
+     "slope": 828.4267832102181
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 750.5399642488346
+     "value": 750.5399642488346,
+     "slope": 326.9173730791057
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 290.622070908125
+     "value": 290.622070908125,
+     "slope": 97.29729448192371
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 199.23814234317294
+     "value": 199.23814234317294,
+     "slope": 52.00454578210679
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 148.2303591651017
+     "value": 148.2303591651017,
+     "slope": 27.207723704604202
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 128.4219886438403
+     "value": 128.4219886438403,
+     "slope": 17.96162333973613
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 110.60684679482905
+     "value": 110.60684679482905,
+     "slope": 10.21701956192142
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 101.92792294032397
+     "value": 101.92792294032397,
+     "slope": 6.8580580798574085
     }
    ]
   },
@@ -1828,82 +1978,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 0.005749647854952376
+     "value": 0.005749647854952376,
+     "slope": 74.99716300409689
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 2.7167703689141915
+     "value": 2.7167703689141915,
+     "slope": 73.65980483363593
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 40.62439331561622
+     "value": 40.62439331561622,
+     "slope": 55.04800218324212
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 72.13350603631899
+     "value": 72.13350603631899,
+     "slope": 39.80028315150003
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 102.11334907409426
+     "value": 102.11334907409426,
+     "slope": 25.748792495119357
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 117.9845154029029
+     "value": 117.9845154029029,
+     "slope": 18.712156608449686
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 135.26254379206546
+     "value": 135.26254379206546,
+     "slope": 11.711107814281123
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 144.99981721395932
+     "value": 144.99981721395932,
+     "slope": 8.267776617134409
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 1901.4352280305354
+     "value": 1901.4352280305354,
+     "slope": 876.8018117653816
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 863.8466116578862
+     "value": 863.8466116578862,
+     "slope": 358.12867538406357
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 370.9606706737696
+     "value": 370.9606706737696,
+     "slope": 112.1253550020355
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 268.3169481247226
+     "value": 268.3169481247226,
+     "slope": 61.308797195077325
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 209.26460477480074
+     "value": 209.26460477480074,
+     "slope": 32.67018733496483
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 185.80044700379327
+     "value": 185.80044700379327,
+     "slope": 21.762661580358305
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 164.34918829579243
+     "value": 164.34918829579243,
+     "slope": 12.495807874714046
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 153.75345714981339
+     "value": 153.75345714981339,
+     "slope": 8.430776808455805
     }
    ]
   },
@@ -2011,82 +2177,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 0.37659731823107623
+     "value": 0.37659731823107623,
+     "slope": 124.81319797603565
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 15.947979257647322
+     "value": 15.947979257647322,
+     "slope": 117.09349517877116
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 95.31674200437737
+     "value": 95.31674200437737,
+     "slope": 77.9409747277636
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 144.09236614757094
+     "value": 144.09236614757094,
+     "slope": 54.230869726876286
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 186.554103749931
+     "value": 186.554103749931,
+     "slope": 34.219735362618835
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 208.09779814500047
+     "value": 208.09779814500047,
+     "slope": 24.60467320749529
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 231.01283650104637
+     "value": 231.01283650104637,
+     "slope": 15.242939010777844
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 243.72015286033508
+     "value": 243.72015286033508,
+     "slope": 10.705234326053354
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 2159.9040083066566
+     "value": 2159.9040083066566,
+     "slope": 956.0814123596722
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 1063.4325760797456
+     "value": 1063.4325760797456,
+     "slope": 408.01849671540225
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 516.8502502178374
+     "value": 516.8502502178374,
+     "slope": 135.3225692597683
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 396.4415555875238
+     "value": 396.4415555875238,
+     "slope": 75.7863778982333
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 324.83243656836305
+     "value": 324.83243656836305,
+     "slope": 41.14727196843667
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 295.6886281787862
+     "value": 295.6886281787862,
+     "slope": 27.656849132493498
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 268.5986428625053
+     "value": 268.5986428625053,
+     "slope": 16.027922362547667
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 255.03270911151236
+     "value": 255.03270911151236,
+     "slope": 10.868287100679076
     }
    ]
   },
@@ -2194,82 +2376,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 103.2656981758432
+     "value": 103.2656981758432,
+     "slope": 448.4819936113539
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 322.93397028743493
+     "value": 322.93397028743493,
+     "slope": 339.00725183857145
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 640.3742977345007
+     "value": 640.3742977345007,
+     "slope": 181.5507368781336
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 768.9957227883816
+     "value": 768.9957227883816,
+     "slope": 118.63866334459577
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 867.4790826072768
+     "value": 867.4790826072768,
+     "slope": 71.84226591698298
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 914.257153799259
+     "value": 914.257153799259,
+     "slope": 50.74447774088614
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 962.1803091986926
+     "value": 962.1803091986926,
+     "slope": 30.90058211554199
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 988.0505392734834
+     "value": 988.0505392734834,
+     "slope": 21.509726509592994
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 3672.366544556647
+     "value": 3672.366544556647,
+     "slope": 1337.5556811021447
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 2273.1360538541576
+     "value": 2273.1360538541576,
+     "slope": 638.3463585323334
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 1472.4569021075574
+     "value": 1472.4569021075574,
+     "slope": 239.27977026385034
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 1271.632287170434
+     "value": 1271.632287170434,
+     "slope": 140.2471697669635
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 1143.9170926196791
+     "value": 1143.9170926196791,
+     "slope": 78.77669788931502
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 1089.5309127749135
+     "value": 1089.5309127749135,
+     "slope": 53.798527433022194
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 1037.4308867786222
+     "value": 1037.4308867786222,
+     "slope": 31.685882916604204
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 1010.7018606419132
+     "value": 1010.7018606419132,
+     "slope": 21.67283819807234
     }
    ]
   },
@@ -2377,82 +2575,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 7400.001010526281
+     "value": 7400.001010526281,
+     "slope": 2473.993548243698
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 9296.377363240843
+     "value": 9296.377363240843,
+     "slope": 1527.3466399712986
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 10945.605786849008
+     "value": 10945.605786849008,
+     "slope": 707.3426841917986
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 11483.414551197371
+     "value": 11483.414551197371,
+     "slope": 443.37601106217596
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 11865.124182466927
+     "value": 11865.124182466927,
+     "slope": 261.07345186665714
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 12038.928503121802
+     "value": 12038.928503121802,
+     "slope": 182.141814394872
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 12212.564917853944
+     "value": 12212.564917853944,
+     "slope": 109.58158172915591
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 12304.56881013519
+     "value": 12304.56881013519,
+     "slope": 75.79950312748515
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 19114.135945954935
+     "value": 19114.135945954935,
+     "slope": 3387.387828639825
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 15995.208861536055
+     "value": 15995.208861536055,
+     "slope": 1829.4679924491231
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 13857.430675179394
+     "value": 13857.430675179394,
+     "slope": 765.1791201264373
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 13247.242315190195
+     "value": 13247.242315190195,
+     "slope": 465.000776588054
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 12836.274938908327
+     "value": 12836.274938908327,
+     "slope": 268.0099930442444
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 12654.86006450563
+     "value": 12654.86006450563,
+     "slope": 185.1964367934118
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 12477.046191510466
+     "value": 12477.046191510466,
+     "slope": 110.36697950960908
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 12384.183448636455
+     "value": 12384.183448636455,
+     "slope": 75.9626328118634
     }
    ]
   },
@@ -2560,82 +2774,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 948517.8162997614
+     "value": 948517.8162997614,
+     "slope": 25759.489053587917
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 970215.0855751729
+     "value": 970215.0855751729,
+     "slope": 14924.888142077969
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 986957.5428720104
+     "value": 986957.5428720104,
+     "slope": 6595.228378750752
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 992083.7506178732
+     "value": 992083.7506178732,
+     "slope": 4076.5134960763426
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 995635.4506315956
+     "value": 995635.4506315956,
+     "slope": 2377.4244657698237
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 997230.0871432901
+     "value": 997230.0871432901,
+     "slope": 1651.5487649312772
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 998809.573804045
+     "value": 998809.573804045,
+     "slope": 989.4219228653528
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 999641.0893520601
+     "value": 999641.0893520601,
+     "slope": 682.8818103393386
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 1053310.77758622
+     "value": 1053310.77758622,
+     "slope": 26675.118280504135
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 1030386.9880938715
+     "value": 1030386.9880938715,
+     "slope": 15227.255368812986
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 1013155.5114960591
+     "value": 1013155.5114960591,
+     "slope": 6653.0741845820985
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 1007956.908761337
+     "value": 1007956.908761337,
+     "slope": 4098.139677548397
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 1004375.9487461417
+     "value": 1004375.9487461417,
+     "slope": 2384.3611904982495
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 1002773.701467926
+     "value": 1002773.701467926,
+     "slope": 1654.603437158925
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 1001190.0372977835
+     "value": 1001190.0372977835,
+     "slope": 990.207329082595
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 1000357.6628944329
+     "value": 1000357.6628944329,
+     "slope": 683.0449415892379
     }
    ]
   },
@@ -2719,62 +2949,74 @@
     {
      "probability": 1e-20,
      "upper": false,
-     "value": -1.6044257056665295e+196
+     "value": -1.6044257056665295e+196,
+     "slope": 0.1
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": -1.604425705666553e+76
+     "value": -1.604425705666553e+76,
+     "slope": 0.1
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": -1.6044257056665633e+26
+     "value": -1.6044257056665633e+26,
+     "slope": 0.1
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": -1682362288745.0247
+     "value": -1682362288745.0247,
+     "slope": 0.1
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": -1566.821961474339
+     "value": -1566.821961474339,
+     "slope": 0.09999999786629647
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": -1.512976170677862
+     "value": -1.512976170677862,
+     "slope": 0.09778573126148096
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 1.6044257056665295e+196
+     "value": 1.6044257056665295e+196,
+     "slope": 0.1
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 1.604425705666553e+76
+     "value": 1.604425705666553e+76,
+     "slope": 0.1
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 1.6044257056665633e+26
+     "value": 1.6044257056665633e+26,
+     "slope": 0.1
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 1682362288745.0247
+     "value": 1682362288745.0247,
+     "slope": 0.1
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 1566.821961474339
+     "value": 1566.821961474339,
+     "slope": 0.09999999786629647
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 1.512976170677862
+     "value": 1.512976170677862,
+     "slope": 0.09778573126148096
     }
    ]
   },
@@ -2870,72 +3112,86 @@
     {
      "probability": 1e-100,
      "upper": false,
-     "value": -1.02849115631634e+199
+     "value": -1.02849115631634e+199,
+     "slope": 0.5
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": -1.0284911563163402e+39
+     "value": -1.0284911563163402e+39,
+     "slope": 0.5
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": -1028491156316340.0
+     "value": -1028491156316340.0,
+     "slope": 0.5
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": -102849.11563017555
+     "value": -102849.11563017555,
+     "slope": 0.49999999998581957
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": -164.55767348048852
+     "value": -164.55767348048852,
+     "slope": 0.4999944607828807
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": -2.5127179536659185
+     "value": -2.5127179536659185,
+     "slope": 0.4776879803925761
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": -0.3979754267847906
+     "value": -0.3979754267847906,
+     "slope": 0.21827645007526464
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 1.02849115631634e+199
+     "value": 1.02849115631634e+199,
+     "slope": 0.5
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 1.0284911563163402e+39
+     "value": 1.0284911563163402e+39,
+     "slope": 0.5
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 1028491156316340.0
+     "value": 1028491156316340.0,
+     "slope": 0.5
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 102849.11563017555
+     "value": 102849.11563017555,
+     "slope": 0.49999999998581957
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 164.55767348048852
+     "value": 164.55767348048852,
+     "slope": 0.4999944607828807
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 2.5127179536659185
+     "value": 2.5127179536659185,
+     "slope": 0.4776879803925761
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 0.3979754267847906
+     "value": 0.3979754267847906,
+     "slope": 0.21827645007526464
     }
    ]
   },
@@ -3031,72 +3287,86 @@
     {
      "probability": 1e-100,
      "upper": false,
-     "value": -3.1830988618379064e+99
+     "value": -3.1830988618379064e+99,
+     "slope": 1.0
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": -3.1830988618379067e+19
+     "value": -3.1830988618379067e+19,
+     "slope": 1.0
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": -31830988.618379056
+     "value": -31830988.618379056,
+     "slope": 0.9999999999999993
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": -318.30883898555044
+     "value": -318.30883898555044,
+     "slope": 0.9999934202767204
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": -12.706204736174705
+     "value": -12.706204736174705,
+     "slope": 0.9958927352435614
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": -1.3763819204711734
+     "value": -1.3763819204711734,
+     "slope": 0.7568267286406569
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": -0.32491969623290623
+     "value": -0.32491969623290623,
+     "slope": 0.2338723209471597
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 3.1830988618379064e+99
+     "value": 3.1830988618379064e+99,
+     "slope": 1.0
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 3.1830988618379067e+19
+     "value": 3.1830988618379067e+19,
+     "slope": 1.0
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 31830988.618379056
+     "value": 31830988.618379056,
+     "slope": 0.9999999999999993
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 318.30883898555044
+     "value": 318.30883898555044,
+     "slope": 0.9999934202767204
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 12.706204736174705
+     "value": 12.706204736174705,
+     "slope": 0.9958927352435614
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 1.3763819204711734
+     "value": 1.3763819204711734,
+     "slope": 0.7568267286406569
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 0.32491969623290623
+     "value": 0.32491969623290623,
+     "slope": 0.2338723209471597
     }
    ]
   },
@@ -3204,82 +3474,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": -7.071067811865475e+149
+     "value": -7.071067811865475e+149,
+     "slope": 2.0
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": -7.071067811865475e+49
+     "value": -7.071067811865475e+49,
+     "slope": 2.0
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": -7071067811.865476
+     "value": -7071067811.865476,
+     "slope": 2.0
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": -7071.067705799457
+     "value": -7071.067705799457,
+     "slope": 1.9999999400000004
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": -22.327124770119877
+     "value": -22.327124770119877,
+     "slope": 1.994004
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": -4.302652729749464
+     "value": -4.302652729749464,
+     "slope": 1.8525
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": -1.0606601717798212
+     "value": -1.0606601717798212,
+     "slope": 0.96
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": -0.2886751345948128
+     "value": -0.2886751345948128,
+     "slope": 0.23999999999999994
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 7.071067811865475e+149
+     "value": 7.071067811865475e+149,
+     "slope": 2.0
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 7.071067811865475e+49
+     "value": 7.071067811865475e+49,
+     "slope": 2.0
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 7071067811.865476
+     "value": 7071067811.865476,
+     "slope": 2.0
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 7071.067705799457
+     "value": 7071.067705799457,
+     "slope": 1.9999999400000004
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 22.327124770119877
+     "value": 22.327124770119877,
+     "slope": 1.994004
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 4.302652729749464
+     "value": 4.302652729749464,
+     "slope": 1.8525
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 1.0606601717798212
+     "value": 1.0606601717798212,
+     "slope": 0.96
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 0.2886751345948128
+     "value": 0.2886751345948128,
+     "slope": 0.23999999999999994
     }
    ]
   },
@@ -3375,72 +3661,86 @@
     {
      "probability": 1e-100,
      "upper": false,
-     "value": -2.225769823822442e+33
+     "value": -2.225769823822442e+33,
+     "slope": 3.0
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": -4795275.720468973
+     "value": -4795275.720468973,
+     "slope": 2.999999999999687
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": -479.5250695797383
+     "value": -479.5250695797383,
+     "slope": 2.999968688453367
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": -10.214531852407386
+     "value": -10.214531852407386,
+     "slope": 2.932812576035862
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": -3.1824463052837095
+     "value": -3.1824463052837095,
+     "slope": 2.4433646983273705
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": -0.9784723123633043
+     "value": -0.9784723123633043,
+     "slope": 1.0333772141280422
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": -0.27667066233268983
+     "value": -0.27667066233268983,
+     "slope": 0.24173420821969932
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 2.225769823822442e+33
+     "value": 2.225769823822442e+33,
+     "slope": 3.0
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 4795275.720468973
+     "value": 4795275.720468973,
+     "slope": 2.999999999999687
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 479.5250695797383
+     "value": 479.5250695797383,
+     "slope": 2.999968688453367
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 10.214531852407386
+     "value": 10.214531852407386,
+     "slope": 2.932812576035862
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 3.1824463052837095
+     "value": 3.1824463052837095,
+     "slope": 2.4433646983273705
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 0.9784723123633043
+     "value": 0.9784723123633043,
+     "slope": 1.0333772141280422
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 0.27667066233268983
+     "value": 0.27667066233268983,
+     "slope": 0.24173420821969932
     }
    ]
   },
@@ -3536,72 +3836,86 @@
     {
      "probability": 1e-100,
      "upper": false,
-     "value": -2.411253249559218e+22
+     "value": -2.411253249559218e+22,
+     "slope": 4.5
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": -40222.12836181788
+     "value": -40222.12836181788,
+     "slope": 4.499999989408822
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": -86.63397656799835
+     "value": -86.63397656799835,
+     "slope": 4.4977183607693885
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": -6.421242884295792
+     "value": -6.421242884295792,
+     "slope": 4.123911968612177
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": -2.658912347204404
+     "value": -2.658912347204404,
+     "slope": 2.9917246211489155
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": -0.9289655685760092
+     "value": -0.9289655685760092,
+     "slope": 1.0824516991510251
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": -0.26875183554217513
+     "value": -0.26875183554217513,
+     "slope": 0.24279801343458282
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 2.411253249559218e+22
+     "value": 2.411253249559218e+22,
+     "slope": 4.5
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 40222.12836181788
+     "value": 40222.12836181788,
+     "slope": 4.499999989408822
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 86.63397656799835
+     "value": 86.63397656799835,
+     "slope": 4.4977183607693885
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 6.421242884295792
+     "value": 6.421242884295792,
+     "slope": 4.123911968612177
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 2.658912347204404
+     "value": 2.658912347204404,
+     "slope": 2.9917246211489155
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 0.9289655685760092
+     "value": 0.9289655685760092,
+     "slope": 1.0824516991510251
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 0.26875183554217513
+     "value": 0.26875183554217513,
+     "slope": 0.24279801343458282
     }
    ]
   },
@@ -3697,72 +4011,86 @@
     {
      "probability": 1e-100,
      "upper": false,
-     "value": -25645257189.48198
+     "value": -25645257189.48198,
+     "slope": 10.0
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": -256.4346993185262
+     "value": -256.4346993185262,
+     "slope": 9.998606225211509
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": -15.895687652513544
+     "value": -15.895687652513544,
+     "slope": 9.650860939033413
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": -4.143700494046589
+     "value": -4.143700494046589,
+     "slope": 6.606076874795132
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": -2.228138851986275
+     "value": -2.228138851986275,
+     "slope": 3.777585243312586
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": -0.8790578285505887
+     "value": -0.8790578285505887,
+     "slope": 1.1356995850713614
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": -0.26018482949208016
+     "value": -0.26018482949208016,
+     "slope": 0.24388046825239273
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 25645257189.48198
+     "value": 25645257189.48198,
+     "slope": 10.0
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 256.4346993185262
+     "value": 256.4346993185262,
+     "slope": 9.998606225211509
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 15.895687652513544
+     "value": 15.895687652513544,
+     "slope": 9.650860939033413
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 4.143700494046589
+     "value": 4.143700494046589,
+     "slope": 6.606076874795132
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 2.228138851986275
+     "value": 2.228138851986275,
+     "slope": 3.777585243312586
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 0.8790578285505887
+     "value": 0.8790578285505887,
+     "slope": 1.1356995850713614
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 0.26018482949208016
+     "value": 0.26018482949208016,
+     "slope": 0.24388046825239273
     }
    ]
   },
@@ -3870,82 +4198,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": -50178575360.50508
+     "value": -50178575360.50508,
+     "slope": 30.0
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": -10810.645001143976
+     "value": -10810.645001143976,
+     "slope": 29.999992539792604
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": -22.658878371940183
+     "value": -22.658878371940183,
+     "slope": 28.3954211050593
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": -7.556534651885402
+     "value": -7.556534651885402,
+     "slope": 19.98105264121254
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": -3.385184866829305
+     "value": -3.385184866829305,
+     "slope": 8.893737810150034
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": -2.042272456301238
+     "value": -2.042272456301238,
+     "slope": 4.2970938231549605
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": -0.8537672614712976
+     "value": -0.8537672614712976,
+     "slope": 1.1641200909659744
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": -0.2556053649519127
+     "value": -0.2556053649519127,
+     "slope": 0.244431686497714
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 50178575360.50508
+     "value": 50178575360.50508,
+     "slope": 30.0
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 10810.645001143976
+     "value": 10810.645001143976,
+     "slope": 29.999992539792604
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 22.658878371940183
+     "value": 22.658878371940183,
+     "slope": 28.3954211050593
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 7.556534651885402
+     "value": 7.556534651885402,
+     "slope": 19.98105264121254
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 3.385184866829305
+     "value": 3.385184866829305,
+     "slope": 8.893737810150034
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 2.042272456301238
+     "value": 2.042272456301238,
+     "slope": 4.2970938231549605
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 0.8537672614712976
+     "value": 0.8537672614712976,
+     "slope": 1.1641200909659744
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 0.2556053649519127
+     "value": 0.2556053649519127,
+     "slope": 0.244431686497714
     }
    ]
   },
@@ -4053,82 +4397,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": -10327.594399385349
+     "value": -10327.594399385349,
+     "slope": 98.99990901909223
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": -98.08355430852212
+     "value": -98.08355430852212,
+     "slope": 98.00158487835786
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": -11.72418391055895
+     "value": -11.72418391055895,
+     "slope": 57.95540638269975
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": -6.10688061390303
+     "value": -6.10688061390303,
+     "slope": 27.768800783372868
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": -3.1746038497557523
+     "value": -3.1746038497557523,
+     "slope": 9.917050248045902
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": -1.9842169515864174
+     "value": -1.9842169515864174,
+     "slope": 4.49388800950663
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": -0.8452670319534967
+     "value": -0.8452670319534967,
+     "slope": 1.1738872881056068
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": -0.2540290121518066
+     "value": -0.2540290121518066,
+     "slope": 0.24461726505614811
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 10327.594399385349
+     "value": 10327.594399385349,
+     "slope": 98.99990901909223
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 98.08355430852212
+     "value": 98.08355430852212,
+     "slope": 98.00158487835786
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 11.72418391055895
+     "value": 11.72418391055895,
+     "slope": 57.95540638269975
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 6.10688061390303
+     "value": 6.10688061390303,
+     "slope": 27.768800783372868
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 3.1746038497557523
+     "value": 3.1746038497557523,
+     "slope": 9.917050248045902
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 1.9842169515864174
+     "value": 1.9842169515864174,
+     "slope": 4.49388800950663
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 0.8452670319534967
+     "value": 0.8452670319534967,
+     "slope": 1.1738872881056068
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 0.2540290121518066
+     "value": 0.2540290121518066,
+     "slope": 0.24461726505614811
     }
    ]
   },
@@ -4236,82 +4596,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": -246.42651763443766
+     "value": -246.42651763443766,
+     "slope": 248.97907434166908
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": -35.81487740674406
+     "value": -35.81487740674406,
+     "slope": 209.38400162856945
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": -10.128429812361016
+     "value": -10.128429812361016,
+     "slope": 73.42839896636639
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": -5.799581100069853
+     "value": -5.799581100069853,
+     "slope": 30.476064287577696
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": -3.1231502290270914
+     "value": -3.1231502290270914,
+     "slope": 10.208547961009026
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": -1.9694983934211536
+     "value": -1.9694983934211536,
+     "slope": 4.546927716640004
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": -0.8430613607403347
+     "value": -0.8430613607403347,
+     "slope": 1.1764393108729783
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": -0.25361688158193907
+     "value": -0.25361688158193907,
+     "slope": 0.24466544290269737
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 246.42651763443766
+     "value": 246.42651763443766,
+     "slope": 248.97907434166908
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 35.81487740674406
+     "value": 35.81487740674406,
+     "slope": 209.38400162856945
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 10.128429812361016
+     "value": 10.128429812361016,
+     "slope": 73.42839896636639
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 5.799581100069853
+     "value": 5.799581100069853,
+     "slope": 30.476064287577696
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 3.1231502290270914
+     "value": 3.1231502290270914,
+     "slope": 10.208547961009026
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 1.9694983934211536
+     "value": 1.9694983934211536,
+     "slope": 4.546927716640004
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 0.8430613607403347
+     "value": 0.8430613607403347,
+     "slope": 1.1764393108729783
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 0.25361688158193907
+     "value": 0.25361688158193907,
+     "slope": 0.24466544290269737
     }
    ]
   },
@@ -4419,82 +4795,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": -54.291388553051746
+     "value": -54.291388553051746,
+     "slope": 746.9312773805914
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": -23.930617087826445
+     "value": -23.930617087826445,
+     "slope": 364.77289091188106
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": -9.467044815255925
+     "value": -9.467044815255925,
+     "slope": 83.14963744206973
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": -5.657912337679106
+     "value": -5.657912337679106,
+     "slope": 31.933581331233558
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": -3.098402163912923
+     "value": -3.098402163912923,
+     "slope": 10.355545866353042
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": -1.9623390808264085
+     "value": -1.9623390808264085,
+     "slope": 4.57321607807689
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": -0.8419808221624285
+     "value": -0.8419808221624285,
+     "slope": 1.1776921657961419
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": -0.2534145158394987
+     "value": -0.2534145158394987,
+     "slope": 0.24468904818936332
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 54.291388553051746
+     "value": 54.291388553051746,
+     "slope": 746.9312773805914
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 23.930617087826445
+     "value": 23.930617087826445,
+     "slope": 364.77289091188106
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 9.467044815255925
+     "value": 9.467044815255925,
+     "slope": 83.14963744206973
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 5.657912337679106
+     "value": 5.657912337679106,
+     "slope": 31.933581331233558
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 3.098402163912923
+     "value": 3.098402163912923,
+     "slope": 10.355545866353042
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 1.9623390808264085
+     "value": 1.9623390808264085,
+     "slope": 4.57321607807689
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 0.8419808221624285
+     "value": 0.8419808221624285,
+     "slope": 1.1776921657961419
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 0.2534145158394987
+     "value": 0.2534145158394987,
+     "slope": 0.24468904818936332
     }
    ]
   },
@@ -4602,82 +4994,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": -38.10185833241977
+     "value": -38.10185833241977,
+     "slope": 1299.8856669808015
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": -21.47036009256169
+     "value": -21.47036009256169,
+     "slope": 445.34232106179036
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": -9.278643896895673
+     "value": -9.278643896895673,
+     "slope": 86.46807358089974
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": -5.615696324897955
+     "value": -5.615696324897955,
+     "slope": 32.3979529676915
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": -3.090892632164844
+     "value": -3.090892632164844,
+     "slope": 10.401066981101986
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": -1.9601561676005672
+     "value": -1.9601561676005672,
+     "slope": 4.581296421548556
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": -0.8416503508578574
+     "value": -0.8416503508578574,
+     "slope": 1.1780756850018081
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": -0.2533525630707045
+     "value": -0.2533525630707045,
+     "slope": 0.24469626805824773
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 38.10185833241977
+     "value": 38.10185833241977,
+     "slope": 1299.8856669808015
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 21.47036009256169
+     "value": 21.47036009256169,
+     "slope": 445.34232106179036
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 9.278643896895673
+     "value": 9.278643896895673,
+     "slope": 86.46807358089974
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 5.615696324897955
+     "value": 5.615696324897955,
+     "slope": 32.3979529676915
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 3.090892632164844
+     "value": 3.090892632164844,
+     "slope": 10.401066981101986
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 1.9601561676005672
+     "value": 1.9601561676005672,
+     "slope": 4.581296421548556
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 0.8416503508578574
+     "value": 0.8416503508578574,
+     "slope": 1.1780756850018081
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 0.2533525630707045
+     "value": 0.2533525630707045,
+     "slope": 0.24469626805824773
     }
    ]
   },
@@ -4785,82 +5193,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": -37.05982087277439
+     "value": -37.05982087277439,
+     "slope": 1372.543776954317
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": -21.27586598549062
+     "value": -21.27586598549062,
+     "slope": 453.4528400976476
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": -9.262541065291659
+     "value": -9.262541065291659,
+     "slope": 86.76516256488794
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": -5.6120468343692815
+     "value": -5.6120468343692815,
+     "slope": 32.4387879307784
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": -3.09024045631652
+     "value": -3.09024045631652,
+     "slope": 10.405040852165872
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": -1.959966356814107
+     "value": -1.959966356814107,
+     "slope": 4.582000474879576
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": -0.841621593013984
+     "value": -0.841621593013984,
+     "slope": 1.1781090667922665
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": -0.2533471705378416
+     "value": -0.2533471705378416,
+     "slope": 0.24469689634602967
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 37.05982087277439
+     "value": 37.05982087277439,
+     "slope": 1372.543776954317
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 21.27586598549062
+     "value": 21.27586598549062,
+     "slope": 453.4528400976476
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 9.262541065291659
+     "value": 9.262541065291659,
+     "slope": 86.76516256488794
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 5.6120468343692815
+     "value": 5.6120468343692815,
+     "slope": 32.4387879307784
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 3.09024045631652
+     "value": 3.09024045631652,
+     "slope": 10.405040852165872
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 1.959966356814107
+     "value": 1.959966356814107,
+     "slope": 4.582000474879576
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 0.841621593013984
+     "value": 0.841621593013984,
+     "slope": 1.1781090667922665
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 0.2533471705378416
+     "value": 0.2533471705378416,
+     "slope": 0.24469689634602967
     }
    ]
   },
@@ -4968,82 +5392,98 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": -37.04710902029432
+     "value": -37.04710902029432,
+     "slope": 1373.4849497404493
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": -21.27345597316153
+     "value": -21.27345597316153,
+     "slope": 453.5553525185522
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": -9.26234029077022
+     "value": -9.26234029077022,
+     "slope": 86.76888073026191
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": -5.612001289764664
+     "value": -5.612001289764664,
+     "slope": 32.43929824548532
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": -3.0902323143179427
+     "value": -3.0902323143179427,
+     "slope": 10.405090484238324
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": -1.9599639869123255
+     "value": -1.9599639869123255,
+     "slope": 4.5820092668711485
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": -0.8416212339323551
+     "value": -0.8416212339323551,
+     "slope": 1.1781094836180652
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": -0.25334710320320175
+     "value": -0.25334710320320175,
+     "slope": 0.24469690419108525
     },
     {
      "probability": 1e-300,
      "upper": true,
-     "value": 37.04710902029432
+     "value": 37.04710902029432,
+     "slope": 1373.4849497404493
     },
     {
      "probability": 1e-100,
      "upper": true,
-     "value": 21.27345597316153
+     "value": 21.27345597316153,
+     "slope": 453.5553525185522
     },
     {
      "probability": 1e-20,
      "upper": true,
-     "value": 9.26234029077022
+     "value": 9.26234029077022,
+     "slope": 86.76888073026191
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 5.612001289764664
+     "value": 5.612001289764664,
+     "slope": 32.43929824548532
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 3.0902323143179427
+     "value": 3.0902323143179427,
+     "slope": 10.405090484238324
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 1.9599639869123255
+     "value": 1.9599639869123255,
+     "slope": 4.5820092668711485
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 0.8416212339323551
+     "value": 0.8416212339323551,
+     "slope": 1.1781094836180652
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 0.25334710320320175
+     "value": 0.25334710320320175,
+     "slope": 0.24469690419108525
     }
    ]
   },
@@ -5097,37 +5537,44 @@
     {
      "probability": 0.2,
      "upper": false,
-     "value": 2.6143250950296062e-138
+     "value": 2.6143250950296062e-138,
+     "slope": 0.005
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 4.2010584552640623e-78
+     "value": 4.2010584552640623e-78,
+     "slope": 0.005
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 1445013.863604965
+     "value": 1445013.863604965,
+     "slope": 1.4998125622387948
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 502.2005325069545
+     "value": 502.2005325069545,
+     "slope": 1.1442982733028308
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 1.033999593507881
+     "value": 1.033999593507881,
+     "slope": 0.1939978347398475
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 6.750840657919614e-18
+     "value": 6.750840657919614e-18,
+     "slope": 0.02
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 6.9440131670909805e-43
+     "value": 6.9440131670909805e-43,
+     "slope": 0.0075
     }
    ]
   },
@@ -5205,57 +5652,68 @@
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 3.849527297324885e-132
+     "value": 3.849527297324885e-132,
+     "slope": 0.15
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 3.849527297324913e-52
+     "value": 3.849527297324913e-52,
+     "slope": 0.15
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 8.293555149581497e-19
+     "value": 8.293555149581497e-19,
+     "slope": 0.15
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 1.7311742949982513e-09
+     "value": 1.7311742949982513e-09,
+     "slope": 0.1499999999322584
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 0.0018161275320396446
+     "value": 0.0018161275320396446,
+     "slope": 0.14992901871611214
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 0.1933977894873916
+     "value": 0.1933977894873916,
+     "slope": 0.1432690279631486
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 2.5977215454347165e+51
+     "value": 2.5977215454347165e+51,
+     "slope": 0.15
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 1.2057555318125076e+18
+     "value": 1.2057555318125076e+18,
+     "slope": 0.15
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 577642587.9758168
+     "value": 577642587.9758168,
+     "slope": 0.1499999999322584
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 550.62212446993
+     "value": 550.62212446993,
+     "slope": 0.14992901871611214
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 5.170689916624895
+     "value": 5.170689916624895,
+     "slope": 0.1432690279631486
     }
    ]
   },
@@ -5339,62 +5797,74 @@
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 2.4674011002723397e-200
+     "value": 2.4674011002723397e-200,
+     "slope": 0.5
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 2.4674011002723395e-40
+     "value": 2.4674011002723395e-40,
+     "slope": 0.5
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 2.46740110027234e-16
+     "value": 2.46740110027234e-16,
+     "slope": 0.49999999999999994
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 2.467405158990141e-06
+     "value": 2.467405158990141e-06,
+     "slope": 0.4999991775333725
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 0.001543712508674131
+     "value": 0.001543712508674131,
+     "slope": 0.4994861166242692
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 0.10557280900008413
+     "value": 0.10557280900008413,
+     "slope": 0.4677446418943195
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 0.5278640450004207
+     "value": 0.5278640450004207,
+     "slope": 0.37841336432032846
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 4052847345693510.0
+     "value": 4052847345693510.0,
+     "slope": 0.49999999999999994
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 405284.0679028489
+     "value": 405284.0679028489,
+     "slope": 0.4999991775333725
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 647.7890114778453
+     "value": 647.7890114778453,
+     "slope": 0.4994861166242692
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 9.472135954999578
+     "value": 9.472135954999578,
+     "slope": 0.4677446418943195
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 1.8944271909999155
+     "value": 1.8944271909999155,
+     "slope": 0.37841336432032846
     }
    ]
   },
@@ -5478,62 +5948,74 @@
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 1.6511967750062989e-200
+     "value": 1.6511967750062989e-200,
+     "slope": 0.5
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 1.6511967750062987e-40
+     "value": 1.6511967750062987e-40,
+     "slope": 0.5
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 1.651196775006299e-16
+     "value": 1.651196775006299e-16,
+     "slope": 0.49999999999999994
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 1.651197774705659e-06
+     "value": 1.651197774705659e-06,
+     "slope": 0.49999969728051125
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 0.0010323886717517946
+     "value": 0.0010323886717517946,
+     "slope": 0.4998107691202714
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 0.06769614549782288
+     "value": 0.06769614549782288,
+     "slope": 0.48776093650478564
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 0.2932526167578538
+     "value": 0.2932526167578538,
+     "slope": 0.44935758080334476
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 291.6044257194115
+     "value": 291.6044257194115,
+     "slope": 4.847973516911423
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 21.039595271003957
+     "value": 21.039595271003957,
+     "slope": 3.5160173152564385
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 6.9367281662969855
+     "value": 6.9367281662969855,
+     "slope": 2.2601932483660505
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 1.8828879449308182
+     "value": 1.8828879449308182,
+     "slope": 1.033669782301494
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 0.7727426659360761
+     "value": 0.7727426659360761,
+     "slope": 0.5678497925356807
     }
    ]
   },
@@ -5617,62 +6099,74 @@
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 1e-100
+     "value": 1e-100,
+     "slope": 1.0
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 1e-20
+     "value": 1e-20,
+     "slope": 1.0
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 1.0000000064285715e-08
+     "value": 1.0000000064285715e-08,
+     "slope": 0.9999999935714285
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 0.001000643347341453
+     "value": 0.001000643347341453,
+     "slope": 0.9993569897302851
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 0.025409599380200584
+     "value": 0.025409599380200584,
+     "slope": 0.983831869070521
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 0.2304104539342229
+     "value": 0.2304104539342229,
+     "slope": 0.8647162007808376
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 0.5499848756911278
+     "value": 0.5499848756911278,
+     "slope": 0.7129460198010452
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 672.2442051091375
+     "value": 672.2442051091375,
+     "slope": 3.481871838622691
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 21.68899855504032
+     "value": 21.68899855504032,
+     "slope": 3.013676576969402
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 6.541520297095651
+     "value": 6.541520297095651,
+     "slope": 2.2800652055104527
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 2.0433686306830268
+     "value": 2.0433686306830268,
+     "slope": 1.2901523755437827
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 1.047421279132933
+     "value": 1.047421279132933,
+     "slope": 0.8061655720765473
     }
    ]
   },
@@ -5762,67 +6256,80 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 7.238446977586418e-201
+     "value": 7.238446977586418e-201,
+     "slope": 1.5
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 1.559476127046862e-67
+     "value": 1.559476127046862e-67,
+     "slope": 1.5
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 3.3597894663864466e-14
+     "value": 3.3597894663864466e-14,
+     "slope": 1.4999999999999472
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 3.35980131902693e-06
+     "value": 3.35980131902693e-06,
+     "slope": 1.4999947083277807
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 0.0072939267274681014
+     "value": 0.0072939267274681014,
+     "slope": 1.4885816951165913
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 0.06622087246793584
+     "value": 0.06622087246793584,
+     "slope": 1.4011900570837799
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 0.33835038569922693
+     "value": 0.33835038569922693,
+     "slope": 1.0861488942637265
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 0.6985553545555814
+     "value": 0.6985553545555814,
+     "slope": 0.8137674132108916
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 18255.863020849505
+     "value": 18255.863020849505,
+     "slope": 1.9998295958709436
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 56.177188489463404
+     "value": 56.177188489463404,
+     "slope": 1.9459566556862884
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 9.979198532243887
+     "value": 9.979198532243887,
+     "slope": 1.7264454955553727
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 2.4847406261401717
+     "value": 2.4847406261401717,
+     "slope": 1.200452990271967
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 1.2605877191043346
+     "value": 1.2605877191043346,
+     "slope": 0.8391888764385715
     }
    ]
   },
@@ -5912,67 +6419,80 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 4e-121
+     "value": 4e-121,
+     "slope": 2.5
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 4e-41
+     "value": 4e-41,
+     "slope": 2.5
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 4.0000000400000004e-09
+     "value": 4.0000000400000004e-09,
+     "slope": 2.499999975
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 0.0002525422811991917
+     "value": 0.0002525422811991917,
+     "slope": 2.4984226066387993
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 0.026937964429416376
+     "value": 0.026937964429416376,
+     "slope": 2.3422606638799515
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 0.11857303415653203
+     "value": 0.11857303415653203,
+     "slope": 1.9283686850908421
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 0.4426473264404878
+     "value": 0.4426473264404878,
+     "slope": 1.1867360977981163
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 0.9035466117398202
+     "value": 0.9035466117398202,
+     "slope": 0.767137892112134
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 99999999.3
+     "value": 99999999.3,
+     "slope": 0.999999993
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 999.299929964978
+     "value": 999.299929964978,
+     "slope": 0.9992998599439709
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 39.29822777540332
+     "value": 39.29822777540332,
+     "slope": 0.982411613451522
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 4.284394970092665
+     "value": 4.284394970092665,
+     "slope": 0.8538989614534731
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 1.7644214625712857
+     "value": 1.7644214625712857,
+     "slope": 0.6930258389777897
     }
    ]
   },
@@ -6062,67 +6582,80 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 1.3236704790129712e-61
+     "value": 1.3236704790129712e-61,
+     "slope": 5.0
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 1.3236704790129712e-21
+     "value": 1.3236704790129712e-21,
+     "slope": 5.0
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 1.3238311072345182e-05
+     "value": 1.3238311072345182e-05,
+     "slope": 4.999393323433378
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 0.0034293032334228807
+     "value": 0.0034293032334228807,
+     "slope": 4.847973516911423
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 0.04752943139444158
+     "value": 0.04752943139444158,
+     "slope": 3.5160173152564385
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 0.1441601827297533
+     "value": 0.1441601827297533,
+     "slope": 2.2601932483660505
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 0.5310990506324275
+     "value": 0.5310990506324275,
+     "slope": 1.033669782301494
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 1.2940918679423914
+     "value": 1.2940918679423914,
+     "slope": 0.5678497925356807
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 6056213378906249.0
+     "value": 6056213378906249.0,
+     "slope": 0.49999999999999994
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 605620.9712239099
+     "value": 605620.9712239099,
+     "slope": 0.49999969728051125
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 968.6274436769669
+     "value": 968.6274436769669,
+     "slope": 0.4998107691202714
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 14.771889782589767
+     "value": 14.771889782589767,
+     "slope": 0.48776093650478564
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 3.4100292473288505
+     "value": 3.4100292473288505,
+     "slope": 0.44935758080334476
     }
    ]
   },
@@ -6206,62 +6739,74 @@
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 2.2088728673653857e-45
+     "value": 2.2088728673653857e-45,
+     "slope": 2.25
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 7.938277498278252e-10
+     "value": 7.938277498278252e-10,
+     "slope": 2.2499999983183065
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 0.00017105254914736323
+     "value": 0.00017105254914736323,
+     "slope": 2.2496376625473578
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 0.029321405056877935
+     "value": 0.029321405056877935,
+     "slope": 2.1887791779727137
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 0.13488138704493524
+     "value": 0.13488138704493524,
+     "slope": 1.9825174283411198
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 0.4349101821233653
+     "value": 0.4349101821233653,
+     "slope": 1.500422441061333
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 0.7328838312753845
+     "value": 0.7328838312753845,
+     "slope": 1.1420627578319902
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 74.09757150814548
+     "value": 74.09757150814548,
+     "slope": 5.98543495805049
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 8.935661530066977
+     "value": 8.935661530066977,
+     "slope": 4.523187269682455
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 3.929876777542107
+     "value": 3.929876777542107,
+     "slope": 3.2567834358753407
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 1.7415149502916094
+     "value": 1.7415149502916094,
+     "slope": 1.8714763436900388
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 1.108631133479061
+     "value": 1.108631133479061,
+     "slope": 1.2211692646611763
     }
    ]
   },
@@ -6351,67 +6896,80 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 4.297435633641015e-51
+     "value": 4.297435633641015e-51,
+     "slope": 6.0
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 9.258544407295352e-18
+     "value": 9.258544407295352e-18,
+     "slope": 6.0
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 0.00019951705286814115
+     "value": 0.00019951705286814115,
+     "slope": 5.998563620515342
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 0.020439678733467154
+     "value": 0.020439678733467154,
+     "slope": 5.854328297592452
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 0.1642079364237764
+     "value": 0.1642079364237764,
+     "slope": 4.909864850600987
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 0.3374641205797376
+     "value": 0.3374641205797376,
+     "slope": 3.9402413083822543
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 0.630006058240449
+     "value": 0.630006058240449,
+     "slope": 2.6559797930713183
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 0.8522537005302016
+     "value": 0.8522537005302016,
+     "slope": 1.9271435916545625
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 12.871819620630083
+     "value": 12.871819620630083,
+     "slope": 11.809838196487725
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 4.0006154816514705
+     "value": 4.0006154816514705,
+     "slope": 7.522323080430667
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 2.4120340341663904
+     "value": 2.4120340341663904,
+     "slope": 5.19406065226489
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 1.4460767118140394
+     "value": 1.4460767118140394,
+     "slope": 2.994174782914614
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 1.0935188707831065
+     "value": 1.0935188707831065,
+     "slope": 1.9980866740263692
     }
    ]
   },
@@ -6501,67 +7059,80 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 2.1023115389023644e-21
+     "value": 2.1023115389023644e-21,
+     "slope": 15.0
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 4.529293581797522e-08
+     "value": 4.529293581797522e-08,
+     "slope": 14.999997770738572
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 0.010082067914251423
+     "value": 0.010082067914251423,
+     "slope": 14.516198206338446
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 0.07768909365364843
+     "value": 0.07768909365364843,
+     "slope": 11.809838196487725
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 0.24996153831489848
+     "value": 0.24996153831489848,
+     "slope": 7.522323080430667
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 0.41458784819576744
+     "value": 0.41458784819576744,
+     "slope": 5.19406065226489
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 0.6915262460354155
+     "value": 0.6915262460354155,
+     "slope": 2.994174782914614
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 0.9144789602797303
+     "value": 0.9144789602797303,
+     "slope": 1.9980866740263692
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 48.92444803267078
+     "value": 48.92444803267078,
+     "slope": 5.854328297592452
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 6.08983963734414
+     "value": 6.08983963734414,
+     "slope": 4.909864850600987
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 2.963277987248174
+     "value": 2.963277987248174,
+     "slope": 3.9402413083822543
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 1.5872863235520485
+     "value": 1.5872863235520485,
+     "slope": 2.6559797930713183
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 1.1733595282459706
+     "value": 1.1733595282459706,
+     "slope": 1.9271435916545625
     }
    ]
   },
@@ -6645,62 +7216,74 @@
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 6.466805860963124e-41
+     "value": 6.466805860963124e-41,
+     "slope": 2.5
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 6.466805890834401e-09
+     "value": 6.466805890834401e-09,
+     "slope": 2.4999999884520747
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 0.00040814683318387396
+     "value": 0.00040814683318387396,
+     "slope": 2.49927120994817
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 0.04204246188111641
+     "value": 0.04204246188111641,
+     "slope": 2.4254289210201487
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 0.16624214242547172
+     "value": 0.16624214242547172,
+     "slope": 2.2112218621208943
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 0.46850670715501336
+     "value": 0.46850670715501336,
+     "slope": 1.7310050894297315
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 0.7311001642464179
+     "value": 0.7311001642464179,
+     "slope": 1.3655676729841428
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 9.159113403314949
+     "value": 9.159113403314949,
+     "slope": 21.460804202446898
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 4.103037062715458
+     "value": 4.103037062715458,
+     "slope": 8.89583221825904
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 2.566513016399324
+     "value": 2.566513016399324,
+     "slope": 5.129581854894542
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 1.4578583519044535
+     "value": 1.4578583519044535,
+     "slope": 2.492424654328302
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 1.026374508926679
+     "value": 1.026374508926679,
+     "slope": 1.524212174374426
     }
    ]
   },
@@ -6790,67 +7373,80 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 0.0035673011093988005
+     "value": 0.0035673011093988005,
+     "slope": 698.3332626621432
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 0.010493351007065069
+     "value": 0.010493351007065069,
+     "slope": 236.63963319955766
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 0.04833992431784367
+     "value": 0.04833992431784367,
+     "slope": 50.24060791880307
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 0.10918087329697992
+     "value": 0.10918087329697992,
+     "slope": 21.460804202446898
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 0.24372190275517114
+     "value": 0.24372190275517114,
+     "slope": 8.89583221825904
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 0.389633714541976
+     "value": 0.389633714541976,
+     "slope": 5.129581854894542
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 0.6859376966861448
+     "value": 0.6859376966861448,
+     "slope": 2.492424654328302
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 0.9743032307434644
+     "value": 0.9743032307434644,
+     "slope": 1.524212174374426
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 2450.0986377848253
+     "value": 2450.0986377848253,
+     "slope": 2.49927120994817
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 23.78547675984586
+     "value": 23.78547675984586,
+     "slope": 2.4254289210201487
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 6.015321899790311
+     "value": 6.015321899790311,
+     "slope": 2.2112218621208943
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 2.1344411610934166
+     "value": 2.1344411610934166,
+     "slope": 1.7310050894297315
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 1.367801634993135
+     "value": 1.367801634993135,
+     "slope": 1.3655676729841428
     }
    ]
   },
@@ -6928,57 +7524,68 @@
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 1.9494574038394674e-133
+     "value": 1.9494574038394674e-133,
+     "slope": 0.15
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 1.9494574038394818e-53
+     "value": 1.9494574038394818e-53,
+     "slope": 0.15
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 4.1999786575712863e-20
+     "value": 4.1999786575712863e-20,
+     "slope": 0.15
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 8.766921973980123e-11
+     "value": 8.766921973980123e-11,
+     "slope": 0.14999999999828473
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 9.192894204274656e-05
+     "value": 9.192894204274656e-05,
+     "slope": 0.14999820139975578
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 0.009350680786870574
+     "value": 0.009350680786870574,
+     "slope": 0.1498171555919208
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 95.1909595339992
+     "value": 95.1909595339992,
+     "slope": 15.078007886335284
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 25.1841403606161
+     "value": 25.1841403606161,
+     "slope": 4.489303769921521
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 8.483536131374931
+     "value": 8.483536131374931,
+     "slope": 1.8676621740813084
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 1.0885797238190413
+     "value": 1.0885797238190413,
+     "slope": 0.520221865607725
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 0.14199215062278916
+     "value": 0.14199215062278916,
+     "slope": 0.2208685561116638
     }
    ]
   },
@@ -7068,67 +7675,80 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 0.00028886162356731786
+     "value": 0.00028886162356731786,
+     "slope": 99.95234237585689
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 0.030339301469633283
+     "value": 0.030339301469633283,
+     "slope": 95.09424653204223
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 0.27688198754057014
+     "value": 0.27688198754057014,
+     "slope": 61.5677943467652
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 0.47129405452272793
+     "value": 0.47129405452272793,
+     "slope": 41.2926285053767
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 0.6655195135249498
+     "value": 0.6655195135249498,
+     "slope": 25.12369096292721
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 0.7734391356872926
+     "value": 0.7734391356872926,
+     "slope": 17.71621000925126
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 0.8955593023694757
+     "value": 0.8955593023694757,
+     "slope": 10.744910276112948
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 0.9666756790980305
+     "value": 0.9666756790980305,
+     "slope": 7.456511957290969
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 2.0430980580861204
+     "value": 2.0430980580861204,
+     "slope": 45.4629436870294
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 1.483299520455573
+     "value": 1.483299520455573,
+     "slope": 26.497231113192388
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 1.2845279177246844
+     "value": 1.2845279177246844,
+     "slope": 18.325256667890052
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 1.1132578236763586
+     "value": 1.1132578236763586,
+     "slope": 10.902101354007092
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 1.0320991213666675
+     "value": 1.0320991213666675,
+     "slope": 7.489186504628091
     }
    ]
   },
@@ -7218,67 +7838,80 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 0.3273251335358211
+     "value": 0.3273251335358211,
+     "slope": 1194.175605545722
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 0.5293855869119051
+     "value": 0.5293855869119051,
+     "slope": 709.5341106126315
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 0.758153866192618
+     "value": 0.758153866192618,
+     "slope": 313.9676891994919
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 0.8454292552429735
+     "value": 0.8454292552429735,
+     "slope": 193.53141011603157
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 0.9116160532345089
+     "value": 0.9116160532345089,
+     "slope": 112.55590208748866
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 0.9429809943707412
+     "value": 0.9429809943707412,
+     "slope": 78.07545054581226
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 0.9751097296217954
+     "value": 0.9751097296217954,
+     "slope": 46.699465480440374
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 0.9924621035537801
+     "value": 0.9924621035537801,
+     "slope": 32.20232231230166
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 1.1841535703532449
+     "value": 1.1841535703532449,
+     "slope": 191.13333687286766
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 1.097375582502508
+     "value": 1.097375582502508,
+     "slope": 111.78557818663481
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 1.0606733149567606
+     "value": 1.0606733149567606,
+     "slope": 77.7360996003123
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 1.02561820726377
+     "value": 1.02561820726377,
+     "slope": 46.612194541705584
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 1.0076644855117565
+     "value": 1.0076644855117565,
+     "slope": 32.184195094291816
     }
    ]
   },
@@ -7368,67 +8001,80 @@
     {
      "probability": 1e-300,
      "upper": false,
-     "value": 0.9285763372835337
+     "value": 0.9285763372835337,
+     "slope": 18530.661614400822
     },
     {
      "probability": 1e-100,
      "upper": false,
-     "value": 0.9583439632793898
+     "value": 0.9583439632793898,
+     "slope": 10658.918874029081
     },
     {
      "probability": 1e-20,
      "upper": false,
-     "value": 0.981645712543807
+     "value": 0.981645712543807,
+     "slope": 4683.859637843425
     },
     {
      "probability": 1e-08,
      "upper": false,
-     "value": 0.9888387197201893
+     "value": 0.9888387197201893,
+     "slope": 2890.1486137851352
     },
     {
      "probability": 0.001,
      "upper": false,
-     "value": 0.9938385887490759
+     "value": 0.9938385887490759,
+     "slope": 1683.5405983854198
     },
     {
      "probability": 0.025,
      "upper": false,
-     "value": 0.9960877426934704
+     "value": 0.9960877426934704,
+     "slope": 1168.8999813046485
     },
     {
      "probability": 0.2,
      "upper": false,
-     "value": 0.9983181728716406
+     "value": 0.9983181728716406,
+     "slope": 699.904502103116
     },
     {
      "probability": 0.4,
      "upper": false,
-     "value": 0.9994934340122409
+     "value": 0.9994934340122409,
+     "slope": 482.92803838989255
     },
     {
      "probability": 1e-08,
      "upper": true,
-     "value": 1.0112872605584953
+     "value": 1.0112872605584953,
+     "slope": 2890.1486137851352
     },
     {
      "probability": 0.001,
      "upper": true,
-     "value": 1.0061996095952355
+     "value": 1.0061996095952355,
+     "slope": 1683.5405983854198
     },
     {
      "probability": 0.025,
      "upper": true,
-     "value": 1.0039276231790089
+     "value": 1.0039276231790089,
+     "slope": 1168.8999813046485
     },
     {
      "probability": 0.2,
      "upper": true,
-     "value": 1.0016846604359828
+     "value": 1.0016846604359828,
+     "slope": 699.904502103116
     },
     {
      "probability": 0.4,
      "upper": true,
-     "value": 1.0005068227269143
+     "value": 1.0005068227269143,
+     "slope": 482.92803838989255
     }
    ]
   }

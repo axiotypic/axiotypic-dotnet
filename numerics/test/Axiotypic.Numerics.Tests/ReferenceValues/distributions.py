@@ -152,7 +152,9 @@ def entry(name, parameters, distribution):
             x = quantile(distribution, p, upper, start)
             if not 1e-290 < abs(x) < 1e290:
                 continue
-            quantiles.append({"probability": p, "upper": upper, "value": float(x)})
+            # How fast the logarithm of the tail changes with the logarithm of the argument.
+            slope = abs(x) * distribution.density(x) / mpf(p)
+            quantiles.append({"probability": p, "upper": upper, "value": float(x), "slope": float(slope)})
             # Any double near the quantile will do, so use a short one.
             argument = float(f"{float(x):.5g}")
             lower_tail, upper_tail = distribution.tails(mpf(argument))

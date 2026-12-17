@@ -35,7 +35,32 @@ internal readonly struct BetaFunction
         var exponent = -(_a * GammaFunctions.Deviance(excess / _a, total / _a * x))
             - (_b * GammaFunctions.Deviance(-excess / _b, total / _b * y));
 
-        return _scale * GammaFunctions.ExpOver(exponent, divisor);
+        return GammaFunctions.ScaledExp(exponent, _scale, divisor);
+    }
+
+    /// <summary>
+    /// Gets <see cref="Front"/> for a share so near zero that one less it rounds to one, from its logarithm. The share
+    /// itself can be too small for a <see cref="double"/>.
+    /// </summary>
+    /// <param name="logShare">The natural logarithm of the share that is near zero.</param>
+    /// <param name="isLower">Whether that share is the argument, and not one less it.</param>
+    /// <param name="divisor">The number to divide by.</param>
+    public double FrontAtEnd(double logShare, bool isLower, double divisor = 1.0)
+    {
+        var (near, far) = isLower ? (_a, _b) : (_b, _a);
+        var exponent = (near * (GammaFunctions.LogOnePlus(far / near) + logShare))
+            + (far * GammaFunctions.LogOnePlus(near / far));
+
+        return GammaFunctions.ScaledExp(exponent, _scale, divisor);
+    }
+
+    /// <summary>Gets the lower and the upper function for a share that suits <see cref="FrontAtEnd"/>.</summary>
+    /// <param name="logShare">The natural logarithm of the share that is near zero.</param>
+    /// <param name="isLower">Whether that share is the argument, and not one less it.</param>
+    public (double Lower, double Upper) TailsAtEnd(double logShare, bool isLower)
+    {
+        var tail = FrontAtEnd(logShare, isLower) / (isLower ? _a : _b);
+        return isLower ? (tail, 1.0 - tail) : (1.0 - tail, tail);
     }
 
     /// <summary>Gets the lower and the upper regularized incomplete beta function.</summary>

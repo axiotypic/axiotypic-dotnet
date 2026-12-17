@@ -28,6 +28,22 @@ internal static class NormalFunctions
         return Chebyshev(DistributionCoefficients.ScaledUpperNormal, (y - 5.0) / (y + 5.0)) / (y + 5.0);
     }
 
+    /// <summary>
+    /// Gets <c>exp(-y² / 2) / √(2π)</c> over a scale, which can be small enough to bring a result back into range.
+    /// </summary>
+    public static double Density(double y, double scale)
+    {
+        // Beyond this even the smallest scale leaves nothing.
+        if (Math.Abs(y) > 60.0)
+        {
+            return 0.0;
+        }
+
+        var square = y * y;
+        var rounding = Math.FusedMultiplyAdd(y, y, -square);
+        return GammaFunctions.ScaledExp(-0.5 * square, (1.0 - (0.5 * rounding)) / SqrtTwoPi, scale);
+    }
+
     /// <summary>Gets <c>exp(-y² / 2)</c>, without magnifying the rounding of the square.</summary>
     public static double Gaussian(double y)
     {
