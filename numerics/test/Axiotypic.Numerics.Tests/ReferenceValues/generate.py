@@ -156,6 +156,8 @@ def observation_entry(name, times, values):
         results[frequency] = {
             "Period": [t.strftime("%Y-%m-%d") for t in columns["Mean"].index],
             **{m: round_trip(c) for m, c in columns.items()},
+            # The sum of the magnitudes, which the rounding of a sum or a mean is measured against.
+            "Magnitude": round_trip(resampled(series.abs(), frequency, "Sum")),
         }
     return {
         "name": name,

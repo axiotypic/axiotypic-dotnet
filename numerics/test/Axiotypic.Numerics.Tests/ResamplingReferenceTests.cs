@@ -53,16 +53,20 @@ public sealed class ResamplingReferenceTests
         var dates64 = Array.ConvertAll(milliseconds, m => new DateTime64(m));
         var utcPeriods = Array.ConvertAll(periods, p => new DateTimeOffset(p, TimeSpan.Zero));
         var periods64 = Array.ConvertAll(utcPeriods, p => new DateTime64(p));
-        var largest = values.Sum(Math.Abs);
+        var exact = new double[periods.Length];
+        var rounded = Array.ConvertAll(ReferenceFile.Doubles(expected.GetProperty("Magnitude")), m => m * Tolerance);
 
         foreach (var method in Enum.GetValues<ResamplingMethod>())
         {
             var results = ReferenceFile.Doubles(expected.GetProperty(method.ToString()));
-            var tolerance = method is ResamplingMethod.Mean or ResamplingMethod.Sum ? Tolerance * largest : 0.0;
+            var tolerances = method is ResamplingMethod.Mean or ResamplingMethod.Sum ? rounded : exact;
 
-            AssertFrame(utcPeriods, results, Resampler.Resample(offsetDates, values, frequency, method), tolerance);
-            AssertFrame(periods64, results, Resampler.Resample(dates64, values, frequency, method), tolerance);
-            AssertFrame(periods, results, Resampler.Resample(dates, values, frequency, method), tolerance);
+            AssertFrame<DateTimeOffset, double>(
+                utcPeriods, results, Resampler.Resample(offsetDates, values, frequency, method), tolerances);
+            AssertFrame<DateTime64, double>(
+                periods64, results, Resampler.Resample(dates64, values, frequency, method), tolerances);
+            AssertFrame<DateTime, double>(
+                periods, results, Resampler.Resample(dates, values, frequency, method), tolerances);
         }
     }
 
@@ -85,44 +89,38 @@ public sealed class ResamplingReferenceTests
                 .Select(e => new DateTime64(new DateTimeOffset(e.GetDateTime(), TimeSpan.Zero))),
         ];
 
+        var exact = new double[periods.Length];
+
         // The mean of integers truncates here and not in pandas.
         foreach (var method in Enum.GetValues<ResamplingMethod>().Where(m => m != ResamplingMethod.Mean))
         {
             var results = ReferenceFile.Doubles(expected.GetProperty(method.ToString()));
 
-            AssertFrame(periods, results, Resampler.Resample(dates, integers, frequency, method), 0.0);
-            AssertFrame(periods, results, Resampler.Resample(dates, nullable, frequency, method), 0.0);
+            AssertFrame<DateTime64, int>(
+                periods, results, Resampler.Resample(dates, integers, frequency, method), exact);
+            AssertFrame<DateTime64, NaInt<int>>(
+                periods, results, Resampler.Resample(dates, nullable, frequency, method), exact);
         }
     }
 
-    private static void AssertFrame<TDate>(
+    private static void AssertFrame<TDate, TValue>(
         TDate[] periods,
         double[] expected,
         ReadOnlyDataFrame frame,
-        double tolerance)
+        double[] tolerances)
         where TDate : IEquatable<TDate>
+        where TValue : struct, INumber<TValue>
     {
         Assert.Equal(periods, Assert.IsType<ReadOnlySeries<TDate>>(frame[Resampler.PeriodSeriesName]).ToArray());
 
-        var actual = frame[Resampler.ValueSeriesName] switch
-        {
-            ReadOnlySeries<double> series => series.ToArray(),
-            ReadOnlySeries<int> series => ToDoubles(series),
-            ReadOnlySeries<NaInt<int>> series => ToDoubles(series),
-            var other => throw new InvalidOperationException($"Unexpected series: {other?.GetType()}"),
-        };
+        var series = Assert.IsType<ReadOnlySeries<TValue>>(frame[Resampler.ValueSeriesName]);
+        var actual = Array.ConvertAll(series.ToArray(), double.CreateChecked);
 
         Assert.Equal(expected.Length, actual.Length);
 
         for (var i = 0; i < expected.Length; i++)
         {
-            Assert.Equal(expected[i], actual[i], tolerance);
+            Assert.Equal(expected[i], actual[i], tolerances[i]);
         }
-    }
-
-    private static double[] ToDoubles<T>(ReadOnlySeries<T> series)
-        where T : struct, INumber<T>
-    {
-        return Array.ConvertAll(series.ToArray(), double.CreateChecked);
     }
 }
