@@ -32,6 +32,11 @@ centre. Both methods reuse available spans and materialize other input sequences
 variance use checked arithmetic, so choose an integer type wide enough for intermediate sums,
 differences and squares. IEEE NaN and infinity follow the arithmetic of the selected result type.
 
+A mean, variance or standard deviation with a `double`, `float` or `Half` result, or the NA form of one, is
+computed in `double`. The mean of finite values is finite, even when their sum is not. The standard deviation is
+accurate for values of any size, and keeps the differences between neighbouring large integers. The variance does
+too, but the square of a large or small deviation can still overflow or vanish.
+
 An integer or `decimal` result cannot hold NaN or NA. Mode, mean, median, variance, harmonic mean and
 checked sum then throw `OverflowException` with a message that says the input contains a missing value.
 A number outside the result type's range throws the same exception with its own overflow message. If an

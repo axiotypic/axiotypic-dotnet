@@ -24,12 +24,40 @@ public static partial class Sequence
     /// accumulated in a <typeparamref name="TResult"/> value. Throws
     /// <see cref="EmptySequenceException"/> when the sequence is empty.
     /// </summary>
+    /// <remarks>
+    /// A <see cref="double"/>, <see cref="float"/> or <see cref="Half"/> result, with or without NA, is computed in
+    /// <see cref="double"/>. The mean of finite values is finite, even when their sum is not.
+    /// </remarks>
     /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
     /// or the result type cannot represent a missing input.</exception>
     public static TResult Mean<T, TResult>(IEnumerable<T> sequence)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {
+        ArgumentNullException.ThrowIfNull(sequence);
+
+        if (sequence.TryGetSpan(out var span))
+        {
+            return SpanPrimitives.Mean<T, TResult>(span);
+        }
+
+        if (NumericsNumberHelper.IsComputedInDouble<TResult>())
+        {
+            var mean = new MeanAccumulator();
+
+            foreach (var item in sequence)
+            {
+                mean.Add(NumericsNumberHelper.ConvertInputChecked<T, double>(item));
+            }
+
+            if (mean.Count == 0)
+            {
+                EmptySequenceException.Throw();
+            }
+
+            return TResult.CreateChecked(mean.GetMean());
+        }
+
         var sum = SumChecked<T, TResult>(sequence, out var size);
 
         if (size == 0)

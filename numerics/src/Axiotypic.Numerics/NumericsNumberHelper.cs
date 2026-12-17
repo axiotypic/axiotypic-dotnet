@@ -92,4 +92,19 @@ internal static partial class NumericsNumberHelper
     {
         return typeof(T) == typeof(Half) || typeof(T) == typeof(float);
     }
+
+    /// <summary>
+    /// Returns <see langword="true"/> for the types whose values all fit in <see cref="double"/>, with or without
+    /// NA. A mean or variance with such a result is computed in <see cref="double"/> and converted.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsComputedInDouble<T>()
+    {
+        return typeof(T) == typeof(double)
+            || typeof(T) == typeof(float)
+            || typeof(T) == typeof(Half)
+            || typeof(T) == typeof(NaFloat<double>)
+            || typeof(T) == typeof(NaFloat<float>)
+            || typeof(T) == typeof(NaFloat<Half>);
+    }
 }
