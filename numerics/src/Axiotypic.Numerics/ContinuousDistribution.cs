@@ -36,13 +36,13 @@ public abstract class ContinuousDistribution
     /// <summary>Gets the probability of a value less than or equal to <paramref name="x"/>.</summary>
     public double CumulativeProbability(double x)
     {
-        return double.IsNaN(x) ? double.NaN : GetTails(x).Lower;
+        return double.IsNaN(x) ? double.NaN : GetTails(x, 1.0).Lower;
     }
 
     /// <summary>Gets the probability of a value greater than <paramref name="x"/>.</summary>
     public double UpperProbability(double x)
     {
-        return double.IsNaN(x) ? double.NaN : GetTails(x).Upper;
+        return double.IsNaN(x) ? double.NaN : GetTails(x, 1.0).Upper;
     }
 
     /// <summary>
@@ -76,15 +76,19 @@ public abstract class ContinuousDistribution
     private protected abstract double GetDensity(double x);
 
     /// <summary>
-    /// Gets a positive <paramref name="x"/> times its density. Far from the centre the density alone can be too small
-    /// for a <see cref="double"/>.
+    /// Gets a positive <paramref name="x"/> times its density, times <paramref name="whole"/>. Far from the centre the
+    /// density alone can be too small for a <see cref="double"/>.
     /// </summary>
-    private protected virtual double GetScaledDensity(double x)
+    private protected virtual double GetScaledDensity(double x, double whole)
     {
-        return x * GetDensity(x);
+        return x * GetDensity(x) * whole;
     }
 
-    private protected abstract (double Lower, double Upper) GetTails(double x);
+    /// <summary>
+    /// Gets both tails times <paramref name="whole"/>, which they add up to. It is one, or a power of two that brings
+    /// a tail too small for a normal number into range with all its digits.
+    /// </summary>
+    private protected abstract (double Lower, double Upper) GetTails(double x, double whole);
 
     /// <summary>Gets the value with a probability from 0 to 0.5 in one tail.</summary>
     private protected abstract double GetQuantile(double probability, bool upper);
@@ -111,6 +115,10 @@ public abstract class ContinuousDistribution
     private protected double SolvePositive(double probability, bool upper, double start)
     {
         const double SmallestNormal = 2.2250738585072014E-308;
+        const double TwoToThe200 = 1.6069380442589903E+60;
+
+        // The rounding in a tail at either end of the range, which can carry a quantile over it.
+        const double Rounding = 1e-12;
 
         var low = SmallestNormal;
         var high = double.MaxValue;
@@ -120,19 +128,22 @@ public abstract class ContinuousDistribution
             return upper ? double.PositiveInfinity : 0.0;
         }
 
+        // Many values share a probability too small for a normal number, so compare it at a larger scale.
+        var whole = probability < 1e-280 ? TwoToThe200 : 1.0;
+        var target = probability * whole;
         var x = Math.Clamp(Math.Exp(start), low, high);
 
         while (true)
         {
-            var (lowerTail, upperTail) = GetTails(x);
+            var (lowerTail, upperTail) = GetTails(x, whole);
             var tail = upper ? upperTail : lowerTail;
 
-            if (tail == probability)
+            if (tail == target)
             {
                 return x;
             }
 
-            if (upper ? tail < probability : tail > probability)
+            if (upper ? tail < target : tail > target)
             {
                 high = x;
             }
@@ -141,22 +152,28 @@ public abstract class ContinuousDistribution
                 low = x;
             }
 
-            if (high <= low * (1.0 + 1e-15))
-            {
-                return high <= SmallestNormal * (1.0 + 1e-9) ? 0.0
-                    : low >= double.MaxValue * (1.0 - 1e-9) ? double.PositiveInfinity
-                    : x;
-            }
-
             // The step adds to the logarithm of the value.
-            var excess = (tail - probability) / probability;
-            var slope = GetScaledDensity(x) / tail;
+            var excess = (tail - target) / target;
+            var slope = GetScaledDensity(x, whole) / tail;
             var step = GammaFunctions.LogOnePlus(excess) / (upper ? slope : -slope);
 
             if (Math.Max(Math.Abs(step), Math.Abs(excess)) < 1e-8)
             {
                 // Newton's method squares both errors, so this step reaches the last digit.
-                return x * (1.0 + (step * (1.0 + (0.5 * step))));
+                var value = x * (1.0 + (step * (1.0 + (0.5 * step))));
+
+                return value > double.MaxValue
+                        ? (((x / double.MaxValue) - 1.0 + step) * slope <= Rounding ? double.MaxValue : value)
+                    : value < SmallestNormal
+                        ? ((1.0 - (x / SmallestNormal) - step) * slope <= Rounding ? SmallestNormal : 0.0)
+                    : value;
+            }
+
+            if (high <= low * (1.0 + 1e-15))
+            {
+                return high <= SmallestNormal * (1.0 + 1e-9) ? 0.0
+                    : low >= double.MaxValue * (1.0 - 1e-9) ? double.PositiveInfinity
+                    : x;
             }
 
             x *= Math.Exp(step);

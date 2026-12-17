@@ -75,7 +75,7 @@ internal static class GammaFunctions
     /// <param name="factor">The factor.</param>
     /// <param name="divisor">The divisor.</param>
     public static double Front(
-        double degreesOfFreedom, double x, double stirlingError, double factor = 1.0, double divisor = 1.0)
+        double degreesOfFreedom, double x, double stirlingError, double factor, double divisor = 1.0)
     {
         var a = 0.5 * degreesOfFreedom;
 
@@ -110,7 +110,9 @@ internal static class GammaFunctions
     /// <param name="degreesOfFreedom">Twice the shape.</param>
     /// <param name="x">Twice the argument, which is positive and finite.</param>
     /// <param name="stirlingError">The <see cref="StirlingError"/> of the shape.</param>
-    public static (double Lower, double Upper) Tails(double degreesOfFreedom, double x, double stirlingError)
+    /// <param name="whole">What the two add up to, which is one or a power of two.</param>
+    public static (double Lower, double Upper) Tails(
+        double degreesOfFreedom, double x, double stirlingError, double whole)
     {
         var a = 0.5 * degreesOfFreedom;
         var z = 0.5 * x;
@@ -123,22 +125,22 @@ internal static class GammaFunctions
 
             if (Math.Abs(eta) <= LargestExpandedEta)
             {
-                return Expansion(a, eta, deviance);
+                return Expansion(a, eta, deviance, whole);
             }
         }
 
-        var front = Front(degreesOfFreedom, x, stirlingError);
+        var front = Front(degreesOfFreedom, x, stirlingError, whole);
 
         // The fraction is slow near zero. With a shape under a half the upper tail is small well before one, so one
         // less the lower tail would lose digits.
         if (z <= Math.Max(a, a < 0.5 ? 0.25 : 1.0))
         {
             var lower = front * Series(a, z);
-            return (lower, 1.0 - lower);
+            return (lower, whole - lower);
         }
 
         var upper = front * a * Fraction(a, z);
-        return (1.0 - upper, upper);
+        return (whole - upper, upper);
     }
 
     /// <summary>
@@ -197,7 +199,8 @@ internal static class GammaFunctions
     }
 
     /// <summary>Evaluates Temme's expansion, which holds for a large shape on both sides of the mean.</summary>
-    private static (double Lower, double Upper) Expansion(double a, double eta, double deviance)
+    private static (double Lower, double Upper) Expansion(
+        double a, double eta, double deviance, double whole)
     {
         const int Length = DistributionCoefficients.GammaExpansionLength;
         var coefficients = DistributionCoefficients.GammaExpansion;
@@ -219,16 +222,16 @@ internal static class GammaFunctions
         // The tail on the far side of the mean from the argument, which is the larger, is one less the other.
         var correction = sum / (NormalFunctions.SqrtTwoPi * Math.Sqrt(a));
         var tail = NormalFunctions.ScaledTail(Math.Sqrt(2.0 * a * deviance));
-        var gaussian = Math.Exp(-a * deviance);
+        var gaussian = ScaledExp(-a * deviance, whole, 1.0);
 
         if (eta > 0.0)
         {
             var upper = gaussian * (tail + correction);
-            return (1.0 - upper, upper);
+            return (whole - upper, upper);
         }
 
         var lower = gaussian * (tail - correction);
-        return (lower, 1.0 - lower);
+        return (lower, whole - lower);
     }
 
     /// <summary>Gets <c>(z + 1/2) ln(1 + 1 / z) - 1</c>.</summary>

@@ -4,7 +4,8 @@
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// The F distribution, which the ratio of two independent estimates of the same variance follows.
+/// The F distribution, which the ratio of the variances of two independent normal samples follows when the populations
+/// have equal variances. The degrees of freedom are one less each sample's size.
 /// </summary>
 public sealed class FDistribution : ContinuousDistribution
 {
@@ -63,31 +64,35 @@ public sealed class FDistribution : ContinuousDistribution
                 : double.PositiveInfinity;
         }
 
-        return double.IsInfinity(x) ? 0.0 : GetFront(x, x);
+        return double.IsInfinity(x) ? 0.0 : GetFront(x, 1.0, x);
     }
 
-    private protected override double GetScaledDensity(double x)
+    private protected override double GetScaledDensity(double x, double whole)
     {
-        return GetFront(x, 1.0);
+        return GetFront(x, whole, 1.0);
     }
 
-    private protected override (double Lower, double Upper) GetTails(double x)
+    private protected override (double Lower, double Upper) GetTails(double x, double whole)
     {
         if (x <= 0.0)
         {
-            return (0.0, 1.0);
+            return (0.0, whole);
         }
 
         if (double.IsInfinity(x))
         {
-            return (1.0, 0.0);
+            return (whole, 0.0);
         }
 
         var ratio = _unit * x;
 
-        return IsAtEnd(ratio)
-            ? _beta.TailsAtEnd(GetLogOfSmallerShare(x, ratio), isLower: ratio < 1.0)
-            : _beta.Tails(ratio / (1.0 + ratio), 1.0 / (1.0 + ratio));
+        if (IsAtEnd(ratio))
+        {
+            return _beta.TailsAtEnd(GetLogOfSmallerShare(x, ratio), isLower: ratio < 1.0, whole);
+        }
+
+        var rest = 1.0 / (1.0 + ratio);
+        return _beta.Tails(ratio / (1.0 + ratio), rest, GetExcess(x, rest), whole);
     }
 
     private protected override double GetQuantile(double probability, bool upper)
@@ -109,13 +114,26 @@ public sealed class FDistribution : ContinuousDistribution
         return ratio is < 1e-290 or > 1e290;
     }
 
-    private double GetFront(double x, double divisor)
+    private double GetFront(double x, double factor, double divisor)
     {
         var ratio = _unit * x;
 
-        return IsAtEnd(ratio)
-            ? _beta.FrontAtEnd(GetLogOfSmallerShare(x, ratio), isLower: ratio < 1.0, divisor)
-            : _beta.Front(ratio / (1.0 + ratio), 1.0 / (1.0 + ratio), divisor);
+        if (IsAtEnd(ratio))
+        {
+            return _beta.FrontAtEnd(GetLogOfSmallerShare(x, ratio), isLower: ratio < 1.0, factor, divisor);
+        }
+
+        var rest = 1.0 / (1.0 + ratio);
+        return _beta.Front(ratio / (1.0 + ratio), rest, GetExcess(x, rest), factor, divisor);
+    }
+
+    /// <summary>
+    /// Gets how far the argument of the beta function is above its mean, times both shapes together. Near one the
+    /// difference from <paramref name="x"/> is exact, so the probabilities rise with it but for their last digits.
+    /// </summary>
+    private double GetExcess(double x, double rest)
+    {
+        return 0.5 * NumeratorDegreesOfFreedom * rest * (x - 1.0);
     }
 
     /// <summary>Gets the logarithm of the ratio or its inverse, whichever is below one.</summary>

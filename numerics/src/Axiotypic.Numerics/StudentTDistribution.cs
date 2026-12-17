@@ -4,8 +4,9 @@
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Student's t distribution, which the mean of a normal sample follows when the standard deviation is estimated from
-/// the same sample.
+/// Student's t distribution. For a sample of n independent values from a normal population, the difference between the
+/// sample's mean and the population's, over s / √n, follows it with n - 1 degrees of freedom. Here s is the sample's
+/// standard deviation.
 /// </summary>
 public sealed class StudentTDistribution : ContinuousDistribution
 {
@@ -54,16 +55,21 @@ public sealed class StudentTDistribution : ContinuousDistribution
         return _peak * Math.Exp(-0.5 * (DegreesOfFreedom + 1.0) * GammaFunctions.LogOnePlus(ratio));
     }
 
-    private protected override double GetScaledDensity(double x)
+    private protected override double GetScaledDensity(double x, double whole)
     {
-        var root = Math.Sqrt(DegreesOfFreedom);
-        return IsFar(x) ? _peak * root * Math.Pow(root / x, DegreesOfFreedom) : x * GetDensity(x);
+        if (IsFar(x))
+        {
+            return GetFarPower(x, _peak * Math.Sqrt(DegreesOfFreedom) * whole);
+        }
+
+        var exponent = -0.5 * (DegreesOfFreedom + 1.0) * GammaFunctions.LogOnePlus(x / DegreesOfFreedom * x);
+        return GammaFunctions.ScaledExp(exponent, x * _peak * whole, 1.0);
     }
 
-    private protected override (double Lower, double Upper) GetTails(double x)
+    private protected override (double Lower, double Upper) GetTails(double x, double whole)
     {
-        var beyond = 0.5 * GetBothTails(Math.Abs(x));
-        return x > 0.0 ? (1.0 - beyond, beyond) : (beyond, 1.0 - beyond);
+        var beyond = 0.5 * GetBothTails(Math.Abs(x), whole);
+        return x > 0.0 ? (whole - beyond, beyond) : (beyond, whole - beyond);
     }
 
     private protected override double GetQuantile(double probability, bool upper)
@@ -103,16 +109,26 @@ public sealed class StudentTDistribution : ContinuousDistribution
     }
 
     /// <summary>Gets the probability of a value further from zero than <paramref name="t"/> on either side.</summary>
-    private double GetBothTails(double t)
+    private double GetBothTails(double t, double whole)
     {
         if (IsFar(t))
         {
-            var root = Math.Sqrt(DegreesOfFreedom);
-            return 2.0 * _peak / root * Math.Pow(root / t, DegreesOfFreedom);
+            return GetFarPower(t, 2.0 * _peak / Math.Sqrt(DegreesOfFreedom) * whole);
         }
 
         var square = t * t;
         var total = DegreesOfFreedom + square;
-        return _beta.Tails(DegreesOfFreedom / total, square / total).Lower;
+        var share = DegreesOfFreedom / total;
+        return _beta.Tails(share, square / total, 0.5 * share * (1.0 - t) * (1.0 + t), whole).Lower;
+    }
+
+    /// <summary>
+    /// Gets <c>(√ν / t)</c> to the power <c>ν</c>, times a factor. The power alone can be too small for a normal
+    /// number, so this multiplies by its square root twice.
+    /// </summary>
+    private double GetFarPower(double t, double factor)
+    {
+        var root = Math.Pow(Math.Sqrt(DegreesOfFreedom) / t, 0.5 * DegreesOfFreedom);
+        return factor * root * root;
     }
 }

@@ -23,19 +23,22 @@ internal readonly struct BetaFunction
         _scale = Math.Exp(correction) * Math.Sqrt(a / (a + b)) * Math.Sqrt(b) / NormalFunctions.SqrtTwoPi;
     }
 
-    /// <summary>Gets <c>xᵃ yᵇ / B(a, b)</c>, divided by a number.</summary>
+    /// <summary>Gets <c>xᵃ yᵇ / B(a, b)</c> times a factor and over a divisor.</summary>
     /// <param name="x">The argument.</param>
     /// <param name="y">One less <paramref name="x"/>, which the caller can calculate without cancelling.</param>
-    /// <param name="divisor">The number to divide by.</param>
-    public double Front(double x, double y, double divisor = 1.0)
+    /// <param name="excess">
+    /// <c>b x - a y</c>, which the caller can calculate without cancelling when the argument is close to its mean.
+    /// </param>
+    /// <param name="factor">The factor.</param>
+    /// <param name="divisor">The divisor.</param>
+    public double Front(double x, double y, double excess, double factor, double divisor = 1.0)
     {
-        var excess = (_b * x) - (_a * y);
         var total = _a + _b;
 
         var exponent = -(_a * GammaFunctions.Deviance(excess / _a, total / _a * x))
             - (_b * GammaFunctions.Deviance(-excess / _b, total / _b * y));
 
-        return GammaFunctions.ScaledExp(exponent, _scale, divisor);
+        return GammaFunctions.ScaledExp(exponent, _scale * factor, divisor);
     }
 
     /// <summary>
@@ -44,37 +47,42 @@ internal readonly struct BetaFunction
     /// </summary>
     /// <param name="logShare">The natural logarithm of the share that is near zero.</param>
     /// <param name="isLower">Whether that share is the argument, and not one less it.</param>
-    /// <param name="divisor">The number to divide by.</param>
-    public double FrontAtEnd(double logShare, bool isLower, double divisor = 1.0)
+    /// <param name="factor">The factor.</param>
+    /// <param name="divisor">The divisor.</param>
+    public double FrontAtEnd(double logShare, bool isLower, double factor, double divisor = 1.0)
     {
         var (near, far) = isLower ? (_a, _b) : (_b, _a);
         var exponent = (near * (GammaFunctions.LogOnePlus(far / near) + logShare))
             + (far * GammaFunctions.LogOnePlus(near / far));
 
-        return GammaFunctions.ScaledExp(exponent, _scale, divisor);
+        return GammaFunctions.ScaledExp(exponent, _scale * factor, divisor);
     }
 
     /// <summary>Gets the lower and the upper function for a share that suits <see cref="FrontAtEnd"/>.</summary>
     /// <param name="logShare">The natural logarithm of the share that is near zero.</param>
     /// <param name="isLower">Whether that share is the argument, and not one less it.</param>
-    public (double Lower, double Upper) TailsAtEnd(double logShare, bool isLower)
+    /// <param name="whole">What the two add up to, which is one or a power of two.</param>
+    public (double Lower, double Upper) TailsAtEnd(double logShare, bool isLower, double whole)
     {
-        var tail = FrontAtEnd(logShare, isLower) / (isLower ? _a : _b);
-        return isLower ? (tail, 1.0 - tail) : (1.0 - tail, tail);
+        var tail = FrontAtEnd(logShare, isLower, whole) / (isLower ? _a : _b);
+        return isLower ? (tail, whole - tail) : (whole - tail, tail);
     }
 
     /// <summary>Gets the lower and the upper regularized incomplete beta function.</summary>
     /// <param name="x">The argument, between 0 and 1.</param>
     /// <param name="y">One less <paramref name="x"/>, which the caller can calculate without cancelling.</param>
-    public (double Lower, double Upper) Tails(double x, double y)
+    /// <param name="excess">
+    /// <c>b x - a y</c>, which the caller can calculate without cancelling when the argument is close to its mean.
+    /// </param>
+    /// <param name="whole">What the two add up to, which is one or a power of two.</param>
+    public (double Lower, double Upper) Tails(double x, double y, double excess, double whole)
     {
         if (x == 0.0 || y == 0.0)
         {
-            return x == 0.0 ? (0.0, 1.0) : (1.0, 0.0);
+            return x == 0.0 ? (0.0, whole) : (whole, 0.0);
         }
 
-        var front = Front(x, y);
-        var excess = (_b * x) - (_a * y);
+        var front = Front(x, y, excess, whole);
 
         // The fraction converges quickly for an argument below the mean. Close to an end with a small shape, the
         // fraction for the other tail is quicker.
@@ -83,11 +91,11 @@ internal readonly struct BetaFunction
         if (fromBelow)
         {
             var lower = front / Fraction(_a, _b, x, -excess);
-            return (lower, 1.0 - lower);
+            return (lower, whole - lower);
         }
 
         var upper = front / Fraction(_b, _a, y, excess);
-        return (1.0 - upper, upper);
+        return (whole - upper, upper);
     }
 
     /// <summary>

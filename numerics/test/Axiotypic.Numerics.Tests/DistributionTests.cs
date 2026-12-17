@@ -85,6 +85,76 @@ public sealed class DistributionTests
     }
 
     [Fact]
+    public void CauchyQuantile_NearTheCentre_MatchesItsClosedForm()
+    {
+        var cauchy = new StudentTDistribution(1);
+
+        foreach (var probability in new[] { Math.BitDecrement(0.5), 0.5 - 1e-13, 0.4999, 0.4, 0.26, 0.24 })
+        {
+            AssertRelative(Math.Tan(Math.PI * (0.5 - probability)), cauchy.UpperQuantile(probability), 2e-14);
+        }
+    }
+
+    [Fact]
+    public void Quantiles_JustInsideTheRange_AreNotZeroOrInfinite()
+    {
+        // With two degrees of freedom in the numerator and one in the denominator this is 0.5 / p² - 0.5.
+        var f = new FDistribution(2, 1);
+        AssertRelative(1.7976931348621107e308, f.UpperQuantile(5.2738433074318e-155), 5e-13);
+        Assert.Equal(double.PositiveInfinity, f.UpperQuantile(5.2738433074318e-155 * (1.0 - 1e-10)));
+        Assert.Equal(double.PositiveInfinity, f.UpperQuantile(5.27384e-155));
+
+        // With two degrees of freedom this is -2 ln(1 - p).
+        var exponential = new ChiSquaredDistribution(2);
+        AssertRelative(2.22507385850722e-308, exponential.Quantile(1.11253692925361e-308), 5e-13);
+        Assert.Equal(0.0, exponential.Quantile(1.1125e-308));
+    }
+
+    [Fact]
+    public void Quantiles_OfSubnormalProbabilities_AreNotAcceptedEarly()
+    {
+        // Many values have a tail that rounds to the same one of these.
+        var exponential = new ChiSquaredDistribution(2);
+        var f = new FDistribution(2, 10);
+
+        foreach (var probability in new[] { double.Epsilon, 1e-323, 1e-320, 1e-310 })
+        {
+            AssertRelative(-2 * Math.Log(probability), exponential.UpperQuantile(probability));
+            AssertRelative(5 * Math.Exp(-Math.Log(probability) / 5), f.UpperQuantile(probability), 5e-13);
+        }
+
+        // These are mpmath's. They cover the expansion for a large shape, and both methods for t.
+        AssertRelative(9858.55841934983552, new ChiSquaredDistribution(5_000).UpperQuantile(1e-320));
+        AssertRelative(2080.2014128282441, new ChiSquaredDistribution(5_000).Quantile(1e-320));
+        AssertRelative(2402.24768133365596, new ChiSquaredDistribution(300).UpperQuantile(double.Epsilon));
+        AssertRelative(6.06576197793985826e107, new StudentTDistribution(3).UpperQuantile(double.Epsilon));
+        AssertRelative(43.4557594459184148, new StudentTDistribution(3_000).UpperQuantile(1e-320));
+        AssertRelative(3.18800464686122152e-17, new FDistribution(40, 60).Quantile(1e-320));
+    }
+
+    [Theory]
+    [InlineData(1e15, 5.8e14)]
+    [InlineData(1e14, 1e15)]
+    [InlineData(1e9, 3e8)]
+    public void FTails_AtAdjacentArguments_DoNotCross(double d1, double d2)
+    {
+        var f = new FDistribution(d1, d2);
+
+        foreach (var start in new[] { 1.0 - 2e-8, 1.0 - 2e-15, 1.0 + 3e-8 })
+        {
+            var x = start;
+
+            for (var i = 0; i < 24; i++)
+            {
+                var next = Math.BitIncrement(x);
+                Assert.True(f.CumulativeProbability(next) >= f.CumulativeProbability(x), $"Lower, after {x:R}.");
+                Assert.True(f.UpperProbability(next) <= f.UpperProbability(x), $"Upper, after {x:R}.");
+                x = next;
+            }
+        }
+    }
+
+    [Fact]
     public void SmallTails_BelowOneDegreeOfFreedom_AreNotSubtractedFromOne()
     {
         // Each of these tails is a few thousandths, close to where the method changes. The references are mpmath's.

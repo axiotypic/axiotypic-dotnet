@@ -43,11 +43,11 @@ public sealed class NormalDistribution : ContinuousDistribution
         return NormalFunctions.Density(Standardize(x), StandardDeviation);
     }
 
-    private protected override (double Lower, double Upper) GetTails(double x)
+    private protected override (double Lower, double Upper) GetTails(double x, double whole)
     {
         var z = Standardize(x);
-        var beyond = NormalFunctions.Tail(Math.Abs(z));
-        return z > 0.0 ? (1.0 - beyond, beyond) : (beyond, 1.0 - beyond);
+        var beyond = NormalFunctions.Tail(Math.Abs(z)) * whole;
+        return z > 0.0 ? (whole - beyond, beyond) : (beyond, whole - beyond);
     }
 
     private protected override double GetQuantile(double probability, bool upper)

@@ -39,16 +39,16 @@ public sealed class ChiSquaredDistribution : ContinuousDistribution
         return double.IsInfinity(x) ? 0.0 : GammaFunctions.Front(DegreesOfFreedom, x, _stirlingError, _shape, x);
     }
 
-    private protected override double GetScaledDensity(double x)
+    private protected override double GetScaledDensity(double x, double whole)
     {
-        return GammaFunctions.Front(DegreesOfFreedom, x, _stirlingError, _shape);
+        return GammaFunctions.Front(DegreesOfFreedom, x, _stirlingError, _shape * whole);
     }
 
-    private protected override (double Lower, double Upper) GetTails(double x)
+    private protected override (double Lower, double Upper) GetTails(double x, double whole)
     {
-        return x <= 0.0 ? (0.0, 1.0)
-            : double.IsInfinity(x) ? (1.0, 0.0)
-            : GammaFunctions.Tails(DegreesOfFreedom, x, _stirlingError);
+        return x <= 0.0 ? (0.0, whole)
+            : double.IsInfinity(x) ? (whole, 0.0)
+            : GammaFunctions.Tails(DegreesOfFreedom, x, _stirlingError, whole);
     }
 
     private protected override double GetQuantile(double probability, bool upper)
