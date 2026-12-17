@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Diagnostic codes, and the leveled notifications an operation returns to its caller.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Diagnostics" />
+    <PackageReference Include="CommunityToolkit.HighPerformance" />
+    <Using Include="CommunityToolkit.Diagnostics" />
+    <Using Include="System.Globalization" />
+  </ItemGroup>
+</Project>

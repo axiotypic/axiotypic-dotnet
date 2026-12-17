@@ -1,0 +1,283 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Axiotypic.Notifications.Tests;
+
+public class NotificationTests
+{
+    [Fact]
+    public void Create_Error()
+    {
+        var notification = Notification.Error("CODE123456", "Message");
+        Assert.Equal("CODE123456", notification.Code);
+        Assert.Equal("Message", notification.Message);
+        Assert.Equal(NotificationLevel.Error, notification.Level);
+    }
+
+    [Fact]
+    public void Create_Information()
+    {
+        var notification = Notification.Information("CODE123456", "Message");
+        Assert.Equal("CODE123456", notification.Code);
+        Assert.Equal("Message", notification.Message);
+        Assert.Equal(NotificationLevel.Information, notification.Level);
+    }
+
+    [Fact]
+    public void Create_Trace()
+    {
+        var notification = Notification.Trace("CODE123456", "Message");
+        Assert.Equal("CODE123456", notification.Code);
+        Assert.Equal("Message", notification.Message);
+        Assert.Equal(NotificationLevel.Trace, notification.Level);
+    }
+
+    [Fact]
+    public void Create_Debug()
+    {
+        var notification = Notification.Debug("CODE123456", "Message");
+        Assert.Equal("CODE123456", notification.Code);
+        Assert.Equal("Message", notification.Message);
+        Assert.Equal(NotificationLevel.Debug, notification.Level);
+    }
+
+    [Fact]
+    public void Create_Critical()
+    {
+        var notification = Notification.Critical("CODE123456", "Message");
+        Assert.Equal("CODE123456", notification.Code);
+        Assert.Equal("Message", notification.Message);
+        Assert.Equal(NotificationLevel.Critical, notification.Level);
+    }
+
+    [Fact]
+    public void Create_Warning()
+    {
+        var notification = Notification.Warning("CODE123456", "Message");
+        Assert.Equal("CODE123456", notification.Code);
+        Assert.Equal("Message", notification.Message);
+        Assert.Equal(NotificationLevel.Warning, notification.Level);
+    }
+
+    [Fact]
+    public void Create_InvalidLevel_ThrowsArgumentOutOfRange()
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new Notification("CODE123456", (NotificationLevel)999, "Message"));
+    }
+
+    [Fact]
+    public void Create_NullMessage_Throws()
+    {
+        _ = Assert.Throws<ArgumentNullException>(
+            () => new Notification("CODE123456", NotificationLevel.Information, null!));
+    }
+
+    [Fact]
+    public void Create_EmptyMessage_Throws()
+    {
+        _ = Assert.Throws<ArgumentException>(
+            () => new Notification("CODE123456", NotificationLevel.Information, string.Empty));
+    }
+
+    [Fact]
+    public void Create_NullCodeString_Throws()
+    {
+        _ = Assert.Throws<ArgumentNullException>(
+            () => new Notification((string)null!, NotificationLevel.Information, "Message"));
+    }
+
+    [Fact]
+    public void Create_DiagnosticCodeOverload_Trace()
+    {
+        var code = new DiagnosticCode("CODE123456");
+        var notification = Notification.Trace(code, "Message");
+        Assert.Equal(code, notification.Code);
+        Assert.Equal(NotificationLevel.Trace, notification.Level);
+    }
+
+    [Fact]
+    public void Create_DiagnosticCodeOverload_Debug()
+    {
+        var code = new DiagnosticCode("CODE123456");
+        var notification = Notification.Debug(code, "Message");
+        Assert.Equal(code, notification.Code);
+        Assert.Equal(NotificationLevel.Debug, notification.Level);
+    }
+
+    [Fact]
+    public void Create_DiagnosticCodeOverload_Information()
+    {
+        var code = new DiagnosticCode("CODE123456");
+        var notification = Notification.Information(code, "Message");
+        Assert.Equal(code, notification.Code);
+        Assert.Equal(NotificationLevel.Information, notification.Level);
+    }
+
+    [Fact]
+    public void Create_DiagnosticCodeOverload_Warning()
+    {
+        var code = new DiagnosticCode("CODE123456");
+        var notification = Notification.Warning(code, "Message");
+        Assert.Equal(code, notification.Code);
+        Assert.Equal(NotificationLevel.Warning, notification.Level);
+    }
+
+    [Fact]
+    public void Create_DiagnosticCodeOverload_Error()
+    {
+        var code = new DiagnosticCode("CODE123456");
+        var notification = Notification.Error(code, "Message");
+        Assert.Equal(code, notification.Code);
+        Assert.Equal(NotificationLevel.Error, notification.Level);
+    }
+
+    [Fact]
+    public void Create_DiagnosticCodeOverload_Critical()
+    {
+        var code = new DiagnosticCode("CODE123456");
+        var notification = Notification.Critical(code, "Message");
+        Assert.Equal(code, notification.Code);
+        Assert.Equal(NotificationLevel.Critical, notification.Level);
+    }
+
+    [Fact]
+    public void Value_Equality()
+    {
+        var n1 = Notification.Warning("CODE123456", "Message");
+        var n2 = n1 with { };
+        Assert.NotSame(n1, n2);
+        Assert.Equal(n1, n2);
+    }
+
+    [Fact]
+    public void Value_Equality_DifferentMessage_NotEqual()
+    {
+        var n1 = Notification.Warning("CODE123456", "Message A");
+        var n2 = Notification.Warning("CODE123456", "Message B");
+        Assert.NotEqual(n1, n2);
+    }
+
+    [Fact]
+    public void Value_Equality_DifferentLevel_NotEqual()
+    {
+        var n1 = Notification.Warning("CODE123456", "Message");
+        var n2 = Notification.Error("CODE123456", "Message");
+        Assert.NotEqual(n1, n2);
+    }
+
+    [Fact]
+    public void Value_Equality_DifferentCode_NotEqual()
+    {
+        var n1 = Notification.Warning("CODE123456", "Message");
+        var n2 = Notification.Warning("CODE654321", "Message");
+        Assert.NotEqual(n1, n2);
+    }
+
+    [Fact]
+    public void ToString_Output()
+    {
+        var n1 = Notification.Warning("CODE123456", "Message");
+        Assert.Equal("Warning (CODE123456): Message", n1.ToString());
+    }
+
+    [Theory]
+    [InlineData(NotificationLevel.Trace)]
+    [InlineData(NotificationLevel.Debug)]
+    [InlineData(NotificationLevel.Information)]
+    [InlineData(NotificationLevel.Warning)]
+    [InlineData(NotificationLevel.Error)]
+    [InlineData(NotificationLevel.Critical)]
+    public void Serialize_Deserialize_RoundTrips_ForAllLevels(NotificationLevel level)
+    {
+        var n1 = new Notification("CODE123456", level, "Message");
+        Assert.Equal(n1, JsonSerializer.Deserialize<Notification>(JsonSerializer.Serialize(n1)));
+    }
+
+    [Fact]
+    public void Serialize_Deserialize()
+    {
+        var n1 = Notification.Warning("CODE123456", "Message");
+        Assert.Equal(n1, JsonSerializer.Deserialize<Notification>(JsonSerializer.Serialize(n1)));
+    }
+
+    [Theory]
+    [InlineData(NotificationLevel.Trace, "trace")]
+    [InlineData(NotificationLevel.Debug, "debug")]
+    [InlineData(NotificationLevel.Information, "information")]
+    [InlineData(NotificationLevel.Warning, "warning")]
+    [InlineData(NotificationLevel.Error, "error")]
+    [InlineData(NotificationLevel.Critical, "critical")]
+    public void Writes_the_wire_names_of_the_code_and_level(NotificationLevel level, string name)
+    {
+        var json = JsonSerializer.Serialize(new Notification("CODE123456", level, "Message") { Field = "name" });
+
+        Assert.Equal($$"""{"code":"CODE123456","level":"{{name}}","message":"Message","field":"name"}""", json);
+    }
+
+    [Theory]
+    [InlineData("\"information\"")]
+    [InlineData("\"Information\"")]
+    [InlineData("\"INFORMATION\"")]
+    [InlineData("2")]
+    public void Reads_a_level_name_in_any_case_or_its_number(string level)
+    {
+        var notification = JsonSerializer.Deserialize<Notification>(
+            $$"""{"code":"CODE123456","level":{{level}},"message":"Message"}""");
+
+        Assert.Equal(NotificationLevel.Information, notification!.Level);
+        Assert.Equal("CODE123456", notification.Code);
+    }
+
+    [Theory]
+    [InlineData("\"code123456\"")]
+    [InlineData("\"CODE12\"")]
+    [InlineData("\"CODE1234567890123\"")]
+    [InlineData("123456")]
+    [InlineData("null")]
+    public void Rejects_an_invalid_code(string code)
+    {
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Notification>(
+            $$"""{"code":{{code}},"level":"error","message":"Message"}"""));
+    }
+
+    // Longer than any escaped code, so the converter refuses it before copying it to its stack buffer.
+    [Fact]
+    public void Rejects_a_code_longer_than_any_escaped_code()
+    {
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Notification>(
+            $$"""{"code":"{{new string('A', 200)}}","level":"error","message":"Message"}"""));
+    }
+
+    // Every character escaped is the longest form a valid code can take on the wire.
+    [Theory]
+    [InlineData("CODE123456")]
+    [InlineData("ABCD12345678")]
+    public void Reads_a_code_with_every_character_escaped(string code)
+    {
+        var escaped = string.Concat(code.Select(c => string.Create(CultureInfo.InvariantCulture, $"\\u{(int)c:X4}")));
+
+        var notification = JsonSerializer.Deserialize<Notification>(
+            $$"""{"code":"{{escaped}}","level":"error","message":"Message"}""");
+
+        Assert.Contains("\\u", escaped, StringComparison.Ordinal);
+        Assert.Equal(code, notification!.Code);
+    }
+
+    [Fact]
+    public void Source_generated_metadata_writes_and_reads_the_same_form()
+    {
+        var notification = Notification.Error("CODE123456", "Message") with { Field = "name" };
+
+        var json = JsonSerializer.Serialize(notification, NotificationJsonContext.Default.Notification);
+
+        Assert.Equal(JsonSerializer.Serialize(notification), json);
+        Assert.Equal(notification, JsonSerializer.Deserialize(json, NotificationJsonContext.Default.Notification));
+    }
+}
+
+[JsonSerializable(typeof(Notification))]
+internal sealed partial class NotificationJsonContext : JsonSerializerContext;

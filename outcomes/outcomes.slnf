@@ -1,0 +1,12 @@
+{
+  "solution": {
+    "path": "../Axiotypic.slnx",
+    "projects": [
+      "outcomes/src/Axiotypic.Notifications/Axiotypic.Notifications.csproj",
+      "outcomes/src/Axiotypic.Outcomes.Generators/Axiotypic.Outcomes.Generators.csproj",
+      "outcomes/src/Axiotypic.Outcomes/Axiotypic.Outcomes.csproj",
+      "outcomes/test/Axiotypic.Notifications.Tests/Axiotypic.Notifications.Tests.csproj",
+      "outcomes/test/Axiotypic.Outcomes.Tests/Axiotypic.Outcomes.Tests.csproj"
+    ]
+  }
+}

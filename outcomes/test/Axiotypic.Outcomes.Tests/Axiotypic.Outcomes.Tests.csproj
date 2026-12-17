@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <Using Include="System.Globalization" />
+    <ProjectReference Include="../../src/Axiotypic.Outcomes/Axiotypic.Outcomes.csproj" />
+    <!-- Runs on this project's own unions, and is referenced by the tests that drive it. -->
+    <ProjectReference Include="../../src/Axiotypic.Outcomes.Generators/Axiotypic.Outcomes.Generators.csproj"
+                      OutputItemType="Analyzer" />
+  </ItemGroup>
+</Project>
