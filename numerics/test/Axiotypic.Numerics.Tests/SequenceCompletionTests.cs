@@ -103,10 +103,10 @@ public sealed class SequenceCompletionTests
     {
         var quartiles = new double[3];
 
-        SpanPrimitives.Quantiles([1.0, 2.0], quartiles);
+        SpanPrimitives.Quantiles([1.0, 2.0], quartiles, QuantileMethod.Weibull);
         Assert.Equal(s_twoValueQuartiles, quartiles);
 
-        SpanPrimitives.Quantiles([7.0], quartiles);
+        SpanPrimitives.Quantiles([7.0], quartiles, QuantileMethod.Weibull);
         Assert.Equal(s_singleValueQuartiles, quartiles);
     }
 

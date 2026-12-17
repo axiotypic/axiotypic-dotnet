@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="Serialization/Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <Using Include="System.Globalization" />
   </ItemGroup>

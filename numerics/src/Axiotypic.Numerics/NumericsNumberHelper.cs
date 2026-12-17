@@ -82,4 +82,14 @@ internal static partial class NumericsNumberHelper
     {
         return IsKnownFloatingPointIeee754Type(typeof(T));
     }
+
+    /// <summary>
+    /// Returns <see langword="true"/> for <see cref="Half"/> and <see cref="float"/>. A total of many values
+    /// overflows or stops growing in them, so a statistic with such a result is computed in <see cref="double"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsNarrowerThanDouble<T>()
+    {
+        return typeof(T) == typeof(Half) || typeof(T) == typeof(float);
+    }
 }

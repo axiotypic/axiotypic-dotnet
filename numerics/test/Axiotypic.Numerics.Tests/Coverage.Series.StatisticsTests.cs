@@ -402,9 +402,9 @@ public sealed class SeriesStatisticsCoverageTests
 
         var quartiles = series.Quantiles();
 
-        Assert.Equal([1.5, 3.0, 4.5], quartiles);
+        Assert.Equal([2.0, 3.0, 4.0], quartiles);
         Assert.Equal([5.0, 1.0, 4.0, 2.0, 3.0], series.ToArray());
-        Assert.Equal([1.5, 3.0, 4.5], series.AsReadOnly().Quantiles(4));
+        Assert.Equal([2.0, 3.0, 4.0], series.AsReadOnly().Quantiles(4));
     }
 
     [Fact]
@@ -413,7 +413,7 @@ public sealed class SeriesStatisticsCoverageTests
         var series = Series.Create([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]);
 
         Assert.Equal([5.0], series.Quantiles(2));
-        Assert.Equal([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0], series.Quantiles(10));
+        Assert.Equal([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0], series.Quantiles(10, QuantileMethod.Weibull));
         Assert.Equal(99, series.Quantiles(100).Length);
     }
 
@@ -427,19 +427,19 @@ public sealed class SeriesStatisticsCoverageTests
         first[0] = -1.0;
 
         Assert.NotSame(first, second);
-        Assert.Equal([1.5, 3.0, 4.5], second);
-        Assert.Equal([1.5, 3.0, 4.5], series.Quantiles());
+        Assert.Equal([2.0, 3.0, 4.0], second);
+        Assert.Equal([2.0, 3.0, 4.0], series.Quantiles());
     }
 
     [Fact]
     public void Quantiles_PositionsOutsideTheSample_AreClampedToItsEnds()
     {
-        // With two elements the first quartile sits before the first element and the third after the last.
-        Assert.Equal([1.0, 1.5, 2.0], Series.Create([2.0, 1.0]).Quantiles());
-        Assert.Equal([7.0, 7.0, 7.0], Series.Create([7.0]).Quantiles());
+        // Weibull positions: with two elements the first quartile sits before the first element and the third after the last.
+        Assert.Equal([1.0, 1.5, 2.0], Series.Create([2.0, 1.0]).Quantiles(4, QuantileMethod.Weibull));
+        Assert.Equal([7.0, 7.0, 7.0], Series.Create([7.0]).Quantiles(4, QuantileMethod.Weibull));
 
         var deciles = new double[9];
-        SpanPrimitives.Quantiles([10.0, 20.0], deciles);
+        SpanPrimitives.Quantiles([10.0, 20.0], deciles, QuantileMethod.Weibull);
         double[] rounded = [.. deciles.Select(d => Math.Round(d, 9))];
         Assert.Equal([10.0, 10.0, 10.0, 12.0, 15.0, 18.0, 20.0, 20.0, 20.0], rounded);
     }
@@ -447,14 +447,14 @@ public sealed class SeriesStatisticsCoverageTests
     [Fact]
     public void Quantiles_BetweenEqualNeighbours_IsThatValue()
     {
-        // Sorted: 2, 2, 2, 5. The cut points sit at 1.25, 2.5 and 3.75 (one-based).
-        Assert.Equal([2.0, 2.0, 4.25], Series.Create([5.0, 2.0, 2.0, 2.0]).Quantiles());
+        // Sorted: 2, 2, 2, 5. The cut points sit at 1.75, 2.5 and 3.25 (one-based).
+        Assert.Equal([2.0, 2.0, 2.75], Series.Create([5.0, 2.0, 2.0, 2.0]).Quantiles());
     }
 
     [Fact]
     public void Quantiles_Float()
     {
-        Assert.Equal([1.5f, 3.0f, 4.5f], Series.Create([5.0f, 1.0f, 4.0f, 2.0f, 3.0f]).Quantiles());
+        Assert.Equal([2.0f, 3.0f, 4.0f], Series.Create([5.0f, 1.0f, 4.0f, 2.0f, 3.0f]).Quantiles());
 
         var destination = new float[1];
         SpanPrimitives.Quantiles([4.0f, 1.0f], destination);
