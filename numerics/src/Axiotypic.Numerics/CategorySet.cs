@@ -8,10 +8,13 @@ using Axiotypic.Collections.Generic;
 
 namespace Axiotypic.Numerics;
 
-// Carry the origin of the comparer through copies. The read-only factory can reuse its shared
-// empty set for legacy callers, but must keep an explicitly supplied comparer for later additions.
 internal readonly record struct CategoryComparers<T>(
-    IEqualityComparer<T>? Equality = null, IComparer<T>? Sort = null, bool IsExplicit = false);
+    IEqualityComparer<T>? Equality = null, IComparer<T>? Sort = null, bool IsExplicit = false)
+{
+    // An empty set may still determine how future additions are compared or sorted.
+    public bool PreserveWhenEmpty => IsExplicit || Sort is not null
+        || (Equality is not null && Equality != EqualityComparer<T>.Default);
+}
 
 /// <summary>Static factories for <see cref="CategorySet{T}"/>.</summary>
 public static class CategorySet

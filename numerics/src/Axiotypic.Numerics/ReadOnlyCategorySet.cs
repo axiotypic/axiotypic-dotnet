@@ -12,7 +12,8 @@ public static class ReadOnlyCategorySet
     /// <summary>
     /// Creates a read-only category set wrapping <paramref name="set"/>. Returns
     /// <paramref name="set"/> itself when it is already a <see cref="ReadOnlyCategorySet{T}"/>.
-    /// An empty unordered set without an explicit category comparer yields the shared empty set.
+    /// An empty unordered set yields the shared empty set unless it has a sort order,
+    /// a recognised non-default equality comparer or an explicitly supplied comparer.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="set"/> is <see langword="null"/>.</exception>
     public static ReadOnlyCategorySet<T> Create<T>(IReadOnlySet<T> set)
@@ -25,13 +26,13 @@ public static class ReadOnlyCategorySet
             return readOnlyCategorySet;
         }
 
-        if (set.Count == 0 && set is not IReadOnlyCategorySet { IsOrdered: true }
-            && set is not ICategorySetComparerProvider<T> and not CategorySet<T> { Comparers.IsExplicit: true })
+        var comparers = CategorySet.GetComparers(set);
+        if (set.Count == 0 && set is not IReadOnlyCategorySet { IsOrdered: true } && !comparers.PreserveWhenEmpty)
         {
             return ReadOnlyCategorySet<T>.Empty;
         }
 
-        return new ReadOnlyCategorySet<T>(set);
+        return new ReadOnlyCategorySet<T>(set, comparers);
     }
 
     /// <summary>

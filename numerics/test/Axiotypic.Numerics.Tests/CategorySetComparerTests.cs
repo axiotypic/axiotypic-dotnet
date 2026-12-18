@@ -8,6 +8,23 @@ namespace Axiotypic.Numerics;
 public sealed class CategorySetComparerTests
 {
     [Fact]
+    public void EmptyFrameworkSets_KeepTheirMembershipAndSortRules()
+    {
+        var hash = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var sorted = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var view = ReadOnlyCategorySet.Create(hash);
+        var copy = view.ToCategorySet();
+        var sortedCopy = ReadOnlyCategorySet.Create(CategorySet.Create(sorted)).ToCategorySet();
+
+        Assert.True(hash.Add("source"));
+        Assert.True(view.Contains("SOURCE"));
+        Assert.True(copy.Add("first"));
+        Assert.False(copy.Add("FIRST"));
+        sortedCopy.UnionWith(["z", "a", "A"]);
+        Assert.Equal(["a", "z"], sortedCopy);
+    }
+
+    [Fact]
     public void WithoutAnOptIn_UnrecognisedSetsStillCopyWithDefaultEquality()
     {
         var source = new ThirdPartySet { "low", "high" };
