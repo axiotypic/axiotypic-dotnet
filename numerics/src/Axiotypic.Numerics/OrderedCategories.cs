@@ -110,11 +110,6 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlySet<T>
     {
         ArgumentNullException.ThrowIfNull(other);
 
-        if (ReferenceEquals(other, this))
-        {
-            return;
-        }
-
         foreach (var item in other)
         {
             _ = Add(item);
@@ -124,12 +119,6 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlySet<T>
     public void ExceptWith(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-
-        if (ReferenceEquals(other, this))
-        {
-            Clear();
-            return;
-        }
 
         // A copy, because the other collection can be a view of this one, which a removal would change
         // while it is read.
@@ -142,11 +131,6 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlySet<T>
     public void IntersectWith(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-
-        if (ReferenceEquals(other, this))
-        {
-            return;
-        }
 
         var keep = new HashSet<T>(other);
 
@@ -163,12 +147,6 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlySet<T>
     public void SymmetricExceptWith(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-
-        if (ReferenceEquals(other, this))
-        {
-            Clear();
-            return;
-        }
 
         // A set, so that a value listed twice is not removed and then added back.
         foreach (var item in new HashSet<T>(other))

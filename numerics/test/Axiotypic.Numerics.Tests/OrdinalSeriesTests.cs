@@ -46,6 +46,21 @@ public sealed class OrdinalSeriesTests
         Assert.False(series.IsCategorical);
         Assert.False(series.IsOrdinal);
         Assert.False(series.AsReadOnly().IsOrdinal);
+
+        var readOnly = new ReadOnlySeries<string>(
+            ReadOnlyMemory<string>.Empty, "stage", ReadOnlyCategorySet.CreateOrdered<string>());
+
+        Assert.True(readOnly.Categories.IsOrdered);
+        Assert.False(readOnly.IsCategorical);
+        Assert.False(readOnly.IsOrdinal);
+        Assert.False(((IReadOnlySeries)readOnly).IsOrdinal);
+
+        // With no categories there is nothing to count or to rank, whatever the set says about order.
+        _ = Assert.Throws<NumericsArgumentException>(() => series.CategoryCodes());
+        _ = Assert.Throws<NumericsArgumentException>(() => series.CategoryCounts());
+        _ = Assert.Throws<NumericsArgumentException>(() => series.CategoryMedian());
+        _ = Assert.Throws<NumericsArgumentException>(() => readOnly.CategoryCodes());
+        _ = Assert.Throws<NumericsArgumentException>(() => readOnly.CategoryCounts());
     }
 
     [Fact]
@@ -207,6 +222,7 @@ public sealed class OrdinalSeriesTests
         }
 
         _ = Assert.Throws<NumericsArgumentException>(() => plain.CategoryCounts());
+        _ = Assert.Throws<NumericsArgumentException>(() => plain.Slice(0, 0).CategoryCounts());
         _ = Assert.Throws<ArgumentNullException>(() => SeriesPrimitives.CategoryCodes<int>(null!));
         _ = Assert.Throws<ArgumentNullException>(() => SeriesPrimitives.CategoryCounts<int>(null!));
         _ = Assert.Throws<ArgumentNullException>(() => SeriesPrimitives.CategoryMin<int>(null!));

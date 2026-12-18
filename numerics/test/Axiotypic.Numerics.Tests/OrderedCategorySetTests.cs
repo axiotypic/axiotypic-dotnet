@@ -401,6 +401,16 @@ public sealed class OrderedCategorySetTests
     }
 
     [Fact]
+    public void Compare_NeedsAnOrder_EvenIfAnotherImplementationGivesPositionsWithoutOne()
+    {
+        IReadOnlyCategorySet<int> set = new PositionsWithoutAnOrder([50, 10, 90]);
+
+        Assert.False(set.IsOrdered);
+        Assert.Equal(1, set.IndexOf(10));
+        _ = Assert.Throws<InvalidOperationException>(() => set.Compare(50, 10));
+    }
+
+    [Fact]
     public void AnotherOrderedImplementation_GetsPositionsFromTheOrderItListsItsCategories()
     {
         IReadOnlyCategorySet<int> ordered = new OrderedListedCategories([50, 10, 90]);
@@ -516,6 +526,18 @@ public sealed class OrderedCategorySetTests
         : ListedCategories(categories), IReadOnlyCategorySet<int>
     {
         bool IReadOnlyCategorySet.IsOrdered => true;
+    }
+
+    /// <summary>A set that gives positions and does not say that it is ordered.</summary>
+    private sealed class PositionsWithoutAnOrder(int[] categories)
+        : ListedCategories(categories), IReadOnlyCategorySet<int>
+    {
+        private readonly int[] _categories = categories;
+
+        int IReadOnlyCategorySet<int>.IndexOf(int category)
+        {
+            return Array.IndexOf(_categories, category);
+        }
     }
 
     /// <summary>A series from outside the library, which uses the interface's own members.</summary>
