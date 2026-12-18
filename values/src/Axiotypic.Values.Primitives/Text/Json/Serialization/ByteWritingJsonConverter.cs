@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -21,6 +20,8 @@ public abstract class ByteWritingJsonConverter<TValue> : JsonConverter<TValue>
     /// </summary>
     protected abstract int GetMaxByteCountToWrite(TValue value);
 
+    private protected virtual int MaxByteCountToRead => int.MaxValue;
+
     /// <summary>
     /// Attempts to parse a <typeparamref name="TValue"/> from the supplied UTF-8 data.
     /// </summary>
@@ -39,52 +40,40 @@ public abstract class ByteWritingJsonConverter<TValue> : JsonConverter<TValue>
             ThrowCannotRead();
         }
 
-        if (reader.ValueIsEscaped)
+        var limit = MaxByteCountToRead;
+        var rawLength = reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length;
+        // The JSON escape for one ASCII byte can occupy six bytes on the wire.
+        if (rawLength > int.MaxValue || rawLength > (reader.ValueIsEscaped ? 6L * limit : limit))
         {
-            return ReadEscaped(ref reader);
+            ThrowCannotRead();
         }
 
-        return ReadUnescaped(ref reader);
-
-        TValue ReadUnescaped(ref Utf8JsonReader reader)
+        if (!reader.ValueIsEscaped && !reader.HasValueSequence)
         {
-            var bytes = reader.HasValueSequence
-                ? reader.ValueSequence.ToArray()
-                : reader.ValueSpan;
+            if (TryParse(reader.ValueSpan, out var direct))
+            {
+                return direct;
+            }
 
-            if (TryParse(bytes, out var value))
+            ThrowCannotRead();
+        }
+
+        var length = (int)rawLength;
+        var rented = SpanOwner<byte>.Empty;
+        var buffer = MemoryThresholds.CanStackalloc<byte>(length)
+            ? stackalloc byte[length]
+            : (rented = SpanOwner<byte>.Allocate(length)).Span;
+
+        using (rented)
+        {
+            var written = reader.CopyString(buffer);
+            if (written <= limit && TryParse(buffer[..written], out var value))
             {
                 return value;
             }
 
             ThrowCannotRead();
             return default;
-        }
-
-        TValue ReadEscaped(ref Utf8JsonReader reader)
-        {
-            var rented = SpanOwner<byte>.Empty;
-
-            var length = reader.HasValueSequence
-                ? (int)reader.ValueSequence.Length
-                : reader.ValueSpan.Length;
-
-            var buffer = MemoryThresholds.CanStackalloc<byte>(length)
-                ? stackalloc byte[length]
-                : (rented = SpanOwner<byte>.Allocate(length)).Span;
-
-            using (rented)
-            {
-                var written = reader.CopyString(buffer);
-
-                if (TryParse(buffer[..written], out var value))
-                {
-                    return value;
-                }
-
-                ThrowCannotRead();
-                return default;
-            }
         }
     }
 

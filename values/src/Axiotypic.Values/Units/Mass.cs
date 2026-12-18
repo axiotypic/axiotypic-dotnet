@@ -95,7 +95,7 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
             return mass;
         }
 
-        throw new FormatException("Could not parse mass value: " + value);
+        throw new FormatException("Invalid mass value.");
     }
 
     /// <summary>

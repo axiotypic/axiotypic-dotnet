@@ -25,9 +25,9 @@ public class JsonStringMassConverter : JsonConverter<Mass>
         {
             var value = reader.GetString();
 
-            if (Mass.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var length))
+            if (Mass.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var mass))
             {
-                return length;
+                return mass;
             }
         }
 
