@@ -68,7 +68,9 @@ public static partial class SeriesPrimitives
         {
             // An unordered set gives no positions, so they are taken from the order in which it lists
             // its categories. The key is a struct so that an unordered set can list null.
-            var positions = new Dictionary<CategoryKey<T>, int>(categories.Count);
+            var comparer = CategorySet.GetComparer(categories);
+            var positions = new Dictionary<CategoryKey<T>, int>(categories.Count,
+                comparer is null || comparer == EqualityComparer<T>.Default ? null : new CategoryKeyComparer<T>(comparer));
 
             foreach (var category in categories)
             {
@@ -83,10 +85,10 @@ public static partial class SeriesPrimitives
 
                 if (!positions.TryGetValue(key, out var index))
                 {
-                    // The set can have its own idea of which values are the same category, such as
-                    // text that differs only in case. Each such value is placed once and remembered.
-                    listed ??= [.. categories];
-                    index = categories.Contains(value) ? FindPosition(categories, listed, value) : -1;
+                    // For a set that hides its comparer, ask the set itself about unfamiliar values.
+                    index = comparer is null && categories.Contains(value)
+                        ? FindPosition(categories, listed ??= [.. categories], value)
+                        : -1;
 
                     if (index < 0)
                     {
@@ -289,4 +291,11 @@ public static partial class SeriesPrimitives
     }
 
     private readonly record struct CategoryKey<T>(T Value);
+
+    private sealed class CategoryKeyComparer<T>(IEqualityComparer<T> comparer) : IEqualityComparer<CategoryKey<T>>
+    {
+        public bool Equals(CategoryKey<T> x, CategoryKey<T> y) => comparer.Equals(x.Value, y.Value);
+
+        public int GetHashCode(CategoryKey<T> key) => key.Value is null ? 0 : comparer.GetHashCode(key.Value);
+    }
 }

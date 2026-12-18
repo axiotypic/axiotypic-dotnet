@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
 using Axiotypic.Collections.Generic;
 
@@ -9,6 +10,20 @@ namespace Axiotypic.Numerics;
 /// <summary>Static factories for <see cref="CategorySet{T}"/>.</summary>
 public static class CategorySet
 {
+    // A wrapper can retain the backing set's equality even when it is copied or wrapped again.
+    internal static IEqualityComparer<T>? GetComparer<T>(IEnumerable<T> set)
+        where T : IEquatable<T>
+    {
+        return set switch
+        {
+            CategorySet<T> categories => categories.Comparer,
+            ReadOnlyCategorySet<T> categories => categories.Comparer,
+            HashSet<T> hashSet => hashSet.Comparer,
+            FrozenSet<T> frozen => frozen.Comparer,
+            _ => null,
+        };
+    }
+
     /// <summary>Creates a category set wrapping <paramref name="set"/>.</summary>
     public static CategorySet<T> Create<T>(ISet<T> set)
         where T : IEquatable<T>
@@ -81,6 +96,7 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     /// </summary>
     public CategorySet(ISet<T> set) : base(set)
     {
+        Comparer = CategorySet.GetComparer(set);
         _positions = set switch
         {
             CategorySet<T> categories => categories._positions,
@@ -112,6 +128,8 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     public bool IsOrdered => _positions is { IsOrdered: true };
 
     internal IReadOnlyCategorySet<T>? Positions => _positions;
+
+    internal IEqualityComparer<T>? Comparer { get; }
 
     /// <inheritdoc />
     public T this[int index]
@@ -145,6 +163,8 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     /// <summary>Creates a copy with its own storage, which is ordered if this set is.</summary>
     public CategorySet<T> Copy()
     {
-        return new CategorySet<T>((IEnumerable<T>)this, IsOrdered);
+        return IsOrdered
+            ? new CategorySet<T>(this, ordered: true)
+            : new CategorySet<T>(new HashSet<T>(this, Comparer));
     }
 }

@@ -11,7 +11,7 @@ namespace Axiotypic.Numerics;
 public interface IReadOnlySeries
 {
     /// <summary>
-    /// Gets the optional name of the series. Frames assign positional names
+    /// Gets the optional name of the series. Mutable frames assign positional names
     /// (<c>"0"</c>, <c>"1"</c>, …) to columns that are otherwise unnamed.
     /// </summary>
     string? Name { get; }
@@ -67,10 +67,8 @@ public interface IReadOnlySeries
     SeriesValue GetValue(int index);
 
     /// <summary>
-    /// Gets the optional set of allowed values for this series. When
-    /// <see cref="IsCategorical"/> is <see langword="true"/>, every element of
-    /// the series is guaranteed (at construction and assignment) to be a member
-    /// of this set.
+    /// Gets the set of allowed values. A categorical series checks at construction and
+    /// indexer assignment that each element is a category or is missing.
     /// </summary>
     IReadOnlyCategorySet Categories { get; }
 

@@ -329,6 +329,17 @@ public sealed class OrderedCategorySetTests
     }
 
     [Fact]
+    public void CreatingAViewOfAnEmptyOrderedSet_PreservesOrderAndSharesStorage()
+    {
+        var set = CategorySet.CreateOrdered<int>();
+        var view = ReadOnlyCategorySet.Create((IReadOnlySet<int>)set);
+
+        Assert.True(view.IsOrdered);
+        Assert.True(set.Add(12));
+        Assert.Equal(12, view[0]);
+    }
+
+    [Fact]
     public void ACopy_KeepsTheOrderAndHasItsOwnStorage()
     {
         var set = CategorySet.CreateOrdered(50, 10, 90);

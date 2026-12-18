@@ -12,6 +12,7 @@ public static class ReadOnlyCategorySet
     /// <summary>
     /// Creates a read-only category set wrapping <paramref name="set"/>. Returns
     /// <paramref name="set"/> itself when it is already a <see cref="ReadOnlyCategorySet{T}"/>.
+    /// An empty unordered set yields the shared empty set.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="set"/> is <see langword="null"/>.</exception>
     public static ReadOnlyCategorySet<T> Create<T>(IReadOnlySet<T> set)
@@ -24,7 +25,7 @@ public static class ReadOnlyCategorySet
             return readOnlyCategorySet;
         }
 
-        if (set.Count == 0)
+        if (set.Count == 0 && set is not IReadOnlyCategorySet { IsOrdered: true })
         {
             return ReadOnlyCategorySet<T>.Empty;
         }
@@ -76,6 +77,8 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     // The set that gives the positions: this set's own ordered storage, or an ordered set that it wraps.
     private readonly IReadOnlyCategorySet<T>? _positions;
 
+    internal IEqualityComparer<T>? Comparer { get; }
+
     /// <summary>Creates an empty read-only category set.</summary>
     public ReadOnlyCategorySet()
     {
@@ -92,6 +95,7 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     /// </summary>
     public ReadOnlyCategorySet(IReadOnlySet<T> set) : base(set)
     {
+        Comparer = CategorySet.GetComparer(set);
         _positions = set switch
         {
             CategorySet<T> categories => categories.Positions,
@@ -152,12 +156,16 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     /// </summary>
     public CategorySet<T> ToCategorySet()
     {
-        return new CategorySet<T>((IEnumerable<T>)this, IsOrdered);
+        return IsOrdered
+            ? new CategorySet<T>(this, ordered: true)
+            : new CategorySet<T>(new HashSet<T>(this, Comparer));
     }
 
     /// <summary>Creates a copy with its own storage, which is ordered if this set is.</summary>
     public ReadOnlyCategorySet<T> Copy()
     {
-        return new ReadOnlyCategorySet<T>((IEnumerable<T>)this, IsOrdered);
+        return IsOrdered
+            ? new ReadOnlyCategorySet<T>(this, ordered: true)
+            : new ReadOnlyCategorySet<T>(new HashSet<T>(this, Comparer));
     }
 }

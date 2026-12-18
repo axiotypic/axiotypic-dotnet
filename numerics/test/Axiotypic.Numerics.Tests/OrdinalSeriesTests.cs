@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+
 namespace Axiotypic.Numerics;
 
 public sealed class OrdinalSeriesTests
@@ -257,6 +259,36 @@ public sealed class OrdinalSeriesTests
         Assert.Equal(0, counts[Array.IndexOf(listed, "green")]);
         Assert.Equal(3, counts[Array.IndexOf(listed, "blue")]);
         Assert.Equal(counts, series.AsReadOnly().CategoryCounts());
+    }
+
+    [Fact]
+    public void CopiesAndViews_KeepTheWrappedHashSetsComparer()
+    {
+        var set = new HashSet<string>(["low", "high"], StringComparer.OrdinalIgnoreCase);
+        var categories = CategorySet.Create((ISet<string>)set);
+        var series = Series.Create(["LOW", "low", "High"], "level", new CategorySet<string>(categories));
+        var view = series.AsReadOnly();
+        var copy = series.Slice(0, 3, copy: true);
+        var readOnlyCopy = view.Slice(0, 3, copy: true);
+        var mutable = view.ToSeries();
+        var wrapped = ReadOnlyCategorySet.Create((IReadOnlySet<string>)set).Copy();
+
+        set.Clear();
+
+        Assert.Equal([2, 1], copy.CategoryCounts());
+        Assert.Equal([2, 1], readOnlyCopy.CategoryCounts());
+        Assert.Equal([2, 1], mutable.CategoryCounts());
+        Assert.True(wrapped.Contains("LOW"));
+    }
+
+    [Fact]
+    public void CategoryCounts_UsesTheSetsComparerEvenWhenDefaultEqualityMergesCategories()
+    {
+        var categories = new HashSet<double>([0.0, -0.0], new TotalOrderIeee754Comparer<double>());
+        var series = Series.Create([0.0, -0.0, -0.0], categories: CategorySet.Create((ISet<double>)categories));
+
+        Assert.Equal([1, 2], series.CategoryCounts());
+        Assert.Equal([1, 2], series.AsReadOnly().ToSeries().CategoryCounts());
     }
 
     [Fact]
