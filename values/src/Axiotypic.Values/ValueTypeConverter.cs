@@ -9,6 +9,7 @@ namespace Axiotypic.Values;
 /// A <see cref="TypeConverter"/> that converts between an <see cref="IValue{TValue, T}"/>
 /// and its underlying primitive value of type <typeparamref name="T"/>.
 /// </summary>
+/// <remarks>String conversions use the value's display format, including when the underlying type is a string.</remarks>
 public class ValueTypeConverter<TValue, T> : TypeConverter
     where T : IEquatable<T>
     where TValue : struct, IValue<TValue, T>
@@ -41,7 +42,7 @@ public class ValueTypeConverter<TValue, T> : TypeConverter
     /// <inheritdoc/>
     public override object? ConvertTo(ITypeDescriptorContext? context, CultureInfo? culture, object? value, Type destinationType)
     {
-        return destinationType == typeof(T) && value is TValue wrapped
+        return destinationType != typeof(string) && destinationType == typeof(T) && value is TValue wrapped
             ? TValue.ConvertTo(wrapped)
             : base.ConvertTo(context, culture, value, destinationType);
     }
