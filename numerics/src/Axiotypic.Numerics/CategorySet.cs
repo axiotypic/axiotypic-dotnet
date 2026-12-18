@@ -8,24 +8,29 @@ using Axiotypic.Collections.Generic;
 
 namespace Axiotypic.Numerics;
 
+// Carry the origin of the comparer through copies. The read-only factory can reuse its shared
+// empty set for legacy callers, but must keep an explicitly supplied comparer for later additions.
+internal readonly record struct CategoryComparers<T>(
+    IEqualityComparer<T>? Equality = null, IComparer<T>? Sort = null, bool IsExplicit = false);
+
 /// <summary>Static factories for <see cref="CategorySet{T}"/>.</summary>
 public static class CategorySet
 {
     // A wrapper can retain the backing set's equality even when it is copied or wrapped again.
-    internal static (IEqualityComparer<T>? Equality, IComparer<T>? Sort) GetComparers<T>(IEnumerable<T> set)
+    internal static CategoryComparers<T> GetComparers<T>(IEnumerable<T> set)
         where T : IEquatable<T>
     {
         return set switch
         {
             CategorySet<T> categories => categories.Comparers,
             ReadOnlyCategorySet<T> categories => categories.Comparers,
-            ICategorySetComparerProvider<T> provider => (provider.Comparer, null),
+            ICategorySetComparerProvider<T> provider => new(provider.Comparer, IsExplicit: true),
             // Subclasses can implement ISet membership independently of the base comparer.
-            HashSet<T> hashSet when set.GetType() == typeof(HashSet<T>) => (hashSet.Comparer, null),
-            SortedSet<T> sorted when set.GetType() == typeof(SortedSet<T>) => (null, sorted.Comparer),
-            FrozenSet<T> frozen => (frozen.Comparer, null),
-            ImmutableHashSet<T> hashSet => (hashSet.KeyComparer, null),
-            ImmutableSortedSet<T> sorted => (null, sorted.KeyComparer),
+            HashSet<T> hashSet when set.GetType() == typeof(HashSet<T>) => new(hashSet.Comparer),
+            SortedSet<T> sorted when set.GetType() == typeof(SortedSet<T>) => new(Sort: sorted.Comparer),
+            FrozenSet<T> frozen => new(frozen.Comparer),
+            ImmutableHashSet<T> hashSet => new(hashSet.KeyComparer),
+            ImmutableSortedSet<T> sorted => new(Sort: sorted.KeyComparer),
             _ => default,
         };
     }
@@ -34,7 +39,7 @@ public static class CategorySet
     internal static ISet<T> CopyStorage<T>(IReadOnlyCategorySet<T> source)
         where T : IEquatable<T>
     {
-        var (equality, sort) = GetComparers(source);
+        var (equality, sort, isExplicit) = GetComparers(source);
         if (source.IsOrdered)
         {
             return new OrderedCategories<T>(source, equality);
@@ -46,7 +51,7 @@ public static class CategorySet
         }
 
         var copy = new HashSet<T>(source, equality);
-        if (equality is not null && copy.Count != source.Count)
+        if (isExplicit && copy.Count != source.Count)
         {
             throw new InvalidOperationException("The supplied comparer treats distinct categories as equal.");
         }
@@ -59,6 +64,21 @@ public static class CategorySet
         where T : IEquatable<T>
     {
         return new CategorySet<T>(set);
+    }
+
+    /// <summary>
+    /// Wraps <paramref name="set"/> and uses <paramref name="comparer"/> for counting and copying categories.
+    /// </summary>
+    /// <remarks>
+    /// Use this overload when the set cannot implement <see cref="ICategorySetComparerProvider{T}"/>.
+    /// The comparer must match the set's membership rules and remain valid when its contents change.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The set or comparer is null.</exception>
+    public static CategorySet<T> Create<T>(ISet<T> set, IEqualityComparer<T> comparer)
+        where T : IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(comparer);
+        return new CategorySet<T>(set, new CategoryComparers<T>(comparer, IsExplicit: true));
     }
 
     /// <summary>Collection-initializer-friendly factory; copies <paramref name="span"/> into a fresh array.</summary>
@@ -129,10 +149,13 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     /// Creates a category set wrapping the elements of <paramref name="set"/>. If <paramref name="set"/>
     /// is an ordered category set, of this type or another, the new set shares its order too.
     /// </summary>
-    public CategorySet(ISet<T> set) : base(set)
+    public CategorySet(ISet<T> set) : this(set, CategorySet.GetComparers(set))
     {
-        Comparers = CategorySet.GetComparers(set);
-        HasExplicitComparer = set is ICategorySetComparerProvider<T> or CategorySet<T> { HasExplicitComparer: true };
+    }
+
+    internal CategorySet(ISet<T> set, CategoryComparers<T> comparers) : base(set)
+    {
+        Comparers = comparers;
         _positions = set switch
         {
             CategorySet<T> categories => categories._positions,
@@ -165,9 +188,7 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
 
     internal IReadOnlyCategorySet<T>? Positions => _positions;
 
-    internal (IEqualityComparer<T>? Equality, IComparer<T>? Sort) Comparers { get; }
-
-    internal bool HasExplicitComparer { get; }
+    internal CategoryComparers<T> Comparers { get; }
 
     /// <inheritdoc />
     public T this[int index]
@@ -183,7 +204,7 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     public int IndexOf(T category)
     {
         CategoryOrder.ThrowIfNotOrdered(this);
-        return _positions!.IndexOf(category);
+        return CategoryOrder.IndexOf(_positions!, category, Comparers.Equality);
     }
 
     /// <inheritdoc />
@@ -201,6 +222,6 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     /// <summary>Creates a copy with its own storage, which is ordered if this set is.</summary>
     public CategorySet<T> Copy()
     {
-        return new CategorySet<T>(CategorySet.CopyStorage(this));
+        return new CategorySet<T>(CategorySet.CopyStorage(this), Comparers);
     }
 }

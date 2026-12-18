@@ -15,6 +15,32 @@ internal static class CategoryOrder
         }
     }
 
+    public static int IndexOf<T>(IReadOnlyCategorySet<T> positions, T category, IEqualityComparer<T>? comparer)
+        where T : IEquatable<T>
+    {
+        // An external set's default IndexOf cannot see a comparer supplied to the wrapper.
+        return comparer is null || positions is ICategorySetComparerProvider<T>
+            ? positions.IndexOf(category)
+            : FindIndex(positions, category, comparer);
+    }
+
+    public static int FindIndex<T>(IReadOnlyCategorySet<T> categories, T category, IEqualityComparer<T>? comparer)
+        where T : IEquatable<T>
+    {
+        var index = 0;
+        foreach (var candidate in categories)
+        {
+            if (candidate is not null && (comparer?.Equals(candidate, category) ?? candidate.Equals(category)))
+            {
+                return index;
+            }
+
+            index++;
+        }
+
+        return -1;
+    }
+
     public static int Compare<T>(IReadOnlyCategorySet<T> categories, T x, T y)
         where T : IEquatable<T>
     {

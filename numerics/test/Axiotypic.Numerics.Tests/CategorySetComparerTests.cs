@@ -8,6 +8,93 @@ namespace Axiotypic.Numerics;
 public sealed class CategorySetComparerTests
 {
     [Fact]
+    public void WithoutAnOptIn_UnrecognisedSetsStillCopyWithDefaultEquality()
+    {
+        var source = new ThirdPartySet { "low", "high" };
+        var set = new CategorySet<string>(source);
+        var copy = set.Copy();
+
+        Assert.True(set.SetEquals(["LOW", "HIGH"]));
+        Assert.True(copy.Add("LOW"));
+        Assert.Equal(2, source.Count);
+    }
+
+    [Fact]
+    public void ReadOnlyFrameworkView_CanCarryTheBackingSetsComparer()
+    {
+        var source = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "low", "high" };
+        var view = new System.Collections.ObjectModel.ReadOnlySet<string>(source);
+        var levels = ReadOnlyCategorySet.Create(view, source.Comparer);
+        var copy = levels.ToCategorySet();
+        source.Clear();
+
+        Assert.False(copy.Add("LOW"));
+        Assert.Empty(levels);
+    }
+
+    [Fact]
+    public void SuppliedComparer_KeepsThirdPartySetsLiveAndCopiesIndependent()
+    {
+        var source = new ThirdPartySet();
+        var categories = CategorySet.Create(source, StringComparer.OrdinalIgnoreCase);
+        var wrapped = ReadOnlyCategorySet.Create(categories);
+        var view = ReadOnlyCategorySet.Create(source, StringComparer.OrdinalIgnoreCase);
+        var emptyCopy = view.ToCategorySet();
+        Assert.True(emptyCopy.Add("new"));
+        Assert.False(emptyCopy.Add("NEW"));
+
+        source.UnionWith(["low", "high"]);
+        var series = Series.Create(["LOW", "Low", "High"], categories: categories);
+        var copy = series.Slice(0, 3, copy: true);
+        var readOnlyCopy = new ReadOnlySeries<string>(series.ToArray(), categories: view).ToSeries();
+        var nested = wrapped.Copy().ToCategorySet();
+        source.Clear();
+
+        Assert.Empty(view);
+        Assert.Empty(wrapped);
+        Assert.Equal([2, 1], copy.CategoryCounts());
+        Assert.Equal([2, 1], readOnlyCopy.CategoryCounts());
+        Assert.False(nested.Add("LOW"));
+        Assert.True(nested.Remove("HIGH"));
+        Assert.Equal(2, copy.Categories.Count);
+    }
+
+    [Fact]
+    public void SuppliedComparer_AppliesToOrderedCopiesAndCounts()
+    {
+        var source = new ThirdPartyStages { "low", "high" };
+        var set = CategorySet.Create(source, StringComparer.OrdinalIgnoreCase);
+        var series = Series.Create(["HIGH", "Low", "High"], categories: set);
+        Assert.Equal([1, 2], series.CategoryCounts());
+        Assert.Equal([1, 0, 1], series.CategoryCodes().Select(code => (int)code));
+        var copy = ReadOnlyCategorySet.Create(source, StringComparer.OrdinalIgnoreCase).Copy();
+        source.Clear();
+
+        Assert.True(copy.IsOrdered);
+        Assert.Equal(1, copy.IndexOf("HIGH"));
+        Assert.Equal(0, copy.Compare("Low", "LOW"));
+    }
+
+    [Fact]
+    public void ExplicitFactories_RejectNullArguments()
+    {
+        var source = new ThirdPartySet();
+        _ = Assert.Throws<ArgumentNullException>("set", () => CategorySet.Create<string>(null!, StringComparer.Ordinal));
+        _ = Assert.Throws<ArgumentNullException>("set", () => ReadOnlyCategorySet.Create<string>(null!, StringComparer.Ordinal));
+        _ = Assert.Throws<ArgumentNullException>("comparer", () => CategorySet.Create(source, null!));
+        _ = Assert.Throws<ArgumentNullException>("comparer", () => ReadOnlyCategorySet.Create(source, null!));
+    }
+
+    [Fact]
+    public void Copy_RejectsAComparerThatWouldSilentlyMergeCategories()
+    {
+        var source = new HashSet<string>(StringComparer.Ordinal) { "A", "a" };
+        var set = CategorySet.Create(source, StringComparer.OrdinalIgnoreCase);
+        _ = Assert.Throws<InvalidOperationException>(() => set.Copy());
+        _ = Assert.Throws<InvalidOperationException>(() => set.AsReadOnly().ToCategorySet());
+    }
+
+    [Fact]
     public void CustomMembership_SurvivesNestedViewsAndSeriesCopies()
     {
         var source = new CustomSet<string>(StringComparer.OrdinalIgnoreCase) { "low", "high" };
@@ -42,6 +129,21 @@ public sealed class CategorySetComparerTests
         Assert.Equal([1, 2], series.CategoryCounts());
         Assert.Equal([1, 2], series.AsReadOnly().ToSeries().CategoryCounts());
         Assert.Equal(2, series.Categories.Copy().Count);
+    }
+
+    [Fact]
+    public void EmptyCopies_KeepExplicitComparersThroughTheReadOnlyFactory()
+    {
+        var original = CategorySet.Create(new ThirdPartySet(), StringComparer.OrdinalIgnoreCase);
+        var mutable = original.Copy().AsReadOnly().Copy().ToCategorySet();
+        var view = ReadOnlyCategorySet.Create(mutable);
+        var copy = view.ToCategorySet();
+
+        Assert.True(copy.Add("first"));
+        Assert.False(copy.Add("FIRST"));
+        Assert.True(mutable.Add("second"));
+        Assert.Single(view);
+        Assert.Single(copy);
     }
 
     [Fact]
@@ -81,6 +183,14 @@ public sealed class CategorySetComparerTests
         categories.SymmetricExceptWith(["low", "LOW", "extra", "EXTRA"]);
         Assert.Equal(["high", "extra"], categories);
         Assert.Equal(1, categories.IndexOf("ExTrA"));
+    }
+
+    private class ThirdPartySet() : HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    private sealed class ThirdPartyStages : ThirdPartySet, IReadOnlyCategorySet<string>
+    {
+        public bool IsEmpty => Count == 0;
+        public bool IsOrdered => true;
     }
 
     private sealed class CustomSet<T>(IEqualityComparer<T> comparer)

@@ -64,19 +64,7 @@ public interface IReadOnlyCategorySet<T> : IReadOnlyCategorySet, IReadOnlySet<T>
         CategoryOrder.ThrowIfNotOrdered(this);
 
         var comparer = (this as ICategorySetComparerProvider<T>)?.Comparer;
-        var index = 0;
-
-        foreach (var candidate in this)
-        {
-            if (candidate is not null && (comparer?.Equals(candidate, category) ?? candidate.Equals(category)))
-            {
-                return index;
-            }
-
-            index++;
-        }
-
-        return -1;
+        return CategoryOrder.FindIndex(this, category, comparer);
     }
 
     /// <summary>

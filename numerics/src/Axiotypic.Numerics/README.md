@@ -202,6 +202,26 @@ explicitly lists the missing value. Counts and copies preserve the comparers of 
 frozen and sorted sets, including immutable sets. A sorted set's iteration order does not make it ordinal.
 `Median`, `Quantile` and the other numeric statistics ignore categories.
 
+### Custom category equality
+
+If you own a custom set, implement `ICategorySetComparerProvider<T>` and expose its
+`IEqualityComparer<T>` through `Comparer`. Otherwise, pass the comparer when wrapping the set with
+`CategorySet.Create` or `ReadOnlyCategorySet.Create`.
+
+```csharp
+var source = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "low", "high" };
+var view = new System.Collections.ObjectModel.ReadOnlySet<string>(source);
+var levels = ReadOnlyCategorySet.Create(view, source.Comparer);
+var copy = levels.ToCategorySet();
+source.Clear();
+bool added = copy.Add("LOW"); // false, because the copy already contains "low"
+```
+
+The comparer must agree with the set and work independently of its contents. Copies share the comparer
+and store their own categories. Ordered copies keep their positions. A copy fails if the supplied
+comparer would merge distinct categories. Without a supplied or recognised comparer, a copy uses
+default equality and may reject values the original set accepted.
+
 ## Series storage
 
 A series holds one of the 38 element types that `SeriesDataType` tags. The `IEquatable<T>` constraint
