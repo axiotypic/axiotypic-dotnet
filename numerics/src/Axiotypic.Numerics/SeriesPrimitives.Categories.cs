@@ -57,67 +57,103 @@ public static partial class SeriesPrimitives
         }
         else
         {
-            // An unordered set gives no positions, so they are taken from the order in which it lists
-            // its categories. The key is a struct so that an unordered set can list null.
-            var (equality, sort, _) = CategorySet.GetComparers(categories);
-            IDictionary<CategoryKey<T>, int> positions = sort is null
-                ? new Dictionary<CategoryKey<T>, int>(categories.Count,
-                    equality is null || equality == EqualityComparer<T>.Default ? null : new CategoryKeyComparer<T>(equality))
-                : new SortedDictionary<CategoryKey<T>, int>(new CategoryKeyOrder<T>(sort));
-
-            // An equality comparer may group a missing value with a real observation.
-            // Only an explicitly listed missing category can receive a missing observation.
-            bool[]? missingCategories = null;
-            foreach (var category in categories)
-            {
-                if (MissingValue<T>.Is(category))
-                {
-                    (missingCategories ??= new bool[counts.Length])[positions.Count] = true;
-                }
-
-                positions.Add(new CategoryKey<T>(category), positions.Count);
-            }
-
-            T[]? listed = null;
-
-            foreach (var value in series.AsReadOnlySpan())
-            {
-                var missing = MissingValue<T>.Is(value);
-                if (missing && missingCategories is null)
-                {
-                    continue;
-                }
-
-                var key = new CategoryKey<T>(value);
-
-                if (!positions.TryGetValue(key, out var index))
-                {
-                    // For a set that hides its comparer, ask the set itself about unfamiliar values.
-                    index = equality is null && sort is null && categories.Contains(value)
-                        ? FindPosition(categories, listed ??= [.. categories], value)
-                        : -1;
-
-                    if (index < 0)
-                    {
-                        if (!missing)
-                        {
-                            ThrowNotCategory(value);
-                        }
-
-                        continue;
-                    }
-
-                    positions.Add(key, index);
-                }
-
-                if (!missing || missingCategories?[index] == true)
-                {
-                    counts[index]++;
-                }
-            }
+            CountUnordered(series.AsReadOnlySpan(), categories, counts);
         }
 
         return counts;
+    }
+
+    private static void CountUnordered<T>(
+        ReadOnlySpan<T> values, IReadOnlyCategorySet<T> categories, Span<int> counts)
+        where T : IEquatable<T>
+    {
+        var positions = IndexCategories(categories, out var hiddenComparer, out var missingCategories);
+        T[]? listed = null;
+
+        foreach (var value in values)
+        {
+            var missing = MissingValue<T>.Is(value);
+            if (missing && missingCategories is null)
+            {
+                continue;
+            }
+
+            var key = new CategoryKey<T>(value);
+
+            var found = positions.TryGetValue(key, out var index);
+            if (!found || index < 0)
+            {
+                // Ask the set about unfamiliar or ambiguous values.
+                index = hiddenComparer && categories.Contains(value)
+                    ? FindPosition(categories, listed ??= [.. categories], value)
+                    : -1;
+
+                if (index < 0)
+                {
+                    if (!missing)
+                    {
+                        ThrowNotCategory(value);
+                    }
+
+                    continue;
+                }
+
+                if (!found)
+                {
+                    positions.Add(key, index);
+                }
+            }
+
+            if (!missing || missingCategories?[index] == true)
+            {
+                counts[index]++;
+            }
+        }
+    }
+
+    private static IDictionary<CategoryKey<T>, int> IndexCategories<T>(
+        IReadOnlyCategorySet<T> categories, out bool hiddenComparer, out bool[]? missingCategories)
+        where T : IEquatable<T>
+    {
+        // An unordered set gives no positions, so they are taken from the order in which it lists
+        // its categories. The key is a struct so that an unordered set can list null.
+        var (equality, sort, _) = CategorySet.GetComparers(categories);
+        hiddenComparer = equality is null && sort is null;
+        IDictionary<CategoryKey<T>, int> positions = sort is null
+            ? new Dictionary<CategoryKey<T>, int>(categories.Count,
+                equality is null || equality == EqualityComparer<T>.Default ? null : new CategoryKeyComparer<T>(equality))
+            : new SortedDictionary<CategoryKey<T>, int>(new CategoryKeyOrder<T>(sort));
+
+        // An equality comparer may group a missing value with a real observation.
+        // Only an explicitly listed missing category can receive a missing observation.
+        missingCategories = null;
+        var position = 0;
+        foreach (var category in categories)
+        {
+            if (MissingValue<T>.Is(category))
+            {
+                (missingCategories ??= new bool[categories.Count])[position] = true;
+            }
+
+            var key = new CategoryKey<T>(category);
+            if (hiddenComparer && positions is Dictionary<CategoryKey<T>, int> dictionary)
+            {
+                // The set may distinguish values that default equality merges, such as signed
+                // zeros. No single position can be cached for such a key.
+                if (!dictionary.TryAdd(key, position))
+                {
+                    dictionary[key] = -1;
+                }
+            }
+            else
+            {
+                positions.Add(key, position);
+            }
+
+            position++;
+        }
+
+        return positions;
     }
 
     /// <summary>Gets the lowest category that an element of a non-empty series has.</summary>
@@ -262,18 +298,17 @@ public static partial class SeriesPrimitives
     private static int FindPosition<T>(IReadOnlyCategorySet<T> categories, T[] listed, T value)
         where T : IEquatable<T>
     {
-        var probe = (T[])listed.Clone();
-
-        for (var i = 0; i < probe.Length; i++)
+        for (var i = 0; i < listed.Length; i++)
         {
-            probe[i] = value;
+            var original = listed[i];
+            listed[i] = value;
+            var matches = categories.SetEquals(listed);
+            listed[i] = original;
 
-            if (categories.SetEquals(probe))
+            if (matches)
             {
                 return i;
             }
-
-            probe[i] = listed[i];
         }
 
         return -1;

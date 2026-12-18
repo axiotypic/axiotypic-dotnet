@@ -8,6 +8,18 @@ namespace Axiotypic.Numerics;
 public sealed class CategorySetComparerTests
 {
     [Fact]
+    public void HiddenComparer_CountsDistinctCategoriesThatDefaultEqualityMerges()
+    {
+        var source = new HashSet<double>([0.0, -0.0, 1.0], new TotalOrderIeee754Comparer<double>());
+        var view = new System.Collections.ObjectModel.ReadOnlySet<double>(source);
+        var categories = ReadOnlyCategorySet.Create(view);
+        var series = new ReadOnlySeries<double>([0.0, -0.0, -0.0, 1.0, 1.0, 1.0], categories: categories);
+
+        Assert.Equal([1, 2, 3], series.CategoryCounts());
+        Assert.Equal([0, 2, 0], series.Slice(1, 2).CategoryCounts());
+    }
+
+    [Fact]
     public void OrderedStatistics_NeverRankMissingElementsEvenIfTheyCompareEqualToACategory()
     {
         var categories = CategorySet.Create(new NumericStages(ZeroForMissing) { 0.0, 1.0 }, ZeroForMissing);
