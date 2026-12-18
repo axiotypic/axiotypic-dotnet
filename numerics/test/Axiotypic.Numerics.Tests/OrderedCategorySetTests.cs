@@ -392,7 +392,7 @@ public sealed class OrderedCategorySetTests
     [Fact]
     public void AnotherImplementation_IsUnorderedUnlessItSaysOtherwise()
     {
-        IReadOnlyCategorySet<int> unordered = new ListedCategories([50, 10, 90], ordered: null);
+        IReadOnlyCategorySet<int> unordered = new ListedCategories([50, 10, 90]);
 
         Assert.False(unordered.IsOrdered);
         _ = Assert.Throws<InvalidOperationException>(() => unordered[0]);
@@ -403,7 +403,7 @@ public sealed class OrderedCategorySetTests
     [Fact]
     public void AnotherOrderedImplementation_GetsPositionsFromTheOrderItListsItsCategories()
     {
-        IReadOnlyCategorySet<int> ordered = new ListedCategories([50, 10, 90], ordered: true);
+        IReadOnlyCategorySet<int> ordered = new OrderedListedCategories([50, 10, 90]);
 
         Assert.True(ordered.IsOrdered);
         Assert.Equal(50, ordered[0]);
@@ -423,8 +423,8 @@ public sealed class OrderedCategorySetTests
         Assert.Equal(10, series.CategoryMedian());
         Assert.True(((IReadOnlySeries)series).IsOrdinal);
 
-        IReadOnlySeries nominal = new SeriesWithItsOwnCategories([10], new ListedCategories([10], false));
-        IReadOnlySeries empty = new SeriesWithItsOwnCategories([], new ListedCategories([], true));
+        IReadOnlySeries nominal = new SeriesWithItsOwnCategories([10], new ListedCategories([10]));
+        IReadOnlySeries empty = new SeriesWithItsOwnCategories([], new OrderedListedCategories([]));
         Assert.False(nominal.IsOrdinal);
         Assert.False(empty.IsOrdinal);
     }
@@ -453,15 +453,15 @@ public sealed class OrderedCategorySetTests
         }
     }
 
-    /// <summary>A category set from outside the library, which uses the interface's own members.</summary>
-    private sealed class ListedCategories(int[] categories, bool? ordered) : IReadOnlyCategorySet<int>
+    /// <summary>
+    /// A category set from outside the library, which uses the interface's own members. It does not say whether
+    /// it is ordered.
+    /// </summary>
+    private class ListedCategories(int[] categories) : IReadOnlyCategorySet<int>
     {
         private readonly HashSet<int> _set = [.. categories];
 
         public bool IsEmpty => categories.Length == 0;
-
-        // Null leaves the interface's default in place.
-        bool IReadOnlyCategorySet.IsOrdered => ordered ?? ((IReadOnlyCategorySet)new CategorySet<int>()).IsOrdered;
 
         public int Count => categories.Length;
 
@@ -509,6 +509,13 @@ public sealed class OrderedCategorySetTests
         {
             return _set.SetEquals(other);
         }
+    }
+
+    /// <summary>The same set, which says that it lists its categories from lowest to highest.</summary>
+    private sealed class OrderedListedCategories(int[] categories)
+        : ListedCategories(categories), IReadOnlyCategorySet<int>
+    {
+        bool IReadOnlyCategorySet.IsOrdered => true;
     }
 
     /// <summary>A series from outside the library, which uses the interface's own members.</summary>
