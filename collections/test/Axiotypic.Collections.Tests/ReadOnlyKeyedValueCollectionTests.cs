@@ -16,10 +16,35 @@ public class ReadOnlyKeyedValueCollectionTests
 
         Assert.Equal(["1", "2"], keys);
         Assert.Contains("2", keys);
-        if (keys is System.Collections.ICollection view)
-        {
-            Assert.IsNotAssignableFrom<IDictionary<string, int>>(view.SyncRoot);
-        }
+        var view = Assert.IsAssignableFrom<System.Collections.ICollection>(keys);
+        Assert.IsNotAssignableFrom<IDictionary<string, int>>(view.SyncRoot);
+        Assert.False(view.IsSynchronized);
+        object[] copy = new object[2];
+        view.CopyTo(copy, 0);
+        Assert.Equal(["1", "2"], copy);
+    }
+
+    [Fact]
+    public void Copy_OfSameType_PreservesKeysBeforeSelectorIsInitialized()
+    {
+        var original = new ConfiguredCollection(value => value.ToString("X", CultureInfo.InvariantCulture));
+        ((ICollection<int>)original).Add(12);
+        var copy = new ConfiguredCollection(original);
+        ((ICollection<int>)original).Clear();
+
+        Assert.Equal(12, copy["C"]);
+        Assert.Contains(12, copy);
+    }
+
+    private sealed class ConfiguredCollection : ReadOnlyKeyedValueCollection<string, int>
+    {
+        private readonly Func<int, string> _selector;
+
+        public ConfiguredCollection(Func<int, string> selector) => _selector = selector;
+
+        public ConfiguredCollection(ConfiguredCollection source) : base(source) => _selector = source._selector;
+
+        protected override string GetKeyForItem(int item) => _selector(item);
     }
 
     [Fact]
