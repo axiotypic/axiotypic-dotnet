@@ -126,6 +126,35 @@ public sealed class HypothesisTestTests
     }
 
     [Fact]
+    public void TwoSample_WhenATestedDifferenceCancelsAConstant_KeepsTheOtherMean()
+    {
+        double[] tiny = [1e-200, 2e-200, 3e-200];
+        double[] constant = [1e200, 1e200];
+        var alone = TTest.OneSample(tiny, 0.0);
+
+        var welch = TTest.TwoSample(tiny, constant, -1e200);
+        var reversed = TTest.TwoSample(constant, tiny, 1e200);
+        Assert.Equal(alone.Statistic, welch.Statistic, 1e-14);
+        Assert.Equal(-alone.Statistic, reversed.Statistic, 1e-14);
+        Assert.Equal(alone.PValue, welch.PValue, 1e-14);
+        Assert.Equal(alone.PValue, reversed.PValue, 1e-14);
+
+        var pooled = TTest.TwoSample(tiny, constant, -1e200, equalVariances: true);
+        Assert.Equal(alone.Estimate / pooled.StandardError, pooled.Statistic, 1e-14);
+    }
+
+    [Fact]
+    public void TwoSample_KeepsTheRatioWhenTheStandardErrorRoundsToZero()
+    {
+        double[] small = [0.0, double.Epsilon];
+        double[] zero = [0.0, 0.0];
+        var result = TTest.TwoSample(small, zero);
+
+        Assert.Equal(1.0, result.Statistic, 1e-14);
+        Assert.Equal(0.5, result.PValue, 1e-14);
+    }
+
+    [Fact]
     public void TwoSample_FarFromALargeConstant_KeepsItsStandardError()
     {
         double[] small = [1e-200, 2e-200, 3e-200];
