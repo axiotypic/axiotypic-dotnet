@@ -52,7 +52,7 @@ public interface IReadOnlyCategorySet<T> : IReadOnlyCategorySet, IReadOnlySet<T>
 
     /// <summary>
     /// Gets the position of a category in the order, where 0 is the lowest. The result is -1 if the
-    /// value is not a category.
+    /// value is missing or is not a category.
     /// </summary>
     /// <remarks>
     /// The default implementation uses the comparer from <see cref="ICategorySetComparerProvider{T}"/>
@@ -62,6 +62,11 @@ public interface IReadOnlyCategorySet<T> : IReadOnlyCategorySet, IReadOnlySet<T>
     int IndexOf(T category)
     {
         CategoryOrder.ThrowIfNotOrdered(this);
+
+        if (category is null || MissingValue<T>.Is(category))
+        {
+            return -1;
+        }
 
         var comparer = (this as ICategorySetComparerProvider<T>)?.Comparer;
         return CategoryOrder.FindIndex(this, category, comparer);

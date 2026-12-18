@@ -18,6 +18,11 @@ internal static class CategoryOrder
     public static int IndexOf<T>(IReadOnlyCategorySet<T> positions, T category, IEqualityComparer<T>? comparer)
         where T : IEquatable<T>
     {
+        if (category is null || MissingValue<T>.Is(category))
+        {
+            return -1;
+        }
+
         // An external set's default IndexOf cannot see a comparer supplied to the wrapper.
         return comparer is null || positions is ICategorySetComparerProvider<T>
             ? positions.IndexOf(category)

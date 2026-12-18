@@ -26,17 +26,8 @@ public static partial class SeriesPrimitives
 
         for (var i = 0; i < values.Length; i++)
         {
-            var index = categories.IndexOf(values[i]);
-
-            if (index < 0)
-            {
-                ThrowIfNotMissing(values[i]);
-                codes[i] = NaInt<int>.Na;
-            }
-            else
-            {
-                codes[i] = index;
-            }
+            var index = OrderedPosition(categories, values[i]);
+            codes[i] = index < 0 ? NaInt<int>.Na : index;
         }
 
         return new Series<NaInt<int>>(codes, series.Name);
@@ -74,8 +65,16 @@ public static partial class SeriesPrimitives
                     equality is null || equality == EqualityComparer<T>.Default ? null : new CategoryKeyComparer<T>(equality))
                 : new SortedDictionary<CategoryKey<T>, int>(new CategoryKeyOrder<T>(sort));
 
+            // An equality comparer may group a missing value with a real observation.
+            // Only an explicitly listed missing category can receive a missing observation.
+            bool[]? missingCategories = null;
             foreach (var category in categories)
             {
+                if (MissingValue<T>.Is(category))
+                {
+                    (missingCategories ??= new bool[counts.Length])[positions.Count] = true;
+                }
+
                 positions.Add(new CategoryKey<T>(category), positions.Count);
             }
 
@@ -83,6 +82,12 @@ public static partial class SeriesPrimitives
 
             foreach (var value in series.AsReadOnlySpan())
             {
+                var missing = MissingValue<T>.Is(value);
+                if (missing && missingCategories is null)
+                {
+                    continue;
+                }
+
                 var key = new CategoryKey<T>(value);
 
                 if (!positions.TryGetValue(key, out var index))
@@ -94,14 +99,21 @@ public static partial class SeriesPrimitives
 
                     if (index < 0)
                     {
-                        ThrowIfNotMissing(value);
+                        if (!missing)
+                        {
+                            ThrowNotCategory(value);
+                        }
+
                         continue;
                     }
 
                     positions.Add(key, index);
                 }
 
-                counts[index]++;
+                if (!missing || missingCategories?[index] == true)
+                {
+                    counts[index]++;
+                }
             }
         }
 
@@ -212,25 +224,37 @@ public static partial class SeriesPrimitives
 
         foreach (var value in values)
         {
-            var index = categories.IndexOf(value);
+            var index = OrderedPosition(categories, value);
 
             if (index >= 0)
             {
                 counts[index]++;
             }
-            else
+            else if (!found)
             {
-                ThrowIfNotMissing(value);
-
-                if (!found)
-                {
-                    found = true;
-                    missing = value;
-                }
+                found = true;
+                missing = value;
             }
         }
 
         return found;
+    }
+
+    private static int OrderedPosition<T>(IReadOnlyCategorySet<T> categories, T value)
+        where T : IEquatable<T>
+    {
+        if (MissingValue<T>.Is(value))
+        {
+            return -1;
+        }
+
+        var index = categories.IndexOf(value);
+        if (index < 0)
+        {
+            ThrowNotCategory(value);
+        }
+
+        return index;
     }
 
     // The set does not say how it compares values, so it is asked. Putting the value in place of one
@@ -284,12 +308,9 @@ public static partial class SeriesPrimitives
 
     // A series checks its elements when it is created and when one is assigned, but its storage and
     // its category set can both be changed from outside it.
-    private static void ThrowIfNotMissing<T>(T value)
+    private static void ThrowNotCategory<T>(T value)
     {
-        if (!MissingValue<T>.Is(value))
-        {
-            NumericsArgumentException.Throw($"Value {value} is not in the set.");
-        }
+        NumericsArgumentException.Throw($"Value {value} is not in the set.");
     }
 
     private readonly record struct CategoryKey<T>(T Value);

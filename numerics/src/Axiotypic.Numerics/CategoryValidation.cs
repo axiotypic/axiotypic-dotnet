@@ -23,8 +23,8 @@ internal static class CategoryValidation
     {
         ArgumentNullException.ThrowIfNull(categories);
 
-        // Most values are categories, so the set is asked first.
-        if (!categories.Contains(value) && !MissingValue<T>.Is(value))
+        // A comparer for observed categories need not handle missing values.
+        if (!MissingValue<T>.Is(value) && !categories.Contains(value))
         {
             NumericsArgumentException.Throw($"Value {value} is not in the set.");
         }

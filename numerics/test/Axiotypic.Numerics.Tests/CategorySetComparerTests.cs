@@ -8,6 +8,58 @@ namespace Axiotypic.Numerics;
 public sealed class CategorySetComparerTests
 {
     [Fact]
+    public void OrderedStatistics_NeverRankMissingElementsEvenIfTheyCompareEqualToACategory()
+    {
+        var categories = CategorySet.Create(new NumericStages(ZeroForMissing) { 0.0, 1.0 }, ZeroForMissing);
+        var series = Series.Create([double.NaN, 1.0, 0.0], categories: categories);
+
+        foreach (var sample in new[] { series, series.AsReadOnly().ToSeries() })
+        {
+            Assert.True(sample.CategoryCodes()[0].IsNa);
+            Assert.Equal([1, 1], sample.CategoryCounts());
+            Assert.True(double.IsNaN(sample.CategoryMedian()));
+            Assert.Equal(-1, sample.Categories.IndexOf(double.NaN));
+            _ = Assert.Throws<ArgumentException>(() => sample.Categories.Compare(double.NaN, 0.0));
+        }
+    }
+
+    [Fact]
+    public void MissingObservations_DoNotNeedToBeComparableToOrderedCategories()
+    {
+        var comparer = EqualityComparer<double>.Create((x, y) => x == y,
+            x => double.IsNaN(x) ? throw new ArgumentException("Missing value") : x.GetHashCode());
+        var categories = CategorySet.Create(new NumericStages(comparer) { 2.0 }, comparer);
+        var series = Series.Create([2.0, double.NaN], categories: categories);
+        series[0] = double.NaN;
+
+        Assert.Equal([0], series.CategoryCounts());
+        Assert.True(series.AsReadOnly().ToSeries().CategoryCodes()[0].IsNa);
+    }
+
+    [Fact]
+    public void UnorderedCounts_RequireAnExplicitMissingCategoryEvenWhenZeroComparesEqual()
+    {
+        var set = new HashSet<double>(ZeroForMissing) { 0.0, 1.0 };
+        var series = Series.Create([double.NaN, 1.0, 0.0], categories: CategorySet.Create(set));
+        Assert.Equal([1, 1], series.CategoryCounts());
+
+        var listed = new HashSet<double>(ZeroForMissing) { double.NaN, 1.0 };
+        var withMissing = Series.Create([double.NaN, 1.0], categories: CategorySet.Create(listed));
+        Assert.Equal([1, 1], withMissing.CategoryCounts());
+    }
+
+    private static readonly IEqualityComparer<double> ZeroForMissing = EqualityComparer<double>.Create(
+        (x, y) => Normalise(x) == Normalise(y), x => Normalise(x).GetHashCode());
+
+    private static double Normalise(double x) => double.IsNaN(x) ? 0.0 : x;
+
+    private sealed class NumericStages(IEqualityComparer<double> comparer) : HashSet<double>(comparer), IReadOnlyCategorySet<double>
+    {
+        public bool IsEmpty => Count == 0;
+        public bool IsOrdered => true;
+    }
+
+    [Fact]
     public void EmptySeries_RetainTheComparerAcrossViewsAndCopies()
     {
         var categories = CategorySet.Create(new ThirdPartySet(), StringComparer.OrdinalIgnoreCase);
