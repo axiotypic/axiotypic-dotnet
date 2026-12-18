@@ -198,7 +198,8 @@ throws `EmptySequenceException`.
 
 `CategoryCodes` gives the position of each element's category, and NA for a missing element. `CategoryCounts` counts
 the elements in the order the set lists its categories. It skips missing elements unless an unordered set
-explicitly lists the missing value. A wrapped hash set keeps its equality comparer for counts and copies.
+explicitly lists the missing value. Counts and copies preserve the comparers of the built-in hash,
+frozen and sorted sets, including immutable sets. A sorted set's iteration order does not make it ordinal.
 `Median`, `Quantile` and the other numeric statistics ignore categories.
 
 ## Series storage

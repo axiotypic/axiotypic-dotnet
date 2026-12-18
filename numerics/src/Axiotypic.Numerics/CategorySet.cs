@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Frozen;
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using Axiotypic.Collections.Generic;
 
@@ -11,17 +12,34 @@ namespace Axiotypic.Numerics;
 public static class CategorySet
 {
     // A wrapper can retain the backing set's equality even when it is copied or wrapped again.
-    internal static IEqualityComparer<T>? GetComparer<T>(IEnumerable<T> set)
+    internal static (IEqualityComparer<T>? Equality, IComparer<T>? Sort) GetComparers<T>(IEnumerable<T> set)
         where T : IEquatable<T>
     {
         return set switch
         {
-            CategorySet<T> categories => categories.Comparer,
-            ReadOnlyCategorySet<T> categories => categories.Comparer,
-            HashSet<T> hashSet => hashSet.Comparer,
-            FrozenSet<T> frozen => frozen.Comparer,
-            _ => null,
+            CategorySet<T> categories => categories.Comparers,
+            ReadOnlyCategorySet<T> categories => categories.Comparers,
+            // Subclasses can implement ISet membership independently of the base comparer.
+            HashSet<T> hashSet when set.GetType() == typeof(HashSet<T>) => (hashSet.Comparer, null),
+            SortedSet<T> sorted when set.GetType() == typeof(SortedSet<T>) => (null, sorted.Comparer),
+            FrozenSet<T> frozen => (frozen.Comparer, null),
+            ImmutableHashSet<T> hashSet => (hashSet.KeyComparer, null),
+            ImmutableSortedSet<T> sorted => (null, sorted.KeyComparer),
+            _ => default,
         };
+    }
+
+    // Each storage type implements both ISet<T> and IReadOnlySet<T>.
+    internal static ISet<T> CopyStorage<T>(IReadOnlyCategorySet<T> source)
+        where T : IEquatable<T>
+    {
+        if (source.IsOrdered)
+        {
+            return new OrderedCategories<T>(source);
+        }
+
+        var (equality, sort) = GetComparers(source);
+        return sort is null ? new HashSet<T>(source, equality) : new SortedSet<T>(source, sort);
     }
 
     /// <summary>Creates a category set wrapping <paramref name="set"/>.</summary>
@@ -101,7 +119,7 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     /// </summary>
     public CategorySet(ISet<T> set) : base(set)
     {
-        Comparer = CategorySet.GetComparer(set);
+        Comparers = CategorySet.GetComparers(set);
         _positions = set switch
         {
             CategorySet<T> categories => categories._positions,
@@ -134,7 +152,7 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
 
     internal IReadOnlyCategorySet<T>? Positions => _positions;
 
-    internal IEqualityComparer<T>? Comparer { get; }
+    internal (IEqualityComparer<T>? Equality, IComparer<T>? Sort) Comparers { get; }
 
     /// <inheritdoc />
     public T this[int index]
@@ -168,8 +186,6 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     /// <summary>Creates a copy with its own storage, which is ordered if this set is.</summary>
     public CategorySet<T> Copy()
     {
-        return IsOrdered
-            ? new CategorySet<T>(this, ordered: true)
-            : new CategorySet<T>(new HashSet<T>(this, Comparer));
+        return new CategorySet<T>(CategorySet.CopyStorage(this));
     }
 }

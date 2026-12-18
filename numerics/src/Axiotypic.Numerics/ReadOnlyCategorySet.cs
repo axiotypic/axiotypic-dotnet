@@ -77,7 +77,7 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     // The set that gives the positions: this set's own ordered storage, or an ordered set that it wraps.
     private readonly IReadOnlyCategorySet<T>? _positions;
 
-    internal IEqualityComparer<T>? Comparer { get; }
+    internal (IEqualityComparer<T>? Equality, IComparer<T>? Sort) Comparers { get; }
 
     /// <summary>Creates an empty read-only category set.</summary>
     public ReadOnlyCategorySet()
@@ -95,7 +95,7 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     /// </summary>
     public ReadOnlyCategorySet(IReadOnlySet<T> set) : base(set)
     {
-        Comparer = CategorySet.GetComparer(set);
+        Comparers = CategorySet.GetComparers(set);
         _positions = set switch
         {
             CategorySet<T> categories => categories.Positions,
@@ -156,16 +156,12 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     /// </summary>
     public CategorySet<T> ToCategorySet()
     {
-        return IsOrdered
-            ? new CategorySet<T>(this, ordered: true)
-            : new CategorySet<T>(new HashSet<T>(this, Comparer));
+        return new CategorySet<T>(CategorySet.CopyStorage(this));
     }
 
     /// <summary>Creates a copy with its own storage, which is ordered if this set is.</summary>
     public ReadOnlyCategorySet<T> Copy()
     {
-        return IsOrdered
-            ? new ReadOnlyCategorySet<T>(this, ordered: true)
-            : new ReadOnlyCategorySet<T>(new HashSet<T>(this, Comparer));
+        return new ReadOnlyCategorySet<T>((IReadOnlySet<T>)CategorySet.CopyStorage(this));
     }
 }

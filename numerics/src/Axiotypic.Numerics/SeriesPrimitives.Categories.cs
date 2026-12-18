@@ -68,9 +68,11 @@ public static partial class SeriesPrimitives
         {
             // An unordered set gives no positions, so they are taken from the order in which it lists
             // its categories. The key is a struct so that an unordered set can list null.
-            var comparer = CategorySet.GetComparer(categories);
-            var positions = new Dictionary<CategoryKey<T>, int>(categories.Count,
-                comparer is null || comparer == EqualityComparer<T>.Default ? null : new CategoryKeyComparer<T>(comparer));
+            var (equality, sort) = CategorySet.GetComparers(categories);
+            IDictionary<CategoryKey<T>, int> positions = sort is null
+                ? new Dictionary<CategoryKey<T>, int>(categories.Count,
+                    equality is null || equality == EqualityComparer<T>.Default ? null : new CategoryKeyComparer<T>(equality))
+                : new SortedDictionary<CategoryKey<T>, int>(new CategoryKeyOrder<T>(sort));
 
             foreach (var category in categories)
             {
@@ -86,7 +88,7 @@ public static partial class SeriesPrimitives
                 if (!positions.TryGetValue(key, out var index))
                 {
                     // For a set that hides its comparer, ask the set itself about unfamiliar values.
-                    index = comparer is null && categories.Contains(value)
+                    index = equality is null && sort is null && categories.Contains(value)
                         ? FindPosition(categories, listed ??= [.. categories], value)
                         : -1;
 
@@ -291,6 +293,11 @@ public static partial class SeriesPrimitives
     }
 
     private readonly record struct CategoryKey<T>(T Value);
+
+    private sealed class CategoryKeyOrder<T>(IComparer<T> comparer) : IComparer<CategoryKey<T>>
+    {
+        public int Compare(CategoryKey<T> x, CategoryKey<T> y) => comparer.Compare(x.Value, y.Value);
+    }
 
     private sealed class CategoryKeyComparer<T>(IEqualityComparer<T> comparer) : IEqualityComparer<CategoryKey<T>>
     {
