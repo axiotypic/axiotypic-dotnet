@@ -1,8 +1,9 @@
 """Writes the NumPy, SciPy and pandas results that the reference tests compare with.
 
-statistics.json serves StatisticsReferenceTests, resampling.json serves ResamplingReferenceTests, and
-hypothesis_tests.json serves HypothesisTestReferenceTests. Run `uv run --locked generate.py` in this directory. uv
-installs the versions in uv.lock, so running it again without changing anything leaves the files as they were.
+statistics.json serves StatisticsReferenceTests, resampling.json serves ResamplingReferenceTests,
+hypothesis_tests.json serves HypothesisTestReferenceTests and categories.json serves CategoryReferenceTests. Run
+`uv run --locked generate.py` in this directory. uv installs the versions in uv.lock, so running it again without
+changing anything leaves the files as they were.
 """
 
 import json
@@ -268,6 +269,48 @@ def independence_entries():
         }
 
 
+def ordinal_samples():
+    rng = np.random.default_rng(20261218)
+    stages = ["not_yet", "emerging", "achieved"]
+    yield "stages", stages, ["emerging", "achieved", "not_yet", "emerging", "achieved", "emerging", "emerging"]
+    yield "even_split", ["low", "high"], ["low", "high", "high", "low"]
+    yield "one_category_used", ["a", "b", "c"], ["b", "b", "b"]
+    yield "one_value", ["a", "b", "c"], ["c"]
+    yield "lowest_unused", ["a", "b", "c", "d"], ["c", "b", "d", "b", "c", "c"]
+    # An order that is not alphabetical, so that sorting the labels gives different answers.
+    frequency = ["often", "never", "always", "rarely", "sometimes"]
+    yield "not_alphabetical", frequency, ["never", "always", "often", "often", "rarely", "sometimes", "often", "never"]
+    yield "with_missing", stages, ["emerging", None, "achieved", None, "not_yet"]
+    yield "all_missing", stages, [None, None]
+    for size, count in [(2, 10), (3, 11), (5, 30), (7, 200), (12, 1000)]:
+        categories = [f"c{i}" for i in rng.permutation(size)]
+        # Uneven shares, so that the quantiles do not all fall in the middle category.
+        shares = rng.dirichlet(np.full(size, 0.7))
+        yield f"random_{size}_{count}", categories, [str(v) for v in rng.choice(categories, count, p=shares)]
+        some = [None if rng.random() < 0.2 else str(v) for v in rng.choice(categories, count, p=shares)]
+        yield f"random_{size}_{count}_with_missing", categories, some
+
+
+def ordinal_entry(name, categories, values):
+    """An ordered pandas categorical. pandas has no quantile for one, so NumPy takes it of the codes."""
+    data = pd.Categorical(values, categories=categories, ordered=True)
+    entry = {
+        "name": name,
+        "categories": categories,
+        "values": values,
+        "codes": [None if code < 0 else int(code) for code in data.codes],
+        "counts": [int(count) for count in data.value_counts(dropna=True).reindex(categories)],
+    }
+    # A missing value makes each statistic missing here, where pandas would leave it out.
+    if None not in values:
+        positions = np.quantile(data.codes, PROBABILITIES, method="inverted_cdf")
+        entry["minimum"] = data.min()
+        entry["maximum"] = data.max()
+        entry["median"] = categories[int(np.quantile(data.codes, 0.5, method="inverted_cdf"))]
+        entry["quantiles"] = [categories[int(position)] for position in positions]
+    return entry
+
+
 def write(name, document):
     text = json.dumps(document, indent=1, allow_nan=False) + "\n"
     (DIRECTORY / name).write_text(text, encoding="utf-8", newline="\n")
@@ -281,6 +324,14 @@ write(
         "probabilities": PROBABILITIES,
         "samples": [sample_entry(*s) for s in samples()],
         "pairs": [pair_entry(*p) for p in pairs()],
+    },
+)
+write(
+    "categories.json",
+    {
+        "versions": versions,
+        "probabilities": PROBABILITIES,
+        "samples": [ordinal_entry(*s) for s in ordinal_samples()],
     },
 )
 write("resampling.json", {"versions": versions, "observations": [observation_entry(*o) for o in observations()]})

@@ -84,7 +84,58 @@ public sealed class SeriesElementwiseContractCoverageTests
         AddFloatingPointCases<double>(cases, "double", 1e-12);
         AddFloatingPointCases<float>(cases, "float", 1e-5);
 
+        AddCategoryCodeCases<double>(cases, "double");
+        AddCategoryCodeCases<int>(cases, "int");
+
         return cases;
+    }
+
+    // CategoryCodes needs ordered categories, which the shared checks do not give a series.
+    private static void AddCategoryCodeCases<T>(Dictionary<string, Action> cases, string type)
+        where T : struct, INumber<T>
+    {
+        // Not in numeric order, so a code is a position in the set and not a sorted rank.
+        var order = Values<T>(5, -3, 20, 0);
+        var x = Values<T>(0, 5, 5, -3, 20, 0, -3, 5, 20, 0);
+        NaInt<int>[] expected = [3, 0, 0, 1, 2, 3, 1, 0, 2, 3];
+        Func<NaInt<int>, NaInt<int>, bool> same = static (want, actual) => want.Equals(actual);
+
+        cases.Add($"CategoryCodes(series)|{type}", () =>
+        {
+            // A mutable series.
+            var source = new Series<T>(
+                (T[])x.Clone(),
+                SourceName,
+                CategorySet.CreateOrdered<T>(order),
+                new ValueLabelCollection<T> { { x[0], "first" } });
+            var result = source.CategoryCodes();
+            AssertValues(expected, result, same);
+            AssertNamedAndUndecorated(SourceName, result);
+            AssertIndependent(result, source.AsSpan(), x);
+
+            // A read-only series.
+            var readOnlyStorage = (T[])x.Clone();
+            var readOnly = new ReadOnlySeries<T>(
+                readOnlyStorage,
+                SourceName,
+                ReadOnlyCategorySet.CreateOrdered<T>(order),
+                new ReadOnlyValueLabelCollection<T>([new ValueLabel<T>(x[0], "first")]));
+            var fromReadOnly = readOnly.CategoryCodes();
+            AssertValues(expected, fromReadOnly, same);
+            AssertNamedAndUndecorated(SourceName, fromReadOnly);
+            AssertIndependent(fromReadOnly, readOnlyStorage, x);
+
+            // An unnamed series gives an unnamed result.
+            var unnamed = new Series<T>((T[])x.Clone(), null, CategorySet.CreateOrdered<T>(order));
+            Assert.Null(unnamed.CategoryCodes().Name);
+
+            // An empty series gives an empty series, which still carries the name.
+            var empty = new Series<T>([], "empty", CategorySet.CreateOrdered<T>(order)).CategoryCodes();
+            Assert.True(empty.IsEmpty);
+            Assert.Equal("empty", empty.Name);
+
+            _ = Assert.Throws<ArgumentNullException>(() => SeriesPrimitives.CategoryCodes<T>(null!));
+        });
     }
 
     // Members constrained to INumber<T> or looser: tested for double, float and int.

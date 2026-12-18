@@ -28,6 +28,12 @@ public interface IReadOnlySeries
     bool IsCategorical { get; }
 
     /// <summary>
+    /// Gets <see langword="true"/> when this series is categorical and its categories have an order,
+    /// so that its values can be ranked but not added or averaged.
+    /// </summary>
+    bool IsOrdinal => IsCategorical && Categories.IsOrdered;
+
+    /// <summary>
     /// Gets <see langword="true"/> when the element type is one of the
     /// numeric <see cref="SeriesDataType"/> variants.
     /// </summary>

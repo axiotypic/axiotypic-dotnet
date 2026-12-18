@@ -70,7 +70,8 @@ public class Series<T>
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="array"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a supported element type.</exception>
-    /// <exception cref="NumericsArgumentException">Any element of <paramref name="array"/> is not in <paramref name="categories"/>.</exception>
+    /// <exception cref="NumericsArgumentException">An element of <paramref name="array"/> is neither in
+    /// <paramref name="categories"/> nor missing.</exception>
     public Series(
         T[] array,
         string? name = null,
@@ -85,7 +86,8 @@ public class Series<T>
     /// value-label collection. The series shares the memory: it does not copy it.
     /// </summary>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a supported element type.</exception>
-    /// <exception cref="NumericsArgumentException">Any element of <paramref name="memory"/> is not in <paramref name="categories"/>.</exception>
+    /// <exception cref="NumericsArgumentException">An element of <paramref name="memory"/> is neither in
+    /// <paramref name="categories"/> nor missing.</exception>
     public Series(
         Memory<T> memory,
         string? name = null,
@@ -99,7 +101,7 @@ public class Series<T>
 
         if (_categories is not null)
         {
-            NumericsArgumentException.ThrowIfAnyNotInSet<T>(memory.Span, _categories);
+            CategoryValidation.ThrowIfNotCategory<T>(memory.Span, _categories);
         }
     }
 
@@ -129,10 +131,11 @@ public class Series<T>
     /// <summary>
     /// Gets or sets the element at <paramref name="index"/>. When the series is
     /// categorical (<see cref="SeriesBase.IsCategorical"/>), the assigned value must
-    /// be a member of <see cref="Categories"/>; otherwise the assignment throws.
+    /// be a member of <see cref="Categories"/> or a missing value; otherwise the assignment throws.
     /// </summary>
     /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is outside <c>[0, Length)</c>.</exception>
-    /// <exception cref="NumericsArgumentException">The series is categorical and the value is not in the category set.</exception>
+    /// <exception cref="NumericsArgumentException">The series is categorical and the value is neither in the
+    /// category set nor missing.</exception>
     public T this[int index]
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -142,7 +145,7 @@ public class Series<T>
         {
             if (IsCategorical)
             {
-                NumericsArgumentException.ThrowIfNotInSet(value, _categories);
+                CategoryValidation.ThrowIfNotCategory(value, _categories);
             }
 
             _memory.Span[index] = value;
@@ -435,13 +438,12 @@ public class Series<T>
             return Slice(start, length);
         }
 
-        // Cast to IEnumerable<T> forces the enumerating copy ctor; passing a
-        // CategorySet<T> directly would select the ISet<T> overload, which aliases
-        // the underlying storage instead of copying.
+        // Copy gives the set its own storage and keeps its order. Passing a CategorySet<T>
+        // to the constructor would select the ISet<T> overload, which shares the storage.
         return new Series<T>(
             _memory.Slice(start, length),
             Name,
-            IsCategorical ? new((IEnumerable<T>)_categories) : null,
+            IsCategorical ? _categories.Copy() : null,
             _valueLabels is null ? null : new(_valueLabels));
     }
 

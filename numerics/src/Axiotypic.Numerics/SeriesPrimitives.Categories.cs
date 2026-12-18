@@ -1,0 +1,292 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics;
+
+public static partial class SeriesPrimitives
+{
+    /// <summary>
+    /// Gets the position of each element's category in the order, where 0 is the lowest category.
+    /// </summary>
+    /// <remarks>
+    /// The positions are ranks. They say which of two values is the higher and not by how much, so
+    /// they suit statistics that use ranks, such as Spearman's correlation, and not a mean. A missing
+    /// element has no position, and its code is NA. The new series has the same name.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="series"/> is <see langword="null"/>.</exception>
+    /// <exception cref="NumericsArgumentException">The series has no ordered categories, or an element
+    /// is neither a category nor missing.</exception>
+    public static Series<NaInt<int>> CategoryCodes<T>(this IReadOnlySeries<T> series)
+        where T : IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        var categories = GetOrderedCategories(series);
+        var values = series.AsReadOnlySpan();
+        var codes = new NaInt<int>[values.Length];
+
+        for (var i = 0; i < values.Length; i++)
+        {
+            var index = categories.IndexOf(values[i]);
+
+            if (index < 0)
+            {
+                ThrowIfNotMissing(values[i]);
+                codes[i] = NaInt<int>.Na;
+            }
+            else
+            {
+                codes[i] = index;
+            }
+        }
+
+        return new Series<NaInt<int>>(codes, series.Name);
+    }
+
+    /// <summary>
+    /// Counts the elements in each category, in a new array. The counts are in the order in which the
+    /// category set lists its categories, and a category that no element has is counted as zero.
+    /// </summary>
+    /// <remarks>
+    /// The categories need no order. A missing element is not counted, unless an unordered set lists
+    /// the missing value as a category.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="series"/> is <see langword="null"/>.</exception>
+    /// <exception cref="NumericsArgumentException">The series has no categories, or an element is
+    /// neither a category nor missing.</exception>
+    public static int[] CategoryCounts<T>(this IReadOnlySeries<T> series)
+        where T : IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        var categories = GetCategories(series);
+        var counts = new int[categories.Count];
+
+        if (categories.IsOrdered)
+        {
+            _ = CountOrdered(series.AsReadOnlySpan(), categories, counts, out _);
+        }
+        else
+        {
+            // An unordered set gives no positions, so they are taken from the order in which it lists
+            // its categories. The key is a struct so that an unordered set can list null.
+            var positions = new Dictionary<CategoryKey<T>, int>(categories.Count);
+
+            foreach (var category in categories)
+            {
+                positions.Add(new CategoryKey<T>(category), positions.Count);
+            }
+
+            T[]? listed = null;
+
+            foreach (var value in series.AsReadOnlySpan())
+            {
+                var key = new CategoryKey<T>(value);
+
+                if (!positions.TryGetValue(key, out var index))
+                {
+                    // The set can have its own idea of which values are the same category, such as
+                    // text that differs only in case. Each such value is placed once and remembered.
+                    listed ??= [.. categories];
+                    index = categories.Contains(value) ? FindPosition(categories, listed, value) : -1;
+
+                    if (index < 0)
+                    {
+                        ThrowIfNotMissing(value);
+                        continue;
+                    }
+
+                    positions.Add(key, index);
+                }
+
+                counts[index]++;
+            }
+        }
+
+        return counts;
+    }
+
+    /// <summary>Gets the lowest category that an element of a non-empty series has.</summary>
+    /// <inheritdoc cref="CategoryQuantile{T}(IReadOnlySeries{T}, double)" path="/remarks"/>
+    /// <inheritdoc cref="CategoryQuantile{T}(IReadOnlySeries{T}, double)" path="/exception"/>
+    public static T CategoryMin<T>(this IReadOnlySeries<T> series)
+        where T : IEquatable<T>
+    {
+        return CategoryQuantile(series, 0.0);
+    }
+
+    /// <summary>Gets the highest category that an element of a non-empty series has.</summary>
+    /// <inheritdoc cref="CategoryQuantile{T}(IReadOnlySeries{T}, double)" path="/remarks"/>
+    /// <inheritdoc cref="CategoryQuantile{T}(IReadOnlySeries{T}, double)" path="/exception"/>
+    public static T CategoryMax<T>(this IReadOnlySeries<T> series)
+        where T : IEquatable<T>
+    {
+        return CategoryQuantile(series, 1.0);
+    }
+
+    /// <summary>
+    /// Gets the median category of a non-empty series: the lowest category that at least half of the
+    /// elements are in or below. For an even number of elements, it is the lower of the two middle
+    /// categories.
+    /// </summary>
+    /// <inheritdoc cref="CategoryQuantile{T}(IReadOnlySeries{T}, double)" path="/remarks"/>
+    /// <inheritdoc cref="CategoryQuantile{T}(IReadOnlySeries{T}, double)" path="/exception"/>
+    public static T CategoryMedian<T>(this IReadOnlySeries<T> series)
+        where T : IEquatable<T>
+    {
+        return CategoryQuantile(series, 0.5);
+    }
+
+    /// <summary>
+    /// Gets the quantile category of a non-empty series at <paramref name="probability"/>: the lowest
+    /// category for which the share of elements in it or below it reaches the probability.
+    /// </summary>
+    /// <remarks>
+    /// The result is always one of the categories. It depends only on their order, so it is the same
+    /// whatever values stand for them. It is the category whose position
+    /// <see cref="QuantileMethod.InvertedCdf"/> gives for the positions of the elements. If any element
+    /// is missing, the result is that missing value.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="series"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="probability"/> is not from 0 to 1.</exception>
+    /// <exception cref="EmptySequenceException">The series is empty.</exception>
+    /// <exception cref="NumericsArgumentException">The series has no ordered categories, or an element
+    /// is neither a category nor missing.</exception>
+    public static T CategoryQuantile<T>(this IReadOnlySeries<T> series, double probability)
+        where T : IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        var categories = GetOrderedCategories(series);
+
+        // The pattern also refuses NaN.
+        if (probability is not (>= 0.0 and <= 1.0))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(probability), probability, "A probability must be from 0 to 1.");
+        }
+
+        var values = series.AsReadOnlySpan();
+        EmptySequenceException.ThrowIfEmpty(values);
+
+        var counts = new int[categories.Count];
+
+        if (CountOrdered(values, categories, counts, out var missing))
+        {
+            return missing!;
+        }
+
+        // The number of elements that must be in the category or below it. At least one, so that a
+        // probability of zero gives the lowest category that occurs.
+        var needed = Math.Max(Math.Ceiling(probability * values.Length), 1.0);
+        var cumulative = 0L;
+
+        for (var i = 0; i < counts.Length; i++)
+        {
+            cumulative += counts[i];
+
+            if (cumulative >= needed)
+            {
+                return categories[i];
+            }
+        }
+
+        // The counts add up to the number of elements, which is the most that can be needed.
+        throw new InvalidOperationException("The category counts do not add up to the number of elements.");
+    }
+
+    /// <summary>
+    /// Counts the elements in each ordered category. Returns <see langword="true"/> if an element is
+    /// missing, with the first such element.
+    /// </summary>
+    private static bool CountOrdered<T>(
+        ReadOnlySpan<T> values,
+        IReadOnlyCategorySet<T> categories,
+        Span<int> counts,
+        out T? missing)
+        where T : IEquatable<T>
+    {
+        var found = false;
+        missing = default;
+
+        foreach (var value in values)
+        {
+            var index = categories.IndexOf(value);
+
+            if (index >= 0)
+            {
+                counts[index]++;
+            }
+            else
+            {
+                ThrowIfNotMissing(value);
+
+                if (!found)
+                {
+                    found = true;
+                    missing = value;
+                }
+            }
+        }
+
+        return found;
+    }
+
+    // The set does not say how it compares values, so it is asked. Putting the value in place of one
+    // category leaves the same set only if the value is that category.
+    private static int FindPosition<T>(IReadOnlyCategorySet<T> categories, T[] listed, T value)
+        where T : IEquatable<T>
+    {
+        var probe = (T[])listed.Clone();
+
+        for (var i = 0; i < probe.Length; i++)
+        {
+            probe[i] = value;
+
+            if (categories.SetEquals(probe))
+            {
+                return i;
+            }
+
+            probe[i] = listed[i];
+        }
+
+        return -1;
+    }
+
+    private static IReadOnlyCategorySet<T> GetCategories<T>(IReadOnlySeries<T> series)
+        where T : IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(series);
+
+        if (!series.IsCategorical || series.Categories is not IReadOnlyCategorySet<T> categories)
+        {
+            throw new NumericsArgumentException("The series has no categories.", nameof(series));
+        }
+
+        return categories;
+    }
+
+    private static IReadOnlyCategorySet<T> GetOrderedCategories<T>(IReadOnlySeries<T> series)
+        where T : IEquatable<T>
+    {
+        var categories = GetCategories(series);
+
+        if (!categories.IsOrdered)
+        {
+            throw new NumericsArgumentException(
+                "The categories of the series have no order. Give it an ordered category set.", nameof(series));
+        }
+
+        return categories;
+    }
+
+    // A series checks its elements when it is created and when one is assigned, but its storage and
+    // its category set can both be changed from outside it.
+    private static void ThrowIfNotMissing<T>(T value)
+    {
+        if (!MissingValue<T>.Is(value))
+        {
+            NumericsArgumentException.Throw($"Value {value} is not in the set.");
+        }
+    }
+
+    private readonly record struct CategoryKey<T>(T Value);
+}

@@ -24,10 +24,12 @@ public static class CategorySetJsonReader
         string? dataType = null;
         var length = -1;
         var valuesCount = -1;
-        ICategorySet? categorySet = null;
+        PendingCategorySet? categorySet = null;
+        var ordered = false;
         var seenDataType = false;
         var seenLength = false;
         var seenValues = false;
+        var seenOrdered = false;
         var completed = false;
 
         while (reader.Read())
@@ -93,6 +95,23 @@ public static class CategorySetJsonReader
                 {
                     throw new JsonException("Declared length does not match the number of category set values");
                 }
+            }
+            else if (reader.ValueTextEquals(NumericsPropertyNames.Ordered))
+            {
+                if (seenOrdered)
+                {
+                    throw new JsonException("Whether a category set is ordered must be specified only once.");
+                }
+
+                seenOrdered = true;
+
+                if (!SeriesValuesJsonReader.ReadSkippingComments(ref reader)
+                    || reader.TokenType is not (JsonTokenType.True or JsonTokenType.False))
+                {
+                    throw new JsonException("Whether a category set is ordered must be true or false");
+                }
+
+                ordered = reader.GetBoolean();
             }
             else if (reader.ValueTextEquals(NumericsPropertyNames.Values))
             {
@@ -178,10 +197,10 @@ public static class CategorySetJsonReader
             throw new JsonException("Declared length does not match the number of category set values");
         }
 
-        return categorySet;
+        return categorySet.Create(ordered);
     }
 
-    private static CategorySet<T> CreateCategorySet<T>(Series<T> values, out int count)
+    private static PendingCategorySet<T> CreateCategorySet<T>(Series<T> values, out int count)
         where T : IEquatable<T>
     {
         try
@@ -194,11 +213,39 @@ public static class CategorySetJsonReader
             }
 
             count = set.Count;
-            return set;
+            return new PendingCategorySet<T>(set, values);
         }
         catch (ArgumentException ex)
         {
             throw new JsonException("Invalid category set values.", ex);
+        }
+    }
+
+    // The values can come before the property that says whether they are ordered, so they are kept
+    // until the object ends.
+    private abstract class PendingCategorySet
+    {
+        public abstract ICategorySet Create(bool ordered);
+    }
+
+    private sealed class PendingCategorySet<T>(CategorySet<T> unordered, Series<T> values) : PendingCategorySet
+        where T : IEquatable<T>
+    {
+        public override ICategorySet Create(bool ordered)
+        {
+            if (!ordered)
+            {
+                return unordered;
+            }
+
+            try
+            {
+                return new CategorySet<T>(values, ordered: true);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new JsonException("An ordered category set cannot list a missing value.", ex);
+            }
         }
     }
 

@@ -158,6 +158,13 @@ public static class CategorySetJsonWriter
 
         writer.WriteNumber(NumericsPropertyNames.Length, categorySet.Count);
 
+        // Written only for an ordered set, so the payload of an unordered set is unchanged. It comes
+        // before the values so that a reader knows what their order means when it reaches them.
+        if (categorySet.IsOrdered)
+        {
+            writer.WriteBoolean(NumericsPropertyNames.Ordered, true);
+        }
+
         writer.WritePropertyName(NumericsPropertyNames.Values);
 
         writer.WriteStartArray();

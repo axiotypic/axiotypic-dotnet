@@ -43,6 +43,16 @@ public static class ReadOnlyCategorySet
 
         return new ReadOnlyCategorySet<T>(span.ToArray());
     }
+
+    /// <summary>
+    /// Creates a read-only ordered category set from the categories, listed from the lowest to the highest.
+    /// </summary>
+    /// <exception cref="ArgumentException">A category is listed twice, or is null or a missing value.</exception>
+    public static ReadOnlyCategorySet<T> CreateOrdered<T>(params ReadOnlySpan<T> categories)
+        where T : IEquatable<T>
+    {
+        return new ReadOnlyCategorySet<T>(categories.ToArray(), ordered: true);
+    }
 }
 
 /// <summary>
@@ -51,6 +61,10 @@ public static class ReadOnlyCategorySet
 /// supplied <see cref="IReadOnlySet{T}"/>, so callers must ensure that source
 /// is not mutated while the read-only view is in use.
 /// </summary>
+/// <remarks>
+/// A view over an ordered category set is ordered too. See <see cref="CategorySet{T}"/> for what an
+/// order gives.
+/// </remarks>
 /// <typeparam name="T">The category value type.</typeparam>
 [CollectionBuilder(typeof(ReadOnlyCategorySet), nameof(ReadOnlyCategorySet.Create))]
 public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCategorySet<T>
@@ -59,28 +73,91 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     /// <summary>The shared empty read-only category set.</summary>
     public static new readonly ReadOnlyCategorySet<T> Empty = new(new HashSet<T>());
 
+    // The set that gives the positions: this set's own ordered storage, or an ordered set that it wraps.
+    private readonly IReadOnlyCategorySet<T>? _positions;
+
     /// <summary>Creates an empty read-only category set.</summary>
     public ReadOnlyCategorySet()
     {
     }
 
-    /// <summary>Creates a read-only category set seeded from <paramref name="set"/>.</summary>
+    /// <summary>Creates an unordered read-only category set seeded from <paramref name="set"/>.</summary>
     public ReadOnlyCategorySet(IEnumerable<T> set) : base(set)
     {
     }
 
-    /// <summary>Creates a read-only view over <paramref name="set"/>.</summary>
+    /// <summary>
+    /// Creates a read-only view over <paramref name="set"/>. If <paramref name="set"/> is an ordered
+    /// category set, of this library or another, the view is ordered too.
+    /// </summary>
     public ReadOnlyCategorySet(IReadOnlySet<T> set) : base(set)
     {
+        _positions = set switch
+        {
+            CategorySet<T> categories => categories.Positions,
+            ReadOnlyCategorySet<T> categories => categories._positions,
+            IReadOnlyCategorySet<T> categories => categories,
+            _ => null,
+        };
     }
 
     /// <summary>
-    /// Creates a mutable <see cref="CategorySet{T}"/> by copying this read-only instance.
+    /// Creates a read-only category set from <paramref name="categories"/>. If <paramref name="ordered"/>
+    /// is <see langword="true"/>, the categories are listed from the lowest to the highest and the set
+    /// keeps that order.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="categories"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The set is ordered, and a category is listed twice or is
+    /// null or a missing value.</exception>
+    public ReadOnlyCategorySet(IEnumerable<T> categories, bool ordered)
+        : this(ordered ? new OrderedCategories<T>(categories) : null, categories)
+    {
+    }
+
+    private ReadOnlyCategorySet(OrderedCategories<T>? order, IEnumerable<T> categories)
+        : base(order ?? (IReadOnlySet<T>)new HashSet<T>(categories))
+    {
+        _positions = order;
+    }
+
+    /// <inheritdoc />
+    public bool IsOrdered => _positions is { IsOrdered: true };
+
+    /// <inheritdoc />
+    public T this[int index]
+    {
+        get
+        {
+            CategoryOrder.ThrowIfNotOrdered(this);
+            return _positions![index];
+        }
+    }
+
+    /// <inheritdoc />
+    public int IndexOf(T category)
+    {
+        CategoryOrder.ThrowIfNotOrdered(this);
+        return _positions!.IndexOf(category);
+    }
+
+    /// <inheritdoc />
+    public int Compare(T x, T y)
+    {
+        return CategoryOrder.Compare(this, x, y);
+    }
+
+    /// <summary>
+    /// Creates a mutable <see cref="CategorySet{T}"/> by copying this read-only instance. The copy is
+    /// ordered if this set is.
     /// </summary>
     public CategorySet<T> ToCategorySet()
     {
-#pragma warning disable IDE0028 // Simplify collection initialization
-        return new(this);
-#pragma warning restore IDE0028 // Simplify collection initialization
+        return new CategorySet<T>((IEnumerable<T>)this, IsOrdered);
+    }
+
+    /// <summary>Creates a copy with its own storage, which is ordered if this set is.</summary>
+    public ReadOnlyCategorySet<T> Copy()
+    {
+        return new ReadOnlyCategorySet<T>((IEnumerable<T>)this, IsOrdered);
     }
 }
