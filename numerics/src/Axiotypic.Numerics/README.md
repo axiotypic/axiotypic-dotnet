@@ -1,4 +1,4 @@
-# Numerical reductions and JSON
+# Axiotypic.Numerics
 
 `Sequence` accepts `IEnumerable<T>` inputs, `SpanPrimitives` accepts spans and `SeriesPrimitives`
 accepts series.
@@ -27,15 +27,16 @@ The result is converted only after the mode is chosen. The input is read at most
 first missing value, and the count map uses memory proportional to its distinct values.
 
 Sample variance requires at least two values and divides the sum of squared deviations by `n - 1`.
-Population variance requires at least one value and divides by `n`. A supplied mean is used as the
-centre. Both methods reuse available spans and materialize other input sequences once. Mean and
+Population variance requires at least one value and divides by `n`. Both use a supplied mean as the
+centre, reuse available spans and materialize other input sequences once. Mean and
 variance use checked arithmetic, so choose an integer type wide enough for intermediate sums,
 differences and squares. IEEE NaN and infinity follow the arithmetic of the selected result type.
 
 A mean, variance or standard deviation with a `double`, `float` or `Half` result, or the NA form of one, is
-computed in `double`. The mean of finite values is finite, even when their sum is not. The standard deviation is
-accurate for values of any size, and keeps the differences between neighbouring large integers. The variance does
-too, but the square of a large or small deviation can still overflow or vanish.
+computed in `double`. The arithmetic mean of finite values stays finite in `double` even when their sum overflows.
+Variance and standard deviation preserve differences between neighbouring large integers, including when you
+supply the mean for variance. The variance itself can still overflow or round to zero.
+Geometric and harmonic means with a `Half` or `float` result also accumulate in `double`.
 
 An integer or `decimal` result cannot hold NaN or NA. Mode, mean, median, variance, harmonic mean and
 checked sum then throw `OverflowException` with a message that says the input contains a missing value.
@@ -142,8 +143,9 @@ var (lower, upper) = result.GetConfidenceInterval();  // 0.353 to 2.747, for the
 same result, set `equalVariances: true`. Pass an `AlternativeHypothesis` for a one-sided test, and a `difference` to
 test for one other than zero.
 
-A missing or infinite value gives a p-value of NaN. Samples without any spread give an infinite statistic, as in
-SciPy, or NaN if there is also no difference. The p-value is then zero, or one if a one-sided test looks the other way.
+A missing or infinite value gives a p-value of NaN. With no sample spread, a nonzero difference from the
+tested value gives an infinite statistic. The p-value is zero, or one for a one-sided test in the opposite
+direction. If the difference is zero too, both the statistic and p-value are NaN.
 
 The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` tests whether every category is equally
 likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless
@@ -161,7 +163,7 @@ drops its fraction, so resample `double` values to keep it.
 
 ## Categories
 
-A series with a category set is categorical: each element is one of the categories, or is missing. A missing
+A series with a nonempty category set is categorical. Each element is one of the categories or is missing. A missing
 element is NA, or NaN in a floating-point series, and the set need not list it. Any other value throws
 `NumericsArgumentException`.
 
@@ -178,7 +180,7 @@ series.CategoryMedian();        // "emerging"
 series.CategoryMax();           // "achieved"
 series.CategoryCounts();        // [1, 2, 1]
 series.CategoryCodes();         // [1, 2, 0, 1]
-stages.Compare("not_yet", "achieved") < 0;
+bool comesFirst = stages.Compare("not_yet", "achieved") < 0; // true
 ```
 
 Only an ordered set has positions. `IndexOf`, the indexer and `Compare` throw `InvalidOperationException` for an
@@ -195,9 +197,9 @@ same order gives the same answers. One missing element makes each of these stati
 throws `EmptySequenceException`.
 
 `CategoryCodes` gives the position of each element's category, and NA for a missing element. `CategoryCounts` counts
-the elements in each category, in the order the set lists them, and works for unordered categories too. It leaves
-missing elements out. A set that wraps one with its own comparer, such as one that ignores case, counts by that
-comparer. `Median`, `Quantile` and the other numeric statistics do not look at the categories.
+the elements in the order the set lists its categories. It skips missing elements unless an unordered set
+explicitly lists the missing value. A wrapped hash set keeps its equality comparer for counts and copies.
+`Median`, `Quantile` and the other numeric statistics ignore categories.
 
 ## Series storage
 
@@ -224,7 +226,8 @@ A categorical series stores its category set in `cat`, with the `d` data-type ta
 values. An ordered set also has `"ord": true` and lists `v` from the lowest category to the highest. An unordered
 set omits `ord`, so its payload is unchanged, and a reader also accepts `"ord": false`. A payload that marks a set
 as ordered and lists a missing value fails with `JsonException`. Readers older than `ord` reject the property, so
-they refuse an ordinal series instead of reading it as unordered.
+they refuse an ordinal series instead of reading it as unordered. JSON does not store custom comparers.
+For a round trip, use categories and elements that also match under default equality.
 
 The type-erased mutable and read-only value-label converters read the embedded `d` data-type tag,
 `l` length and `v` label-to-value object. The tag and length precede values. Empty collections may omit
@@ -248,6 +251,7 @@ A series can hold `Int128`, `UInt128` and their `NaInt<T>` forms, but JSON exclu
 Writing one throws `NotSupportedException`, and a payload naming one of their tags fails with
 `JsonException`.
 
-Lengths are bounded by 1,048,576 and must match the values present. Labels and values are each unique.
-Unknown tags, missing metadata, duplicate names or values, nested values and invalid counts fail with
-`JsonException`.
+Each series, category set and label collection can contain up to 1,048,576 entries. A declared length
+must match the number of entries. The readers reject duplicate metadata properties, duplicate categories,
+repeated label names or label values, and nested elements with `JsonException`. Series elements may repeat.
+Frame columns may share a name. Lookup by name returns the first match.
