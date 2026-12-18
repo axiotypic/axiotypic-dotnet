@@ -126,6 +126,68 @@ public sealed class HypothesisTestTests
     }
 
     [Fact]
+    public void TTests_KeepUnitDifferencesAt128BitLimits()
+    {
+        Int128[] signed = [Int128.MaxValue - 2, Int128.MaxValue - 1, Int128.MaxValue - 1, Int128.MaxValue];
+        var boundary = UInt128.One << 127;
+        UInt128[] unsigned = [boundary, boundary, boundary, boundary];
+        var reference = TTest.OneSample([-3.0, -2.0, -2.0, -1.0], 0.0);
+
+        Assert.Equal(-2.0, TTest.Paired(signed, unsigned).Estimate);
+        Assert.Equal(2.0, TTest.Paired(unsigned, signed).Estimate);
+        Assert.Equal(reference.Statistic, TTest.TwoSample(signed, unsigned).Statistic, 1e-14);
+        Assert.Equal(-reference.Statistic, TTest.TwoSample(unsigned, signed).Statistic, 1e-14);
+
+        UInt128[] left = [UInt128.MaxValue, UInt128.MaxValue];
+        UInt128[] right = [UInt128.MaxValue - 1, UInt128.MaxValue - 1];
+        Assert.Equal(1.0, TTest.Paired(left, right).Estimate);
+        Assert.Equal(1.0, TTest.TwoSample(left, right).Estimate);
+
+        decimal[] maximum = [decimal.MaxValue, decimal.MaxValue];
+        Int128[] above = [Int128.One << 96, Int128.One << 96];
+        Assert.Equal(-1.0, TTest.Paired(maximum, above).Estimate);
+        Assert.Equal(-1.0, TTest.TwoSample(maximum, above).Estimate);
+    }
+
+    [Fact]
+    public void LargeSignedAndUnsignedSamples_KeepTheGapAcrossTheSignedLimit()
+    {
+        long[] x = [long.MaxValue - 2, long.MaxValue - 1, long.MaxValue - 1, long.MaxValue];
+        ulong[] y = [1UL << 63, 1UL << 63, 1UL << 63, 1UL << 63];
+        var reference = TTest.OneSample([-3.0, -2.0, -2.0, -1.0], 0.0);
+
+        Check(TTest.TwoSample(x, y), 1);
+        Check(TTest.TwoSample(y, x), -1);
+        Check(TTest.Paired(x, y), 1);
+        Check(TTest.Paired(y, x), -1);
+        Check(TTest.OneSample(x, 1UL << 63), 1, checkEstimate: false);
+
+        void Check(TTestResult result, int sign, bool checkEstimate = true)
+        {
+            if (checkEstimate)
+            {
+                Assert.Equal(sign * reference.Estimate, result.Estimate);
+            }
+            Assert.Equal(sign * reference.Statistic, result.Statistic, 1e-14);
+            Assert.Equal(reference.PValue, result.PValue, 1e-14);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TwoSample_EqualLargeConstants_KeepASmallTestedDifference(bool pooled)
+    {
+        double[] constant = [1e200, 1e200];
+        var result = TTest.TwoSample(constant, constant, 1e-200, equalVariances: pooled);
+
+        Assert.Equal(0.0, result.Estimate);
+        Assert.Equal(0.0, result.StandardError);
+        Assert.Equal(double.NegativeInfinity, result.Statistic);
+        Assert.Equal(0.0, result.PValue);
+    }
+
+    [Fact]
     public void TwoSample_WhenATestedDifferenceCancelsAConstant_KeepsTheOtherMean()
     {
         double[] tiny = [1e-200, 2e-200, 3e-200];

@@ -195,7 +195,9 @@ public static class TTest
         var scaledRestY = double.ScaleB(restY, exponentY - exponent);
         var estimate = double.ScaleB(Sum(meanX * scale, -meanY * scale, scaledRestX, -scaledRestY), exponent);
         var (distance, distanceExponent) =
-            meanX == difference && restX == 0.0 ? (-double.ScaleB(meanY, -exponentY) - restY, exponentY)
+            // With two equal constants, scaling a nonzero difference down could erase it.
+            partX == 0.0 && partY == 0.0 && estimate == 0.0 ? (-difference, 0)
+            : meanX == difference && restX == 0.0 ? (-double.ScaleB(meanY, -exponentY) - restY, exponentY)
             : meanY == -difference && restY == 0.0 ? (double.ScaleB(meanX, -exponentX) + restX, exponentX)
             : (Sum(meanX * scale, -meanY * scale, -difference * scale, scaledRestX, -scaledRestY), exponent);
 
@@ -364,7 +366,19 @@ public static class TTest
             if (T.IsNegative(item) == T.IsNegative(nearest))
             {
                 var distance = NumericsNumberHelper.SubtractSameSign(item, nearest);
-                return (distance - (origin - NumericsNumberHelper.ConvertInputChecked<T, double>(nearest))) * scale;
+                var rounded = NumericsNumberHelper.ConvertInputChecked<T, double>(nearest);
+                if (Math.Abs(rounded) >= (1L << 53) && T.IsInteger(nearest))
+                {
+                    // A saturated integer can round back to an out-of-range origin, as long.MaxValue
+                    // does at 2^63. Half the rounded value fits and is integral. Subtract it twice
+                    // in the input type to recover the rounding error, even at the 128-bit limits.
+                    var half = typeof(T) == typeof(decimal)
+                        ? T.CreateChecked((Int128)(rounded * 0.5))
+                        : T.CreateChecked(rounded * 0.5);
+                    distance += NumericsNumberHelper.SubtractSameSign(nearest - half, half);
+                }
+
+                return (distance - (origin - rounded)) * scale;
             }
         }
 
