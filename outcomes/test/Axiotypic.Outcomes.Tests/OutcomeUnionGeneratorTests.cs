@@ -71,6 +71,22 @@ public sealed class OutcomeUnionGeneratorTests
     }
 
     [Fact]
+    public void Duplicate_case_lists_do_not_break_other_unions()
+    {
+        var (output, generator) = Compile("""
+            using Axiotypic.Outcomes;
+            public partial union Choice(NotFoundOutcome) : IOutcomeUnion;
+            public partial union Choice(AccessDeniedOutcome);
+            public partial union Valid(NotFoundOutcome) : IOutcomeUnion;
+            """);
+
+        Assert.Contains(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Null(Assert.Single(generator.Results).Exception);
+        Assert.Contains(generator.GeneratedTrees,
+            tree => tree.GetText(Token).ToString().Contains("union Valid", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Adds_one_projection_per_opted_in_union_across_scopes_and_partial_declarations()
     {
         var (output, generator) = Compile("""
