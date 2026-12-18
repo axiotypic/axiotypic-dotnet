@@ -18,9 +18,9 @@ public static partial class SeriesPrimitives
     }
 
     /// <summary>
-    /// Gets the harmonic mean of a non-empty series, accumulating into
-    /// <typeparamref name="TResult"/>: <c>n / Σ(1/xᵢ)</c>.
+    /// Gets the harmonic mean <c>n / Σ(1/xᵢ)</c> of a non-empty series.
     /// </summary>
+    /// <remarks>A <see cref="Half"/> or <see cref="float"/> result is computed in <see cref="double"/>.</remarks>
     /// <exception cref="OverflowException">A value is outside the range of <typeparamref name="TResult"/>, or is
     /// missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
     public static TResult HarmonicMean<T, TResult>(this IReadOnlySeries<T> series)

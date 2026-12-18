@@ -19,10 +19,9 @@ public static partial class SeriesPrimitives
     }
 
     /// <summary>
-    /// Gets the geometric mean of a non-empty series, accumulating into
-    /// <typeparamref name="TResult"/>, computed as <c>exp(mean(log(x)))</c> for
-    /// numerical stability.
+    /// Gets the geometric mean <c>exp(mean(log(x)))</c> of a non-empty series.
     /// </summary>
+    /// <remarks>A <see cref="Half"/> or <see cref="float"/> result is computed in <see cref="double"/>.</remarks>
     public static TResult GeometricMean<T, TResult>(this IReadOnlySeries<T> series)
         where T : struct, INumberBase<T>
         where TResult : struct, ILogarithmicFunctions<TResult>, IExponentialFunctions<TResult>

@@ -6,6 +6,45 @@ namespace Axiotypic.Numerics;
 public class SequenceFunctionContractTests
 {
     [Fact]
+    public void HarmonicMean_PreservesTinyValuesAndLargeFiniteReciprocals()
+    {
+        double[] tiny = [double.Epsilon, double.Epsilon];
+        double[] large = [double.MaxValue, double.MaxValue];
+        double[] mixed = [1.0, double.Epsilon];
+        Assert.Equal(double.Epsilon, SpanPrimitives.HarmonicMean<double>(tiny));
+        Assert.Equal(double.Epsilon, Sequence.HarmonicMean(SingleUse(tiny)));
+        Assert.Equal(2 * double.Epsilon, Sequence.HarmonicMean(SingleUse(mixed)));
+        Assert.Equal(2 * double.Epsilon, Series.Create(mixed).HarmonicMean());
+        Assert.Equal(double.MaxValue, SpanPrimitives.HarmonicMean<double>(large), 4e292);
+        Assert.Equal(double.MaxValue, Sequence.HarmonicMean(SingleUse(large)), 4e292);
+    }
+
+    [Fact]
+    public void GeometricMean_OfFiniteValuesStaysFiniteNearTheUpperLimit()
+    {
+        var large = Enumerable.Repeat(double.MaxValue, 100).ToArray();
+        Assert.Equal(double.MaxValue, SpanPrimitives.GeometricMean<double>(large), 1e295);
+        Assert.Equal(double.MaxValue, Sequence.GeometricMean(SingleUse(large)), 1e295);
+    }
+
+    [Fact]
+    public void GeometricAndHarmonicMeansRoundOnlyTheResultInNarrowTypes()
+    {
+        var values = Enumerable.Repeat((Half)4, 70_000).ToArray();
+        var series = Series.Create(values);
+
+        Assert.Equal((Half)4, Sequence.GeometricMean(SingleUse(values)));
+        Assert.Equal((Half)4, Sequence.HarmonicMean(SingleUse(values)));
+        Assert.Equal((Half)4, series.GeometricMean());
+        Assert.Equal((Half)4, series.HarmonicMean());
+
+        double[] wide = [1e-100, 1e100];
+        Assert.Equal(1f, SpanPrimitives.GeometricMean<double, float>(wide));
+        Assert.Equal(1f, Sequence.GeometricMean<double, float>(SingleUse(wide)));
+        Assert.Equal(2f, SpanPrimitives.HarmonicMean<double, float>([1e100, 1.0]));
+    }
+
+    [Fact]
     public void GeometricMeanSupportsPromotedIntegerInputsAndOnePassSequences()
     {
         Assert.Equal(4.0, Sequence.GeometricMean<int, double>(SingleUse<int>([1, 4, 16])), 1e-12);

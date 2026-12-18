@@ -22,24 +22,26 @@ public static partial class SpanPrimitives
     }
 
     /// <summary>
-    /// Gets the geometric mean of a non-empty sequence, accumulating into
-    /// <typeparamref name="TResult"/>, computed as <c>exp(mean(log(x)))</c> for numerical
-    /// stability.
+    /// Gets the geometric mean <c>exp(mean(log(x)))</c> of a non-empty sequence.
     /// </summary>
+    /// <remarks>A <see cref="Half"/> or <see cref="float"/> result is computed in <see cref="double"/>.</remarks>
     public static TResult GeometricMean<T, TResult>(ReadOnlySpan<T> sequence)
         where T : struct, INumberBase<T>
         where TResult : struct, ILogarithmicFunctions<TResult>, IExponentialFunctions<TResult>
     {
         EmptySequenceException.ThrowIfEmpty(sequence);
 
-        // https://en.wikipedia.org/wiki/Geometric_mean
-        // Accumulate in log-space to avoid overflow for long sequences or large values.
-        var sumLogs = TResult.AdditiveIdentity;
-        for (var i = 0; i < sequence.Length; i++)
+        if (NumericsNumberHelper.IsNarrowerThanDouble<TResult>())
         {
-            sumLogs += TResult.Log(TResult.CreateChecked(sequence[i]));
+            return TResult.CreateChecked(GeometricMean<T, double>(sequence));
         }
 
-        return TResult.Exp(sumLogs / TResult.CreateChecked(sequence.Length));
+        var accumulator = new GeometricMeanAccumulator<TResult>();
+        foreach (var value in sequence)
+        {
+            accumulator.Add(TResult.CreateChecked(value));
+        }
+
+        return accumulator.GetMean(sequence.Length);
     }
 }
