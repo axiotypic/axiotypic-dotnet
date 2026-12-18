@@ -14,7 +14,8 @@ internal struct HarmonicMeanAccumulator<T>() where T : struct, IFloatingPoint<T>
     private static readonly double s_threshold = double.ScaleB(1.0, -900);
 
     private T _sum = T.Zero;
-    private double _tinySum;
+    private FloatingPointSummation<double> _ordinary = new(SummationCompensation.KahanBabushkaNeumaier);
+    private FloatingPointSummation<double> _tiny = new(SummationCompensation.KahanBabushkaNeumaier);
 
     public void Add(T value)
     {
@@ -27,11 +28,11 @@ internal struct HarmonicMeanAccumulator<T>() where T : struct, IFloatingPoint<T>
         var x = double.CreateChecked(value);
         if (Math.Abs(x) < s_threshold)
         {
-            _tinySum += s_tinyScale / x;
+            _tiny.Add(s_tinyScale / x);
         }
         else
         {
-            _sum += T.CreateChecked(Scale / x);
+            _ordinary.Add(Scale / x);
         }
     }
 
@@ -42,9 +43,19 @@ internal struct HarmonicMeanAccumulator<T>() where T : struct, IFloatingPoint<T>
             return T.CreateChecked(count) / _sum;
         }
 
-        var sum = double.CreateChecked(_sum);
-        return T.CreateChecked(_tinySum == 0.0
-            ? count * Scale / sum
-            : count * s_tinyScale / (_tinySum + (sum * (s_tinyScale / Scale))));
+        // Combine the two scales before rounding away the correction. Large reciprocals
+        // of opposite signs can cancel exactly, leaving only that correction.
+        var tiny = _tiny.GetSum();
+        var rescaled = tiny * (Scale / s_tinyScale);
+        if (double.IsFinite(rescaled))
+        {
+            var ordinary = _ordinary;
+            ordinary.Add(rescaled);
+            return T.CreateChecked(count * Scale / ordinary.GetSum());
+        }
+
+        // At this magnitude the ordinary subtotal cannot cancel the tiny-input subtotal.
+        var sum = tiny + (_ordinary.GetSum() * (s_tinyScale / Scale));
+        return T.CreateChecked(count * s_tinyScale / sum);
     }
 }

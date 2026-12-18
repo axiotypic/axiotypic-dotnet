@@ -6,6 +6,17 @@ namespace Axiotypic.Numerics;
 public class SequenceFunctionContractTests
 {
     [Fact]
+    public void HarmonicMean_PreservesTheResidualWhenLargeReciprocalsCancel()
+    {
+        var x = double.ScaleB(1, -900);
+        double[] values = [x, -x / 2, x, 1.0];
+
+        Assert.Equal(4.0, SpanPrimitives.HarmonicMean<double>(values));
+        Assert.Equal(4.0, Sequence.HarmonicMean(SingleUse(values)));
+        Assert.Equal(4.0, Series.Create(values).HarmonicMean());
+    }
+
+    [Fact]
     public void HarmonicMean_PreservesTinyValuesAndLargeFiniteReciprocals()
     {
         double[] tiny = [double.Epsilon, double.Epsilon];
