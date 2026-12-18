@@ -16,9 +16,9 @@ if (notifications.AnyErrors())
 }
 ```
 
-A `DiagnosticCode` is three or four uppercase ASCII letters followed by six to eight digits. Converting an
-invalid string throws an exception, so use `DiagnosticCode.TryParse` for input you do not control. Comparing a
-code with a string never throws. Call `ToString` to get the text of a code.
+A `DiagnosticCode` is three or four uppercase ASCII letters followed by six to eight ASCII digits.
+Use `DiagnosticCode.TryParse` for input you do not control. Equality checks with strings accept invalid
+text, but conversions and ordering comparisons require a valid code. Call `ToString` to get its text.
 
 `System.Text.Json` writes a code as a string and a level by its name in lowercase:
 
@@ -26,7 +26,9 @@ code with a string never throws. Call `ToString` to get the text of a code.
 {"code":"SHOP100002","level":"error","message":"Enter a quantity.","field":"quantity"}
 ```
 
-Reading requires `code`, `level` and `message`. It throws a `JsonException` if one is missing or invalid.
+Reading a notification requires a valid `code`, a `level` and a non-empty `message`. A level can be a
+case-insensitive name or the corresponding integer from 0 to 5. Missing or invalid values cause a
+`JsonException`.
 
 Codes and levels use their own converters, so generated JSON schemas and OpenAPI documents leave their types
 open. Describe them with a schema transformer if your clients need the details.

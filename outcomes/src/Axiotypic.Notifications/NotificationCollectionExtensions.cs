@@ -153,8 +153,7 @@ public static class NotificationCollectionExtensions
     /// <see langword="null"/>.</exception>
     public static bool NoErrors(this IEnumerable<Notification> notifications)
     {
-        ArgumentNullException.ThrowIfNull(notifications);
-        return !notifications.Any(n => n.IsErrorOrAbove());
+        return !notifications.AnyErrors();
     }
 
     /// <summary>
@@ -166,8 +165,7 @@ public static class NotificationCollectionExtensions
     /// <see langword="null"/>.</exception>
     public static bool NoWarnings(this IEnumerable<Notification> notifications)
     {
-        ArgumentNullException.ThrowIfNull(notifications);
-        return !notifications.Any(n => n.IsWarningOrAbove());
+        return !notifications.AnyWarnings();
     }
 
     /// <summary>
@@ -181,36 +179,22 @@ public static class NotificationCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(notifications);
 
-        var list = notifications.ToList();
-
-        if (list.Count == 0)
+        StringBuilder? report = null;
+        foreach (var notification in notifications)
         {
-            return "[ ]";
-        }
-
-        var sb = new StringBuilder(list.Count * 128);
-
-        _ = sb.Append("[ ");
-
-        var i = 0;
-
-        foreach (var n in list)
-        {
-            _ = sb.Append("{ ");
-            _ = sb.Append(n);
-            _ = sb.Append(" }");
-
-            if (i < list.Count - 1)
+            if (report is null)
             {
-                _ = sb.Append(", ");
+                report = new StringBuilder("[ ", capacity: 128);
+            }
+            else
+            {
+                _ = report.Append(", ");
             }
 
-            i++;
+            _ = report.Append("{ ").Append(notification).Append(" }");
         }
 
-        _ = sb.Append(" ]");
-
-        return sb.ToString();
+        return report?.Append(" ]").ToString() ?? "[ ]";
     }
 
     /// <summary>

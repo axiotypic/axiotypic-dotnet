@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Schema;
 using System.Text.Json.Serialization;
@@ -302,6 +304,47 @@ public class NotificationTests
     }
 
     [Fact]
+    public void Reads_a_fully_escaped_level_across_segments_as_a_name_or_value()
+    {
+        var escaped = EscapeEveryCharacter("Information");
+        var json = Encoding.UTF8.GetBytes($$"""{"{{escaped}}":"{{escaped}}"}""");
+        // Split inside a Unicode escape at each end of the document.
+        var start = new Segment(json.AsMemory(0, 5));
+        var middle = start.Append(json.AsMemory(5, json.Length - 10));
+        var end = middle.Append(json.AsMemory(^5));
+        var reader = new Utf8JsonReader(new ReadOnlySequence<byte>(start, 0, end, end.Memory.Length));
+
+        var result = JsonSerializer.Deserialize<Dictionary<NotificationLevel, NotificationLevel>>(ref reader);
+
+        Assert.Equal(NotificationLevel.Information, result![NotificationLevel.Information]);
+    }
+
+    private sealed class Segment : ReadOnlySequenceSegment<byte>
+    {
+        public Segment(ReadOnlyMemory<byte> memory)
+        {
+            Memory = memory;
+        }
+
+        public Segment Append(ReadOnlyMemory<byte> memory)
+        {
+            var next = new Segment(memory) { RunningIndex = RunningIndex + Memory.Length };
+            Next = next;
+            return next;
+        }
+    }
+
+    [Fact]
+    public void Rejects_an_oversized_level_name_as_a_property_or_value()
+    {
+        var name = new string('a', 1024);
+
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<NotificationLevel>($"\"{name}\""));
+        _ = Assert.Throws<JsonException>(() =>
+            JsonSerializer.Deserialize<Dictionary<NotificationLevel, int>>($$"""{"{{name}}":0}"""));
+    }
+
+    [Fact]
     public void Levels_round_trip_as_dictionary_keys()
     {
         var counts = new Dictionary<NotificationLevel, int> { [NotificationLevel.Warning] = 2 };
@@ -360,13 +403,18 @@ public class NotificationTests
     [InlineData("ABCD12345678")]
     public void Reads_a_code_with_every_character_escaped(string code)
     {
-        var escaped = string.Concat(code.Select(c => string.Create(CultureInfo.InvariantCulture, $"\\u{(int)c:X4}")));
+        var escaped = EscapeEveryCharacter(code);
 
         var notification = JsonSerializer.Deserialize<Notification>(
             $$"""{"code":"{{escaped}}","level":"error","message":"Message"}""");
 
         Assert.Contains("\\u", escaped, StringComparison.Ordinal);
         Assert.Equal(code, notification!.Code);
+    }
+
+    private static string EscapeEveryCharacter(string text)
+    {
+        return string.Concat(text.Select(c => string.Create(CultureInfo.InvariantCulture, $"\\u{(int)c:X4}")));
     }
 
     [Fact]
