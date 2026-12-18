@@ -188,6 +188,19 @@ public class CoverageJsonCategorySetTests
     }
 
     [Fact]
+    public void WriteCategorySet_RejectsExcessiveLengthBeforeEnumerating()
+    {
+        _ = Assert.Throws<JsonException>(() => Write(new OversizedCategories()));
+    }
+
+    private sealed class OversizedCategories : HashSet<int>, IReadOnlyCategorySet<int>
+    {
+        int IReadOnlyCollection<int>.Count => CoverageJson.MaximumSerializedLength + 1;
+
+        public bool IsEmpty => false;
+    }
+
+    [Fact]
     public void WriteCategorySet_NullArguments_ThrowArgumentNullException()
     {
         var set = new CategorySet<int>([1]);

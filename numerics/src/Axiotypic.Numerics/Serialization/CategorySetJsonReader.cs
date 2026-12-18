@@ -23,7 +23,6 @@ public static class CategorySetJsonReader
 
         string? dataType = null;
         var length = -1;
-        var valuesCount = -1;
         PendingCategorySet? categorySet = null;
         var ordered = false;
         var seenDataType = false;
@@ -91,7 +90,7 @@ public static class CategorySetJsonReader
                         + SeriesJsonConstants.MaximumSerializedLength);
                 }
 
-                if (categorySet is not null && valuesCount != length)
+                if (categorySet is not null && categorySet.Count != length)
                 {
                     throw new JsonException("Declared length does not match the number of category set values");
                 }
@@ -139,40 +138,40 @@ public static class CategorySetJsonReader
 
                 categorySet = dtype switch
                 {
-                    SeriesDataType.Int64 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<long>(ref reader, length), out valuesCount),
-                    SeriesDataType.UInt64 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<ulong>(ref reader, length), out valuesCount),
-                    SeriesDataType.Int32 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<int>(ref reader, length), out valuesCount),
-                    SeriesDataType.UInt32 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<uint>(ref reader, length), out valuesCount),
-                    SeriesDataType.Int16 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<short>(ref reader, length), out valuesCount),
-                    SeriesDataType.UInt16 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<ushort>(ref reader, length), out valuesCount),
-                    SeriesDataType.Int8 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<sbyte>(ref reader, length), out valuesCount),
-                    SeriesDataType.UInt8 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<byte>(ref reader, length), out valuesCount),
-                    SeriesDataType.Float64 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<double>(ref reader, length), out valuesCount),
-                    SeriesDataType.Float32 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<float>(ref reader, length), out valuesCount),
-                    SeriesDataType.Float16 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<Half>(ref reader, length), out valuesCount),
-                    SeriesDataType.DateTime64 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<DateTime64>(ref reader, length), out valuesCount),
-                    SeriesDataType.DateTime => CreateCategorySet(SeriesValuesJsonReader.ReadDateTimeValues(ref reader, length), out valuesCount),
-                    SeriesDataType.DateTimeOffset => CreateCategorySet(SeriesValuesJsonReader.ReadDateTimeOffsetValues(ref reader, length), out valuesCount),
-                    SeriesDataType.Bool => CreateCategorySet(SeriesValuesJsonReader.ReadBooleanValues(ref reader, length), out valuesCount),
-                    SeriesDataType.Char => CreateCategorySet(SeriesValuesJsonReader.ReadCharValues(ref reader, length), out valuesCount),
-                    SeriesDataType.String => CreateCategorySet(SeriesValuesJsonReader.ReadStringValues(ref reader, length), out valuesCount),
-                    SeriesDataType.NaFloat64 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaFloat<double>, double>(ref reader, length), out valuesCount),
-                    SeriesDataType.NaFloat32 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaFloat<float>, float>(ref reader, length), out valuesCount),
-                    SeriesDataType.NaFloat16 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaFloat<Half>, Half>(ref reader, length), out valuesCount),
-                    SeriesDataType.NaInt64 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaInt<long>, long>(ref reader, length), out valuesCount),
-                    SeriesDataType.NaUInt64 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaInt<ulong>, ulong>(ref reader, length), out valuesCount),
-                    SeriesDataType.NaInt32 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaInt<int>, int>(ref reader, length), out valuesCount),
-                    SeriesDataType.NaUInt32 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaInt<uint>, uint>(ref reader, length), out valuesCount),
-                    SeriesDataType.NaInt16 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaInt<short>, short>(ref reader, length), out valuesCount),
-                    SeriesDataType.NaUInt16 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaInt<ushort>, ushort>(ref reader, length), out valuesCount),
-                    SeriesDataType.NaInt8 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaInt<sbyte>, sbyte>(ref reader, length), out valuesCount),
-                    SeriesDataType.NaUInt8 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaInt<byte>, byte>(ref reader, length), out valuesCount),
-                    SeriesDataType.NaDateTime64 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaInt<DateTime64>, DateTime64>(ref reader, length), out valuesCount),
-                    SeriesDataType.NaDateTime => CreateCategorySet(SeriesValuesJsonReader.ReadNaDateTimeValues(ref reader, length), out valuesCount),
-                    SeriesDataType.NaDateTimeOffset => CreateCategorySet(SeriesValuesJsonReader.ReadNaDateTimeOffsetValues(ref reader, length), out valuesCount),
-                    SeriesDataType.NaBool => CreateCategorySet(SeriesValuesJsonReader.ReadNaBooleanValues(ref reader, length), out valuesCount),
-                    SeriesDataType.NaChar => CreateCategorySet(SeriesValuesJsonReader.ReadNaCharValues(ref reader, length), out valuesCount),
-                    SeriesDataType.NaString => CreateCategorySet(SeriesValuesJsonReader.ReadNaStringValues(ref reader, length), out valuesCount),
+                    SeriesDataType.Int64 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<long>(ref reader, length)),
+                    SeriesDataType.UInt64 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<ulong>(ref reader, length)),
+                    SeriesDataType.Int32 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<int>(ref reader, length)),
+                    SeriesDataType.UInt32 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<uint>(ref reader, length)),
+                    SeriesDataType.Int16 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<short>(ref reader, length)),
+                    SeriesDataType.UInt16 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<ushort>(ref reader, length)),
+                    SeriesDataType.Int8 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<sbyte>(ref reader, length)),
+                    SeriesDataType.UInt8 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<byte>(ref reader, length)),
+                    SeriesDataType.Float64 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<double>(ref reader, length)),
+                    SeriesDataType.Float32 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<float>(ref reader, length)),
+                    SeriesDataType.Float16 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<Half>(ref reader, length)),
+                    SeriesDataType.DateTime64 => CreateCategorySet(SeriesValuesJsonReader.ReadNumberValues<DateTime64>(ref reader, length)),
+                    SeriesDataType.DateTime => CreateCategorySet(SeriesValuesJsonReader.ReadDateTimeValues(ref reader, length)),
+                    SeriesDataType.DateTimeOffset => CreateCategorySet(SeriesValuesJsonReader.ReadDateTimeOffsetValues(ref reader, length)),
+                    SeriesDataType.Bool => CreateCategorySet(SeriesValuesJsonReader.ReadBooleanValues(ref reader, length)),
+                    SeriesDataType.Char => CreateCategorySet(SeriesValuesJsonReader.ReadCharValues(ref reader, length)),
+                    SeriesDataType.String => CreateCategorySet(SeriesValuesJsonReader.ReadStringValues(ref reader, length)),
+                    SeriesDataType.NaFloat64 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaFloat<double>, double>(ref reader, length)),
+                    SeriesDataType.NaFloat32 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaFloat<float>, float>(ref reader, length)),
+                    SeriesDataType.NaFloat16 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaFloat<Half>, Half>(ref reader, length)),
+                    SeriesDataType.NaInt64 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaInt<long>, long>(ref reader, length)),
+                    SeriesDataType.NaUInt64 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaInt<ulong>, ulong>(ref reader, length)),
+                    SeriesDataType.NaInt32 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaInt<int>, int>(ref reader, length)),
+                    SeriesDataType.NaUInt32 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaInt<uint>, uint>(ref reader, length)),
+                    SeriesDataType.NaInt16 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaInt<short>, short>(ref reader, length)),
+                    SeriesDataType.NaUInt16 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaInt<ushort>, ushort>(ref reader, length)),
+                    SeriesDataType.NaInt8 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaInt<sbyte>, sbyte>(ref reader, length)),
+                    SeriesDataType.NaUInt8 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaInt<byte>, byte>(ref reader, length)),
+                    SeriesDataType.NaDateTime64 => CreateCategorySet(SeriesValuesJsonReader.ReadNaNumberValues<NaInt<DateTime64>, DateTime64>(ref reader, length)),
+                    SeriesDataType.NaDateTime => CreateCategorySet(SeriesValuesJsonReader.ReadNaDateTimeValues(ref reader, length)),
+                    SeriesDataType.NaDateTimeOffset => CreateCategorySet(SeriesValuesJsonReader.ReadNaDateTimeOffsetValues(ref reader, length)),
+                    SeriesDataType.NaBool => CreateCategorySet(SeriesValuesJsonReader.ReadNaBooleanValues(ref reader, length)),
+                    SeriesDataType.NaChar => CreateCategorySet(SeriesValuesJsonReader.ReadNaCharValues(ref reader, length)),
+                    SeriesDataType.NaString => CreateCategorySet(SeriesValuesJsonReader.ReadNaStringValues(ref reader, length)),
                     _ => throw new JsonException($"Unsupported data type: {dtype}")
                 };
             }
@@ -192,7 +191,7 @@ public static class CategorySetJsonReader
             throw new JsonException("Cannot read category set");
         }
 
-        if (length > -1 && valuesCount != length)
+        if (length > -1 && categorySet.Count != length)
         {
             throw new JsonException("Declared length does not match the number of category set values");
         }
@@ -200,52 +199,41 @@ public static class CategorySetJsonReader
         return categorySet.Create(ordered);
     }
 
-    private static PendingCategorySet<T> CreateCategorySet<T>(Series<T> values, out int count)
+    private static PendingCategorySet<T> CreateCategorySet<T>(Series<T> values)
         where T : IEquatable<T>
     {
-        try
-        {
-            var set = new CategorySet<T>(values);
-
-            if (set.Count != values.Length)
-            {
-                throw new JsonException("Category set values must be unique.");
-            }
-
-            count = set.Count;
-            return new PendingCategorySet<T>(set, values);
-        }
-        catch (ArgumentException ex)
-        {
-            throw new JsonException("Invalid category set values.", ex);
-        }
+        return new PendingCategorySet<T>(values);
     }
 
-    // The values can come before the property that says whether they are ordered, so they are kept
-    // until the object ends.
-    private abstract class PendingCategorySet
+    // The order flag may follow the values. Wait for it before building either kind of set.
+    private abstract class PendingCategorySet(int count)
     {
+        public int Count { get; } = count;
+
         public abstract ICategorySet Create(bool ordered);
     }
 
-    private sealed class PendingCategorySet<T>(CategorySet<T> unordered, Series<T> values) : PendingCategorySet
+    private sealed class PendingCategorySet<T>(Series<T> values) : PendingCategorySet(values.Length)
         where T : IEquatable<T>
     {
         public override ICategorySet Create(bool ordered)
         {
-            if (!ordered)
+            var set = new CategorySet<T>([], ordered);
+
+            foreach (var value in values.AsReadOnlySpan())
             {
-                return unordered;
+                if (ordered && MissingValue<T>.Is(value))
+                {
+                    throw new JsonException("An ordered category set cannot list a missing value.");
+                }
+
+                if (!set.Add(value))
+                {
+                    throw new JsonException("Category set values must be unique.");
+                }
             }
 
-            try
-            {
-                return new CategorySet<T>(values, ordered: true);
-            }
-            catch (ArgumentException ex)
-            {
-                throw new JsonException("An ordered category set cannot list a missing value.", ex);
-            }
+            return set;
         }
     }
 

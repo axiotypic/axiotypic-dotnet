@@ -149,6 +149,7 @@ public static class CategorySetJsonWriter
 
         // Before anything is written: an empty set has no value for the element writer to refuse.
         JsonExceptionHelper.ThrowIfWideInteger(dataType);
+        JsonExceptionHelper.ThrowIfLengthExceedsSerializationLimit(categorySet.Count);
 
         writer.WriteStartObject();
 

@@ -145,6 +145,7 @@ internal static class ValueLabelCollectionJsonWriter
 
         // Before anything is written: an empty collection has no value for the element writer to refuse.
         JsonExceptionHelper.ThrowIfWideInteger(dataType);
+        JsonExceptionHelper.ThrowIfLengthExceedsSerializationLimit(labels.Count);
 
         writer.WriteStartObject();
 

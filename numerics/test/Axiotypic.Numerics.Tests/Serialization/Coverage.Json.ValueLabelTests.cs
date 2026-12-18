@@ -199,6 +199,28 @@ public class CoverageJsonValueLabelTests
     }
 
     [Fact]
+    public void Write_RejectsExcessiveLengthBeforeEnumerating()
+    {
+        _ = Assert.Throws<JsonException>(() => CoverageJson.Write(writer =>
+            ValueLabelCollectionJsonWriter.WriteCollection(writer, new OversizedLabels(), NumericsJsonSharedOptions.Reflected)));
+    }
+
+    private sealed class OversizedLabels : IReadOnlyValueLabelCollection<int>
+    {
+        public int Count => CoverageJson.MaximumSerializedLength + 1;
+
+        public string this[int data] => throw new NotSupportedException();
+
+        public bool TryGetLabel(int value, out string label) => throw new NotSupportedException();
+
+        public bool TryGetValue(string label, out int value) => throw new NotSupportedException();
+
+        public IEnumerator<ValueLabel<int>> GetEnumerator() => throw new NotSupportedException();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Fact]
     public void Write_NullArguments_ThrowArgumentNullException()
     {
         var labels = new ValueLabelCollection<int>([new(1, "one")]);
