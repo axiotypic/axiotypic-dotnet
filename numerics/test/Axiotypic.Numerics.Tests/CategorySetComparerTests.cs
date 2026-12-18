@@ -8,6 +8,60 @@ namespace Axiotypic.Numerics;
 public sealed class CategorySetComparerTests
 {
     [Fact]
+    public void EmptySeries_RetainTheComparerAcrossViewsAndCopies()
+    {
+        var categories = CategorySet.Create(new ThirdPartySet(), StringComparer.OrdinalIgnoreCase);
+        var series = Series.Create(Array.Empty<string>(), categories: categories);
+        var view = series.AsReadOnly();
+        var mutable = series.Slice(0, 0, copy: true);
+        var converted = view.ToSeries();
+        var readOnlyCopy = view.Slice(0, 0, copy: true);
+
+        Assert.False(view.IsCategorical);
+        Assert.Same(categories, series.WithName("x").WithValueLabels(null).Categories);
+        Assert.Same(view.Categories, view.WithName("y").WithValueLabels(null).Categories);
+        Assert.True(categories.Add("source"));
+        Assert.True(view.Categories.Contains("SOURCE"));
+        foreach (var copy in new[] { mutable, converted, readOnlyCopy.ToSeries() })
+        {
+            Assert.False(copy.IsCategorical);
+            Assert.True(copy.Categories.Add("first"));
+            Assert.False(copy.Categories.Add("FIRST"));
+            Assert.Single(copy.Categories);
+        }
+    }
+
+    [Fact]
+    public void EmptyOrderedSet_KeepsItsOrderWhenTheSeriesContainsOnlyMissingValues()
+    {
+        var categories = CategorySet.CreateOrdered<double>();
+        var series = Series.Create([double.NaN], categories: categories);
+        var copy = series.AsReadOnly().ToSeries();
+
+        Assert.False(copy.IsCategorical);
+        Assert.True(copy.Categories.IsOrdered);
+        Assert.True(copy.Categories.Add(2));
+        Assert.True(copy.IsOrdinal);
+        Assert.Empty(categories);
+    }
+
+    [Fact]
+    public void ClearedCategories_DoNotBecomeANewConstraintOnExistingValues()
+    {
+        var categories = CategorySet.Create(new CustomSet<string>(StringComparer.OrdinalIgnoreCase) { "low" });
+        var series = Series.Create(["LOW"], categories: categories);
+        categories.Clear();
+
+        var copy = series.WithName("x").Slice(0, 1, copy: true).AsReadOnly().ToSeries();
+        Assert.False(copy.IsCategorical);
+        Assert.True(copy.Categories.Add("low"));
+        Assert.False(copy.Categories.Add("LOW"));
+
+        _ = Assert.Throws<NumericsArgumentException>(() => series.WithCategories(categories));
+        _ = Assert.Throws<NumericsArgumentException>(() => Series.Create(["LOW"], categories: categories));
+    }
+
+    [Fact]
     public void EmptyFrameworkSets_KeepTheirMembershipAndSortRules()
     {
         var hash = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

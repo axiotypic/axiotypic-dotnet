@@ -168,9 +168,8 @@ element is NA, or NaN in a floating-point series, and the set need not list it. 
 `NumericsArgumentException`.
 
 A set made with `CategorySet.CreateOrdered`, `ReadOnlyCategorySet.CreateOrdered` or `ordered: true` keeps the
-order in which the categories were given, from lowest to highest. `IsOrdered` is then true and the series is
-ordinal (`IsOrdinal`). The order is the one given, not the order of the values, so the codes 50, 10, 90 can mean
-that 10 is the middle category.
+order in which the categories were given, from lowest to highest. `IsOrdered` is then true. The series is
+ordinal (`IsOrdinal`) when the set is nonempty. For example, the order 50, 10, 90 puts 10 in the middle.
 
 ```csharp
 var stages = CategorySet.CreateOrdered("not_yet", "emerging", "achieved");
@@ -218,7 +217,8 @@ bool added = copy.Add("LOW"); // false, because the copy already contains "low"
 ```
 
 The comparer must agree with the set and work independently of its contents. Copies share the comparer
-and store their own categories. Ordered copies keep their positions. A copy fails if the supplied
+and store their own categories. Series views and copies retain ordering and comparer rules even
+when the category set is empty. Ordered copies keep their positions. A copy fails if the supplied
 comparer would merge distinct categories. Without a supplied or recognised comparer, a copy uses
 default equality and may reject values the original set accepted.
 
