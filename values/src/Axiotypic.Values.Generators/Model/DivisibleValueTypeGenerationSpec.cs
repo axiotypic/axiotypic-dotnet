@@ -5,9 +5,9 @@ namespace Axiotypic.Values.Generators.Model;
 
 internal sealed record DivisibleValueTypeGenerationSpec : AddableValueTypeSpec
 {
-    public bool EmitMultiplicationOperator { get; set; } = true;
+    public bool ImplementsMultiplyOperators { get; set; }
 
-    public bool EmitDivisionOperator { get; set; } = true;
+    public bool ImplementsDivisionOperators { get; set; }
 
-    public bool EmitModulusOperator { get; set; } = true;
+    public bool ImplementsModulusOperators { get; set; }
 }

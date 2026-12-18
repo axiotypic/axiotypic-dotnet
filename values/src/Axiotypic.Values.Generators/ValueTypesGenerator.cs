@@ -307,6 +307,9 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
             {
                 CompareToMethod = compareToMethod,
                 SupportsUnaryNegation = supportsUnaryNegation,
+                ImplementsMultiplyOperators = ImplementsBinaryOperator(containedTypeSymbol, "IMultiplyOperators"),
+                ImplementsDivisionOperators = ImplementsBinaryOperator(containedTypeSymbol, "IDivisionOperators"),
+                ImplementsModulusOperators = ImplementsBinaryOperator(containedTypeSymbol, "IModulusOperators"),
             },
             _ => throw new NotImplementedException()
         };
@@ -525,6 +528,13 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         var digest = algorithm.ComputeHash(Encoding.UTF8.GetBytes(name));
         _ = hint.Append('_').Append(BitConverter.ToString(digest).Replace("-", string.Empty)).Append(".g.cs");
         return hint.ToString();
+    }
+
+    private static bool ImplementsBinaryOperator(ITypeSymbol type, string name)
+    {
+        return type.AllInterfaces.Any(contract => contract.Name == name && contract.Arity == 3
+            && contract.ContainingType is null && contract.ContainingNamespace.ToDisplayString() == "System.Numerics"
+            && contract.TypeArguments.All(argument => SymbolEqualityComparer.Default.Equals(argument, type)));
     }
 
     private static bool ImplementsSystemInterface(ITypeSymbol type, string name, bool selfTyped = false)

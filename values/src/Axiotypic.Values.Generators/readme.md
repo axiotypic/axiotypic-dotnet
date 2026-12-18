@@ -85,8 +85,9 @@ These are defined on the `ValueAttribute` base class:
 
 ### Arithmetic operators
 
-Addition, subtraction, `++`, `--`, unary `+` and unary `-` call the underlying type's generic-math operators,
-including explicit interface implementations, then validate the result. Negating a
+Generated arithmetic uses the underlying type's generic-math operators, including explicit
+interface implementations, then validates the result. For `*`, `/` and `%`, a type without the
+corresponding generic-math interface can supply the operator directly. Negating a
 value that wraps an unsigned type (`byte`, `ushort`, `uint`, `ulong`, `nuint`, `UInt128` or `char`) throws
 `NotImplementedException`.
 

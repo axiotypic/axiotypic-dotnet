@@ -41,4 +41,18 @@ public class ValueTypeConverterTests
         var result = converter.ConvertFrom(underlying);
         Assert.Equal(id, result);
     }
+
+    [Fact]
+    public void ConvertTo_UnderlyingType_RoundTripsThroughGeneratedConverter()
+    {
+        var converter = System.ComponentModel.TypeDescriptor.GetConverter(typeof(Identifier));
+        var id = Identifier.New();
+
+        Assert.True(converter.CanConvertTo(typeof(AsciiString)));
+        var underlying = Assert.IsType<AsciiString>(converter.ConvertTo(id, typeof(AsciiString)));
+        Assert.Equal((AsciiString)id, underlying);
+        Assert.Equal(id, converter.ConvertFrom(underlying));
+        Assert.Equal(id.ToString(), converter.ConvertToInvariantString(id));
+        Assert.False(converter.CanConvertTo(typeof(double)));
+    }
 }

@@ -31,4 +31,18 @@ public class ValueTypeConverter<TValue, T> : TypeConverter
             ? result
             : base.ConvertFrom(context, culture, value);
     }
+
+    /// <inheritdoc/>
+    public override bool CanConvertTo(ITypeDescriptorContext? context, Type? destinationType)
+    {
+        return destinationType == typeof(T) || base.CanConvertTo(context, destinationType);
+    }
+
+    /// <inheritdoc/>
+    public override object? ConvertTo(ITypeDescriptorContext? context, CultureInfo? culture, object? value, Type destinationType)
+    {
+        return destinationType == typeof(T) && value is TValue wrapped
+            ? TValue.ConvertTo(wrapped)
+            : base.ConvertTo(context, culture, value, destinationType);
+    }
 }
