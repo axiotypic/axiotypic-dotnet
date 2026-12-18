@@ -665,6 +665,15 @@ public class NaScalarsDateTime64Tests
     }
 
     [Theory]
+    [InlineData("1.0", 1)]
+    [InlineData("-1e3", -1000)]
+    [InlineData("2534023007999990e-1", 253402300799999)]
+    public void Json_AcceptsExactWholeMilliseconds(string json, long milliseconds)
+    {
+        Assert.Equal(new DateTime64(milliseconds), JsonSerializer.Deserialize<DateTime64>(json));
+    }
+
+    [Theory]
     [InlineData("253402300800000")]
     [InlineData("-62135596800001")]
     [InlineData("9223372036854775807")]

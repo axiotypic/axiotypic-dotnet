@@ -15,9 +15,7 @@ public class JsonDateTime64NumberConverter : JsonConverter<DateTime64>
     /// <inheritdoc/>
     public override DateTime64 Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        var value = reader.GetInt64();
-
-        if (value is < DateTime64.MinMilliseconds or > DateTime64.MaxMilliseconds)
+        if (!reader.TryGetNumber<long>(out var value) || value is < DateTime64.MinMilliseconds or > DateTime64.MaxMilliseconds)
         {
             throw new JsonException($"The value is not valid for a {nameof(DateTime64)}.");
         }

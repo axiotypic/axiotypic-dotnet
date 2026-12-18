@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Axiotypic.Numerics.Serialization;
 
@@ -110,9 +111,31 @@ internal static class NumberValueJsonWriter
         {
             writer.WriteNumberValue(decimalVal);
         }
+        // A finite floating-point coordinate can be integral without fitting in a long.
+        // Write the underlying type to preserve its shortest spelling and the sign of zero.
+        else if (value is NaFloat<double> naDouble)
+        {
+            writer.WriteNumberValue((double)naDouble);
+        }
+        else if (value is NaFloat<float> naSingle)
+        {
+            writer.WriteNumberValue((float)naSingle);
+        }
+        else if (value is NaFloat<Half> naHalf)
+        {
+            writer.WriteNumberValue((float)(Half)naHalf);
+        }
         else if (T.IsInteger(value))
         {
-            writer.WriteNumberValue(long.CreateChecked(value));
+            // Match the range of the exact integer reader, including unsigned coordinates.
+            if (T.IsNegative(value))
+            {
+                JsonMetadataServices.Int128Converter.Write(writer, Int128.CreateChecked(value), NumericsJsonSharedOptions.SourceGenerated);
+            }
+            else
+            {
+                JsonMetadataServices.UInt128Converter.Write(writer, UInt128.CreateChecked(value), NumericsJsonSharedOptions.SourceGenerated);
+            }
         }
         else
         {
