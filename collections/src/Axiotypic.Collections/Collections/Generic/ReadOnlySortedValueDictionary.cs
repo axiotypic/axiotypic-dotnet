@@ -59,9 +59,10 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
             }
         }
 
-        if (collection is IDictionary<TKey, TValue> dictionary)
+        // SortedDictionary's copy constructor can clone a subclass's tree without enumerating it.
+        if (collection.GetType() == typeof(SortedDictionary<TKey, TValue>))
         {
-            _inner = new(dictionary, comparer);
+            _inner = new((SortedDictionary<TKey, TValue>)collection, comparer);
             return;
         }
 

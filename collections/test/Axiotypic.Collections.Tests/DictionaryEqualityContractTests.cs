@@ -100,6 +100,17 @@ public class DictionaryEqualityContractTests
     }
 
     [Fact]
+    public void Sorted_copies_enumerate_derived_framework_dictionaries()
+    {
+        var source = new ProjectedSortedDictionary { ["hidden"] = 1 };
+        var fromDictionary = new ReadOnlySortedValueDictionary<string, int>(source);
+        var fromSequence = new ReadOnlySortedValueDictionary<string, int>(source.AsEnumerable());
+
+        Assert.Equal(new KeyValuePair<string, int>("visible", 2), Assert.Single(fromDictionary));
+        Assert.Equal(new KeyValuePair<string, int>("visible", 2), Assert.Single(fromSequence));
+    }
+
+    [Fact]
     public void Copies_include_the_entries_exposed_by_derived_dictionaries()
     {
         KeyValuePair<string, int>[] entries = [new("visible", 1), new("second", 2)];
@@ -455,6 +466,15 @@ public class DictionaryEqualityContractTests
         bool IReadOnlyDictionary<string, int>.TryGetValue(string key, out int value) => TryGetEntry(entries, key, out value);
         IEnumerator<KeyValuePair<string, int>> IEnumerable<KeyValuePair<string, int>>.GetEnumerator() => ((IEnumerable<KeyValuePair<string, int>>)entries).GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => ((IEnumerable)entries).GetEnumerator();
+    }
+
+    private sealed class ProjectedSortedDictionary
+        : SortedDictionary<string, int>, IEnumerable<KeyValuePair<string, int>>
+    {
+        IEnumerator<KeyValuePair<string, int>> IEnumerable<KeyValuePair<string, int>>.GetEnumerator()
+        {
+            yield return new("visible", 2);
+        }
     }
 
     private sealed class DerivedSortedDictionary(KeyValuePair<string, int>[] entries)
