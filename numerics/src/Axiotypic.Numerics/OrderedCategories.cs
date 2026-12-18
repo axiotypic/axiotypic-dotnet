@@ -12,27 +12,28 @@ namespace Axiotypic.Numerics;
 /// <remarks>
 /// A category is never null and never a missing value, because neither has a place in an order.
 /// </remarks>
-internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>
+internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>, ICategorySetComparerProvider<T>
     where T : IEquatable<T>
 {
     // Add refuses null, so no key is null.
 #pragma warning disable CS8714 // The type cannot be used as a type parameter: nullability does not match 'notnull'.
-    private readonly OrderedDictionary<T, byte> _positions = [];
+    private readonly OrderedDictionary<T, byte> _positions;
 #pragma warning restore CS8714
 
-    public OrderedCategories()
+    public OrderedCategories() : this(0)
     {
     }
 
     internal OrderedCategories(int capacity)
     {
-        _positions.EnsureCapacity(capacity);
+        _positions = new(capacity);
     }
 
     /// <exception cref="ArgumentException">A category is listed twice, or is null or a missing value.</exception>
-    public OrderedCategories(IEnumerable<T> categories)
+    public OrderedCategories(IEnumerable<T> categories, IEqualityComparer<T>? comparer = null)
     {
         ArgumentNullException.ThrowIfNull(categories);
+        _positions = new(comparer);
 
         foreach (var category in categories)
         {
@@ -44,6 +45,8 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>
             }
         }
     }
+
+    public IEqualityComparer<T> Comparer => _positions.Comparer;
 
     public int Count => _positions.Count;
 
@@ -141,7 +144,7 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>
     {
         ArgumentNullException.ThrowIfNull(other);
 
-        var keep = new HashSet<T>(other);
+        var keep = new HashSet<T>(other, Comparer);
 
         // From the end, so that a removal does not move a position still to be read.
         for (var i = _positions.Count - 1; i >= 0; i--)
@@ -158,7 +161,7 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>
         ArgumentNullException.ThrowIfNull(other);
 
         // A set, so that a value listed twice is not removed and then added back.
-        foreach (var item in new HashSet<T>(other))
+        foreach (var item in new HashSet<T>(other, Comparer))
         {
             if (!Remove(item))
             {
@@ -170,13 +173,13 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>
     public bool IsSubsetOf(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return ContainsAllOfThis(new HashSet<T>(other));
+        return ContainsAllOfThis(new HashSet<T>(other, Comparer));
     }
 
     public bool IsProperSubsetOf(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        var set = new HashSet<T>(other);
+        var set = new HashSet<T>(other, Comparer);
         return set.Count > Count && ContainsAllOfThis(set);
     }
 
@@ -198,7 +201,7 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>
     public bool IsProperSupersetOf(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        var set = new HashSet<T>(other);
+        var set = new HashSet<T>(other, Comparer);
         return set.Count < Count && IsSupersetOf(set);
     }
 
@@ -220,7 +223,7 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>
     public bool SetEquals(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        var set = new HashSet<T>(other);
+        var set = new HashSet<T>(other, Comparer);
         return set.Count == Count && IsSupersetOf(set);
     }
 

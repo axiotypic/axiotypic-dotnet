@@ -55,19 +55,20 @@ public interface IReadOnlyCategorySet<T> : IReadOnlyCategorySet, IReadOnlySet<T>
     /// value is not a category.
     /// </summary>
     /// <remarks>
-    /// The default implementation compares with <see cref="IEquatable{T}.Equals(T)"/>. A set that decides
-    /// membership another way, such as without regard to case, must supply its own.
+    /// The default implementation uses the comparer from <see cref="ICategorySetComparerProvider{T}"/>
+    /// when available, falling back to <see cref="IEquatable{T}.Equals(T)"/>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The categories have no order.</exception>
     int IndexOf(T category)
     {
         CategoryOrder.ThrowIfNotOrdered(this);
 
+        var comparer = (this as ICategorySetComparerProvider<T>)?.Comparer;
         var index = 0;
 
         foreach (var candidate in this)
         {
-            if (candidate is not null && candidate.Equals(category))
+            if (candidate is not null && (comparer?.Equals(candidate, category) ?? candidate.Equals(category)))
             {
                 return index;
             }

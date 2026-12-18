@@ -19,6 +19,7 @@ public static class CategorySet
         {
             CategorySet<T> categories => categories.Comparers,
             ReadOnlyCategorySet<T> categories => categories.Comparers,
+            ICategorySetComparerProvider<T> provider => (provider.Comparer, null),
             // Subclasses can implement ISet membership independently of the base comparer.
             HashSet<T> hashSet when set.GetType() == typeof(HashSet<T>) => (hashSet.Comparer, null),
             SortedSet<T> sorted when set.GetType() == typeof(SortedSet<T>) => (null, sorted.Comparer),
@@ -33,13 +34,24 @@ public static class CategorySet
     internal static ISet<T> CopyStorage<T>(IReadOnlyCategorySet<T> source)
         where T : IEquatable<T>
     {
+        var (equality, sort) = GetComparers(source);
         if (source.IsOrdered)
         {
-            return new OrderedCategories<T>(source);
+            return new OrderedCategories<T>(source, equality);
         }
 
-        var (equality, sort) = GetComparers(source);
-        return sort is null ? new HashSet<T>(source, equality) : new SortedSet<T>(source, sort);
+        if (sort is not null)
+        {
+            return new SortedSet<T>(source, sort);
+        }
+
+        var copy = new HashSet<T>(source, equality);
+        if (equality is not null && copy.Count != source.Count)
+        {
+            throw new InvalidOperationException("The supplied comparer treats distinct categories as equal.");
+        }
+
+        return copy;
     }
 
     /// <summary>Creates a category set wrapping <paramref name="set"/>.</summary>
@@ -120,6 +132,7 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     public CategorySet(ISet<T> set) : base(set)
     {
         Comparers = CategorySet.GetComparers(set);
+        HasExplicitComparer = set is ICategorySetComparerProvider<T> or CategorySet<T> { HasExplicitComparer: true };
         _positions = set switch
         {
             CategorySet<T> categories => categories._positions,
@@ -153,6 +166,8 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     internal IReadOnlyCategorySet<T>? Positions => _positions;
 
     internal (IEqualityComparer<T>? Equality, IComparer<T>? Sort) Comparers { get; }
+
+    internal bool HasExplicitComparer { get; }
 
     /// <inheritdoc />
     public T this[int index]
