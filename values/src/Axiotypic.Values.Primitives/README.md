@@ -14,5 +14,8 @@ if (AsciiString.TryParse("ABC-123", out var code))
 ```
 
 The package also provides binary values, span serialization interfaces and repeatable hashes.
+Base62 preserves leading zero bytes. Decoding accepts up to `Base62Converter.MaxDecodeLength`
+characters. Check the encoded length before relying on a round trip for large inputs.
+
 The default `RepeatableHash64Provider` in `Axiotypic.Values.Primitives.Hashing` uses XxHash3.
 Use it for repeatable, non-cryptographic hashing. Keep the same provider when comparing stored hashes.

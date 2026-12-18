@@ -2,13 +2,10 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.Json.Serialization;
 using Axiotypic.Values.Primitives;
-using Axiotypic.Values.Primitives.Runtime.Helpers;
 using Axiotypic.Values.Runtime.InteropServices;
 using Axiotypic.Values.Text.Json.Serialization;
-using CommunityToolkit.HighPerformance.Buffers;
 
 namespace Axiotypic.Values;
 
@@ -422,41 +419,7 @@ public readonly partial struct UriSlug
     /// </summary>
     public static bool TryParseSanitised(ReadOnlySpan<char> s, out UriSlug value)
     {
-        if (s.IsEmpty)
-        {
-            value = Empty;
-            return true;
-        }
-
-        s = s.TrimOnce('/');
-
-        if (s.IsEmpty)
-        {
-            value = Empty;
-            return true;
-        }
-
-        if (s.Length <= MaxLength)
-        {
-            var rented = SpanOwner<char>.Empty;
-
-            Span<char> buffer = MemoryThresholds.CanStackalloc<char>(s.Length)
-                ? stackalloc char[s.Length]
-                : (rented = SpanOwner<char>.Allocate(s.Length)).Span;
-
-            using (rented)
-            {
-                var written = s.ToLowerInvariant(buffer);
-
-                if (written >= 0)
-                {
-                    return TryParse(buffer[..written], out value);
-                }
-            }
-        }
-
-        value = default;
-        return false;
+        return UriPathHelper.TryParseSanitised(s, out value);
     }
 
     /// <summary>
@@ -470,102 +433,33 @@ public readonly partial struct UriSlug
 
     /// <summary>
     /// Creates a new <see cref="UriSlug"/> by appending the <paramref name="path"/> to the current path.
-    /// A <see cref="Separator"/> is placed between the two paths.
+    /// Empty paths are skipped.
     /// </summary>
     public UriSlug Append(UriSlug path)
     {
-        if (_value.IsEmpty)
-        {
-            return path;
-        }
-
-        if (path.IsEmpty)
-        {
-            return this;
-        }
-
-        var combined = new AsciiChar[_value.Length + path.Length + 1];
-
-        _value.AsSpan().CopyTo(combined);
-        combined[_value.Length] = Separator;
-        path._value.AsSpan().CopyTo(combined.AsSpan(_value.Length + 1));
-
-        return new(combined);
+        return new(UriPathHelper.Join(MaxLength, _value, path._value), skipValidation: true);
     }
 
     /// <summary>
     /// Creates a new <see cref="UriSlug"/> by appending <paramref name="path1"/> and <paramref name="path2"/>
-    /// to the current slug, separated by <see cref="Separator"/>.
+    /// to the current slug, skipping empty paths.
     /// </summary>
     public UriSlug Append(UriSlug path1, UriSlug path2)
     {
-        if (_value.IsEmpty)
-        {
-            return path1.Append(path2);
-        }
-
-        if (path1.IsEmpty)
-        {
-            return Append(path2);
-        }
-
-        if (path2.IsEmpty)
-        {
-            return Append(path1);
-        }
-
-        var combined = new AsciiChar[_value.Length + path1.Length + path2.Length + 2];
-
-        _value.AsSpan().CopyTo(combined);
-        combined[_value.Length] = Separator;
-        path1._value.AsSpan().CopyTo(combined.AsSpan(_value.Length + 1));
-        combined[_value.Length + path1.Length + 1] = Separator;
-        path2._value.AsSpan().CopyTo(combined.AsSpan(_value.Length + path1.Length + 2));
-
-        return new(combined);
+        return new(UriPathHelper.Join(MaxLength, _value, path1._value, path2._value), skipValidation: true);
     }
 
     /// <summary>
     /// Creates a new <see cref="UriSlug"/> by appending <paramref name="path1"/>, <paramref name="path2"/>
-    /// and <paramref name="path3"/> to the current slug, separated by <see cref="Separator"/>.
+    /// and <paramref name="path3"/> to the current slug, skipping empty paths.
     /// </summary>
     public UriSlug Append(UriSlug path1, UriSlug path2, UriSlug path3)
     {
-        if (_value.IsEmpty)
-        {
-            return path1.Append(path2, path3);
-        }
-
-        if (path1.IsEmpty)
-        {
-            return Append(path2, path3);
-        }
-
-        if (path2.IsEmpty)
-        {
-            return Append(path1, path3);
-        }
-
-        if (path3.IsEmpty)
-        {
-            return Append(path1, path2);
-        }
-
-        var combined = new AsciiChar[_value.Length + path1.Length + path2.Length + path3.Length + 3];
-
-        _value.AsSpan().CopyTo(combined);
-        combined[_value.Length] = Separator;
-        path1._value.AsSpan().CopyTo(combined.AsSpan(_value.Length + 1));
-        combined[_value.Length + path1.Length + 1] = Separator;
-        path2._value.AsSpan().CopyTo(combined.AsSpan(_value.Length + path1.Length + 2));
-        combined[_value.Length + path1.Length + path2.Length + 2] = Separator;
-        path3._value.AsSpan().CopyTo(combined.AsSpan(_value.Length + path1.Length + path2.Length + 3));
-
-        return new(combined);
+        return new(UriPathHelper.Join(MaxLength, _value, path1._value, path2._value, path3._value), skipValidation: true);
     }
 
     /// <summary>
-    /// Creates a new <see cref="UriSlug"/> by appending the supplied segment string, separated by <see cref="Separator"/>.
+    /// Creates a new <see cref="UriSlug"/> by appending the supplied segment string, skipping empty paths.
     /// </summary>
     public UriSlug AppendSegment(string path)
     {
@@ -597,36 +491,11 @@ public readonly partial struct UriSlug
     }
 
     /// <summary>
-    /// Creates an absolute path by prepending and appending '/' characters to the current path.
+    /// Surrounds a nonempty path with slashes. An empty path becomes '/'.
     /// </summary>
     public string ToAbsolutePath()
     {
-        if (_value.IsEmpty)
-        {
-            return "/";
-        }
-
-        var requiredLength = _value.Length + 2;
-
-        var rented = SpanOwner<AsciiChar>.Empty;
-
-        Span<AsciiChar> buffer = MemoryThresholds.CanStackalloc<AsciiChar>(requiredLength)
-            ? stackalloc AsciiChar[requiredLength]
-            : (rented = SpanOwner<AsciiChar>.Allocate(requiredLength)).Span;
-
-        using (rented)
-        {
-            if (rented.Length > 0)
-            {
-                buffer = buffer[..requiredLength];
-            }
-
-            buffer[0] = Separator;
-            _value.AsSpan().CopyTo(buffer[1..]);
-            buffer[^1] = Separator;
-
-            return Encoding.UTF8.GetString(((ReadOnlySpan<AsciiChar>)buffer).AsBytes());
-        }
+        return UriPathHelper.ToAbsolutePath(_value);
     }
 
     /// <summary>

@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
-using System.Text;
 using CommunityToolkit.HighPerformance.Buffers;
 using Axiotypic.Values.Primitives.Runtime.Helpers;
 
@@ -198,10 +196,22 @@ public static class Base62Converter
     /// </summary>
     public static bool TryEncodeToBase62(ReadOnlySpan<byte> bytes, Span<char> destination, out int charsWritten)
     {
-        if (bytes.IsEmpty)
+        return TryEncode(bytes, destination, CharacterSet, out charsWritten);
+    }
+
+    internal static bool TryEncodeToBase62Utf8(ReadOnlySpan<byte> bytes, Span<byte> utf8Destination, out int bytesWritten)
+    {
+        return TryEncode(bytes, utf8Destination, Utf8CharacterSet, out bytesWritten);
+    }
+
+    private static bool TryEncode<T>(ReadOnlySpan<byte> bytes, Span<T> destination, ReadOnlySpan<T> alphabet, out int written)
+    {
+        written = 0;
+        // Each leading zero takes one digit. The remaining bytes cannot take fewer digits
+        // in base 62 than in base 256, so reject short buffers before repeated division.
+        if (bytes.IsEmpty || bytes.Length > destination.Length)
         {
-            charsWritten = 0;
-            return true;
+            return bytes.IsEmpty;
         }
 
         var maxLen = GetMaxEncodedLength(bytes.Length);
@@ -224,59 +234,15 @@ public static class Base62Converter
 
             if (length > destination.Length)
             {
-                charsWritten = 0;
                 return false;
             }
 
             for (var i = 0; i < length; i++)
             {
-                destination[i] = CharacterSet[indices[i]];
+                destination[i] = alphabet[indices[i]];
             }
 
-            charsWritten = length;
-            return true;
-        }
-    }
-
-    internal static bool TryEncodeToBase62Utf8(ReadOnlySpan<byte> bytes, Span<byte> utf8Destination, out int bytesWritten)
-    {
-        if (bytes.IsEmpty)
-        {
-            bytesWritten = 0;
-            return true;
-        }
-
-        var maxLen = GetMaxEncodedLength(bytes.Length);
-        var workOwner = SpanOwner<byte>.Empty;
-        var outOwner = SpanOwner<byte>.Empty;
-
-        Span<byte> work = MemoryThresholds.CanStackalloc<byte>(bytes.Length)
-            ? stackalloc byte[bytes.Length]
-            : (workOwner = SpanOwner<byte>.Allocate(bytes.Length)).Span;
-
-        Span<byte> indices = MemoryThresholds.CanStackalloc<byte>(maxLen)
-            ? stackalloc byte[maxLen]
-            : (outOwner = SpanOwner<byte>.Allocate(maxLen)).Span;
-
-        using (workOwner)
-        using (outOwner)
-        {
-            bytes.CopyTo(work);
-            var length = ConvertBaseInPlace(work, 256, 62, indices);
-
-            if (length > utf8Destination.Length)
-            {
-                bytesWritten = 0;
-                return false;
-            }
-
-            var alphabet = Utf8CharacterSet;
-            for (var i = 0; i < length; i++)
-            {
-                utf8Destination[i] = alphabet[indices[i]];
-            }
-
-            bytesWritten = length;
+            written = length;
             return true;
         }
     }
