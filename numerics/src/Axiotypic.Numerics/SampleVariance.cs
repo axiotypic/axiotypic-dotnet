@@ -85,6 +85,12 @@ internal readonly struct SampleVariance
         where T : struct, INumberBase<T>
     {
         var mean = NumericsNumberHelper.ConvertInputChecked<T, double>(centre);
+        if (double.IsNaN(mean))
+        {
+            // Subtracting a non-real centre before conversion could cancel its imaginary part.
+            return double.NaN;
+        }
+
         var squares = 0.0;
         foreach (var item in span)
         {

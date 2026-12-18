@@ -48,6 +48,16 @@ public sealed class MeanAndDeviationRangeTests
     }
 
     [Fact]
+    public void Variance_WithNonRealCentre_PreservesTheConversionToNaN()
+    {
+        Complex[] values = [new(1, 2), new(3, 2)];
+        var centre = new Complex(2, 2);
+        Assert.True(double.IsNaN(SpanPrimitives.PopulationVariance<Complex, double>(values)));
+        Assert.True(double.IsNaN(SpanPrimitives.PopulationVariance<Complex, double>(values, centre)));
+        Assert.True(double.IsNaN(SpanPrimitives.Variance<Complex, double>(values, centre)));
+    }
+
+    [Fact]
     public void Statistics_OfNarrowTypes_DoNotOverflowOrStopGrowing()
     {
         var halves = Enumerable.Repeat((Half)60_000, 1_000).ToArray();
