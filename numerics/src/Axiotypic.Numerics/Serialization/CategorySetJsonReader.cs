@@ -218,7 +218,8 @@ public static class CategorySetJsonReader
     {
         public override ICategorySet Create(bool ordered)
         {
-            var set = new CategorySet<T>([], ordered);
+            // Reserve only for the values actually read, never for an unverified length.
+            var set = new CategorySet<T>(values.Length, ordered);
 
             foreach (var value in values.AsReadOnlySpan())
             {

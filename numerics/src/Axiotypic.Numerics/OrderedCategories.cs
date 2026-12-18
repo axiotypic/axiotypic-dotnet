@@ -24,6 +24,11 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>
     {
     }
 
+    internal OrderedCategories(int capacity)
+    {
+        _positions.EnsureCapacity(capacity);
+    }
+
     /// <exception cref="ArgumentException">A category is listed twice, or is null or a missing value.</exception>
     public OrderedCategories(IEnumerable<T> categories)
     {

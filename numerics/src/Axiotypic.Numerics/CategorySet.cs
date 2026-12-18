@@ -83,6 +83,11 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     {
     }
 
+    internal CategorySet(int capacity, bool ordered)
+        : this(ordered ? new OrderedCategories<T>(capacity) : (ISet<T>)new HashSet<T>(capacity))
+    {
+    }
+
     /// <summary>
     /// Creates an unordered category set seeded with the elements of <paramref name="set"/> (deduplicated).
     /// </summary>
