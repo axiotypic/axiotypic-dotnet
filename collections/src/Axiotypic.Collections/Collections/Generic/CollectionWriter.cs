@@ -6,7 +6,8 @@ using System.Runtime.CompilerServices;
 namespace Axiotypic.Collections.Generic;
 
 /// <summary>
-/// Provides helpers that render collections and key/value sequences to a JSON-like string.
+/// Formats collections and key/value sequences for display. Values use the current culture,
+/// and quotes and control characters are not escaped. Use a JSON serializer for interchange.
 /// </summary>
 public static class CollectionWriter
 {

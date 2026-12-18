@@ -56,13 +56,25 @@ public class ListCollectionTests
     [Fact]
     public void IndexerGet()
     {
-        ReadOnlyListCollection<int> collection = [1, 2, 3, 4, 5, 6];
+        ListCollection<int> collection = [1, 2, 3, 4, 5, 6];
         Assert.Equal(1, collection[0]);
         Assert.Equal(2, collection[1]);
         Assert.Equal(3, collection[2]);
         Assert.Equal(4, collection[3]);
         Assert.Equal(5, collection[4]);
         Assert.Equal(6, collection[5]);
+    }
+
+    [Fact]
+    public void AsReadOnly_ReturnsAnIndependentSnapshot()
+    {
+        ListCollection<int> collection = [1, 2, 3];
+        var snapshot = collection.AsReadOnly();
+
+        collection[0] = 5;
+        collection.Clear();
+
+        Assert.Equal([1, 2, 3], snapshot);
     }
 
     [Fact]

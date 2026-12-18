@@ -21,19 +21,26 @@ public static class ValueSet
     /// <returns>A <see cref="ValueSet{T}"/> containing the specified items.</returns>
     public static ValueSet<T> Create<T>(ReadOnlySpan<T> items)
     {
-        if (items.IsEmpty)
-        {
-            return new();
-        }
+        return new(Set.CreateHashSet(items));
+    }
 
-        var set = new HashSet<T>(items.Length);
+    internal static bool ContentEquals<T>(HashSet<T> left, HashSet<T> right)
+    {
+        // Comparing the backing sets lets HashSet use the same-comparer path without a temporary bitmap.
+        return ReferenceEquals(left, right) || (left.Comparer.Equals(right.Comparer) && left.SetEquals(right));
+    }
 
+    internal static int ContentHashCode<T>(HashSet<T> items)
+    {
+        var hash = 0;
+        var comparer = items.Comparer;
         foreach (var item in items)
         {
-            _ = set.Add(item);
+            // Mix before XOR so structured element hashes do not cancel each other.
+            hash ^= HashCode.Combine(item is null ? 0 : comparer.GetHashCode(item));
         }
 
-        return new(set);
+        return HashCode.Combine(items.Count, hash);
     }
 }
 
@@ -237,21 +244,13 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>, ICollection<T>
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        var hash = 0;
-
-        foreach (var item in _set)
-        {
-            // Mix before XOR so structured element hashes do not cancel each other.
-            hash ^= HashCode.Combine(item is null ? 0 : _set.Comparer.GetHashCode(item));
-        }
-
-        return HashCode.Combine(Count, hash);
+        return ValueSet.ContentHashCode(_set);
     }
 
     /// <inheritdoc/>
     public virtual bool Equals(ValueSet<T>? other)
     {
-        return other is not null && _set.Comparer.Equals(other._set.Comparer) && SetEquals(other);
+        return other is not null && ValueSet.ContentEquals(_set, other._set);
     }
 
     IEnumerator IEnumerable.GetEnumerator()

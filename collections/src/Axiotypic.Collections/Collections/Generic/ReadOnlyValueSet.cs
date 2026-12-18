@@ -16,18 +16,6 @@ public static class ReadOnlyValueSet
     /// <returns>A <see cref="ReadOnlyValueSet{T}"/> containing the specified items.</returns>
     public static ReadOnlyValueSet<T> Create<T>(ReadOnlySpan<T> items)
     {
-        if (items.IsEmpty)
-        {
-            return ReadOnlyValueSet<T>.Empty;
-        }
-
-        var set = new HashSet<T>(items.Length);
-
-        foreach (var item in items)
-        {
-            _ = set.Add(item);
-        }
-
-        return new(set);
+        return items.IsEmpty ? ReadOnlyValueSet<T>.Empty : new(Set.CreateHashSet(items));
     }
 }

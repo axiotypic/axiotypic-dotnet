@@ -23,23 +23,21 @@ public sealed class ValueCollection<T>
     /// <summary>
     /// Initializes a new, empty <see cref="ValueCollection{T}"/>.
     /// </summary>
-    public ValueCollection() : this([])
+    public ValueCollection()
     {
     }
 
     /// <summary>
     /// Initializes a new <see cref="ValueCollection{T}"/> containing the elements of <paramref name="list"/>.
     /// </summary>
-    public ValueCollection(IEnumerable<T> list) : base([.. list])
+    public ValueCollection(IEnumerable<T> list) : base(list)
     {
     }
 
     /// <inheritdoc/>
     public bool Equals(ValueCollection<T>? other)
     {
-        return other is not null
-            && Count == other.Count
-            && this.SequenceEqual(other);
+        return ReferenceEquals(this, other) || (other is not null && AsSpan().SequenceEqual(other.AsSpan()));
     }
 
     /// <inheritdoc/>
@@ -69,7 +67,7 @@ public sealed class ValueCollection<T>
     {
         var hash = new HashCode();
 
-        foreach (var i in this)
+        foreach (var i in AsSpan())
         {
             hash.Add(i);
         }

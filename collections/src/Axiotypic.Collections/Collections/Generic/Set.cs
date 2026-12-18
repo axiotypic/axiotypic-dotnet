@@ -17,7 +17,6 @@ public static class Set
     /// Creates a <see cref="Set{T}"/> wrapping the specified set.
     /// </summary>
     public static Set<T> Create<T>(ISet<T> set)
-        where T : IEquatable<T>
     {
         return new Set<T>(set);
     }
@@ -26,16 +25,19 @@ public static class Set
     /// Creates a <see cref="Set{T}"/> containing the distinct elements of the specified span.
     /// </summary>
     public static Set<T> Create<T>(ReadOnlySpan<T> span)
-        where T : IEquatable<T>
+    {
+        return span.IsEmpty ? new() : new(CreateHashSet(span));
+    }
+
+    internal static HashSet<T> CreateHashSet<T>(ReadOnlySpan<T> span)
     {
         var set = new HashSet<T>(span.Length);
-
-        for (var i = 0; i < span.Length; i++)
+        foreach (var item in span)
         {
-            _ = set.Add(span[i]);
+            _ = set.Add(item);
         }
 
-        return new Set<T>(set);
+        return set;
     }
 }
 
@@ -165,12 +167,13 @@ public class Set<T> : ISet<T>
     /// <inheritdoc/>
     public bool SetEquals(IEnumerable<T> other)
     {
-        return Inner.SetEquals(other);
+        ArgumentNullException.ThrowIfNull(other);
+        return _inner is null ? !other.Any() : _inner.SetEquals(other);
     }
 
     IEnumerator IEnumerable.GetEnumerator()
     {
-        return ((IEnumerable)Inner).GetEnumerator();
+        return GetEnumerator();
     }
 
     /// <inheritdoc/>
@@ -228,6 +231,6 @@ public class Set<T> : ISet<T>
     /// <inheritdoc/>
     public bool Remove(T item)
     {
-        return Inner.Remove(item);
+        return _inner is not null && _inner.Remove(item);
     }
 }

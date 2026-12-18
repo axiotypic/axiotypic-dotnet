@@ -14,7 +14,6 @@ public static class ReadOnlyWrappedSet
     /// Creates a <see cref="ReadOnlyWrappedSet{T}"/> wrapping the specified set.
     /// </summary>
     public static ReadOnlyWrappedSet<T> Create<T>(IReadOnlySet<T> set)
-        where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(set);
 
@@ -25,21 +24,8 @@ public static class ReadOnlyWrappedSet
     /// Creates a <see cref="ReadOnlyWrappedSet{T}"/> containing the distinct elements of the specified span.
     /// </summary>
     public static ReadOnlyWrappedSet<T> Create<T>(ReadOnlySpan<T> span)
-        where T : IEquatable<T>
     {
-        if (span.Length == 0)
-        {
-            return ReadOnlyWrappedSet<T>.Empty;
-        }
-
-        var set = new HashSet<T>(span.Length);
-
-        for (var i = 0; i < span.Length; i++)
-        {
-            _ = set.Add(span[i]);
-        }
-
-        return new ReadOnlyWrappedSet<T>(set);
+        return span.IsEmpty ? ReadOnlyWrappedSet<T>.Empty : new(Set.CreateHashSet(span));
     }
 }
 

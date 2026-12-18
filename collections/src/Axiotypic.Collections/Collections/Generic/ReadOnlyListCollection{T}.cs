@@ -12,8 +12,8 @@ namespace Axiotypic.Collections.Generic;
 /// </summary>
 /// <typeparam name="T">The type of element stored in the collection.</typeparam>
 /// <remarks>
-///     <see cref="ICollection{T}"/> is implemented explicitly to support deserialization and <see cref="IList"/>
-///     is implemented to support certain data-binding scenarios.
+/// The <see cref="ICollection{T}"/> and <see cref="IList"/> interfaces support queries and copying.
+/// All mutation methods throw <see cref="InvalidOperationException"/>.
 /// </remarks>
 [CollectionBuilder(typeof(ReadOnlyListCollection), nameof(ReadOnlyListCollection.Create))]
 public class ReadOnlyListCollection<T>
