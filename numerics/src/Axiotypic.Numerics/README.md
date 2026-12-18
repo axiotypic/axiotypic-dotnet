@@ -159,6 +159,44 @@ The result has `period` and `value` columns and skips periods that contain no ob
 Values keep their type, and the mean of a period is the one that `SpanPrimitives.Mean` gives. An integer mean
 drops its fraction, so resample `double` values to keep it.
 
+## Categories
+
+A series with a category set is categorical: each element is one of the categories, or is missing. A missing
+element is NA, or NaN in a floating-point series, and the set need not list it. Any other value throws
+`NumericsArgumentException`.
+
+A set made with `CategorySet.CreateOrdered`, `ReadOnlyCategorySet.CreateOrdered` or `ordered: true` keeps the
+order in which the categories were given, from lowest to highest. `IsOrdered` is then true and the series is
+ordinal (`IsOrdinal`). The order is the one given, not the order of the values, so the codes 50, 10, 90 can mean
+that 10 is the middle category.
+
+```csharp
+var stages = CategorySet.CreateOrdered("not_yet", "emerging", "achieved");
+var series = Series.Create(["emerging", "achieved", "not_yet", "emerging"], "stage", stages);
+
+series.CategoryMedian();        // "emerging"
+series.CategoryMax();           // "achieved"
+series.CategoryCounts();        // [1, 2, 1]
+series.CategoryCodes();         // [1, 2, 0, 1]
+stages.Compare("not_yet", "achieved") < 0;
+```
+
+Only an ordered set has positions. `IndexOf`, the indexer and `Compare` throw `InvalidOperationException` for an
+unordered set. An ordered set refuses a category listed twice, null and a missing value. `Add` makes the new
+category the highest, and removing a category moves the higher ones down. A collection expression and the other
+constructors give an unordered set, as before.
+
+`CategoryMin`, `CategoryMax`, `CategoryMedian` and `CategoryQuantile` need ordered categories. A quantile is the
+lowest category whose cumulative share of the elements reaches the probability, which is `QuantileMethod.InvertedCdf`
+applied to the positions. The result is always a category: the median of an even-sized sample is the lower of its two
+middle categories, where the numeric `Median` of the codes 10 and 50 would be 30. Recoding the categories in the
+same order gives the same answers. One missing element makes each of these statistics missing, and an empty series
+throws `EmptySequenceException`.
+
+`CategoryCodes` gives the position of each element's category, and NA for a missing element. `CategoryCounts` counts
+the elements in each category, in the order the set lists them, and works for unordered categories too. It leaves
+missing elements out. `Median`, `Quantile` and the other numeric statistics do not look at the categories.
+
 ## Series storage
 
 A series holds one of the 38 element types that `SeriesDataType` tags. The `IEquatable<T>` constraint
@@ -179,6 +217,12 @@ series used as a key stays findable after its name or elements change.
 A data frame stores its columns in `col`. A collection stores its frames in `frames`. Both have an
 optional `name`. Mutable frames assign positional names to unnamed columns. Read-only frames
 preserve unnamed columns, including inside a collection.
+
+A categorical series stores its category set in `cat`, with the `d` data-type tag, the `l` length and the `v`
+values. An ordered set also has `"ord": true` and lists `v` from the lowest category to the highest. An unordered
+set omits `ord`, so its payload is unchanged, and a reader also accepts `"ord": false`. A payload that marks a set
+as ordered and lists a missing value fails with `JsonException`. Readers older than `ord` reject the property, so
+they refuse an ordinal series instead of reading it as unordered.
 
 The type-erased mutable and read-only value-label converters read the embedded `d` data-type tag,
 `l` length and `v` label-to-value object. The tag and length precede values. Empty collections may omit

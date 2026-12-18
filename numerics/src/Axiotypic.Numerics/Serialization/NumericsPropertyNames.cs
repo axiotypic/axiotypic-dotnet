@@ -12,6 +12,7 @@ internal static class NumericsPropertyNames
     public const string Length = "l";
     public const string Frames = "frames";
     public const string Name = "name";
+    public const string Ordered = "ord";
     public const string Values = "v";
     public const string Data = "vec";
 }

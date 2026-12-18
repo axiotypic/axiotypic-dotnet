@@ -162,20 +162,6 @@ public class NumericsArgumentException : ArgumentException
         }
     }
 
-    // The span form of ThrowIfNotInSet. It has its own name so that an array argument stays unambiguous.
-    internal static void ThrowIfAnyNotInSet<T>(ReadOnlySpan<T> values, IReadOnlySet<T> set)
-    {
-        ArgumentNullException.ThrowIfNull(set);
-
-        foreach (var value in values)
-        {
-            if (!set.Contains(value))
-            {
-                Throw($"Value {value} is not in the set.");
-            }
-        }
-    }
-
     /// <summary>Throws when <paramref name="value"/> is not a member of <paramref name="set"/>.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="set"/> is <see langword="null"/>.</exception>
     public static void ThrowIfNotInSet<T>(T value, IReadOnlySet<T> set)

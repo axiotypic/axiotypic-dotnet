@@ -111,6 +111,21 @@ internal sealed class GeneratedSamples
     }
 
     // SplitMix64, by Sebastiano Vigna, which he placed in the public domain.
+    /// <summary>Makes <paramref name="count"/> whole numbers from zero up to <paramref name="limit"/>.</summary>
+    public static int[] CreateChoices(int seed, int count, int limit)
+    {
+        // Not a seed that the other samples use.
+        var source = new GeneratedSamples(int.MinValue + seed);
+        var values = new int[count];
+
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = source.Next(0, limit);
+        }
+
+        return values;
+    }
+
     private ulong Next()
     {
         _state += 0x9E3779B97F4A7C15;

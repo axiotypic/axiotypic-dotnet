@@ -83,6 +83,9 @@ public abstract partial class Series : SeriesBase, ISeries
     /// </summary>
     protected abstract IReadOnlyCategorySet GetReadOnlyCategorySet();
 
+    /// <inheritdoc cref="IReadOnlySeries.IsOrdinal"/>
+    public bool IsOrdinal => IsCategorical && GetReadOnlyCategorySet().IsOrdered;
+
     /// <summary>
     /// Creates a series backed by <paramref name="values"/> (taken by reference)
     /// with optional name, category set and value-label collection.

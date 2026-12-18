@@ -56,6 +56,9 @@ public abstract class ReadOnlySeries : SeriesBase, IReadOnlySeries
     /// </summary>
     protected abstract IReadOnlyCategorySet GetReadOnlyCategorySet();
 
+    /// <inheritdoc cref="IReadOnlySeries.IsOrdinal"/>
+    public bool IsOrdinal => IsCategorical && GetReadOnlyCategorySet().IsOrdered;
+
     /// <summary>
     /// Returns the element at <paramref name="index"/> boxed into a
     /// type-erased <see cref="SeriesValue"/>.

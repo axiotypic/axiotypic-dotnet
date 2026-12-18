@@ -72,7 +72,8 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="array"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a supported element type.</exception>
-    /// <exception cref="NumericsArgumentException">An element of <paramref name="array"/> is not in <paramref name="categories"/>.</exception>
+    /// <exception cref="NumericsArgumentException">An element of <paramref name="array"/> is neither in
+    /// <paramref name="categories"/> nor missing.</exception>
     public ReadOnlySeries(
         T[] array,
         string? name = null,
@@ -87,7 +88,8 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
     /// and value-label collection. The series shares the memory: it does not copy it.
     /// </summary>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a supported element type.</exception>
-    /// <exception cref="NumericsArgumentException">An element of <paramref name="memory"/> is not in <paramref name="categories"/>.</exception>
+    /// <exception cref="NumericsArgumentException">An element of <paramref name="memory"/> is neither in
+    /// <paramref name="categories"/> nor missing.</exception>
     public ReadOnlySeries(
         ReadOnlyMemory<T> memory,
         string? name = null,
@@ -101,7 +103,7 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
 
         if (_categories is not null)
         {
-            NumericsArgumentException.ThrowIfAnyNotInSet(memory.Span, _categories);
+            CategoryValidation.ThrowIfNotCategory(memory.Span, _categories);
         }
     }
 
@@ -359,13 +361,12 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
             return Slice(start, length);
         }
 
-        // Cast to IEnumerable<T> forces the enumerating copy ctor; passing a
-        // ReadOnlyCategorySet<T> directly would select the IReadOnlySet<T> overload,
-        // which aliases the underlying storage instead of copying.
+        // Copy gives the set its own storage and keeps its order. Passing a ReadOnlyCategorySet<T>
+        // to the constructor would select the IReadOnlySet<T> overload, which shares the storage.
         return new ReadOnlySeries<T>(
             _memory.Slice(start, length),
             Name,
-            IsCategorical ? new ReadOnlyCategorySet<T>((IEnumerable<T>)_categories) : null,
+            IsCategorical ? _categories.Copy() : null,
             _valueLabels is null ? null : new ReadOnlyValueLabelCollection<T>(_valueLabels));
     }
 
