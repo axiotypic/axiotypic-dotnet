@@ -72,8 +72,9 @@ public readonly record struct EmailAddress
     }
 
     /// <summary>
-    /// Initialises a new <see cref="EmailAddress"/> by parsing the supplied character span.
+    /// Initialises a new <see cref="EmailAddress"/> after trimming whitespace.
     /// </summary>
+    /// <exception cref="ArgumentException">The span is empty or contains only whitespace.</exception>
     /// <exception cref="FormatException">The span does not contain a valid email address.</exception>
     public EmailAddress(ReadOnlySpan<char> email) : this(email.ToString())
     {

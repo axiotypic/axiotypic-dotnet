@@ -69,7 +69,9 @@ public class MassTests
     [Fact]
     public void Parse_WithInvalidValue_ShouldThrowFormatException()
     {
-        _ = Assert.Throws<FormatException>(() => Mass.Parse("not-a-mass"));
+        const string input = "not-a-mass\r\ncontinued";
+        var error = Assert.Throws<FormatException>(() => Mass.Parse(input));
+        Assert.DoesNotContain(input, error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

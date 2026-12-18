@@ -48,6 +48,16 @@ public sealed class MeanAndDeviationRangeTests
     }
 
     [Fact]
+    public void Variance_WithNonRealCentre_PreservesTheConversionToNaN()
+    {
+        Complex[] values = [new(1, 2), new(3, 2)];
+        var centre = new Complex(2, 2);
+        Assert.True(double.IsNaN(SpanPrimitives.PopulationVariance<Complex, double>(values)));
+        Assert.True(double.IsNaN(SpanPrimitives.PopulationVariance<Complex, double>(values, centre)));
+        Assert.True(double.IsNaN(SpanPrimitives.Variance<Complex, double>(values, centre)));
+    }
+
+    [Fact]
     public void Statistics_OfNarrowTypes_DoNotOverflowOrStopGrowing()
     {
         var halves = Enumerable.Repeat((Half)60_000, 1_000).ToArray();
@@ -154,6 +164,35 @@ public sealed class MeanAndDeviationRangeTests
     {
         Assert.Equal(4.0, SpanPrimitives.Variance<double>([1.0, 3.0], 1.0));
         Assert.Equal(2.0, SpanPrimitives.PopulationVariance<double>([1.0, 3.0], 1.0));
+    }
+
+    [Fact]
+    public void Variance_WithASuppliedMean_KeepsTheDifferencesBetweenNeighbours()
+    {
+        const ulong Mean = ulong.MaxValue - 1;
+        ulong[] values = [Mean - 1, Mean + 1];
+
+        Assert.Equal(2.0, SpanPrimitives.Variance<ulong, double>(values, Mean));
+        Assert.Equal(1.0, Sequence.PopulationVariance<ulong, double>(Stream(values), Mean));
+        Assert.Equal(2.0, Series.Create(values).Variance<ulong, double>(Mean));
+        Assert.Equal(1.0, SpanPrimitives.PopulationVariance<long, double>([long.MinValue + 1], long.MinValue));
+        Assert.Equal(1.0, SpanPrimitives.PopulationVariance<decimal, double>([decimal.MaxValue], decimal.MaxValue - 1));
+    }
+
+    [Fact]
+    public void Variance_WithASuppliedMean_HandlesOverflowAndUnderflowInTheSquares()
+    {
+        double[] values = [-1e154, 0.0, 1e154];
+        Assert.Equal(1e308, SpanPrimitives.Variance<double>(values, 0.0), 1e294);
+        Assert.Equal(1e308, Sequence.PopulationVariance<double>([-1e154, 1e154], 0.0), 1e294);
+
+        // Each square alone rounds to zero. Together they round to the smallest positive double.
+        var tiny = double.ScaleB(1.25, -538);
+        Assert.Equal(double.Epsilon, SpanPrimitives.Variance<double>([-tiny, tiny], 0.0));
+
+        var halves = Enumerable.Repeat((Half)2, 70_000).ToArray();
+        Assert.Equal((Half)4, SpanPrimitives.PopulationVariance<Half>(halves, Half.Zero));
+        Assert.Equal((Half)4, Sequence.Variance(Stream(halves), Half.Zero));
     }
 
     /// <summary>Hides the array, so that the values can only be read in turn.</summary>

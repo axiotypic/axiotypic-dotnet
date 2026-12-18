@@ -14,6 +14,8 @@ if (EmailAddress.TryParse("reader@example.org", out var address))
 
 `EmailAddress` accepts ASCII addresses with a dotted domain. It rejects quoted local parts,
 domain literals and domain labels longer than 63 characters. Parsing checks syntax only.
+`TryParse` trims whitespace and maps blank input to `EmailAddress.Empty`. For a required
+address, check that the result differs from `EmailAddress.Empty`.
 
 To define your own wrapper, add `Axiotypic.Values.Generators` as an analyzer.
 This package supplies the runtime converters and references `Axiotypic.Values.Abstractions`

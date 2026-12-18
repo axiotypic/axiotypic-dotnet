@@ -14,8 +14,11 @@ public static partial class Sequence
         return HarmonicMean<T, T>(sequence);
     }
 
-    /// <summary>Returns <c>n / sum(1/x)</c>, accumulating into <typeparamref name="TResult"/>.</summary>
-    /// <remarks>IEEE zero reciprocals produce infinity; decimal division by zero throws.</remarks>
+    /// <summary>Returns <c>n / sum(1/x)</c>, converted to <typeparamref name="TResult"/>.</summary>
+    /// <remarks>
+    /// A <see cref="Half"/> or <see cref="float"/> result is computed in <see cref="double"/>.
+    /// IEEE reciprocals of zero produce infinity. Decimal division by zero throws.
+    /// </remarks>
     /// <exception cref="OverflowException">A value is outside the range of <typeparamref name="TResult"/>, or is
     /// missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
     public static TResult HarmonicMean<T, TResult>(IEnumerable<T> sequence)
@@ -23,11 +26,21 @@ public static partial class Sequence
         where TResult : struct, IFloatingPoint<TResult>
     {
         ArgumentNullException.ThrowIfNull(sequence);
-        var reciprocals = TResult.Zero;
+        if (sequence.TryGetSpan(out var span))
+        {
+            return SpanPrimitives.HarmonicMean<T, TResult>(span);
+        }
+
+        if (NumericsNumberHelper.IsNarrowerThanDouble<TResult>())
+        {
+            return TResult.CreateChecked(HarmonicMean<T, double>(sequence));
+        }
+
+        var accumulator = new HarmonicMeanAccumulator<TResult>();
         var count = 0L;
         foreach (var value in sequence)
         {
-            reciprocals += TResult.One / NumericsNumberHelper.ConvertInputChecked<T, TResult>(value);
+            accumulator.Add(NumericsNumberHelper.ConvertInputChecked<T, TResult>(value));
             count = checked(count + 1);
         }
 
@@ -36,6 +49,6 @@ public static partial class Sequence
             EmptySequenceException.Throw();
         }
 
-        return TResult.CreateChecked(count) / reciprocals;
+        return accumulator.GetMean(count);
     }
 }

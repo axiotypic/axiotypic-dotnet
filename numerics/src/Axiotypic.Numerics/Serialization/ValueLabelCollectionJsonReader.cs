@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics;
 using System.Text.Json;
 
 namespace Axiotypic.Numerics.Serialization;
@@ -98,40 +97,40 @@ internal static class ValueLabelCollectionJsonReader
 
                 labels = type switch
                 {
-                    SeriesDataType.Float64 => ReadNumberLabels<double>(ref reader, length),
-                    SeriesDataType.Float32 => ReadNumberLabels<float>(ref reader, length),
-                    SeriesDataType.Float16 => ReadNumberLabels<Half>(ref reader, length),
-                    SeriesDataType.Int64 => ReadNumberLabels<long>(ref reader, length),
-                    SeriesDataType.UInt64 => ReadNumberLabels<ulong>(ref reader, length),
-                    SeriesDataType.Int32 => ReadNumberLabels<int>(ref reader, length),
-                    SeriesDataType.UInt32 => ReadNumberLabels<uint>(ref reader, length),
-                    SeriesDataType.Int16 => ReadNumberLabels<short>(ref reader, length),
-                    SeriesDataType.UInt16 => ReadNumberLabels<ushort>(ref reader, length),
-                    SeriesDataType.Int8 => ReadNumberLabels<sbyte>(ref reader, length),
-                    SeriesDataType.UInt8 => ReadNumberLabels<byte>(ref reader, length),
-                    SeriesDataType.DateTime64 => ReadNumberLabels<DateTime64>(ref reader, length),
-                    SeriesDataType.DateTime => ReadDateTimeLabels(ref reader, length),
-                    SeriesDataType.DateTimeOffset => ReadDateTimeOffsetLabels(ref reader, length),
-                    SeriesDataType.Bool => ReadBooleanLabels(ref reader, length),
-                    SeriesDataType.Char => ReadCharLabels(ref reader, length),
-                    SeriesDataType.String => ReadStringLabels(ref reader, length),
-                    SeriesDataType.NaFloat64 => ReadNaNumberLabels<NaFloat<double>, double>(ref reader, length),
-                    SeriesDataType.NaFloat32 => ReadNaNumberLabels<NaFloat<float>, float>(ref reader, length),
-                    SeriesDataType.NaFloat16 => ReadNaNumberLabels<NaFloat<Half>, Half>(ref reader, length),
-                    SeriesDataType.NaInt64 => ReadNaNumberLabels<NaInt<long>, long>(ref reader, length),
-                    SeriesDataType.NaUInt64 => ReadNaNumberLabels<NaInt<ulong>, ulong>(ref reader, length),
-                    SeriesDataType.NaInt32 => ReadNaNumberLabels<NaInt<int>, int>(ref reader, length),
-                    SeriesDataType.NaUInt32 => ReadNaNumberLabels<NaInt<uint>, uint>(ref reader, length),
-                    SeriesDataType.NaInt16 => ReadNaNumberLabels<NaInt<short>, short>(ref reader, length),
-                    SeriesDataType.NaUInt16 => ReadNaNumberLabels<NaInt<ushort>, ushort>(ref reader, length),
-                    SeriesDataType.NaInt8 => ReadNaNumberLabels<NaInt<sbyte>, sbyte>(ref reader, length),
-                    SeriesDataType.NaUInt8 => ReadNaNumberLabels<NaInt<byte>, byte>(ref reader, length),
-                    SeriesDataType.NaDateTime64 => ReadNaNumberLabels<NaInt<DateTime64>, DateTime64>(ref reader, length),
-                    SeriesDataType.NaDateTime => ReadNaDateTimeLabels(ref reader, length),
-                    SeriesDataType.NaDateTimeOffset => ReadNaDateTimeOffsetLabels(ref reader, length),
-                    SeriesDataType.NaBool => ReadNaBooleanLabels(ref reader, length),
-                    SeriesDataType.NaChar => ReadNaCharLabels(ref reader, length),
-                    SeriesDataType.NaString => ReadNaStringLabels(ref reader, length),
+                    SeriesDataType.Float64 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNumber<double>),
+                    SeriesDataType.Float32 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNumber<float>),
+                    SeriesDataType.Float16 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNumber<Half>),
+                    SeriesDataType.Int64 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNumber<long>),
+                    SeriesDataType.UInt64 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNumber<ulong>),
+                    SeriesDataType.Int32 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNumber<int>),
+                    SeriesDataType.UInt32 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNumber<uint>),
+                    SeriesDataType.Int16 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNumber<short>),
+                    SeriesDataType.UInt16 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNumber<ushort>),
+                    SeriesDataType.Int8 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNumber<sbyte>),
+                    SeriesDataType.UInt8 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNumber<byte>),
+                    SeriesDataType.DateTime64 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNumber<DateTime64>),
+                    SeriesDataType.DateTime => ReadLabels(ref reader, length, SeriesJsonScalar.ReadDateTime),
+                    SeriesDataType.DateTimeOffset => ReadLabels(ref reader, length, SeriesJsonScalar.ReadDateTimeOffset),
+                    SeriesDataType.Bool => ReadLabels(ref reader, length, SeriesJsonScalar.ReadBoolean),
+                    SeriesDataType.Char => ReadLabels(ref reader, length, SeriesJsonScalar.ReadChar),
+                    SeriesDataType.String => ReadLabels(ref reader, length, SeriesJsonScalar.ReadString),
+                    SeriesDataType.NaFloat64 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNaNumberLabel<NaFloat<double>, double>),
+                    SeriesDataType.NaFloat32 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNaNumberLabel<NaFloat<float>, float>),
+                    SeriesDataType.NaFloat16 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNaNumberLabel<NaFloat<Half>, Half>),
+                    SeriesDataType.NaInt64 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNaNumberLabel<NaInt<long>, long>),
+                    SeriesDataType.NaUInt64 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNaNumberLabel<NaInt<ulong>, ulong>),
+                    SeriesDataType.NaInt32 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNaNumberLabel<NaInt<int>, int>),
+                    SeriesDataType.NaUInt32 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNaNumberLabel<NaInt<uint>, uint>),
+                    SeriesDataType.NaInt16 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNaNumberLabel<NaInt<short>, short>),
+                    SeriesDataType.NaUInt16 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNaNumberLabel<NaInt<ushort>, ushort>),
+                    SeriesDataType.NaInt8 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNaNumberLabel<NaInt<sbyte>, sbyte>),
+                    SeriesDataType.NaUInt8 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNaNumberLabel<NaInt<byte>, byte>),
+                    SeriesDataType.NaDateTime64 => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNaNumberLabel<NaInt<DateTime64>, DateTime64>),
+                    SeriesDataType.NaDateTime => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNaDateTime),
+                    SeriesDataType.NaDateTimeOffset => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNaDateTimeOffset),
+                    SeriesDataType.NaBool => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNaBoolean),
+                    SeriesDataType.NaChar => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNaChar),
+                    SeriesDataType.NaString => ReadLabels(ref reader, length, SeriesJsonScalar.ReadNaString),
                     _ => throw new JsonException($"Unsupported data type: {dataType}"),
                 };
             }
@@ -209,258 +208,6 @@ internal static class ValueLabelCollectionJsonReader
             SeriesDataType.NaString => new ValueLabelCollection<NaValue<string>>(),
             _ => throw new JsonException($"Unsupported data type: {type}"),
         };
-    }
-
-    private static ValueLabelCollection<T> ReadNumberLabels<T>(ref Utf8JsonReader reader, int length)
-        where T : struct, INumber<T>
-    {
-        return ReadLabels(ref reader, length, (ref r) =>
-        {
-            if (r.TryGetNumber<T>(out var value))
-            {
-                return value;
-            }
-
-            if (SeriesValuesJsonReader.TryGetFloatingPointFromString<T>(ref r, out value))
-            {
-                return value;
-            }
-
-            throw new JsonException("Expected number value.");
-        });
-    }
-
-    private static ValueLabelCollection<TSelf> ReadNaNumberLabels<TSelf, T>(ref Utf8JsonReader reader, int length)
-        where T : struct, INumber<T>, IMinMaxValue<T>
-        where TSelf : struct, INaNumber<TSelf, T>
-    {
-        return ReadLabels(ref reader, length, (ref r) =>
-        {
-            if (r.TokenType == JsonTokenType.Null)
-            {
-                return TSelf.Na;
-            }
-
-            if (r.TryGetNumber<T>(out var value))
-            {
-                try
-                {
-                    return TSelf.FromValue(value);
-                }
-                catch (ArgumentOutOfRangeException ex)
-                {
-                    throw new JsonException("Invalid label value.", ex);
-                }
-            }
-
-            if (r.TokenType == JsonTokenType.String)
-            {
-                var str = r.GetString();
-                if (str is not null
-                    && (str.Equals(NaValue.NaValueLabel, StringComparison.OrdinalIgnoreCase)
-                        || str.Equals(NaValue.NanValueLabel, StringComparison.OrdinalIgnoreCase)
-                        || str.Equals(NaValue.NullValueLabel, StringComparison.OrdinalIgnoreCase)))
-                {
-                    return TSelf.Na;
-                }
-            }
-
-            if (SeriesValuesJsonReader.TryGetFloatingPointFromString<T>(ref r, out value))
-            {
-                try
-                {
-                    return TSelf.FromValue(value);
-                }
-                catch (ArgumentOutOfRangeException ex)
-                {
-                    throw new JsonException("Invalid label value.", ex);
-                }
-            }
-
-            throw new JsonException("Expected number value.");
-        });
-    }
-
-    private static ValueLabelCollection<string> ReadStringLabels(ref Utf8JsonReader reader, int length)
-    {
-        return ReadLabels(ref reader, length, (ref r) =>
-        {
-            if (r.TokenType != JsonTokenType.String)
-            {
-                throw new JsonException("Expected non-null string value.");
-            }
-
-            return r.GetString() ?? throw new JsonException("Expected non-null string value.");
-        });
-    }
-
-    private static ValueLabelCollection<NaValue<string>> ReadNaStringLabels(ref Utf8JsonReader reader, int length)
-    {
-        return ReadLabels(ref reader, length, (ref r) =>
-        {
-            if (r.TokenType == JsonTokenType.Null)
-            {
-                return NaValue<string>.Na;
-            }
-
-            if (r.TokenType != JsonTokenType.String)
-            {
-                throw new JsonException("Expected string or null value.");
-            }
-
-            return (NaValue<string>)r.GetString();
-        });
-    }
-
-    private static ValueLabelCollection<char> ReadCharLabels(ref Utf8JsonReader reader, int length)
-    {
-        return ReadLabels(ref reader, length, (ref r) =>
-        {
-            if (r.TokenType != JsonTokenType.String)
-            {
-                throw new JsonException("Expected non-null string with single character.");
-            }
-
-            var s = r.GetString();
-            if (s is null || s.Length != 1)
-            {
-                throw new JsonException("Expected non-null string with single character.");
-            }
-
-            return s[0];
-        });
-    }
-
-    private static ValueLabelCollection<NaValue<char>> ReadNaCharLabels(ref Utf8JsonReader reader, int length)
-    {
-        return ReadLabels(ref reader, length, (ref r) =>
-        {
-            if (r.TokenType == JsonTokenType.Null)
-            {
-                return NaValue<char>.Na;
-            }
-
-            if (r.TokenType != JsonTokenType.String)
-            {
-                throw new JsonException("Expected non-null string with single character.");
-            }
-
-            var s = r.GetString();
-            if (s is null)
-            {
-                return NaValue<char>.Na;
-            }
-
-            if (s.Length != 1)
-            {
-                throw new JsonException("Expected non-null string with single character.");
-            }
-
-            return (NaValue<char>)s[0];
-        });
-    }
-
-    private static ValueLabelCollection<bool> ReadBooleanLabels(ref Utf8JsonReader reader, int length)
-    {
-        return ReadLabels(ref reader, length, (ref r) =>
-        {
-            if (r.TokenType == JsonTokenType.True)
-            {
-                return true;
-            }
-
-            if (r.TokenType == JsonTokenType.False)
-            {
-                return false;
-            }
-
-            throw new JsonException("Expected boolean value.");
-        });
-    }
-
-    private static ValueLabelCollection<NaValue<bool>> ReadNaBooleanLabels(ref Utf8JsonReader reader, int length)
-    {
-        return ReadLabels(ref reader, length, (ref r) =>
-        {
-            if (r.TokenType == JsonTokenType.Null)
-            {
-                return NaValue<bool>.Na;
-            }
-
-            if (r.TokenType == JsonTokenType.True)
-            {
-                return (NaValue<bool>)true;
-            }
-
-            if (r.TokenType == JsonTokenType.False)
-            {
-                return (NaValue<bool>)false;
-            }
-
-            throw new JsonException("Expected boolean or null value.");
-        });
-    }
-
-    private static ValueLabelCollection<DateTime> ReadDateTimeLabels(ref Utf8JsonReader reader, int length)
-    {
-        return ReadLabels(ref reader, length, (ref r) =>
-        {
-            if (r.TokenType != JsonTokenType.String || !r.TryGetDateTime(out var dt))
-            {
-                throw new JsonException("Expected valid DateTime string.");
-            }
-
-            return dt;
-        });
-    }
-
-    private static ValueLabelCollection<NaValue<DateTime>> ReadNaDateTimeLabels(ref Utf8JsonReader reader, int length)
-    {
-        return ReadLabels(ref reader, length, (ref r) =>
-        {
-            if (r.TokenType == JsonTokenType.Null)
-            {
-                return NaValue<DateTime>.Na;
-            }
-
-            if (r.TokenType != JsonTokenType.String || !r.TryGetDateTime(out var dt))
-            {
-                throw new JsonException("Expected valid DateTime string or null.");
-            }
-
-            return (NaValue<DateTime>)dt;
-        });
-    }
-
-    private static ValueLabelCollection<DateTimeOffset> ReadDateTimeOffsetLabels(ref Utf8JsonReader reader, int length)
-    {
-        return ReadLabels(ref reader, length, (ref r) =>
-        {
-            if (r.TokenType != JsonTokenType.String || !r.TryGetDateTimeOffset(out var dto))
-            {
-                throw new JsonException("Expected valid DateTimeOffset string.");
-            }
-
-            return dto;
-        });
-    }
-
-    private static ValueLabelCollection<NaValue<DateTimeOffset>> ReadNaDateTimeOffsetLabels(ref Utf8JsonReader reader, int length)
-    {
-        return ReadLabels(ref reader, length, (ref r) =>
-        {
-            if (r.TokenType == JsonTokenType.Null)
-            {
-                return NaValue<DateTimeOffset>.Na;
-            }
-
-            if (r.TokenType != JsonTokenType.String || !r.TryGetDateTimeOffset(out var dto))
-            {
-                throw new JsonException("Expected valid DateTimeOffset string or null.");
-            }
-
-            return (NaValue<DateTimeOffset>)dto;
-        });
     }
 
     private static ValueLabelCollection<T> ReadLabels<T>(ref Utf8JsonReader reader, int length, JsonValueReader<T> valueReader)

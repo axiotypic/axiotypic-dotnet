@@ -202,21 +202,13 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        var hash = 0;
-
-        foreach (var item in _set)
-        {
-            // Mix before XOR so structured element hashes do not cancel each other.
-            hash ^= HashCode.Combine(item is null ? 0 : _set.Comparer.GetHashCode(item));
-        }
-
-        return HashCode.Combine(Count, hash);
+        return ValueSet.ContentHashCode(_set);
     }
 
     /// <inheritdoc/>
     public virtual bool Equals(ReadOnlyValueSet<T>? other)
     {
-        return other is not null && _set.Comparer.Equals(other._set.Comparer) && SetEquals(other);
+        return other is not null && ValueSet.ContentEquals(_set, other._set);
     }
 
     /// <summary>

@@ -11,7 +11,7 @@ internal static class JsonExceptionHelper
     {
         if (length > SeriesJsonConstants.MaximumSerializedLength)
         {
-            throw new JsonException($"Series length exceeds maximum serialization limit of {SeriesJsonConstants.MaximumSerializedLength}");
+            throw new JsonException($"Length exceeds maximum serialization limit of {SeriesJsonConstants.MaximumSerializedLength}");
         }
     }
 

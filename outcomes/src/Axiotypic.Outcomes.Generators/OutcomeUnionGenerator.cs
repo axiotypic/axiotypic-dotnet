@@ -63,6 +63,24 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
             return null;
         }
 
+        // While a union is being edited, more than one part may list cases. Let the compiler
+        // diagnose that error without submitting the same hint name twice and losing all output.
+        if (symbol.DeclaringSyntaxReferences.Length > 1)
+        {
+            foreach (var part in symbol.DeclaringSyntaxReferences)
+            {
+                if (part.SyntaxTree == declaration.SyntaxTree && part.Span == declaration.Span)
+                {
+                    break;
+                }
+
+                if (part.GetSyntax(token) is UnionDeclarationSyntax { ParameterList: not null })
+                {
+                    return null;
+                }
+            }
+        }
+
         var interfaces = symbol.AllInterfaces
             .Select(static type => new KeyValuePair<string, string?>(MetadataName(type), FindOutcome(type)))
             .ToImmutableArray();

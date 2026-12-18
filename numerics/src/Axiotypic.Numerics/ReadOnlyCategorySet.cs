@@ -12,6 +12,8 @@ public static class ReadOnlyCategorySet
     /// <summary>
     /// Creates a read-only category set wrapping <paramref name="set"/>. Returns
     /// <paramref name="set"/> itself when it is already a <see cref="ReadOnlyCategorySet{T}"/>.
+    /// An empty unordered set yields the shared empty set unless it has a sort order,
+    /// a recognised non-default equality comparer or an explicitly supplied comparer.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="set"/> is <see langword="null"/>.</exception>
     public static ReadOnlyCategorySet<T> Create<T>(IReadOnlySet<T> set)
@@ -24,12 +26,29 @@ public static class ReadOnlyCategorySet
             return readOnlyCategorySet;
         }
 
-        if (set.Count == 0)
+        var comparers = CategorySet.GetComparers(set);
+        if (set.Count == 0 && set is not IReadOnlyCategorySet { IsOrdered: true } && !comparers.PreserveWhenEmpty)
         {
             return ReadOnlyCategorySet<T>.Empty;
         }
 
-        return new ReadOnlyCategorySet<T>(set);
+        return new ReadOnlyCategorySet<T>(set, comparers);
+    }
+
+    /// <summary>
+    /// Wraps <paramref name="set"/> in a read-only view and uses <paramref name="comparer"/> for
+    /// counting and copying categories, even when the set is initially empty.
+    /// </summary>
+    /// <remarks>
+    /// Use this overload when the set cannot implement <see cref="ICategorySetComparerProvider{T}"/>.
+    /// The comparer must match the set's membership rules and remain valid when its contents change.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The set or comparer is null.</exception>
+    public static ReadOnlyCategorySet<T> Create<T>(IReadOnlySet<T> set, IEqualityComparer<T> comparer)
+        where T : IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(comparer);
+        return new ReadOnlyCategorySet<T>(set, new CategoryComparers<T>(comparer, IsExplicit: true));
     }
 
     /// <summary>Collection-initializer-friendly factory; copies <paramref name="span"/> into a fresh array.</summary>
@@ -76,6 +95,8 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     // The set that gives the positions: this set's own ordered storage, or an ordered set that it wraps.
     private readonly IReadOnlyCategorySet<T>? _positions;
 
+    internal CategoryComparers<T> Comparers { get; }
+
     /// <summary>Creates an empty read-only category set.</summary>
     public ReadOnlyCategorySet()
     {
@@ -90,8 +111,13 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     /// Creates a read-only view over <paramref name="set"/>. If <paramref name="set"/> is an ordered
     /// category set, of this library or another, the view is ordered too.
     /// </summary>
-    public ReadOnlyCategorySet(IReadOnlySet<T> set) : base(set)
+    public ReadOnlyCategorySet(IReadOnlySet<T> set) : this(set, CategorySet.GetComparers(set))
     {
+    }
+
+    internal ReadOnlyCategorySet(IReadOnlySet<T> set, CategoryComparers<T> comparers) : base(set)
+    {
+        Comparers = comparers;
         _positions = set switch
         {
             CategorySet<T> categories => categories.Positions,
@@ -137,7 +163,7 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     public int IndexOf(T category)
     {
         CategoryOrder.ThrowIfNotOrdered(this);
-        return _positions!.IndexOf(category);
+        return CategoryOrder.IndexOf(_positions!, category, Comparers.Equality);
     }
 
     /// <inheritdoc />
@@ -152,12 +178,12 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     /// </summary>
     public CategorySet<T> ToCategorySet()
     {
-        return new CategorySet<T>((IEnumerable<T>)this, IsOrdered);
+        return new CategorySet<T>(CategorySet.CopyStorage(this), Comparers);
     }
 
     /// <summary>Creates a copy with its own storage, which is ordered if this set is.</summary>
     public ReadOnlyCategorySet<T> Copy()
     {
-        return new ReadOnlyCategorySet<T>((IEnumerable<T>)this, IsOrdered);
+        return new ReadOnlyCategorySet<T>((IReadOnlySet<T>)CategorySet.CopyStorage(this), Comparers);
     }
 }

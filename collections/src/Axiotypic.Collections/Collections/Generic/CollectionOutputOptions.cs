@@ -36,7 +36,7 @@ public class CollectionOutputOptions
     } = int.MaxValue;
 
     /// <summary>
-    /// Gets or sets a value indicating whether non-numeric values should be wrapped in double quotes.
+    /// Gets or sets whether to quote elements whose declared type is neither a numeric primitive nor decimal.
     /// </summary>
     public bool QuoteNonNumericValues { get; set; } = true;
 }

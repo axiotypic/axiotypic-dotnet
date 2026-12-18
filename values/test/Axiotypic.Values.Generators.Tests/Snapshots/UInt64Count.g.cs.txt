@@ -387,17 +387,29 @@ public readonly partial struct UInt64Count
     /// <summary>
     /// Multiplies two <see cref="UInt64Count"/> values.
     /// </summary>
-    public static UInt64Count operator *(UInt64Count left, UInt64Count right) => (UInt64Count)(left._value * right._value);
+    public static UInt64Count operator *(UInt64Count left, UInt64Count right)
+    {
+        return (UInt64Count)__Multiply(left._value, right._value);
+        static __T __Multiply<__T>(__T x, __T y) where __T : global::System.Numerics.IMultiplyOperators<__T, __T, __T> => x * y;
+    }
 
     /// <summary>
     /// Divides one <see cref="UInt64Count"/> by another.
     /// </summary>
-    public static UInt64Count operator /(UInt64Count left, UInt64Count right) => (UInt64Count)(left._value / right._value);
+    public static UInt64Count operator /(UInt64Count left, UInt64Count right)
+    {
+        return (UInt64Count)__Division(left._value, right._value);
+        static __T __Division<__T>(__T x, __T y) where __T : global::System.Numerics.IDivisionOperators<__T, __T, __T> => x / y;
+    }
 
     /// <summary>
     /// Returns the remainder of dividing <paramref name="left"/> by <paramref name="right"/>.
     /// </summary>
-    public static UInt64Count operator %(UInt64Count left, UInt64Count right) => (UInt64Count)(left._value % right._value);
+    public static UInt64Count operator %(UInt64Count left, UInt64Count right)
+    {
+        return (UInt64Count)__Modulus(left._value, right._value);
+        static __T __Modulus<__T>(__T x, __T y) where __T : global::System.Numerics.IModulusOperators<__T, __T, __T> => x % y;
+    }
 
 }
 

@@ -27,7 +27,7 @@ public static partial class SpanPrimitives
     /// </summary>
     /// <remarks>
     /// A <see cref="double"/>, <see cref="float"/> or <see cref="Half"/> result, with or without NA, is computed in
-    /// <see cref="double"/>. Unless a mean is supplied, small differences between large values are kept.
+    /// <see cref="double"/>. Small differences between large values are kept even with a supplied mean.
     /// </remarks>
     /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
     /// or the result type cannot represent a missing input.</exception>
@@ -37,11 +37,6 @@ public static partial class SpanPrimitives
     {
         EmptySequenceException.ThrowIfEmpty(span);
 
-        if (mean is null && NumericsNumberHelper.IsComputedInDouble<TResult>())
-        {
-            return TResult.CreateChecked(SampleVariance.Create(span, span.Length).GetVariance());
-        }
-
-        return SumSquaredDeviations<T, TResult>(span, mean) / TResult.CreateChecked(span.Length);
+        return GetVariance<T, TResult>(span, mean, span.Length);
     }
 }

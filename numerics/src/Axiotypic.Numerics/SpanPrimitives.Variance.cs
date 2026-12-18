@@ -33,7 +33,7 @@ public static partial class SpanPrimitives
     /// used as the centre of the squared deviations.</param>
     /// <remarks>
     /// A <see cref="double"/>, <see cref="float"/> or <see cref="Half"/> result, with or without NA, is computed in
-    /// <see cref="double"/>. Unless a mean is supplied, small differences between large values are kept.
+    /// <see cref="double"/>. Small differences between large values are kept even with a supplied mean.
     /// </remarks>
     /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
     /// or the result type cannot represent a missing input.</exception>
@@ -46,18 +46,21 @@ public static partial class SpanPrimitives
             NumericsArgumentException.Throw();
         }
 
-        if (mean is null && NumericsNumberHelper.IsComputedInDouble<TResult>())
-        {
-            return TResult.CreateChecked(SampleVariance.Create(span, span.Length - 1).GetVariance());
-        }
-
-        return SumSquaredDeviations<T, TResult>(span, mean) / TResult.CreateChecked(span.Length - 1);
+        return GetVariance<T, TResult>(span, mean, span.Length - 1);
     }
 
-    private static TResult SumSquaredDeviations<T, TResult>(ReadOnlySpan<T> span, T? mean)
+    private static TResult GetVariance<T, TResult>(ReadOnlySpan<T> span, T? mean, int divisor)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {
+        if (NumericsNumberHelper.IsComputedInDouble<TResult>())
+        {
+            var variance = mean.HasValue
+                ? SampleVariance.Create(span, divisor, mean.Value)
+                : SampleVariance.Create(span, divisor);
+            return TResult.CreateChecked(variance.GetVariance());
+        }
+
         var centre = mean.HasValue
             ? NumericsNumberHelper.ConvertInputChecked<T, TResult>(mean.Value)
             : Mean<T, TResult>(span);
@@ -78,6 +81,6 @@ public static partial class SpanPrimitives
             }
         }
 
-        return sumSquaredDeviations;
+        return sumSquaredDeviations / TResult.CreateChecked(divisor);
     }
 }

@@ -63,6 +63,48 @@ internal readonly struct SampleVariance
         return new(squares / divisor, centre.Exponent);
     }
 
+    /// <summary>Uses the supplied centre, so the deviations need not add up to zero.</summary>
+    public static SampleVariance Create<T>(ReadOnlySpan<T> span, double divisor, T centre)
+        where T : struct, INumberBase<T>
+    {
+        var squares = SumSquares(span, centre, 1.0);
+
+        // A factor of 2³² in the squares covers every possible span length. At the other end, 2⁶⁴
+        // brings any square that can affect the result out of the subnormal range.
+        if (double.IsPositiveInfinity(squares))
+        {
+            return new(SumSquares(span, centre, 1.0 / (1 << 16)) / divisor, 16);
+        }
+
+        return squares < 1e-280
+            ? new(SumSquares(span, centre, 1L << 32) / divisor, -32)
+            : new(squares / divisor, 0);
+    }
+
+    private static double SumSquares<T>(ReadOnlySpan<T> span, T centre, double scale)
+        where T : struct, INumberBase<T>
+    {
+        var mean = NumericsNumberHelper.ConvertInputChecked<T, double>(centre);
+        if (double.IsNaN(mean))
+        {
+            // Subtracting a non-real centre before conversion could cancel its imaginary part.
+            return double.NaN;
+        }
+
+        var squares = 0.0;
+        foreach (var item in span)
+        {
+            var difference = !NumericsNumberHelper.ConvertsExactlyToDouble<T>()
+                && T.IsNegative(item) == T.IsNegative(centre)
+                ? NumericsNumberHelper.SubtractSameSign(item, centre)
+                : NumericsNumberHelper.ConvertInputChecked<T, double>(item) - mean;
+            var deviation = difference * scale;
+            squares += deviation * deviation;
+        }
+
+        return squares;
+    }
+
     public double GetVariance()
     {
         return double.ScaleB(_scaled, 2 * _exponent);

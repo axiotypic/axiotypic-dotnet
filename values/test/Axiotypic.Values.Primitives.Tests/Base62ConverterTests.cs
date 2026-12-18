@@ -32,6 +32,26 @@ public class Base62ConverterTests
     }
 
     [Fact]
+    public void Encoders_preserve_leading_zeroes_and_leave_short_destinations_untouched()
+    {
+        ReadOnlySpan<byte> data = [0, 0, 61];
+        Span<char> chars = stackalloc char[3];
+        Span<byte> utf8 = stackalloc byte[3];
+
+        Assert.True(Base62Converter.TryEncodeToBase62(data, chars, out var charsWritten));
+        Assert.True(Base62Converter.TryEncodeToBase62Utf8(data, utf8, out var bytesWritten));
+        Assert.Equal("00z", chars[..charsWritten].ToString());
+        Assert.Equal("00z", Encoding.UTF8.GetString(utf8[..bytesWritten]));
+
+        Assert.False(Base62Converter.TryEncodeToBase62(data, chars[..2], out charsWritten));
+        Assert.False(Base62Converter.TryEncodeToBase62Utf8(data, utf8[..2], out bytesWritten));
+        Assert.Equal(0, charsWritten);
+        Assert.Equal(0, bytesWritten);
+        Assert.Equal("00z", chars.ToString());
+        Assert.Equal("00z", Encoding.UTF8.GetString(utf8));
+    }
+
+    [Fact]
     public void ToBase62_ShouldCorrectlyEncode()
     {
         foreach (var (text, base62) in s_validTestCases)

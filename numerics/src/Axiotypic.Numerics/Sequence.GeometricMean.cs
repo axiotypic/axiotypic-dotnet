@@ -18,8 +18,9 @@ public static partial class Sequence
         return GeometricMean<T, T>(sequence);
     }
 
-    /// <summary>Returns <c>exp(mean(log(x)))</c>, accumulating into <typeparamref name="TResult"/>.</summary>
+    /// <summary>Returns <c>exp(mean(log(x)))</c>, converted to <typeparamref name="TResult"/>.</summary>
     /// <remarks>
+    /// A <see cref="Half"/> or <see cref="float"/> result is computed in <see cref="double"/>.
     /// For IEEE 754 types, finite nonnegative inputs that include zero produce zero.
     /// A negative input produces NaN, which propagates to the result.
     /// </remarks>
@@ -28,11 +29,21 @@ public static partial class Sequence
         where TResult : struct, ILogarithmicFunctions<TResult>, IExponentialFunctions<TResult>
     {
         ArgumentNullException.ThrowIfNull(sequence);
-        var sumLogs = TResult.Zero;
+        if (sequence.TryGetSpan(out var span))
+        {
+            return SpanPrimitives.GeometricMean<T, TResult>(span);
+        }
+
+        if (NumericsNumberHelper.IsNarrowerThanDouble<TResult>())
+        {
+            return TResult.CreateChecked(GeometricMean<T, double>(sequence));
+        }
+
+        var accumulator = new GeometricMeanAccumulator<TResult>();
         var count = 0L;
         foreach (var value in sequence)
         {
-            sumLogs += TResult.Log(TResult.CreateChecked(value));
+            accumulator.Add(TResult.CreateChecked(value));
             count = checked(count + 1);
         }
 
@@ -41,6 +52,6 @@ public static partial class Sequence
             EmptySequenceException.Throw();
         }
 
-        return TResult.Exp(sumLogs / TResult.CreateChecked(count));
+        return accumulator.GetMean(count);
     }
 }

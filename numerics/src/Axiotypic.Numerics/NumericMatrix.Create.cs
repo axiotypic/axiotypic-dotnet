@@ -19,7 +19,7 @@ public static partial class Matrix
 
     /// <summary>
     /// Creates a matrix by copying <paramref name="source"/> into the specified
-    /// shape. <paramref name="source"/> must contain at most <c>rows*columns</c> elements.
+    /// shape in row-major order. Cells beyond the end of the source retain their default value.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="rows"/> or <paramref name="columns"/> is negative.</exception>
     /// <exception cref="OverflowException"><c>rows * columns</c> overflows <see cref="int"/>.</exception>
@@ -41,30 +41,16 @@ public static partial class Matrix
         {
             ThrowHelper.ThrowArgumentException(nameof(source),
                 "The source is too large to copy to the specified number of rows and columns.");
-            return default; // unreachable
         }
 
-        var result = new NumericMatrix<T>(rows, columns);
-
-        for (var i = 0; i < rows; i++)
-        {
-            var offset = i * columns;
-
-            if (offset >= source.Length)
-            {
-                break;
-            }
-
-            source.Slice(offset, Math.Min(columns, source.Length - offset)).CopyTo(result.RowSpan(i));
-        }
-
-        return result;
+        var data = new T[capacity];
+        source.CopyTo(data);
+        return new NumericMatrix<T>(data, rows, columns);
     }
 
     /// <summary>
-    /// Creates a matrix from a row-of-rows. The first row determines the column
-    /// count; subsequent rows that are shorter leave their trailing columns at
-    /// <c>default(T)</c>.
+    /// Creates a matrix whose width is the length of the first row. Shorter rows are padded
+    /// with <c>default(T)</c> and longer rows are truncated.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
     public static NumericMatrix<T> Create<T>(IReadOnlyList<IReadOnlyList<T>> source)
@@ -87,9 +73,8 @@ public static partial class Matrix
         {
             var row = source[i] ?? throw new ArgumentException("Every row must be non-null.", nameof(source));
 
-            // 'missing' columns left initialized to default(T)
-
-            for (var j = 0; j < Math.Min(columns, row.Count); j++)
+            var width = Math.Min(columns, row.Count);
+            for (var j = 0; j < width; j++)
             {
                 result[i, j] = row[j];
             }

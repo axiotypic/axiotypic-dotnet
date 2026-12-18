@@ -9,15 +9,20 @@ namespace Axiotypic.Values.Generators.Tests;
 
 public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
 {
-    // Steps by ten and exposes arithmetic and comparison only through its interfaces.
+    // Steps by ten. The public product saturates, while generic multiplication does not.
     private const string StepSource = """
         public readonly record struct Step(int Amount) :
             IAdditionOperators<Step, Step, Step>, IDecrementOperators<Step>, IComparable<Step>,
             IComparisonOperators<Step, Step, bool>, IIncrementOperators<Step>, ISpanFormattable, ISpanParsable<Step>,
-            ISubtractionOperators<Step, Step, Step>, IUnaryPlusOperators<Step, Step>, IUnaryNegationOperators<Step, Step>
+            ISubtractionOperators<Step, Step, Step>, IUnaryPlusOperators<Step, Step>, IUnaryNegationOperators<Step, Step>,
+            IMultiplyOperators<Step, Step, Step>, IDivisionOperators<Step, Step, Step>
         {
             static Step IAdditionOperators<Step, Step, Step>.operator +(Step left, Step right) => new(left.Amount + right.Amount);
             static Step ISubtractionOperators<Step, Step, Step>.operator -(Step left, Step right) => new(left.Amount - right.Amount);
+            static Step IMultiplyOperators<Step, Step, Step>.operator *(Step left, Step right) => new(left.Amount * right.Amount);
+            public static Step operator *(Step left, Step right) => new(Math.Min(100, left.Amount * right.Amount));
+            static Step IDivisionOperators<Step, Step, Step>.operator /(Step left, Step right) => new(left.Amount / right.Amount);
+            public static Step operator %(Step left, Step right) => new(left.Amount % right.Amount);
             static Step IUnaryPlusOperators<Step, Step>.operator +(Step value) => value;
             static Step IUnaryNegationOperators<Step, Step>.operator -(Step value) => new(-value.Amount);
             static Step IDecrementOperators<Step>.operator --(Step value) => new(value.Amount - 10);
@@ -85,6 +90,28 @@ public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
         Assert.True((bool)type.GetMethod("op_GreaterThan")!.Invoke(null, [five, two])!);
     }
 
+    [Fact]
+    public void Divisible_operators_preserve_an_existing_public_operator_over_an_explicit_implementation()
+    {
+        var type = GenerateAndLoad("Step", "true", divisible: true);
+        var left = Parse(type, "15");
+        var right = Parse(type, "10");
+
+        Assert.Equal(Parse(type, "100"), type.GetMethod("op_Multiply")!.Invoke(null, [left, right]));
+    }
+
+    [Fact]
+    public void Divisible_operators_support_explicit_interfaces_and_standalone_operators()
+    {
+        var type = GenerateAndLoad("Step", "value.Amount >= 0", divisible: true);
+        var five = Parse(type, "5");
+        var two = Parse(type, "2");
+
+        Assert.Equal(Parse(type, "10"), type.GetMethod("op_Multiply")!.Invoke(null, [five, two]));
+        Assert.Equal(Parse(type, "2"), type.GetMethod("op_Division")!.Invoke(null, [five, two]));
+        Assert.Equal(Parse(type, "1"), type.GetMethod("op_Modulus")!.Invoke(null, [five, two]));
+    }
+
     [Theory]
     [InlineData("op_Increment", "10")]
     [InlineData("op_Decrement", "0")]
@@ -114,8 +141,9 @@ public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
         _ = Assert.IsType<NotImplementedException>(exception.InnerException);
     }
 
-    private Type GenerateAndLoad(string underlyingType, string isValid)
+    private Type GenerateAndLoad(string underlyingType, string isValid, bool divisible = false)
     {
+        var kind = divisible ? "Divisible" : "Addable";
         var compilation = CompilationHelper.CreateCompilation(
             $$"""
             using System;
@@ -126,9 +154,10 @@ public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
 
             #nullable enable annotations
 
-            [AddableValue(MaxSerializedCharLength = 64)]
-            public readonly partial struct Sample : IAddableValue<Sample, {{underlyingType}}>
+            [{{kind}}Value(MaxSerializedCharLength = 64)]
+            public readonly partial struct Sample : I{{kind}}Value<Sample, {{underlyingType}}>
             {
+                public static Sample Zero => default;
                 public static bool IsValidValue({{underlyingType}} value) => {{isValid}};
             }
 

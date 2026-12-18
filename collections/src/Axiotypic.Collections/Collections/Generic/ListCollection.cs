@@ -140,11 +140,12 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// </summary>
     public ReadOnlyListCollection<T> AsReadOnly()
     {
-        return [.. this];
+        return ReadOnlyListCollection.Create(AsSpan());
     }
 
     /// <summary>
     /// Returns a <see cref="ReadOnlySpan{T}"/> over the underlying storage of the collection.
+    /// Do not add or remove items while using this span.
     /// </summary>
     public ReadOnlySpan<T> AsSpan()
     {
@@ -407,7 +408,6 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// </summary>
     public void Reverse()
     {
-        EnsureNotReadOnly();
         Reverse(0, Count);
     }
 

@@ -38,9 +38,13 @@ public abstract class CharWritingJsonConverter<TValue> : JsonConverter<TValue>
             ThrowCannotRead();
         }
 
-        var valueLength = reader.HasValueSequence
-            ? checked((int)reader.ValueSequence.Length)
-            : reader.ValueSpan.Length;
+        var rawLength = reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length;
+        if (rawLength > int.MaxValue)
+        {
+            ThrowCannotRead();
+        }
+
+        var valueLength = (int)rawLength;
 
         var rented = SpanOwner<char>.Empty;
 

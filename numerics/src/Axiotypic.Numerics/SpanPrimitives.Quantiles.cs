@@ -149,7 +149,10 @@ public static partial class SpanPrimitives
             ValidateProbability(probability, nameof(probabilities));
         }
 
-        WriteQuantiles(span, probabilities, destination, method);
+        if (!destination.IsEmpty)
+        {
+            WriteQuantiles(span, probabilities, destination, method);
+        }
     }
 
     /// <summary>
@@ -187,6 +190,12 @@ public static partial class SpanPrimitives
     {
         var rented = RentSorted<T, TWork>(span);
 
+        if (rented is null)
+        {
+            destination.Fill(TResult.NaN);
+            return;
+        }
+
         try
         {
             ReadOnlySpan<TWork> sorted = rented.AsSpan(0, span.Length);
@@ -208,31 +217,41 @@ public static partial class SpanPrimitives
     }
 
     /// <summary>
-    /// Copies <paramref name="span"/> into a rented array, converted and sorted. NaN sorts first. The array
-    /// can be longer than the input and must go back through <see cref="ReturnRented{T}(T[])"/>.
+    /// Converts and sorts a copy of <paramref name="span"/>, or returns null as soon as a missing value
+    /// rules out every quantile. The array can be longer than the input and must go back through
+    /// <see cref="ReturnRented{T}(T[])"/>.
     /// </summary>
-    private static TResult[] RentSorted<T, TResult>(ReadOnlySpan<T> span)
+    private static TResult[]? RentSorted<T, TResult>(ReadOnlySpan<T> span)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
         var rented = ArrayPool<TResult>.Shared.Rent(span.Length);
+        var sorted = false;
 
         try
         {
             for (var i = 0; i < span.Length; i++)
             {
-                rented[i] = NumericsNumberHelper.ConvertInputChecked<T, TResult>(span[i]);
+                var value = NumericsNumberHelper.ConvertInputChecked<T, TResult>(span[i]);
+                if (TResult.IsNaN(value))
+                {
+                    return null;
+                }
+
+                rented[i] = value;
             }
 
             rented.AsSpan(0, span.Length).Sort();
+            sorted = true;
+            return rented;
         }
-        catch
+        finally
         {
-            ReturnRented(rented);
-            throw;
+            if (!sorted)
+            {
+                ReturnRented(rented);
+            }
         }
-
-        return rented;
     }
 
     private static void ReturnRented<T>(T[] rented)
@@ -251,11 +270,6 @@ public static partial class SpanPrimitives
         QuantileMethod method)
         where T : struct, IFloatingPointIeee754<T>
     {
-        if (T.IsNaN(sorted[0]))
-        {
-            return T.NaN;
-        }
-
         // The position is found in double, and only the interpolation is in T.
         var length = (double)sorted.Length;
         var share = numerator * length / denominator;
@@ -346,7 +360,7 @@ public static partial class SpanPrimitives
         }
     }
 
-    private static void ValidateQuantileMethod(QuantileMethod method)
+    internal static void ValidateQuantileMethod(QuantileMethod method)
     {
         if ((uint)method > (uint)QuantileMethod.NormalUnbiased)
         {

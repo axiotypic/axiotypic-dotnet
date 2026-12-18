@@ -113,7 +113,9 @@ public sealed class DescriptiveStatisticsTests
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => SpanPrimitives.Quantile<double>(values, 1.1));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => SpanPrimitives.Quantile<double>(values, double.NaN));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => SpanPrimitives.Quantile<double>(values, 0.5, unknown));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Series.Create(values).Quantiles(4, unknown));
+        // Validate the method before trying to allocate a result of this length.
+        _ = Assert.Throws<ArgumentOutOfRangeException>(
+            "method", () => Series.Create(values).Quantiles(int.MaxValue, unknown));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => Series.Create(values).Describe((QuantileMethod)(-1)));
         _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.Quantile<double>([], 0.5));
         _ = Assert.Throws<NumericsArgumentException>(() =>

@@ -57,6 +57,23 @@ public static partial class SpanPrimitives
 
         var rented = RentSorted<T, TResult>(span);
 
+        if (rented is null)
+        {
+            return new DescriptiveStatistics<TResult>
+            {
+                Count = span.Length,
+                Mean = TResult.NaN,
+                StandardDeviation = TResult.NaN,
+                Minimum = TResult.NaN,
+                LowerQuartile = TResult.NaN,
+                Median = TResult.NaN,
+                UpperQuartile = TResult.NaN,
+                Maximum = TResult.NaN,
+                Skewness = TResult.NaN,
+                Kurtosis = TResult.NaN,
+            };
+        }
+
         try
         {
             ReadOnlySpan<TResult> sorted = rented.AsSpan(0, span.Length);
@@ -70,9 +87,7 @@ public static partial class SpanPrimitives
                 LowerQuartile = QuantileOfSorted(sorted, 0.25, 1.0, method),
                 Median = QuantileOfSorted(sorted, 0.5, 1.0, method),
                 UpperQuartile = QuantileOfSorted(sorted, 0.75, 1.0, method),
-
-                // A missing value sorts first, so the last value can be present when another is missing.
-                Maximum = TResult.IsNaN(sorted[0]) ? TResult.NaN : sorted[^1],
+                Maximum = sorted[^1],
                 Skewness = span.Length < 3 ? TResult.NaN : Skewness<T, TResult>(span),
                 Kurtosis = span.Length < 4 ? TResult.NaN : Kurtosis<T, TResult>(span),
             };

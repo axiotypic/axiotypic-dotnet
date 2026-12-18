@@ -307,6 +307,9 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
             {
                 CompareToMethod = compareToMethod,
                 SupportsUnaryNegation = supportsUnaryNegation,
+                UseGenericMultiply = UseGenericOperator(containedTypeSymbol, "Multiply"),
+                UseGenericDivision = UseGenericOperator(containedTypeSymbol, "Division"),
+                UseGenericModulus = UseGenericOperator(containedTypeSymbol, "Modulus"),
             },
             _ => throw new NotImplementedException()
         };
@@ -525,6 +528,24 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         var digest = algorithm.ComputeHash(Encoding.UTF8.GetBytes(name));
         _ = hint.Append('_').Append(BitConverter.ToString(digest).Replace("-", string.Empty)).Append(".g.cs");
         return hint.ToString();
+    }
+
+    private static bool UseGenericOperator(ITypeSymbol type, string name)
+    {
+        // Keep the operator a direct expression would invoke. An explicit implementation of the
+        // same operation may use different rounding or overflow rules.
+        if (type.GetMembers("op_" + name).OfType<IMethodSymbol>().Any(method =>
+            method.MethodKind == MethodKind.UserDefinedOperator && method.DeclaredAccessibility == Accessibility.Public
+            && method.Parameters.Length == 2 && method.Parameters.All(p => SymbolEqualityComparer.Default.Equals(p.Type, type))
+            && SymbolEqualityComparer.Default.Equals(method.ReturnType, type)))
+        {
+            return false;
+        }
+
+        var interfaceName = "I" + name + "Operators";
+        return type.AllInterfaces.Any(contract => contract.Name == interfaceName && contract.Arity == 3
+            && contract.ContainingType is null && contract.ContainingNamespace.ToDisplayString() == "System.Numerics"
+            && contract.TypeArguments.All(argument => SymbolEqualityComparer.Default.Equals(argument, type)));
     }
 
     private static bool ImplementsSystemInterface(ITypeSymbol type, string name, bool selfTyped = false)

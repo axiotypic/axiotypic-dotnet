@@ -6,6 +6,17 @@ namespace Axiotypic.Collections.Generic;
 public class SetTests
 {
     [Fact]
+    public void SetBuilders_AcceptElementsWithoutIEquatable()
+    {
+        var item = new object();
+        Set<object> set = [item, item];
+        ReadOnlyWrappedSet<object> wrapped = [item, item];
+
+        Assert.Same(item, Assert.Single(set));
+        Assert.Same(item, Assert.Single(wrapped));
+    }
+
+    [Fact]
     public void Create()
     {
         Set<int> set = [1, 2, 3, 4, 5, 6, 7, 8, 9];

@@ -42,12 +42,12 @@ public static class TTest
 
         return CreateResult(
             // The value tested is a double, so compare a sample without any spread with it in that type.
-            Sum(mean, -populationMean * scale, deviation == 0.0 ? 0.0 : rest),
+            Sum(mean * scale, -populationMean * scale, deviation == 0.0 ? 0.0 : rest),
             exponent,
             deviation / Math.Sqrt(sample.Length),
             exponent,
             sample.Length - 1,
-            SpanPrimitives.Mean<T, double>(sample),
+            mean,
             alternative);
     }
 
@@ -170,8 +170,6 @@ public static class TTest
                 "A t-test with equal variances needs a value in each sample, and three values in all.");
         }
 
-        var exponent = GetExponent(Math.Max(GetMagnitude(x), GetMagnitude(y)));
-        var scale = double.ScaleB(1.0, -exponent);
         var pooled = (double)x.Length + y.Length - 2.0;
 
         // With equal variances, each sample adds its share of the one variance. Otherwise these are standard errors.
@@ -186,17 +184,30 @@ public static class TTest
         var partY = varianceY.GetStandardDeviation(errorExponent)
             * (equalVariances ? sizeFactor : 1.0 / Math.Sqrt(y.Length));
 
-        // Large means can nearly cancel each other or the difference to test, so what each one rounds off matters.
-        var (meanX, restX) = GetMean(x, scale, partX == 0.0);
-        var (meanY, restY) = GetMean(y, scale, partY == 0.0);
+        // A large constant can cancel the difference to test, leaving a sample too small for the same scale.
+        var exponentX = GetExponent(GetMagnitude(x));
+        var exponentY = GetExponent(GetMagnitude(y));
+        var (meanX, restX) = GetMean(x, double.ScaleB(1.0, -exponentX), partX == 0.0);
+        var (meanY, restY) = GetMean(y, double.ScaleB(1.0, -exponentY), partY == 0.0);
+        var exponent = Math.Max(exponentX, exponentY);
+        var scale = double.ScaleB(1.0, -exponent);
+        var scaledRestX = double.ScaleB(restX, exponentX - exponent);
+        var scaledRestY = double.ScaleB(restY, exponentY - exponent);
+        var estimate = double.ScaleB(Sum(meanX * scale, -meanY * scale, scaledRestX, -scaledRestY), exponent);
+        var (distance, distanceExponent) =
+            // With two equal constants, scaling a nonzero difference down could erase it.
+            partX == 0.0 && partY == 0.0 && estimate == 0.0 ? (-difference, 0)
+            : meanX == difference && restX == 0.0 ? (-double.ScaleB(meanY, -exponentY) - restY, exponentY)
+            : meanY == -difference && restY == 0.0 ? (double.ScaleB(meanX, -exponentX) + restX, exponentX)
+            : (Sum(meanX * scale, -meanY * scale, -difference * scale, scaledRestX, -scaledRestY), exponent);
 
         return CreateResult(
-            Sum(meanX, -meanY, -difference * scale, restX, -restY),
-            exponent,
+            distance,
+            distanceExponent,
             double.Hypot(partX, partY),
             errorExponent,
             equalVariances ? pooled : GetWelchDegreesOfFreedom(partX, partY, x.Length - 1.0, y.Length - 1.0),
-            double.ScaleB(Sum(meanX, -meanY, restX, -restY), exponent),
+            estimate,
             alternative);
     }
 
@@ -292,11 +303,11 @@ public static class TTest
     /// </summary>
     private static int GetExponent(double magnitude)
     {
-        // Below this limit, one over the power of two would be infinite.
-        return magnitude > 0.0 ? Math.Max(Math.ILogB(magnitude), -1022) : 0;
+        // The reciprocal must stay finite. Use the smallest scale also for an error that rounded to zero.
+        return Math.Max(Math.ILogB(magnitude), -1022);
     }
 
-    /// <summary>Gets the mean of scaled values in two parts, which are a rounded mean and what is left over.</summary>
+    /// <summary>Gets the mean in the original units and the scaled remainder after rounding it.</summary>
     private static (double Mean, double Remainder) GetMean<T>(ReadOnlySpan<T> span, double scale, bool isConstant)
         where T : struct, INumberBase<T>
     {
@@ -310,7 +321,7 @@ public static class TTest
             rest.Add(GetDistance(item, mean, scale));
         }
 
-        return (mean * scale, rest.GetSum() / values.Length);
+        return (mean, rest.GetSum() / values.Length);
     }
 
     /// <summary>Gets the scaled difference of each pair, and whether they are all finite.</summary>
@@ -351,15 +362,23 @@ public static class TTest
         {
             var nearest = T.CreateSaturating(origin);
 
-            // Values of the same sign can be subtracted without overflow, the smaller from the larger if the type is
-            // unsigned. Those of different signs add up, so converting them first loses nothing that matters.
+            // Opposite signs add magnitudes, so converting them first loses nothing that matters.
             if (T.IsNegative(item) == T.IsNegative(nearest))
             {
-                var distance = T.MaxMagnitude(item, nearest) == item
-                    ? NumericsNumberHelper.ConvertInputChecked<T, double>(item - nearest)
-                    : -NumericsNumberHelper.ConvertInputChecked<T, double>(nearest - item);
+                var distance = NumericsNumberHelper.SubtractSameSign(item, nearest);
+                var rounded = NumericsNumberHelper.ConvertInputChecked<T, double>(nearest);
+                if (Math.Abs(rounded) >= (1L << 53) && T.IsInteger(nearest))
+                {
+                    // A saturated integer can round back to an out-of-range origin, as long.MaxValue
+                    // does at 2^63. Half the rounded value fits and is integral. Subtract it twice
+                    // in the input type to recover the rounding error, even at the 128-bit limits.
+                    var half = typeof(T) == typeof(decimal)
+                        ? T.CreateChecked((Int128)(rounded * 0.5))
+                        : T.CreateChecked(rounded * 0.5);
+                    distance += NumericsNumberHelper.SubtractSameSign(nearest - half, half);
+                }
 
-                return (distance - (origin - NumericsNumberHelper.ConvertInputChecked<T, double>(nearest))) * scale;
+                return (distance - (origin - rounded)) * scale;
             }
         }
 

@@ -50,6 +50,28 @@ public class CoverageJsonDataPointTests
         Assert.Equal(point3D, JsonSerializer.Deserialize<DataPoint3D<T>>(point3DJson, options));
     }
 
+    [Fact]
+    public void CustomCoordinateConverters_PreserveLargeNumbersAndSignedZero()
+    {
+        Check<NaFloat<double>>(double.MaxValue, -0.0, double.MinValue,
+            "1.7976931348623157E+308", "-0", "-1.7976931348623157E+308");
+        Check<NaFloat<float>>(float.MaxValue, -0f, 0.1f, "3.4028235E+38", "-0", "0.1");
+        Check<NaInt<ulong>>(0UL, ulong.MaxValue - 1, 1UL, "0", "18446744073709551614", "1");
+        Check(Int128.MinValue, Int128.MaxValue, Int128.Zero,
+            "-170141183460469231731687303715884105728", "170141183460469231731687303715884105727", "0");
+        Check(UInt128.MaxValue, UInt128.Zero, UInt128.One,
+            "340282366920938463463374607431768211455", "0", "1");
+
+        static void Check<T>(T x, T y, T z, string xJson, string yJson, string zJson)
+            where T : struct, INumber<T>
+        {
+            var options = new JsonSerializerOptions();
+            options.Converters.AddDataPointArrayJsonConverter<T>();
+            options.Converters.AddDataPoint3DArrayJsonConverter<T>();
+            AssertRoundTrip(x, y, z, xJson, yJson, zJson, options);
+        }
+    }
+
     [Theory]
     [InlineData(CoverageJson.Reflected)]
     [InlineData(CoverageJson.SourceGenerated)]

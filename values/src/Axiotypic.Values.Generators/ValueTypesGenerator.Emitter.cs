@@ -25,8 +25,7 @@ public partial class ValueTypesGenerator
             // must still work for an uninitialised instance.
             var readValue = spec.RejectDefault ? GuardedValueMethodName + "()" : spec.ValueFieldName;
 
-            // Applies the operator through its generic-math interface, the only form every underlying type
-            // has: a type can implement the interface explicitly and need not support arithmetic with int.
+            // A type can implement a generic-math interface explicitly and need not support arithmetic with int.
             void WriteGenericOperator(string operatorToken, string name, string constraint, string summary, bool binary = false)
             {
                 var parameters = binary
@@ -870,36 +869,30 @@ public partial class ValueTypesGenerator
 
             if (spec is DivisibleValueTypeGenerationSpec ratioSpec)
             {
-                if (ratioSpec.EmitMultiplicationOperator)
-                {
-                    writer.WriteBlock(
-                        $"""
-                         /// <summary>
-                         /// Multiplies two <see cref="{spec.ValueTypeName}"/> values.
-                         /// </summary>
-                         public static {spec.ValueTypeName} operator *({spec.ValueTypeName} left, {spec.ValueTypeName} right) => ({spec.ValueTypeName})(left.{readValue} * right.{readValue});
-                         """);
-                }
+                WriteBinaryOperator("*", "Multiply", ratioSpec.UseGenericMultiply,
+                    $"Multiplies two <see cref=\"{spec.ValueTypeName}\"/> values.");
+                WriteBinaryOperator("/", "Division", ratioSpec.UseGenericDivision,
+                    $"Divides one <see cref=\"{spec.ValueTypeName}\"/> by another.");
+                WriteBinaryOperator("%", "Modulus", ratioSpec.UseGenericModulus,
+                    "Returns the remainder of dividing <paramref name=\"left\"/> by <paramref name=\"right\"/>.");
 
-                if (ratioSpec.EmitDivisionOperator)
+                void WriteBinaryOperator(string token, string name, bool useGeneric, string summary)
                 {
-                    writer.WriteBlock(
-                        $"""
-                         /// <summary>
-                         /// Divides one <see cref="{spec.ValueTypeName}"/> by another.
-                         /// </summary>
-                         public static {spec.ValueTypeName} operator /({spec.ValueTypeName} left, {spec.ValueTypeName} right) => ({spec.ValueTypeName})(left.{readValue} / right.{readValue});
-                         """);
-                }
+                    if (useGeneric)
+                    {
+                        WriteGenericOperator(token, name, $"global::System.Numerics.I{name}Operators<__T, __T, __T>",
+                            summary, binary: true);
+                        return;
+                    }
 
-                if (ratioSpec.EmitModulusOperator)
-                {
+                    // IDivisibleValue requires these operators on the wrapper only. The underlying
+                    // type may provide an ordinary operator without the corresponding interface.
                     writer.WriteBlock(
                         $"""
                          /// <summary>
-                         /// Returns the remainder of dividing <paramref name="left"/> by <paramref name="right"/>.
+                         /// {summary}
                          /// </summary>
-                         public static {spec.ValueTypeName} operator %({spec.ValueTypeName} left, {spec.ValueTypeName} right) => ({spec.ValueTypeName})(left.{readValue} % right.{readValue});
+                         public static {spec.ValueTypeName} operator {token}({spec.ValueTypeName} left, {spec.ValueTypeName} right) => ({spec.ValueTypeName})(left.{readValue} {token} right.{readValue});
                          """);
                 }
             }

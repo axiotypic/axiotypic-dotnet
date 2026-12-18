@@ -40,6 +40,22 @@ public class ValuesRegressionTests
     }
 
     [Fact]
+    public void Uri_paths_skip_empty_parts_and_enforce_the_combined_length_including_separators()
+    {
+        var tail = new UriAsciiPath(new string('x', UriAsciiPath.MaxLength - 2));
+        var fullPath = new UriAsciiPath("a").Append(default, tail, default);
+        Assert.Equal(UriAsciiPath.MaxLength, fullPath.Length);
+        Assert.Equal("/a/" + tail + "/", fullPath.ToAbsolutePath());
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => tail.Append(new UriAsciiPath("ab")));
+
+        var slugTail = new UriSlug(new string('y', UriSlug.MaxLength - 2));
+        var fullSlug = UriSlug.Empty.Append(new UriSlug("a"), default, slugTail);
+        Assert.Equal(UriSlug.MaxLength, fullSlug.Length);
+        Assert.Equal("/a/" + slugTail + "/", fullSlug.ToAbsolutePath());
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => slugTail.Append(default, new UriSlug("ab")));
+    }
+
+    [Fact]
     public void UriAsciiPath_Subpath_RejectsExposedDotSegment()
     {
         var path = UriAsciiPath.Parse("a/b..", CultureInfo.InvariantCulture);

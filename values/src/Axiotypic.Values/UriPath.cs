@@ -4,9 +4,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Values.Primitives;
-using Axiotypic.Values.Primitives.Runtime.Helpers;
 using Axiotypic.Values.Text.Json.Serialization;
-using CommunityToolkit.HighPerformance.Buffers;
 
 namespace Axiotypic.Values;
 
@@ -321,41 +319,7 @@ public readonly partial struct UriPath : IComparableValue<UriPath, CharSequence>
     /// </summary>
     public static bool TryParseSanitised(ReadOnlySpan<char> s, out UriPath value)
     {
-        if (s.IsEmpty)
-        {
-            value = Empty;
-            return true;
-        }
-
-        s = s.TrimOnce('/');
-
-        if (s.IsEmpty)
-        {
-            value = Empty;
-            return true;
-        }
-
-        if (s.Length <= MaxLength)
-        {
-            var rented = SpanOwner<char>.Empty;
-
-            Span<char> buffer = MemoryThresholds.CanStackalloc<char>(s.Length)
-                ? stackalloc char[s.Length]
-                : (rented = SpanOwner<char>.Allocate(s.Length)).Span;
-
-            using (rented)
-            {
-                var written = s.ToLowerInvariant(buffer);
-
-                if (written >= 0)
-                {
-                    return TryParse(buffer[..written], out value);
-                }
-            }
-        }
-
-        value = default;
-        return false;
+        return UriPathHelper.TryParseSanitised(s, out value);
     }
 
     /// <summary>
@@ -496,36 +460,11 @@ public readonly partial struct UriPath : IComparableValue<UriPath, CharSequence>
     }
 
     /// <summary>
-    /// Creates an absolute path by prepending and appending '/' characters to the current path.
+    /// Surrounds a nonempty path with slashes. An empty path becomes '/'.
     /// </summary>
     public string ToAbsolutePath()
     {
-        if (_value.IsEmpty)
-        {
-            return "/";
-        }
-
-        var requiredLength = _value.Length + 2;
-
-        var rented = SpanOwner<char>.Empty;
-
-        Span<char> buffer = MemoryThresholds.CanStackalloc<char>(requiredLength)
-            ? stackalloc char[requiredLength]
-            : (rented = SpanOwner<char>.Allocate(requiredLength)).Span;
-
-        using (rented)
-        {
-            if (rented.Length > 0)
-            {
-                buffer = buffer[..requiredLength];
-            }
-
-            buffer[0] = '/';
-            _value.Span.CopyTo(buffer[1..]);
-            buffer[^1] = '/';
-
-            return buffer.ToString();
-        }
+        return IsEmpty ? "/" : string.Concat("/", _value.Span, "/");
     }
 
     /// <summary>

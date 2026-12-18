@@ -20,6 +20,23 @@ public class CoverageJsonSeriesValuesReaderTests
     }
 
     [Fact]
+    public void ShortScalars_DecodeEscapesAndRejectOversizedTokens()
+    {
+        var floats = Assert.IsType<Series<double>>(ReadValues(
+            """{"d":"float64","v":["\u002d\u0049\u006e\u0066\u0069\u006e\u0069\u0074\u0079"]}"""));
+        Assert.Equal(double.NegativeInfinity, floats[0]);
+
+        var longText = new string('X', 32768);
+        foreach (var tag in new[] { "char", "na_char", "float32", "na_float64", "na_int32" })
+        {
+            var json = $$"""{"d":"{{tag}}","v":["{{longText}}"]}""";
+            _ = Assert.Throws<JsonException>(() => ReadValues(json));
+        }
+
+        _ = Assert.Throws<JsonException>(() => ReadValues("""{"d":"char","v":["\ud800"]}"""));
+    }
+
+    [Fact]
     public void RejectedNamesAndValuesCannotAddLinesOrLongStringsToDiagnostics()
     {
         var input = new string('x', 1024);
@@ -354,8 +371,8 @@ public class CoverageJsonSeriesValuesReaderTests
     [InlineData("bool", "[1]", "Expected boolean value")]
     [InlineData("bool", "[\"true\"]", "Expected boolean value")]
     [InlineData("bool", "[null]", "Expected boolean value")]
-    [InlineData("na_bool", "[0]", "Expected boolean value")]
-    [InlineData("na_bool", "[\"false\"]", "Expected boolean value")]
+    [InlineData("na_bool", "[0]", "Expected boolean or null value")]
+    [InlineData("na_bool", "[\"false\"]", "Expected boolean or null value")]
     [InlineData("string", "[[\"a\"]]", "Expected scalar series value")]
     [InlineData("na_bool", "[true,{}]", "Expected scalar series value")]
     [InlineData("float64", "[[]]", "Expected scalar series value")]

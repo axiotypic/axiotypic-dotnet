@@ -93,28 +93,13 @@ public class Series<T>
         string? name = null,
         CategorySet<T>? categories = null,
         ValueLabelCollection<T>? valueLabels = null)
-        : base(GetDataType<T>(), typeof(T), memory.Length, name)
+        : this(memory, name, categories, valueLabels, skipCategoryValidation: false)
     {
-        _memory = memory;
-        _categories = categories;
-        _valueLabels = valueLabels;
-
-        if (_categories is not null)
-        {
-            CategoryValidation.ThrowIfNotCategory<T>(memory.Span, _categories);
-        }
     }
 
-    /// <summary>
-    /// "Trusted" ctor used by <see cref="Slice(int)"/> and <see cref="Slice(int, int)"/>.
-    /// The slice inherits metadata from a source that already validated all of its
-    /// elements against <paramref name="categories"/>, so each element of the
-    /// slice is necessarily in the set. Skipping re-validation avoids an
-    /// O(length) check on every slice and, crucially, prevents slicing from throwing
-    /// in the presence of externally-mutated category sets — consistent with the
-    /// documented "no runtime enforcement" contract.
-    /// </summary>
-    private Series(
+    // Shared slices skip revalidation. Other views and copies validate inherited categories
+    // only when the source is categorical. A newly supplied set is always checked, even if empty.
+    internal Series(
         Memory<T> memory,
         string? name,
         CategorySet<T>? categories,
@@ -125,7 +110,11 @@ public class Series<T>
         _memory = memory;
         _categories = categories;
         _valueLabels = valueLabels;
-        _ = skipCategoryValidation;
+
+        if (!skipCategoryValidation && categories is not null)
+        {
+            CategoryValidation.ThrowIfNotCategory<T>(memory.Span, categories);
+        }
     }
 
     /// <summary>
@@ -159,6 +148,11 @@ public class Series<T>
     /// <inheritdoc />
     [MemberNotNullWhen(true, nameof(_categories))]
     public override bool IsCategorical => _categories is not null && !_categories.IsEmpty;
+
+    // Leave a lazily created empty set behind, but retain rules for future additions.
+    private CategorySet<T>? CategoriesToCarry =>
+        IsCategorical || _categories is { IsOrdered: true } or { Comparers.PreserveWhenEmpty: true }
+            ? _categories : null;
 
     /// <summary>
     /// The set of allowed values for this series.
@@ -279,8 +273,9 @@ public class Series<T>
         return new ReadOnlySeries<T>(
             _memory,
             Name,
-            IsCategorical ? _categories.AsReadOnly() : null,
-            HasValueLabels ? _valueLabels?.AsReadOnly() : null);
+            CategoriesToCarry?.AsReadOnly(),
+            HasValueLabels ? _valueLabels?.AsReadOnly() : null,
+            skipCategoryValidation: !IsCategorical);
     }
 
     /// <summary>
@@ -291,10 +286,8 @@ public class Series<T>
     /// <param name="name">The name to assign to the new series. Pass <see langword="null"/> to clear.</param>
     public Series<T> WithName(string? name)
     {
-        // Only pass _categories through if the series is actually categorical. The
-        // lazy Categories getter creates an empty CategorySet on first access, which
-        // would otherwise trip the non-empty-set validation in the ctor.
-        return new Series<T>(_memory, name, IsCategorical ? _categories : null, _valueLabels);
+        return new Series<T>(
+            _memory, name, CategoriesToCarry, _valueLabels, skipCategoryValidation: !IsCategorical);
     }
 
     /// <summary>
@@ -330,10 +323,8 @@ public class Series<T>
     /// </remarks>
     public Series<T> WithValueLabels(ValueLabelCollection<T>? valueLabels)
     {
-        // Only pass _categories through if the series is actually categorical. The
-        // lazy Categories getter creates an empty CategorySet on first access, which
-        // would otherwise trip the non-empty-set validation in the ctor.
-        return new Series<T>(_memory, Name, IsCategorical ? _categories : null, valueLabels);
+        return new Series<T>(
+            _memory, Name, CategoriesToCarry, valueLabels, skipCategoryValidation: !IsCategorical);
     }
 
     IReadOnlySeries<T> ISeries<T>.AsReadOnly()
@@ -443,8 +434,9 @@ public class Series<T>
         return new Series<T>(
             _memory.Slice(start, length),
             Name,
-            IsCategorical ? _categories.Copy() : null,
-            _valueLabels is null ? null : new(_valueLabels));
+            CategoriesToCarry?.Copy(),
+            _valueLabels is null ? null : new(_valueLabels),
+            skipCategoryValidation: !IsCategorical);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

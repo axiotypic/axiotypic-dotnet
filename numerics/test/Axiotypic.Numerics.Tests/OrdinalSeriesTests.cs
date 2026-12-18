@@ -1,6 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
+using System.Numerics;
+
 namespace Axiotypic.Numerics;
 
 public sealed class OrdinalSeriesTests
@@ -257,6 +260,93 @@ public sealed class OrdinalSeriesTests
         Assert.Equal(0, counts[Array.IndexOf(listed, "green")]);
         Assert.Equal(3, counts[Array.IndexOf(listed, "blue")]);
         Assert.Equal(counts, series.AsReadOnly().CategoryCounts());
+    }
+
+    [Fact]
+    public void SortedCategoryCopies_PreserveMembershipAndIterationOrder()
+    {
+        var sorted = new SortedSet<string>(StringComparer.OrdinalIgnoreCase) { "low", "high" };
+        var categories = CategorySet.Create(sorted);
+        var series = Series.Create(["LOW", "low", "High"], "level", categories);
+
+        var copy = series.Slice(0, 3, copy: true);
+        var readOnlyCopy = series.AsReadOnly().Slice(0, 3, copy: true);
+        var mutable = series.AsReadOnly().ToSeries();
+        sorted.Clear();
+
+        Assert.False(copy.IsOrdinal);
+        Assert.Equal([1, 2], copy.CategoryCounts());
+        Assert.Equal([1, 2], readOnlyCopy.CategoryCounts());
+        Assert.Equal([1, 2], mutable.CategoryCounts());
+        Assert.True(copy.Categories.Add("first"));
+        Assert.Equal(["first", "high", "low"], copy.Categories);
+    }
+
+    [Fact]
+    public void SortedCategoryCounts_CanDistinguishTheTwoZeros()
+    {
+        var sorted = new SortedSet<double>(new TotalOrderIeee754Comparer<double>()) { 0.0, -0.0 };
+        var series = Series.Create([0.0, -0.0, -0.0], categories: CategorySet.Create(sorted));
+
+        Assert.Equal([2, 1], series.CategoryCounts());
+        Assert.Equal([2, 1], series.AsReadOnly().ToSeries().CategoryCounts());
+    }
+
+    [Fact]
+    public void ImmutableCategoryCopies_KeepTheirComparers()
+    {
+        var hash = ImmutableHashSet.Create(StringComparer.OrdinalIgnoreCase, "low", "high");
+        var sorted = ImmutableSortedSet.Create(StringComparer.OrdinalIgnoreCase, "low", "high");
+
+        Assert.True(ReadOnlyCategorySet.Create(hash).Copy().SetEquals(["LOW", "HIGH"]));
+        Assert.False(ReadOnlyCategorySet.Create(sorted).ToCategorySet().Add("LOW"));
+    }
+
+    [Fact]
+    public void CategoryCounts_RespectTheMembershipRulesOfADerivedHashSet()
+    {
+        var categories = CategorySet.Create(new CaseInsensitiveSet { "low", "high" });
+        var series = Series.Create(["low", "LOW", "High"], categories: categories);
+
+        Assert.Equal([2, 1], series.CategoryCounts());
+    }
+
+    private sealed class CaseInsensitiveSet : HashSet<string>, ISet<string>
+    {
+        bool ICollection<string>.Contains(string item) => this.Contains(item, StringComparer.OrdinalIgnoreCase);
+
+        bool ISet<string>.SetEquals(IEnumerable<string> other)
+            => new HashSet<string>(this, StringComparer.OrdinalIgnoreCase).SetEquals(other);
+    }
+
+    [Fact]
+    public void CopiesAndViews_KeepTheWrappedHashSetsComparer()
+    {
+        var set = new HashSet<string>(["low", "high"], StringComparer.OrdinalIgnoreCase);
+        var categories = CategorySet.Create((ISet<string>)set);
+        var series = Series.Create(["LOW", "low", "High"], "level", new CategorySet<string>(categories));
+        var view = series.AsReadOnly();
+        var copy = series.Slice(0, 3, copy: true);
+        var readOnlyCopy = view.Slice(0, 3, copy: true);
+        var mutable = view.ToSeries();
+        var wrapped = ReadOnlyCategorySet.Create((IReadOnlySet<string>)set).Copy();
+
+        set.Clear();
+
+        Assert.Equal([2, 1], copy.CategoryCounts());
+        Assert.Equal([2, 1], readOnlyCopy.CategoryCounts());
+        Assert.Equal([2, 1], mutable.CategoryCounts());
+        Assert.True(wrapped.Contains("LOW"));
+    }
+
+    [Fact]
+    public void CategoryCounts_UsesTheSetsComparerEvenWhenDefaultEqualityMergesCategories()
+    {
+        var categories = new HashSet<double>([0.0, -0.0], new TotalOrderIeee754Comparer<double>());
+        var series = Series.Create([0.0, -0.0, -0.0], categories: CategorySet.Create((ISet<double>)categories));
+
+        Assert.Equal([1, 2], series.CategoryCounts());
+        Assert.Equal([1, 2], series.AsReadOnly().ToSeries().CategoryCounts());
     }
 
     [Fact]

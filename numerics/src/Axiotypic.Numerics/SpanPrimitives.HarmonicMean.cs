@@ -22,10 +22,10 @@ public static partial class SpanPrimitives
     }
 
     /// <summary>
-    /// Gets the harmonic mean of a non-empty sequence, accumulating into
-    /// <typeparamref name="TResult"/>: <c>n / Σ(1/xᵢ)</c>.
+    /// Gets the harmonic mean <c>n / Σ(1/xᵢ)</c> of a non-empty sequence.
     /// </summary>
     /// <remarks>
+    /// A <see cref="Half"/> or <see cref="float"/> result is computed in <see cref="double"/>.
     /// IEEE 754 reciprocals of zero produce <c>±∞</c>; a single infinity in the
     /// reciprocal sum yields zero. Decimal division by zero throws
     /// <see cref="DivideByZeroException"/>.
@@ -38,13 +38,17 @@ public static partial class SpanPrimitives
     {
         EmptySequenceException.ThrowIfEmpty(sequence);
 
-        // https://en.wikipedia.org/wiki/Harmonic_mean
-        var reciprocalSum = TResult.AdditiveIdentity;
-        for (var i = 0; i < sequence.Length; i++)
+        if (NumericsNumberHelper.IsNarrowerThanDouble<TResult>())
         {
-            reciprocalSum += TResult.One / NumericsNumberHelper.ConvertInputChecked<T, TResult>(sequence[i]);
+            return TResult.CreateChecked(HarmonicMean<T, double>(sequence));
         }
 
-        return TResult.CreateChecked(sequence.Length) / reciprocalSum;
+        var accumulator = new HarmonicMeanAccumulator<TResult>();
+        foreach (var value in sequence)
+        {
+            accumulator.Add(NumericsNumberHelper.ConvertInputChecked<T, TResult>(value));
+        }
+
+        return accumulator.GetMean(sequence.Length);
     }
 }

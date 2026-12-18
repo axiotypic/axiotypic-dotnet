@@ -8,6 +8,63 @@ namespace Axiotypic.Collections.Generic;
 public class ReadOnlyKeyedValueCollectionTests
 {
     [Fact]
+    public void Keys_RemainLiveWithoutExposingTheBackingDictionary()
+    {
+        var collection = new TestReadOnlyKeyedValueCollection([1]);
+        var keys = collection.Keys;
+        ((ICollection<int>)collection).Add(2);
+
+        Assert.Equal(["1", "2"], keys);
+        Assert.Contains("2", keys);
+        var view = Assert.IsAssignableFrom<System.Collections.ICollection>(keys);
+        Assert.IsNotAssignableFrom<IDictionary<string, int>>(view.SyncRoot);
+        Assert.False(view.IsSynchronized);
+        object[] copy = new object[2];
+        view.CopyTo(copy, 0);
+        Assert.Equal(["1", "2"], copy);
+    }
+
+    [Fact]
+    public void Copy_OfSameType_PreservesKeysBeforeSelectorIsInitialized()
+    {
+        var original = new ConfiguredCollection(value => value.ToString("X", CultureInfo.InvariantCulture));
+        ((ICollection<int>)original).Add(12);
+        var copy = new ConfiguredCollection(original);
+        ((ICollection<int>)original).Clear();
+
+        Assert.Equal(12, copy["C"]);
+        Assert.Contains(12, copy);
+    }
+
+    private sealed class ConfiguredCollection : ReadOnlyKeyedValueCollection<string, int>
+    {
+        private readonly Func<int, string> _selector;
+
+        public ConfiguredCollection(Func<int, string> selector) => _selector = selector;
+
+        public ConfiguredCollection(ConfiguredCollection source) : base(source) => _selector = source._selector;
+
+        protected override string GetKeyForItem(int item) => _selector(item);
+    }
+
+    [Fact]
+    public void Copy_UsesTheDestinationKeySelector()
+    {
+        var source = new TestReadOnlyKeyedValueCollection([12, 15]);
+        var copy = new HexCollection(source);
+
+        Assert.Equal(12, copy["C"]);
+        Assert.True(copy.ContainsKey("F"));
+        Assert.False(copy.ContainsKey("12"));
+        Assert.Contains(15, copy);
+    }
+
+    private sealed class HexCollection(IEnumerable<int> items) : ReadOnlyKeyedValueCollection<string, int>(items)
+    {
+        protected override string GetKeyForItem(int item) => item.ToString("X", CultureInfo.InvariantCulture);
+    }
+
+    [Fact]
     public void Equal_returns_true_identical_value_collections()
     {
         var c1 = new TestReadOnlyKeyedValueCollection(Enumerable.Range(0, 20));

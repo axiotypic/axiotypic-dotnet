@@ -117,4 +117,16 @@ internal static partial class NumericsNumberHelper
     {
         return Unsafe.SizeOf<T>() <= 4 || IsComputedInDouble<T>();
     }
+
+    /// <summary>
+    /// Subtracts values of the same sign before conversion to keep differences between close integers and
+    /// decimals. Subtracting the smaller magnitude from the larger also works for unsigned types.
+    /// </summary>
+    internal static double SubtractSameSign<T>(T value, T origin)
+        where T : struct, INumberBase<T>
+    {
+        return T.MaxMagnitude(value, origin) == value
+            ? ConvertInputChecked<T, double>(value - origin)
+            : -ConvertInputChecked<T, double>(origin - value);
+    }
 }

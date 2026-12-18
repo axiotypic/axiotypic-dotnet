@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Diagnostics;
 using System.Numerics;
 using System.Text.Json;
 using Axiotypic.Collections.Memory;
@@ -274,20 +273,7 @@ public static class SeriesValuesJsonReader
         SeriesJsonFormat format = default)
         where T : struct, INumber<T>
     {
-        return ReadValues(ref reader, length, format, (ref r) =>
-        {
-            if (r.TryGetNumber<T>(out var num))
-            {
-                return num;
-            }
-
-            if (TryGetFloatingPointFromString<T>(ref r, out var value))
-            {
-                return value;
-            }
-
-            throw new JsonException("Expected number value");
-        });
+        return ReadValues(ref reader, length, format, SeriesJsonScalar.ReadNumber<T>);
     }
 
     /// <summary>Reads an NA-aware numeric series of <typeparamref name="TSelf"/> over <typeparamref name="T"/> from <paramref name="reader"/>.</summary>
@@ -298,55 +284,7 @@ public static class SeriesValuesJsonReader
         where T : struct, INumber<T>, IMinMaxValue<T>
         where TSelf : struct, INaNumber<TSelf, T>
     {
-        return ReadValues(ref reader, length, format, (ref r) =>
-        {
-            if (r.TokenType == JsonTokenType.Null)
-            {
-                return TSelf.Na;
-            }
-
-            if (r.TryGetNumber<T>(out var num))
-            {
-                try
-                {
-                    return TSelf.FromValue(num);
-                }
-                catch (ArgumentOutOfRangeException ex)
-                {
-                    throw new JsonException("Invalid series element value.", ex);
-                }
-            }
-
-            if (TryGetFloatingPointFromString<T>(ref r, out var value))
-            {
-                try
-                {
-                    return TSelf.FromValue(value);
-                }
-                catch (ArgumentOutOfRangeException ex)
-                {
-                    throw new JsonException("Invalid series element value.", ex);
-                }
-            }
-
-            if (r.TokenType == JsonTokenType.String)
-            {
-                var str = r.GetString();
-
-                Debug.Assert(str is not null);
-
-                if (str.Equals(NaValue.NaValueLabel, StringComparison.OrdinalIgnoreCase)
-                    || str.Equals(NaValue.NanValueLabel, StringComparison.OrdinalIgnoreCase)
-                    || str.Equals(NaValue.NullValueLabel, StringComparison.OrdinalIgnoreCase))
-                {
-                    return TSelf.Na;
-                }
-
-                throw new JsonException("Invalid string value for number.");
-            }
-
-            throw new JsonException("Expected number value");
-        });
+        return ReadValues(ref reader, length, format, SeriesJsonScalar.ReadNaNumber<TSelf, T>);
     }
 
     /// <summary>Reads a series of <see cref="string"/> from <paramref name="reader"/>.</summary>
@@ -355,15 +293,7 @@ public static class SeriesValuesJsonReader
         int length,
         SeriesJsonFormat format = default)
     {
-        return ReadValues(ref reader, length, format, (ref r) =>
-        {
-            if (r.TokenType != JsonTokenType.String)
-            {
-                throw new JsonException("Expected non-null string value.");
-            }
-
-            return r.GetString() ?? throw new JsonException("Expected non-null string value.");
-        });
+        return ReadValues(ref reader, length, format, SeriesJsonScalar.ReadString);
     }
 
     /// <summary>Reads an NA-aware series of <see cref="NaValue{T}"/> over <see cref="string"/> from <paramref name="reader"/>.</summary>
@@ -372,20 +302,7 @@ public static class SeriesValuesJsonReader
         int length,
         SeriesJsonFormat format = default)
     {
-        return ReadValues(ref reader, length, format, (ref r) =>
-        {
-            if (r.TokenType == JsonTokenType.Null)
-            {
-                return NaValue<string>.Na;
-            }
-
-            if (r.TokenType != JsonTokenType.String)
-            {
-                throw new JsonException("Expected string or null value.");
-            }
-
-            return (NaValue<string>)r.GetString();
-        });
+        return ReadValues(ref reader, length, format, SeriesJsonScalar.ReadNaString);
     }
 
     /// <summary>Reads a series of <see cref="DateTime"/> from <paramref name="reader"/>.</summary>
@@ -394,15 +311,7 @@ public static class SeriesValuesJsonReader
         int length,
         SeriesJsonFormat format = default)
     {
-        return ReadValues(ref reader, length, format, (ref r) =>
-        {
-            if (r.TokenType != JsonTokenType.String || !r.TryGetDateTime(out var dt))
-            {
-                throw new JsonException("Expected valid DateTime string.");
-            }
-
-            return dt;
-        });
+        return ReadValues(ref reader, length, format, SeriesJsonScalar.ReadDateTime);
     }
 
     /// <summary>Reads an NA-aware series of <see cref="NaValue{T}"/> over <see cref="DateTime"/> from <paramref name="reader"/>.</summary>
@@ -411,20 +320,7 @@ public static class SeriesValuesJsonReader
         int length,
         SeriesJsonFormat format = default)
     {
-        return ReadValues(ref reader, length, format, (ref r) =>
-        {
-            if (r.TokenType == JsonTokenType.Null)
-            {
-                return NaValue<DateTime>.Na;
-            }
-
-            if (r.TokenType != JsonTokenType.String || !r.TryGetDateTime(out var dt))
-            {
-                throw new JsonException("Expected valid DateTime string or null.");
-            }
-
-            return (NaValue<DateTime>)dt;
-        });
+        return ReadValues(ref reader, length, format, SeriesJsonScalar.ReadNaDateTime);
     }
 
     /// <summary>Reads a series of <see cref="DateTimeOffset"/> from <paramref name="reader"/>.</summary>
@@ -433,15 +329,7 @@ public static class SeriesValuesJsonReader
         int length,
         SeriesJsonFormat format = default)
     {
-        return ReadValues(ref reader, length, format, (ref r) =>
-        {
-            if (r.TokenType != JsonTokenType.String || !r.TryGetDateTimeOffset(out var dto))
-            {
-                throw new JsonException("Expected valid DateTimeOffset string.");
-            }
-
-            return dto;
-        });
+        return ReadValues(ref reader, length, format, SeriesJsonScalar.ReadDateTimeOffset);
     }
 
     /// <summary>Reads an NA-aware series of <see cref="NaValue{T}"/> over <see cref="DateTimeOffset"/>.</summary>
@@ -450,20 +338,7 @@ public static class SeriesValuesJsonReader
         int length,
         SeriesJsonFormat format = default)
     {
-        return ReadValues(ref reader, length, format, (ref r) =>
-        {
-            if (r.TokenType == JsonTokenType.Null)
-            {
-                return NaValue<DateTimeOffset>.Na;
-            }
-
-            if (r.TokenType != JsonTokenType.String || !r.TryGetDateTimeOffset(out var dto))
-            {
-                throw new JsonException("Expected valid DateTimeOffset string or null.");
-            }
-
-            return (NaValue<DateTimeOffset>)dto;
-        });
+        return ReadValues(ref reader, length, format, SeriesJsonScalar.ReadNaDateTimeOffset);
     }
 
     /// <summary>Reads a series of <see cref="char"/> from <paramref name="reader"/>.</summary>
@@ -472,22 +347,7 @@ public static class SeriesValuesJsonReader
         int length,
         SeriesJsonFormat format = default)
     {
-        return ReadValues(ref reader, length, format, (ref r) =>
-        {
-            if (r.TokenType != JsonTokenType.String)
-            {
-                throw new JsonException("Expected non-null string with single character.");
-            }
-
-            var s = r.GetString();
-
-            if (s is null || s.Length != 1)
-            {
-                throw new JsonException("Expected non-null string with single character.");
-            }
-
-            return s[0];
-        });
+        return ReadValues(ref reader, length, format, SeriesJsonScalar.ReadChar);
     }
 
     /// <summary>Reads an NA-aware series of <see cref="NaValue{T}"/> over <see cref="char"/>.</summary>
@@ -496,32 +356,7 @@ public static class SeriesValuesJsonReader
         int length,
         SeriesJsonFormat format = default)
     {
-        return ReadValues(ref reader, length, format, (ref r) =>
-        {
-            if (r.TokenType == JsonTokenType.Null)
-            {
-                return NaValue<char>.Na;
-            }
-
-            if (r.TokenType != JsonTokenType.String)
-            {
-                throw new JsonException("Expected non-null string with single character.");
-            }
-
-            var s = r.GetString();
-
-            if (s is null)
-            {
-                return NaValue<char>.Na;
-            }
-
-            if (s.Length != 1)
-            {
-                throw new JsonException("Expected non-null string with single character.");
-            }
-
-            return (NaValue<char>)s[0];
-        });
+        return ReadValues(ref reader, length, format, SeriesJsonScalar.ReadNaChar);
     }
 
     /// <summary>Reads a series of <see cref="bool"/> from <paramref name="reader"/>.</summary>
@@ -530,20 +365,7 @@ public static class SeriesValuesJsonReader
         int length,
         SeriesJsonFormat format = default)
     {
-        return ReadValues(ref reader, length, format, (ref r) =>
-        {
-            if (r.TokenType == JsonTokenType.True)
-            {
-                return true;
-            }
-
-            if (r.TokenType == JsonTokenType.False)
-            {
-                return false;
-            }
-
-            throw new JsonException("Expected boolean value");
-        });
+        return ReadValues(ref reader, length, format, SeriesJsonScalar.ReadBoolean);
     }
 
     /// <summary>Reads an NA-aware series of <see cref="NaValue{T}"/> over <see cref="bool"/>.</summary>
@@ -552,104 +374,6 @@ public static class SeriesValuesJsonReader
         int length,
         SeriesJsonFormat format = default)
     {
-        return ReadValues(ref reader, length, format, (ref r) =>
-        {
-            if (r.TokenType == JsonTokenType.Null)
-            {
-                return NaValue<bool>.Na;
-            }
-
-            if (r.TokenType == JsonTokenType.True)
-            {
-                return (NaValue<bool>)true;
-            }
-
-            if (r.TokenType == JsonTokenType.False)
-            {
-                return (NaValue<bool>)false;
-            }
-
-            throw new JsonException("Expected boolean value");
-        });
-    }
-
-
-    internal static bool TryGetFloatingPointFromString<T>(ref Utf8JsonReader r, out T value)
-        where T : struct, INumber<T>
-    {
-        if (NumericsNumberHelper.IsKnownFloatingPointIeee754Type<T>() && r.TokenType == JsonTokenType.String)
-        {
-            var str = r.GetString();
-
-            if (str is not null)
-            {
-                if (str.Equals(NaValue.NanValueLabel, StringComparison.OrdinalIgnoreCase)
-                    || str.Equals(NaValue.NaValueLabel, StringComparison.OrdinalIgnoreCase))
-                {
-                    if (typeof(T) == typeof(float))
-                    {
-                        value = T.CreateChecked(float.NaN);
-                        return true;
-                    }
-
-                    if (typeof(T) == typeof(double))
-                    {
-                        value = T.CreateChecked(double.NaN);
-                        return true;
-                    }
-
-                    if (typeof(T) == typeof(Half))
-                    {
-                        value = T.CreateChecked(Half.NaN);
-                        return true;
-                    }
-                }
-
-                if (str.Equals("Infinity", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (typeof(T) == typeof(float))
-                    {
-                        value = T.CreateChecked(float.PositiveInfinity);
-                        return true;
-                    }
-
-                    if (typeof(T) == typeof(double))
-                    {
-                        value = T.CreateChecked(double.PositiveInfinity);
-                        return true;
-                    }
-
-                    if (typeof(T) == typeof(Half))
-                    {
-                        value = T.CreateChecked(Half.PositiveInfinity);
-                        return true;
-                    }
-                }
-
-                if (str.Equals("-Infinity", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (typeof(T) == typeof(float))
-                    {
-                        value = T.CreateChecked(float.NegativeInfinity);
-                        return true;
-                    }
-
-                    if (typeof(T) == typeof(double))
-                    {
-                        value = T.CreateChecked(double.NegativeInfinity);
-                        return true;
-                    }
-
-                    if (typeof(T) == typeof(Half))
-                    {
-                        value = T.CreateChecked(Half.NegativeInfinity);
-                        return true;
-                    }
-                }
-            }
-        }
-
-        value = default;
-        return false;
+        return ReadValues(ref reader, length, format, SeriesJsonScalar.ReadNaBoolean);
     }
 }

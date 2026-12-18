@@ -208,7 +208,8 @@ public class DictionaryEqualityComparer<TKey, TValue>
 
         foreach (var kvp in dictionary)
         {
-            hashCode ^= _entryComparer.GetHashCode(kvp);
+            // Addition is order-independent and preserves repeated entries that XOR would cancel.
+            hashCode = unchecked(hashCode + _entryComparer.GetHashCode(kvp));
         }
 
         return HashCode.Combine(count, hashCode);
