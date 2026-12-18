@@ -67,8 +67,9 @@ public static partial class SeriesPrimitives
         ArgumentOutOfRangeException.ThrowIfLessThan(n, 2);
         var span = series.AsReadOnlySpan();
 
-        // Before the result is allocated, so that refusing an empty series costs the same for any n.
+        // Reject invalid requests before allocating a potentially large result.
         EmptySequenceException.ThrowIfEmpty(span);
+        SpanPrimitives.ValidateQuantileMethod(method);
 
         var result = new TResult[n - 1];
         SpanPrimitives.Quantiles(span, result.AsSpan(), method);
@@ -103,8 +104,11 @@ public static partial class SeriesPrimitives
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
         ArgumentNullException.ThrowIfNull(series);
+        var span = series.AsReadOnlySpan();
+        EmptySequenceException.ThrowIfEmpty(span);
+        SpanPrimitives.ValidateQuantileMethod(method);
         var result = new TResult[probabilities.Length];
-        SpanPrimitives.Quantiles(series.AsReadOnlySpan(), probabilities, result.AsSpan(), method);
+        SpanPrimitives.Quantiles(span, probabilities, result.AsSpan(), method);
         return result;
     }
 }
