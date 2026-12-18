@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Text.Json;
 
 namespace Axiotypic.Numerics;
 
@@ -401,6 +402,95 @@ public sealed class OrderedCategorySetTests
     }
 
     [Fact]
+    public void AReadOnlyViewOfAnotherOrderedImplementation_KeepsItsOrder()
+    {
+        IReadOnlySet<int> source = new OrderedListedCategories([50, 10, 90]);
+        var view = new ReadOnlyCategorySet<int>(source);
+        var created = ReadOnlyCategorySet.Create(source);
+        var viewOfView = new ReadOnlyCategorySet<int>(view);
+
+        foreach (var set in new[] { view, created, viewOfView })
+        {
+            Assert.True(set.IsOrdered);
+            Assert.Equal([50, 10, 90], set);
+            Assert.Equal(50, set[0]);
+            Assert.Equal(1, set.IndexOf(10));
+            Assert.Equal(-1, set.IndexOf(30));
+            Assert.True(set.Compare(50, 90) < 0);
+            Assert.True(set.Copy().IsOrdered);
+            Assert.Equal([50, 10, 90], set.ToCategorySet());
+            Assert.Equal(2, set.ToCategorySet().IndexOf(90));
+        }
+
+        int[] values = [10, 90, 10, 50];
+        var series = new ReadOnlySeries<int>(values, "clarity", view);
+
+        Assert.True(series.IsOrdinal);
+        Assert.Equal(10, series.CategoryMedian());
+        Assert.Equal([1, 2, 1, 0], series.CategoryCodes().Select(code => (int)code));
+        Assert.Equal(
+            "{\"name\":\"clarity\",\"cat\":{\"d\":\"int32\",\"l\":3,\"ord\":true,\"v\":[50,10,90]},"
+            + "\"vec\":{\"d\":\"int32\",\"l\":4,\"v\":[10,90,10,50]}}",
+            JsonSerializer.Serialize(series));
+    }
+
+    [Fact]
+    public void AReadOnlyViewOfAnotherUnorderedImplementation_HasNoOrder()
+    {
+        var view = new ReadOnlyCategorySet<int>((IReadOnlySet<int>)new ListedCategories([50, 10, 90]));
+
+        Assert.False(view.IsOrdered);
+        _ = Assert.Throws<InvalidOperationException>(() => view.IndexOf(50));
+        _ = Assert.Throws<InvalidOperationException>(() => view[0]);
+        Assert.False(view.Copy().IsOrdered);
+    }
+
+    [Fact]
+    public void AMutableSetOverAnotherOrderedImplementation_KeepsItsOrder()
+    {
+        var source = new OrderedListSet([50, 10, 90]);
+        var set = new CategorySet<int>((ISet<int>)source);
+        var created = CategorySet.Create<int>(source);
+
+        Assert.True(set.IsOrdered);
+        Assert.True(created.IsOrdered);
+        Assert.Equal([50, 10, 90], set);
+        Assert.Equal(90, set[2]);
+        Assert.Equal(1, set.IndexOf(10));
+        Assert.True(set.Compare(10, 90) < 0);
+
+        // The storage is the other set's, so a change through one shows in the other.
+        Assert.True(set.Add(70));
+        Assert.Equal(3, source.IndexOf(70));
+        Assert.Equal(3, set.IndexOf(70));
+        Assert.Equal(3, created.IndexOf(70));
+        Assert.True(set.AsReadOnly().IsOrdered);
+        Assert.Equal(3, set.AsReadOnly().IndexOf(70));
+        Assert.Equal(70, new CategorySet<int>((ISet<int>)set)[3]);
+
+        var copy = set.Copy();
+        Assert.True(set.Remove(50));
+        Assert.Equal(0, set.IndexOf(10));
+        Assert.True(copy.IsOrdered);
+        Assert.Equal([50, 10, 90, 70], copy);
+
+        var series = Series.Create([10, 90, 10], "clarity", set);
+        Assert.True(series.IsOrdinal);
+        Assert.Equal(10, series.CategoryMedian());
+        Assert.Equal([0, 1, 0], series.CategoryCodes().Select(code => (int)code));
+    }
+
+    [Fact]
+    public void AMutableSetOverAnUnorderedSet_HasNoOrder()
+    {
+        var set = new CategorySet<int>((ISet<int>)new SortedSet<int> { 50, 10, 90 });
+
+        Assert.False(set.IsOrdered);
+        _ = Assert.Throws<InvalidOperationException>(() => set.IndexOf(50));
+        Assert.False(set.AsReadOnly().IsOrdered);
+    }
+
+    [Fact]
     public void Compare_NeedsAnOrder_EvenIfAnotherImplementationGivesPositionsWithoutOne()
     {
         IReadOnlyCategorySet<int> set = new PositionsWithoutAnOrder([50, 10, 90]);
@@ -537,6 +627,134 @@ public sealed class OrderedCategorySetTests
         int IReadOnlyCategorySet<int>.IndexOf(int category)
         {
             return Array.IndexOf(_categories, category);
+        }
+    }
+
+    /// <summary>A mutable ordered set from outside the library, which keeps its categories in a list.</summary>
+    private sealed class OrderedListSet(List<int> items) : ISet<int>, IReadOnlyCategorySet<int>
+    {
+        public bool IsEmpty => items.Count == 0;
+
+        public bool IsOrdered => true;
+
+        public int Count => items.Count;
+
+        public bool IsReadOnly => false;
+
+        public int this[int index] => items[index];
+
+        public int IndexOf(int category)
+        {
+            return items.IndexOf(category);
+        }
+
+        public bool Add(int item)
+        {
+            if (items.Contains(item))
+            {
+                return false;
+            }
+
+            items.Add(item);
+            return true;
+        }
+
+        void ICollection<int>.Add(int item)
+        {
+            _ = Add(item);
+        }
+
+        public bool Remove(int item)
+        {
+            return items.Remove(item);
+        }
+
+        public void Clear()
+        {
+            items.Clear();
+        }
+
+        public bool Contains(int item)
+        {
+            return items.Contains(item);
+        }
+
+        public void CopyTo(int[] array, int arrayIndex)
+        {
+            items.CopyTo(array, arrayIndex);
+        }
+
+        public IEnumerator<int> GetEnumerator()
+        {
+            return items.GetEnumerator();
+        }
+
+        IEnumerator IEnumerable.GetEnumerator()
+        {
+            return GetEnumerator();
+        }
+
+        public void UnionWith(IEnumerable<int> other)
+        {
+            foreach (var item in other.ToArray())
+            {
+                _ = Add(item);
+            }
+        }
+
+        public void ExceptWith(IEnumerable<int> other)
+        {
+            foreach (var item in other.ToArray())
+            {
+                _ = Remove(item);
+            }
+        }
+
+        public void IntersectWith(IEnumerable<int> other)
+        {
+            var keep = new HashSet<int>(other);
+            _ = items.RemoveAll(item => !keep.Contains(item));
+        }
+
+        public void SymmetricExceptWith(IEnumerable<int> other)
+        {
+            foreach (var item in new HashSet<int>(other))
+            {
+                if (!Remove(item))
+                {
+                    _ = Add(item);
+                }
+            }
+        }
+
+        public bool IsProperSubsetOf(IEnumerable<int> other)
+        {
+            return new HashSet<int>(items).IsProperSubsetOf(other);
+        }
+
+        public bool IsProperSupersetOf(IEnumerable<int> other)
+        {
+            return new HashSet<int>(items).IsProperSupersetOf(other);
+        }
+
+        public bool IsSubsetOf(IEnumerable<int> other)
+        {
+            return new HashSet<int>(items).IsSubsetOf(other);
+        }
+
+        public bool IsSupersetOf(IEnumerable<int> other)
+        {
+            return new HashSet<int>(items).IsSupersetOf(other);
+        }
+
+        public bool Overlaps(IEnumerable<int> other)
+        {
+            return new HashSet<int>(items).Overlaps(other);
+        }
+
+        public bool SetEquals(IEnumerable<int> other)
+        {
+            return new HashSet<int>(items).SetEquals(other);
         }
     }
 

@@ -184,7 +184,8 @@ stages.Compare("not_yet", "achieved") < 0;
 Only an ordered set has positions. `IndexOf`, the indexer and `Compare` throw `InvalidOperationException` for an
 unordered set. An ordered set refuses a category listed twice, null and a missing value. `Add` makes the new
 category the highest, and removing a category moves the higher ones down. A collection expression and the other
-constructors give an unordered set, as before.
+constructors give an unordered set, as before. A set or view made over an ordered category set, of this library or
+another, shares its order.
 
 `CategoryMin`, `CategoryMax`, `CategoryMedian` and `CategoryQuantile` need ordered categories. A quantile is the
 lowest category whose cumulative share of the elements reaches the probability, which is `QuantileMethod.InvertedCdf`
@@ -195,7 +196,8 @@ throws `EmptySequenceException`.
 
 `CategoryCodes` gives the position of each element's category, and NA for a missing element. `CategoryCounts` counts
 the elements in each category, in the order the set lists them, and works for unordered categories too. It leaves
-missing elements out. `Median`, `Quantile` and the other numeric statistics do not look at the categories.
+missing elements out. A set that wraps one with its own comparer, such as one that ignores case, counts by that
+comparer. `Median`, `Quantile` and the other numeric statistics do not look at the categories.
 
 ## Series storage
 

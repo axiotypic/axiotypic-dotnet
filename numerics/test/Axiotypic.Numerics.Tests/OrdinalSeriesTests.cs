@@ -260,6 +260,43 @@ public sealed class OrdinalSeriesTests
     }
 
     [Fact]
+    public void CategoryCounts_FollowsTheSetsOwnEquality()
+    {
+        // The set takes "LOW" and "low" as one category, so the series accepts both and so must the counts.
+        var categories = new CategorySet<string>(
+            (ISet<string>)new HashSet<string>(["low", "mid", "high"], StringComparer.OrdinalIgnoreCase));
+        string[] listed = [.. categories];
+        string[] values = ["LOW", "high", "Low", "low", "HIGH", "LOW"];
+
+        var series = Series.Create(values, "level", categories);
+        var counts = series.CategoryCounts();
+
+        Assert.Equal(4, counts[Array.IndexOf(listed, "low")]);
+        Assert.Equal(0, counts[Array.IndexOf(listed, "mid")]);
+        Assert.Equal(2, counts[Array.IndexOf(listed, "high")]);
+        Assert.Equal(counts, series.AsReadOnly().CategoryCounts());
+        Assert.Equal(counts, new ReadOnlySeries<string>(values, "level", categories.AsReadOnly()).CategoryCounts());
+
+        // A value that the set does not take is still reported.
+        values[1] = "higher";
+        _ = Assert.Throws<NumericsArgumentException>(() => series.CategoryCounts());
+    }
+
+    [Fact]
+    public void CategoryCounts_FollowsTheSetsOwnEquality_WithMissingElements()
+    {
+        NaValue<string>[] values = ["LOW", NaValue<string>.Na, "low", "High"];
+        var categories = new CategorySet<NaValue<string>>(
+            (ISet<NaValue<string>>)new HashSet<NaValue<string>>(["low", "high"], new IgnoreCase()));
+        NaValue<string>[] listed = [.. categories];
+
+        var counts = Series.Create(values, "level", categories).CategoryCounts();
+
+        Assert.Equal(2, counts[Array.IndexOf(listed, "low")]);
+        Assert.Equal(1, counts[Array.IndexOf(listed, "high")]);
+    }
+
+    [Fact]
     public void CategoryCounts_LeavesOutMissingElements()
     {
         NaInt<int>[] values = [10, NaInt<int>.Na, 90, NaInt<int>.Na, 10];
@@ -506,6 +543,21 @@ public sealed class OrdinalSeriesTests
             {
                 Assert.Equal(codes.Count(code => !code.IsNa && (int)code == i), counts[i]);
             }
+        }
+    }
+
+    private sealed class IgnoreCase : IEqualityComparer<NaValue<string>>
+    {
+        public bool Equals(NaValue<string> x, NaValue<string> y)
+        {
+            return x.IsNa || y.IsNa
+                ? x.IsNa && y.IsNa
+                : StringComparer.OrdinalIgnoreCase.Equals(x.Value, y.Value);
+        }
+
+        public int GetHashCode(NaValue<string> obj)
+        {
+            return obj.IsNa ? 0 : StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Value);
         }
     }
 }

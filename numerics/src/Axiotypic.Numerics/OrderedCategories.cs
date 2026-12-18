@@ -12,7 +12,7 @@ namespace Axiotypic.Numerics;
 /// <remarks>
 /// A category is never null and never a missing value, because neither has a place in an order.
 /// </remarks>
-internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlySet<T>
+internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>
     where T : IEquatable<T>
 {
     // Add refuses null, so no key is null.
@@ -41,6 +41,10 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlySet<T>
     }
 
     public int Count => _positions.Count;
+
+    public bool IsEmpty => _positions.Count == 0;
+
+    public bool IsOrdered => true;
 
     public bool IsReadOnly => false;
 

@@ -73,7 +73,8 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     /// <summary>The shared empty read-only category set.</summary>
     public static new readonly ReadOnlyCategorySet<T> Empty = new(new HashSet<T>());
 
-    private readonly OrderedCategories<T>? _order;
+    // The set that gives the positions: this set's own ordered storage, or an ordered set that it wraps.
+    private readonly IReadOnlyCategorySet<T>? _positions;
 
     /// <summary>Creates an empty read-only category set.</summary>
     public ReadOnlyCategorySet()
@@ -87,14 +88,15 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
 
     /// <summary>
     /// Creates a read-only view over <paramref name="set"/>. If <paramref name="set"/> is an ordered
-    /// category set, the view is ordered too.
+    /// category set, of this library or another, the view is ordered too.
     /// </summary>
     public ReadOnlyCategorySet(IReadOnlySet<T> set) : base(set)
     {
-        _order = set switch
+        _positions = set switch
         {
-            CategorySet<T> categories => categories.Order,
-            ReadOnlyCategorySet<T> categories => categories._order,
+            CategorySet<T> categories => categories.Positions,
+            ReadOnlyCategorySet<T> categories => categories._positions,
+            IReadOnlyCategorySet<T> categories => categories,
             _ => null,
         };
     }
@@ -115,11 +117,11 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     private ReadOnlyCategorySet(OrderedCategories<T>? order, IEnumerable<T> categories)
         : base(order ?? (IReadOnlySet<T>)new HashSet<T>(categories))
     {
-        _order = order;
+        _positions = order;
     }
 
     /// <inheritdoc />
-    public bool IsOrdered => _order is not null;
+    public bool IsOrdered => _positions is { IsOrdered: true };
 
     /// <inheritdoc />
     public T this[int index]
@@ -127,7 +129,7 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
         get
         {
             CategoryOrder.ThrowIfNotOrdered(this);
-            return _order![index];
+            return _positions![index];
         }
     }
 
@@ -135,7 +137,7 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     public int IndexOf(T category)
     {
         CategoryOrder.ThrowIfNotOrdered(this);
-        return _order!.IndexOf(category);
+        return _positions!.IndexOf(category);
     }
 
     /// <inheritdoc />

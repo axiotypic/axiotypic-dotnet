@@ -60,7 +60,8 @@ public static class CategorySet
 public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     where T : IEquatable<T>
 {
-    private readonly OrderedCategories<T>? _order;
+    // The set that gives the positions: this set's own ordered storage, or an ordered set that it wraps.
+    private readonly IReadOnlyCategorySet<T>? _positions;
 
     /// <summary>Creates an empty category set.</summary>
     public CategorySet()
@@ -76,11 +77,16 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
 
     /// <summary>
     /// Creates a category set wrapping the elements of <paramref name="set"/>. If <paramref name="set"/>
-    /// is an ordered category set, the new set shares its order too.
+    /// is an ordered category set, of this type or another, the new set shares its order too.
     /// </summary>
     public CategorySet(ISet<T> set) : base(set)
     {
-        _order = (set as CategorySet<T>)?._order;
+        _positions = set switch
+        {
+            CategorySet<T> categories => categories._positions,
+            IReadOnlyCategorySet<T> categories => categories,
+            _ => null,
+        };
     }
 
     /// <summary>
@@ -99,13 +105,13 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     private CategorySet(OrderedCategories<T>? order, IEnumerable<T> categories)
         : base(order ?? (ISet<T>)new HashSet<T>(categories))
     {
-        _order = order;
+        _positions = order;
     }
 
     /// <inheritdoc />
-    public bool IsOrdered => _order is not null;
+    public bool IsOrdered => _positions is { IsOrdered: true };
 
-    internal OrderedCategories<T>? Order => _order;
+    internal IReadOnlyCategorySet<T>? Positions => _positions;
 
     /// <inheritdoc />
     public T this[int index]
@@ -113,7 +119,7 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
         get
         {
             CategoryOrder.ThrowIfNotOrdered(this);
-            return _order![index];
+            return _positions![index];
         }
     }
 
@@ -121,7 +127,7 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     public int IndexOf(T category)
     {
         CategoryOrder.ThrowIfNotOrdered(this);
-        return _order!.IndexOf(category);
+        return _positions!.IndexOf(category);
     }
 
     /// <inheritdoc />

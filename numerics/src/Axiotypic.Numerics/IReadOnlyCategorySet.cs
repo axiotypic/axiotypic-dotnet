@@ -54,6 +54,10 @@ public interface IReadOnlyCategorySet<T> : IReadOnlyCategorySet, IReadOnlySet<T>
     /// Gets the position of a category in the order, where 0 is the lowest. The result is -1 if the
     /// value is not a category.
     /// </summary>
+    /// <remarks>
+    /// The default implementation compares with <see cref="IEquatable{T}.Equals(T)"/>. A set that decides
+    /// membership another way, such as without regard to case, must supply its own.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">The categories have no order.</exception>
     int IndexOf(T category)
     {

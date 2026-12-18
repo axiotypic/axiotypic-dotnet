@@ -75,16 +75,29 @@ public static partial class SeriesPrimitives
                 positions.Add(new CategoryKey<T>(category), positions.Count);
             }
 
+            T[]? listed = null;
+
             foreach (var value in series.AsReadOnlySpan())
             {
-                if (positions.TryGetValue(new CategoryKey<T>(value), out var index))
+                var key = new CategoryKey<T>(value);
+
+                if (!positions.TryGetValue(key, out var index))
                 {
-                    counts[index]++;
+                    // The set can have its own idea of which values are the same category, such as
+                    // text that differs only in case. Each such value is placed once and remembered.
+                    listed ??= [.. categories];
+                    index = categories.Contains(value) ? FindPosition(categories, listed, value) : -1;
+
+                    if (index < 0)
+                    {
+                        ThrowIfNotMissing(value);
+                        continue;
+                    }
+
+                    positions.Add(key, index);
                 }
-                else
-                {
-                    ThrowIfNotMissing(value);
-                }
+
+                counts[index]++;
             }
         }
 
@@ -214,6 +227,28 @@ public static partial class SeriesPrimitives
         }
 
         return found;
+    }
+
+    // The set does not say how it compares values, so it is asked. Putting the value in place of one
+    // category leaves the same set only if the value is that category.
+    private static int FindPosition<T>(IReadOnlyCategorySet<T> categories, T[] listed, T value)
+        where T : IEquatable<T>
+    {
+        var probe = (T[])listed.Clone();
+
+        for (var i = 0; i < probe.Length; i++)
+        {
+            probe[i] = value;
+
+            if (categories.SetEquals(probe))
+            {
+                return i;
+            }
+
+            probe[i] = listed[i];
+        }
+
+        return -1;
     }
 
     private static IReadOnlyCategorySet<T> GetCategories<T>(IReadOnlySeries<T> series)
