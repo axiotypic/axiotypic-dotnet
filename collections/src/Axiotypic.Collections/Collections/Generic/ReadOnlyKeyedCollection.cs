@@ -91,6 +91,10 @@ public class ReadOnlyKeyedCollection<TKey, TItem> : IReadOnlyKeyedCollection<TKe
     /// <summary>
     /// Gets an object that can be used to synchronize access to the underlying collection.
     /// </summary>
+    /// <remarks>
+    /// This is the wrapped collection's synchronization object, which may be its backing list.
+    /// Use it only for locking. Direct list changes bypass the key index.
+    /// </remarks>
     public object SyncRoot => ((ICollection)_innerCollection).SyncRoot;
 
     object? IList.this[int index]

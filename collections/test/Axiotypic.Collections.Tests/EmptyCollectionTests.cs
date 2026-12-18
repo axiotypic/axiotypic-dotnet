@@ -8,6 +8,32 @@ namespace Axiotypic.Collections.Generic;
 public sealed class EmptyCollectionTests
 {
     [Fact]
+    public void EmptyDictionaryViews_DoNotExposeMutableStorageThroughSyncRoot()
+    {
+        CheckViews(ValueDictionary<string, int>.Empty);
+        CheckViews(ReadOnlyValueDictionary<string, int>.Empty);
+        CheckViews(ReadOnlySortedValueDictionary<string, int>.Empty);
+
+        static void CheckViews(IDictionary<string, int> dictionary)
+        {
+            var readOnly = (IReadOnlyDictionary<string, int>)dictionary;
+            CheckView(dictionary.Keys);
+            CheckView(dictionary.Values);
+            CheckView(readOnly.Keys);
+            CheckView(readOnly.Values);
+        }
+
+        static void CheckView(IEnumerable view)
+        {
+            Assert.Empty(view);
+            if (view is ICollection collection)
+            {
+                Assert.IsNotAssignableFrom<ICollection<KeyValuePair<string, int>>>(collection.SyncRoot);
+            }
+        }
+    }
+
+    [Fact]
     public void SyncRoot_DoesNotExposeMutableListStorage()
     {
         Assert.IsNotAssignableFrom<List<int>>(((ICollection)ReadOnlyListCollection<int>.Empty).SyncRoot);

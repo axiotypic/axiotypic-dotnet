@@ -50,20 +50,25 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     public ReadOnlyValueDictionary(IEnumerable<KeyValuePair<TKey, TValue>> collection, IEqualityComparer<TKey>? comparer = null)
     {
         ArgumentNullException.ThrowIfNull(collection);
-        _inner = collection is ReadOnlyValueDictionary<TKey, TValue> other
-            ? new(other._inner, comparer ?? other._inner.Comparer)
-            : new(collection, comparer);
+        if (collection is ReadOnlyValueDictionary<TKey, TValue> other)
+        {
+            comparer ??= other._inner.Comparer;
+            // A subclass may expose different entries through its enumerator.
+            if (other.GetType() == typeof(ReadOnlyValueDictionary<TKey, TValue>))
+            {
+                collection = other._inner;
+            }
+        }
+
+        _inner = new(collection, comparer);
     }
 
     /// <summary>
     /// Initializes a new <see cref="ReadOnlyValueDictionary{TKey, TValue}"/> containing the entries of <paramref name="source"/>.
     /// </summary>
     public ReadOnlyValueDictionary(IDictionary<TKey, TValue> source, IEqualityComparer<TKey>? comparer = null)
+        : this((source ?? throw new ArgumentNullException(nameof(source))).AsEnumerable(), comparer)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        _inner = source is ReadOnlyValueDictionary<TKey, TValue> other
-            ? new(other._inner, comparer ?? other._inner.Comparer)
-            : new(source, comparer);
     }
 
     /// <inheritdoc/>
@@ -79,18 +84,23 @@ public class ReadOnlyValueDictionary<TKey, TValue>
         }
     }
 
-    /// <inheritdoc/>
-    public IEnumerable<TKey> Keys => _inner.Keys;
+    // A dictionary view exposes its backing dictionary as ICollection.SyncRoot. Keep Empty isolated.
+    private ICollection<TKey> KeyCollection => _isReadOnly ? Array.Empty<TKey>() : _inner.Keys;
+
+    private ICollection<TValue> ValueCollection => _isReadOnly ? Array.Empty<TValue>() : _inner.Values;
 
     /// <inheritdoc/>
-    public IEnumerable<TValue> Values => _inner.Values;
+    public IEnumerable<TKey> Keys => KeyCollection;
+
+    /// <inheritdoc/>
+    public IEnumerable<TValue> Values => ValueCollection;
 
     /// <inheritdoc/>
     public int Count => _inner.Count;
 
-    ICollection<TKey> IDictionary<TKey, TValue>.Keys => _inner.Keys;
+    ICollection<TKey> IDictionary<TKey, TValue>.Keys => KeyCollection;
 
-    ICollection<TValue> IDictionary<TKey, TValue>.Values => _inner.Values;
+    ICollection<TValue> IDictionary<TKey, TValue>.Values => ValueCollection;
 
     bool ICollection<KeyValuePair<TKey, TValue>>.IsReadOnly
         => _isReadOnly || ((ICollection<KeyValuePair<TKey, TValue>>)_inner).IsReadOnly;

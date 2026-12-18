@@ -35,7 +35,7 @@ public sealed class ValueDictionary<TKey, TValue>
     /// <summary>
     /// Initializes a new, empty <see cref="ValueDictionary{TKey, TValue}"/>.
     /// </summary>
-    public ValueDictionary() : this([])
+    public ValueDictionary() : this(isReadOnly: false)
     {
     }
 
@@ -71,11 +71,12 @@ public sealed class ValueDictionary<TKey, TValue>
         }
     }
 
+    // A dictionary view exposes its backing dictionary as ICollection.SyncRoot. Keep Empty isolated.
     /// <inheritdoc/>
-    public ICollection<TKey> Keys => _inner.Keys;
+    public ICollection<TKey> Keys => _isReadOnly ? Array.Empty<TKey>() : _inner.Keys;
 
     /// <inheritdoc/>
-    public ICollection<TValue> Values => _inner.Values;
+    public ICollection<TValue> Values => _isReadOnly ? Array.Empty<TValue>() : _inner.Values;
 
     IEnumerable<TKey> IReadOnlyDictionary<TKey, TValue>.Keys => Keys;
 

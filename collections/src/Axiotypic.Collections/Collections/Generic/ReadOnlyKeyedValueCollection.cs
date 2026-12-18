@@ -7,7 +7,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace Axiotypic.Collections.Generic;
 
 /// <summary>
-/// A collection of values that can be accessed by index or key.
+/// An ordered sequence of values with lookup by key. Equality compares the sequence of values.
 /// </summary>
 public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     : ICollection<TValue>,
@@ -32,9 +32,8 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     {
         ArgumentNullException.ThrowIfNull(list);
 
-        _dictionary = list is ReadOnlyKeyedValueCollection<TKey, TValue> other
-            ? new(other._dictionary, other._dictionary.Comparer)
-            : list.ToDictionary(GetKeyForItem);
+        // Another keyed collection may derive different keys from the same values.
+        _dictionary = list.ToDictionary(GetKeyForItem);
     }
 
     /// <inheritdoc/>
@@ -48,11 +47,28 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     /// <summary>
     /// Gets a read-only collection of the keys for items in this collection.
     /// </summary>
-    public IReadOnlyCollection<TKey> Keys => _dictionary.Keys;
+    public IReadOnlyCollection<TKey> Keys => field ??= new KeyCollection(_dictionary);
+
+    // Dictionary.Keys exposes the dictionary through ICollection.SyncRoot, allowing callers
+    // to insert values under keys that do not match GetKeyForItem. Keep lookup and iteration live.
+    private sealed class KeyCollection(Dictionary<TKey, TValue> dictionary) : IReadOnlyCollection<TKey>, ICollection<TKey>
+    {
+        public int Count => dictionary.Count;
+        public bool IsReadOnly => true;
+        public bool Contains(TKey item) => dictionary.ContainsKey(item);
+        public void CopyTo(TKey[] array, int arrayIndex) => dictionary.Keys.CopyTo(array, arrayIndex);
+        public IEnumerator<TKey> GetEnumerator() => dictionary.Keys.GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+        void ICollection<TKey>.Add(TKey item) => throw new NotSupportedException();
+        void ICollection<TKey>.Clear() => throw new NotSupportedException();
+        bool ICollection<TKey>.Remove(TKey item) => throw new NotSupportedException();
+    }
 
     /// <summary>
     /// When implemented in a derived class, returns the key for the specified item.
     /// </summary>
+    /// <remarks>The sequence constructor calls this method before the derived constructor body runs.</remarks>
     protected abstract TKey GetKeyForItem(TValue item);
 
     /// <summary>
