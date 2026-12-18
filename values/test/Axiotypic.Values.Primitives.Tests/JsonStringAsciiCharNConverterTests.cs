@@ -46,13 +46,42 @@ public class JsonStringAsciiCharNConverterTests
         Assert.Equal(new AsciiChar2('A', 'B'), converter.Read(ref reader, typeof(AsciiChar2), JsonSerializerOptions.Default));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Invalid_utf8_split_across_segments_throws_a_json_exception(bool fixedLength)
+    {
+        var start = new Segment("\"A");
+        var end = start.Append(new byte[] { 0xff, (byte)'"' });
+        var sequence = new ReadOnlySequence<byte>(start, 0, end, end.Memory.Length);
+        _ = Assert.Throws<JsonException>(() =>
+        {
+            var reader = new Utf8JsonReader(sequence);
+            Assert.True(reader.Read());
+            Assert.True(reader.HasValueSequence);
+            if (fixedLength)
+            {
+                var converter = new JsonStringAsciiCharNConverter<AsciiChar2>();
+                _ = converter.Read(ref reader, typeof(AsciiChar2), JsonSerializerOptions.Default);
+            }
+            else
+            {
+                _ = JsonStringAsciiStringConverter.Default.Read(ref reader, typeof(AsciiString), JsonSerializerOptions.Default);
+            }
+        });
+    }
+
     private sealed class Segment : ReadOnlySequenceSegment<byte>
     {
-        public Segment(string text) => Memory = System.Text.Encoding.UTF8.GetBytes(text);
+        public Segment(string text) : this(System.Text.Encoding.UTF8.GetBytes(text)) { }
 
-        public Segment Append(string text)
+        private Segment(byte[] bytes) => Memory = bytes;
+
+        public Segment Append(string text) => Append(System.Text.Encoding.UTF8.GetBytes(text));
+
+        public Segment Append(byte[] bytes)
         {
-            var segment = new Segment(text) { RunningIndex = RunningIndex + Memory.Length };
+            var segment = new Segment(bytes) { RunningIndex = RunningIndex + Memory.Length };
             Next = segment;
             return segment;
         }

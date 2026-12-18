@@ -66,7 +66,17 @@ public abstract class ByteWritingJsonConverter<TValue> : JsonConverter<TValue>
 
         using (rented)
         {
-            var written = reader.CopyString(buffer);
+            int written;
+            try
+            {
+                written = reader.CopyString(buffer);
+            }
+            catch (InvalidOperationException ex)
+            {
+                // CopyString validates UTF-8 when joining segments and decoding escapes.
+                throw new JsonException("Invalid JSON string encoding.", ex);
+            }
+
             if (written <= limit && TryParse(buffer[..written], out var value))
             {
                 return value;
