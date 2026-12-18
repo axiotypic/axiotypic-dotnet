@@ -869,16 +869,16 @@ public partial class ValueTypesGenerator
 
             if (spec is DivisibleValueTypeGenerationSpec ratioSpec)
             {
-                WriteBinaryOperator("*", "Multiply", ratioSpec.ImplementsMultiplyOperators,
+                WriteBinaryOperator("*", "Multiply", ratioSpec.UseGenericMultiply,
                     $"Multiplies two <see cref=\"{spec.ValueTypeName}\"/> values.");
-                WriteBinaryOperator("/", "Division", ratioSpec.ImplementsDivisionOperators,
+                WriteBinaryOperator("/", "Division", ratioSpec.UseGenericDivision,
                     $"Divides one <see cref=\"{spec.ValueTypeName}\"/> by another.");
-                WriteBinaryOperator("%", "Modulus", ratioSpec.ImplementsModulusOperators,
+                WriteBinaryOperator("%", "Modulus", ratioSpec.UseGenericModulus,
                     "Returns the remainder of dividing <paramref name=\"left\"/> by <paramref name=\"right\"/>.");
 
-                void WriteBinaryOperator(string token, string name, bool implementsInterface, string summary)
+                void WriteBinaryOperator(string token, string name, bool useGeneric, string summary)
                 {
-                    if (implementsInterface)
+                    if (useGeneric)
                     {
                         WriteGenericOperator(token, name, $"global::System.Numerics.I{name}Operators<__T, __T, __T>",
                             summary, binary: true);

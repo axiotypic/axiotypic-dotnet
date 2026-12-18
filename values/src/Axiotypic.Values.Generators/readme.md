@@ -85,9 +85,9 @@ These are defined on the `ValueAttribute` base class:
 
 ### Arithmetic operators
 
-Generated arithmetic uses the underlying type's generic-math operators, including explicit
-interface implementations, then validates the result. For `*`, `/` and `%`, a type without the
-corresponding generic-math interface can supply the operator directly. Negating a
+Generated arithmetic validates the result of the underlying operation. For `*`, `/` and `%`, a
+public operator taking and returning the underlying type takes precedence over an explicit
+generic-math implementation. Other arithmetic operators use generic math. Negating a
 value that wraps an unsigned type (`byte`, `ushort`, `uint`, `ulong`, `nuint`, `UInt128` or `char`) throws
 `NotImplementedException`.
 

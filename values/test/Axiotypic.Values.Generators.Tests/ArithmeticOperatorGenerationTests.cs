@@ -9,7 +9,7 @@ namespace Axiotypic.Values.Generators.Tests;
 
 public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
 {
-    // Steps by ten and exposes arithmetic and comparison only through its interfaces.
+    // Steps by ten. The public product saturates, while generic multiplication does not.
     private const string StepSource = """
         public readonly record struct Step(int Amount) :
             IAdditionOperators<Step, Step, Step>, IDecrementOperators<Step>, IComparable<Step>,
@@ -20,6 +20,7 @@ public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
             static Step IAdditionOperators<Step, Step, Step>.operator +(Step left, Step right) => new(left.Amount + right.Amount);
             static Step ISubtractionOperators<Step, Step, Step>.operator -(Step left, Step right) => new(left.Amount - right.Amount);
             static Step IMultiplyOperators<Step, Step, Step>.operator *(Step left, Step right) => new(left.Amount * right.Amount);
+            public static Step operator *(Step left, Step right) => new(Math.Min(100, left.Amount * right.Amount));
             static Step IDivisionOperators<Step, Step, Step>.operator /(Step left, Step right) => new(left.Amount / right.Amount);
             public static Step operator %(Step left, Step right) => new(left.Amount % right.Amount);
             static Step IUnaryPlusOperators<Step, Step>.operator +(Step value) => value;
@@ -87,6 +88,16 @@ public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
         Assert.Equal(Parse(type, "7"), type.GetMethod("op_Addition")!.Invoke(null, [five, two]));
         Assert.Equal(Parse(type, "3"), type.GetMethod("op_Subtraction")!.Invoke(null, [five, two]));
         Assert.True((bool)type.GetMethod("op_GreaterThan")!.Invoke(null, [five, two])!);
+    }
+
+    [Fact]
+    public void Divisible_operators_preserve_an_existing_public_operator_over_an_explicit_implementation()
+    {
+        var type = GenerateAndLoad("Step", "true", divisible: true);
+        var left = Parse(type, "15");
+        var right = Parse(type, "10");
+
+        Assert.Equal(Parse(type, "100"), type.GetMethod("op_Multiply")!.Invoke(null, [left, right]));
     }
 
     [Fact]
