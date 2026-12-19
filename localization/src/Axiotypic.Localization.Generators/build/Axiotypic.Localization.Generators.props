@@ -1,0 +1,11 @@
+<Project>
+  <!-- Pass a host's settings to the resource provider generator. ResourceProviderAttribute and
+       ResourceProviderBase each name a type by its metadata name, and ResourceProviderDiagnosticPrefix starts
+       each diagnostic ID. The defaults are Axiotypic.Localization.Resources.ResourceProviderAttribute,
+       Axiotypic.Localization.Resources.PackagedLocalizedResourceProvider and AXRG. -->
+  <ItemGroup>
+    <CompilerVisibleProperty Include="ResourceProviderAttribute" />
+    <CompilerVisibleProperty Include="ResourceProviderBase" />
+    <CompilerVisibleProperty Include="ResourceProviderDiagnosticPrefix" />
+  </ItemGroup>
+</Project>
