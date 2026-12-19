@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <ProjectReference Include="../../src/Axiotypic.Localization.Generators/Axiotypic.Localization.Generators.csproj" />
+    <None Include="../../src/Axiotypic.Localization.Generators/build/Axiotypic.Localization.Generators.props"
+          Link="Axiotypic.Localization.Generators.props" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Snapshots/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

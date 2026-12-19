@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.Globalization" />
+    <ProjectReference Include="../../src/Axiotypic.Localization.Generators/Axiotypic.Localization.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Axiotypic.Localization.Resources/Axiotypic.Localization.Resources.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources/*.restext" />
+    <AdditionalFiles Include="Resources/Strings.restext" />
+    <AdditionalFiles Include="Resources/Strings2.restext" />
+  </ItemGroup>
+</Project>

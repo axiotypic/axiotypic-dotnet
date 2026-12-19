@@ -7,6 +7,7 @@ General-purpose .NET libraries.
 | Directory | Family |
 | --- | --- |
 | `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
+| `localization/` | [Typed methods for .restext files](localization/src/Axiotypic.Localization.Generators/README.md) and [resource lookup by culture](localization/src/Axiotypic.Localization.Resources/README.md) |
 | `numerics/` | [Ranges](numerics/src/Axiotypic.Numerics.Ranges/README.md), [labelled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md) |
 | `outcomes/` | [Operation outcomes as C# unions](outcomes/src/Axiotypic.Outcomes/README.md), [notifications and diagnostic codes](outcomes/src/Axiotypic.Notifications/README.md) |
 | `values/` | [Primitives](values/src/Axiotypic.Values.Primitives/README.md), [value types](values/src/Axiotypic.Values/README.md), [abstractions](values/src/Axiotypic.Values.Abstractions/README.md) and [source generators](values/src/Axiotypic.Values.Generators/readme.md) |
@@ -82,7 +83,7 @@ a quick check that the selected cases run. BenchmarkDotNet writes reports to `Be
 `publish.yml` checks that the tag is on `main` and matches the family's version, builds and tests the
 family, and pushes the family's own packages to the repository owner's GitHub Packages feed. A package
 that depends on another family needs that family's version on the feed first. Release Collections,
-then Values, then Numerics. Outcomes depends on no other family. A rerun skips versions already on the feed.
+then Values, then Numerics. Localization and Outcomes each stand alone. A rerun skips versions already on the feed.
 
 ## Rules
 

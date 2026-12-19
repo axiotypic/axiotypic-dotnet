@@ -3,6 +3,13 @@
     <Project Path="collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
     <Project Path="collections/test/Axiotypic.Collections.Tests/Axiotypic.Collections.Tests.csproj" />
   </Folder>
+  <Folder Name="/Localization/">
+    <Project Path="localization/src/Axiotypic.Localization.Generators/Axiotypic.Localization.Generators.csproj" />
+    <Project Path="localization/src/Axiotypic.Localization.Resources/Axiotypic.Localization.Resources.csproj" />
+    <Project Path="localization/test/Axiotypic.Localization.Generators.Tests/Axiotypic.Localization.Generators.Tests.csproj" />
+    <Project Path="localization/test/Axiotypic.Localization.Functional.Tests/Axiotypic.Localization.Functional.Tests.csproj" />
+    <Project Path="localization/test/Axiotypic.Localization.Resources.Tests/Axiotypic.Localization.Resources.Tests.csproj" />
+  </Folder>
   <Folder Name="/Numerics/">
     <Project Path="numerics/src/Axiotypic.Numerics.Ranges/Axiotypic.Numerics.Ranges.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.Ranges.Tests/Axiotypic.Numerics.Ranges.Tests.csproj" />
