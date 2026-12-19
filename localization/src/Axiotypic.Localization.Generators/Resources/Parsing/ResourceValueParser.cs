@@ -17,12 +17,13 @@ internal static class ResourceValueParser
         Action<Diagnostic> reportDiagnostic,
         out ResourceItem? resourceItem)
     {
-        return TryParseLine(line, filePath, Diagnostics.Default, reportDiagnostic, out resourceItem);
+        return TryParseLine(line, filePath, null, Diagnostics.Default, reportDiagnostic, out resourceItem);
     }
 
     internal static bool TryParseLine(
         TextLine line,
         string filePath,
+        string? providerName,
         Diagnostics diagnostics,
         Action<Diagnostic> reportDiagnostic,
         out ResourceItem? resourceItem)
@@ -68,9 +69,10 @@ internal static class ResourceValueParser
         var trimmedKey = span.Slice(0, delimiterIndex).Trim();
         var key = trimmedKey.ToString();
 
-        if (!IsValidResourceKey(key))
+        if (!IsValidResourceKey(key) || key == providerName)
         {
-            reportDiagnostic(diagnostics.InvalidKey(filePath, line, span.Slice(0, delimiterIndex).ToString()));
+            var keyStart = span.Length - trimmedStart.Length;
+            reportDiagnostic(diagnostics.InvalidKey(filePath, line, keyStart, key));
             resourceItem = null;
             return false;
         }
@@ -279,7 +281,8 @@ internal static class ResourceValueParser
     {
         return !string.IsNullOrEmpty(key)
             && key[0] != '@'
-            && key is not ("Default" or "ResourceManager" or "LookupCulture" or "PresentationCulture" or "SetLookupCulture")
+            && key is not ("Default" or "ResourceManager" or "LookupCulture" or "PresentationCulture" or "SetLookupCulture"
+                or "GetString" or "GetStream" or "GetFormattedString" or "s_stringsResourceManager")
             && SyntaxFacts.IsValidIdentifier(key)
             && !SyntaxFacts.IsReservedKeyword(SyntaxFacts.GetKeywordKind(key));
     }

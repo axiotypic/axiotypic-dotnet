@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Microsoft.CodeAnalysis;
+
 namespace Axiotypic.Localization.Generators.Resources;
 
 internal sealed record ResourceProviderInformation
@@ -23,7 +25,9 @@ internal sealed record ResourceProviderInformation
 
     public string ResourcesPath { get; set; } = string.Empty;
 
-    public string ProviderHintName { get; set; } = string.Empty;
+    public string ProviderMetadataName { get; set; } = null!;
+
+    public Location? UnsupportedDeclaration { get; set; }
 
     public EquatableArray<string> ContainingTypeDeclarations { get; set; } = EquatableArray<string>.Empty;
 

@@ -125,7 +125,7 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
             models.Add(shared with
             {
                 AttributeName = MetadataName(attributeClass),
-                ResourcesName = stringsType.ToDisplayString(DisplayFormats.NameOnly),
+                ResourcesName = stringsType.Name,
                 ResourcesFullyQualifiedName = stringsType.ToDisplayString(DisplayFormats.FullyQualifiedNonGenericWithGlobalPrefix),
                 ResourcesPath = path,
             });
@@ -136,7 +136,7 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
             : new EquatableArray<ResourceProviderInformation>(models.ToImmutable());
     }
 
-    private static ResourceProviderInformation DescribeProvider(INamedTypeSymbol provider, SyntaxNode declaration)
+    private static ResourceProviderInformation DescribeProvider(INamedTypeSymbol provider, TypeDeclarationSyntax declaration)
     {
         var accessibility = provider.DeclaredAccessibility switch
         {
@@ -150,13 +150,24 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
             _ => throw new InvalidOperationException("Invalid accessibility.")
         };
 
+        Location? unsupported = null;
+        if (declaration is not ClassDeclarationSyntax || !declaration.Modifiers.Any(SyntaxKind.PartialKeyword)
+            || provider.Arity != 0 || provider.IsAbstract || provider.IsStatic || provider.IsFileLocal)
+        {
+            // Keep the position without retaining the syntax tree in the incremental model.
+            var identifier = declaration.Identifier;
+            unsupported = Location.Create(
+                declaration.SyntaxTree.FilePath, identifier.Span, identifier.GetLocation().GetLineSpan().Span);
+        }
+
         return new ResourceProviderInformation
         {
             ProviderName = provider.Name,
             ProviderNamespace = provider.ContainingNamespace.IsGlobalNamespace
                 ? string.Empty
                 : provider.ContainingNamespace.ToDisplayString(),
-            ProviderHintName = BuildProviderHintName(provider),
+            ProviderMetadataName = MetadataName(provider),
+            UnsupportedDeclaration = unsupported,
             ContainingTypeDeclarations = BuildContainingTypeDeclarations(declaration),
             ProviderAccessibility = accessibility,
             MemberNames = new EquatableArray<string>(
@@ -198,24 +209,9 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
             name = outer.MetadataName + "+" + name;
         }
 
-        return type.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() + "." + name : name;
-    }
-
-    private static string BuildProviderHintName(INamedTypeSymbol provider)
-    {
-        var name = provider.MetadataName;
-
-        for (var containing = provider.ContainingType; containing is not null; containing = containing.ContainingType)
-        {
-            name = containing.MetadataName + "+" + name;
-        }
-
-        if (!provider.ContainingNamespace.IsGlobalNamespace)
-        {
-            name = provider.ContainingNamespace.ToDisplayString() + "." + name;
-        }
-
-        return SanitizeHintName(name);
+        return type.ContainingNamespace is { IsGlobalNamespace: false } ns
+            ? ns.ToDisplayString(DisplayFormats.MetadataNamespace) + "." + name
+            : name;
     }
 
     private static EquatableArray<string> BuildContainingTypeDeclarations(SyntaxNode targetNode)
@@ -273,20 +269,28 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
         Diagnostics diagnostics,
         CancellationToken cancellationToken = default)
     {
-        // An attribute that allows several uses, or one repeated in error, would otherwise add the same file twice.
+        // C# distinguishes names by case. Roslyn requires unique filenames even on case-insensitive systems.
+        var providers = new HashSet<string>(StringComparer.Ordinal);
         var hintNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var model in models)
         {
-            var hintName = !string.IsNullOrEmpty(model.ProviderHintName)
-                ? model.ProviderHintName
-                : string.IsNullOrEmpty(model.ProviderNamespace)
-                    ? model.ProviderName
-                    : $"{model.ProviderNamespace}.{model.ProviderName}";
-
-            if (!hintNames.Add(hintName))
+            if (!providers.Add(model.ProviderMetadataName))
             {
                 continue;
+            }
+
+            if (model.UnsupportedDeclaration is { } location)
+            {
+                context.ReportDiagnostic(diagnostics.UnsupportedProvider(location, model.ProviderName));
+                continue;
+            }
+
+            var stem = SanitizeHintName(model.ProviderMetadataName);
+            var hintName = stem;
+            for (var suffix = 2; !hintNames.Add(hintName); suffix++)
+            {
+                hintName = $"{stem}.{suffix}";
             }
 
             var resourceItems = GetResourceItems(model, additionalTexts, diagnostics, context.ReportDiagnostic,
@@ -329,7 +333,8 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
 
         foreach (var line in content.Lines)
         {
-            if (!ResourceValueParser.TryParseLine(line, file.Path, diagnostics, reportDiagnostic, out var resourceItem))
+            if (!ResourceValueParser.TryParseLine(
+                line, file.Path, model.ProviderName, diagnostics, reportDiagnostic, out var resourceItem))
             {
                 continue;
             }

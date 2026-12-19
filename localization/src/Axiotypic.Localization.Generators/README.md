@@ -58,6 +58,16 @@ var score = Messages.Default.Score("Ada", 12, french);
 // 12 points pour Ada.
 ```
 
+## Provider and key names
+
+Use a non-generic partial class that can be instantiated with `new()`. Records, abstract classes,
+static classes and file-local classes cannot serve as providers. You can escape a keyword in C#
+with `@`. For example, the resource type `@string` reads `string.restext`.
+
+Each key becomes a method. Choose a valid C# identifier distinct from the provider's name.
+The provider reserves `Default`, `ResourceManager`, `s_stringsResourceManager`, `LookupCulture`,
+`PresentationCulture`, `SetLookupCulture`, `GetString`, `GetStream` and `GetFormattedString`.
+
 ## Placeholders and cultures
 
 - `{name}` takes a `ReadOnlySpan<char>`. Use `{points:int}`, `{day:DateOnly}` or another C# type
@@ -80,13 +90,14 @@ var score = Messages.Default.Score("Ada", 12, french);
 | AXRG0004 | Error | Missing placeholder name |
 | AXRG0005 | Error | Missing type after `:` |
 | AXRG0006 | Error | Duplicate key |
-| AXRG0007 | Error | Invalid key |
+| AXRG0007 | Error | Invalid key, reserved name or key matching the provider's name |
 | AXRG0008 | Warning | No matching additional file |
 | AXRG0009 | Error | Conflicting types for one parameter |
 | AXRG0010 | Error | Unclosed opening brace |
 | AXRG0011 | Error | Unescaped closing brace |
 | AXRG0012 | Error | Invalid placeholder name or index |
 | AXRG0013 | Warning | Invalid diagnostic prefix. The generator uses `AXRG` |
+| AXRG0014 | Error | Unsupported provider declaration |
 
 ## Use existing provider types
 

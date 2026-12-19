@@ -15,6 +15,10 @@ internal static class ResourceProviderEmitter
         var reservedNames = new HashSet<string>(items.Select(item => item.Key), StringComparer.Ordinal);
         reservedNames.UnionWith(model.MemberNames);
         _ = reservedNames.Add(model.ProviderName);
+        var identifier = SyntaxFacts.GetKeywordKind(model.ProviderName) != SyntaxKind.None
+            || SyntaxFacts.GetContextualKeywordKind(model.ProviderName) != SyntaxKind.None
+            ? "@" + model.ProviderName
+            : model.ProviderName;
         var enumeratorName = AvailableName("__AxiotypicResourceFormatEnumerator", reservedNames);
         var unescapeName = AvailableName("__AxiotypicResourceUnescape", reservedNames);
         var namespaceDeclaration = string.IsNullOrEmpty(model.ProviderNamespace)
@@ -31,10 +35,10 @@ internal static class ResourceProviderEmitter
 
               #nullable enable
 
-              {{namespaceDeclaration}}{{containingPrefix}}{{model.ProviderAccessibility}} partial class {{model.ProviderName}} : {{model.BaseType}}
+              {{namespaceDeclaration}}{{containingPrefix}}{{model.ProviderAccessibility}} partial class {{identifier}} : {{model.BaseType}}
               {
                   /// <summary>The shared default resource provider.</summary>
-                  public static readonly {{model.ProviderName}} Default = new();
+                  public static readonly {{identifier}} Default = new();
 
                   private static readonly {{GlobalTypes.ResourceManager}} s_stringsResourceManager = new(
                       typeof({{model.ResourcesFullyQualifiedName}}).FullName!,

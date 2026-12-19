@@ -18,8 +18,11 @@ internal static class DisplayFormats
         SymbolDisplayPropertyStyle.NameOnly,
         SymbolDisplayLocalOptions.IncludeType,
         SymbolDisplayKindOptions.None,
-        SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier
+        SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier |
+        SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers
     );
 
-    public static readonly SymbolDisplayFormat NameOnly = new();
+    // Metadata and generated filenames use the raw namespace, without C# identifier escapes.
+    public static readonly SymbolDisplayFormat MetadataNamespace = new(
+        typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces);
 }

@@ -283,6 +283,155 @@ public sealed class ResourceProviderOptionsTests
     }
 
     [Fact]
+    public void ResourceTypeAndNamespaceCanBeKeywords()
+    {
+        const string providers = """
+            namespace Example.@event;
+            public sealed class @string;
+
+            [Axiotypic.Localization.Resources.ResourceProvider(typeof(@string))]
+            public partial class Messages;
+            """;
+
+        var run = Run(providers, Restext, new Dictionary<string, string>(), "/src/string.restext");
+
+        Assert.Empty(run.Result.Diagnostics);
+        var source = Assert.Single(run.Result.GeneratedSources).SourceText.ToString();
+        Assert.Contains("typeof(global::Example.@event.@string)", source, StringComparison.Ordinal);
+        AssertCompiles(run.Compilation);
+    }
+
+    [Fact]
+    public void ProviderCanBeAKeyword()
+    {
+        const string providers = """
+            namespace App;
+            public sealed class Strings;
+
+            [Axiotypic.Localization.Resources.ResourceProvider(typeof(Strings))]
+            public partial class @class;
+
+            public static class Caller
+            {
+                public static string Get() => @class.Default.Plain();
+            }
+            """;
+
+        var run = Run(providers, Restext, new Dictionary<string, string>());
+
+        Assert.Empty(run.Result.Diagnostics);
+        AssertCompiles(run.Compilation);
+    }
+
+    [Fact]
+    public void CaseDistinctProvidersBothGenerateAccessors()
+    {
+        const string providers = """
+            namespace App;
+            public sealed class Strings;
+
+            [Axiotypic.Localization.Resources.ResourceProvider(typeof(Strings))]
+            public partial class Messages;
+            [Axiotypic.Localization.Resources.ResourceProvider(typeof(Strings))]
+            public partial class messages;
+
+            public static class Caller
+            {
+                public static string Get() => Messages.Default.Plain() + messages.Default.Plain();
+            }
+            """;
+
+        var run = Run(providers, Restext, new Dictionary<string, string>());
+
+        Assert.Empty(run.Result.Diagnostics);
+        Assert.Equal(2, run.Result.GeneratedSources.Length);
+        Assert.Distinct(run.Result.GeneratedSources.Select(static s => s.HintName), StringComparer.OrdinalIgnoreCase);
+        AssertCompiles(run.Compilation);
+    }
+
+    [Theory]
+    [InlineData("partial class Messages<T>")]
+    [InlineData("partial record Messages")]
+    [InlineData("class Messages")]
+    [InlineData("static partial class Messages")]
+    [InlineData("abstract partial class Messages")]
+    [InlineData("file partial class Messages")]
+    public void UnsupportedProviderIsDiagnosedOnItsName(string declaration)
+    {
+        var providers = $$"""
+            namespace App;
+            public sealed class Strings;
+
+            [Axiotypic.Localization.Resources.ResourceProvider(typeof(Strings))]
+            {{declaration}};
+            """;
+
+        var run = Run(providers, Restext, new Dictionary<string, string> { [PrefixProperty] = "LOC" });
+
+        var diagnostic = Assert.Single(run.Result.Diagnostics);
+        Assert.Equal("LOC0014", diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal("/src/Providers.cs", diagnostic.Location.GetLineSpan().Path);
+        Assert.Equal("Messages", SourceText.From(providers).ToString(diagnostic.Location.SourceSpan));
+        Assert.Empty(run.Result.GeneratedSources);
+        AssertCompiles(run.Compilation);
+    }
+
+    [Theory]
+    [InlineData("Messages")]
+    [InlineData("GetString")]
+    [InlineData("GetStream")]
+    [InlineData("GetFormattedString")]
+    [InlineData("s_stringsResourceManager")]
+    public void AConflictingKeyIsDiagnosedAndOtherKeysStillCompile(string key)
+    {
+        const string providers = """
+            namespace App;
+            public sealed class Strings;
+
+            [Axiotypic.Localization.Resources.ResourceProvider(typeof(Strings))]
+            public partial class @Messages;
+            """;
+        var text = $"Plain = Hello!\n  {key} = {{name:string}}";
+        var run = Run(providers, text, new Dictionary<string, string>());
+
+        var diagnostic = Assert.Single(run.Result.Diagnostics);
+        Assert.Equal("AXRG0007", diagnostic.Id);
+        Assert.Equal("/src/Strings.restext", diagnostic.Location.GetLineSpan().Path);
+        Assert.Equal(key, SourceText.From(text).ToString(diagnostic.Location.SourceSpan));
+        var generated = Assert.Single(run.Result.GeneratedSources).SourceText.ToString();
+        Assert.DoesNotContain($"public string {key}(", generated, StringComparison.Ordinal);
+        Assert.Contains("public string Plain(", generated, StringComparison.Ordinal);
+        AssertCompiles(run.Compilation);
+    }
+
+    [Fact]
+    public void AKeyMatchingOneProviderIsAvailableToAnotherProviderOfTheSameFile()
+    {
+        const string providers = """
+            namespace App;
+            public sealed class Strings;
+            [Axiotypic.Localization.Resources.ResourceProvider(typeof(Strings))]
+            public partial class Messages;
+            [Axiotypic.Localization.Resources.ResourceProvider(typeof(Strings))]
+            public partial class Labels;
+            """;
+
+        var run = Run(providers, "Messages = Hello", new Dictionary<string, string>());
+
+        Assert.Equal("AXRG0007", Assert.Single(run.Result.Diagnostics).Id);
+        var labels = Assert.Single(run.Result.GeneratedSources, static s => s.HintName == "App.Labels.g.cs");
+        Assert.Contains("public string Messages(", labels.SourceText.ToString(), StringComparison.Ordinal);
+        AssertCompiles(run.Compilation);
+    }
+
+    private static void AssertCompiles(Compilation compilation)
+    {
+        Assert.Empty(compilation.GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(static d => d.Severity == DiagnosticSeverity.Error));
+    }
+
+    [Fact]
     public void PackagePropsExposeEachProperty()
     {
         var props = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Axiotypic.Localization.Generators.props"));
@@ -303,7 +452,8 @@ public sealed class ResourceProviderOptionsTests
     private static (Compilation Compilation, GeneratorRunResult Result) Run(
         string providers,
         string restext,
-        IReadOnlyDictionary<string, string> properties)
+        IReadOnlyDictionary<string, string> properties,
+        string resourcePath = "/src/Strings.restext")
     {
         var parseOptions = CSharpParseOptions.Default;
         var compilation = CSharpCompilation.Create(
@@ -317,7 +467,7 @@ public sealed class ResourceProviderOptionsTests
 
         var driver = CSharpGeneratorDriver.Create(
                 [new ResourceProviderSourceGenerator().AsSourceGenerator()],
-                [new InMemoryText("/src/Strings.restext", restext)],
+                [new InMemoryText(resourcePath, restext)],
                 parseOptions,
                 new BuildProperties(properties))
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out _, TestContext.Current.CancellationToken);

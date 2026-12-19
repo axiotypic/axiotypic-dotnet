@@ -76,6 +76,8 @@ internal sealed class Diagnostics(string prefix)
 
     public string InvalidDiagnosticPrefixDiagnosticId => GetId(13);
 
+    public string UnsupportedProviderDiagnosticId => GetId(14);
+
     public Diagnostic FailedToReadFile(string path)
     {
         var d = new DiagnosticDescriptor(
@@ -206,7 +208,7 @@ internal sealed class Diagnostics(string prefix)
         var d = new DiagnosticDescriptor(
             InvalidKeyDiagnosticId,
             "Invalid resource key",
-            "Invalid key '{0}' found.",
+            "Key '{0}' must be a valid C# identifier distinct from the provider name and its reserved members.",
             Category,
             DiagnosticSeverity.Error,
             isEnabledByDefault: true
@@ -215,10 +217,10 @@ internal sealed class Diagnostics(string prefix)
         return Diagnostic.Create(d, location, key);
     }
 
-    internal Diagnostic InvalidKey(string path, TextLine line, string v)
+    internal Diagnostic InvalidKey(string path, TextLine line, int start, string key)
     {
-        var location = CreateLocation(path, line, 0, v.Length);
-        return InvalidKey(location, v);
+        var location = CreateLocation(path, line, start, start + key.Length);
+        return InvalidKey(location, key);
     }
 
     internal Diagnostic ResourceFileNotFound(string path)
@@ -327,5 +329,18 @@ internal sealed class Diagnostics(string prefix)
         );
 
         return Diagnostic.Create(d, Location.None, prefix);
+    }
+
+    public Diagnostic UnsupportedProvider(Location location, string name)
+    {
+        var descriptor = new DiagnosticDescriptor(
+            UnsupportedProviderDiagnosticId,
+            "Unsupported resource provider declaration",
+            "Declare '{0}' as a non-generic partial class. Providers cannot be records, abstract, static or file-local.",
+            Category,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true);
+
+        return Diagnostic.Create(descriptor, location, name);
     }
 }
