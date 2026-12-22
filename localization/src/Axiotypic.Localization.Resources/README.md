@@ -8,8 +8,9 @@ The generator guide shows how to embed a neutral file, add a translation and cal
 
 `ILocalizedResourceProvider` exposes `GetString` and `GetStream`. Each takes a key and an optional
 culture. The caller disposes any stream it opens. If the resource manager finds no value for the key
-after trying the fallback cultures, the provider throws `ResourceNotFoundException`. If the
-manager's base name matches no embedded file, the provider throws `MissingManifestResourceException`.
+after trying the fallback cultures, the provider throws `ResourceNotFoundException`. If the value is not
+of the kind that the method returns, the provider throws `InvalidOperationException`. If the manager's
+base name matches no embedded file, the provider throws `MissingManifestResourceException`.
 
 `PackagedLocalizedResourceProvider` uses `System.Resources.ResourceManager`. A generated provider
 supplies the resource manager. You can also supply it in a subclass.

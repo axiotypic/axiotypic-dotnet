@@ -28,6 +28,15 @@ public sealed class StreamResourceTests
     }
 
     [Fact]
+    public void AResourceOfTheOtherKindThrows()
+    {
+        var strings = new Provider("Axiotypic.Localization.Functional.Tests.Resources.Strings");
+
+        _ = Assert.Throws<InvalidOperationException>(() => new Provider(BaseName).GetString("Attachment"));
+        _ = Assert.Throws<InvalidOperationException>(() => strings.GetStream("Test"));
+    }
+
+    [Fact]
     public void ABaseNameWithoutAnEmbeddedFileThrows()
     {
         var provider = new Provider(BaseName + "Absent");

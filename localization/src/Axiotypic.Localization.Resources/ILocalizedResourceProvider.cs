@@ -25,6 +25,7 @@ public interface ILocalizedResourceProvider
     /// <returns>The localized string value.</returns>
     /// <exception cref="ArgumentException"><paramref name="name"/> is null, empty, or whitespace.</exception>
     /// <exception cref="ResourceNotFoundException">No resource with the given name exists for the resolved culture.</exception>
+    /// <exception cref="InvalidOperationException">The resource is not a string.</exception>
     /// <exception cref="System.Resources.MissingManifestResourceException">
     /// The assembly has no embedded resources with the name that the provider looks for.
     /// </exception>
@@ -41,6 +42,7 @@ public interface ILocalizedResourceProvider
     /// <returns>A stream over the resource bytes. The caller owns the stream.</returns>
     /// <exception cref="ArgumentException"><paramref name="name"/> is null, empty, or whitespace.</exception>
     /// <exception cref="ResourceNotFoundException">No resource with the given name exists for the resolved culture.</exception>
+    /// <exception cref="InvalidOperationException">The resource is not a stream.</exception>
     /// <exception cref="System.Resources.MissingManifestResourceException">
     /// The assembly has no embedded resources with the name that the provider looks for.
     /// </exception>
