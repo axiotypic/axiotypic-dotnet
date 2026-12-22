@@ -1,0 +1,91 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Text.Json;
+
+namespace Axiotypic.Cosmos.ChangeFeed.Tests;
+
+public sealed class ChangeFeedItemProvenanceTests
+{
+    [Theory]
+    [InlineData("""{ "partition": "p" }""")]
+    [InlineData("""{ "id": 17, "partition": "p" }""")]
+    [InlineData("""{ "id": "", "partition": "p" }""")]
+    [InlineData("""{ "id": "\uD800", "partition": "p" }""")]
+    [InlineData("""[ { "id": "order-1" } ]""")]
+    public void ReturnsNullWithoutAUsableId(string json)
+    {
+        Assert.Null(Read(json));
+    }
+
+    [Theory]
+    [InlineData("""{ "id": "order-1" }""")]
+    [InlineData("""{ "id": "order-1", "partition": "" }""")]
+    [InlineData("""{ "id": "order-1", "partition": 42 }""")]
+    [InlineData("""{ "id": "order-1", "partition": "\uD800" }""")]
+    public void ReadsAnUnusablePartitionAsUnknown(string json)
+    {
+        var provenance = Read(json);
+
+        Assert.NotNull(provenance);
+        Assert.Equal(ChangeFeedItemProvenance.UnknownPartition, provenance.Partition);
+    }
+
+    [Theory]
+    [InlineData("""{ "id": "order-1", "partition": "p", "_etag": "\uD800", "_t": "t" }""", null, "t")]
+    [InlineData("""{ "id": "order-1", "partition": "p", "_etag": "e", "_t": "\uD800" }""", "e", null)]
+    public void ReadsAnUnusableOptionalStringAsNull(string json, string? expectedETag, string? expectedType)
+    {
+        var provenance = Read(json);
+
+        Assert.NotNull(provenance);
+        Assert.Equal(expectedETag, provenance.ETag);
+        Assert.Equal(expectedType, provenance.DocumentType);
+    }
+
+    [Fact]
+    public void FollowsANestedPartitionKeyPath()
+    {
+        var provenance = Read("""{ "id": "order-1", "customer": { "region": "north" } }""", "/customer/region");
+
+        Assert.NotNull(provenance);
+        Assert.Equal("north", provenance.Partition);
+    }
+
+    [Fact]
+    public void DoesNotNeedATypeVersionOrTimestamp()
+    {
+        var provenance = Read("""{ "id": "order-1", "partition": "p", "_etag": "\"x\"" }""");
+
+        Assert.NotNull(provenance);
+        Assert.Null(provenance.DocumentType);
+        Assert.Null(provenance.DocumentVersion);
+        Assert.Null(provenance.Timestamp);
+    }
+
+    [Fact]
+    public void ReadsTheTimestampAsUnixSeconds()
+    {
+        var provenance = Read("""{ "id": "order-1", "partition": "p", "_ts": 1700000000 }""");
+
+        Assert.NotNull(provenance);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1_700_000_000), provenance.Timestamp);
+    }
+
+    [Theory]
+    [InlineData("253402300800")]
+    [InlineData("-62135596801")]
+    [InlineData("9223372036854775808")]
+    public void ReadsATimestampOutOfRangeAsNull(string timestamp)
+    {
+        var provenance = Read($$"""{ "id": "order-1", "partition": "p", "_ts": {{timestamp}} }""");
+
+        Assert.NotNull(provenance);
+        Assert.Null(provenance.Timestamp);
+    }
+
+    private static ChangeFeedItemProvenance? Read(string json, string partitionKeyPath = "/partition")
+    {
+        return ChangeFeedItemProvenance.TryRead(JsonElement.Parse(json), "shop", "orders", partitionKeyPath, "0");
+    }
+}

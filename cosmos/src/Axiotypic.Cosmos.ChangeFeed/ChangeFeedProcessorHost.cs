@@ -1,0 +1,255 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.Azure.Cosmos;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Axiotypic.Cosmos.ChangeFeed;
+
+/// <summary>
+/// Runs one Cosmos change feed processor. It passes each batch to a <see cref="ChangeFeedBatchProcessor"/>
+/// and keeps the lag estimate current.
+/// </summary>
+internal sealed class ChangeFeedProcessorHost : BackgroundService
+{
+    private readonly string _optionsName;
+    private readonly IServiceProvider _serviceProvider;
+    private readonly IOptionsMonitor<ChangeFeedHostOptions> _optionsMonitor;
+    private readonly IChangeFeedMetrics _metrics;
+    private readonly IHostEnvironment _hostEnvironment;
+    private readonly TimeProvider _timeProvider;
+    private readonly ILogger<ChangeFeedProcessorHost> _logger;
+
+    public ChangeFeedProcessorHost(
+        string optionsName,
+        IServiceProvider serviceProvider,
+        IOptionsMonitor<ChangeFeedHostOptions> optionsMonitor,
+        IChangeFeedMetrics metrics,
+        IHostEnvironment hostEnvironment,
+        TimeProvider timeProvider,
+        ILogger<ChangeFeedProcessorHost> logger)
+    {
+        _optionsName = optionsName;
+        _serviceProvider = serviceProvider;
+        _optionsMonitor = optionsMonitor;
+        _metrics = metrics;
+        _hostEnvironment = hostEnvironment;
+        _timeProvider = timeProvider;
+        _logger = logger;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var options = _optionsMonitor.Get(_optionsName);
+
+        if (!options.Enabled)
+        {
+            ChangeFeedLog.ProcessorDisabled(_logger, options.ProcessorName);
+            return;
+        }
+
+        var processorName = GetEffectiveProcessorName(options);
+        var instanceName = options.InstanceName ?? GetDefaultInstanceName();
+
+        var database = options.GetCosmosClient(_serviceProvider).GetDatabase(options.DatabaseName);
+        var sourceContainer = database.GetContainer(options.SourceContainerName);
+        var leaseContainer = database.GetContainer(options.LeaseContainerName);
+
+        var batchProcessor = new ChangeFeedBatchProcessor(
+            processorName,
+            options,
+            ResolveQuarantineStore(database, options),
+            ResolveClassifier(),
+            _metrics,
+            _timeProvider,
+            _logger);
+
+        var builder = sourceContainer
+            .GetChangeFeedProcessorBuilder(
+                processorName,
+                (ChangeFeedProcessorContext context, Stream changes, CancellationToken cancellationToken)
+                    => HandleChangesAsync(batchProcessor, processorName, context, changes, cancellationToken))
+            .WithInstanceName(instanceName)
+            .WithLeaseContainer(leaseContainer)
+            .WithErrorNotification((leaseToken, exception) =>
+            {
+                ChangeFeedLog.ProcessorErrorNotification(_logger, processorName, leaseToken, exception);
+                return Task.CompletedTask;
+            });
+
+        if (options.StartFromBeginning)
+        {
+            // This value, in UTC, is how the SDK is told to start from the beginning.
+            builder = builder.WithStartTime(DateTime.MinValue.ToUniversalTime());
+        }
+        else if (options.StartTime is { } startTime)
+        {
+            builder = builder.WithStartTime(startTime.UtcDateTime);
+        }
+
+        if (options.MaxItemsPerBatch is { } maxItems)
+        {
+            builder = builder.WithMaxItems(maxItems);
+        }
+
+        if (options.PollInterval is { } pollInterval)
+        {
+            builder = builder.WithPollInterval(pollInterval);
+        }
+
+        var processor = builder.Build();
+
+        ChangeFeedLog.StartingProcessor(
+            _logger, processorName, instanceName, options.DatabaseName, options.SourceContainerName);
+
+        await processor.StartAsync().ConfigureAwait(false);
+
+        try
+        {
+            await EstimateLagPeriodicallyAsync(
+                sourceContainer, leaseContainer, processorName, options, stoppingToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // The host is shutting down.
+        }
+        finally
+        {
+            // Stopping releases the leases, so that another instance can take them without waiting for them
+            // to expire.
+            try
+            {
+                await processor.StopAsync().ConfigureAwait(false);
+                ChangeFeedLog.StoppedProcessor(_logger, processorName);
+            }
+#pragma warning disable CA1031 // Do not catch general exception types. This must not fail the host's shutdown.
+            catch (Exception exception)
+#pragma warning restore CA1031
+            {
+                ChangeFeedLog.StopProcessorFailed(_logger, processorName, exception);
+            }
+        }
+    }
+
+    private async Task HandleChangesAsync(
+        ChangeFeedBatchProcessor batchProcessor,
+        string processorName,
+        ChangeFeedProcessorContext context,
+        Stream changes,
+        CancellationToken cancellationToken)
+    {
+        var page = await JsonSerializer
+            .DeserializeAsync(changes, ChangeFeedJsonContext.Shared.ChangeFeedPage, cancellationToken)
+            .ConfigureAwait(false);
+
+        var documents = page?.Documents
+            ?? throw new InvalidDataException("The change feed response has no array of documents.");
+
+        if (documents.Count == 0)
+        {
+            return;
+        }
+
+        ChangeFeedLog.HandlingChanges(
+            _logger, processorName, documents.Count, context.LeaseToken, context.Headers.RequestCharge);
+
+        // Each batch has a scope of its own, so an item processor can use scoped services such as a DbContext.
+        var scope = _serviceProvider.CreateAsyncScope();
+        await using var scopeDisposal = scope.ConfigureAwait(false);
+
+        var itemProcessor = scope.ServiceProvider.GetRequiredKeyedService<IChangeFeedItemProcessor>(_optionsName);
+
+        await batchProcessor.ProcessBatchAsync(
+            itemProcessor, context.LeaseToken, documents, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task EstimateLagPeriodicallyAsync(
+        Container sourceContainer,
+        Container leaseContainer,
+        string processorName,
+        ChangeFeedHostOptions options,
+        CancellationToken cancellationToken)
+    {
+        var estimator = sourceContainer.GetChangeFeedEstimator(processorName, leaseContainer);
+
+        using var timer = new PeriodicTimer(options.LagEstimateInterval, _timeProvider);
+
+        do
+        {
+            await RefreshLagEstimateAsync(estimator, processorName, cancellationToken).ConfigureAwait(false);
+        }
+        while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false));
+    }
+
+    private async Task RefreshLagEstimateAsync(
+        ChangeFeedEstimator estimator,
+        string processorName,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var pending = 0L;
+            var leases = 0;
+
+            using var iterator = estimator.GetCurrentStateIterator();
+
+            while (iterator.HasMoreResults)
+            {
+                var response = await iterator.ReadNextAsync(cancellationToken).ConfigureAwait(false);
+
+                foreach (var state in response)
+                {
+                    pending += state.EstimatedLag;
+                    leases++;
+                }
+            }
+
+            _metrics.RecordEstimatedPendingItems(processorName, pending);
+
+            ChangeFeedLog.LagEstimated(_logger, processorName, pending, leases);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // Do not catch general exception types
+        // The estimate is only a signal. If its failure left ExecuteAsync, the processor would stop and take
+        // the host with it.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            ChangeFeedLog.LagEstimateFailed(_logger, processorName, exception);
+        }
+    }
+
+    private IChangeFeedQuarantineStore ResolveQuarantineStore(Database database, ChangeFeedHostOptions options)
+    {
+        return _serviceProvider.GetKeyedService<IChangeFeedQuarantineStore>(_optionsName)
+            ?? new CosmosChangeFeedQuarantineStore(database.GetContainer(options.QuarantineContainerName));
+    }
+
+    private IChangeFeedFailureClassifier ResolveClassifier()
+    {
+        return _serviceProvider.GetKeyedService<IChangeFeedFailureClassifier>(_optionsName)
+            ?? _serviceProvider.GetService<IChangeFeedFailureClassifier>()
+            ?? ChangeFeedFailureClassifier.Default;
+    }
+
+    private string GetEffectiveProcessorName(ChangeFeedHostOptions options)
+    {
+        return options.IsolateProcessorNamePerMachine && _hostEnvironment.IsDevelopment()
+            ? string.Create(CultureInfo.InvariantCulture, $"{options.ProcessorName}-{Environment.MachineName}")
+            : options.ProcessorName;
+    }
+
+    // The process ID keeps two instances on one machine from claiming each other's leases.
+    private static string GetDefaultInstanceName()
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"{Environment.MachineName}/{Environment.ProcessId}");
+    }
+}

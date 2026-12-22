@@ -1,0 +1,434 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Net;
+using System.Text.Json.Nodes;
+using Microsoft.Azure.Cosmos;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+
+namespace Axiotypic.Cosmos.ChangeFeed.Tests;
+
+public sealed class ChangeFeedProcessorHostTests : IDisposable
+{
+    private readonly InMemoryCosmosGateway _gateway = new();
+    private readonly CosmosClient _client;
+
+    public ChangeFeedProcessorHostTests()
+    {
+        _ = _gateway
+            .AddContainer("orders", "/partition")
+            .AddContainer("leases", "/id")
+            .AddContainer("quarantine", "/partition");
+
+        // This client has the SDK's own serializer, which cannot read a JsonElement.
+        _client = _gateway.CreateClient();
+    }
+
+    [Fact]
+    public async Task DeliversEachDocumentAsRawJson()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1", "total": 12.50, "note": "café" }""");
+        _gateway.Write("orders", """{ "id": "order-2", "partition": "customer-2" }""");
+
+        using var host = TestHost.Create(_client);
+        var recorder = await RunUntilAsync(host, r => r.Items.Count == 2);
+
+        var first = recorder.Items.First();
+        Assert.Equal(["order-1", "order-2"], recorder.Ids);
+        Assert.Equal("12.50", first.Document.GetProperty("total").GetRawText());
+        Assert.Equal("café", first.Document.GetProperty("note").GetString());
+        Assert.Equal("customer-1", first.Provenance.Partition);
+        Assert.Equal("\"etag-1\"", first.Provenance.ETag);
+        Assert.Equal("0", first.Provenance.LeaseToken);
+    }
+
+    [Fact]
+    public async Task ContinuesFromTheCheckpointAfterARestart()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        using (var host = TestHost.Create(_client))
+        {
+            _ = await RunUntilAsync(host, r => r.Items.Count == 1);
+        }
+
+        _gateway.Write("orders", """{ "id": "order-2", "partition": "customer-1" }""");
+        using var restarted = TestHost.Create(_client);
+        var recorder = await RunUntilAsync(restarted, r => !r.Items.IsEmpty);
+
+        Assert.Equal(["order-2"], recorder.Ids);
+    }
+
+    [Fact]
+    public async Task DeliversAFailedBatchAgain()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        using (var host = TestHost.Create(_client))
+        {
+            host.Services.GetRequiredService<ItemRecorder>().Handle =
+                (_, _) => throw new TimeoutException("The database is down.");
+
+            // Both attempts of the first delivery fail.
+            _ = await RunUntilAsync(host, r => r.Items.Count == 2);
+        }
+
+        Assert.Empty(_gateway.Read("quarantine"));
+
+        using var restarted = TestHost.Create(_client);
+        var recorder = await RunUntilAsync(restarted, r => !r.Items.IsEmpty);
+
+        Assert.Equal(["order-1"], recorder.Ids);
+    }
+
+    [Fact]
+    public async Task StoresAQuarantineRecordAndContinues()
+    {
+        _gateway.Write("orders", """{ "id": "poison", "partition": "customer-1", "_t": "order.teleported", "v": 3 }""");
+        _gateway.Write("orders", """{ "id": "healthy", "partition": "customer-2" }""");
+
+        using var host = TestHost.Create(_client, options =>
+        {
+            options.ProcessorVersion = "2026.1";
+            options.QuarantineTimeToLive = TimeSpan.FromDays(1);
+        });
+
+        host.Services.GetRequiredService<ItemRecorder>().Handle = (item, _) => item.Provenance.Id is "poison"
+            ? throw ChangeFeedItemException.Permanent("Unknown type.")
+            : Task.CompletedTask;
+
+        var recorder = await RunUntilAsync(host, r => r.Items.Count == 2);
+
+        Assert.Equal(["poison", "healthy"], recorder.Ids);
+
+        var record = Assert.Single(_gateway.Read("quarantine"));
+        Assert.StartsWith("orders-search-", (string)record["id"]!, StringComparison.Ordinal);
+        Assert.Equal("customer-1", (string)record["partition"]!);
+        Assert.Equal("change_feed.quarantined", (string)record["_t"]!);
+        Assert.Equal("orders-search", (string)record["processor"]!);
+        Assert.Equal("2026.1", (string)record["processor_version"]!);
+        Assert.Equal("Unknown type.", (string)record["reason"]!);
+        Assert.Equal("order.teleported", (string)record["source"]!["document_type"]!);
+        Assert.Equal(3, (int)record["source"]!["document_version"]!);
+        Assert.Equal("poison", (string)record["document"]!["id"]!);
+        Assert.Equal(86_400, (int)record["ttl"]!);
+    }
+
+    [Fact]
+    public async Task QuarantinesADocumentNestedAsDeeplyAsCosmosAllows()
+    {
+        var nested = string.Concat(Enumerable.Repeat("""{"a":""", 126)) + "1" + new string('}', 126);
+        _gateway.Write("orders", $$"""{ "id": "deep", "partition": "customer-1", "value": {{nested}} }""");
+
+        using var host = TestHost.Create(_client);
+        host.Services.GetRequiredService<ItemRecorder>().Handle =
+            (item, _) => throw ChangeFeedItemException.Permanent("Too deep.");
+
+        _ = await RunUntilAsync(host, _ => _gateway.Read("quarantine").Count == 1);
+
+        var record = Assert.Single(_gateway.Read("quarantine"));
+        Assert.False(record.ContainsKey("document_truncated"));
+        Assert.Equal("deep", (string)record["document"]!["id"]!);
+    }
+
+    [Theory]
+    [InlineData("""{ "_count": 1 }""")]
+    [InlineData("""{ "Documents": null, "_count": 1 }""")]
+    public async Task DoesNotCheckpointAResponseItCannotRead(string json)
+    {
+        _gateway.Intercept = request => IsFeedRead(request)
+            ? WithPosition(InMemoryCosmosGateway.Respond(HttpStatusCode.OK, json), "\"5\"")
+            : null;
+
+        using var host = TestHost.Create(_client);
+        var recorder = await RunUntilAsync(host, _ => FeedReads() > 0);
+
+        Assert.Empty(recorder.Items);
+        Assert.Null(Lease()["ContinuationToken"]);
+    }
+
+    [Fact]
+    public async Task NamesTheLeaseAfterTheProcessorAndItsOwnerAfterTheInstance()
+    {
+        using var host = TestHost.Create(_client, options => options.InstanceName = "north/worker-1");
+        string? owner = null;
+
+        _ = await RunUntilAsync(host, _ => (owner = LeaseOwner()) is not null);
+
+        Assert.Equal("north/worker-1", owner);
+        Assert.StartsWith("orders-searchcosmos.test_", (string)Lease()["id"]!, StringComparison.Ordinal);
+
+        // Stopping gives the lease up, so that another instance can take it at once.
+        Assert.Null(LeaseOwner());
+    }
+
+    [Fact]
+    public async Task NamesTheInstanceAfterTheMachineAndProcessByDefault()
+    {
+        using var host = TestHost.Create(_client);
+        string? owner = null;
+
+        _ = await RunUntilAsync(host, _ => (owner = LeaseOwner()) is not null);
+
+        Assert.Equal($"{Environment.MachineName}/{Environment.ProcessId}", owner);
+    }
+
+    [Theory]
+    [InlineData("Development", true)]
+    [InlineData("Production", false)]
+    public async Task IsolatesTheProcessorNameOnlyInDevelopment(string environment, bool isolated)
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+
+        using var host = TestHost.Create(
+            _client, options => options.IsolateProcessorNamePerMachine = true, environment: environment);
+
+        host.Services.GetRequiredService<ItemRecorder>().Handle =
+            (_, _) => throw ChangeFeedItemException.Permanent("Unknown type.");
+
+        _ = await RunUntilAsync(host, _ => _gateway.Read("quarantine").Count == 1);
+
+        var expected = isolated ? $"orders-search-{Environment.MachineName}" : "orders-search";
+        Assert.Equal(expected, (string)Assert.Single(_gateway.Read("quarantine"))["processor"]!);
+        Assert.StartsWith(expected + "cosmos.test_", (string)Lease()["id"]!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StartsWithNewChangesByDefault()
+    {
+        _gateway.Write("orders", """{ "id": "before", "partition": "customer-1", "_ts": 1700000000 }""");
+
+        using var host = TestHost.Create(_client, options => options.StartFromBeginning = false);
+        var written = false;
+
+        var recorder = await RunUntilAsync(host, r =>
+        {
+            // The first read has set the start position by the time of the second.
+            if (!written && FeedReads() > 1)
+            {
+                _gateway.Write("orders", """{ "id": "after", "partition": "customer-1" }""");
+                written = true;
+            }
+
+            return !r.Items.IsEmpty;
+        });
+
+        Assert.Equal(["after"], recorder.Ids);
+    }
+
+    [Fact]
+    public async Task StartsFromTheStartTime()
+    {
+        _gateway.Write("orders", """{ "id": "before", "partition": "customer-1", "_ts": 1700000000 }""");
+        _gateway.Write("orders", """{ "id": "after", "partition": "customer-1", "_ts": 1700000100 }""");
+
+        using var host = TestHost.Create(_client, options =>
+        {
+            options.StartFromBeginning = false;
+            options.StartTime = DateTimeOffset.FromUnixTimeSeconds(1_700_000_050).ToOffset(TimeSpan.FromHours(5));
+        });
+
+        var recorder = await RunUntilAsync(host, r => !r.Items.IsEmpty);
+
+        Assert.Equal(["after"], recorder.Ids);
+    }
+
+    [Fact]
+    public async Task CreatesAnItemProcessorForEachBatch()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        _gateway.Write("orders", """{ "id": "order-2", "partition": "customer-1" }""");
+
+        using var host = TestHost.Create(_client, options => options.MaxItemsPerBatch = 1);
+        var recorder = await RunUntilAsync(host, r => r.Items.Count == 2);
+
+        Assert.Equal(2, recorder.Processors.Count);
+    }
+
+    [Fact]
+    public async Task EstimatesThePendingItems()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        _gateway.Write("orders", """{ "id": "order-2", "partition": "customer-1" }""");
+        _gateway.Write("orders", """{ "id": "order-3", "partition": "customer-1" }""");
+
+        var metrics = new RecordingChangeFeedMetrics();
+        using var host = TestHost.Create(
+            _client,
+            options =>
+            {
+                options.MaxItemsPerBatch = 1;
+                options.LagEstimateInterval = TimeSpan.FromMilliseconds(20);
+            },
+            services => services.AddSingleton<IChangeFeedMetrics>(metrics));
+
+        // The second item does not finish, so it and the third are pending.
+        host.Services.GetRequiredService<ItemRecorder>().Handle = (item, cancellationToken) =>
+            item.Provenance.Id is "order-2"
+                ? Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken)
+                : Task.CompletedTask;
+
+        _ = await RunUntilAsync(host, _ => metrics.EstimatedPendingItems == 2);
+    }
+
+    [Fact]
+    public async Task ContinuesWhenItCannotEstimateThePendingItems()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        var metrics = new RecordingChangeFeedMetrics();
+        var leaseQueries = 0;
+
+        // The processor queries the leases before it reads the feed. The queries after that are for estimates.
+        _gateway.Intercept = request =>
+        {
+            if (!request.Headers.Contains("x-ms-documentdb-isquery") || FeedReads() == 0)
+            {
+                return null;
+            }
+
+            _ = Interlocked.Increment(ref leaseQueries);
+            return InMemoryCosmosGateway.Respond(HttpStatusCode.BadRequest);
+        };
+
+        using var host = TestHost.Create(
+            _client,
+            options => options.LagEstimateInterval = TimeSpan.FromMilliseconds(20),
+            services => services.AddSingleton<IChangeFeedMetrics>(metrics));
+
+        var written = false;
+
+        var recorder = await RunUntilAsync(host, r =>
+        {
+            if (!written && Volatile.Read(ref leaseQueries) > 3)
+            {
+                _gateway.Write("orders", """{ "id": "order-2", "partition": "customer-1" }""");
+                written = true;
+            }
+
+            return r.Items.Count == 2;
+        });
+
+        Assert.Equal(["order-1", "order-2"], recorder.Ids);
+        Assert.Equal(-1, metrics.EstimatedPendingItems);
+    }
+
+    [Fact]
+    public async Task PrefersTheServicesRegisteredForTheProcessor()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        var store = new FakeQuarantineStore();
+
+        using var host = TestHost.Create(_client, configureServices: services => services
+            .AddKeyedSingleton<IChangeFeedQuarantineStore>(TestHost.ProcessorName, store)
+            .AddKeyedSingleton<IChangeFeedFailureClassifier, EverythingIsPermanent>(TestHost.ProcessorName)
+            .AddSingleton<IChangeFeedFailureClassifier>(ChangeFeedFailureClassifier.Default));
+
+        host.Services.GetRequiredService<ItemRecorder>().Handle = (_, _) => throw new TimeoutException();
+
+        _ = await RunUntilAsync(host, _ => !store.Items.IsEmpty);
+
+        Assert.Equal("order-1", Assert.Single(store.Items).Source.Id);
+        Assert.Empty(_gateway.Read("quarantine"));
+    }
+
+    [Fact]
+    public async Task UsesTheKeyedClient()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+
+        using var host = TestHost.Create(
+            client: null,
+            options => options.CosmosClientKey = "shop",
+            services => services.AddKeyedSingleton("shop", _client));
+
+        Assert.Equal(["order-1"], (await RunUntilAsync(host, r => !r.Items.IsEmpty)).Ids);
+    }
+
+    [Fact]
+    public async Task DoesNothingWhenDisabled()
+    {
+        using var host = TestHost.Create(client: null, options => options.Enabled = false);
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        var service = Assert.IsType<ChangeFeedProcessorHost>(Assert.Single(host.Services.GetServices<IHostedService>()));
+        await TestHost.WaitUntilAsync(() => service.ExecuteTask!.IsCompletedSuccessfully);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task RefusesToStartWithInvalidOptions()
+    {
+        using var host = TestHost.Create(_client, options => options.QuarantineContainerName = string.Empty);
+
+        var exception = await Assert.ThrowsAsync<OptionsValidationException>(
+            () => host.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains(nameof(ChangeFeedHostOptions.QuarantineContainerName), exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void KeepsTheProcessorNameItWasRegisteredWith()
+    {
+        using var host = TestHost.Create(_client, options => options.ProcessorName = "something else");
+
+        var options = host.Services.GetRequiredService<IOptionsMonitor<ChangeFeedHostOptions>>()
+            .Get(TestHost.ProcessorName);
+
+        Assert.Equal(TestHost.ProcessorName, options.ProcessorName);
+    }
+
+    public void Dispose()
+    {
+        _client.Dispose();
+        _gateway.Dispose();
+    }
+
+    private static async Task<ItemRecorder> RunUntilAsync(IHost host, Func<ItemRecorder, bool> condition)
+    {
+        var recorder = host.Services.GetRequiredService<ItemRecorder>();
+
+        await host.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
+        await TestHost.WaitUntilAsync(() => condition(recorder)).ConfigureAwait(false);
+        await host.StopAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
+
+        return recorder;
+    }
+
+    private static bool IsFeedRead(HttpRequestMessage request)
+    {
+        return request.Method == HttpMethod.Get
+            && request.RequestUri!.AbsolutePath.EndsWith("/orders/docs", StringComparison.Ordinal);
+    }
+
+    private static HttpResponseMessage WithPosition(HttpResponseMessage response, string position)
+    {
+        _ = response.Headers.TryAddWithoutValidation("etag", position);
+        return response;
+    }
+
+    private int FeedReads()
+    {
+        return _gateway.Requests.Count(request => request.EndsWith("/orders/docs", StringComparison.Ordinal));
+    }
+
+    private JsonObject Lease()
+    {
+        return Assert.Single(_gateway.Read("leases"), document => document.ContainsKey("LeaseToken"));
+    }
+
+    private string? LeaseOwner()
+    {
+        return _gateway.Read("leases")
+            .Where(document => document.ContainsKey("LeaseToken"))
+            .Select(document => (string?)document["Owner"])
+            .SingleOrDefault();
+    }
+
+    private sealed class EverythingIsPermanent : IChangeFeedFailureClassifier
+    {
+        public ChangeFeedItemFailureKind Classify(Exception exception)
+        {
+            return ChangeFeedItemFailureKind.Permanent;
+        }
+    }
+}

@@ -1,0 +1,214 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Axiotypic.Cosmos.ChangeFeed;
+
+/// <summary>
+/// The record of a change feed item that could not be processed. It is stored <b>before</b> the batch
+/// that delivered the item is acknowledged.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The id depends only on the processor name, the source id and the source ETag, so an item that is
+/// delivered again maps to the record it already has.
+/// </para>
+/// <para>
+/// A record normally holds the whole source document. Protect the quarantine container as you would
+/// the source container. A record is kept until something deletes it, unless
+/// <see cref="ChangeFeedHostOptions.QuarantineTimeToLive"/> is set.
+/// </para>
+/// </remarks>
+public sealed class QuarantinedChangeFeedItem
+{
+    /// <summary>
+    /// The type discriminator written on every quarantine record.
+    /// </summary>
+    public const string DocumentType = "change_feed.quarantined";
+
+    /// <summary>
+    /// The longest readable prefix kept in front of the hash in an id.
+    /// </summary>
+    private const int MaxPrefixLength = 64;
+
+    private static readonly char[] s_forbiddenIdCharacters = ['/', '\\', '?', '#', '"'];
+
+    /// <summary>
+    /// Gets the record's id, as <see cref="CreateId"/> builds it.
+    /// </summary>
+    [JsonPropertyName("id")]
+    public required string Id { get; init; }
+
+    /// <summary>
+    /// Gets the record's partition key value, which is the source document's. The quarantine container's
+    /// partition key path must be <c>/partition</c>.
+    /// </summary>
+    [JsonPropertyName("partition")]
+    public required string Partition { get; init; }
+
+    /// <summary>
+    /// Gets the type discriminator, <see cref="DocumentType"/>.
+    /// </summary>
+    [JsonPropertyName("_t")]
+    public string Type { get; } = DocumentType;
+
+    /// <summary>
+    /// Gets the name of the processor that quarantined the item.
+    /// </summary>
+    [JsonPropertyName("processor")]
+    public required string Processor { get; init; }
+
+    /// <summary>
+    /// Gets the version of the processor that quarantined the item, from
+    /// <see cref="ChangeFeedHostOptions.ProcessorVersion"/>.
+    /// </summary>
+    [JsonPropertyName("processor_version")]
+    public required string ProcessorVersion { get; init; }
+
+    /// <summary>
+    /// Gets where the source document came from.
+    /// </summary>
+    [JsonPropertyName("source")]
+    public required ChangeFeedItemProvenance Source { get; init; }
+
+    /// <summary>
+    /// Gets why the item was quarantined.
+    /// </summary>
+    [JsonPropertyName("reason")]
+    public required string Reason { get; init; }
+
+    /// <summary>
+    /// Gets when the first attempt failed.
+    /// </summary>
+    [JsonPropertyName("first_failure")]
+    public required DateTimeOffset FirstFailure { get; init; }
+
+    /// <summary>
+    /// Gets when the last attempt failed.
+    /// </summary>
+    [JsonPropertyName("last_failure")]
+    public required DateTimeOffset LastFailure { get; init; }
+
+    /// <summary>
+    /// Gets when the item was quarantined.
+    /// </summary>
+    [JsonPropertyName("quarantined")]
+    public required DateTimeOffset Quarantined { get; init; }
+
+    /// <summary>
+    /// Gets every attempt made to process the item. It is empty for an item with no usable id, which is
+    /// quarantined without an attempt.
+    /// </summary>
+    [JsonPropertyName("attempts")]
+    public required IReadOnlyList<ChangeFeedProcessingAttempt> Attempts { get; init; }
+
+    /// <summary>
+    /// Gets the source document as the feed delivered it, or <see langword="null"/> when
+    /// <see cref="DocumentTruncated"/> is <see langword="true"/>.
+    /// </summary>
+    [JsonPropertyName("document")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? Document { get; init; }
+
+    /// <summary>
+    /// Gets whether the record leaves out the source document, because it was larger than
+    /// <see cref="ChangeFeedHostOptions.MaxQuarantinedDocumentBytes"/>, was missing or could not be
+    /// written as JSON.
+    /// </summary>
+    [JsonPropertyName("document_truncated")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DocumentTruncated { get; init; }
+
+    /// <summary>
+    /// Gets the SHA-256 hash of the raw source JSON in lowercase hexadecimal, which is present even when
+    /// <see cref="Document"/> is not.
+    /// </summary>
+    /// <remarks>
+    /// It shows whether a record with the same id holds the same source document.
+    /// </remarks>
+    [JsonPropertyName("document_sha256")]
+    public string? DocumentHash { get; init; }
+
+    /// <summary>
+    /// Gets how many seconds Cosmos keeps the record after it was written, from
+    /// <see cref="ChangeFeedHostOptions.QuarantineTimeToLive"/>, or <see langword="null"/> to keep it
+    /// until something deletes it.
+    /// </summary>
+    [JsonPropertyName("ttl")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? TimeToLive { get; init; }
+
+    /// <summary>
+    /// Builds the id of the record for a source document that a processor quarantines.
+    /// </summary>
+    /// <remarks>
+    /// The id is a readable prefix from the processor name, a hyphen and a SHA-256 hash of the processor
+    /// name, source id and ETag. The hash alone identifies the record. A new version of a source
+    /// document has a new ETag, and so a record of its own.
+    /// </remarks>
+    /// <param name="processorName">The processor name.</param>
+    /// <param name="provenance">The source document's provenance.</param>
+    /// <returns>An id that Cosmos accepts.</returns>
+    public static string CreateId(string processorName, ChangeFeedItemProvenance provenance)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(processorName);
+        ArgumentNullException.ThrowIfNull(provenance);
+
+        // Hashed rather than joined. An id cannot contain some of the characters in an ETag and has a
+        // maximum length, so a joined id would lose characters and two documents could share one.
+        var hash = Convert.ToHexStringLower(
+            SHA256.HashData(Encoding.UTF8.GetBytes(
+                LengthPrefixed(processorName, provenance.Id, provenance.ETag ?? string.Empty))));
+
+        var prefix = Sanitize(processorName);
+
+        if (prefix.Length > MaxPrefixLength)
+        {
+            var length = MaxPrefixLength;
+
+            if (char.IsHighSurrogate(prefix[length - 1]) && char.IsLowSurrogate(prefix[length]))
+            {
+                length--;
+            }
+
+            prefix = prefix[..length];
+        }
+
+        return string.Create(CultureInfo.InvariantCulture, $"{prefix}-{hash}");
+    }
+
+    internal static string ComputeDocumentHash(JsonElement document)
+    {
+        var raw = document.ValueKind == JsonValueKind.Undefined ? string.Empty : document.GetRawText();
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
+    }
+
+    // The lengths keep the hashed text unambiguous. Without them ("ab", "c") and ("a", "bc") would be equal.
+    private static string LengthPrefixed(params string[] parts)
+    {
+        var builder = new StringBuilder(128);
+
+        foreach (var part in parts)
+        {
+            _ = builder
+                .Append(part.Length.ToString(CultureInfo.InvariantCulture))
+                .Append(':')
+                .Append(part)
+                .Append('|');
+        }
+
+        return builder.ToString();
+    }
+
+    private static string Sanitize(string value)
+    {
+        return value.AsSpan().IndexOfAny(s_forbiddenIdCharacters) < 0
+            ? value
+            : string.Concat(value.Split(s_forbiddenIdCharacters, StringSplitOptions.RemoveEmptyEntries));
+    }
+}

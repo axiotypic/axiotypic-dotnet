@@ -1,0 +1,205 @@
+# Axiotypic.Cosmos.ChangeFeed
+
+Process the change feed of an Azure Cosmos DB container in a .NET host. The library runs the
+Cosmos SDK's change feed processor as a hosted service and passes your code one item at a time.
+It retries transient failures. An item that can never be processed is saved in a quarantine
+container, so that it does not block the items after it.
+
+## Process a container
+
+Create three containers in the same database. The library does not create them.
+
+| Container | Partition key path | Holds |
+| --- | --- | --- |
+| Source | A single path with string values | The items to process |
+| Leases | `/id` | The position in the feed, for one or more processors |
+| Quarantine | `/partition` | The items that could not be processed |
+
+Implement `IChangeFeedItemProcessor`. It gets each document as raw JSON, so one malformed document
+cannot stop a whole batch from being read.
+
+```csharp
+using System.Text.Json;
+using Axiotypic.Cosmos.ChangeFeed;
+
+public sealed class OrderIndexer(ISearchIndex index) : IChangeFeedItemProcessor
+{
+    public async ValueTask ProcessAsync(ChangeFeedItem item, CancellationToken cancellationToken)
+    {
+        var order = item.Document.Deserialize<Order>(JsonSerializerOptions.Web)
+            ?? throw ChangeFeedItemException.Permanent("The document is null.");
+
+        await index.SaveAsync(order, cancellationToken);
+    }
+}
+```
+
+Register a `CosmosClient` and the processor. A processor runs only if `Enabled` is `true`.
+
+```csharp
+builder.Services.AddSingleton(new CosmosClient(endpoint, credential));
+
+builder.Services.AddCosmosChangeFeedProcessor<OrderIndexer>("orders-search", options =>
+{
+    options.Enabled = true;
+    options.DatabaseName = "shop";
+    options.SourceContainerName = "orders";
+    options.LeaseContainerName = "orders-leases";
+    options.QuarantineContainerName = "orders-quarantine";
+    options.StartFromBeginning = true;
+});
+
+builder.Services.AddHealthChecks()
+    .AddCosmosChangeFeedContainers("orders-search-containers", "orders-search");
+```
+
+The client can use any serializer. The library reads the feed and writes quarantine records with
+its own. If you registered the client with a key, set `CosmosClientKey`.
+
+The processor is a scoped service with a new scope for each batch, so it can use other scoped
+services. To run several processors, call `AddCosmosChangeFeedProcessor` again with other names.
+
+## Delivery
+
+- **At least once.** An item can arrive again after a failure, a restart or a change of lease owner.
+  Make processing idempotent.
+- **In order for each partition key value.** Items from different partitions arrive in any order.
+- **Latest version only.** If an item changes twice before it is read, only the second version
+  arrives. Deleted and expired items do not arrive at all.
+
+## Failures
+
+| Failure | What happens |
+| --- | --- |
+| Transient | The item is attempted up to `MaxAttempts` times (5). The delays between attempts are random, up to `RetryDelay` (1 second) at first and doubling to `MaxRetryDelay` (30 seconds). If the item still fails, the feed delivers the whole batch again. |
+| Permanent | The item is stored in the quarantine container, then skipped. |
+| A document without a usable `id` | It is stored in the quarantine container without an attempt to process it. |
+| The quarantine record cannot be stored | The feed delivers the whole batch again. |
+
+Throw `ChangeFeedItemException.Permanent` or `ChangeFeedItemException.Transient` to say which kind a
+failure is. For other exceptions, `ChangeFeedFailureClassifier` treats a `JsonException` and a
+`CosmosException` with status 400, 413 or 415 as permanent, and everything else as transient. To
+change this, register an `IChangeFeedFailureClassifier`, either for every processor or as a keyed
+service whose key is the processor name.
+
+A transient failure that lasts holds up the items after it. Alert on `batches.failed` and
+`estimated_pending_items`.
+
+## Quarantine records
+
+A record holds the source document, where it came from, the reason and each failed attempt.
+
+```json
+{
+  "id": "orders-search-83d34f5108693e8375c17ddd0b957de923425b4a14ccce55061c0448c9cdcfff",
+  "partition": "customer-1",
+  "_t": "change_feed.quarantined",
+  "processor": "orders-search",
+  "processor_version": "1",
+  "source": {
+    "database": "shop",
+    "container": "orders",
+    "partition": "customer-1",
+    "id": "order-1",
+    "etag": "\"etag-1\"",
+    "ts": "2026-08-01T10:00:00+00:00",
+    "document_type": null,
+    "document_version": null,
+    "lease_token": "0"
+  },
+  "reason": "The document is null.",
+  "first_failure": "2026-08-01T10:00:05+00:00",
+  "last_failure": "2026-08-01T10:00:05+00:00",
+  "quarantined": "2026-08-01T10:00:05+00:00",
+  "attempts": [
+    {
+      "attempt": 1,
+      "at": "2026-08-01T10:00:05+00:00",
+      "kind": "permanent",
+      "error_type": "Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemException",
+      "error": "The document is null."
+    }
+  ],
+  "document": { "id": "order-1", "partition": "customer-1" },
+  "document_sha256": "03af051475064de4f135f271266a54521727f9640f57b2a3def4554bd65ad234"
+}
+```
+
+- `id` depends on the processor name, the source `id` and the ETag. An item that is delivered again
+  keeps its first record, and a new version of the item gets a record of its own.
+- `partition` is the partition key value of the source document, or `_unknown` if it is missing or
+  is not a string.
+- `document_type` and `document_version` come from the source document's `_t` and `v` properties, if
+  it has them.
+- `document` is left out if it is larger than `MaxQuarantinedDocumentBytes` (64 KiB). The record then
+  has `"document_truncated": true`.
+
+Records contain the source data, so protect the container as you would the source. They are kept
+until you delete them. To expire them, set `QuarantineTimeToLive` and give the container a
+`DefaultTimeToLive`, where `-1` leaves other items in place.
+
+To store records elsewhere, register an `IChangeFeedQuarantineStore` as a keyed service whose key is
+the processor name.
+
+## Leases, names and start positions
+
+- **Processor name.** It is the start of each lease's ID, so it identifies the position in the feed.
+  A processor with a new name starts again.
+- **Endpoint.** The lease ID also contains the host name of the client's endpoint. Use the account's
+  global endpoint, and choose a region with `ApplicationRegion` or `ApplicationPreferredRegions`.
+- **Instance name.** Instances with the same processor name share the work, and each needs an
+  `InstanceName` of its own. The default is the machine name and process ID, such as `web-1/4711`.
+  Set it yourself if two containers can have the same host name. If an instance stops without
+  releasing its leases, others take them after about a minute.
+- **Start position.** A new lease starts at the beginning with `StartFromBeginning`, at `StartTime`,
+  or otherwise with changes made from now on. The setting has no effect once the lease exists.
+- **First batch.** Until a batch succeeds, there may be no saved position. If the first batch fails and
+  the process restarts, the processor uses its start position again. Without `StartFromBeginning` or
+  `StartTime`, that can miss the items in the batch.
+- **Shared development containers.** With `IsolateProcessorNamePerMachine`, the processor name includes
+  the machine name in the `Development` environment, so each developer receives the whole feed.
+
+## Permissions
+
+With Microsoft Entra ID, the client's identity needs the
+[permissions for the source and lease containers](https://learn.microsoft.com/azure/cosmos-db/change-feed-processor#role-based-access-requirements).
+It also needs `items/create` and `items/read` on the quarantine container. The health check reads the
+metadata of all three containers and tries to read an item in the quarantine container. It does not
+check that the identity can write.
+
+## Metrics
+
+Collect the meter `Axiotypic.Cosmos.ChangeFeed`. Each instrument has a `processor` tag, and its name
+starts with `cosmos.change_feed.`:
+
+| Instrument | Type | Measures |
+| --- | --- | --- |
+| `items.processed` | Counter | Items processed |
+| `items.retries` | Counter | Failed attempts that were retried |
+| `items.quarantined` | Counter | Items quarantined, with a `reason` tag of `permanent` or `malformed` |
+| `batches.processed` | Counter | Batches with every item processed or quarantined |
+| `batches.failed` | Counter | Batches that will be delivered again |
+| `last_processed_age` | Gauge, in seconds | Time since the newest processed item was written |
+| `estimated_pending_items` | Gauge | Items still to read, from the SDK's estimator |
+
+`last_processed_age` also grows when nothing changes in the source container. Compare it with
+`estimated_pending_items` to tell a quiet feed from a stalled one.
+
+Change the names for every processor in the host with `ChangeFeedMetricsOptions`:
+
+```csharp
+builder.Services.Configure<ChangeFeedMetricsOptions>(options =>
+{
+    options.MeterName = "Shop.Feeds";
+    options.InstrumentPrefix = "shop.feeds"; // shop.feeds.items.processed
+});
+```
+
+Logs use the category `Axiotypic.Cosmos.ChangeFeed.ChangeFeedProcessorHost`. They contain item IDs,
+exceptions and quarantine reasons.
+
+## Test a processor
+
+`ChangeFeedBatchProcessor` applies the same retries and quarantine to a batch that you give it. Use it
+to test an item processor without a Cosmos account. Supply your own `IChangeFeedQuarantineStore` and
+`IChangeFeedMetrics`.
