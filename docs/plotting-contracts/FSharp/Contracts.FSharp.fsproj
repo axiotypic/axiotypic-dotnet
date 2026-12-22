@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Plot.fs" />
+    <Compile Include="Context.fs" />
+    <!-- Check.ps1 writes these from the design pages. -->
+    <Compile Include="obj/examples/*.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FSharp.Core" />
+    <ProjectReference Include="../CSharp/Contracts.CSharp.csproj" />
+  </ItemGroup>
+</Project>
