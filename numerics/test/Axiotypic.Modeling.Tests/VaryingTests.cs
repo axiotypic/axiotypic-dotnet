@@ -58,6 +58,9 @@ public sealed class VaryingTests
         Assert.Equal(3, index.Count);
         var mapped = index.Map(["c", "b", "c"]);
         Assert.True(index.SharesLevels(mapped));
+        var separate = GroupIndex.Create(source);
+        Assert.Equal(index.Keys, separate.Keys);
+        Assert.False(index.SharesLevels(separate));
         Assert.Equal([2, 1, 2], mapped.Codes.ToArray());
         Assert.Throws<ArgumentException>(() => index.Map(["D"]));
         Assert.Throws<ArgumentException>(() => GroupIndex.Create(source, ["a", "A", "C"]));

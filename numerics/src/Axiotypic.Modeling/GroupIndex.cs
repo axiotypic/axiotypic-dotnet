@@ -56,6 +56,7 @@ public abstract class GroupIndex
     }
 
     /// <summary>Checks whether another membership uses the same fitted levels, including after row selection.</summary>
+    /// <remarks><c>Map</c> keeps the levels. Two groupings created separately never share them, even with equal keys.</remarks>
     public abstract bool SharesLevels(GroupIndex other);
 
     /// <summary>Checks row alignment and the encoding of a predictor that also serves as this grouping.</summary>

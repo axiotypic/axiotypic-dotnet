@@ -413,7 +413,7 @@ The [implementation plan](statistical-modelling-plan.md#first-class-f-support) c
 | `DesignMatrix` | `Schema`, `RowCount`, `ColumnCount`, `this[row, column]`, `RowSpan(row)`, `AsTensorSpan()` |
 | `CoefficientVector` | `Schema`, `Length`, `this[index]`, `AsReadOnlySpan()` |
 | `Term` | `Id`, `Kind`, `Name`, `Inputs`, `ColumnIndices` |
-| `DesignColumn` | `Id`, `Index`, `TermId`, `Components`, `DisplayName` |
+| `DesignColumn` | `Index`, `TermId`, `Components`, `DisplayName` |
 | `GroupIndex<T>` | `Name`, `Keys`, `Count`, `RowCount`, `Codes` |
 
 1. **Declare.** The builder starts empty. Request the intercept explicitly. Supply one value per observation.
