@@ -11,7 +11,6 @@ namespace Axiotypic.Learning.GaussianProcesses;
 // from a sum of kernels. Only used when double precision loses the residual.
 internal sealed class KernelProjection
 {
-    private const int OverflowPrecisionBits = 160;
     private readonly ExactProductSum[] _cross;
     private readonly ExactProductSum[] _residual;
     private readonly ExactProductSum[] _negativeWeights;
@@ -57,18 +56,17 @@ internal sealed class KernelProjection
         var queryNormPower = kernel.ExactCovariance(queries, row, queries, row).MagnitudeExponent;
         var weightPower = Math.Max(0, (targetNormPower >> 1) + 25 - smallestPivotPower)
             + Math.Max(0, (queryNormPower >> 1) + 25 - smallestPivotPower);
-        var (value, near) = Refine(kernel, training, covariances.AtLeast(weightPower), factor, noise,
+        return Refine(kernel, training, covariances.AtLeast(weightPower), factor, noise,
             Cross(kernel, training, queries, row, weightPower), default, null, coefficients, targetNormPower);
-        return near ? PredictionBoundary.Round(value, kernel, training, noise, queries, row,
-            weightPower: weightPower, targets: targets) : value;
     }
 
     internal static double RefineLogLikelihood(Kernel kernel, in ReadOnlyTensorSpan<double> training,
         TrainingCovariances covariances, CholeskyFactorization factor, double noise, ReadOnlySpan<double> targets,
         double logNormalization, CancellationToken cancellationToken)
     {
-        // Refine A w = y. Keep the quadratic separate so a near tie can
-        // use the determinant directly instead of a rounded normalization.
+        // Refine A w = y. Start from the normalization so that the sum is rounded only once.
+        var result = new ExactProductSum();
+        result.AddProduct(logNormalization, 1);
         var residual = new ExactProductSum[targets.Length];
         var coefficients = new ExactProductSum[targets.Length];
         for (var i = 0; i < targets.Length; i++)
@@ -78,8 +76,8 @@ internal sealed class KernelProjection
         }
 
         // Near overflow (y/2)ᵀA⁻¹(y/2) < 2^1024.
-        return Refine(kernel, training, covariances.AtLeast(0), factor, noise, residual, default, null, coefficients,
-            normPower: 1024, logNormalization: logNormalization, cancellationToken: cancellationToken).Value;
+        return Refine(kernel, training, covariances.AtLeast(0), factor, noise, residual, result, null, coefficients,
+            normPower: 1024, cancellationToken);
     }
 
     // Refine k(x,z) - w_xᵀ b_z directly, with -b_z in place of the responses.
@@ -100,18 +98,16 @@ internal sealed class KernelProjection
         prior.AddProduct(queryNoise, 1);
         var normPower = first == second ? prior.MagnitudeExponent
             : kernel.ExactCovariance(queries, second, queries, second).MagnitudeExponent;
-        var (value, near) = Refine(kernel, training, covariances.AtLeast(0), factor, noise, residual, prior, null,
+        return Refine(kernel, training, covariances.AtLeast(0), factor, noise, residual, prior, null,
             coefficients, normPower);
-        return near && first == second && queryNoise > 0
-            ? PredictionBoundary.Round(value, kernel, training, noise, queries, first, prior) : value;
     }
 
     // Either retain a projection for reuse across a joint prediction, or refine
     // a single scalar result plus the product of the weights and coefficients.
-    private static (double Value, bool Near) Refine(Kernel kernel, in ReadOnlyTensorSpan<double> training,
+    private static double Refine(Kernel kernel, in ReadOnlyTensorSpan<double> training,
         TrainingCovariances.Table covariances, CholeskyFactorization factor, double noise, ExactProductSum[] residual,
         ExactProductSum result, KernelProjection? projection, ReadOnlySpan<ExactProductSum> coefficients = default,
-        int normPower = 0, double? logNormalization = null, CancellationToken cancellationToken = default)
+        int normPower = 0, CancellationToken cancellationToken = default)
     {
         var n = factor.Order;
         var solver = new ProjectionSolver(factor);
@@ -125,14 +121,11 @@ internal sealed class KernelProjection
             }
             else
             {
-                // A tiny correction can decide whether a scalar prediction or likelihood
-                // rounds to the largest finite double or to infinity.
                 var power = Math.Max(-1075, result.MagnitudeExponent);
-                var precisionBits = power >= 1022 ? OverflowPrecisionBits : 56;
 
                 // Bound |δᵀc|² by (δᵀAδ)(cᵀA⁻¹c). For cross-covariances
                 // the second factor is bounded by the second query's prior.
-                negligiblePower = 2 * (power - precisionBits) - normPower;
+                negligiblePower = 2 * (power - 56) - normPower;
             }
 
             for (var i = 0; i < n; i++)
@@ -143,21 +136,7 @@ internal sealed class KernelProjection
             var correction = solver.Solve(negligiblePower, pass, out var shift);
             if (correction is null)
             {
-                // Even with an exact solution, a rounded log determinant can
-                // put the likelihood on the wrong side of the midpoint.
-                if (projection is null && NearOverflowMidpoint(result)
-                    && (logNormalization.HasValue || Array.Exists(residual, static term => term.Sign != 0)))
-                {
-                    return FinishScalar(kernel, training, noise, residual, coefficients, result,
-                        covariances.WeightPower, logNormalization.HasValue, cancellationToken);
-                }
-
-                if (logNormalization is double normalization)
-                {
-                    result.AddProduct(normalization, 1);
-                }
-
-                return (result.GetSum(), projection is null && NearOverflowMidpoint(result));
+                return result.GetSum();
             }
 
             // Refine w by solving A δ = b - A w with the cached factor.
@@ -205,69 +184,6 @@ internal sealed class KernelProjection
                 }
             }
         }
-    }
-
-    // Allow two bits for rounding up the exponents in the correction bound.
-    private static bool NearOverflowMidpoint(in ExactProductSum result) =>
-        result.MagnitudeExponent == 1023
-        && DistanceFromOverflowMidpoint(result).MagnitudeExponent <= 1023 - OverflowPrecisionBits + 2;
-
-    private static ExactProductSum DistanceFromOverflowMidpoint(in ExactProductSum result)
-    {
-        var distance = new ExactProductSum();
-        distance.AddMagnitude(result);
-        distance.AddProduct(-1, 1, 1024);
-        distance.AddProduct(1, 1, 970);
-        return distance;
-    }
-
-    internal static ExactProductSum[][] TrainingSystem(Kernel kernel, in ReadOnlyTensorSpan<double> training,
-        double noise, ReadOnlySpan<ExactProductSum> rightHandSide, int weightPower, CancellationToken cancellationToken,
-        List<ExponentialTail>? omitted = null)
-    {
-        var n = rightHandSide.Length;
-        var rows = new ExactProductSum[n][];
-        for (var i = 0; i < n; i++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var row = rows[i] = new ExactProductSum[n - i + 1];
-            for (var j = i; j < n; j++)
-            {
-                row[j - i] = kernel.ExactCovariance(training, j, training, i, weightPower, omitted);
-            }
-
-            row[0].AddProduct(noise, 1);
-            row[^1] = rightHandSide[i];
-        }
-
-        return rows;
-    }
-
-    // Resolve a possible tie by adding cᵀA⁻¹r as a single fraction, with
-    // the same kernel terms used to form the final residual r.
-    private static (double Value, bool Near) FinishScalar(Kernel kernel, in ReadOnlyTensorSpan<double> training,
-        double noise, ReadOnlySpan<ExactProductSum> residual, ReadOnlySpan<ExactProductSum> coefficients,
-        ExactProductSum result, int weightPower, bool likelihood, CancellationToken cancellationToken)
-    {
-        var n = residual.Length;
-        var rows = TrainingSystem(kernel, training, noise, residual, weightPower, cancellationToken);
-        var denominator = ExactPositiveDefiniteSolve.Solve(rows, cancellationToken);
-        result.Multiply(denominator);
-        for (var i = 0; i < n; i++)
-        {
-            var term = rows[i][^1];
-            term.Multiply(coefficients[i]);
-            result.Add(term);
-        }
-
-        if (likelihood)
-        {
-            return (LikelihoodBoundary.Round(n, result, denominator), false);
-        }
-
-        // This solve was requested only within the overflow window. A
-        // discarded correlation can still reverse either rounding direction.
-        return (result.GetSum(denominator), true);
     }
 
     // k(x,z) - w_xᵀ b_z - (b_x - A w_x)ᵀ w_z is the inner product of the

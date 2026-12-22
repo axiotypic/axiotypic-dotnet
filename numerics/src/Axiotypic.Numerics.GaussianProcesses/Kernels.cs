@@ -95,7 +95,7 @@ public static class Kernels
             in ReadOnlyTensorSpan<double> y, int j) => ExactCovariance(x, i, y, j).GetNormalizedSum();
 
         internal override ExactProductSum ExactCovariance(in ReadOnlyTensorSpan<double> x, int i,
-            in ReadOnlyTensorSpan<double> y, int j, int weightPower = 0, List<ExponentialTail>? omitted = null)
+            in ReadOnlyTensorSpan<double> y, int j, int weightPower = 0)
         {
             if (variance == 0)
             {
@@ -234,16 +234,8 @@ public static class Kernels
             return new(distance, denominator);
         }
 
-        internal override void AddBoundaryTerms(in ReadOnlyTensorSpan<double> x, int i,
-            in ReadOnlyTensorSpan<double> y, int j, ExponentialSum comparison, double weight, int exponent)
-        {
-            var coefficient = new ExactProductSum();
-            coefficient.AddProduct(variance, weight, exponent);
-            comparison.Add(ExactArgument(x, i, y, j), coefficient);
-        }
-
         internal override ExactProductSum ExactCovariance(in ReadOnlyTensorSpan<double> x, int i,
-            in ReadOnlyTensorSpan<double> y, int j, int weightPower = 0, List<ExponentialTail>? omitted = null)
+            in ReadOnlyTensorSpan<double> y, int j, int weightPower = 0)
         {
             var argument = ExactArgument(x, i, y, j);
             if (argument.Numerator.Sign == 0)
@@ -260,7 +252,6 @@ public static class Kernels
             var precision = Math.Max(1074 + 64 + Math.Max(0, Math.ILogB(variance) + weightPower), 80 - 3 * argument.Power);
             if (argument.IsNegligible(precision))
             {
-                omitted?.Add(new ExponentialTail(i, j, variance, argument));
                 return default;
             }
 
@@ -354,25 +345,16 @@ public static class Kernels
                 ? RoundedCovariance(x, i, y, j) : result;
         }
 
-        internal override void AddBoundaryTerms(in ReadOnlyTensorSpan<double> x, int i,
-            in ReadOnlyTensorSpan<double> y, int j, ExponentialSum comparison, double weight, int exponent)
-        {
-            foreach (var term in _terms.Value)
-            {
-                term.AddBoundaryTerms(x, i, y, j, comparison, weight, exponent);
-            }
-        }
-
         internal override (double Value, int Exponent) EvaluateScaled(in ReadOnlyTensorSpan<double> x, int i,
             in ReadOnlyTensorSpan<double> y, int j) => ExactCovariance(x, i, y, j).GetNormalizedSum();
 
         internal override ExactProductSum ExactCovariance(in ReadOnlyTensorSpan<double> x, int i,
-            in ReadOnlyTensorSpan<double> y, int j, int weightPower = 0, List<ExponentialTail>? omitted = null)
+            in ReadOnlyTensorSpan<double> y, int j, int weightPower = 0)
         {
             var sum = new ExactProductSum();
             foreach (var term in _terms.Value)
             {
-                sum.Add(term.ExactCovariance(x, i, y, j, weightPower, omitted));
+                sum.Add(term.ExactCovariance(x, i, y, j, weightPower));
             }
 
             return sum;

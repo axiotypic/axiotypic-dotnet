@@ -172,7 +172,6 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
         if (withinRetryRange && condition.RequiresRefinement)
         {
             // Recover the precision lost at subnormal or poorly resolved pivots.
-            // The boundary retry uses the exact determinant if the decision is close.
             (halfQuadratic, logDeterminant) = ScaledLikelihoodTerms(new(training, [n, width]),
                 orderedTargets, matrix, permutation, cancellationToken);
         }

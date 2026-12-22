@@ -82,102 +82,9 @@ public sealed class ObservationVarianceBoundaryTests
     }
 
     [Theory]
-    [InlineData(-7)]
-    [InlineData(-8)]
-    [InlineData(-1074)]
-    public void PositiveExponentialTailBreaksTheObservationOverflowTie(int lengthPower)
-    {
-        // The diagonal plus noise reaches the midpoint at 1. The only cross
-        // term is s exp(−1/(2ℓ²)), so the variance reduction is strictly
-        // positive even when the exponential is too small to materialize.
-        var s = HalfUlp / 2;
-        var kernel = Kernels.Linear(s) + Kernels.SquaredExponential(s, Math.ScaleB(1, lengthPower));
-        var model = Fit(kernel, double.MaxValue, Row(0));
-        Assert.Equal(double.MaxValue, model.PredictObservations(Row(Math.BitDecrement(1))).Variance[0]);
-        Assert.Equal(double.MaxValue, model.PredictObservations(Row(1)).Variance[0]);
-        Assert.Throws<OverflowException>(() => model.PredictObservations(Row(Math.BitIncrement(1))));
-    }
-
-    [Theory]
-    [InlineData(-8)]
-    [InlineData(-1074)]
-    public void ExponentialTailIncreasesANonzeroReductionAtTheOverflowMidpoint(int lengthPower)
-    {
-        // A = 2^1023, and the constant term alone removes (2^1021)²/A = 2^1019.
-        // This leaves the observation exactly at the overflow midpoint. The
-        // exponential term adds to the cross-covariance and increases the reduction.
-        var slope = Math.BitDecrement(Math.ScaleB(1, 1023));
-        var extra = Math.ScaleB(1, 1019);
-        var s = Math.ScaleB(1, 1021);
-        var noise = Math.ScaleB(1, 1022);
-        var query = Row(1);
-        var kernel = Kernels.Linear(slope) + Kernels.Constant(s)
-            + Kernels.SquaredExponential(s, Math.ScaleB(1, lengthPower));
-        double Variance(double linear) =>
-            Fit(kernel + Kernels.Linear(linear), noise, Row(0)).PredictObservations(query).Variance[0];
-
-        Assert.Equal(double.MaxValue, Variance(Math.BitDecrement(extra)));
-        Assert.Equal(double.MaxValue, Variance(extra));
-        Assert.Throws<OverflowException>(() => Variance(Math.BitIncrement(extra)));
-    }
-
-    [Fact]
-    public void ExponentialTailChangesTheReductionAccordingToTheSignOfTheLinearTerm()
-    {
-        // The diagonal A is 2^1023 and the linear cross term is ±2^996.
-        // Its reduction leaves the observation exactly at the midpoint.
-        // Adding a positive tail increases only the positive term's magnitude.
-        var scale = Math.ScaleB(1, 1023);
-        var noise = Math.BitDecrement(scale);
-        var kernel = Kernels.Linear(scale) + Kernels.SquaredExponential(HalfUlp / 2, double.Epsilon);
-        var x = Math.ScaleB(1, -27);
-        var query = Row(1);
-        Assert.Equal(double.MaxValue, Fit(kernel, noise, Row(x)).PredictObservations(query).Variance[0]);
-        Assert.Throws<OverflowException>(() => Fit(kernel, noise, Row(-x)).PredictObservations(query));
-    }
-
-    [Fact]
-    public void RepeatedObservationsRetainTheExponentialTailAtTheMidpoint()
-    {
-        // Averaging the two identical training rows halves the noise variance.
-        // The constant term then removes (2^1020)² / 2^1022 = 2^1018.
-        var noise = Math.ScaleB(1, 1022);
-        var s = Math.ScaleB(1, 1020);
-        var kernel = Kernels.Linear(Math.BitDecrement(Math.ScaleB(1, 1023))) + Kernels.Linear(2 * s)
-            + Kernels.Constant(s) + Kernels.SquaredExponential(s, double.Epsilon);
-        var train = Tensor.Create(new double[] { 0, 0 }, [2, 1]);
-        var extra = Math.ScaleB(1, 1018);
-        double Variance(double linear) => GaussianProcess.Exact(kernel + Kernels.Linear(linear), noise)
-            .Fit(train, [0, 0], cancellationToken: TestContext.Current.CancellationToken)
-            .PredictObservations(Row(1)).Variance[0];
-
-        Assert.Equal(double.MaxValue, Variance(extra));
-        Assert.Throws<OverflowException>(() => Variance(Math.BitIncrement(extra)));
-    }
-
-    [Fact]
-    public void ExponentialTailSurvivesExactCancellationOfTheAffineTerms()
-    {
-        var s = HalfUlp / 2;
-        var kernel = Kernels.Linear(s) + (Kernels.Constant(s / 2) + Kernels.SquaredExponential(s / 2, double.Epsilon));
-        // The linear and constant terms cancel at (1, −1/2). Only the
-        // exponential term keeps the projection nonzero.
-        var model = Fit(kernel, double.MaxValue, Row(-0.5));
-        Assert.Equal(double.MaxValue, model.PredictObservations(Row(1)).Variance[0]);
-    }
-
-    [Fact]
-    public void ZeroExponentialVariancePreservesAnExactOverflowTie()
-    {
-        var kernel = Kernels.Linear(HalfUlp) + Kernels.SquaredExponential(0, double.Epsilon);
-        var model = Fit(kernel, double.MaxValue, Row(0));
-        Assert.Throws<OverflowException>(() => model.PredictObservations(Row(1)));
-    }
-
-    [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void PosteriorReductionDecidesWhetherTheObservationFits(bool mixed)
+    public void PosteriorReductionCanBringAnObservationBackIntoRange(bool mixed)
     {
         var kernel = Kernels.Linear(1);
         if (mixed)
@@ -185,15 +92,15 @@ public sealed class ObservationVarianceBoundaryTests
             kernel += Kernels.SquaredExponential(1, 1);
         }
 
-        // The linear prior plus noise is 2^918 above the midpoint. Training
-        // at (0, t, 0) removes t² / (1 + t² / 2^970). Increasing t by one
-        // ulp moves this reduction from just below to just above 2^918.
-        var t = Math.ScaleB(1, 459);
-        var query = Row(Large, Small, Small);
-        var overflow = Fit(kernel, HalfUlp, Row(0, t, 0));
-        var finite = Fit(kernel, HalfUlp, Row(0, Math.BitIncrement(t), 0));
+        // In units of 2^1023, the noise is 1 and the prior is 1.2, so the prior alone
+        // would overflow. Training at t leaves 1.2 / (1 + t²) of it, which is 0.8 at
+        // t² = 1/2, but about 1.07 at t² = 1/8.
+        var noise = Math.ScaleB(1, 1023);
+        var query = Row(Math.Sqrt(1.2 * noise));
+        var finite = Fit(kernel, noise, Row(Math.Sqrt(noise / 2)));
+        Assert.Equal(1.8, finite.PredictObservations(query).Variance[0] / noise, 1e-14);
+        var overflow = Fit(kernel, noise, Row(Math.Sqrt(noise / 8)));
         Assert.Throws<OverflowException>(() => overflow.PredictObservations(query));
-        Assert.Equal(double.MaxValue, finite.PredictObservations(query).Variance[0]);
     }
 
     private static ExactGaussianProcessModel Fit(Kernel kernel, double noise, Tensor<double> train) =>

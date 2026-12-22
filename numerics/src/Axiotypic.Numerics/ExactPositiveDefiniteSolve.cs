@@ -12,12 +12,11 @@ internal static class ExactPositiveDefiniteSolve
     internal static ExactProductSum Solve(ExactProductSum[][] rows, CancellationToken cancellationToken)
     {
         Eliminate(rows, cancellationToken);
-        return SolveFactored(rows, cancellationToken);
+        return Substitute(rows, cancellationToken);
     }
 
     // The upper triangle stores the pivots and factors before each step.
-    // Replacing just the last column allows another solve in quadratic time.
-    internal static ExactProductSum SolveFactored(ExactProductSum[][] rows, CancellationToken cancellationToken)
+    private static ExactProductSum Substitute(ExactProductSum[][] rows, CancellationToken cancellationToken)
     {
         var previous = ExactProductSum.FromFixedPoint(1, 0);
         for (var i = 0; i < rows.Length - 1; i++)

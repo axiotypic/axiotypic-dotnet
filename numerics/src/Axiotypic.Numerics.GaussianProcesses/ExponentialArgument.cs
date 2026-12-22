@@ -5,33 +5,13 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics.GaussianProcesses;
 
-internal readonly record struct ExponentialTail(int Row, int Column, double Variance, ExponentialArgument Argument);
-
-// Keep t = ‖x-y‖²/(2ℓ²) as a ratio. Even if exp(−t) is too small to store,
-// the ratio of two such correlations can be evaluated from the difference of their arguments.
+// Keep t = ‖x-y‖²/(2ℓ²) as an exact ratio, so that exp(−t) can be evaluated to any precision.
 internal readonly record struct ExponentialArgument(ExactProductSum Numerator, ExactProductSum Denominator)
 {
     internal int Power => Numerator.Sign == 0 ? int.MinValue : Numerator.MagnitudeExponent - Denominator.MagnitudeExponent;
 
     // t > 2^(Power - 1) > precision, so exp(−t) < 2^-precision.
     internal bool IsNegligible(int precision) => Power >= 14 && Power > Math.ILogB(precision) + 1;
-
-    internal ExponentialArgument Add(in ExponentialArgument other) => Combine(other, 1);
-
-    internal ExponentialArgument Subtract(in ExponentialArgument other) => Combine(other, -1);
-
-    private ExponentialArgument Combine(in ExponentialArgument other, int sign)
-    {
-        var numerator = Numerator;
-        numerator.Multiply(other.Denominator);
-        var term = other.Numerator;
-        term.Multiply(Denominator);
-        term.Multiply(sign);
-        numerator.Add(term);
-        var denominator = Denominator;
-        denominator.Multiply(other.Denominator);
-        return new(numerator, denominator);
-    }
 
     internal ExactProductSum ExpNegative(int precision)
     {
