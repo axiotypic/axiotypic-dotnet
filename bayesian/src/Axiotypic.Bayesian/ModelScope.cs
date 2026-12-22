@@ -27,8 +27,8 @@ public sealed class ModelScope
     public ModelScope Scope(string segment) => new(_model, Qualify(segment) + ".");
 
     /// <summary>Declares a Gaussian parameter in this scope.</summary>
-    public Expr Parameter(string name, Normal prior, Axis? axis = null) =>
-        _model.Parameter(Qualify(name), prior, axis);
+    public Expr Parameter(string name, Normal prior, Dimension? dimension = null) =>
+        _model.Parameter(Qualify(name), prior, dimension);
 
     /// <summary>Declares a positive scalar in this scope.</summary>
     public Expr HalfNormal(string name, double scale) => _model.HalfNormal(Qualify(name), scale);
@@ -38,8 +38,8 @@ public sealed class ModelScope
         _model.Coefficients(Qualify(name), schema, prior);
 
     /// <summary>Records an expression in this scope.</summary>
-    public Expr Deterministic(string name, Expr value, Axis? axis = null) =>
-        _model.Deterministic(Qualify(name), value, axis);
+    public Expr Deterministic(string name, Expr value, Dimension? dimension = null) =>
+        _model.Deterministic(Qualify(name), value, dimension);
 
     /// <summary>Declares a shared correlation matrix in this scope.</summary>
     public CorrelationExpr CorrelationMatrix(string name, int order, CorrelationPrior prior) =>

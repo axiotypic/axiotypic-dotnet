@@ -195,9 +195,9 @@ public sealed class LeapfrogTests
         Assert.Equal(expected.Hamiltonian, actual.Hamiltonian);
     }
 
-    private sealed class Oscillator(int dimension) : ILogDensity
+    private sealed class Oscillator(int coordinateCount) : ILogDensity
     {
-        public int Dimension => dimension;
+        public int CoordinateCount => coordinateCount;
         internal int Calls { get; private set; }
 
         public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
@@ -216,7 +216,7 @@ public sealed class LeapfrogTests
 
     private sealed class BrokenEndpoint : ILogDensity
     {
-        public int Dimension => 1;
+        public int CoordinateCount => 1;
 
         public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
         {

@@ -7,9 +7,9 @@ namespace Axiotypic.Bayesian;
 public interface ILogDensity
 {
     /// <summary>Gets the total number of unconstrained coordinates.</summary>
-    int Dimension { get; }
+    int CoordinateCount { get; }
 
-    /// <summary>Writes the whole gradient. The spans must be disjoint and of length Dimension.</summary>
+    /// <summary>Writes the whole gradient. The spans must be disjoint and of length CoordinateCount.</summary>
     /// <remarks>
     /// Return a finite log density and finite derivatives at a valid position. If a position is
     /// outside the domain or cannot be evaluated, return negative infinity and fill the gradient

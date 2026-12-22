@@ -57,8 +57,8 @@ public sealed class NutsSample
 {
     private readonly CompiledModel? _model;
 
-    internal NutsSample(NutsOptions options, int dimension, NutsChain[] chains, CompiledModel? model)
-        => (Options, Dimension, Chains, _model) = (options, dimension, Array.AsReadOnly(chains), model);
+    internal NutsSample(NutsOptions options, int coordinateCount, NutsChain[] chains, CompiledModel? model)
+        => (Options, CoordinateCount, Chains, _model) = (options, coordinateCount, Array.AsReadOnly(chains), model);
 
     /// <summary>Projects the existing draws of a compiled model onto its named variables without resampling.</summary>
     public Posterior ToPosterior(CancellationToken cancellationToken = default)
@@ -74,20 +74,20 @@ public sealed class NutsSample
     /// <summary>Gets the run settings, including the seed.</summary>
     public NutsOptions Options { get; }
     /// <summary>Gets the number of unconstrained coordinates.</summary>
-    public int Dimension { get; }
+    public int CoordinateCount { get; }
     /// <summary>Gets the chains in increasing index order.</summary>
     public IReadOnlyList<NutsChain> Chains { get; }
 
     /// <summary>Copies all positions to [chain, draw, unconstrained coordinate] in logical order.</summary>
     public void CopyDrawsTo(TensorSpan<double> destination)
     {
-        PosteriorVariable.ValidateDestination(destination, [Chains.Count, Options.Draws, Dimension]);
+        PosteriorVariable.ValidateDestination(destination, [Chains.Count, Options.Draws, CoordinateCount]);
         foreach (var chain in Chains)
         {
             var values = chain.Positions;
             for (var i = 0; i < Options.Draws; i++)
             {
-                for (var j = 0; j < Dimension; j++)
+                for (var j = 0; j < CoordinateCount; j++)
                 {
                     destination[chain.Index, i, j] = values[i, j];
                 }

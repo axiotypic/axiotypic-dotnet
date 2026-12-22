@@ -50,8 +50,8 @@ public sealed partial class UpdateModel
         var trajectory = new NutsTrajectory(integrator, stepSize, maxDepth);
         var key = seed ?? updated.UpdateDiagnostics.Seed;
         var copies = updated.Draws / _source.Draws;
-        var position = new double[target.Dimension];
-        var gradient = new double[target.Dimension];
+        var position = new double[target.CoordinateCount];
+        var gradient = new double[target.CoordinateCount];
 
         int Restore(int index)
         {
@@ -112,7 +112,7 @@ public sealed partial class UpdateModel
         var proposal = new ParticleDistribution(_source);
         var selected = new HashSet<int>();
         var finalSources = new int[ancestors.Length];
-        var zero = new double[target.Dimension];
+        var zero = new double[target.CoordinateCount];
         var scratch = new double[graph.OutputWorkspaceLength];
         var acceptance = 0.0;
         long accepted = 0, divergences = 0, depthHits = 0;
@@ -183,12 +183,12 @@ public sealed partial class UpdateModel
     // on unconstrained scales. Only the latter belong in the continuous Hamiltonian state.
     private sealed class ConditionalTarget(CompiledModel graph, UpdatePlan plan, int draws) : ILogDensity
     {
-        private readonly double[] _position = new double[graph.Dimension];
-        private readonly double[] _gradient = new double[graph.Dimension];
+        private readonly double[] _position = new double[graph.CoordinateCount];
+        private readonly double[] _gradient = new double[graph.CoordinateCount];
         private readonly double[] _workspace = new double[graph.WorkspaceLength];
 
         internal ReadOnlySpan<double> Position => _position;
-        public int Dimension { get; } = plan.Parameters.Sum(p => p.Length);
+        public int CoordinateCount { get; } = plan.Parameters.Sum(p => p.Length);
 
         internal void SelectParent(int index)
         {

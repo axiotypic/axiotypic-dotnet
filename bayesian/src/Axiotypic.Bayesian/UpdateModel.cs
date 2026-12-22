@@ -30,14 +30,14 @@ public sealed partial class UpdateModel
     {
         if (!_inputs.TryGetValue(name, out var node))
         {
-            node = _graph.UpdateInput(_source[name].Length, _source[name].Axis);
+            node = _graph.UpdateInput(_source[name].Length, _source[name].Dimension);
             _inputs.Add(name, node);
         }
 
         return node;
     }
 
-    /// <summary>Reads and retains an existing variable, preserving its axis and coefficient schema.</summary>
+    /// <summary>Reads and retains an existing variable, preserving its dimension and coefficient schema.</summary>
     public Expr Retain(string name)
     {
         var value = Fitted(name);
@@ -62,7 +62,7 @@ public sealed partial class UpdateModel
     }
 
     /// <summary>Draws a new parameter from its conditional Gaussian prior.</summary>
-    public Expr Parameter(string name, Normal prior, Axis? axis = null) => _graph.Parameter(name, prior, axis);
+    public Expr Parameter(string name, Normal prior, Dimension? dimension = null) => _graph.Parameter(name, prior, dimension);
 
     /// <summary>Draws a new positive scalar from a half-normal prior.</summary>
     public Expr HalfNormal(string name, double scale) => _graph.HalfNormal(name, scale);
@@ -72,7 +72,7 @@ public sealed partial class UpdateModel
         _graph.Coefficients(name, schema, prior);
 
     /// <summary>Records a derived quantity on the updated draws.</summary>
-    public Expr Deterministic(string name, Expr value, Axis? axis = null) => _graph.Deterministic(name, value, axis);
+    public Expr Deterministic(string name, Expr value, Dimension? dimension = null) => _graph.Deterministic(name, value, dimension);
 
     /// <summary>Adds new Gaussian observations.</summary>
     public void Observe(string name, Normal likelihood, ReadOnlySpan<double> observed) =>
@@ -140,7 +140,7 @@ public sealed partial class UpdateModel
     }
 }
 
-internal sealed record UpdatePlan(int Dimension, (PosteriorVariable Variable, int Offset)[] Inputs,
+internal sealed record UpdatePlan(int CoordinateCount, (PosteriorVariable Variable, int Offset)[] Inputs,
     PosteriorVariable[] Retained, ParameterBlock[] Parameters, ParameterPrior[] Priors, NamedOutput[] Outputs, Expr[] Evidence,
     OutcomeSpec[] Outcomes, Expr? Target, object DensityId);
 
@@ -154,9 +154,9 @@ public sealed partial class Model
         _names.UnionWith(source.Variables.Select(variable => variable.Name));
     }
 
-    internal Expr UpdateInput(int length, Axis? axis)
+    internal Expr UpdateInput(int length, Dimension? dimension)
     {
-        var input = new Expr(Operation.Fitted, length, owner: _owner, offset: _count, axis: axis);
+        var input = new Expr(Operation.Fitted, length, owner: _owner, offset: _count, dimension: dimension);
         _count = checked(_count + length);
         return input;
     }
@@ -192,7 +192,7 @@ public sealed partial class CompiledModel
         {
             var block = plan.Parameters[i];
             laws[i] = PriorLaw(block, plan.Priors[i]);
-            variables[start + i] = new PosteriorVariable(source.Chains, draws, block.Name, block.Length, block.Axis, block.Schema, false);
+            variables[start + i] = new PosteriorVariable(source.Chains, draws, block.Name, block.Length, block.Dimension, block.Schema, false);
         }
 
         var outputStart = start + laws.Length;
@@ -200,14 +200,14 @@ public sealed partial class CompiledModel
         {
             var output = plan.Outputs[i];
             variables[outputStart + i] = new PosteriorVariable(source.Chains, draws, output.Name, output.Expression.Length,
-                output.Axis, null, true);
+                output.Dimension, null, true);
         }
 
         // Only the new likelihoods enter the ratio. Shared subexpressions are evaluated once per proposal.
         var roots = plan.Outputs.Select(o => o.Expression).Concat(plan.Evidence).ToArray();
         var steps = CompileSteps(roots, out var length, out _, out var offsets);
         var workspace = new double[laws.Aggregate(length, (size, law) => Math.Max(size, law.Size))];
-        var position = new double[plan.Dimension];
+        var position = new double[plan.CoordinateCount];
         for (var c = 0; c < source.Chains; c++)
         {
             var rng = InferenceStreams.Create(seed, InferenceOperation.Update, update, c);

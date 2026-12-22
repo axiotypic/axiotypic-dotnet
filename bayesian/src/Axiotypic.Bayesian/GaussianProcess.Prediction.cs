@@ -59,8 +59,8 @@ public sealed partial class CompiledModel
         var residual = observed.Terms.Left!;
         var plan = CompileSteps([residual, observed.Terms.Right!, mean], out var size, out _, out var offsets);
         var workspace = new double[size];
-        var position = new double[Dimension];
-        var axis = new Axis("query", query.Length);
+        var position = new double[CoordinateCount];
+        var dimension = new Dimension("query", query.Length);
         var variables = new List<PosteriorVariable>();
         var means = Variable("mean", true);
         var latentVariance = Variable("latentVariance", true);
@@ -125,7 +125,7 @@ public sealed partial class CompiledModel
 
         PosteriorVariable Variable(string label, bool deterministic)
         {
-            var variable = new PosteriorVariable(source.Chains, source.Draws, label, axis.Length, axis, null, deterministic);
+            var variable = new PosteriorVariable(source.Chains, source.Draws, label, dimension.Length, dimension, null, deterministic);
             variables.Add(variable);
             return variable;
         }

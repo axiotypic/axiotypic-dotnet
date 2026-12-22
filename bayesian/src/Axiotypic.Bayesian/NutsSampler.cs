@@ -63,9 +63,9 @@ public static class NutsSampler
         cancellationToken.ThrowIfCancellationRequested();
         var integrator = new LeapfrogIntegrator(target);
         _ = new NutsTrajectory(integrator, options.InitialStepSize ?? 1, options.MaxDepth, options.MaxEnergyIncrease);
-        var length = checked(options.Draws * integrator.Dimension);
+        var length = checked(options.Draws * integrator.CoordinateCount);
         var starts = new LeapfrogState[options.Chains];
-        var zero = new double[integrator.Dimension];
+        var zero = new double[integrator.CoordinateCount];
         for (var i = 0; i < starts.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -89,7 +89,7 @@ public static class NutsSampler
             {
                 var next = warm.Trajectory.Transition(state, rng, cancellationToken);
                 state = next.State;
-                state.Position.CopyTo(values.AsSpan(draw * integrator.Dimension));
+                state.Position.CopyTo(values.AsSpan(draw * integrator.CoordinateCount));
                 diagnostics[draw] = new(state.LogDensity, next.Termination, next.Depth,
                     next.LeapfrogSteps, next.MeanAcceptance, next.MaximumEnergyIncrease);
             }
@@ -97,6 +97,6 @@ public static class NutsSampler
             chains[i] = new NutsChain(i, values, diagnostics, warm);
         });
 
-        return new NutsSample(options, integrator.Dimension, chains, target as CompiledModel);
+        return new NutsSample(options, integrator.CoordinateCount, chains, target as CompiledModel);
     }
 }

@@ -154,7 +154,7 @@ static Expr SchoolLine(
     var omega = scope.CorrelationMatrix("correlation", 2, prior);
     var factor = omega.Cholesky;
 
-    var schools = Axis.ForGroups(groups);
+    var schools = Dimension.ForGroups(groups);
     var za = intercept.Parameter("z", new Normal(0, 1), schools);
     var zb = slope.Parameter("z", new Normal(0, 1), schools);
     var a = intercept.Deterministic("effect", sa * za);

@@ -111,7 +111,7 @@ public sealed class ResampleMoveTests
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
         var scale = model.HalfNormal("s", 1);
-        var pair = model.Parameter("pair", new Normal(0, 1), new Axis("group", 2));
+        var pair = model.Parameter("pair", new Normal(0, 1), new Dimension("group", 2));
         model.Deterministic("total", scale + Functions.Sum(pair));
         var fit = model.Sample(new NutsOptions(31) { Chains = 2, Warmup = 150, Draws = 4 }, cancellationToken: token);
         // Only the second chain survives, with exact total counts 2 + 2 + 4.
@@ -123,7 +123,7 @@ public sealed class ResampleMoveTests
         Assert.Null(resampled.MoveDiagnostics);
         Assert.Same(fit, resampled.OriginalFit);
         Assert.Same(weighted.UpdateDiagnostics, resampled.UpdateDiagnostics);
-        Assert.Same(fit["pair"].Axis, resampled["pair"].Axis);
+        Assert.Same(fit["pair"].Dimension, resampled["pair"].Dimension);
         Assert.All(resampled.Weights(), value => Assert.Equal(0.125, value));
         Assert.Equal(resampled["total"].Draws(), model.Predict(resampled, token)["total"].Draws());
         for (var i = 0; i < resampled.Ancestors.Count; i++)

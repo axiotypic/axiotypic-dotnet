@@ -27,12 +27,12 @@ public sealed partial class CompiledModel
         {
             var block = Parameters[i];
             laws[i] = PriorLaw(block, _priors[i]);
-            variables[i] = new PosteriorVariable(1, draws, block.Name, block.Length, block.Axis, block.Schema, false);
+            variables[i] = new PosteriorVariable(1, draws, block.Name, block.Length, block.Dimension, block.Schema, false);
         }
 
         AllocateOutputs(variables, Parameters.Count, 1, draws);
         var rng = InferenceStreams.Create(seed, InferenceOperation.Prior, 0, 0);
-        var position = new double[Dimension];
+        var position = new double[CoordinateCount];
         var workspace = new double[Math.Max(OutputWorkspaceLength, laws.Max(law => law.Size))];
         for (var draw = 0; draw < draws; draw++)
         {
@@ -103,7 +103,7 @@ public sealed partial class CompiledModel
             size = Math.Max(size, laws[i].Size);
             length = Math.Max(length, outcome.Length);
             variables[outputCount + i] = new PosteriorVariable(source.Chains, source.Draws, outcome.Name,
-                outcome.Length, new Axis("observation", outcome.Length), null, !seed.HasValue);
+                outcome.Length, new Dimension("observation", outcome.Length), null, !seed.HasValue);
         }
 
         var groupCount = laws.Length == 0 ? 0 : laws.Max(law => law.GroupSlots);
@@ -118,7 +118,7 @@ public sealed partial class CompiledModel
         var innovations = new double[groupCount];
         var inputs = update is null ? Bind(source) : null;
         var bindings = update is null ? [] : BindUpdate(source, update, laws, !seed.HasValue);
-        var position = new double[Dimension];
+        var position = new double[CoordinateCount];
         var workspace = new double[size];
         var buffer = new double[length];
         for (var chain = 0; chain < source.Chains; chain++)
@@ -260,7 +260,7 @@ public sealed partial class CompiledModel
         {
             var output = Outputs[i];
             variables[start + i] = new PosteriorVariable(chains, draws, output.Name, output.Expression.Length,
-                output.Axis, null, true);
+                output.Dimension, null, true);
         }
     }
 

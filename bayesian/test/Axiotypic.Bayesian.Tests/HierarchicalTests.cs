@@ -46,7 +46,7 @@ public sealed class HierarchicalTests
     private static Dictionary<string, double[]> At(CompiledModel model, double[] position)
     {
         var variables = model.Outputs.Select(o =>
-            new PosteriorVariable(1, 1, o.Name, o.Expression.Length, o.Axis, null, true)).ToArray();
+            new PosteriorVariable(1, 1, o.Name, o.Expression.Length, o.Dimension, null, true)).ToArray();
         model.EvaluateOutputs(position, new double[model.OutputWorkspaceLength], variables, 0, 0, 0);
         return variables.ToDictionary(v => v.Name, v => Enumerable.Range(0, v.Length).Select(i => v.Draws(i)[0]).ToArray());
     }
@@ -61,7 +61,7 @@ public sealed class HierarchicalTests
             ? [0.25, 0.5, Math.Log(0.5), Math.Log(0.25), Math.Log(4), 1, -1, 0, -1, 0, 1]
             : [0.25, 0.5, Math.Log(0.5), 1, -1, 0, Math.Log(0.25), -1, 0, 1];
         double[] expected = correlated ? [-0.6, 0.3, 0.25, 0.1, 0.95, 0.75] : [-0.75, 0.5, 0.25, 0.25, 1, 0.75];
-        Assert.Equal(q.Length, model.Dimension);
+        Assert.Equal(q.Length, model.CoordinateCount);
         var gradient = new double[q.Length];
         var value = model.Evaluate(q, gradient);
         Assert.Equal(Reference(q, correlated), value, 11);
@@ -164,9 +164,9 @@ public sealed class HierarchicalTests
             var sa = intercept.HalfNormal("scale", 1);
             var sb = slope.HalfNormal("scale", 0.5);
             var factor = school.CorrelationMatrix("correlation", 2, CorrelationPrior.Lkj(2)).Cholesky;
-            var axis = Axis.ForGroups(groups);
-            var za = intercept.Parameter("z", new Normal(0, 1), axis);
-            var zb = slope.Parameter("z", new Normal(0, 1), axis);
+            var dimension = Dimension.ForGroups(groups);
+            var za = intercept.Parameter("z", new Normal(0, 1), dimension);
+            var zb = slope.Parameter("z", new Normal(0, 1), dimension);
             var a = intercept.Deterministic("effect", sa * za);
             var b = slope.Deterministic("effect", sb * (factor[1, 0] * za + factor[1, 1] * zb));
             return Functions.ByRow(groups, a) + age * Functions.ByRow(groups, b);

@@ -87,7 +87,7 @@ an effect. This example has 60 trials, six likelihood contributions and three sc
 ## A reusable varying effect
 
 Write the component in application code first. Its caller can supply a scale or ask the component to
-declare one. The record gives names to quantities on different axes.
+declare one. The record gives names to quantities on different dimensions.
 
 ```fsharp
 type VaryingEffect =
@@ -109,7 +109,7 @@ let varying groups priorScale =
     }
 ```
 
-| Value | Axis | Meaning |
+| Value | Dimension | Meaning |
 | --- | --- | --- |
 | `Scale` | Scalar | Standard deviation of the population of deviations |
 | `z` | School | One independent standard normal per school |
@@ -245,7 +245,7 @@ build                     : Step<unit> -> Model
 scope                     : string -> Step<'T> -> Step<'T>
 
 parameter                 : string -> Normal -> Step<Expr>
-parameterOn               : string -> Axis -> Normal -> Step<Expr>
+parameterOn               : string -> Dimension -> Normal -> Step<Expr>
 parameterBy               : string -> GroupIndex -> Normal -> Step<Expr>
 halfNormal                : string -> float -> Step<Expr>
 deterministic             : string -> Expr -> Step<Expr>
@@ -268,7 +268,7 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
 
 - `parameter` declares a scalar. `parameterOn` declares a vector on a named dimension. `parameterBy`
   takes that dimension from the group's ordered keys. A scalar prior on a vector means a separate
-  variate per coordinate. Validate vector priors against the axis. `halfNormal` takes a fixed scale.
+  variate per coordinate. Validate vector priors against the dimension. `halfNormal` takes a fixed scale.
   For a learned Gaussian scale use `Normal(Expr.FromDouble 0., scale)`.
 - `deterministic` registers a quantity with the posterior and returns the expression. `observeValues`
   snapshots the array at step creation and delegates to `Model.Observe`. The core validates support and shape.
@@ -349,14 +349,14 @@ following public operations.
 
 | Companion call | Core operation |
 | --- | --- |
-| `parameterBy name groups prior` | `model.Parameter(name, prior, Axis.ForGroups(groups))` |
+| `parameterBy name groups prior` | `model.Parameter(name, prior, Dimension.ForGroups(groups))` |
 | `byRow groups effect` | `Functions.ByRow(groups, effect)` |
 | `designColumn design column` | `Functions.DesignColumn(design, column)` |
 | `observeWithEffects name spec beta delta` | `model.Observe(name, spec, beta, additionalPredictor: delta)` |
 
-Check group axis identity, including key order, before gathering. Two factors of the same length can
-encode different groups. A length-one group axis still carries its key. Gathering produces the row
-axis even for a single group. Check row counts before registering a likelihood. Like the
+Check group dimension identity, including key order, before gathering. Two factors of the same length can
+encode different groups. A length-one group dimension still carries its key. Gathering produces the row
+dimension even for a single group. Check row counts before registering a likelihood. Like the
 [series formula](statistical-modelling.md#use-series-directly), these inputs align by position.
 Callers must join independently collected series first. Equal lengths cannot detect a row permutation.
 Apply filtering and resampling to every row input together.
@@ -364,12 +364,12 @@ Apply filtering and resampling to every row input together.
 ### Prediction and persistence
 
 Persistence is planned. A saved model should include the ordered group keys, supported equality policy,
-schema and named posterior axes. Exclude the training row codes and the F# closure.
+schema and named posterior dimensions. Exclude the training row codes and the F# closure.
 Given new rows, the caller must supply the
 prediction calculation or reuse application code that constructs it. A saved design alone cannot
 reconstruct arbitrary F# computations.
 
-1. Transform predictors with the training schema. Map school keys to the saved axis, even for a subset
+1. Transform predictors with the training schema. Map school keys to the saved dimension, even for a subset
    in a different order. Use the same posterior draw for `beta` and both sets of school deviations.
 2. Reject unknown keys by default. A declared but unused level already has a coordinate. For a genuinely
    new school, use `GroupEffect.ForPrediction` and register `ModelScope.OutcomeWithNewGroups`
@@ -399,7 +399,7 @@ school share their simulated deviations and a known school retains its fitted de
 Use these targets when extending the F# tests and checking future packages.
 
 - Require keys `[A, B, C]` and codes `[1, 0, 2, 1, 2, 0]`. Exercise a non-default comparer, a declared
-  unused key, a single school, repeated rows and a mismatched axis of the right size.
+  unused key, a single school, repeated rows and a mismatched dimension of the right size.
 - In order, declare `beta` (2), `school.intercept.scale` (1), `school.intercept.z` (3),
   `school.slope.scale` (1) and `school.slope.z` (3). The two `effect` vectors add six saved values and
   zero free parameters. The likelihood is named `successes` at the root.

@@ -23,18 +23,18 @@ public sealed partial class CompiledModel : ILogDensity
     // Fitted inputs occupy fixed slots interleaved with new coordinates. Some inputs
     // are needed only for prediction, and a prediction-only batch may have no density.
     internal CompiledModel(UpdatePlan plan)
-        : this(plan.Target ?? Expr.Constant(0), plan.Dimension, plan.Parameters, plan.Outputs, null,
+        : this(plan.Target ?? Expr.Constant(0), plan.CoordinateCount, plan.Parameters, plan.Outputs, null,
             plan.Outcomes, [], plan.DensityId)
     { }
 
-    internal CompiledModel(Expr root, int dimension, ParameterBlock[] parameters, NamedOutput[] outputs,
+    internal CompiledModel(Expr root, int coordinateCount, ParameterBlock[] parameters, NamedOutput[] outputs,
         ParameterPrior[]? priors, OutcomeSpec[] outcomes, ObservedFactor[] observations, object densityId)
     {
         _observations = observations;
         DensityId = densityId;
         _priors = priors;
         _outcomes = outcomes;
-        Dimension = dimension;
+        CoordinateCount = coordinateCount;
         Parameters = Array.AsReadOnly(parameters);
 
         _steps = CompileSteps([root], out _size, out var connected, out _);
@@ -140,7 +140,7 @@ public sealed partial class CompiledModel : ILogDensity
         => NutsSampler.Sample(this, options, initialPositions, cancellationToken).ToPosterior(cancellationToken);
 
     /// <inheritdoc/>
-    public int Dimension { get; }
+    public int CoordinateCount { get; }
 
     /// <summary>Gets the blocks in unconstrained position order.</summary>
     public IReadOnlyList<ParameterBlock> Parameters { get; }
@@ -175,12 +175,12 @@ public sealed partial class CompiledModel : ILogDensity
 
     private double EvaluateCore(ReadOnlySpan<double> position, Span<double> gradient, Span<double> workspace, bool initializing)
     {
-        if (position.Length != Dimension)
+        if (position.Length != CoordinateCount)
         {
             throw new ArgumentException("Incorrect position length.", nameof(position));
         }
 
-        if (gradient.Length != Dimension || position.Overlaps(gradient))
+        if (gradient.Length != CoordinateCount || position.Overlaps(gradient))
         {
             throw new ArgumentException("Supply separate storage for the full gradient.", nameof(gradient));
         }

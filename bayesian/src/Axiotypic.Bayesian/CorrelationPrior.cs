@@ -98,7 +98,7 @@ public sealed partial class Model
             }
         }
 
-        var t = Declare($"{name}.logits", new Axis("partial", size), ParameterTransform.Identity, shapes: shapes);
+        var t = Declare($"{name}.logits", new Dimension("partial", size), ParameterTransform.Identity, shapes: shapes);
         var partials = Expr.Unary(Operation.PartialCorrelation, t);
         var logResidualSquared = Expr.Unary(Operation.LogSechSquaredHalf, t);
         // The density in t includes the logit Jacobian exactly once.
@@ -128,7 +128,7 @@ public sealed partial class Model
             lower[i][i] = remaining;
         }
 
-        var packed = Deterministic(name, Pack(correlations), new Axis("correlation", size));
+        var packed = Deterministic(name, Pack(correlations), new Dimension("correlation", size));
         return new CorrelationExpr(lower, packed);
     }
 

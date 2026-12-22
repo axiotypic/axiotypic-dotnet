@@ -95,7 +95,7 @@ public sealed class GaussianProcessTests
         model.Deterministic("selected", selected);
         Assert.Throws<ArgumentException>(() => curve.At([1]));
         var graph = model.Compile();
-        Assert.Equal(5, graph.Dimension);
+        Assert.Equal(5, graph.CoordinateCount);
         CheckGradient(graph, [-0.1, 0.2, -1.2, 0.7, 0.45]);
         var prior = graph.SamplePrior(6, 123, TestContext.Current.CancellationToken);
         Assert.Equal(prior["f"].Draws(0), prior["f"].Draws(2));

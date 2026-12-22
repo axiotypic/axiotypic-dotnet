@@ -242,7 +242,7 @@ public sealed class NutsWarmupTests
 
     private sealed class Flat(double boundary = double.PositiveInfinity) : ILogDensity
     {
-        public int Dimension => 1;
+        public int CoordinateCount => 1;
         internal int Calls { get; private set; }
 
         public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)

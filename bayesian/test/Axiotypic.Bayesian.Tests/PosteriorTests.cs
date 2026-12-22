@@ -20,13 +20,13 @@ public sealed class PosteriorTests
     public void ProjectionUsesTheOriginalJointDrawsAndRestoresTheDeclaredScales()
     {
         var model = new Model();
-        var axis = new Axis("school", 2);
-        var offsets = model.Parameter("z", new Normal(0, 1), axis);
+        var dimension = new Dimension("school", 2);
+        var offsets = model.Parameter("z", new Normal(0, 1), dimension);
         var scale = model.HalfNormal("sigma", 2);
         var original = model.Compile();
-        var effects = model.Deterministic("effect", scale * offsets, axis);
+        var effects = model.Deterministic("effect", scale * offsets, dimension);
         model.Deterministic("total", Functions.Sum(effects));
-        model.Deterministic("alias", effects, axis);
+        model.Deterministic("alias", effects, dimension);
         var compiled = model.Compile();
         var token = TestContext.Current.CancellationToken;
         var raw = NutsSampler.Sample(compiled, s_settings, cancellationToken: token);
@@ -35,8 +35,8 @@ public sealed class PosteriorTests
         Assert.Equal(s_settings.Draws, posterior.Draws);
         Assert.Equal(s_settings.Chains, posterior.Chains);
         Assert.Equal(["z", "sigma", "effect", "total", "alias"], posterior.Variables.Select(v => v.Name));
-        Assert.Same(axis, posterior["z"].Axis);
-        Assert.Same(axis, posterior["effect"].Axis);
+        Assert.Same(dimension, posterior["z"].Dimension);
+        Assert.Same(dimension, posterior["effect"].Dimension);
         Assert.True(posterior["total"].IsDeterministic);
         Assert.False(posterior["sigma"].IsDeterministic);
         Assert.Equal(original.WorkspaceLength, compiled.WorkspaceLength);
@@ -84,7 +84,7 @@ public sealed class PosteriorTests
     public void ArrayAndStridedTensorExportsPreserveAxesAndDoNotAlias()
     {
         var model = new Model();
-        model.Parameter("v", new Normal(0, 1), new Axis("pair", 2));
+        model.Parameter("v", new Normal(0, 1), new Dimension("pair", 2));
         var posterior = model.Sample(s_settings, cancellationToken: TestContext.Current.CancellationToken);
         var v = posterior["v"];
         var buffer = Enumerable.Repeat(double.NaN, 800).ToArray();
@@ -166,7 +166,7 @@ public sealed class PosteriorTests
         var x = model.Parameter("x", new Normal(0, 1));
         var other = new Model().Parameter("y");
         Assert.Throws<ArgumentException>(() => model.Deterministic("bad", other));
-        Assert.Throws<ArgumentException>(() => model.Deterministic("bad", x, new Axis("pair", 2)));
+        Assert.Throws<ArgumentException>(() => model.Deterministic("bad", x, new Dimension("pair", 2)));
         Assert.Throws<ArgumentException>(() => model.Deterministic("x", x));
         model.Deterministic("bad", Functions.Exp(x + 1000));
         var token = TestContext.Current.CancellationToken;
