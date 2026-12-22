@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../language/src/Axiotypic.Language.Annotations/Axiotypic.Language.Annotations.csproj" />
+    <ProjectReference Include="../../../values/test/Axiotypic.Values.TestValues/Axiotypic.Values.TestValues.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.OpenApi/Axiotypic.OpenApi.csproj" />
+  </ItemGroup>
+</Project>

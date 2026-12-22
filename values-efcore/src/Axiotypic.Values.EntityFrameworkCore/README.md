@@ -1,0 +1,50 @@
+# Axiotypic.Values.EntityFrameworkCore
+
+Use these EF Core value converters to store `Axiotypic.Values` types in ordinary columns. For language, country and
+currency codes, use `Axiotypic.Globalization.EntityFrameworkCore`.
+
+## Map a type
+
+To convert every property of a type, name its converter in `ConfigureConventions`:
+
+```csharp
+using Axiotypic.Values;
+using Axiotypic.Values.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+
+protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+{
+    configurationBuilder.Properties<Tag>().HaveConversion<TagToStringConverter>();
+    configurationBuilder.Properties<EmailAddress>().HaveConversion<EmailAddressToStringConverter>();
+}
+```
+
+To convert one property, pass the converter's `Default` instance in `OnModelCreating`:
+
+```csharp
+modelBuilder.Entity<Child>().Property(child => child.Age).HasConversion(AgeInMonthsToInt16Converter.Default);
+```
+
+## Stored values
+
+| Property type | Converter | Stored value |
+| --- | --- | --- |
+| `AlphaCode`, `AlphaNumericCode`, `Code`, `EmailAddress`, `Identifier`, `Label`, `LikePattern`, `Tag`, `UriAsciiPath`, `UriSlug` | The type name followed by `ToStringConverter` | The text, in its original case |
+| `YearDate` | `YearDateToStringConverter` | `2026` or `2026-12-22` |
+| `DateMonthOnly` | `DateMonthOnlyToDateOnlyConverter` | The first day of the month |
+| `AgeInMonths` | `AgeInMonthsToInt16Converter`, `AgeInMonthsToInt32Converter` | The number of months |
+| `Length` | `LengthToDoubleConverter` | Millimeters |
+| `Mass` | `MassToDoubleConverter` | Grams |
+| `BinaryValue` | `BinaryValueToByteArrayConverter` | The bytes |
+| `BinaryValue` | `BinaryValueToBase64StringConverter` | Base64 text |
+
+- **Culture.** Text is always written and read with the invariant culture.
+- **Invalid data.** Reading text that is not valid for the type throws a `FormatException`.
+- **Nulls.** EF Core passes database nulls through without calling a converter.
+- **Compiled models.** Each converter's `ToStore` and `FromStore` methods are public because compiled models call them.
+
+## Your own types
+
+To write a converter for your own value type, mark a partial class with
+[`[EfCoreValueConverter<TValue, TStore>]`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/values/src/Axiotypic.Values.Generators/README.md#ef-core-value-converters)
+and reference `Axiotypic.Values.Generators`.
