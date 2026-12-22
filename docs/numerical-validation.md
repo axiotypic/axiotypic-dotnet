@@ -2,7 +2,7 @@
 
 This proposal adds independent evidence that Numerics, Regression and Bayesian give correct results.
 It names the datasets and reference software to use, puts them in order and says when each part is done.
-The first step of [part 1](#1-simulation-based-calibration) is implemented. The rest is not.
+[Part 1](#1-simulation-based-calibration) is implemented. The other parts are not.
 
 ## What the tests cover today
 
@@ -14,7 +14,7 @@ The first step of [part 1](#1-simulation-based-calibration) is implemented. The 
 | Root finding, optimizers, differential equations | SciPy on a few standard problems | Published collections of hard problems |
 | Logistic and Poisson regression | R's `glm` on small synthetic examples | Real datasets |
 | Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, and closed-form balanced designs | Real datasets, and an engine other than `lme4`, which the other two packages use |
-| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of the Gaussian hierarchical model | Published posteriors, and calibration of the binomial and Poisson models |
+| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data | Published posteriors |
 
 The [reference values guide](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) lists every
 Python generator. The largest gaps are in the models, so the work starts there.
@@ -86,8 +86,8 @@ mix more slowly, and the check fails only if they mix too slowly for its length.
 derivative passed with 500 datasets and took 12 times as long, and an error of 100 failed with no divergences.
 Finite differences are the direct test of the gradients.
 
-- Start with varying intercepts and slopes under an LKJ prior and unknown residual scale. Add the binomial and
-  Poisson likelihoods next.
+- Use varying intercepts and slopes under an LKJ prior, with Gaussian data and an unknown residual scale, then with
+  binomial and Poisson data.
 - Simulate parameters and data in the test, not with `SamplePrior`. Otherwise an error shared by the prior and the
   density would cancel.
 - Give each dataset its own [Philox](../numerics/src/Axiotypic.Numerics/Philox.cs) stream. In the trial,
@@ -103,30 +103,43 @@ Finite differences are the direct test of the gradients.
 
 #### What the committed check does
 
-[CalibrationTests](../bayesian/test/Axiotypic.Bayesian.Tests/CalibrationTests.cs) covers the first step: varying
-intercepts and slopes with Gaussian data. Four groups of four rows leave the posterior wide, so an omitted Jacobian
-moves it further.
+[CalibrationTests](../bayesian/test/Axiotypic.Bayesian.Tests/CalibrationTests.cs) fits varying intercepts and slopes to
+Gaussian, binomial and Poisson data. Four groups of four rows leave the posterior wide, so an omitted Jacobian moves
+it further. The four binomial rows of a group have 1, 8, 4 and 2 trials, and the Poisson rows have the same numbers as
+exposures. They differ so that a density that reads the wrong row is wrong.
 
-| Model | Datasets | Runs |
-| --- | ---: | --- |
-| Correct | 500 | In every test run |
-| Correlation Jacobian omitted | 1,000 | In every test run |
-| Jacobian of either group scale omitted | 500 | In every test run |
-| Correct, with longer chains and a new seed each time | 4,000 | Weekly |
-| Residual scale Jacobian omitted | 3,000 | Weekly |
-| Data ignored | 500 | Weekly |
+| Fitted model | Data | Datasets for each | Runs |
+| --- | --- | ---: | --- |
+| Correct | All three | 500 | In every test run |
+| Correlation Jacobian omitted | Gaussian | 1,000 | In every test run |
+| Jacobian of either group scale omitted | Gaussian | 500 | In every test run |
+| Correct, with longer chains and a new seed each time | All three | 4,000 | Weekly |
+| Correlation Jacobian omitted | Binomial, Poisson | 1,000 | Weekly |
+| One added to each trial count or exposure | Binomial, Poisson | 500 | Weekly |
+| Residual scale Jacobian omitted | Gaussian | 3,000 | Weekly |
+| Data ignored | All three | 500 | Weekly |
 
-- **Quantities.** It ranks the seven quantities of the trial and the log likelihood. A model that ignores its data
-  returns the prior, which is calibrated for every parameter. Only the log likelihood reveals that error.
-- **Threshold.** A chi-squared test compares the counts of ranks in ten bins. A quantity fails if its p-value is below
-  0.000125, which is a nominal level of 0.001 shared between the eight. The true level differs a little. The
-  chi-squared distribution is an approximation: with 500 datasets and uniform ranks, the exact chance for each
-  quantity is 0.000133. Any correlation left between the draws after thinning also changes the ranks.
-- **Power.** Without the Jacobian of a group scale, the density has no finite integral. Chains drift until the scale
-  rounds to zero, and the library stops with an error. An omitted correlation Jacobian fails the test of ranks. An
-  omitted residual scale Jacobian is harder to see. 500 datasets missed it in all six trials, so only the weekly run
-  can be relied on to find that error alone. All three scales share one method in the library, so an error there
-  affects the group scales too and stops the run at once.
+- **Quantities.** It ranks the seven quantities of the trial and the log likelihood. Counts have no residual scale,
+  which leaves seven. A model that ignores its data returns the prior, which is calibrated for every parameter. Only
+  the log likelihood reveals that error.
+- **Threshold.** A chi-squared test compares the counts of ranks in ten bins. The nominal level is 0.001 for each kind
+  of data, shared between its quantities. A quantity fails if its p-value is below 0.000125 with Gaussian data, or
+  0.000143 with counts. The true levels differ a little. The chi-squared distribution is an approximation: with 500
+  datasets and uniform ranks, the exact chances are 0.000133 and 0.000153. Any correlation left between the draws
+  after thinning also changes the ranks. With three kinds of data, about 3 weekly runs in 1,000 should fail by chance.
+- **Power for the priors.** Without the Jacobian of a group scale, the density has no finite integral. Chains drift
+  until the scale rounds to zero, and the library stops with an error. An omitted correlation Jacobian fails the test
+  of ranks. An omitted residual scale Jacobian is harder to see. 500 datasets missed it in all six trials, so only the
+  weekly run can be relied on to find that error alone. All three scales share one method in the library, so an error
+  there affects the group scales too and stops the run at once.
+- **Power for the counts.** The binomial and Poisson models share their priors and group effects with the Gaussian one,
+  so what they add is a test of the likelihood. Four errors were tried in a copy of the library: every trial counted as
+  a failure, trial counts read from the next row, exposures ignored and half an event added to each count. The check
+  with 500 datasets caught all four.
+- **Constants.** It cannot see a missing factorial or binomial coefficient. Those terms depend only on the data, so they
+  do not change the posterior. [BinomialGraphTests](../bayesian/test/Axiotypic.Bayesian.Tests/BinomialGraphTests.cs) and
+  [PoissonGraphTests](../bayesian/test/Axiotypic.Bayesian.Tests/PoissonGraphTests.cs) compare them with hand
+  calculations.
 - **Seeds.** Every test run uses the same seed. The [weekly run](../.github/workflows/calibration.yml) takes the
   number of the workflow run as its seed, so nobody chooses it. Each report gives the seed. If a fit stops with an
   error, the output also gives the number of the dataset.
@@ -137,8 +150,6 @@ moves it further.
 If a check fails, repeat it with the same seed and look for the cause. Do not change the seed, the size or the
 threshold to make it pass. To run the weekly checks, see the
 [Bayesian README](../bayesian/src/Axiotypic.Bayesian/README.md#run-the-checks).
-
-**Next.** Add the binomial and Poisson likelihoods to the same check.
 
 ### 2. Published posteriors
 

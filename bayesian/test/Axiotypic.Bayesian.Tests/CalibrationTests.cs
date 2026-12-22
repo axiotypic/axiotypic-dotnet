@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text;
+using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
@@ -19,9 +20,11 @@ public sealed class CalibrationTests
     private const int Groups = 4;
     private const int Draws = 19;
     private const int Bins = 10; // Each holds two of the 20 possible ranks.
+    private const string Correlation = "group.correlation.logits";
 
-    // The nominal chance that any quantity of a correct model fails. Each of the eight gets an equal share, 0.000125.
-    // The chi-squared test and the thinning are approximations, so the true chance differs a little.
+    // The nominal chance that any quantity of a correct model fails, for each family. The quantities get equal shares,
+    // 0.000125 for each of the eight with Gaussian data and 0.000143 for each of the seven with counts. The
+    // chi-squared test and the thinning are approximations, so the true chance differs a little.
     private const double FalseAlarmRate = 0.001;
 
     // Little data for each group keeps the posterior wide, so an omitted Jacobian moves it further.
@@ -30,18 +33,27 @@ public sealed class CalibrationTests
     private const double SlopePrior = 0.5;
     private static readonly double[] X = [-1, -1d / 3, 1d / 3, 1];
 
-    private static readonly string[] Quantities =
+    // The trials of a binomial row or the exposure of a Poisson row, for each value of X. They differ, so that a
+    // density that reads the size of another row is wrong.
+    private static readonly int[] Sizes = [1, 8, 4, 2];
+
+    private static readonly string[] CountQuantities =
     [
-        "population intercept", "population slope", "residual scale", "intercept scale", "slope scale", "correlation",
+        "population intercept", "population slope", "intercept scale", "slope scale", "correlation",
         "slope effect of the first group", "log likelihood",
     ];
 
+    private static readonly string[] GaussianQuantities = [.. CountQuantities, "residual scale"];
+
     private static readonly Settings Short = new(Datasets: 500, Warmup: 150, Thinning: 10);
 
-    [Fact]
-    public void TheHierarchicalModelIsCalibrated()
+    [Theory]
+    [InlineData(Family.Gaussian)]
+    [InlineData(Family.Binomial)]
+    [InlineData(Family.Poisson)]
+    public void TheHierarchicalModelIsCalibrated(Family family)
     {
-        var result = Run(Short, Seed);
+        var result = Run(family, Short, Seed);
         Assert.True(result.Passes, result.Report);
     }
 
@@ -50,7 +62,7 @@ public sealed class CalibrationTests
     [Fact]
     public void AnOmittedCorrelationJacobianFails()
     {
-        var result = Run(Short with { Datasets = 1000 }, Seed, "group.correlation.logits");
+        var result = Run(Family.Gaussian, Short with { Datasets = 1000 }, Seed, new(OmittedJacobian: Correlation));
         Assert.True(result.Rejects("correlation"), result.Report);
     }
 
@@ -61,19 +73,23 @@ public sealed class CalibrationTests
     [InlineData("group.slope.scale")]
     public void AnOmittedGroupScaleJacobianStopsTheRun(string parameter)
     {
-        var error = Assert.Throws<AggregateException>(() => Run(Short, Seed, parameter));
+        var error = Assert.Throws<AggregateException>(() =>
+            Run(Family.Gaussian, Short, Seed, new(OmittedJacobian: parameter)));
         Assert.Contains(error.Flatten().InnerExceptions, e =>
             e is ArithmeticException && e.Message.Contains($"Invalid '{parameter}'", StringComparison.Ordinal));
     }
 
     // The scheduled workflow sets a new seed for each run. To repeat a failure, set the seed that its report gives.
-    [Fact(Explicit = true)]
-    public void TheHierarchicalModelIsCalibratedInALongRun()
+    [Theory(Explicit = true)]
+    [InlineData(Family.Gaussian)]
+    [InlineData(Family.Binomial)]
+    [InlineData(Family.Poisson)]
+    public void TheHierarchicalModelIsCalibratedInALongRun(Family family)
     {
         var seed = Environment.GetEnvironmentVariable("CALIBRATION_SEED") is { Length: > 0 } text
             ? uint.Parse(text, CultureInfo.InvariantCulture)
             : Seed;
-        var result = Run(new(Datasets: 4000, Warmup: 500, Thinning: 30), seed);
+        var result = Run(family, new(Datasets: 4000, Warmup: 500, Thinning: 30), seed);
         Assert.True(result.Passes, result.Report);
     }
 
@@ -81,45 +97,68 @@ public sealed class CalibrationTests
     [Fact(Explicit = true)]
     public void AnOmittedResidualScaleJacobianFailsInALongRun()
     {
-        var result = Run(Short with { Datasets = 3000 }, Seed, "sigma");
+        var result = Run(Family.Gaussian, Short with { Datasets = 3000 }, Seed, new(OmittedJacobian: "sigma"));
         Assert.True(result.Rejects("residual scale"), result.Report);
+    }
+
+    [Theory(Explicit = true)]
+    [InlineData(Family.Binomial)]
+    [InlineData(Family.Poisson)]
+    public void AnOmittedCorrelationJacobianFailsWithCounts(Family family)
+    {
+        var result = Run(family, Short with { Datasets = 1000 }, Seed, new(OmittedJacobian: Correlation));
+        Assert.True(result.Rejects("correlation"), result.Report);
+    }
+
+    // An error in the likelihood alone. The fit reads every trial count or exposure as one more than it is.
+    [Theory(Explicit = true)]
+    [InlineData(Family.Binomial)]
+    [InlineData(Family.Poisson)]
+    public void WrongTrialsOrExposuresFail(Family family)
+    {
+        var result = Run(family, Short, Seed, new(ExtraSize: 1));
+        Assert.True(result.Rejects("population intercept"), result.Report);
     }
 
     // The prior is a calibrated answer for every parameter, so only the log likelihood shows that the data are unused.
     // See Modrák et al., doi:10.1214/23-BA1404.
-    [Fact(Explicit = true)]
-    public void OnlyTheLogLikelihoodRevealsAModelThatIgnoresItsData()
+    [Theory(Explicit = true)]
+    [InlineData(Family.Gaussian)]
+    [InlineData(Family.Binomial)]
+    [InlineData(Family.Poisson)]
+    public void OnlyTheLogLikelihoodRevealsAModelThatIgnoresItsData(Family family)
     {
-        var result = Run(Short, Seed, ignoreData: true);
-        foreach (var quantity in Quantities)
+        var result = Run(family, Short, Seed, new(IgnoresData: true));
+        foreach (var quantity in result.Quantities)
         {
             Assert.True(result.Rejects(quantity) == (quantity == "log likelihood"), result.Report);
         }
     }
 
-    private static Result Run(Settings settings, uint seed, string? omittedJacobian = null, bool ignoreData = false)
+    private static Result Run(Family family, Settings settings, uint seed, Fault? fault = null)
     {
         var token = TestContext.Current.CancellationToken;
         var output = TestContext.Current.TestOutputHelper;
-        output?.WriteLine($"Starting with seed {seed}. {settings}.");
+        output?.WriteLine($"Starting {family} with seed {seed}. {settings}.");
         var ranks = new int[settings.Datasets][];
         var divergences = 0;
         Parallel.For(0, settings.Datasets, new ParallelOptions { CancellationToken = token }, i =>
         {
             try
             {
-                (ranks[i], var diverged) = Rank(settings, seed, i, omittedJacobian, ignoreData, token);
+                (ranks[i], var diverged) = Rank(family, settings, seed, i, fault ?? new(), token);
                 Interlocked.Add(ref divergences, diverged);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 // The report below never appears, so record which dataset to repeat.
-                output?.WriteLine($"Dataset {i} of seed {seed} failed. {e.GetType().Name}: {e.Message}");
+                output?.WriteLine($"{family} dataset {i} of seed {seed} failed. {e.GetType().Name}: {e.Message}");
                 throw;
             }
         });
 
-        var counts = Quantities.Select(_ => new int[Bins]).ToArray();
+        var quantities = family == Family.Gaussian ? GaussianQuantities : CountQuantities;
+        var counts = quantities.Select(_ => new int[Bins]).ToArray();
         foreach (var rank in ranks)
         {
             for (var j = 0; j < rank.Length; j++)
@@ -128,23 +167,24 @@ public sealed class CalibrationTests
             }
         }
 
-        var result = new Result(seed, settings, divergences, counts);
+        var result = new Result(family, seed, settings, divergences, quantities, counts);
         output?.WriteLine(result.Report);
         return result;
     }
 
-    // Simulates and fits one dataset. The seed and the index alone determine the result.
-    private static (int[] Ranks, int Divergences) Rank(Settings settings, uint seed, int index, string? omittedJacobian,
-        bool ignoreData, CancellationToken token)
+    // Simulates and fits one dataset. The family, the seed and the index alone determine the result.
+    private static (int[] Ranks, int Divergences) Rank(Family family, Settings settings, uint seed, int index,
+        Fault fault, CancellationToken token)
     {
-        // Each dataset has its own stream, separate from the stream of the sampler that fits it.
-        var rng = new Philox((UInt128)seed, (uint)index);
-        var truth = DrawFromPrior(rng);
-        var y = Simulate(truth, rng);
-        var model = Build(y, ignoreData);
-        ILogDensity target = omittedJacobian is null
+        // Each dataset has its own stream, separate from the stream of the sampler that fits it. The families have
+        // different parameters, so that one unlucky set cannot fail them all.
+        var rng = new Philox(((UInt128)(uint)family << 64) | seed, (uint)index);
+        var truth = DrawFromPrior(family, rng);
+        var y = Simulate(family, truth, rng);
+        var model = Build(family, y, fault);
+        ILogDensity target = fault.OmittedJacobian is null
             ? model
-            : new OmittedJacobian(model, model.Parameters.Single(p => p.Name == omittedJacobian));
+            : new WithoutJacobian(model, model.Parameters.Single(p => p.Name == fault.OmittedJacobian));
         var options = new NutsOptions(((ulong)seed << 32) | (uint)index)
         {
             Chains = 1,
@@ -154,11 +194,11 @@ public sealed class CalibrationTests
         };
         var posterior = Posterior.From(NutsSampler.Sample(target, options, cancellationToken: token), model, token);
 
-        var expected = Evaluate(truth, y);
-        var ranks = new int[Quantities.Length];
+        var expected = Evaluate(family, truth, y);
+        var ranks = new int[expected.Length];
         for (var draw = settings.Thinning - 1; draw < options.Draws; draw += settings.Thinning)
         {
-            var actual = Evaluate(Read(posterior.GetDraw(0, draw)), y);
+            var actual = Evaluate(family, Read(family, posterior.GetDraw(0, draw)), y);
             for (var j = 0; j < ranks.Length; j++)
             {
                 ranks[j] += actual[j] < expected[j] ? 1 : 0;
@@ -168,9 +208,9 @@ public sealed class CalibrationTests
         return (ranks, posterior.Divergences);
     }
 
-    // Everything from here to Evaluate repeats the model without using the library's own prior, transforms or density.
-    // An error shared by the simulation and the fit would cancel.
-    private static Values DrawFromPrior(Philox rng)
+    // Everything from here to Evaluate repeats the model without using the library's own priors, transforms, densities
+    // or count generators. An error shared by the simulation and the fit would cancel.
+    private static Values DrawFromPrior(Family family, Philox rng)
     {
         // The median of three uniform values is Beta(2, 2). That is the LKJ(2) prior for (1 + correlation) / 2.
         double[] uniform = [rng.NextDouble(), rng.NextDouble(), rng.NextDouble()];
@@ -187,20 +227,57 @@ public sealed class CalibrationTests
             slopes[j] = slopeScale * (correlation * z + Math.Sqrt(1 - correlation * correlation) * NextNormal(rng));
         }
 
-        return new(NextNormal(rng), NextNormal(rng), ResidualPrior * Math.Abs(NextNormal(rng)), interceptScale,
-            slopeScale, correlation, intercepts, slopes);
+        var intercept = NextNormal(rng);
+        var slope = NextNormal(rng);
+        var residual = family == Family.Gaussian ? ResidualPrior * Math.Abs(NextNormal(rng)) : double.NaN;
+        return new(intercept, slope, residual, interceptScale, slopeScale, correlation, intercepts, slopes);
     }
 
     // Rows are in group order, with one row for each value of X.
-    private static double[] Simulate(Values truth, Philox rng)
+    private static double[] Simulate(Family family, Values truth, Philox rng)
     {
         var y = new double[Groups * X.Length];
         for (var i = 0; i < y.Length; i++)
         {
-            y[i] = truth.Mean(i) + truth.Residual * NextNormal(rng);
+            var eta = truth.Predictor(i);
+            var size = Sizes[i % X.Length];
+            y[i] = family switch
+            {
+                Family.Gaussian => eta + truth.Residual * NextNormal(rng),
+                Family.Binomial => NextBinomial(rng, size, 1 / (1 + Math.Exp(-eta))),
+                _ => NextPoisson(rng, size * Math.Exp(eta)),
+            };
         }
 
         return y;
+    }
+
+    private static int NextBinomial(Philox rng, int trials, double probability)
+    {
+        var successes = 0;
+        for (var i = 0; i < trials; i++)
+        {
+            successes += rng.NextDouble() < probability ? 1 : 0;
+        }
+
+        return successes;
+    }
+
+    // Counts the events of a process with one event per unit of time on average. The waits are exponential.
+    private static int NextPoisson(Philox rng, double mean)
+    {
+        var events = 0;
+        for (var time = NextWait(); time < mean; time += NextWait())
+        {
+            events++;
+        }
+
+        return events;
+
+        double NextWait()
+        {
+            return -Math.Log(1 - rng.NextDouble());
+        }
     }
 
     // The Box-Muller transform.
@@ -210,39 +287,55 @@ public sealed class CalibrationTests
         return radius * Math.Cos(2 * Math.PI * rng.NextDouble());
     }
 
-    // The values to rank, in the order of Quantities. The log likelihood omits a constant.
-    private static double[] Evaluate(Values values, double[] y)
+    // The values to rank, in the order of the quantities. The log likelihood omits terms that depend only on the data.
+    private static double[] Evaluate(Family family, Values values, double[] y)
     {
-        var logLikelihood = -y.Length * Math.Log(values.Residual);
+        var logLikelihood = 0d;
         for (var i = 0; i < y.Length; i++)
         {
-            var z = (y[i] - values.Mean(i)) / values.Residual;
-            logLikelihood -= 0.5 * z * z;
+            var eta = values.Predictor(i);
+            var size = Sizes[i % X.Length];
+            logLikelihood += family switch
+            {
+                Family.Gaussian => -Math.Log(values.Residual) - 0.5 * Math.Pow((y[i] - eta) / values.Residual, 2),
+                // The log of 1 + exp(eta), written so that a large eta does not overflow.
+                Family.Binomial => y[i] * eta - size * (Math.Max(eta, 0) + Math.Log(1 + Math.Exp(-Math.Abs(eta)))),
+                _ => y[i] * eta - size * Math.Exp(eta),
+            };
         }
 
-        return
+        double[] shared =
         [
-            values.Intercept, values.Slope, values.Residual, values.InterceptScale, values.SlopeScale,
-            values.Correlation, values.Slopes[0], logLikelihood,
+            values.Intercept, values.Slope, values.InterceptScale, values.SlopeScale, values.Correlation,
+            values.Slopes[0], logLikelihood,
         ];
+        return family == Family.Gaussian ? [.. shared, values.Residual] : shared;
     }
 
-    private static CompiledModel Build(double[] y, bool ignoreData)
+    private static CompiledModel Build(Family family, double[] y, Fault fault)
     {
         string[] levels = [.. Enumerable.Range(0, Groups).Select(j => $"g{j}")];
         var x = Series.Create(Enumerable.Range(0, y.Length).Select(i => X[i % X.Length]).ToArray(), name: "x");
         var group = Series.Create(Enumerable.Range(0, y.Length).Select(i => levels[i / X.Length]).ToArray(),
             name: "group", categories: new CategorySet<string>(levels));
+        var sizes = Enumerable.Range(0, y.Length).Select(i => Sizes[i % X.Length] + fault.ExtraSize).ToArray();
+        var response = Series.Create(y, name: "y");
         var line = Intercept + x;
-        var spec = Gaussian(Series.Create(y, name: "y")).On(line + (line | group));
+        var terms = line + (line | group);
+        var spec = family switch
+        {
+            Family.Gaussian => Gaussian(response).On(terms),
+            Family.Binomial => Binomial(response, Series.Create(sizes, name: "trials")).On(terms),
+            _ => Poisson(response).On(terms, offset: Offset.LogExposure<int>(sizes)),
+        };
 
         var model = new Model();
         var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
-        var sigma = model.HalfNormal("sigma", ResidualPrior);
+        var sigma = family == Family.Gaussian ? model.HalfNormal("sigma", ResidualPrior) : null;
         var prior = GaussianGroupPrior.Correlated([new HalfNormal(InterceptPrior), new HalfNormal(SlopePrior)],
             CorrelationPrior.Lkj(2));
         var effects = model.GroupEffects("group", spec.Varying[0], prior);
-        if (!ignoreData)
+        if (!fault.IgnoresData)
         {
             model.Observe("y", spec, beta, varying: [effects], standardDeviation: sigma);
         }
@@ -250,11 +343,11 @@ public sealed class CalibrationTests
         return model.Compile();
     }
 
-    private static Values Read(PosteriorDraw draw)
+    private static Values Read(Family family, PosteriorDraw draw)
     {
-        return new(draw["beta", 0], draw["beta", 1], draw["sigma"], draw["group.intercept.scale"],
-            draw["group.slope.scale"], draw["group.correlation"], ReadEffects("group.intercept.effect"),
-            ReadEffects("group.slope.effect"));
+        var residual = family == Family.Gaussian ? draw["sigma"] : double.NaN;
+        return new(draw["beta", 0], draw["beta", 1], residual, draw["group.intercept.scale"], draw["group.slope.scale"],
+            draw["group.correlation"], ReadEffects("group.intercept.effect"), ReadEffects("group.slope.effect"));
 
         double[] ReadEffects(string name)
         {
@@ -262,11 +355,12 @@ public sealed class CalibrationTests
         }
     }
 
-    /// <summary>One set of parameter values, either true or drawn from the posterior.</summary>
+    /// <summary>One set of parameter values, true or drawn from the posterior. Counts have no residual scale.</summary>
     private sealed record Values(double Intercept, double Slope, double Residual, double InterceptScale,
         double SlopeScale, double Correlation, double[] Intercepts, double[] Slopes)
     {
-        internal double Mean(int row)
+        // The mean of a Gaussian row, the log odds of a binomial row or the log rate of a Poisson row.
+        internal double Predictor(int row)
         {
             var group = row / X.Length;
             return Intercept + Intercepts[group] + X[row % X.Length] * (Slope + Slopes[group]);
@@ -276,10 +370,16 @@ public sealed class CalibrationTests
     /// <summary>Datasets to simulate, and the length and thinning of the one chain that fits each.</summary>
     private sealed record Settings(int Datasets, int Warmup, int Thinning);
 
+    /// <summary>A deliberate error in the fitted model. The simulation stays correct.</summary>
+    private sealed record Fault(string? OmittedJacobian = null, bool IgnoresData = false, int ExtraSize = 0);
+
     /// <summary>The number of ranks in each bin, for each quantity.</summary>
-    private sealed class Result(uint seed, Settings settings, int divergences, int[][] counts)
+    private sealed class Result(Family family, uint seed, Settings settings, int divergences, string[] quantities,
+        int[][] counts)
     {
         private readonly double[] _p = [.. counts.Select(c => ChiSquaredTest.GoodnessOfFit<int>(c).PValue)];
+
+        internal string[] Quantities => quantities;
 
         internal bool Passes => Array.TrueForAll(_p, p => p >= FalseAlarmRate / _p.Length);
 
@@ -288,13 +388,14 @@ public sealed class CalibrationTests
             get
             {
                 var report = new StringBuilder();
-                report.AppendLine(CultureInfo.InvariantCulture, $"Seed {seed}. {settings}. {divergences} divergences.");
+                report.AppendLine(CultureInfo.InvariantCulture,
+                    $"{family}. Seed {seed}. {settings}. {divergences} divergences.");
                 report.AppendLine(CultureInfo.InvariantCulture,
                     $"Each p-value should be at least {FalseAlarmRate / _p.Length:G3}. Then the ranks, low to high:");
                 for (var j = 0; j < _p.Length; j++)
                 {
                     report.AppendLine(CultureInfo.InvariantCulture,
-                        $"  {Quantities[j],-32} p = {_p[j],-8:G2} {string.Join(' ', counts[j])}");
+                        $"  {quantities[j],-32} p = {_p[j],-8:G2} {string.Join(' ', counts[j])}");
                 }
 
                 return report.ToString();
@@ -303,12 +404,12 @@ public sealed class CalibrationTests
 
         internal bool Rejects(string quantity)
         {
-            return _p[Array.IndexOf(Quantities, quantity)] < FalseAlarmRate / _p.Length;
+            return _p[Array.IndexOf(quantities, quantity)] < FalseAlarmRate / _p.Length;
         }
     }
 
     /// <summary>A model whose density lacks the Jacobian term of one scalar parameter.</summary>
-    private sealed class OmittedJacobian(CompiledModel model, ParameterBlock block) : ILogDensity
+    private sealed class WithoutJacobian(CompiledModel model, ParameterBlock block) : ILogDensity
     {
         public int CoordinateCount => model.CoordinateCount;
 
