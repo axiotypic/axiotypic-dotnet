@@ -2,7 +2,7 @@
 
 # Records every published library's unshipped API changes as shipped. Run it in the pull request that sets the version
 # to release. Every package ships in each release, so every library's changes ship together. A library with IsPackable
-# set to false is not in the release, so its draft API stays unshipped.
+# set to false is not in the release, so its draft API stays unshipped. Needs the .NET SDK, to read that setting.
 [CmdletBinding()]
 param([string] $Root = "$PSScriptRoot/../..")
 
@@ -18,13 +18,11 @@ $order = [Comparison[string]] {
   $result ? $result : [string]::CompareOrdinal($a, $b)
 }
 
-$unshippedFiles = @(Get-UnshippedApiList $Root)
-if (-not $unshippedFiles.Count) { throw 'No published library has public API baselines.' }
+if (-not (Test-Path "$Root/*/src/*/PublicAPI.Unshipped.txt")) { throw 'No library has public API baselines.' }
 
-foreach ($unshippedFile in $unshippedFiles) {
+foreach ($unshippedFile in Get-PendingApiList $Root) {
   $shippedFile = Join-Path $unshippedFile.DirectoryName 'PublicAPI.Shipped.txt'
   $changes = @(Get-Content $unshippedFile | Where-Object { $_ -and $_ -cne $header })
-  if (-not $changes.Count) { continue }
 
   $shipped = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
   Get-Content $shippedFile | Where-Object { $_ -and $_ -cne $header } | ForEach-Object { $null = $shipped.Add($_) }

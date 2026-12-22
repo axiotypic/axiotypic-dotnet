@@ -160,7 +160,7 @@ documentation, comments and names. Put a correct word that the dictionaries lack
 
 ### Validate packages
 
-Use PowerShell 7.2 or later and a checkout with release tags. The first two scripts test the package and
+Use PowerShell 7.2 or later, the .NET SDK and a checkout with release tags. The first two scripts test the package and
 release rules. The [Measurements checks](measurements/eng/README.md) compare the public APIs of all three
 Measurements packages with their baseline release and exercise standalone C# and F# consumers using a local NuGet
 feed. None of them needs package credentials.
@@ -224,8 +224,8 @@ The [versioning policy](docs/versioning.md) sets out how the shared version chan
 To release, follow [publish a release](docs/versioning.md#publish-a-release):
 
 1. Set `AxiotypicVersion` in [`eng/Version.props`](eng/Version.props). Run `./eng/api/Set-ShippedApi.ps1` in
-   PowerShell 7.4 or later to move every library's API changes to its [shipped list](#public-api-baselines). Merge
-   both changes to `main`.
+   PowerShell 7.4 or later to move every published library's API changes to its
+   [shipped list](#public-api-baselines). Merge both changes to `main`.
 2. Tag the merge commit `v<version>` and push the tag.
 
 `publish.yml` checks that the tag is on `main`, matches the version, advances past every earlier release and has
