@@ -14,7 +14,7 @@ public class ReadOnlyListCollectionTests
     }
 
     [Fact]
-    public void CreateFromInitialiser()
+    public void CreateFromInitializer()
     {
         ReadOnlyListCollection<int> collection = [1, 2, 3, 4, 5, 6];
         Assert.Equal(6, collection.Count);

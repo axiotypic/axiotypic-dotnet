@@ -43,7 +43,7 @@ public class ListCollectionTests
     }
 
     [Fact]
-    public void CreateFromInitialiser()
+    public void CreateFromInitializer()
     {
         ListCollection<int> collection = [1, 2, 3, 4, 5, 6];
         Assert.Equal(6, collection.Count);
