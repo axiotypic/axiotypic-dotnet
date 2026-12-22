@@ -249,6 +249,8 @@ without pushing.
   [`ci.yml`](.github/workflows/ci.yml), and [`lint.yml`](.github/workflows/lint.yml). No one can bypass this. A GitHub
   ruleset lists the checks by name, and a build's name includes its runner. If a change renames a check, an
   administrator must update the ruleset before it can merge.
+- **Prose does not start a build.** If a change touches only Markdown and `cspell.config.yaml`, CI skips the five
+  builds, and GitHub counts them as passed. Lint still runs. It also compiles the examples on the plotting pages.
 
 ## License
 
