@@ -13,10 +13,10 @@ General-purpose .NET libraries.
 | `globalization-efcore/` | [EF Core value converters for language tags and ISO codes](globalization-efcore/src/Axiotypic.Globalization.EntityFrameworkCore/README.md) |
 | `language/` | [Linguistic annotations, Universal Dependencies, CoNLL-U and JSON](language/src/Axiotypic.Language.Annotations/README.md) |
 | `language-efcore/` | [EF Core value converters for linguistic annotations](language-efcore/src/Axiotypic.Language.Annotations.EntityFrameworkCore/README.md) |
-| `learning/` | [Dense regression, standardization and cross-validation](learning/src/Axiotypic.Learning/README.md) and [exact Gaussian processes](docs/gaussian-processes.md) (in development) |
+| `learning/` | [Dense regression, standardization and cross-validation](learning/src/Axiotypic.Learning/README.md) and [exact Gaussian processes](docs/gaussian-processes.md) (in development, no package yet) |
 | `localization/` | [Typed methods for .restext files](localization/src/Axiotypic.Localization.Generators/README.md) and [resource lookup by culture](localization/src/Axiotypic.Localization.Resources/README.md) |
 | [`measurements/`](measurements/README.md) | [Variable definitions, measurement scales, domains and catalogs](measurements/src/Axiotypic.Measurements/README.md), [observations, missing results and batches](measurements/src/Axiotypic.Observations/README.md) and [projections to Numerics](measurements/src/Axiotypic.Measurements.Numerics/README.md) |
-| `numerics/` | [Ranges](numerics/src/Axiotypic.Numerics.Ranges/README.md), [labeled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md), [F# measured reductions](numerics/src/Axiotypic.Numerics.FSharp/README.md), [tensor reductions](numerics/Tensor-reductions.md), [dense linear algebra](numerics/Linear-algebra.md), [least squares](numerics/Least-squares.md), [interpolation](numerics/Interpolation.md), [integration](numerics/Integration.md), [Fourier transforms and signal processing](numerics/Signal-processing.md), [resampling](numerics/Statistical-resampling.md) and [optimization](numerics/Optimization.md). [Reverse-mode differentiation](numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md), [design matrices and formulas](numerics/src/Axiotypic.Modeling/README.md) and [regression models](numerics/src/Axiotypic.Numerics.Regression/README.md) (in development, no packages yet) |
+| `numerics/` | [Ranges](numerics/src/Axiotypic.Numerics.Ranges/README.md), [labeled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md), [F# measured reductions](numerics/src/Axiotypic.Numerics.FSharp/README.md), [tensor reductions](numerics/Tensor-reductions.md), [dense linear algebra](numerics/Linear-algebra.md), [least squares](numerics/Least-squares.md), [interpolation](numerics/Interpolation.md), [integration](numerics/Integration.md), [differential equations](numerics/Differential-equations.md), [Fourier transforms and signal processing](numerics/Signal-processing.md), [resampling](numerics/Statistical-resampling.md) and [optimization](numerics/Optimization.md). [Reverse-mode differentiation](numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md), [design matrices and formulas](numerics/src/Axiotypic.Modeling/README.md) and [regression models](numerics/src/Axiotypic.Numerics.Regression/README.md) (in development, no packages yet) |
 | `openapi/` | [OpenAPI schemas for value types in ASP.NET Core](openapi/src/Axiotypic.OpenApi/README.md) |
 | `outcomes/` | [Operation outcomes as C# unions](outcomes/src/Axiotypic.Outcomes/README.md), [notifications and diagnostic codes](outcomes/src/Axiotypic.Notifications/README.md) |
 | `plot/` | [Statistical figures](plot/src/Axiotypic.Plot/README.md) and [F# functions for composing them](plot/src/Axiotypic.Plot.FSharp/README.md) (in development, no package yet) |
@@ -208,7 +208,9 @@ See the measurements for [distances and clustering](numerics/benchmarks/Clusteri
 [batch losses and gradients](numerics/benchmarks/Losses-performance.md),
 [reverse-mode differentiation](numerics/benchmarks/Differentiation-performance.md),
 [SGD and Adam updates](numerics/benchmarks/Stochastic-optimizers-performance.md),
-[numerical integration](numerics/benchmarks/Integration-performance.md) and
+[numerical integration](numerics/benchmarks/Integration-performance.md),
+[differential equations](numerics/benchmarks/Differential-equations-performance.md),
+[missing values](numerics/benchmarks/NA-performance.md) and
 [Fourier transforms and signal processing](numerics/benchmarks/Signal-processing-performance.md).
 
 ## Packages
