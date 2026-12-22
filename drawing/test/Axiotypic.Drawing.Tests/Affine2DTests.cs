@@ -82,6 +82,13 @@ public class Affine2DTests
     }
 
     [Fact]
+    public void ManyWholeTurnsDoNotChangeTheAngle()
+    {
+        Assert.Equal(Affine2D.RotationDegrees(280), Affine2D.RotationDegrees(1e18));
+        Assert.Equal(Affine2D.RotationDegrees(-280), Affine2D.RotationDegrees(-1e18));
+    }
+
+    [Fact]
     public void OtherTurnsKeepLengths()
     {
         var turned = Affine2D.RotationDegrees(30).Transform(new VectorD(10, 0));
@@ -114,6 +121,26 @@ public class Affine2DTests
     }
 
     [Fact]
+    public void VeryDifferentScalesHaveAnAccurateInverse()
+    {
+        // A plot can scale one axis far more than the other. Without a turn first, that loses nothing.
+        Affine2D[] transforms =
+        [
+            Affine2D.Scaling(1, 1e-12),
+            Affine2D.Scaling(1e8, 1e-6),
+            Affine2D.Scaling(1, 1e-12).Then(Affine2D.RotationDegrees(30)),
+            Affine2D.RotationDegrees(90).Then(Affine2D.Scaling(1, 1e-12)),
+        ];
+
+        Assert.All(transforms, transform =>
+        {
+            Assert.True(transform.TryInvert(out var inverse));
+            Assert.Equal(1, inverse.Transform(transform.Transform(new VectorD(1, 0))).X, 1e-14);
+            Assert.Equal(1, inverse.Transform(transform.Transform(new VectorD(0, 1))).Y, 1e-14);
+        });
+    }
+
+    [Fact]
     public void ATransformThatFlattensHasNoInverse()
     {
         Affine2D[] flat =
@@ -124,6 +151,8 @@ public class Affine2DTests
             new(1, 2, 2, 4, 0, 0),
             // On paper this is flat. Rounding leaves a determinant of 5.6e-17.
             new(0.1, 0.3, 1, 3, 0, 0),
+            // The first step is flat. The second leaves only rounding in M12 and M22.
+            new Affine2D(1, 3, 3, 9, 0, 0).Then(new Affine2D(1, 0.3, 0, -0.1, 0, 1)),
         ];
 
         Assert.All(flat, transform =>

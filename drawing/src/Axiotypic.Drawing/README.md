@@ -47,8 +47,9 @@ let start = place.Transform path.Points[0] // the rightmost point, (10, 0), land
 
 ## What to know
 
-- **Coordinates.** X grows to the right and Y grows downward. Every number must be finite. A result too large for a
-  double throws an `OverflowException`.
+- **Coordinates.** X grows to the right and Y grows downward. Every number must be finite. Arithmetic on points,
+  vectors and transforms throws an `OverflowException` if a coordinate or component is too large for a double.
+  `VectorD.Length` returns infinity instead.
 - **Points and vectors.** A `PointD` is a position and a `VectorD` is a distance to move. Subtracting two points gives a
   vector. A translation moves a point and leaves a vector unchanged.
 - **Rectangles.** `RectD` takes x, y, width and height, and rejects negative lengths. `RectD.FromCorners` takes two

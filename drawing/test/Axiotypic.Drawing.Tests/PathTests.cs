@@ -181,6 +181,20 @@ public class PathTests
     }
 
     [Fact]
+    public void BoundsReachASmallTurnNextToALargeCoordinate()
+    {
+        // The turn is so close to the end at zero that its position, measured from the other end, rounds almost to 1.
+        const double Large = 1e18;
+        var quadratic = -9e18 / (Large + 6e9);
+        var cubic = -0.75 * 1000 * 1000 / Large;
+
+        Assert.Equal(quadratic, Quadratic(new(Large, 0), new(-3e9, 0), new(0, 0)).Bounds!.Value.X, 1e-12);
+        Assert.Equal(quadratic, Quadratic(new(0, 0), new(-3e9, 0), new(Large, 0)).Bounds!.Value.X, 1e-12);
+        Assert.Equal(cubic, Cubic(new(Large, 0), new(Large, 0), new(-1000, 0), new(0, 0)).Bounds!.Value.X, 1e-24);
+        Assert.Equal(cubic, Cubic(new(0, 0), new(-1000, 0), new(Large, 0), new(Large, 0)).Bounds!.Value.X, 1e-24);
+    }
+
+    [Fact]
     public void APathTooWideForFiniteBoundsOverflows()
     {
         var builder = new PathBuilder();

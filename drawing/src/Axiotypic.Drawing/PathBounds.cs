@@ -79,10 +79,14 @@ internal static class PathBounds
             // the sums finite.
             var before = (start / 4) - (control / 4);
             var after = (end / 4) - (control / 4);
-            var t = before / (before + after);
-            if (IsInside(t))
+
+            // Measure from the nearer end. A position close to 1 loses digits, and a large coordinate at the far end
+            // would multiply that error.
+            var (near, part) = Math.Abs(after) < Math.Abs(before) ? (end, after) : (start, before);
+            var t = part / (before + after);
+            if (t > 0)
             {
-                Include(Mix(start, control, t));
+                Include(Mix(near, control, t));
             }
         }
 
@@ -94,6 +98,13 @@ internal static class PathBounds
                 return;
             }
 
+            // Look from both ends, for the same reason as above.
+            IncludeTurnsNearStart(start, control1, control2, end);
+            IncludeTurnsNearStart(end, control2, control1, start);
+        }
+
+        private void IncludeTurnsNearStart(double start, double control1, double control2, double end)
+        {
             // The slope is d0(1-t)² + 2 d1 t(1-t) + d2 t², up to a constant. Dividing by the largest of the three
             // keeps the squares finite.
             var d0 = (control1 / 4) - (start / 4);
@@ -119,7 +130,8 @@ internal static class PathBounds
 
         private void IncludeCubicAt(double t, double start, double control1, double control2, double end)
         {
-            if (!IsInside(t))
+            // Infinity and NaN fail this. The two directions overlap, so that rounding cannot lose a turn in the middle.
+            if (t is not (> 0 and < 0.75))
             {
                 return;
             }
@@ -128,12 +140,6 @@ internal static class PathBounds
             var left = Mix(Mix(start, control1, t), middle, t);
             var right = Mix(middle, Mix(control2, end, t), t);
             Include(Mix(left, right, t));
-        }
-
-        /// <summary>Tests for a position strictly between the ends, which infinity and NaN are not.</summary>
-        private static bool IsInside(double t)
-        {
-            return t is > 0 and < 1;
         }
 
         private static bool IsBetween(double value, double first, double second)

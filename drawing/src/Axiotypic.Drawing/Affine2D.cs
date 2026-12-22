@@ -16,9 +16,9 @@ namespace Axiotypic.Drawing;
 /// </remarks>
 public readonly record struct Affine2D
 {
-    // Each element is rounded, and a chain of transforms adds to the error. A determinant this small beside its two
-    // products is probably nothing but rounding. Above it, the inverse has about five correct digits or more.
-    private const double DeterminantTolerance = 1e-10;
+    // The sine of the smallest angle between the axes after the transform. Each element is rounded, and a chain of
+    // transforms adds to the error, so an angle below this is probably nothing but rounding.
+    private const double SmallestSine = 1e-10;
 
     // Below this, a double holds fewer digits.
     private const double SmallestNormal = 2.2250738585072014e-308;
@@ -85,7 +85,8 @@ public readonly record struct Affine2D
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="degrees"/> is not finite.</exception>
     public static Affine2D RotationDegrees(double degrees)
     {
-        var (sin, cos) = double.SinCosPi(Finite.Argument(degrees) / 180);
+        // The remainder is exact. Dividing a very large angle first would round away part of a turn.
+        var (sin, cos) = double.SinCosPi(Finite.Argument(degrees) % 360 / 180);
         return new(cos, sin, -sin, cos, 0, 0);
     }
 
@@ -123,8 +124,8 @@ public readonly record struct Affine2D
 
     /// <summary>Finds the transform that undoes this one.</summary>
     /// <remarks>
-    /// This sees only the six numbers. After a long chain of transforms, rounding can very rarely make a flat one look
-    /// like a thin one that has an inverse.
+    /// This sees only the six numbers. In a chain of transforms with very different scales, rounding can make a flat one
+    /// look like a thin one that has an inverse.
     /// </remarks>
     /// <returns>
     /// <see langword="false"/> if this transform flattens the plane to a line or a point, comes so close that rounding
@@ -133,13 +134,14 @@ public readonly record struct Affine2D
     public bool TryInvert(out Affine2D inverse)
     {
         inverse = default;
-        var down = M11 * M22;
-        var up = M12 * M21;
-        var determinant = down - up;
+        var determinant = (M11 * M22) - (M12 * M21);
 
-        // Written so that a product too large for a double, which makes either side infinite or NaN, also fails.
-        if (!(Math.Abs(determinant) > DeterminantTolerance * (Math.Abs(down) + Math.Abs(up)))
-            || Math.Abs(determinant) < SmallestNormal)
+        // The X axis lands on (M11, M12) and the Y axis on (M21, M22). The determinant is the product of their lengths
+        // and the sine of the angle between them. Comparing with the lengths, and not with the largest element, keeps
+        // transforms that only scale one axis far more than the other. NaN and infinity fail both tests.
+        var lengths = double.Hypot(M11, M12) * double.Hypot(M21, M22);
+        if (Math.Abs(determinant) is not (>= SmallestNormal and <= double.MaxValue)
+            || !(Math.Abs(determinant) > SmallestSine * lengths))
         {
             return false;
         }
