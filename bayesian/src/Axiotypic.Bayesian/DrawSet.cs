@@ -36,6 +36,17 @@ public abstract class DrawSet
     /// <summary>Gets a named variable using ordinal matching.</summary>
     public PosteriorVariable this[string name] => _lookup[name];
 
+    private protected PosteriorVariable[] Select(string[] names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        if (names.Length == 0 || names.Distinct(StringComparer.Ordinal).Count() != names.Length)
+        {
+            throw new ArgumentException("Select one or more distinct variable names.", nameof(names));
+        }
+
+        return Array.ConvertAll(names, name => this[name]);
+    }
+
     /// <summary>Gets the paired values at one retained chain and draw index.</summary>
     public PosteriorDraw GetDraw(int chain, int draw)
     {

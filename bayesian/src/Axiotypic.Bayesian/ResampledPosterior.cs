@@ -63,15 +63,7 @@ public sealed class ResampledPosterior : ParameterDraws
 
     /// <summary>Keeps selected variables with the same particle order and diagnostics.</summary>
     public ResampledPosterior Keep(params string[] names)
-    {
-        ArgumentNullException.ThrowIfNull(names);
-        if (names.Length == 0 || names.Distinct(StringComparer.Ordinal).Count() != names.Length)
-        {
-            throw new ArgumentException("Select one or more distinct variable names.", nameof(names));
-        }
-
-        return new ResampledPosterior(this, Array.ConvertAll(names, name => this[name]));
-    }
+        => new(this, Select(names));
 }
 
 // Each particle can have multiple copies, potentially in different output chains.

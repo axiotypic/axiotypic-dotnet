@@ -79,15 +79,7 @@ public sealed class Posterior : ParameterDraws
 
     /// <summary>Selects variables in the supplied order without changing the joint draw indices.</summary>
     public Posterior Keep(params string[] names)
-    {
-        ArgumentNullException.ThrowIfNull(names);
-        if (names.Length == 0 || names.Distinct(StringComparer.Ordinal).Count() != names.Length)
-        {
-            throw new ArgumentException("Select one or more distinct variable names.", nameof(names));
-        }
-
-        return new Posterior(Options, _diagnostics, Array.ConvertAll(names, name => this[name]), Parameters, DensityId);
-    }
+        => new(Options, _diagnostics, Select(names), Parameters, DensityId);
 }
 
 /// <summary>Marginal sample statistics, a central interval and diagnostics for one element.</summary>

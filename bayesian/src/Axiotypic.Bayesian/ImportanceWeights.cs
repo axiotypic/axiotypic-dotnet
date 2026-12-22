@@ -155,15 +155,7 @@ public sealed partial class UpdatedPosterior : ParameterDraws
 
     /// <summary>Keeps selected variables with unchanged weights and joint draw indices.</summary>
     public UpdatedPosterior Keep(params string[] names)
-    {
-        ArgumentNullException.ThrowIfNull(names);
-        if (names.Length == 0 || names.Distinct(StringComparer.Ordinal).Count() != names.Length)
-        {
-            throw new ArgumentException("Select one or more distinct variable names.", nameof(names));
-        }
-
-        return new UpdatedPosterior(this, Array.ConvertAll(names, name => this[name]));
-    }
+        => new(this, Select(names));
 }
 
 // Vehtari et al. (2024), Algorithm 1, https://jmlr.org/papers/v25/19-556.html.
