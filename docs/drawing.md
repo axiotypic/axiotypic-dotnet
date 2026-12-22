@@ -69,7 +69,7 @@ label. Drawing has no opinion on that choice.
 | `FillRectangles(rectangles, color)` | Fill many rectangles as one path. A browser smooths the edges of each shape separately, so a faint line can show between two shapes that meet partway across a pixel. |
 | `DrawPicture(picture, transform, clip)` | Nest a frozen picture at an affine transform. Reject a transform that has no inverse. State changes stay local. Define a child clip in child coordinates and intersect with the parent clip after transformation. With no clip, the child shows even beyond its own page. |
 | `DrawSymbols(symbol, positions, fill, outline)` | Store one immutable `Path2D` and a copied run of positions. Each batch has one fill and an optional outline. Finish each copy, fill and outline, before the next. A transparent fill leaves only the outline. Add overloads with a color or size for each point later. Support arrays and synchronous span overloads. Avoid one managed object per marker. |
-| `SvgWriter.Write(picture, stream)` | Standalone vector output. Stable ordering and IDs, exact outlines by default, text elements on request and explicit metadata. |
+| `SvgWriter.Write(picture, stream)` | Standalone vector output. Stable ordering and IDs, exact outlines, and a title and description. Text elements can come later. |
 | `Rasterizer.Render`, `RenderInto` and `PngWriter.Write` | Second increment. Separate the owned bitmap, caller-supplied destination and encoded stream use cases. All consume the same `Picture`. |
 
 Use a top-left origin, x to the right, y down, and 96 logical units per inch for physical export.
@@ -186,9 +186,14 @@ Use `XmlWriter` with escaped content, stable identifiers, a view box, clips, tit
 Reuse symbol definitions and keep output free of scripts and external resources.
 
 Define each symbol shape, clip and repeated picture once, and refer to it wherever it is used. A picture that is doubled
-sixty times then makes a small file. Name the definitions `symbol1`, `clip1` and `picture1`, and count up from the
-outermost picture inward. Two files can use the same names, so a web page that holds both should give each its own `img`
-element. An option for a prefix can come with the first caller that puts several files straight into one page.
+sixty times then makes a small file. A shape or a picture counts as the same only when it is the same object, so keep
+one and reuse it. Clips are the same when their numbers in the file are.
+
+Name the definitions `symbol1`, `clip1` and `picture1`, and count up. Each picture comes before the pictures inside it,
+and the symbols and clips follow the order of the pictures that use them. Two files can use the same names, so a web
+page that holds both should give each its own `img` element. That element hides the title and description in the file,
+so the page needs its own `alt` text. An option for a prefix can come with the first caller that puts several files
+straight into one page.
 
 Write numbers in the invariant culture with `TryFormat`, by these rules.
 
@@ -196,23 +201,44 @@ Write numbers in the invariant culture with `TryFormat`, by these rules.
   the factors, the far corner of a rotated 1200 × 800 group would move by up to 1 unit.
 * Give a shape that is drawn enlarged more decimals, so that enlarging it does not enlarge the
   rounding error on the page. A shape that is drawn at several sizes gets enough for the largest.
-* Give a transform more decimals when it applies to points more than 10,000 units away.
+* Give a transform more decimals when it applies to points more than 10,000 units away, or when more than 20 transforms
+  apply to one point.
+* Give a stroke more decimals when neighboring points are less than 0.1 units apart. A pen turns with every segment,
+  however short, and rounding would turn a short one. Join points that are within 0.0001 units of each other.
 * Use nine decimals for the lengths of dashes, because the pattern repeats and its error adds up.
+* Round a miter limit up, so that a corner that just meets it keeps its point. Write no limit above 10,000, because
+  some viewers then leave out the whole line.
 * Never put a minus sign on zero. .NET writes a tiny negative number as `-0.000`.
 * Use exact values for quarter turns in place of sine and cosine.
 
-A symbol and its position are each up to 0.0007 units out, and transforms add little. Every point is therefore within
-0.002 units of its exact place on the page. The rules remove the last-digit differences between platforms except for a
-value on a rounding boundary.
+A symbol and its position are each up to 0.0007 units out. Joining points and all the transforms together add less than
+0.0006. Every point that shows is therefore within 0.002 units of its exact place on the page. A point that a clip hides
+can be further out. The rules remove the last-digit differences between platforms except for a value on a rounding
+boundary.
 
-The writer carries labels in one of these ways.
+Correct numbers are not enough, because viewers have limits.
+
+* **Distant pictures.** Browsers hold numbers in single precision. A mark recorded at 1,790,000,000 units, which is a
+  date in seconds, would move by up to 64 units. When the part of a nested picture that shows is more than 10,000 units
+  from its own origin, measure the picture from a point near that part and correct its transform. Copies of one picture
+  share that point. A browser can therefore still misplace one of two copies that show distant parts of the same
+  picture.
+* **Open clips.** A huge number is the way to leave one side of a clip open, but viewers lose a clip with such an edge.
+  Move an edge closer when it is more than 10,000 units from the ink and also more than 10 times the size of the ink.
+* **Deep nesting.** Some viewers open no file with more than 256 elements inside each other. Leave out a group with no
+  transform and no clip.
+* **Extreme scales.** Leave these to the caller. Chromium, resvg and CairoSVG drew every mark that was tried when each
+  nested picture was drawn at between 1/4000 and 500 times its size, and lay within 100,000 units of the page. Beyond
+  that, at least one of them lost or misplaced marks.
+
+Once the text bridge exists, the writer carries labels in one of these ways.
 
 * **Outlines** are the default. They use the recorded paths and placements, with one definition
   for each distinct glyph. Put the original string in a title on each label's group, and in the
   description of the document. The figure then looks the same in every viewer, needs no font on
   the reader's machine and matches the later bitmap. A viewer's find command will not match an
   outlined label, and the file can be larger.
-* **Text elements** are an option, `SvgOptions.Text`. They use [SVG text](https://www.w3.org/TR/SVG2/text.html)
+* **Text elements**, later, can be an option. They use [SVG text](https://www.w3.org/TR/SVG2/text.html)
   with the original string and direction. The label stays selectable, but the viewer picks the
   font and shapes it again, so widths and line ends can differ from the layout. Name a font family
   the caller supplies. Reject the option when the picture needs exact appearance.
