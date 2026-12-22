@@ -89,6 +89,16 @@ public sealed class ChainDiagnosticsTests
     }
 
     [Fact]
+    public void UnequalWeightsUseTheRatioEstimatorVariance()
+    {
+        // Owen, section 9.2, gives Σp(x−μ)² / Σp²(x−μ)² for independent draws. The serial factor is the split
+        // ESS of p(x−μ) over 32. Evaluated separately to 40 digits. The Kish size 1/Σp² would give 4.5437.
+        var weights = Enumerable.Range(0, 2).Select(c => Enumerable.Range(0, 16)
+            .Select(i => (double)((5 * i + 3 * c) % 7)).ToArray()).ToArray();
+        Assert.Equal(4.57644106646764903, ChainDiagnostics.EffectiveSampleSize(Example(), weights), 11);
+    }
+
+    [Fact]
     public void WeightedEstimatesRespectScaleAndIgnoreZeroMass()
     {
         var x = Example();
