@@ -239,7 +239,9 @@ Use PowerShell 7.4 or later on Windows x64 and the repository SDK. Prepare the
 `NotoSansHebrew-Regular.ttf` and `NotoSansDevanagari-Regular.ttf` from the
 [earlier font set](typography-evaluation.md#replaying-the-comparison) to `data`.
 The script first checks the managed baseline. It restores pinned research dependencies
-from public NuGet by default. Pass `-Sources` for local package directories.
+from public NuGet by default. Pass `-Sources` for local package directories. Only the packages
+that the scripts name are pinned. There is no lock file, so the versions and hashes of transitive
+packages are not checked.
 
 ```powershell
 pwsh -File docs/typography-skia/Replay.ps1

@@ -235,6 +235,7 @@ raw table comparisons and two NFC experiments were separate C# probes.
 * In a local `data` directory put `BidiTest.txt`, `BidiCharacterTest.txt`, `NormalizationTest.txt`,
   `Scripts.txt` and `ScriptExtensions.txt` from the [18.0.0 UCD](https://www.unicode.org/Public/18.0.0/ucd/),
   plus `GraphemeBreakTest.txt` and `LineBreakTest.txt` from [auxiliary](https://www.unicode.org/Public/18.0.0/ucd/auxiliary/).
+  The script checks the hashes of the fonts but not of these files.
 * In the same directory put the four Regular files from [Noto's hinted TrueType folders](https://github.com/notofonts/noto-fonts/tree/main/hinted/ttf)
   and [DejaVuSans.ttf from Matplotlib v3.10.7](https://github.com/matplotlib/matplotlib/blob/v3.10.7/lib/matplotlib/mpl-data/fonts/ttf/DejaVuSans.ttf).
   Check the exact filenames and hashes in the vectors. Keep the fonts and downloaded binaries
