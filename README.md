@@ -81,7 +81,8 @@ the question.
 The [plotting plan](docs/plotting-plan.md) builds on Numerics as the first consumer of both libraries.
 It covers [C# and F# APIs](docs/plotting-api.md), [rendering and WinUI integration](docs/plotting-rendering.md)
 and parallel workstreams for an SVG-first release. The [implementation plan](docs/plotting-implementation-plan.md)
-lists the pull requests for all three families in order.
+lists the pull requests for all three families in order. The [contract signatures](docs/plotting-contracts/README.md)
+show the types that the families share, and a script compiles the examples against them.
 
 The [documentation site proposal](docs/documentation-site.md) sets out a public site built with Quarto and docfx,
 with citations to original sources and a preview for each documentation pull request.

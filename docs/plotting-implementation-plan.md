@@ -73,7 +73,7 @@ further, because there is no measurement to split them with.
 | ID | Change | Needs | Done when |
 | --- | --- | --- | --- |
 | C1 | `build: add the typography, drawing and plot families`. Give each family one library, C# and F# test projects, a README and a solution filter. Plot also gets its F# library. Add the projects to `Axiotypic.slnx` and the README's family table. Add `RequireDocumentation`. Pull request [3](https://github.com/axiotypic/axiotypic-dotnet/pull/3). | Nothing | CI passes on every runner. `dotnet pack Axiotypic.slnx` produces the same packages as before. |
-| C2 | `docs(plot): settle the shared contracts`. Compile the [paired examples](plotting-api.md#one-fit-in-two-languages) against stub signatures and settle the [open contract points](#contract-points-to-settle-in-c2). | C1 | The C# and F# examples compile. An owner of each family has approved the types that cross its boundary. |
+| C2 | `docs(plot): settle the shared contracts`. Compile the [paired examples](plotting-api.md#one-fit-in-two-languages) against [stub signatures](plotting-contracts/README.md) and settle the [open contract points](#contract-points-to-settle-in-c2). | C1 | The C# and F# examples compile. An owner of each family has approved the types that cross its boundary. |
 | T1 | The [reader trial](typography-shaping-comparison.md#a-reader-trial-before-the-first-change), one week. Compare with HarfBuzz as well as OpenFontSharp. The code stays out of the solution. Merge only the recorded result. Pull request [5](https://github.com/axiotypic/axiotypic-dotnet/pull/5). | Nothing | The comparison page says whether we own the reader or use OpenFontSharp, with the counts. |
 
 The one week for T1 is outside the stage estimate.
@@ -249,15 +249,16 @@ order, the scope or a check edits this page in the same pull request and says wh
 
 ## Contract points to settle in C2
 
-The sketches left these open. All nineteen choices below were accepted on 22 December 2026. Three things remain for C2:
-apply them to the design pages, compile the paired examples and have each family's owner approve the types that cross
-its boundary. Until C2 merges, a choice here wins where a design page differs.
+The sketches left these open. All nineteen choices below were accepted on 22 December 2026. The design pages now follow
+them, and this table keeps the reasons. The [contract signatures](plotting-contracts/README.md) write the shared types as
+code. They propose [twelve smaller choices](plotting-contracts/README.md#choices-made-while-writing-the-signatures) that
+no page had settled, for the owner of each family to approve with the types.
 
 | Point | Why it matters | Accepted choice |
 | --- | --- | --- |
 | Bounds in Typography | `TextLine` reports ink bounds, but Typography must not reference Drawing, which owns `RectD`. | A small `TextBounds` value in Typography. It holds left, top, right and bottom, measured from the start of the baseline with y pointing down. The bridge converts it. |
 | `Plot` inside other Axiotypic namespaces | There, `Plot` means the namespace, as the [API page](plotting-api.md#small-public-surface) records. | Accept it, and repeat the `using` advice in the README. |
-| `Axis` in two families | `Axiotypic.Bayesian` has a public `Axis` class for a named length. The Bayesian examples use `Axis.ForGroups` and the first plot example uses `Axis.Linear`. A C# file that imports both libraries does not compile once it names `Axis` without a qualifier. Bayesian is unpublished, so it can still change. | Rename the Bayesian class to `Dimension` in its own pull request, before Bayesian is published. Plot keeps `Axis`. |
+| `Axis` in two families | `Axiotypic.Bayesian` had a public `Axis` class for a named length. The Bayesian examples used `Axis.ForGroups` and the first plot example uses `Axis.Linear`. A C# file that imports both libraries does not compile once it names `Axis` without a qualifier. Bayesian is unpublished, so it can still change. | Rename the Bayesian class to `Dimension` before Bayesian is published. Plot keeps `Axis`. Done in pull request [8](https://github.com/axiotypic/axiotypic-dotnet/pull/8). |
 | Repeated layer keys | `result.Table(key)` is ambiguous when two panels use the same key. | Report the ambiguity, as the API page now says. The first release has one panel, so this can wait. |
 | Hit regions in `PlotLayout` | The [API page](plotting-api.md#small-public-surface) lists them, but hover and selection belong to a later increment. | Ship the picture and the transforms. Add hit regions with their first user. |
 | Numbers in SVG | Tests compare bytes across platforms, and Windows and Linux differ in the last digit of some functions. .NET also writes a tiny negative number as `-0.000`. Rotation factors need more digits than positions: with three decimals, the far corner of a rotated 1200 × 800 group moves by up to 1 unit. | A fixed culture. Three decimals for positions and nine for rotation and scale factors. A shape drawn enlarged gets more decimals, so that enlarging it does not enlarge the rounding error on the page. Zero never has a minus sign. Quarter turns use exact values in place of sine and cosine. A value on a rounding boundary can still differ, so P5 keeps its byte comparison. |
