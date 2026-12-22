@@ -74,7 +74,7 @@ Its contract change C2 belongs to the owner of P. Its release changes R1 to R4 b
 
 | Task | Pull request | Next step |
 | --- | --- | --- |
-| None | | Move a task here when its pull request opens |
+| **S1** | [Review the public API of Modelling and Regression](https://github.com/axiotypic/axiotypic-dotnet/pull/15) | Review the API changes, and settle the package name `Axiotypic.Modelling` before S3 |
 
 ## Tasks ready to assign
 
@@ -87,7 +87,6 @@ None of these waits for another task. V and W need only the first [decision](#de
 | **F2** | Add a contributor guide, a security policy, a pull request template and a task issue form | S | Someone new can take a task from issue to merge using only these files |
 | **F3** | Make the [Measurements package checks](../measurements/eng/README.md) work for any family | M | Measurements passes unchanged, and another family joins by adding only data and consumers |
 | **F4** | Agree on [rules for saved files](#rules-for-saved-files) | S | The owners of S, N and L have approved one short page |
-| **S1** | Review the public API of Modelling and Regression, including their 16 overloads | M | Both build with `IsPackable` set to `true` and draft API lists, with no rule suppressed without a reason |
 | **N1** | Add the [LKJ kernels](multiple-varying-slopes.md#delivery-sequence) to Numerics: transform, inverse, density and sampler | M | They match the three-coefficient reference, and the prior moments hold |
 | **N2** | Add the spectral density and basis functions for [Bayesian curves](gaussian-processes.md#bayesian-curves) to Numerics | M | The implied covariance matches the exact kernel over a stated range of length scales |
 | **N3** | Add the priors and likelihoods that the NetMC examples need: log-normal, beta and beta-binomial | M | Densities and gradients match independent scalar calculations, in C# and F# |
@@ -102,7 +101,7 @@ None of these waits for another task. V and W need only the first [decision](#de
 | **D1** | Add [geometry, transforms and paths](plotting-implementation-plan.md#stage-3-pictures-and-svg-3-to-5-weeks) to Drawing, with the five accepted choices that shape them | S | Transform order and curve bounds are tested, and invalid sizes are rejected |
 | **W1** | Build the [site prototype](documentation-site.md#work-plan) locally | M | The prototype meets its four success criteria |
 
-If there are too few people for all of them, start with F3, F4, S1, V1 and C2. Those hold up the most later work.
+If there are too few people for all of them, start with F3, F4, V1 and C2. Those hold up the most later work.
 
 ## Tasks that follow
 
