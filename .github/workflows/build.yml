@@ -78,3 +78,8 @@ jobs:
       - name: Check the F# machine learning reference
         if: inputs.solution == 'Axiotypic.slnx'
         run: dotnet fsi --warnaserror+ --exec docs/machine-learning-reference.fsx
+
+      # What compiles does not depend on the platform, so one runner is enough.
+      - name: Compile the plotting examples against the contract signatures
+        if: inputs.solution == 'Axiotypic.slnx' && inputs.runner == 'ubuntu-26.04' && inputs.hardware-intrinsics
+        run: pwsh docs/plotting-contracts/Check.ps1
