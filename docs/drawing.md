@@ -67,8 +67,8 @@ label. Drawing has no opinion on that choice.
 | `PathBuilder` → `Path2D` | Move, line, quadratic, cubic and close. `AddEllipse` adds eight cubic curves, which miss a circle of radius 300 by 0.0013 units. Multiple contours, each started by a move, a fill rule given to the builder and deterministic treatment of open paths. Preserve curves until a renderer needs edges. |
 | `PictureBuilder` → `Picture` | Ordered fills, strokes, polylines, symbol batches, clipped subpictures and text via an extension. `Build` snapshots the current state. Further edits cannot alter earlier pictures. |
 | `FillRectangles(rectangles, color)` | Fill many rectangles as one path. A browser smooths the edges of each shape separately, so a faint line can show between two shapes that meet partway across a pixel. |
-| `DrawPicture(picture, transform, clip)` | Nest a frozen picture at an affine transform. Reject a transform that has no inverse. State changes stay local. Define a child clip in child coordinates and intersect with the parent clip after transformation. |
-| `DrawSymbols(symbol, positions, fill, outline)` | Store one immutable `Path2D` and a copied run of positions. Each batch has one fill and an optional outline. Add overloads with a color or size for each point later. Support arrays and synchronous span overloads. Avoid one managed object per marker. |
+| `DrawPicture(picture, transform, clip)` | Nest a frozen picture at an affine transform. Reject a transform that has no inverse. State changes stay local. Define a child clip in child coordinates and intersect with the parent clip after transformation. With no clip, the child shows even beyond its own page. |
+| `DrawSymbols(symbol, positions, fill, outline)` | Store one immutable `Path2D` and a copied run of positions. Each batch has one fill and an optional outline. Finish each copy, fill and outline, before the next. A transparent fill leaves only the outline. Add overloads with a color or size for each point later. Support arrays and synchronous span overloads. Avoid one managed object per marker. |
 | `SvgWriter.Write(picture, stream)` | Standalone vector output. Stable ordering and IDs, exact outlines by default, text elements on request and explicit metadata. |
 | `Rasterizer.Render`, `RenderInto` and `PngWriter.Write` | Second increment. Separate the owned bitmap, caller-supplied destination and encoded stream use cases. All consume the same `Picture`. |
 
@@ -83,12 +83,13 @@ span overloads, distinct names for scalar and batch operations and one unambiguo
 each common shape. F# callers can build reusable values with ordinary functions. Compile both
 consumer suites in every release. Add an F# composition module when examples identify repeated
 boilerplate. Builder methods return nothing, so F# can call one on each line without discarding a
-result. Keep the mutable builder local and single-threaded. Frozen pictures are shareable
+result. A method that takes a span accepts an array in both languages, but F# does not convert an array written
+inside the call. Give the array a name first. Keep the mutable builder local and single-threaded. Frozen pictures are shareable
 across threads. Never retain a borrowed span or invoke caller code during replay.
 
-The library has the geometry, transform and path types. The [contract
-signatures](plotting-contracts/README.md) hold the others as C# that compiles, with the members that the
-examples and the other families use.
+The library has the geometry, transform, path, color, pen and picture types. The [contract
+signatures](plotting-contracts/README.md) hold the SVG writer and the text bridge as C# that compiles, with the
+members that the examples and the other families use.
 
 ### Shapes that touch or repeat
 
@@ -150,7 +151,9 @@ Distinguish the layout extent of a picture, its geometric bounds and conservativ
 Return bounds as `RectD?`, with no value when nothing is painted. A zero rectangle at the origin
 would stretch any bounds that it is combined with to the corner of the page.
 Include curve extrema between endpoints. Stroke bounds account for caps, joins, miter limits and
-transforms. Cull only if the conservative bound misses the clip. A zero-area fill can still have a
+transforms. They allow for the longest corner that the miter limit permits and do not measure the angles. Where
+points are close together, a writer that rounds them can change an angle and draw a longer corner than the exact
+points would. Cull only if the conservative bound misses the clip. A zero-area fill can still have a
 visible stroke. Convert very large off-screen segments to a bounded device representation before
 indexing pixels.
 

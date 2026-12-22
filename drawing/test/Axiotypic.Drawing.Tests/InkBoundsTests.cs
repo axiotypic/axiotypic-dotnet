@@ -1,0 +1,309 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Drawing.Tests;
+
+public class InkBoundsTests
+{
+    private const double Tolerance = 1e-9;
+
+    private static readonly SizeD s_page = new(100, 100);
+
+    [Fact]
+    public void AStrokeReachesHalfItsWidth()
+    {
+        Assert.Equal(new RectD(8, 18, 34, 4), OfStroke(Line(new(10, 20), new(40, 20)), new(Colors.Black, 4)));
+        Assert.Equal(
+            new RectD(8, 18, 34, 24),
+            OfStroke(Line(new(10, 20), new(40, 40), new(25, 30)), new(Colors.Black, 4) { Join = LineJoin.Round }));
+        Assert.Equal(
+            new RectD(8, 18, 34, 24),
+            OfStroke(Line(new(10, 20), new(40, 40), new(25, 30)), new(Colors.Black, 4) { Join = LineJoin.Bevel }));
+    }
+
+    [Fact]
+    public void ASquareCapReachesItsCorner()
+    {
+        var bounds = OfStroke(Line(new(0, 0), new(30, 30)), new(Colors.Black, 4) { Cap = LineCap.Square });
+
+        // The far corner of the cap is √2 × 2 beyond the end, straight along one axis when the line is at 45 degrees.
+        Assert.Equal(30 + (2 * Math.Sqrt(2)), bounds.Right, Tolerance);
+        Assert.Equal(-2 * Math.Sqrt(2), bounds.Y, Tolerance);
+    }
+
+    [Fact]
+    public void ASharpCornerCanReachTheMiterLimit()
+    {
+        // The angle between the lines has a sine of 1/4 at half its size, so the point is exactly at the default limit.
+        var rise = Math.Sqrt(15);
+        var bounds = OfStroke(Line(new(-1, rise), new(0, 0), new(1, rise)), new(Colors.Black, 2));
+
+        Assert.Equal(-4, bounds.Y, Tolerance);
+    }
+
+    [Fact]
+    public void OnlyACornerCanReachTheMiterLimit()
+    {
+        // Two separate lines in one path do not meet. A closed line does, at both ends.
+        var separate = new PathBuilder();
+        separate.MoveTo(new(0, 0));
+        separate.LineTo(new(10, 0));
+        separate.MoveTo(new(0, 10));
+        separate.LineTo(new(10, 10));
+        var closed = new PathBuilder();
+        closed.MoveTo(new(0, 0));
+        closed.LineTo(new(10, 0));
+        closed.Close();
+        var dots = new PathBuilder();
+        dots.MoveTo(new(0, 0));
+        dots.Close();
+        dots.MoveTo(new(10, 0));
+        dots.Close();
+
+        Assert.Equal(new RectD(-1, -1, 12, 12), OfStroke(separate.Build(), new(Colors.Black, 2)));
+        Assert.Equal(new RectD(-4, -4, 18, 8), OfStroke(closed.Build(), new(Colors.Black, 2)));
+        Assert.Equal(new RectD(-1, -1, 12, 2), OfStroke(dots.Build(), new(Colors.Black, 2) { Cap = LineCap.Round }));
+    }
+
+    [Fact]
+    public void SymbolsReachTheirInkAroundEveryPosition()
+    {
+        var disc = new PathBuilder();
+        disc.AddEllipse(new(1, 0), 3, 3);
+        PointD[] positions = [new(50, 10), new(10, 40), new(30, 80)];
+        var pen = new Pen(Colors.Black, 2) { Join = LineJoin.Round };
+
+        Assert.Equal(new RectD(8, 7, 46, 76), Of(builder => builder.DrawSymbols(disc.Build(), positions, Colors.Red)));
+        Assert.Equal(new RectD(7, 6, 48, 78), Of(builder => builder.DrawSymbols(disc.Build(), positions, Colors.Red, pen)));
+    }
+
+    [Fact]
+    public void AClipCutsTheInkBeforeTheTransform()
+    {
+        var child = Build(builder => builder.FillRectangle(new(-20, 10, 60, 30), Colors.Red));
+
+        Assert.Equal(
+            new RectD(100, 20, 80, 30),
+            Of(builder => builder.DrawPicture(
+                child,
+                Affine2D.Scaling(2).Then(Affine2D.Translation(100, 0)),
+                new(0, 0, 200, 25))));
+        Assert.Equal(
+            new RectD(-25, 0, 15, 40),
+            Of(builder => builder.DrawPicture(child, Affine2D.RotationDegrees(90), new(0, 0, 200, 25))));
+    }
+
+    [Fact]
+    public void APictureIsNotCutOffAtItsPage()
+    {
+        var child = new PictureBuilder(new(10, 10));
+        child.FillRectangle(new(-5, -5, 30, 30), Colors.Red);
+
+        Assert.Equal(new RectD(-5, -5, 30, 30), child.Build().InkBounds);
+        Assert.Equal(
+            new RectD(-4, -5, 30, 30),
+            Of(builder => builder.DrawPicture(child.Build(), Affine2D.Translation(1, 0))));
+    }
+
+    [Fact]
+    public void ATurnedPictureCountsAsTheRectangleAroundItsBounds()
+    {
+        var child = Build(builder => builder.FillRectangle(new(0, 0, 10, 10), Colors.Red));
+        var bounds = Of(builder => builder.DrawPicture(child, Affine2D.RotationDegrees(45)));
+
+        var diagonal = 10 * Math.Sqrt(2);
+        Assert.Equal(-diagonal / 2, bounds.X, Tolerance);
+        Assert.Equal(diagonal / 2, bounds.Right, Tolerance);
+        Assert.Equal(0, bounds.Y, Tolerance);
+        Assert.Equal(diagonal, bounds.Bottom, Tolerance);
+    }
+
+    [Fact]
+    public void RandomStrokesStayInsideTheirBounds()
+    {
+        var numbers = new GeneratedNumbers(20261223);
+        var (inside, mitered, clipped) = (0, 0, 0);
+        for (var i = 0; i < 2000; i++)
+        {
+            var points = Enumerable.Range(0, 2 + Pick(5)).Select(_ => new PointD(Next(100), Next(100))).ToArray();
+            var isClosed = points.Length > 2 && Pick(2) == 0;
+            var pen = new Pen(Colors.Black, numbers.Next(0.1, 20))
+            {
+                Join = (LineJoin)Pick(3),
+                Cap = (LineCap)Pick(3),
+                MiterLimit = numbers.Next(1, 10),
+            };
+            var child = Build(builder => builder.DrawPath(isClosed ? Closed(points) : Line(points), pen));
+            var transform = Affine2D.Scaling(numbers.Next(0.1, 3), numbers.Next(-3, -0.1))
+                .Then(Affine2D.RotationDegrees(Next(180)))
+                .Then(Affine2D.Translation(Next(50), Next(50)));
+            RectD? clip = Pick(2) == 0
+                ? null
+                : RectD.FromCorners(new(numbers.Next(-150, 0), numbers.Next(-150, 0)), new(Next(150), Next(150)));
+            var page = Build(builder =>
+            {
+                if (clip is { } window)
+                {
+                    builder.DrawPicture(child, transform, window);
+                }
+                else
+                {
+                    builder.DrawPicture(child, transform);
+                }
+            });
+
+            foreach (var point in InkPoints(points, isClosed, pen, ref mitered))
+            {
+                AssertInside(child.InkBounds, point);
+                if (clip is { } window && !Contains(window, point, 0))
+                {
+                    clipped++;
+                    continue;
+                }
+
+                AssertInside(page.InkBounds, transform.Transform(point));
+                inside++;
+            }
+        }
+
+        // The numbers are the same on every run. These show that no part of the test was skipped.
+        Assert.True(inside > 40_000, $"{inside} points");
+        Assert.True(mitered > 1000, $"{mitered} mitered corners");
+        Assert.True(clipped > 20_000, $"{clipped} points outside a clip");
+
+        double Next(double limit)
+        {
+            return numbers.Next(-limit, limit);
+        }
+
+        int Pick(int count)
+        {
+            return (int)numbers.Next(0, count);
+        }
+    }
+
+    /// <summary>Finds points on the edge of a stroke, corner by corner, from the definitions in SVG.</summary>
+    private static List<PointD> InkPoints(PointD[] points, bool isClosed, Pen pen, ref int mitered)
+    {
+        var half = pen.Width / 2;
+        var ink = new List<PointD>();
+        var lines = new List<(PointD Start, PointD End, VectorD Along, VectorD Across)>();
+        for (var i = 0; i < (isClosed ? points.Length : points.Length - 1); i++)
+        {
+            var (start, end) = (points[i], points[(i + 1) % points.Length]);
+            var along = (end - start) * (half / (end - start).Length);
+            var across = new VectorD(-along.Y, along.X);
+            lines.Add((start, end, along, across));
+            ink.AddRange([start + across, start - across, end + across, end - across]);
+        }
+
+        for (var i = isClosed ? 0 : 1; i < lines.Count; i++)
+        {
+            var (before, after) = (lines[(i + lines.Count - 1) % lines.Count], lines[i]);
+            if (pen.Join == LineJoin.Round)
+            {
+                AddDisc(after.Start);
+            }
+            else if (pen.Join == LineJoin.Miter)
+            {
+                // The outer edges are on the side that the path turns away from.
+                var turn = (before.Along.X * after.Along.Y) - (before.Along.Y * after.Along.X);
+                var side = turn > 0 ? -1 : 1;
+                var tip = Meet(before.Start + (before.Across * side), before.Along, after.Start + (after.Across * side), after.Along);
+                if ((tip - after.Start).Length <= half * pen.MiterLimit)
+                {
+                    ink.Add(tip);
+                    mitered++;
+                }
+            }
+        }
+
+        if (!isClosed)
+        {
+            AddCap(lines[0].Start, -lines[0].Along, lines[0].Across);
+            AddCap(lines[^1].End, lines[^1].Along, lines[^1].Across);
+        }
+
+        return ink;
+
+        void AddCap(PointD end, VectorD outward, VectorD across)
+        {
+            if (pen.Cap == LineCap.Square)
+            {
+                ink.AddRange([end + outward + across, end + outward - across]);
+            }
+            else if (pen.Cap == LineCap.Round)
+            {
+                AddDisc(end);
+            }
+        }
+
+        void AddDisc(PointD center)
+        {
+            for (var step = 0; step < 16; step++)
+            {
+                var (sin, cos) = double.SinCosPi(step / 8.0);
+                ink.Add(center + new VectorD(half * cos, half * sin));
+            }
+        }
+
+        static PointD Meet(PointD first, VectorD along, PointD second, VectorD other)
+        {
+            var between = second - first;
+            var cross = (along.X * other.Y) - (along.Y * other.X);
+            return first + (along * (((between.X * other.Y) - (between.Y * other.X)) / cross));
+        }
+    }
+
+    private static void AssertInside(RectD? bounds, PointD point)
+    {
+        Assert.True(bounds is { } rectangle && Contains(rectangle, point, Tolerance), $"{point} is outside {bounds}.");
+    }
+
+    private static bool Contains(RectD rectangle, PointD point, double tolerance)
+    {
+        return point.X >= rectangle.X - tolerance && point.X <= rectangle.Right + tolerance
+            && point.Y >= rectangle.Y - tolerance && point.Y <= rectangle.Bottom + tolerance;
+    }
+
+    private static RectD OfStroke(Path2D path, Pen pen)
+    {
+        return Of(builder => builder.DrawPath(path, pen));
+    }
+
+    private static RectD Of(Action<PictureBuilder> draw)
+    {
+        return Build(draw).InkBounds!.Value;
+    }
+
+    private static Picture Build(Action<PictureBuilder> draw)
+    {
+        var builder = new PictureBuilder(s_page);
+        draw(builder);
+        return builder.Build();
+    }
+
+    private static Path2D Line(params PointD[] points)
+    {
+        return Contour(points).Build();
+    }
+
+    private static Path2D Closed(PointD[] points)
+    {
+        var builder = Contour(points);
+        builder.Close();
+        return builder.Build();
+    }
+
+    private static PathBuilder Contour(PointD[] points)
+    {
+        var builder = new PathBuilder();
+        builder.MoveTo(points[0]);
+        foreach (var point in points.AsSpan(1))
+        {
+            builder.LineTo(point);
+        }
+
+        return builder;
+    }
+}
