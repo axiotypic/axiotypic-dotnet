@@ -1,4 +1,4 @@
-# Normalise line endings: the repository stores LF, and a checkout uses the platform's own.
+# Normalize line endings: the repository stores LF, and a checkout uses the platform's own.
 * text=auto
 
 # Diff drivers name the enclosing member or heading in each hunk header.

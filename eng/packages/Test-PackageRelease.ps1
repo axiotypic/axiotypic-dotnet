@@ -3,15 +3,7 @@
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/PackageRelease.ps1"
 . "$PSScriptRoot/PackageFeed.ps1"
-
-function Assert-Rejected {
-  param([string] $Reason, [scriptblock] $Check)
-  try { & $Check } catch {
-    if ($_.Exception.Message -notlike "$Reason*") { throw }
-    return
-  }
-  throw "Expected failure: $Reason"
-}
+. "$PSScriptRoot/TestSupport.ps1"
 
 # The checked-in version follows the policy.
 $root = (Resolve-Path "$PSScriptRoot/../..").Path

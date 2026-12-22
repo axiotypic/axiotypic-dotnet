@@ -81,7 +81,6 @@ words:
   - coeffs
   - configfile
   - corrcoef
-  - creplace
   - crossref
   - cutoff
   - cval
@@ -102,7 +101,6 @@ words:
   - efron
   - eigenpairs
   - eigenproblems
-  - eigensolvers
   - eigh
   - eigvals
   - elementwise
@@ -250,7 +248,6 @@ words:
   - nrank
   - nstr
   - nullability
-  - nullglob
   - opset
   - opsets
   - optout
@@ -267,7 +264,6 @@ words:
   - philox
   - phipson
   - pinv
-  - pipefail
   - pointwise
   - polyroots
   - polyval
@@ -327,7 +323,6 @@ words:
   - sfnt
   - shadda
   - shampine
-  - shopt
   - skia
   - slnf
   - slnx

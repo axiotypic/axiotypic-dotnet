@@ -72,15 +72,30 @@ function Assert-ApiShipped {
 }
 
 function Read-PackageManifest {
-  param([string] $Path)
-  $archive = [IO.Compression.ZipFile]::OpenRead($Path)
-  try {
-    $entries = @($archive.Entries | Where-Object { $_.FullName -cnotmatch '/' -and $_.FullName -like '*.nuspec' })
-    if ($entries.Count -ne 1) { throw "Expected one manifest in $Path." }
-    $reader = [IO.StreamReader]::new($entries[0].Open())
-    try { $spec = [xml] $reader.ReadToEnd() } finally { $reader.Dispose() }
-    return $spec.package.metadata
-  } finally { $archive.Dispose() }
+  param([IO.Compression.ZipArchive] $Archive, [string] $Name)
+  $entries = @($Archive.Entries | Where-Object { $_.FullName -cnotmatch '/' -and $_.FullName -like '*.nuspec' })
+  if ($entries.Count -ne 1) { throw "Expected one manifest in $Name." }
+  $reader = [IO.StreamReader]::new($entries[0].Open())
+  try { $spec = [xml] $reader.ReadToEnd() } finally { $reader.Dispose() }
+  return $spec.package.metadata
+}
+
+function Assert-PackageMetadata {
+  # What every package must declare, whichever family it belongs to.
+  param($Metadata, [string] $Repository, [string] $Commit)
+  $id = $Metadata.id
+  if ($Metadata.repository.type -ne 'git' -or $Metadata.repository.url -cne $Repository -or
+      $Metadata.repository.commit -cne $Commit -or $Metadata.projectUrl -cne $Repository) {
+    throw "$id was not built from $Commit in $Repository."
+  }
+  if ($Metadata.authors -cne 'Axiotypic' -or $Metadata.license.type -ne 'expression' -or
+      $Metadata.license.InnerText -cne 'MIT' -or $Metadata.readme -cne 'README.md' -or
+      [string]::IsNullOrWhiteSpace($Metadata.description) -or $Metadata.description -eq 'Package Description') {
+    throw "Incomplete package metadata for $id."
+  }
+  if ($Metadata.version -notmatch '-' -and [string]::IsNullOrWhiteSpace($Metadata.releaseNotes)) {
+    throw "Missing release notes for $id."
+  }
 }
 
 function Get-PackageDependency {
@@ -96,16 +111,8 @@ function Assert-ReleasePackage {
   $id = $metadata.id
   if ($id -cnotlike 'Axiotypic.*') { throw "Unexpected package $id." }
   if ($metadata.version -cne $Version) { throw "$id has version $($metadata.version), not $Version." }
-  if ($metadata.repository.url -cne $Repository -or $metadata.repository.commit -cne $Commit) {
-    throw "$id was not built from $Commit in $Repository."
-  }
-  if ($metadata.authors -cne 'Axiotypic' -or $metadata.license.type -ne 'expression' -or
-      $metadata.license.InnerText -cne 'MIT' -or !$metadata.readme -or
-      [string]::IsNullOrWhiteSpace($metadata.description) -or $metadata.description -eq 'Package Description') {
-    throw "Incomplete package metadata for $id."
-  }
+  Assert-PackageMetadata $metadata $Repository $Commit
   $stable = $Version -notmatch '-'
-  if ($stable -and [string]::IsNullOrWhiteSpace($metadata.releaseNotes)) { throw "Missing release notes for $id." }
   foreach ($dependency in Get-PackageDependency $metadata) {
     if ($dependency.Id -like 'Axiotypic.*') {
       if ($dependency.Id -cnotin $Ids) { throw "$id depends on $($dependency.Id), which this release does not include." }
@@ -143,7 +150,8 @@ function Get-ReleasePackages {
   $files = @(Get-ChildItem -LiteralPath $Directory -Filter '*.nupkg' -File)
   if (!$files.Count) { throw "No packages in $Directory." }
   $packages = foreach ($file in $files) {
-    $metadata = Read-PackageManifest $file.FullName
+    $archive = [IO.Compression.ZipFile]::OpenRead($file.FullName)
+    try { $metadata = Read-PackageManifest $archive $file.Name } finally { $archive.Dispose() }
     if ($file.Name -cne "$($metadata.id).$($metadata.version).nupkg") { throw "Unexpected file name $($file.Name)." }
     $symbols = [IO.Path]::ChangeExtension($file.FullName, '.snupkg')
     [pscustomobject]@{

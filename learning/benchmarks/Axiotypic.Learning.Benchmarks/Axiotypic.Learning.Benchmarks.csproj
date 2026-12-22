@@ -2,9 +2,6 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <OutputType>Exe</OutputType>
-    <IsPackable>false</IsPackable>
-    <!-- BenchmarkDotNet discovers public cases from a separate runner assembly. -->
-    <NoWarn>$(NoWarn);CA1515</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" />
