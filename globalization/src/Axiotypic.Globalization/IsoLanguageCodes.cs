@@ -9,6 +9,7 @@ namespace Axiotypic.Globalization;
 /// <summary>
 /// Provides sets of ISO 639-1 language codes.
 /// </summary>
+/// <remarks>The sets match ISO 639-1 as of December 2026. They exclude withdrawn codes, such as <c>sh</c>.</remarks>
 public static class IsoLanguageCodes
 {
     /// <summary>

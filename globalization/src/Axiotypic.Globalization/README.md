@@ -41,6 +41,9 @@ tags. Creating a `CultureInfo` also depends on the cultures available on the hos
 ## Look up codes
 
 `IsoLanguageCodes` and `IsoCountryCodes` expose the code sets the parsers use.
+The sets match ISO 639-1 and ISO 3166-1 as of December 2026. They exclude withdrawn codes, such as
+`sh` and `AN`, and exceptionally reserved codes, such as `EU`.
+
 For example, `CountryCode.FromString("XK")` succeeds because XK is user-assigned.
 Check `IsoCountryCodes.OfficiallyAssignedAlpha2.Contains(country)` when a field requires
 an official code. The package does not supply display names or choose a language for a country.
