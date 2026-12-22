@@ -6,4 +6,8 @@
     <IsPackable>false</IsPackable>
     <RequireDocumentation>true</RequireDocumentation>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The steps inside a picture are not public. The tests check how they are recorded. -->
+    <InternalsVisibleTo Include="Axiotypic.Drawing.Tests" />
+  </ItemGroup>
 </Project>

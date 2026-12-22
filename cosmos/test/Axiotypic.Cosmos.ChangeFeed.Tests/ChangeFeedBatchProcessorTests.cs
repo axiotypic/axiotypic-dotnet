@@ -1,0 +1,580 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Axiotypic.Cosmos.ChangeFeed.Tests;
+
+public sealed class ChangeFeedBatchProcessorTests
+{
+    private const string ProcessorName = "orders-search";
+    private const string LeaseToken = "0";
+
+    private readonly FakeQuarantineStore _quarantine = new();
+    private readonly RecordingChangeFeedMetrics _metrics = new();
+    private readonly ScriptedItemProcessor _itemProcessor = new();
+    private readonly ChangeFeedHostOptions _options = new()
+    {
+        Enabled = true,
+        ProcessorName = ProcessorName,
+        ProcessorVersion = "2026.1",
+        DatabaseName = "shop",
+        SourceContainerName = "orders",
+        LeaseContainerName = "orders-leases",
+        QuarantineContainerName = "orders-quarantine",
+        MaxAttempts = 3,
+
+        // Retries are immediate, so that the tests do not wait for them.
+        RetryDelay = TimeSpan.Zero,
+        MaxRetryDelay = TimeSpan.Zero,
+    };
+
+    [Fact]
+    public async Task CountsAnItemThatTheProcessorAccepts()
+    {
+        await RunAsync(TestDocuments.Order("order-1"));
+
+        _ = Assert.Single(_itemProcessor.Processed);
+        Assert.Empty(_quarantine.Items);
+        Assert.Equal(1, _metrics.Processed);
+        Assert.Equal(1, _metrics.BatchesProcessed);
+    }
+
+    [Fact]
+    public async Task GivesTheProcessorTheProvenanceOfTheItem()
+    {
+        await RunAsync(
+            TestDocuments.Order("order-1", partition: "customer-42", timestamp: 1_700_000_000, etag: "\"abc\""));
+
+        var provenance = Assert.Single(_itemProcessor.Processed).Provenance;
+
+        Assert.Equal("order-1", provenance.Id);
+        Assert.Equal("customer-42", provenance.Partition);
+        Assert.Equal("\"abc\"", provenance.ETag);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1_700_000_000), provenance.Timestamp);
+        Assert.Equal("order.placed", provenance.DocumentType);
+        Assert.Equal(1, provenance.DocumentVersion);
+        Assert.Equal("shop", provenance.DatabaseName);
+        Assert.Equal("orders", provenance.ContainerName);
+        Assert.Equal(LeaseToken, provenance.LeaseToken);
+    }
+
+    [Fact]
+    public async Task QuarantinesAPermanentFailureAndContinuesWithTheBatch()
+    {
+        _ = _itemProcessor
+            .ThenThrows(ChangeFeedItemException.Permanent("Unknown type 'order.teleported'."))
+            .ThenSucceeds();
+
+        await RunAsync(TestDocuments.Order("poison", type: "order.teleported"), TestDocuments.Order("healthy"));
+
+        var record = Assert.Single(_quarantine.Items);
+        Assert.Equal("poison", record.Source.Id);
+        Assert.Equal("order.teleported", record.Source.DocumentType);
+        Assert.Equal("Unknown type 'order.teleported'.", record.Reason);
+        Assert.Equal("2026.1", record.ProcessorVersion);
+        Assert.Equal(ProcessorName, record.Processor);
+
+        Assert.Equal("healthy", Assert.Single(_itemProcessor.Processed).Provenance.Id);
+        Assert.Equal(["permanent"], _metrics.QuarantineReasons);
+        Assert.Equal(1, _metrics.BatchesProcessed);
+    }
+
+    [Theory]
+    [InlineData(1023, false)]
+    [InlineData(1022, true)]
+    public async Task KeepsSurrogatePairsWholeWhenItShortensAMessage(int prefixLength, bool keepsCharacter)
+    {
+        var prefix = new string('a', prefixLength);
+        var expected = prefix + (keepsCharacter ? "😀" : string.Empty);
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent(prefix + "😀tail"));
+
+        await RunAsync(TestDocuments.Order("poison"));
+
+        var record = Assert.Single(_quarantine.Items);
+        Assert.Equal(expected, record.Reason);
+        Assert.Equal(expected, Assert.Single(record.Attempts).Error);
+
+        var json = JsonSerializer.SerializeToElement(record);
+        Assert.Equal(expected, json.GetProperty("reason").GetString());
+        Assert.Equal(expected, json.GetProperty("attempts")[0].GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task RecordsTheDocumentVersionThatWasRefused()
+    {
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unsupported version 7."));
+
+        await RunAsync(TestDocuments.Order("order-1", version: 7));
+
+        Assert.Equal(7, Assert.Single(_quarantine.Items).Source.DocumentVersion);
+    }
+
+    [Fact]
+    public async Task QuarantinesADocumentWithNoIdWithoutProcessingIt()
+    {
+        await RunAsync(JsonElement.Parse("""{ "partition": "p", "_t": "order.placed" }"""));
+
+        Assert.Equal(0, _itemProcessor.Attempts);
+
+        var record = Assert.Single(_quarantine.Items);
+        Assert.StartsWith("_malformed-", record.Source.Id, StringComparison.Ordinal);
+        Assert.Equal(ChangeFeedItemProvenance.UnknownPartition, record.Partition);
+        Assert.Empty(record.Attempts);
+        Assert.Equal(record.Quarantined, record.FirstFailure);
+        Assert.Equal(["malformed"], _metrics.QuarantineReasons);
+    }
+
+    [Theory]
+    [InlineData("""{ "id": "order-1", "partition": "p", "_t": "\uD800" }""", "No usable _t.")]
+    [InlineData("""{ "id": "order-1", "partition": "p", "_t": "t", "_ts": 253402300800 }""", "No usable _ts.")]
+    public async Task ProcessesADocumentWithUnusableOptionalProperties(string json, string expectedReason)
+    {
+        _itemProcessor.Fallback = item => item.Provenance switch
+        {
+            { DocumentType: null } => ChangeFeedItemException.Permanent("No usable _t."),
+            { Timestamp: null } => ChangeFeedItemException.Permanent("No usable _ts."),
+            _ => null,
+        };
+
+        await RunAsync(JsonElement.Parse(json));
+
+        Assert.Equal(1, _itemProcessor.Attempts);
+
+        var record = Assert.Single(_quarantine.Items);
+        Assert.Equal("order-1", record.Source.Id);
+        Assert.Equal(expectedReason, record.Reason);
+        Assert.Equal(["permanent"], _metrics.QuarantineReasons);
+    }
+
+    [Fact]
+    public async Task KeepsTheHashOfADocumentThatCannotBeWritten()
+    {
+        var malformed = JsonElement.Parse("""{ "id": "\uD800" }""");
+        var missing = default(JsonElement);
+        var empty = JsonElement.Parse("null");
+
+        await RunAsync(malformed, missing, empty, TestDocuments.Order("healthy"));
+
+        Assert.Equal("healthy", Assert.Single(_itemProcessor.Processed).Provenance.Id);
+        Assert.Equal(["malformed", "malformed", "malformed"], _metrics.QuarantineReasons);
+        Assert.Equal(
+            new[] { malformed, missing, empty }.Select(QuarantinedChangeFeedItem.ComputeDocumentHash),
+            _quarantine.Items.Select(record => record.DocumentHash));
+        Assert.All(_quarantine.Items, record =>
+        {
+            Assert.True(record.DocumentTruncated);
+            Assert.False(JsonSerializer.SerializeToElement(record).TryGetProperty("document", out _));
+        });
+    }
+
+    [Fact]
+    public async Task KeepsADocumentWithAnEscapedSurrogatePair()
+    {
+        await RunAsync(JsonElement.Parse("""{ "note": "\uD83D\uDE00" }"""));
+
+        var record = Assert.Single(_quarantine.Items);
+        Assert.False(record.DocumentTruncated);
+        Assert.Equal(
+            "😀",
+            JsonSerializer.SerializeToElement(record).GetProperty("document").GetProperty("note").GetString());
+    }
+
+    [Fact]
+    public async Task GivesDifferentMalformedDocumentsDifferentRecords()
+    {
+        await RunAsync(
+            JsonElement.Parse("""{ "partition": "a" }"""),
+            JsonElement.Parse("""{ "partition": "b" }"""));
+
+        Assert.Equal(2, _quarantine.Items.Select(record => record.Id).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Fact]
+    public async Task GivesAMalformedDocumentTheSameRecordWhenItIsDeliveredAgain()
+    {
+        var document = JsonElement.Parse("""{ "partition": "a", "note": "no id here" }""");
+
+        await RunAsync(document);
+        await RunAsync(document);
+
+        Assert.Equal(2, _quarantine.Items.Count);
+        _ = Assert.Single(_quarantine.Items.Select(record => record.Id).Distinct(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task RetriesATransientFailure()
+    {
+        _ = _itemProcessor
+            .ThenThrows(new TimeoutException("The database is busy."))
+            .ThenThrows(new TimeoutException("The database is busy."))
+            .ThenSucceeds();
+
+        await RunAsync(TestDocuments.Order("order-1"));
+
+        _ = Assert.Single(_itemProcessor.Processed);
+        Assert.Equal(3, _itemProcessor.Attempts);
+        Assert.Equal(2, _metrics.Retries);
+        Assert.Empty(_quarantine.Items);
+        Assert.Equal(0, _metrics.BatchesFailed);
+    }
+
+    [Fact]
+    public async Task FailsTheBatchWhenATransientFailureOutlastsTheRetries()
+    {
+        _itemProcessor.Fallback = _ => new TimeoutException("The database is down.");
+
+        var exception = await Assert.ThrowsAsync<ChangeFeedBatchFailedException>(
+            () => RunAsync(TestDocuments.Order("order-1")));
+
+        _ = Assert.IsType<TimeoutException>(exception.InnerException);
+        Assert.Equal(_options.MaxAttempts, _itemProcessor.Attempts);
+        Assert.Empty(_quarantine.Items);
+        Assert.Equal(1, _metrics.BatchesFailed);
+        Assert.Equal(0, _metrics.BatchesProcessed);
+    }
+
+    [Fact]
+    public async Task TreatsAnUnrecognizedExceptionAsTransient()
+    {
+        _itemProcessor.Fallback = _ => new InvalidOperationException("Nobody planned for this.");
+
+        _ = await Assert.ThrowsAsync<ChangeFeedBatchFailedException>(
+            () => RunAsync(TestDocuments.Order("order-1")));
+
+        Assert.Empty(_quarantine.Items);
+    }
+
+    [Fact]
+    public async Task FailsTheBatchWhenTheRecordCannotBeStored()
+    {
+        _quarantine.Throws = new InvalidOperationException("The quarantine container is unreachable.");
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => RunAsync(TestDocuments.Order("order-1")));
+
+        Assert.Same(_quarantine.Throws, exception);
+        Assert.Empty(_metrics.QuarantineReasons);
+        Assert.Equal(0, _metrics.BatchesProcessed);
+        Assert.Equal(1, _metrics.BatchesFailed);
+    }
+
+    [Fact]
+    public async Task RecordsEveryAttemptWithTheFirstAndLastFailure()
+    {
+        _ = _itemProcessor
+            .ThenThrows(new TimeoutException("Busy."))
+            .ThenThrows(new TimeoutException("Busy."))
+            .ThenThrows(ChangeFeedItemException.Permanent("The payload cannot be mapped."));
+
+        await RunAsync(TestDocuments.Order("order-1"));
+
+        var record = Assert.Single(_quarantine.Items);
+
+        Assert.Equal([1, 2, 3], record.Attempts.Select(attempt => attempt.Attempt));
+        Assert.Equal(
+            [
+                ChangeFeedItemFailureKind.Transient,
+                ChangeFeedItemFailureKind.Transient,
+                ChangeFeedItemFailureKind.Permanent,
+            ],
+            record.Attempts.Select(attempt => attempt.Kind));
+        Assert.Equal(record.Attempts[0].At, record.FirstFailure);
+        Assert.Equal(record.Attempts[^1].At, record.LastFailure);
+    }
+
+    [Fact]
+    public async Task KeepsTheSourceDocument()
+    {
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+
+        await RunAsync(TestDocuments.Order("order-1", partition: "customer-9"));
+
+        var record = Assert.Single(_quarantine.Items);
+
+        Assert.False(record.DocumentTruncated);
+        Assert.Equal("customer-9", record.Document!.Value.GetProperty("partition").GetString());
+    }
+
+    [Fact]
+    public async Task LeavesOutADocumentLargerThanTheLimit()
+    {
+        _options.MaxQuarantinedDocumentBytes = 16;
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+
+        await RunAsync(TestDocuments.Order("order-1"));
+
+        var record = Assert.Single(_quarantine.Items);
+
+        Assert.True(record.DocumentTruncated);
+        Assert.Null(record.Document);
+        Assert.NotNull(record.DocumentHash);
+        Assert.Equal("order-1", record.Source.Id);
+    }
+
+    [Theory]
+    [InlineData(127, "object", true)]
+    [InlineData(127, "array", true)]
+    [InlineData(128, "object", false)]
+    [InlineData(128, "array", false)]
+    public async Task LeavesOutADocumentTooDeepToFitInARecord(int levels, string kind, bool kept)
+    {
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        var document = TestDocuments.Nested("deep", levels, arrays: kind is "array");
+
+        await RunAsync(document);
+
+        var record = Assert.Single(_quarantine.Items);
+        Assert.Equal(kept, record.Document.HasValue);
+        Assert.Equal(!kept, record.DocumentTruncated);
+        Assert.Equal(QuarantinedChangeFeedItem.ComputeDocumentHash(document), record.DocumentHash);
+    }
+
+    [Fact]
+    public async Task KeepsTheRecordForeverUnlessATimeToLiveIsSet()
+    {
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+
+        await RunAsync(TestDocuments.Order("order-1"));
+
+        var record = Assert.Single(_quarantine.Items);
+
+        // The container's default would apply to a record without a ttl.
+        Assert.Equal(-1, record.TimeToLive);
+        Assert.Equal(-1, JsonSerializer.SerializeToElement(record).GetProperty("ttl").GetInt32());
+    }
+
+    [Fact]
+    public async Task RoundsTheTimeToLiveUpToWholeSeconds()
+    {
+        _options.QuarantineTimeToLive = TimeSpan.FromDays(30) + TimeSpan.FromMilliseconds(1);
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+
+        await RunAsync(TestDocuments.Order("order-1"));
+
+        var record = Assert.Single(_quarantine.Items);
+
+        Assert.Equal(2_592_001, record.TimeToLive);
+        Assert.Equal(2_592_001, JsonSerializer.SerializeToElement(record).GetProperty("ttl").GetInt32());
+    }
+
+    [Fact]
+    public async Task AbandonsTheBatchWhenTheHostShutsDown()
+    {
+        using var cancellation = new CancellationTokenSource();
+
+        _itemProcessor.Fallback = _ =>
+        {
+            cancellation.Cancel();
+            return new OperationCanceledException(cancellation.Token);
+        };
+
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => CreateBatchProcessor().ProcessBatchAsync(
+                _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], cancellation.Token));
+
+        Assert.Empty(_quarantine.Items);
+        Assert.Equal(0, _metrics.BatchesProcessed);
+        Assert.Equal(0, _metrics.BatchesFailed);
+    }
+
+    [Fact]
+    public async Task ReportsWhenEachProcessedItemWasWritten()
+    {
+        await RunAsync(
+            TestDocuments.Order("order-1", timestamp: 1_700_000_000),
+            TestDocuments.Order("order-2", timestamp: 1_700_000_060));
+
+        Assert.Equal(
+            [DateTimeOffset.FromUnixTimeSeconds(1_700_000_000), DateTimeOffset.FromUnixTimeSeconds(1_700_000_060)],
+            _metrics.ProcessedTimestamps);
+    }
+
+    [Fact]
+    public async Task ProcessesItemsInTheOrderTheyWereDelivered()
+    {
+        await RunAsync(
+            TestDocuments.Order("later", partition: "a", timestamp: 1_700_000_060),
+            TestDocuments.Order("earlier", partition: "b", timestamp: 1_700_000_000));
+
+        Assert.Equal(["later", "earlier"], _itemProcessor.Processed.Select(item => item.Provenance.Id));
+    }
+
+    [Fact]
+    public async Task PrefersTheProcessorsOwnClassificationToTheClassifiers()
+    {
+        _ = _itemProcessor
+            .ThenThrows(ChangeFeedItemException.Transient("Busy."))
+            .ThenSucceeds()
+            .ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+
+        var classifier = new Contrary();
+        await CreateBatchProcessor(classifier).ProcessBatchAsync(
+            _itemProcessor,
+            LeaseToken,
+            [TestDocuments.Order("order-1"), TestDocuments.Order("order-2")],
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal("order-1", Assert.Single(_itemProcessor.Processed).Provenance.Id);
+        Assert.Equal("order-2", Assert.Single(_quarantine.Items).Source.Id);
+        Assert.Equal(0, classifier.Calls);
+    }
+
+    [Fact]
+    public async Task KeepsTheOutcomeOfAnItemWhenMetricsCannotBeRecorded()
+    {
+        _ = _itemProcessor
+            .ThenSucceeds()
+            .ThenThrows(new TimeoutException())
+            .ThenSucceeds()
+            .ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+
+        await CreateBatchProcessor(metrics: new FailingMetrics()).ProcessBatchAsync(
+            _itemProcessor,
+            LeaseToken,
+            [
+                TestDocuments.Order("processed", timestamp: 1_700_000_000),
+                TestDocuments.Order("retried"),
+                TestDocuments.Order("quarantined"),
+            ],
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(["processed", "retried"], _itemProcessor.Processed.Select(item => item.Provenance.Id));
+        Assert.Equal("quarantined", Assert.Single(_quarantine.Items).Source.Id);
+        Assert.Equal(4, _itemProcessor.Attempts);
+    }
+
+    [Fact]
+    public async Task KeepsTheFailureOfABatchWhenMetricsCannotBeRecorded()
+    {
+        _itemProcessor.Fallback = _ => new TimeoutException();
+
+        _ = await Assert.ThrowsAsync<ChangeFeedBatchFailedException>(() =>
+            CreateBatchProcessor(metrics: new FailingMetrics()).ProcessBatchAsync(
+                _itemProcessor,
+                LeaseToken,
+                [TestDocuments.Order("order-1")],
+                TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(1024, 1024)]
+    [InlineData(1025, 1024)]
+    public async Task ShortensALongDocumentTypeInTheRecordOnly(int length, int expected)
+    {
+        _ = _itemProcessor.ThenSucceeds().ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        var type = new string('t', length);
+
+        await RunAsync(
+            TestDocuments.Order("order-1", type: type),
+            TestDocuments.Order("order-2", partition: "customer-2", type: type, etag: "\"abc\"", timestamp: 1));
+
+        Assert.Equal(type, Assert.Single(_itemProcessor.Processed).Provenance.DocumentType);
+
+        var source = Assert.Single(_quarantine.Items).Source;
+        Assert.Equal(type[..expected], source.DocumentType);
+        Assert.Equal("order-2", source.Id);
+        Assert.Equal("customer-2", source.Partition);
+        Assert.Equal("\"abc\"", source.ETag);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1), source.Timestamp);
+        Assert.Equal(1, source.DocumentVersion);
+        Assert.Equal(LeaseToken, source.LeaseToken);
+        Assert.Equal("shop", source.DatabaseName);
+        Assert.Equal("orders", source.ContainerName);
+    }
+
+    [Fact]
+    public async Task UsesTheClassifierItIsGiven()
+    {
+        _itemProcessor.Fallback = _ => new NotSupportedException("This document cannot be mapped.");
+
+        await CreateBatchProcessor(new NotSupportedIsPermanent()).ProcessBatchAsync(
+            _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], TestContext.Current.CancellationToken);
+
+        _ = Assert.Single(_quarantine.Items);
+        Assert.Equal(1, _itemProcessor.Attempts);
+    }
+
+    private Task RunAsync(params JsonElement[] documents)
+    {
+        return CreateBatchProcessor().ProcessBatchAsync(
+            _itemProcessor, LeaseToken, documents, TestContext.Current.CancellationToken);
+    }
+
+    private ChangeFeedBatchProcessor CreateBatchProcessor(
+        IChangeFeedFailureClassifier? classifier = null,
+        IChangeFeedMetrics? metrics = null)
+    {
+        return new ChangeFeedBatchProcessor(
+            ProcessorName,
+            _options,
+            _quarantine,
+            classifier ?? ChangeFeedFailureClassifier.Default,
+            metrics ?? _metrics,
+            TimeProvider.System,
+            NullLogger.Instance);
+    }
+
+    private sealed class Contrary : IChangeFeedFailureClassifier
+    {
+        public int Calls { get; private set; }
+
+        public ChangeFeedItemFailureKind Classify(Exception exception)
+        {
+            Calls++;
+            return exception is ChangeFeedItemException { Kind: ChangeFeedItemFailureKind.Transient }
+                ? ChangeFeedItemFailureKind.Permanent
+                : ChangeFeedItemFailureKind.Transient;
+        }
+    }
+
+    private sealed class FailingMetrics : IChangeFeedMetrics
+    {
+        public void RecordProcessed(string processorName)
+        {
+            throw new JsonException();
+        }
+
+        public void RecordRetry(string processorName)
+        {
+            throw new JsonException();
+        }
+
+        public void RecordQuarantined(string processorName, string reasonKind)
+        {
+            throw new JsonException();
+        }
+
+        public void RecordBatchFailed(string processorName)
+        {
+            throw new JsonException();
+        }
+
+        public void RecordBatchProcessed(string processorName, int itemCount)
+        {
+            throw new JsonException();
+        }
+
+        public void RecordProcessedTimestamp(string processorName, DateTimeOffset timestamp)
+        {
+            throw new JsonException();
+        }
+
+        public void RecordEstimatedPendingItems(string processorName, long pendingItems)
+        {
+            throw new JsonException();
+        }
+    }
+
+    private sealed class NotSupportedIsPermanent : ChangeFeedFailureClassifier
+    {
+        public override ChangeFeedItemFailureKind Classify(Exception exception)
+        {
+            return exception is NotSupportedException
+                ? ChangeFeedItemFailureKind.Permanent
+                : base.Classify(exception);
+        }
+    }
+}

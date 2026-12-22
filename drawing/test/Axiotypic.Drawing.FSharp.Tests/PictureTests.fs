@@ -1,0 +1,120 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+module Axiotypic.Drawing.FSharp.Tests.PictureTests
+
+open System
+open System.Collections.Immutable
+open System.Runtime.InteropServices
+open Axiotypic.Drawing
+open Xunit
+
+[<Fact>]
+let ``A color is four bytes in order`` () =
+    let colors = [| Rgba32(1uy, 2uy, 3uy, 4uy); Rgba32(5uy, 6uy, 7uy, 8uy) |]
+
+    Assert.Equal<byte>([| 1uy .. 8uy |], MemoryMarshal.AsBytes(Span colors).ToArray())
+
+[<Fact>]
+let ``A pen takes its options by name`` () =
+    let pen =
+        Pen(
+            Colors.Navy,
+            1.5,
+            Join = LineJoin.Round,
+            Cap = LineCap.Square,
+            Dashes = ImmutableArray.Create(4., 2.),
+            DashPhase = 1.
+        )
+
+    Assert.Equal(Rgba32(0uy, 0uy, 128uy, 255uy), pen.Color)
+    Assert.Equal(LineJoin.Round, pen.Join)
+    Assert.Equal(LineCap.Square, pen.Cap)
+    Assert.Equal<float>([ 4.; 2. ], pen.Dashes)
+    Assert.Equal(1., pen.DashPhase)
+
+[<Fact>]
+let ``A picture stays the same after its builder changes`` () =
+    let builder = PictureBuilder(SizeD(100., 100.))
+    let empty = builder.Build()
+    builder.DrawPolyline([| PointD(10., 10.); PointD(30., 10.) |], Pen(Colors.Black, 2.))
+    let line = builder.Build()
+    builder.FillRectangle(RectD(50., 50., 10., 10.), Colors.Red)
+
+    Assert.Equal(None, Option.ofNullable empty.InkBounds)
+    Assert.Equal(Some(RectD(9., 9., 22., 2.)), Option.ofNullable line.InkBounds)
+    Assert.Equal(Some(RectD(9., 9., 51., 51.)), Option.ofNullable (builder.Build().InkBounds))
+
+[<Fact>]
+let ``An array can be written inside the call`` () =
+    let disc = PathBuilder()
+    disc.AddEllipse(PointD(0., 0.), 1., 1.)
+    let builder = PictureBuilder(SizeD(100., 100.))
+    builder.FillRectangles([| RectD(10., 10., 5., 5.); RectD(15., 10., 5., 8.) |], Colors.Red)
+    builder.DrawSymbols(disc.Build(), [| PointD(30., 5.) |], Colors.Red)
+    builder.DrawSymbols(disc.Build(), [| PointD(5., 30.) |], Colors.Red, Pen(Colors.Black, 2., Join = LineJoin.Round))
+
+    Assert.Equal(Nullable(RectD(3., 4., 28., 28.)), builder.Build().InkBounds)
+
+[<Fact>]
+let ``A span can be passed too`` () =
+    let points = [| PointD(0., 0.); PointD(10., 10.); PointD(30., 10.) |]
+    let builder = PictureBuilder(SizeD(100., 100.))
+    builder.DrawPolyline(ReadOnlySpan(points, 1, 2), Pen(Colors.Black, 2.))
+
+    Assert.Equal(Nullable(RectD(9., 9., 22., 2.)), builder.Build().InkBounds)
+
+[<Fact>]
+let ``A transform with no inverse is rejected`` () =
+    let builder = PictureBuilder(SizeD(100., 100.))
+    let child = builder.Build()
+
+    Assert.Throws<ArgumentException>("transform", fun () -> builder.DrawPicture(child, Unchecked.defaultof<Affine2D>))
+    |> ignore
+
+[<Fact>]
+let ``The README chart has the stated bounds`` () =
+    let bars = [| RectD(10., 40., 20., 50.); RectD(30., 20., 20., 70.); RectD(50., 60., 20., 30.) |]
+    let ends = [| PointD(20., 40.); PointD(40., 20.); PointD(60., 60.) |]
+
+    let disc = PathBuilder()
+    disc.AddEllipse(PointD(0., 0.), 3., 3.)
+    let outline = Pen(Colors.Black, 1., Join = LineJoin.Round)
+
+    let builder = PictureBuilder(SizeD(80., 100.))
+    builder.FillRectangles(bars, Colors.SteelBlue)
+    builder.DrawSymbols(disc.Build(), ends, Colors.White, outline)
+    builder.DrawLine(PointD(5., 90.), PointD(75., 90.), Pen(Colors.Black, 2.))
+    let chart = builder.Build()
+
+    let page = PictureBuilder(SizeD(260., 200.))
+    page.DrawPicture(chart, Affine2D.Identity)
+    page.DrawPicture(chart, Affine2D.Scaling(2.).Then(Affine2D.Translation(100., 0.)), RectD(0., 0., 50., 100.))
+
+    Assert.Equal(Nullable(RectD(4., 16.5, 72., 74.5)), chart.InkBounds)
+    Assert.Equal(Nullable(RectD(4., 16.5, 196., 165.5)), page.Build().InkBounds)
+
+[<Fact>]
+let ``The design page chart is placed twice`` () =
+    let tops = [| 3.; -1.; 2. |] |> Array.map (fun height -> 60. - 15. * height)
+
+    let bars =
+        tops
+        |> Array.mapi (fun i top -> RectD.FromCorners(PointD(30. * float i, 60.), PointD(30. * float (i + 1), top)))
+
+    let ends = tops |> Array.mapi (fun i top -> PointD(30. * float i + 15., top))
+
+    let disc = PathBuilder()
+    disc.AddEllipse(PointD(0., 0.), 4., 4.)
+
+    let builder = PictureBuilder(SizeD(90., 90.))
+    builder.FillRectangles(bars, Colors.SteelBlue)
+    builder.DrawSymbols(disc.Build(), ends, Colors.White, Pen(Colors.Black, 1.))
+    let chart = builder.Build()
+
+    let page = PictureBuilder(SizeD(200., 100.))
+    page.DrawPicture(chart, Affine2D.Translation(5., 5.))
+    page.DrawPicture(chart, Affine2D.RotationDegrees(90.).Then(Affine2D.Translation(195., 5.)))
+
+    Assert.Equal(Nullable(RectD(0., 9., 90., 72.)), chart.InkBounds)
+    Assert.Equal(Nullable(RectD(5., 5., 181., 90.)), page.Build().InkBounds)

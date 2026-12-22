@@ -9,6 +9,10 @@
     <Project Path="collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
     <Project Path="collections/test/Axiotypic.Collections.Tests/Axiotypic.Collections.Tests.csproj" />
   </Folder>
+  <Folder Name="/Cosmos/">
+    <Project Path="cosmos/src/Axiotypic.Cosmos.ChangeFeed/Axiotypic.Cosmos.ChangeFeed.csproj" />
+    <Project Path="cosmos/test/Axiotypic.Cosmos.ChangeFeed.Tests/Axiotypic.Cosmos.ChangeFeed.Tests.csproj" />
+  </Folder>
   <Folder Name="/Drawing/">
     <Project Path="drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj" />
     <Project Path="drawing/test/Axiotypic.Drawing.Tests/Axiotypic.Drawing.Tests.csproj" />
