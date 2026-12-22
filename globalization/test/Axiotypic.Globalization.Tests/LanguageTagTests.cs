@@ -709,6 +709,12 @@ public class LanguageTagTests
     }
 
     [Fact]
+    public void FromCultureInfo_WithInvariantCulture_ReturnsUndetermined()
+    {
+        Assert.Equal("und", LanguageTag.FromCultureInfo(CultureInfo.InvariantCulture).ToString());
+    }
+
+    [Fact]
     public void Equal_operator_when_case_different()
     {
         var t1 = LanguageTag.ParseInvariant("en-GB");

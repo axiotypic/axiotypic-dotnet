@@ -58,12 +58,13 @@ public readonly partial struct LanguageTag
 
     /// <summary>
     /// Creates a <see cref="LanguageTag"/> from the name of the specified <see cref="CultureInfo"/>.
+    /// The invariant culture, which has no name, gives <c>und</c> (undetermined).
     /// </summary>
     /// <param name="cultureInfo">The culture from which to take the language tag.</param>
     public static LanguageTag FromCultureInfo(CultureInfo cultureInfo)
     {
         ArgumentNullException.ThrowIfNull(cultureInfo);
-        return FromString(cultureInfo.Name);
+        return FromString(cultureInfo.Name.Length == 0 ? "und" : cultureInfo.Name);
     }
 
     /// <summary>
