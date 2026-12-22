@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text;
 using System.Text.Json;
 using Axiotypic.Globalization.Text.Json;
 using Axiotypic.Values.Primitives;
@@ -78,6 +79,25 @@ public class CountryCodeTests
         var json = $"\"{new string('A', 65536)}\"";
         var error = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<CountryCode>(json));
         Assert.Contains("too long", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheStringConverterRejectsLongTextWithoutCopyingIt(bool asPropertyName)
+    {
+        var text = new string('A', 1 << 20);
+        var json = Encoding.UTF8.GetBytes(asPropertyName ? $$"""{"{{text}}":0}""" : $"\"{text}\"");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        _ = Assert.Throws<JsonException>(() =>
+        {
+            var reader = new Utf8JsonReader(json);
+            _ = reader.Read();
+            return asPropertyName && reader.Read()
+                ? JsonStringCountryCodeConverter.Default.ReadAsPropertyName(ref reader, typeof(CountryCode), JsonSerializerOptions.Default)
+                : JsonStringCountryCodeConverter.Default.Read(ref reader, typeof(CountryCode), JsonSerializerOptions.Default);
+        });
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1 << 17);
     }
 
     [Theory]
