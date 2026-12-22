@@ -10,14 +10,21 @@ namespace Axiotypic.Drawing;
 /// <remarks>
 /// <para>
 /// The file stands alone. It has no script and needs no other file. One logical unit is one CSS pixel, which is 1/96 of
-/// an inch. The page cuts off whatever lies outside it.
+/// an inch. A viewer cuts off whatever lies outside the page, unless it shows the file in a box of another shape. Marks
+/// beside the page can then show.
 /// </para>
 /// <para>
-/// Every point is within 0.002 units of its exact place on the page. The culture of the thread does not affect the
-/// file, and writing a picture again gives the same bytes.
+/// Every point that shows is within 0.002 units of its exact place on the page. The culture of the thread does not
+/// affect the file, and writing a picture again gives the same bytes.
 /// </para>
 /// <para>
-/// Two files can use the same identifiers. To show both on one web page, give each its own <c>img</c> element.
+/// Record a picture in the units of the page where you can, because viewers have limits. Some lose or misplace marks
+/// when a nested picture is drawn at less than 1/4000 of its size or at more than 500 times its size, when marks are
+/// more than 100,000 units from the page, or when pictures are nested more than 250 deep.
+/// </para>
+/// <para>
+/// Two files can use the same identifiers. To show both on one web page, give each its own <c>img</c> element, and
+/// describe the picture in its <c>alt</c> attribute.
 /// </para>
 /// </remarks>
 public static class SvgWriter
@@ -25,7 +32,10 @@ public static class SvgWriter
     /// <summary>Writes a picture with no title or description.</summary>
     /// <param name="picture">The picture to write.</param>
     /// <param name="stream">Where to write it, in UTF-8. The stream stays open.</param>
-    /// <exception cref="InsufficientExecutionStackException">Pictures are nested thousands deep.</exception>
+    /// <exception cref="InsufficientExecutionStackException">
+    /// Pictures are nested too deep for the stack of the thread, which usually has room for thousands. Nothing is
+    /// written.
+    /// </exception>
     public static void Write(Picture picture, Stream stream)
     {
         Write(picture, stream, new SvgOptions());
@@ -35,7 +45,10 @@ public static class SvgWriter
     /// <param name="picture">The picture to write.</param>
     /// <param name="stream">Where to write it, in UTF-8. The stream stays open.</param>
     /// <param name="options">The title and description.</param>
-    /// <exception cref="InsufficientExecutionStackException">Pictures are nested thousands deep.</exception>
+    /// <exception cref="InsufficientExecutionStackException">
+    /// Pictures are nested too deep for the stack of the thread, which usually has room for thousands. Nothing is
+    /// written.
+    /// </exception>
     public static void Write(Picture picture, Stream stream, SvgOptions options)
     {
         ArgumentNullException.ThrowIfNull(picture);
@@ -50,6 +63,9 @@ public static class SvgWriter
 
             // The default differs between Windows and Linux.
             NewLineChars = "\n",
+
+            // After an exception, a file with no end is plainly broken. By default, the elements would be closed.
+            WriteEndDocumentOnClose = false,
         };
         using var xml = XmlWriter.Create(stream, settings);
         new SvgDocument(xml, plan).Write(picture, options);

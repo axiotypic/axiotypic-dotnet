@@ -6,7 +6,14 @@ using System.Xml;
 namespace Axiotypic.Drawing;
 
 /// <summary>Describes a picture in words, for people who cannot see it.</summary>
-/// <remarks>A browser passes both texts to screen readers. It also shows the title as the name of the page.</remarks>
+/// <remarks>
+/// <para>
+/// A browser passes both texts to screen readers when it opens the file itself or when a page contains the SVG inline.
+/// An <c>img</c> element passes on neither, so describe the picture in its <c>alt</c> attribute as well. A browser that
+/// opens the file itself also shows the title as the name of the page.
+/// </para>
+/// <para>Blank text counts as none.</para>
+/// </remarks>
 public sealed class SvgOptions
 {
     /// <summary>Gets a short name for the picture.</summary>
@@ -22,7 +29,8 @@ public sealed class SvgOptions
         // Checking here means that a bad character cannot stop the writer halfway through a file.
         try
         {
-            return string.IsNullOrEmpty(value) ? null : XmlConvert.VerifyXmlChars(value);
+            // Check first, because .NET counts some characters that XML does not allow as white space.
+            return value is null || string.IsNullOrWhiteSpace(XmlConvert.VerifyXmlChars(value)) ? null : value;
         }
         catch (XmlException exception)
         {

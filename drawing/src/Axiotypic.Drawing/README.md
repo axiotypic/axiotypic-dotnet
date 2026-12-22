@@ -147,11 +147,15 @@ let save () =
 - **Ink bounds.** `Picture.InkBounds` holds everything painted, but it can be larger. A pen with pointed corners counts
   as reaching its miter limit, which is four times half its width unless you change it. Set `Join` to `LineJoin.Round`
   for closer bounds.
-
-- **SVG.** One unit is one CSS pixel, or 1/96 of an inch. Every point is within 0.002 units of its exact place. The page
-  cuts off whatever lies outside it. The culture does not change the file, and the stream stays open.
-- **Several SVG files on one web page.** Give each its own `img` element. Every file uses names such as `clip1`. If you
-  paste two into one page, the second can pick up a shape or a clip from the first.
+- **SVG.** One unit is one CSS pixel, or 1/96 of an inch. Every point that shows is within 0.002 units of its exact
+  place. The culture does not change the file, and the stream stays open. A viewer cuts off whatever lies outside the
+  page, unless it shows the file in a box of another shape.
+- **Limits of SVG viewers.** Record a picture in the units of the page where you can. Some viewers lose or misplace
+  marks when a nested picture is drawn at less than 1/4000 of its size or at more than 500 times its size, when marks
+  are more than 100,000 units from the page, or when pictures are nested more than 250 deep.
+- **SVG on a web page.** Give each file its own `img` element. Every file uses names such as `clip1`. If you paste two
+  into one page, the second can pick up a shape or a clip from the first. Describe the picture in the `alt` attribute,
+  because an `img` element hides the title and description in the file.
 
 See the [drawing design](../../../docs/drawing.md) for the proposed API and its scope.
 

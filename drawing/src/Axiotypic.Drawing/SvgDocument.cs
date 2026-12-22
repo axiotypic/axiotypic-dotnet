@@ -3,7 +3,6 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Xml;
 
 namespace Axiotypic.Drawing;
@@ -50,7 +49,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
 
     private void WriteDefinitions()
     {
-        if (plan.Symbols.Count == 0 && plan.Shared.Count == 0 && !plan.Clips.Any())
+        if (plan.Symbols.Count == 0 && plan.Clips.Count == 0 && plan.Shared.Count == 0)
         {
             return;
         }
@@ -60,23 +59,17 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         {
             xml.WriteStartElement("path", Svg);
             xml.WriteAttributeString("id", plan.IdOf(symbol));
-            WriteShape(symbol, plan.DecimalsOf(symbol));
+            WriteShape(symbol, default, plan.ScaleOf(symbol), plan.IsOutlined(symbol));
             xml.WriteEndElement();
         }
 
-        foreach (var (area, decimals, id) in plan.Clips)
+        foreach (var (shape, id) in plan.Clips)
         {
             // A path keeps each edge in its place. The far edges of a rect element come from a sum, which rounds twice.
             xml.WriteStartElement("clipPath", Svg);
             xml.WriteAttributeString("id", id);
             xml.WriteStartElement("path", Svg);
-            xml.WriteStartAttribute("d");
-            Append('M', new(area.X, area.Y), decimals);
-            Append('L', new(area.Right, area.Y), decimals);
-            Append('L', new(area.Right, area.Bottom), decimals);
-            Append('L', new(area.X, area.Bottom), decimals);
-            Append('Z');
-            EndNumbers();
+            xml.WriteAttributeString("d", shape);
             xml.WriteEndElement();
             xml.WriteEndElement();
         }
@@ -94,40 +87,100 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
 
     private void WriteMarks(Picture picture)
     {
-        // Running out of stack would end the process. This throws an exception first.
-        RuntimeHelpers.EnsureSufficientExecutionStack();
-        var scale = plan.ScaleOf(picture);
-        var decimals = plan.DecimalsOf(picture);
-        foreach (var command in picture.Commands)
+        // The pictures that are not finished wait here, not on the stack of the thread. Deep nesting could otherwise
+        // use up that stack and stop the writer halfway through a file.
+        var open = new Stack<(Picture Picture, int Next, bool HasElement)>();
+        open.Push((picture, 0, false));
+        while (open.TryPop(out var place))
         {
-            switch (command)
+            var (current, next, hasElement) = place;
+            if (next < current.Commands.Length)
             {
-                case PictureCommand.Fill fill:
-                    xml.WriteStartElement("path", Svg);
-                    WriteShape(fill.Path, decimals);
-                    WriteColor("fill", fill.Color);
-                    xml.WriteEndElement();
-                    break;
-                case PictureCommand.Stroke stroke:
-                    xml.WriteStartElement("path", Svg);
-                    WriteShape(stroke.Path, decimals);
-                    xml.WriteAttributeString("fill", "none");
-                    WritePen(stroke.Pen, scale);
-                    xml.WriteEndElement();
-                    break;
-                case PictureCommand.Symbols symbols:
-                    WriteSymbols(symbols, scale);
-                    break;
-                case PictureCommand.Nested nested:
-                    WriteNested(nested, scale);
-                    break;
-                default:
-                    throw new InvalidOperationException($"Unknown step {command.GetType().Name}.");
+                open.Push((current, next + 1, hasElement));
+                if (current.Commands[next] is PictureCommand.Nested nested)
+                {
+                    WriteNested(nested, current, open);
+                }
+                else
+                {
+                    WriteMark(current.Commands[next], plan.OriginOf(current), plan.ScaleOf(current));
+                }
+            }
+            else if (hasElement)
+            {
+                xml.WriteEndElement();
             }
         }
     }
 
-    private void WriteSymbols(PictureCommand.Symbols symbols, double scale)
+    private void WriteNested(
+        PictureCommand.Nested nested,
+        Picture parent,
+        Stack<(Picture Picture, int Next, bool HasElement)> open)
+    {
+        var id = plan.IdOf(nested.Picture);
+        var transform = plan.TransformOf(nested, parent);
+        var clip = plan.IdOfClip(nested);
+
+        // A group with no attributes changes nothing, and some viewers reject more than 255 elements inside each other.
+        var hasElement = id is not null || transform is not null || clip is not null;
+        if (hasElement)
+        {
+            xml.WriteStartElement(id is null ? "g" : "use", Svg);
+        }
+
+        if (id is not null)
+        {
+            xml.WriteAttributeString("xlink", "href", XLink, $"#{id}");
+        }
+
+        if (transform is not null)
+        {
+            xml.WriteAttributeString("transform", transform);
+        }
+
+        if (clip is not null)
+        {
+            // A clip on the same element as a transform is in the coordinates inside it, as the clip of a picture is.
+            xml.WriteAttributeString("clip-path", $"url(#{clip})");
+        }
+
+        if (id is null)
+        {
+            open.Push((nested.Picture, 0, hasElement));
+        }
+        else
+        {
+            xml.WriteEndElement();
+        }
+    }
+
+    private void WriteMark(PictureCommand command, PointD origin, double scale)
+    {
+        switch (command)
+        {
+            case PictureCommand.Fill fill:
+                xml.WriteStartElement("path", Svg);
+                WriteShape(fill.Path, origin, scale, isStroked: false);
+                WriteColor("fill", fill.Color);
+                xml.WriteEndElement();
+                break;
+            case PictureCommand.Stroke stroke:
+                xml.WriteStartElement("path", Svg);
+                WriteShape(stroke.Path, origin, scale, isStroked: true);
+                xml.WriteAttributeString("fill", "none");
+                WritePen(stroke.Pen, scale);
+                xml.WriteEndElement();
+                break;
+            case PictureCommand.Symbols symbols:
+                WriteSymbols(symbols, origin, scale);
+                break;
+            default:
+                throw new InvalidOperationException($"Unknown step {command.GetType().Name}.");
+        }
+    }
+
+    private void WriteSymbols(PictureCommand.Symbols symbols, PointD origin, double scale)
     {
         // The shape has no paint of its own, so each copy takes the paint of this group.
         xml.WriteStartElement("g", Svg);
@@ -151,58 +204,19 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         {
             xml.WriteStartElement("use", Svg);
             xml.WriteAttributeString("xlink", "href", XLink, reference);
-            WriteNumber("x", position.X, decimals);
-            WriteNumber("y", position.Y, decimals);
+            WriteNumber("x", position.X - origin.X, decimals);
+            WriteNumber("y", position.Y - origin.Y, decimals);
             xml.WriteEndElement();
         }
 
         xml.WriteEndElement();
     }
 
-    private void WriteNested(PictureCommand.Nested nested, double scale)
+    private void WriteShape(Path2D path, PointD origin, double scale, bool isStroked)
     {
-        var id = plan.IdOf(nested.Picture);
-        xml.WriteStartElement(id is null ? "g" : "use", Svg);
-        if (id is not null)
-        {
-            xml.WriteAttributeString("xlink", "href", XLink, $"#{id}");
-        }
-
-        // A clip on the same element as a transform is in the coordinates inside it, as the clip of a picture is.
-        WriteTransform(nested.Transform, SvgNumber.TransformDecimals(scale, nested.Picture.InkBounds!.Value));
-        if (nested.Clip is { } clip)
-        {
-            xml.WriteAttributeString("clip-path", $"url(#{plan.IdOf(clip, nested.Picture)})");
-        }
-
-        if (id is null)
-        {
-            WriteMarks(nested.Picture);
-        }
-
-        xml.WriteEndElement();
-    }
-
-    private void WriteTransform(Affine2D transform, int decimals)
-    {
-        double[] numbers =
-            [transform.M11, transform.M12, transform.M21, transform.M22, transform.OffsetX, transform.OffsetY];
-
-        // Compare the rounded text. A turn and its opposite can leave a factor one digit away from 1 on some platforms.
-        var text = Array.ConvertAll(numbers, number => SvgNumber.Format(number, decimals)) switch
-        {
-            ["1", "0", "0", "1", "0", "0"] => null,
-            ["1", "0", "0", "1", var x, var y] => $"translate({x} {y})",
-            var all => $"matrix({string.Join(' ', all)})",
-        };
-        if (text is not null)
-        {
-            xml.WriteAttributeString("transform", text);
-        }
-    }
-
-    private void WriteShape(Path2D path, int decimals)
-    {
+        // A pen turns with every segment, however short it is. A fill does not.
+        var track = new SvgTrack(isStroked ? SvgNumber.Nearby(scale) : 0);
+        var decimals = SvgNumber.PositionDecimals(isStroked ? Math.Max(scale, 0.1 / track.Shortest(path)) : scale);
         xml.WriteStartAttribute("d");
         var points = path.Points;
         foreach (var command in path.Commands)
@@ -222,7 +236,11 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
 
             foreach (var point in points[..count])
             {
-                Append(letter, point, decimals);
+                var place = track.Next(point, command == PathCommand.Move);
+                Append(letter);
+                Append(place.X - origin.X, decimals);
+                Append(' ');
+                Append(place.Y - origin.Y, decimals);
                 letter = ' ';
             }
 
@@ -250,7 +268,6 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
 
     private void WritePen(Pen pen, double scale)
     {
-        var factorDecimals = SvgNumber.FactorDecimals(scale);
         WriteColor("stroke", pen.Color);
         WriteNumber("stroke-width", pen.Width, SvgNumber.PositionDecimals(scale));
         if (pen.Cap != LineCap.Butt)
@@ -262,15 +279,16 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         {
             xml.WriteAttributeString("stroke-linejoin", pen.Join == LineJoin.Round ? "round" : "bevel");
         }
-        else if (SvgNumber.Format(pen.MiterLimit, factorDecimals) is not "4" and var limit)
+        else if (SvgNumber.FormatLimit(pen.MiterLimit) is not "4" and var limit)
         {
             xml.WriteAttributeString("stroke-miterlimit", limit);
         }
 
         if (!pen.Dashes.IsEmpty)
         {
-            WriteDashes(pen.Dashes, factorDecimals);
-            if (SvgNumber.Format(pen.DashPhase, factorDecimals) is not "0" and var phase)
+            var decimals = SvgNumber.FactorDecimals(scale);
+            WriteDashes(pen.Dashes, decimals);
+            if (SvgNumber.Format(pen.DashPhase, decimals) is not "0" and var phase)
             {
                 xml.WriteAttributeString("stroke-dashoffset", phase);
             }
@@ -299,14 +317,6 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         xml.WriteStartAttribute(name);
         Append(value, decimals);
         EndNumbers();
-    }
-
-    private void Append(char letter, PointD point, int decimals)
-    {
-        Append(letter);
-        Append(point.X, decimals);
-        Append(' ');
-        Append(point.Y, decimals);
     }
 
     private void Append(double value, int decimals)

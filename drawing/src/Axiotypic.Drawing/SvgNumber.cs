@@ -8,8 +8,8 @@ namespace Axiotypic.Drawing;
 /// <summary>Decides how many decimals a number in an SVG file needs, and writes it.</summary>
 /// <remarks>
 /// A viewer adds up the errors of a symbol, its position and every transform around them. Three decimals move a point
-/// by at most 0.00071 units, so a symbol and its position come to 0.0014. Transforms can use the rest of the 0.002
-/// units that the writer promises.
+/// by at most 0.00071 units, so a symbol and its position come to 0.00142. Joining points that nearly touch can add
+/// 0.0001. All the transforms share the other 0.00048 of the 0.002 units that the writer promises.
 /// </remarks>
 internal static class SvgNumber
 {
@@ -19,6 +19,9 @@ internal static class SvgNumber
     private const int PositionDigits = 3;
     private const int FactorDigits = 9;
 
+    // One transform moves a point by at most 0.000022 units, so this many come to 0.00044.
+    private const double SharedDepth = 20;
+
     // The largest double has 309 digits before the point, so no scale needs more decimals than that.
     private const int MaximumExtra = 309;
 
@@ -26,6 +29,12 @@ internal static class SvgNumber
     internal static int PositionDecimals(double scale)
     {
         return PositionDigits + Extra(scale);
+    }
+
+    /// <summary>Finds how close two points of a stroke must be for the file to join them.</summary>
+    internal static double Nearby(double scale)
+    {
+        return 0.0001 / Math.Max(scale, 1);
     }
 
     /// <summary>Finds the decimals for numbers whose errors add up, such as the lengths of repeated dashes.</summary>
@@ -37,13 +46,16 @@ internal static class SvgNumber
     /// <summary>Finds the decimals for the six numbers of a transform.</summary>
     /// <param name="scale">How much the picture around the transform is enlarged.</param>
     /// <param name="ink">What the transform applies to. An error in a factor moves a distant point further.</param>
-    internal static int TransformDecimals(double scale, RectD ink)
+    /// <param name="origin">The point that the file measures that ink from.</param>
+    /// <param name="depth">The most transforms that apply to any one point in the file. Their errors add up.</param>
+    internal static int TransformDecimals(double scale, RectD ink, PointD origin, int depth)
     {
-        // Nine decimals move a point 10,000 units away by at most 0.000015 units.
+        // Nine decimals move a point 10,000 units away by at most 0.000015 units. A point 1 unit away in a picture that
+        // is enlarged 10,000 times moves furthest, by 0.000022.
         var reach = Math.Max(
-            Math.Max(Math.Abs(ink.X), Math.Abs(ink.Right)),
-            Math.Max(Math.Abs(ink.Y), Math.Abs(ink.Bottom)));
-        return FactorDigits + Extra(scale * Math.Max(reach, 1) / 10_000);
+            Math.Max(Math.Abs(ink.X - origin.X), Math.Abs(ink.Right - origin.X)),
+            Math.Max(Math.Abs(ink.Y - origin.Y), Math.Abs(ink.Bottom - origin.Y)));
+        return FactorDigits + Extra(scale * Math.Max(reach, 1) / 10_000 * Math.Max(depth / SharedDepth, 1));
     }
 
     /// <summary>Finds the most that a transform lengthens any distance.</summary>
@@ -79,6 +91,16 @@ internal static class SvgNumber
     {
         Span<char> text = stackalloc char[MaximumLength];
         return new(text[..Format(value, decimals, text)]);
+    }
+
+    /// <summary>Writes a miter limit, rounded up so that a corner that just meets it keeps its point.</summary>
+    internal static string FormatLimit(double value)
+    {
+        // Some viewers leave out a whole line that has a very large limit. This one cuts only corners sharper than
+        // 0.012 degrees, whose points would be 10,000 times as long as the pen is wide.
+        var limit = Math.Min(value, 10_000);
+        var rounded = Math.Round(limit, FactorDigits);
+        return Format(rounded < limit ? rounded + 1e-9 : rounded, FactorDigits);
     }
 
     /// <summary>Finds how many decimals keep an error the same size on the page after enlarging it.</summary>

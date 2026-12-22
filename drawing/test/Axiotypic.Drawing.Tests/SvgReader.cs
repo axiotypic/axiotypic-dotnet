@@ -10,7 +10,7 @@ namespace Axiotypic.Drawing.Tests;
 /// <summary>Reads an SVG file back into the marks that it puts on the page.</summary>
 /// <remarks>
 /// It follows the SVG rules for transforms, clips, references and inherited paint. It knows only what the writer should
-/// use, and it rejects any other element, attribute or form of number.
+/// use, and it rejects any other element, attribute or form of number, and any definition that nothing uses.
 /// </remarks>
 internal sealed partial class SvgReader
 {
@@ -18,24 +18,32 @@ internal sealed partial class SvgReader
     private static readonly XNamespace s_xlink = "http://www.w3.org/1999/xlink";
 
     private readonly Dictionary<string, XElement> _named;
+    private readonly HashSet<string> _used = [];
     private readonly List<PageMark> _marks = [];
+    private readonly bool _isSingle;
 
-    private SvgReader(XElement root)
+    private SvgReader(XElement root, bool isSingle)
     {
+        _isSingle = isSingle;
+
         // A repeated name throws here.
         _named = root.Descendants().Where(element => element.Attribute("id") is not null)
             .ToDictionary(element => element.Attribute("id")!.Value);
     }
 
-    internal static List<PageMark> Read(XElement root)
+    /// <summary>Lists the marks of a file in paint order.</summary>
+    /// <param name="root">The file.</param>
+    /// <param name="isSingle">Whether to hold points and transforms in single precision, as browsers do.</param>
+    internal static List<PageMark> Read(XElement root, bool isSingle = false)
     {
         Assert.Equal(s_svg + "svg", root.Name);
-        var reader = new SvgReader(root);
+        var reader = new SvgReader(root, isSingle);
         foreach (var child in root.Elements().Where(child => child.Name.LocalName is not ("title" or "desc" or "defs")))
         {
             reader.Read(child, Affine2D.Identity, [], []);
         }
 
+        Assert.Equal(reader._named.Keys.Order(StringComparer.Ordinal), reader._used.Order(StringComparer.Ordinal));
         return reader._marks;
     }
 
@@ -76,7 +84,7 @@ internal sealed partial class SvgReader
                     y = Number(value);
                     break;
                 case "transform":
-                    place = Transform(value).Then(place);
+                    place = Hold(Hold(Transform(value)).Then(place));
                     break;
                 case "clip-path":
                     clip = value;
@@ -95,10 +103,10 @@ internal sealed partial class SvgReader
         {
             // The clip is in the coordinates inside the transform of the same element.
             Assert.Equal("url(#)", clip[..5] + clip[^1]);
-            var definition = _named[clip[5..^1]];
+            var definition = Find(clip[5..^1]);
             Assert.Equal(s_svg + "clipPath", definition.Name);
             var (_, corners) = Path(Assert.Single(definition.Elements()).Attribute("d")!.Value);
-            clips = [.. clips, Array.ConvertAll(corners, place.Transform)];
+            clips = [.. clips, Array.ConvertAll(corners, corner => place.Transform(Hold(corner)))];
         }
 
         switch (element.Name.LocalName)
@@ -111,21 +119,41 @@ internal sealed partial class SvgReader
 
                 break;
             case "use":
-                Read(_named[reference!], Affine2D.Translation(x, y).Then(place), clips, paint);
+                Read(Find(reference!), Hold(Affine2D.Translation(x, y).Then(place)), clips, paint);
                 break;
             case "path":
                 var (commands, points) = Path(data!);
                 _marks.Add(new(
                     commands,
-                    Array.ConvertAll(points, place.Transform),
+                    Array.ConvertAll(points, point => place.Transform(Hold(point))),
                     paint.GetValueOrDefault("fill-rule") == "evenodd" ? FillRule.EvenOdd : FillRule.NonZero,
                     Color(paint, "fill", "#000000"),
                     Outline(paint),
-                    clips));
+                    clips,
+                    [],
+                    0));
                 break;
             default:
                 throw new InvalidOperationException($"Unknown element {element.Name}.");
         }
+    }
+
+    private XElement Find(string name)
+    {
+        _ = _used.Add(name);
+        return _named[name];
+    }
+
+    private PointD Hold(PointD point)
+    {
+        return _isSingle ? new((float)point.X, (float)point.Y) : point;
+    }
+
+    private Affine2D Hold(Affine2D t)
+    {
+        return _isSingle
+            ? new((float)t.M11, (float)t.M12, (float)t.M21, (float)t.M22, (float)t.OffsetX, (float)t.OffsetY)
+            : t;
     }
 
     private static Rgba32? Color(Dictionary<string, string> paint, string name, string initial)

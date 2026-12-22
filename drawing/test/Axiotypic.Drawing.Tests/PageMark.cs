@@ -10,13 +10,17 @@ namespace Axiotypic.Drawing.Tests;
 /// <param name="Fill">The fill, or no value for none.</param>
 /// <param name="Outline">The stroke, or <see langword="null"/> for none. Its lengths are not transformed.</param>
 /// <param name="Clips">The corners of every clip around it, outermost first, in page coordinates.</param>
+/// <param name="Windows">Those clips as they were recorded, or none if the mark comes from a file.</param>
+/// <param name="Scale">The most that the transforms enlarge it, or 0 if the mark comes from a file.</param>
 internal sealed record PageMark(
     PathCommand[] Commands,
     PointD[] Points,
     FillRule Rule,
     Rgba32? Fill,
     Pen? Outline,
-    PointD[][] Clips)
+    PointD[][] Clips,
+    PageMark.Window[] Windows,
+    double Scale)
 {
     /// <summary>Lists the marks of a picture straight from its recorded steps, in paint order.</summary>
     internal static List<PageMark> Replay(Picture picture)
@@ -26,7 +30,13 @@ internal sealed record PageMark(
         return marks;
     }
 
-    private static void Replay(Picture picture, Affine2D place, PointD[][] clips, List<PageMark> marks)
+    /// <summary>Finds whether every clip around the mark lets a point of the page show.</summary>
+    internal bool Shows(PointD point)
+    {
+        return Array.TrueForAll(Windows, window => window.Holds(point));
+    }
+
+    private static void Replay(Picture picture, Affine2D place, Window[] windows, List<PageMark> marks)
     {
         foreach (var command in picture.Commands)
         {
@@ -51,7 +61,9 @@ internal sealed record PageMark(
                     Replay(
                         nested.Picture,
                         inner,
-                        nested.Clip is { } clip ? [.. clips, Corners(clip, inner)] : clips,
+                        nested.Clip is { } clip
+                            ? [.. windows, new(clip, nested.Picture.InkBounds!.Value, inner)]
+                            : windows,
                         marks);
                     break;
                 default:
@@ -67,19 +79,52 @@ internal sealed record PageMark(
                 path.FillRule,
                 fill,
                 outline,
-                clips));
+                Array.ConvertAll(windows, window => window.Corners),
+                windows,
+                SvgNumber.Stretch(transform)));
         }
     }
 
-    private static PointD[] Corners(RectD area, Affine2D place)
+    /// <summary>A clip around a nested picture.</summary>
+    /// <param name="Area">The clip, in the coordinates of that picture.</param>
+    /// <param name="Ink">What the picture paints, in the same coordinates.</param>
+    /// <param name="Place">The transform from that picture to the page.</param>
+    internal sealed record Window(RectD Area, RectD Ink, Affine2D Place)
     {
-        PointD[] corners =
-        [
-            new(area.X, area.Y),
-            new(area.Right, area.Y),
-            new(area.Right, area.Bottom),
-            new(area.X, area.Bottom),
-        ];
-        return Array.ConvertAll(corners, place.Transform);
+        internal PointD[] Corners
+        {
+            get
+            {
+                PointD[] corners =
+                [
+                    new(Area.X, Area.Y),
+                    new(Area.Right, Area.Y),
+                    new(Area.Right, Area.Bottom),
+                    new(Area.X, Area.Bottom),
+                ];
+                return Array.ConvertAll(corners, Place.Transform);
+            }
+        }
+
+        internal bool Holds(PointD point)
+        {
+            var inside = ToPicture(point);
+            return inside.X >= Area.X && inside.X <= Area.Right && inside.Y >= Area.Y && inside.Y <= Area.Bottom;
+        }
+
+        /// <summary>Moves a corner back to the ink if it lies outside. A clip cuts nothing there.</summary>
+        internal PointD ToInk(PointD corner)
+        {
+            var inside = ToPicture(corner);
+            return Place.Transform(new PointD(
+                Math.Clamp(inside.X, Ink.X, Ink.Right),
+                Math.Clamp(inside.Y, Ink.Y, Ink.Bottom)));
+        }
+
+        private PointD ToPicture(PointD point)
+        {
+            Assert.True(Place.TryInvert(out var inverse));
+            return inverse.Transform(point);
+        }
     }
 }
