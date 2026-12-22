@@ -5,7 +5,8 @@ selection layer can choose a script, language system and features. SharpAstro's 
 lookup code can then perform substitution, positioning and Arabic joining without dependencies
 on the SharpAstro graphics packages.
 
-**The [production plan](../typography-production-plan.md) proposes this approach.** See the
+**The [production plan](../typography-production-plan.md) follows this approach, with [our own
+reader](../typography-shaping-comparison.md#result-of-the-reader-trial) in place of OpenFontSharp.** See the
 [rules for owning the fork](../typography-upstream.md) and [shaping case register](../typography-shaping-work.md).
 The [deployment comparison](../typography-shaping-comparison.md#what-ships-in-a-text-client)
 shows that fewer dependencies do not guarantee a smaller trimmed application.

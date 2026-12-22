@@ -1,9 +1,9 @@
 # OpenType shaping for Axiotypic.Typography
 
-**Proposal after the experiments.** Use the hybrid described in the
-[production plan](typography-production-plan.md). The [working adapter](typography-hybrid/README.md)
-combines OpenFontSharp with a forked SharpAstro source subset and a language-aware
-planner. The packaged pair remains a useful comparison. Its tested API cannot explicitly
+**Decision after the experiments.** Use a forked SharpAstro source subset with a language-aware
+planner, as the [production plan](typography-production-plan.md) describes, on [our own font
+reader](#result-of-the-reader-trial). The [working adapter](typography-hybrid/README.md) ran the same
+shaping code on OpenFontSharp. The packaged pair remains a useful comparison. Its tested API cannot explicitly
 request tabular figures (`tnum`) or disable standard ligatures (`liga`).
 
 The measurements below describe the original comparison clients, before the current
@@ -162,8 +162,8 @@ The hybrid reproduced the packaged client's glyph tuples and point counts on the
 with and without NFC. It removed the six graphics packages, but saved only 65,050 bytes in
 the untrimmed application. The source experiment establishes feasibility. Shipping it would
 require a maintained version boundary, license and provenance review, upstream test coverage,
-Unicode regeneration and update policy. No upstream source or binaries were added to the
-repository. Prefer an upstream table-source interface over maintaining a copy.
+Unicode regeneration and an update policy. The [fork policy](typography-upstream.md) settles these.
+No upstream source or binaries were added to the repository.
 
 The [shape plan](https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/ShapePlan.cs)
 is cached per face, script and direction. The default and Arabic shapers choose feature lists
@@ -198,35 +198,19 @@ The paths share the first row. The incremental rows are alternatives.
 | Integrate packaged SharpAstro | +1–3 | Correct delta addition, buffer reuse, supported controls and scripts documented, default-ignorable policy, published dependency audit |
 | Maintain the source adaptation | +4–8 | Stable table adapter, correct lifetimes, upstream tests running, notices, repeatable update and data-generation checks |
 | Implement a limited Latin and Greek shaper with OpenFontSharp | +6–12 | Supported lookup matrix, tested flags and mark chains, feature controls, diagnostics, allocation limits and a larger real-font corpus |
-| Own a static TrueType reader in place of OpenFontSharp | +2–4, unmeasured | The same coverage, advances and outline points as the reader comparison on all five faces, bounded input and the load diagnostics |
+| Own a static TrueType reader in place of OpenFontSharp | +2–3 after the [trial](#result-of-the-reader-trial) | The same coverage, advances and outline points as the reader comparison on all five faces, bounded input and the load diagnostics |
 
 ### A reader trial before the first change
 
-The reader is the one dependency we might not need. The first preview reads static TrueType
-only. The [table probe](typography-evaluation.md#reading-fonts-and-outlines) already reads the
-directory, `head`, `maxp`, `hmtx` and `cmap` formats 4 and 12 on its own, to check the candidate
-readers. What it lacks is `loca` and `glyf`, with composite glyphs.
-
-Give one engineer one week before the family skeleton lands.
-
-1. Extend the probe to simple and composite outlines with checked spans and the planned limits.
-2. Compare with OpenFontSharp on the five pinned faces: every mapped character, all 12,753
-   advances, and the contours and points of every glyph, including the 5,755 composites.
-3. Count the lines, the open defects and the days spent.
-
-**Own the reader** if the week ends with parity on those faces and the remaining work fits the
-lower half of the estimate. That removes a single-maintainer package and its imported files
-under four licenses. In the [browser client](typography-skia-review.md#in-the-browser)
-the trimmed reader was 243,993 bytes and the client also pulled in 695,065 bytes of framework
-code-page tables. Find which reference keeps those during the trial.
-**Keep OpenFontSharp** behind its adapter if composites, limits or diagnostics need more than
-that. Record the result here either way.
+The first preview reads static TrueType only, so the font reader is a dependency we might not need.
+We set two conditions for owning it: parity with OpenFontSharp on the five pinned faces, and remaining
+work within the lower half of a 2 to 4 week estimate.
 
 ### Result of the reader trial
 
-**Own the reader.** The trial meets both conditions above. The prototype reaches parity on every
-test face, and we estimate the remaining work at 2 to 3 weeks, the lower half of the 2 to 4. The
-pages that describe OpenFontSharp will be updated separately.
+**Own the reader.** The prototype reaches parity on every test face, and we estimate the remaining
+work at 2 to 3 weeks. Owning the reader removes a single-maintainer package with imported files under
+four licenses.
 
 The trial ran on 22 December 2026 on Linux x64, with the five pinned faces and Inter. The prototype
 is one file with 284 lines of code. It uses no package and no unsafe code, and its source is in the

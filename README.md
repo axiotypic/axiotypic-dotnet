@@ -72,8 +72,8 @@ libraries for [2D drawing, SVG and bitmaps](docs/drawing.md) and [font reading a
 The [typography evaluation](docs/typography-evaluation.md) compares managed readers, Unicode
 algorithms and text shapers against published test data and recorded glyph runs.
 The [OpenType shaping comparison](docs/typography-shaping-comparison.md) measures deployment costs.
-The [typography production plan](docs/typography-production-plan.md) proposes OpenFontSharp,
-a one-time fork of a SharpAstro shaping subset and one Unicode provider. It covers
+The [typography production plan](docs/typography-production-plan.md) covers our own font reader,
+a one-time fork of a SharpAstro shaping subset and one Unicode provider. It also covers
 [owning that fork](docs/typography-upstream.md), [shaping work](docs/typography-shaping-work.md)
 and a [runnable hybrid experiment](docs/typography-hybrid/README.md).
 The [Skia and HarfBuzz review](docs/typography-skia-review.md) measures native shaping and

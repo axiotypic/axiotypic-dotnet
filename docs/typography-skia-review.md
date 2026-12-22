@@ -11,7 +11,7 @@ The [experiments](typography-skia/Replay.ps1) remain optional references outside
 
 | Configuration | Work it takes off our hands | Cost or limitation | When to choose it |
 | --- | --- | --- | --- |
-| OpenFontSharp, adapted SharpAstro and managed Drawing | Font reading and most low-level lookup execution | Maintain 20 upstream files, a feature planner, script logic, tricky mark and control handling, plus our rasterizer | An all-managed library is a product requirement and the first release can describe a limited repertoire |
+| Our own reader, adapted SharpAstro and managed Drawing | Most low-level lookup execution | Maintain a [font reader](typography-shaping-comparison.md#result-of-the-reader-trial) and 20 forked files, a feature planner, script logic, tricky mark and control handling, plus our rasterizer | An all-managed library is a product requirement and the first release can describe a limited repertoire |
 | HarfBuzzSharp, OpenFontSharp and managed Drawing | Script-specific shaping, substitution, positioning and OpenType lookup scheduling | One native library, two font readers and an additional font copy in this trial. Our raster work remains | Broader script support is urgent and a native dependency is acceptable |
 | Managed Typography and a SkiaSharp renderer | Path rasterization, antialiasing, clipping, blending, image encoding and optionally direct glyph painting | Same shaping work as today. A native rendering package and another set of output tests | A host already uses Skia or the cost of a production rasterizer dominates |
 | HarfBuzzSharp and SkiaSharp under our layout API | Run shaping, font paths, glyph rasterization, graphics and image encoding. Could retire both the adapted source and OpenFontSharp for supported faces | Two native libraries, platform testing and approval of Skia's outline, metric and font format behavior | Native deployment is routine and shipping a broad drawing and text stack quickly matters most |
@@ -145,9 +145,11 @@ trimmed, Release, SDK 11.0.101.
   `office −12.5 °C` to 15 glyphs, drew a line, a disc and text on a CPU surface and encoded a
   3,927-byte PNG. WebAssembly is a supported target for them, with no reason to rule them out.
 * **The managed row is a lower bound.** It has OpenFontSharp and Meziantou with no shaper, and
-  is already a larger compressed download than HarfBuzz. Of its bytes, 695,065 are framework
-  code-page tables that the client pulled in. The HarfBuzz row in turn has no outline reader and
-  no Unicode segmentation. Neither row is a complete text stack.
+  is already a larger compressed download than HarfBuzz. Of the 1,074,869 bytes it adds, 243,993 are
+  OpenFontSharp and 695,065 are the framework code-page tables that OpenFontSharp needs.
+  [Our own reader](typography-shaping-comparison.md#result-of-the-reader-trial) needs neither and added
+  13,312 bytes to a trimmed desktop client. Measure this row again with it. The HarfBuzz row in turn has
+  no outline reader and no Unicode segmentation. Neither row is a complete text stack.
 * **The relink is the real difference.** The first four rows were published on a machine with
   the workload, which relinks and drops the globalization data. The stock row is what an
   application without the workload ships. It counts one of the three ICU data files, the one
@@ -215,16 +217,16 @@ Optimize scratch storage and empty feature requests before drawing conclusions a
 
 Native code would win three things. It matches 56 of 56 difficult runs today against 33. It
 replaces a forked shaper and a rasterizer that we would otherwise write and keep. Its upstream
-is an established repository with many contributors, where ours are two young single-maintainer
-projects. Its costs are native files for every platform and consumer, a second Linux package,
-and a workload and relink for every browser application. The plans stay managed because the
+is an established repository with many contributors, where we would own a font reader and a fork of a
+young single-maintainer project. Its costs are native files for every platform and consumer, a second
+Linux package, and a workload and relink for every browser application. The plans stay managed because the
 product requirement is that nothing beyond the shared framework ships. That choice is recorded
 with [its accepted costs](drawing-typography-plan.md#reconsidered-in-december-2026).
 
 * **Shaping.** The differences give us [specific managed fixes to test](typography-shaping-work.md).
   The prototype still has room to reduce scratch allocations. If a required script remains
   impractical to support, compare direct HarfBuzzSharp with the managed shaper using the
-  same OpenFontSharp outlines and layout.
+  same outlines and layout.
 * **Rendering.** Drawing ink in a smoke test tells us little about rendering a complete
   chart. Establish a managed baseline for a small chart, a dense scatter plot and a
   mixed-direction report. If the renderer misses a quality or performance target, replay

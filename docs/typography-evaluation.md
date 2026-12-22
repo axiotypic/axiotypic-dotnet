@@ -1,7 +1,9 @@
 # Choosing a managed typography engine
 
-**Proposal after the trials.** The [production plan](typography-production-plan.md) proposes
-OpenFontSharp with a forked SharpAstro lookup engine and a shared Unicode provider.
+**Record of the first trials.** They favored OpenFontSharp with a forked SharpAstro lookup engine
+and a shared Unicode provider. A later [reader trial](typography-shaping-comparison.md#result-of-the-reader-trial)
+replaced OpenFontSharp with our own reader, and the [production plan](typography-production-plan.md)
+follows it.
 Build the text model, font selection, layout and public APIs in [Axiotypic.Typography](typography.md).
 The comparisons below describe the original published packages.
 
@@ -11,11 +13,11 @@ sizes. It includes additional stress cases alongside the original 28 runs below.
 The [hybrid experiment](typography-hybrid/README.md) tests 50 targeted language and feature
 cases using a new planner with the existing SharpAstro lookup code.
 
-| Responsibility | First choice | Limit or fallback |
+| Responsibility | Choice after these trials | Limit or fallback |
 | --- | --- | --- |
 | Scalar decoding and indexing | .NET `Rune.DecodeFromUtf16`, spans and checked UTF-16 ranges | Reject malformed input at its original position. Use the same indexing in both languages. |
 | Unicode properties, segmentation, normalization and bidi | [Meziantou.Framework.Unicode 2.0.19](https://www.nuget.org/packages/Meziantou.Framework.Unicode/2.0.19), specifically the `net11.0` asset, Unicode 18.0.0 | Keep the data version explicit. [Unicode.Bidi 0.4.0](https://www.nuget.org/packages/Unicode.Bidi/0.4.0) is a credible standalone bidi alternative. |
-| Font reading and outlines | [OpenFontSharp 1.5.1](https://www.nuget.org/packages/OpenFontSharp/1.5.1) in Unicode mode | Use one snapshot per face. Skip advanced layout parsing in this reader. |
+| Font reading and outlines | [OpenFontSharp 1.5.1](https://www.nuget.org/packages/OpenFontSharp/1.5.1) in Unicode mode, since replaced by [our own reader](typography-shaping-comparison.md#result-of-the-reader-trial) | Use one snapshot per face. |
 | OpenType lookup execution | [Selected SharpAstro source](typography-upstream.md) with our run planner | Keep [SharpAstro.Fonts](https://www.nuget.org/packages/SharpAstro.Fonts/3.2.1951) and [SharpAstro.Fonts.Shaping](https://www.nuget.org/packages/SharpAstro.Fonts.Shaping/3.2.1951) as reference packages. |
 | Everything that combines those algorithms | Build and test here | Own input limits, source mapping, script and style boundaries, fallback, line fitting, hit testing, diagnostics, caching and the drawing bridge. |
 

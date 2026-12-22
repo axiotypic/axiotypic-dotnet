@@ -226,9 +226,8 @@ behind each stage.
 | 6. Release | Gallery, package checks, trimmed and AOT clients, the platform matrix and notices | Stages 2 to 5 | 2–4 |
 | Next increment | Coverage, strokes, compositing, pixel buffers and PNG | Stage 3 | 4–8 |
 
-Run the [reader trial](typography-shaping-comparison.md#a-reader-trial-before-the-first-change) beside
-stage 1. It takes one engineer a week and is not in the table. If it ends with our own reader, add the
-2 to 4 weeks estimated for that reader to stage 2.
+[Our own font reader](typography-shaping-comparison.md#result-of-the-reader-trial) adds 2 to 3 weeks to
+stage 2. The table and the totals below exclude it.
 
 The figures assume an engineer familiar with the area. The typography figure comes from the
 [shaping comparison](typography-shaping-comparison.md#what-we-would-have-to-build) and is the only
@@ -240,8 +239,8 @@ all of them after the first end-to-end change.
   weeks, with the figures chain close behind at 11 to 20. Typography decides the date.
 * **Two people.** One takes text. The other takes the picture and then the figures. Stages 1, 3, 5 and
   6 are then the longest chain, at 14 to 25 weeks, so the figures decide the date.
-* **One person.** Follow stages 1, 3, 2, 4, 5 and 6. That is 22 to 41 weeks, or
-  23 to 42 with the reader trial, and gives an unlabeled SVG first.
+* **One person.** Follow stages 1, 3, 2, 4, 5 and 6. That is 22 to 41 weeks, and gives an
+  unlabeled SVG first.
 
 Moving bitmaps to the next increment takes 4 to 8 weeks out of the first release.
 

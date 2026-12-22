@@ -10,8 +10,9 @@ A small bridge records a laid-out line of text in a picture. [Plot](plotting-pla
 first consumer. Neither family knows about charts, statistics, controls or windows.
 
 Build the public .NET contracts, geometry, recording, layout policy and renderers here.
-The [typography production plan](typography-production-plan.md) proposes OpenFontSharp for
-reading, a one-time fork of a SharpAstro source subset for shaping and Meziantou for Unicode.
+The [typography production plan](typography-production-plan.md) uses [our own font
+reader](typography-shaping-comparison.md#result-of-the-reader-trial), a one-time fork of a SharpAstro
+source subset for shaping and Meziantou for Unicode.
 The [evaluation](typography-evaluation.md) and [deployment comparison](typography-shaping-comparison.md)
 explain the trade-offs. The [hybrid prototype](typography-hybrid/README.md) verifies run-wide
 feature controls and named language systems without graphics packages.
@@ -83,17 +84,18 @@ cross-platform shaping and rendering in place of code we would own. The
 | --- | --- | --- | --- |
 | Difficult shaping runs matched | 33 of 56 today, with 23 [cases to close](typography-shaping-work.md#case-register) | 56 of 56 | 56 of 56 |
 | Code we own | A forked shaper, a rasterizer, strokes, compositing and PNG framing | The rasterizer and PNG framing | Adapters and the SVG writer |
-| Upstream | Two young single-maintainer projects and one established one | The HarfBuzz binding in the `dotnet/SkiaSharp` repository | The Skia binding in the same repository |
+| Upstream | One young single-maintainer project, forked once, and one established one | The HarfBuzz binding in the `dotnet/SkiaSharp` repository | The Skia binding in the same repository |
 | Native files per desktop platform | None | 2.5 to 3.7 MiB | A further 10.8 to 15.4 MiB |
-| Browser download, Brotli, over a bare client | 0.30 MB for the reader and Unicode data, before the shaper | 0.24 MB | 1.24 MB with HarfBuzz |
+| Browser download, Brotli, over a bare client | 0.30 MB for OpenFontSharp and Unicode data, before the shaper. Not measured with our own reader | 0.24 MB | 1.24 MB with HarfBuzz |
 | Browser build | Ordinary IL. No workload | Every consuming app installs `wasm-tools` and relinks | The same |
 | Linux | Nothing to add | The main package covers Windows and macOS. Linux needs a further native package | The same, with a choice between a fontconfig build and one with no dependencies |
 | Rendering speed | Unmeasured. Interpreted in the browser unless the app compiles ahead of time | Unmeasured for our rasterizer | Compiled Skia |
 
 The native route wins on script coverage, on the amount of code to own and on upstream health.
-In the browser its shaper is a smaller download than the managed reader and Unicode data
-alone. Both libraries linked against the
-Emscripten version that .NET 11 uses and ran in a browser, so WebAssembly is no barrier to them.
+In the browser its shaper was a smaller download than OpenFontSharp and Unicode data alone, though
+[our own reader](typography-skia-review.md#in-the-browser) removes most of those bytes. Both
+libraries linked against the Emscripten version that .NET 11 uses and ran in a browser, so
+WebAssembly is no barrier to them.
 
 The decision is to stay fully managed all the same, for three reasons.
 
@@ -130,10 +132,10 @@ is scheduled.
 | --- | --- | --- |
 | End of shaper qualification | A case in a script the preview must support stays open, or the text line has taken more than its upper estimate of 14 engineer-weeks | HarfBuzzSharp behind the existing single-run adapter, with the reader and layout unchanged |
 | First dense plot on the managed rasterizer | It misses the render-time budget set from the benchmark, on the desktop or in the browser interpreter | An optional `Axiotypic.Drawing.Skia` package that replays the same picture. Drawing and SVG stay as they are |
-| An upstream pin older than twelve months with fixes we need | We have become the only maintainer of code we did not write | Our own reader for the supported font subset, or the native shaper |
+| An upstream pin older than twelve months with fixes we need | We have become the only maintainer of code we did not write | Replace the pinned component, or use the native shaper |
 
-If the [reader trial](typography-shaping-comparison.md#a-reader-trial-before-the-first-change) ends with
-our own reader, raise the 14 weeks in the first row by the 2 to 4 that the reader is estimated to take.
+[Our own font reader](typography-shaping-comparison.md#result-of-the-reader-trial) adds 2 to 3 weeks,
+so the limit in the first row is 16 to 17 engineer-weeks.
 
 Outside those checkpoints, reopen the decision for an individual component only when a real
 requirement is at risk. In either case, gather this evidence before changing the decision.
@@ -201,7 +203,7 @@ executed comparisons. The drawing and compression entries below are metadata rev
 | [Meziantou.Framework.Unicode 2.0.19](https://www.nuget.org/packages/Meziantou.Framework.Unicode/2.0.19) | Its `net11.0` assembly passed the direct import screen and the tested Unicode 18 cases. The `net10.0` asset declares a native import. | Use the `net11.0` asset behind one adapter. Pin the Unicode version and repeat the checks on upgrades. |
 | [Unicode.Bidi 0.4.0](https://www.nuget.org/packages/Unicode.Bidi/0.4.0) | Matched both bidi corpora. | Standalone fallback if the combined Unicode provider fails qualification. |
 | [SharpAstro.Fonts.Shaping 3.2.1951](https://www.nuget.org/packages/SharpAstro.Fonts.Shaping/3.2.1951) and [Fonts](https://www.nuget.org/packages/SharpAstro.Fonts/3.2.1951) | The package graph includes six graphics and codec dependencies. | Fork the [20-file source selection](typography-upstream.md) once and own it. Keep the packages for comparison only. |
-| [OpenFontSharp 1.5.1](https://www.nuget.org/packages/OpenFontSharp/1.5.1) | In Unicode mode it matched the tested coverage and advances across five static faces. The basic shaper omits cluster information. | Use the reader and outlines. Skip its layout tables and pass original slices to the adapted shaper. |
+| [OpenFontSharp 1.5.1](https://www.nuget.org/packages/OpenFontSharp/1.5.1) | In Unicode mode it matched the tested coverage and advances across five static faces. The basic shaper omits cluster information. | [Our own reader](typography-shaping-comparison.md#result-of-the-reader-trial) replaces it. Keep it only to compare results. |
 | [SixLabors.Fonts 3.2.1](https://www.nuget.org/packages/SixLabors.Fonts/3.2.1), [ImageSharp.Drawing 3.1.3](https://www.nuget.org/packages/SixLabors.ImageSharp.Drawing/3.1.3) and [DRIT.Drawing 26.11.1964](https://www.nuget.org/packages/DRIT.Drawing/26.11.1964) | Fonts declares imports including DirectWrite, CoreText and fontconfig. ImageSharp.Drawing depends on Fonts. DRIT.Drawing also declares platform font imports. | Exclude these versions under the managed-only rule. Study [glyph rendering callbacks](https://docs.sixlabors.com/articles/fonts/customrendering.html) as an API reference. |
 | [Clipper2 1.5.4](https://www.nuget.org/packages/Clipper2/1.5.4) | The netstandard2.0 asset had no direct imports or dependencies. Its [polygon operations](https://angusj.com/clipper2/Docs/Overview.htm) include clipping and offsets with integer precision limits. | Build the simple rectangle clip. Trial Clipper2 only if consumers need arbitrary polygon booleans. Check quantization, winding, overflow and curve flattening first. |
 | [ZLibDotNet 0.1.1](https://www.nuget.org/packages/ZLibDotNet/0.1.1) and [SharpZipLib 1.4.2](https://www.nuget.org/packages/SharpZipLib/1.4.2) | Their respective net7.0 and net6.0 assets had no package dependencies or direct native imports. Their latest releases date from March 2024 and January 2023. | Not needed. The framework compressor is within the rule, is maintained with the runtime and is one fewer dependency. |

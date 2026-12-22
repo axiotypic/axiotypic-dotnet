@@ -82,7 +82,7 @@ no obligation to follow.
 | Upstream goes quiet or changes direction | Nothing changes here. Stop the reading when it stops paying. |
 | Someone proposes replacing our copy with a newer upstream tree | That is a new evaluation, with the full comparison and the [native checkpoint](drawing-typography-plan.md#when-to-reconsider-native-libraries) on the table. It is never a routine refresh. |
 
-Change the forked source, OpenFontSharp, Meziantou, the test fonts and the reference generator
+Change the forked source, the font reader, Meziantou, the test fonts and the reference generator
 in separate changes whenever possible. A necessary coupled change needs an old and new
 comparison isolating each changed dimension. Never change a reference value merely to match a
 new implementation. A change in glyph advance can move every tick on a plot.
@@ -99,8 +99,7 @@ for a file-to-origin list in `THIRD-PARTY-NOTICES.txt` and
 at the NuGet package root. Check the actual archive, including symbols and source references.
 The notice stays with the files however far they change.
 
-Review [OpenFontSharp's component notices](https://github.com/SmithSoft-Studios/OpenFontSharp/blob/4f4cc6a48b0c32cb251794776ad27bec01b57030/LICENSE.md)
-and [Unicode data terms](https://www.unicode.org/license.txt) for the material distributed.
+Review the [Unicode data terms](https://www.unicode.org/license.txt) for the material distributed.
 Pack the [DejaVu license](https://dejavu-fonts.github.io/License.html) with the default face
 package and ship the font file unmodified.
 Keep test fonts and UCD fixtures outside the runtime package. Track origin, version, hash and
