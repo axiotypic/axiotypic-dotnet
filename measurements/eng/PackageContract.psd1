@@ -1,6 +1,6 @@
 @{
   # Compare each package's API with this release. Advance it once a release is on the feed.
-  Baseline = 'v0.19.0'
+  Baseline = 'v0.20.0'
 
   ReleaseOrder = @('Axiotypic.Measurements', 'Axiotypic.Observations', 'Axiotypic.Measurements.Numerics')
 
