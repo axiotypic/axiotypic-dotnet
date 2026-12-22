@@ -26,14 +26,19 @@ internal static class ConlluText
     }
 
     /// <summary>
-    /// Checks that no field added a column or a row to <paramref name="row"/>.
+    /// Checks that no field is empty or added a column or a row to <paramref name="row"/>.
     /// </summary>
-    /// <exception cref="FormatException">A field contains a tab or a line break.</exception>
+    /// <exception cref="FormatException">A field is empty, or contains a tab or a line break.</exception>
     public static void ThrowIfNotOneRow(ReadOnlySpan<char> row)
     {
         if (row.Count('\t') != 9 || row.ContainsAny('\r', '\n'))
         {
             throw new FormatException("A CoNLL-U field cannot contain a tab or a line break.");
+        }
+
+        if (row.Contains("\t\t", StringComparison.Ordinal) || row[^1] == '\t')
+        {
+            throw new FormatException("A CoNLL-U field cannot be empty.");
         }
     }
 

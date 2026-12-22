@@ -52,9 +52,9 @@ token keeps its own row and attributes separate from its words.
 - The reader supports basic Universal Dependencies and multiword tokens. It skips
   enhanced dependencies (the `DEPS` column), empty-node rows, and features on the row
   of a multiword token, such as `Typo=Yes`.
-- Writing throws a `FormatException` for content that CoNLL-U cannot represent, such as a
-  tab or line break in a field, or a token without consecutive words. A line break in
-  `Text` is written as a space.
+- Writing throws a `FormatException` for content that CoNLL-U cannot represent, such as an
+  empty field, a tab or line break in a field, a negative head, or a token without
+  consecutive words. A line break in `Text` is written as a space.
 - Dependency tags support one lowercase ASCII subtype after a universal base relation,
   such as `nmod:gen`. The reader checks the syntax and the 32-character limit.
   The treebank defines the meaning of each subtype.

@@ -418,6 +418,11 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
     {
         charsWritten = 0;
 
+        if (HeadIndex < 0)
+        {
+            throw new FormatException("CoNLL-U cannot represent a negative head.");
+        }
+
         // CoNLL-U has one form in every culture.
         format = default;
         provider = CultureInfo.InvariantCulture;

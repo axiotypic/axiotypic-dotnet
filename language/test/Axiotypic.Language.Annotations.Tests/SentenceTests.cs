@@ -428,6 +428,20 @@ public class SentenceTests
         Assert.Throws<FormatException>(() => (sentence with { Id = text }).ToString());
     }
 
+    [Fact]
+    public void ToStringRefusesAnEmptyFieldOrANegativeHead()
+    {
+        var word = Word.Parse(Row("1", "a"), CultureInfo.InvariantCulture);
+
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Form = default }] });
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Lemma = default(TokenText) }] });
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Pos = default }] });
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { AltPos = default(PosTag) }] });
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { HeadIndex = -5 }] });
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Relation = default(UniversalRelationTag) }] });
+        AssertCannotBeWritten(new Token { Text = default, Words = [word, word with { Index = 2 }] });
+    }
+
     private static void AssertCannotBeWritten(Token token)
     {
         Assert.Throws<FormatException>(() => token.ToString());
