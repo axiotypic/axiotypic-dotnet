@@ -11,7 +11,7 @@ design, the plan wins.
 | --- | --- |
 | Released in 0.20.0 | Collections, Globalization, Language, Localization, Measurements, Observations, Numerics, Ranges, Outcomes, Notifications and Values, with their F# companions and generators |
 | Built and tested, no package | Modelling, Regression, Bayesian and its F# companion, Learning, Learning Gaussian processes, and the Numerics libraries for Gaussian processes and automatic differentiation |
-| Accepted, not started | [Typography, Drawing and Plot](plotting-implementation-plan.md), 35 pull requests in six stages |
+| Accepted, just started | [Typography, Drawing and Plot](plotting-implementation-plan.md), 35 pull requests in six stages. The first two are [in review](#tasks-under-way) |
 | Proposed, not accepted | [Validation](numerical-validation.md) in five parts, and the [documentation site](documentation-site.md) in five steps |
 
 The solution builds with no warnings and all 18,236 tests pass on Windows x64.
@@ -70,6 +70,13 @@ can own several streams.
 T, D and P keep the task numbers in the [plotting implementation plan](plotting-implementation-plan.md#the-pull-requests).
 Its contract changes C1 and C2 belong to the owner of P. Its release changes R1 to R4 belong to F and P together.
 
+## Tasks under way
+
+| Task | Pull request | Next step |
+| --- | --- | --- |
+| **C1** | [Add the typography, drawing and plot families](https://github.com/axiotypic/axiotypic-dotnet/pull/3) | Review and merge. Most of the Plot work waits for it. |
+| **T1** | [Record the font reader trial](https://github.com/axiotypic/axiotypic-dotnet/pull/5) | Decide whether to own the reader. T5 waits for the answer. |
+
 ## Tasks ready to assign
 
 None of these waits for another task. V and W need only the first [decision](#decisions-needed). Sizes are relative:
@@ -90,11 +97,9 @@ None of these waits for another task. V and W need only the first [decision](#de
 | **V2** | Compare with six [published posteriors](numerical-validation.md#2-published-posteriors) | M | All six pass with fixed seeds and thresholds chosen in advance |
 | **V3** | Add the [remaining NIST datasets](numerical-validation.md#3-the-remaining-nist-datasets) | M | All 26 have a test |
 | **V4** | Write [R and ArviZ reference values](numerical-validation.md#4-reproducible-r-and-arviz-fixtures) to JSON from locked scripts | M | No expected value from either exists only as a constant in a test |
-| **C1** | Add the empty [typography, drawing and plot families](plotting-implementation-plan.md#stage-1-contracts-1-to-2-weeks) | S | CI passes, and `dotnet pack` gives the same packages as before |
-| **T1** | Run the [font reader trial](typography-shaping-comparison.md#a-reader-trial-before-the-first-change) | S | The comparison page says whether to own the reader, with the counts |
 | **W1** | Build the [site prototype](documentation-site.md#work-plan) locally | M | The prototype meets its four success criteria |
 
-If there are too few people for all of them, start with F3, F4, S1, C1, T1 and V1. Those hold up the most later work.
+If there are too few people for all of them, start with F3, F4, S1 and V1. Those hold up the most later work.
 
 ## Tasks that follow
 
@@ -177,15 +182,15 @@ Keep changes to them small and merge them quickly.
 5. Link the merged pull requests from the issue, and update the plan in the same pull request when its scope changes.
 
 An AI agent can carry out a task, but a person owns it, reviews it and answers for it. The tasks that suit an agent best
-have an exact check: F3, L1, V2, V3, V4, C1 and T3. Keep people closest to the work that sets a contract: F4, S1, C2 and
+have an exact check: F3, L1, V2, V3, V4 and T3. Keep people closest to the work that sets a contract: F4, S1, C2 and
 the review of T8 and P4.
 
 ### Dividing the streams
 
 | People | Suggested split |
 | --- | --- |
-| Two | One takes F, S, N and V. One takes C1, D and P, then T. L and W wait. |
-| Three | One takes F, S and L. One takes N and V. One takes C1, T, D and P. W1 fills gaps. |
+| Two | One takes F, S, N and V. One takes D and P, then T. L and W wait. |
+| Three | One takes F, S and L. One takes N and V. One takes T, D and P. W1 fills gaps. |
 | Five | F with S and L. N with V. T. D, then P with its owner. W with the citation audit. |
 
 The plotting plan estimates [22 to 41 weeks](plotting-implementation-plan.md#order-and-staffing) for one person and 11 to
@@ -203,4 +208,5 @@ tasks in each stream before promising dates.
 | Public documentation | [Documentation site](documentation-site.md) |
 | Releases | [Versioning and releases](versioning.md) |
 
-Review this page at each release. Remove finished tasks, and move any that are now ready into the first table.
+Review this page at each release. Remove finished tasks, and move the others between the tables as they start
+or become ready.
