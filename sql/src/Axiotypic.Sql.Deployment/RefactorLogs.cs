@@ -306,8 +306,18 @@ internal static class RefactorLogs
         if (!string.Equals(committedKeys, builtKeys, StringComparison.Ordinal))
         {
             problems.Add(new SqlProjectProblem(dacpac.FileName, $"records the refactor operations [{builtKeys}], but the project's file records [{committedKeys}]. Build the project again."));
+            return;
+        }
+
+        foreach (var (operation, now) in built.Select(Describe).Zip((committed ?? []).Select(Describe)).Where(pair => pair.First != pair.Second))
+        {
+            problems.Add(new SqlProjectProblem(dacpac.FileName, $"records {operation}, but the project's file has {now}. Build the project again."));
         }
     }
+
+    // What an operation does, whichever way its names are written.
+    private static string Describe(RefactorLogOperation operation) =>
+        $"{operation.Name} {operation.Key} of {operation.ElementType} {SqlModelName.Format(ParseName(operation.ElementName, "ElementName"))} to {SqlModelName.Format(NameAfter(operation))}";
 
     // The *.refactorlog files beneath a project directory, project-relative, outside its build output.
     private static List<string> FindFiles(string projectDirectory)

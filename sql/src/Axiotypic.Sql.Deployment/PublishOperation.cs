@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Microsoft.Data.SqlClient;
+
 namespace Axiotypic.Sql.Deployment;
 
 /// <summary>
@@ -68,23 +70,42 @@ internal sealed class PublishOperation(SqlDeploymentSettings settings, SqlPackag
             return;
         }
 
+        var skipped = await SkippedSteps.FindAsync(settings.Journal, dacpac, target, cancellationToken).ConfigureAwait(false);
+
         // From here the database may have changed, so each failure says how far the publish got. Nothing after
         // sqlpackage observes cancellation, because a publish that landed must still be recorded.
         Advance(PublishPhase.Publishing);
         _artifacts["publishLog"] = PublishLogFile;
-        var result = await sqlPackage.PublishAsync(dacpac.Path, profile.Path, target, overrides, Path.Combine(output, PublishLogFile), cancellationToken).ConfigureAwait(false);
+        PublishRunResult result;
+        try
+        {
+            result = await sqlPackage.PublishAsync(dacpac.Path, profile.Path, target, overrides, Path.Combine(output, PublishLogFile), cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            _ = await TryRecordAsync(skipped).ConfigureAwait(false);
+            throw;
+        }
+
+        // Before anything else can fail or write a row.
+        var unrecorded = await TryRecordAsync(skipped).ConfigureAwait(false);
         if (!result.Succeeded)
         {
-            throw new SqlDeploymentException($"sqlpackage /Action:Publish failed: {SqlPackage.LastLines(result.Output)}");
+            throw new SqlDeploymentException($"sqlpackage /Action:Publish failed: {SqlPackage.LastLines(result.Output)}{unrecorded}");
         }
 
         var journal = new ReleaseJournal(settings.Journal);
         var applied = new AppliedRelease(check.Section.Repository, check.Section.Release, check.Section.Commit, dacpac.Sha256, DateTimeOffset.UtcNow, request.RunUrl);
         Advance(PublishPhase.Recording);
-        await File.WriteAllTextAsync(Path.Combine(output, JournalFile), journal.InsertStatement(applied), CancellationToken.None).ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(output, JournalFile), journal.InsertStatement(applied) + skipped.InsertStatements(), CancellationToken.None).ConfigureAwait(false);
         _artifacts["journalRow"] = JournalFile;
 
         Advance(PublishPhase.Confirming);
+        if (unrecorded.Length > 0)
+        {
+            throw new SqlDeploymentException(unrecorded.TrimStart());
+        }
+
         var confirmPath = Path.Combine(output, ConfirmReportFile);
         await sqlPackage.RunActionAsync("DeployReport", dacpac.Path, profile.Path, target, overrides, confirmPath, CancellationToken.None).ConfigureAwait(false);
         _artifacts["confirmReport"] = ConfirmReportFile;
@@ -100,6 +121,21 @@ internal sealed class PublishOperation(SqlDeploymentSettings settings, SqlPackag
         await journal.InsertAsync(target, applied, CancellationToken.None).ConfigureAwait(false);
         Advance(PublishPhase.Recorded);
         _publish = _publish with { Applied = applied };
+    }
+
+    // A publish that failed can have created the journal, and its other scripts can have written rows. So the steps that it
+    // skipped are recorded all the same. Returns what to add to the failure when they could not be.
+    private async Task<string> TryRecordAsync(SkippedSteps skipped)
+    {
+        try
+        {
+            await skipped.RecordAsync(request.Target, CancellationToken.None).ConfigureAwait(false);
+            return "";
+        }
+        catch (Exception exception) when (exception is SqlException or SqlDeploymentException)
+        {
+            return $" The pre-deployment steps that the publish skipped could not be recorded ({exception.Message}). Before anything writes to the database, run this on it: {skipped.InsertStatements()}";
+        }
     }
 
     // Runs the report's own gates again, and compares the script with the one that was read.

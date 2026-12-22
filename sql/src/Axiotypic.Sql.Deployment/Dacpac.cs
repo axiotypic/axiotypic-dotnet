@@ -47,7 +47,11 @@ internal sealed class Dacpac
 
     private XNamespace Namespace => _model.Root!.Name.Namespace;
 
-    public static async Task<Dacpac> OpenAsync(string path, CancellationToken cancellationToken)
+    /// <summary>
+    /// Opens a DACPAC. Given a directory, it writes there the bytes that it read, and <see cref="Path"/> is that copy. So
+    /// whatever later happens to the original, sqlpackage reads the file that <see cref="Sha256"/> identifies.
+    /// </summary>
+    public static async Task<Dacpac> OpenAsync(string path, CancellationToken cancellationToken, string? copyTo = null)
     {
         if (!File.Exists(path))
         {
@@ -61,8 +65,15 @@ internal sealed class Dacpac
             var metadata = ReadEntry(archive, "DacMetadata.xml") ?? throw new SqlDeploymentException($"{path} has no DacMetadata.xml part.");
             var model = ReadEntry(archive, "model.xml") ?? throw new SqlDeploymentException($"{path} has no model.xml part.");
             var version = XDocument.Parse(metadata).Root?.Elements().FirstOrDefault(element => element.Name.LocalName == "Version")?.Value;
+            var opened = path;
+            if (copyTo is { })
+            {
+                opened = System.IO.Path.Combine(Directory.CreateDirectory(copyTo).FullName, System.IO.Path.GetFileName(path));
+                await File.WriteAllBytesAsync(opened, bytes, cancellationToken).ConfigureAwait(false);
+            }
+
             return new Dacpac(
-                path,
+                opened,
                 Convert.ToHexStringLower(SHA256.HashData(bytes)),
                 version,
                 XDocument.Parse(model),

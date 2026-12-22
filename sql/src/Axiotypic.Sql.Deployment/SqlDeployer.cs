@@ -138,7 +138,8 @@ public sealed class SqlDeployer
                 var check = new UpgradeCheck(
                     _settings, _sqlPackage, _log, request, target, output,
                     await PublishProfile.ForPublishAsync(_settings, request.Environment, scratch, cancellationToken).ConfigureAwait(false),
-                    await PublishProfile.ForReportAsync(_settings, request.Environment, scratch, cancellationToken).ConfigureAwait(false));
+                    await PublishProfile.ForReportAsync(_settings, request.Environment, scratch, cancellationToken).ConfigureAwait(false),
+                    scratch);
                 return await check.RunAsync(verdict, exception => DescribeAsync(exception, target.Redact), cancellationToken).ConfigureAwait(false);
             }).ConfigureAwait(false);
         }

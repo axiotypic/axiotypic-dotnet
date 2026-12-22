@@ -19,9 +19,13 @@ internal static partial class ColumnRetirements
     {
         var steps = StepIds(dacpac.PostDeployment);
         var columns = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var line in dacpac.PreDeployment.Split('\n').Select(line => line.TrimEnd('\r')))
+        var state = default(SqlCmdLineState);
+        foreach (var line in dacpac.PreDeployment.TrimStart('\ufeff').Split('\n').Select(line => line.TrimEnd('\r')))
         {
-            if (!line.StartsWith(marker, StringComparison.Ordinal))
+            // Only a line that starts in code can be a comment line. Within a string or a block comment, the marker is text.
+            var inCode = state.InCode;
+            state = inCode && line.TrimStart() is [':', ..] ? state : state.After(line);
+            if (!inCode || !line.StartsWith(marker, StringComparison.Ordinal))
             {
                 continue;
             }

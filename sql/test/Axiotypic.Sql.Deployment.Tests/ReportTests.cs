@@ -18,7 +18,7 @@ public sealed class ReportTests(SqlProjects projects)
         var verdict = await deployment.ReportAsync("Additive");
 
         verdict.AssertOutcome(DeploymentOutcome.Permitted);
-        Assert.Equal(["collation", "destructive", "dataLoss", "refactorLog"], verdict.Gates.Select(gate => gate.Name));
+        Assert.Equal(["collation", "destructive", "dataLoss", "refactorLog", "stepJournal"], verdict.Gates.Select(gate => gate.Name));
         Assert.Contains("[added]", await File.ReadAllTextAsync(Path.Combine(deployment.Output, verdict.Artifacts["script"]), TestContext.Current.CancellationToken), StringComparison.Ordinal);
         Assert.Equal(DBNull.Value, await deployment.Database.ScalarAsync("select col_length('dbo.widget', 'added')"));
     }

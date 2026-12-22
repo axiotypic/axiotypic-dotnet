@@ -31,7 +31,8 @@ internal sealed partial class UpgradeCheck(
     SqlServerTarget database,
     string output,
     PublishProfile publishProfile,
-    PublishProfile reportProfile)
+    PublishProfile reportProfile,
+    string scratch)
 {
     private const string PreviousLogFile = "previous.log";
     private const string InstallLogFile = "install.log";
@@ -65,6 +66,8 @@ internal sealed partial class UpgradeCheck(
     private IReadOnlyDictionary<string, string>? _previousNames;
     private IReadOnlyList<ProjectStep> _candidateSteps = [];
     private StepPlan? _plan;
+    // The step journal as the publish finds it.
+    private StepJournal _journal = new(false, new Dictionary<string, IReadOnlyDictionary<string, string?>>());
     private DatabaseLock? _lock;
     private DatabaseIdentity? _identity;
     private string _current = "read";
@@ -239,7 +242,7 @@ internal sealed partial class UpgradeCheck(
 
         await StageAsync("steps", () => CheckJournaledAsync(_plan!, cancellationToken)).ConfigureAwait(false);
         await StageAsync("convergence", () => ConvergeAsync(cancellationToken)).ConfigureAwait(false);
-        await StageAsync("repeat", () => RepeatAsync(_plan!.AtRepeat, cancellationToken)).ConfigureAwait(false);
+        await StageAsync("repeat", () => RepeatAsync(cancellationToken)).ConfigureAwait(false);
     }
 
     private async Task CheckNewAsync(CancellationToken cancellationToken)
@@ -253,27 +256,14 @@ internal sealed partial class UpgradeCheck(
                 : throw new Refusal($"The DACPAC did not publish to an empty database: {ExplainInstall(result.Output)}");
         }).ConfigureAwait(false);
 
-        var atRepeat = new HashSet<string>(StringComparer.Ordinal);
         await StageAsync("steps", async () =>
         {
-            // A post step was journaled by the install. A pre step ran before the journal's table was created, so the
-            // next publish journals it.
             var journal = await ReadJournalAsync(cancellationToken).ConfigureAwait(false);
             foreach (var step in _candidateSteps)
             {
                 _steps.Add(new CheckedStep(step.Id, step.Side, StepPlanKind.Carried));
-                if (journal.Rows.TryGetValue(step.Id, out var row))
-                {
-                    ThrowIfWrong(step, row);
-                }
-                else if (step.Side is StepSide.Pre)
-                {
-                    _ = atRepeat.Add(step.Id);
-                }
-                else
-                {
-                    throw new Refusal($"The DACPAC carries step {step.Id} (post), but the install left no journal row for it.");
-                }
+                ThrowIfWrong(step, journal.Rows.GetValueOrDefault(step.Id)
+                    ?? throw new Refusal($"The DACPAC carries step {step.Id} ({step.Side.Name()}), but the install left no journal row for it."));
             }
 
             if (_steps.Count > 0)
@@ -281,11 +271,11 @@ internal sealed partial class UpgradeCheck(
                 _notes.Add($"A new database has nothing for a once-only step to change, so no fixture ran for {string.Join(", ", _steps.Select(step => step.Id))}.");
             }
 
-            return $"{_steps.Count - atRepeat.Count} step(s) journaled by the install. {atRepeat.Count} pre step(s) left for the next publish to journal.";
+            return $"{_steps.Count} step(s) journaled by the install.";
         }).ConfigureAwait(false);
 
         await StageAsync("convergence", () => ConvergeAsync(cancellationToken)).ConfigureAwait(false);
-        await StageAsync("repeat", () => RepeatAsync(atRepeat, cancellationToken)).ConfigureAwait(false);
+        await StageAsync("repeat", () => RepeatAsync(cancellationToken)).ConfigureAwait(false);
     }
 
     private async Task<string> InstallPreviousAsync(CancellationToken cancellationToken)
@@ -302,6 +292,12 @@ internal sealed partial class UpgradeCheck(
         _lock ??= await DatabaseLock.AcquireAsync(settings.UpgradeCheck.DatabaseLock, _master, database.Database, cancellationToken).ConfigureAwait(false);
         var result = await _throwaway.InstallAsync(dacpac, publishProfile.Path, logPath, cancellationToken).ConfigureAwait(false);
         _identity = result.Created;
+        if (result.Succeeded)
+        {
+            // As a publish to an empty database does.
+            await SkippedSteps.OnEmptyDatabase(settings.Journal, dacpac).RecordAsync(database, cancellationToken).ConfigureAwait(false);
+        }
+
         return result;
     }
 
@@ -360,6 +356,8 @@ internal sealed partial class UpgradeCheck(
             await RunFixtureAsync(step, step.SeedPath!, "the step had nothing to change", cancellationToken).ConfigureAwait(false);
         }
 
+        // After each install, because an install writes the rows again.
+        _journal = await ReadJournalAsync(cancellationToken).ConfigureAwait(false);
         return $"{_seed.Count(table => table.Outcome is SeedOutcome.Seeded)} of {_seed.Count} changed table(s) given a row. " +
             $"{_plan.New.Count(step => step.SeedPath is { })} step seed fixture(s) run.";
     }
@@ -390,12 +388,13 @@ internal sealed partial class UpgradeCheck(
         return _candidate.TableBoundObjects().TryGetValue(key, out var table) ? (PreviousName(table), constraint) : null;
     }
 
+    // Every later stage reads the copies, so a build that replaces a DACPAC meanwhile changes nothing here.
     private async Task<string> ReadAsync(CancellationToken cancellationToken)
     {
-        _candidate = await Dacpac.OpenAsync(Path.GetFullPath(request.DacpacPath), cancellationToken).ConfigureAwait(false);
+        _candidate = await Dacpac.OpenAsync(Path.GetFullPath(request.DacpacPath), cancellationToken, copyTo: Path.Combine(scratch, "candidate")).ConfigureAwait(false);
         if (request.PreviousDacpacPath is { } previous)
         {
-            _previous = await Dacpac.OpenAsync(Path.GetFullPath(previous), cancellationToken).ConfigureAwait(false);
+            _previous = await Dacpac.OpenAsync(Path.GetFullPath(previous), cancellationToken, copyTo: Path.Combine(scratch, "previous")).ConfigureAwait(false);
         }
 
         _candidateSteps = WithFixtures(OnceOnlySteps.InDacpac(_candidate));
@@ -441,11 +440,17 @@ internal sealed partial class UpgradeCheck(
     // Sorts the steps by what the check does with each around the publish:
     //  - Journaled already: it must not run again.
     //  - New: its seed runs before the publish and its assert after, and it must be journaled once.
-    //  - Carried by the previous DACPAC and not journaled: a pre step, which ran before the install created the journal.
-    //    The database already has the schema its fixtures were written for, so neither runs.
-    // A pre step that runs before the publish that creates the journal is journaled by the repeat instead.
+    //  - Carried by the previous DACPAC and not journaled: the database already has the schema its fixtures were written
+    //    for, so neither runs, but it must be journaled.
+    // A real database has rows, so a pre step needs the previous release to have the journal.
     private StepPlan PlanSteps(StepJournal journal)
     {
+        var unrecordable = _candidateSteps.Where(step => !journal.Exists && step.Side is StepSide.Pre).Select(step => step.Id).ToList();
+        if (unrecordable.Count > 0)
+        {
+            throw new Refusal(SkippedSteps.Explain(settings.Journal, string.Join(", ", unrecordable), "the previous release"));
+        }
+
         var published = OnceOnlySteps.InDacpac(_previous!).Select(step => step.Id).ToHashSet(StringComparer.Ordinal);
         var unjournaled = _candidateSteps.Where(step => !journal.Rows.ContainsKey(step.Id)).ToList();
         var carried = unjournaled.Where(step => published.Contains(step.Id)).ToList();
@@ -458,33 +463,17 @@ internal sealed partial class UpgradeCheck(
             _notes.Add($"The previous release already carries {string.Join(", ", carried.Select(step => step.Id))}, so no fixture ran for it.");
         }
 
-        var atRepeat = journal.Exists
-            ? new HashSet<string>(StringComparer.Ordinal)
-            : unjournaled.Where(step => step.Side is StepSide.Pre).Select(step => step.Id).ToHashSet(StringComparer.Ordinal);
-        return new StepPlan(added, carried, atRepeat);
+        return new StepPlan(added, carried);
     }
 
     private async Task<string> CheckJournaledAsync(StepPlan plan, CancellationToken cancellationToken)
     {
         var journal = await ReadJournalAsync(cancellationToken).ConfigureAwait(false);
+        ThrowIfRewritten(_journal, journal, "The publish");
         foreach (var step in plan.New.Concat(plan.Carried))
         {
-            var journaled = journal.Rows.TryGetValue(step.Id, out var row);
-            if (plan.AtRepeat.Contains(step.Id))
-            {
-                if (journaled)
-                {
-                    throw new Refusal($"Pre step {step.Id} was journaled by the publish that created {settings.Journal.Steps}, which a pre step cannot do. Does the post-deployment script include it?");
-                }
-            }
-            else if (!journaled)
-            {
-                throw new Refusal($"The DACPAC carries step {step.Id} ({step.Side.Name()}), but its publish left no journal row for it.");
-            }
-            else
-            {
-                ThrowIfWrong(step, row!);
-            }
+            ThrowIfWrong(step, journal.Rows.GetValueOrDefault(step.Id)
+                ?? throw new Refusal($"The DACPAC carries step {step.Id} ({step.Side.Name()}), but its publish left no journal row for it."));
         }
 
         foreach (var step in plan.New.Where(step => step.AssertPath is { }))
@@ -492,7 +481,7 @@ internal sealed partial class UpgradeCheck(
             await RunFixtureAsync(step, step.AssertPath!, "the step did not do what it claims", cancellationToken).ConfigureAwait(false);
         }
 
-        return $"{plan.New.Count + plan.Carried.Count - plan.AtRepeat.Count} step(s) journaled once. {plan.New.Count(step => step.AssertPath is { })} assert fixture(s) passed.";
+        return $"{plan.New.Count + plan.Carried.Count} step(s) journaled once. {plan.New.Count(step => step.AssertPath is { })} assert fixture(s) passed.";
     }
 
     private async Task<string> ConvergeAsync(CancellationToken cancellationToken)
@@ -516,7 +505,7 @@ internal sealed partial class UpgradeCheck(
             "Anything else is a definition that SQL Server stores in another form than the project writes it.");
     }
 
-    private async Task<string> RepeatAsync(IReadOnlySet<string> atRepeat, CancellationToken cancellationToken)
+    private async Task<string> RepeatAsync(CancellationToken cancellationToken)
     {
         var before = await DataDigest.ReadAsync(database, settings, cancellationToken).ConfigureAwait(false);
         var result = await PublishAsync("repeatPublish", RepeatLogFile, allowDataLoss: false, cancellationToken).ConfigureAwait(false);
@@ -526,40 +515,36 @@ internal sealed partial class UpgradeCheck(
         }
 
         var after = await DataDigest.ReadAsync(database, settings, cancellationToken).ConfigureAwait(false);
-        foreach (var (id, row) in before.Journal.Rows)
+        ThrowIfRewritten(before.Journal, after.Journal, "Publishing the DACPAC again");
+        if (after.Journal.Rows.Keys.FirstOrDefault(id => !before.Journal.Rows.ContainsKey(id)) is { } added)
         {
-            if (!after.Journal.Rows.TryGetValue(id, out var now))
-            {
-                throw new Refusal($"Publishing the DACPAC again removed step {id} from the journal, whose rows must stay.");
-            }
-
-            if (StepJournal.Format(row) != StepJournal.Format(now))
-            {
-                throw new Refusal($"Publishing the DACPAC again ran step {id} again, so its guard does not hold.");
-            }
-        }
-
-        foreach (var (id, row) in after.Journal.Rows.Where(pair => !before.Journal.Rows.ContainsKey(pair.Key)))
-        {
-            if (!atRepeat.Contains(id))
-            {
-                throw new Refusal($"Publishing the DACPAC again journaled step {id}, which the publish before it did not.");
-            }
-
-            ThrowIfWrong(_candidateSteps.Single(step => step.Id == id), row);
-        }
-
-        if (atRepeat.FirstOrDefault(id => !after.Journal.Rows.ContainsKey(id)) is { } missing)
-        {
-            throw new Refusal($"Pre step {missing} ran before {settings.Journal.Steps} existed, and the next publish did not journal it either.");
+            throw new Refusal($"Publishing the DACPAC again journaled step {added}, which the publish before it did not.");
         }
 
         var differences = DataDigest.Differences(before, after, settings.Journal);
         return differences.Count is 0
-            ? $"Publishing the DACPAC again changed no data{(atRepeat.Count > 0 ? $", and journaled {atRepeat.Count} pre step(s) as expected" : "")}."
+            ? $"Publishing the DACPAC again changed no data."
             : throw new Refusal(
                 $"Publishing the DACPAC again changed data in {differences.Count} table(s), so a deployment script or once-only step does not leave " +
                 $"existing rows alone: {string.Join("; ", differences.Take(8))}{(differences.Count > 8 ? " …" : "")}.");
+    }
+
+    // A journal row says what has happened to the database, so no publish may remove or change one. A release can add a
+    // column to the journal, so only the columns that a row had are compared.
+    private static void ThrowIfRewritten(StepJournal before, StepJournal after, string publish)
+    {
+        foreach (var (id, row) in before.Rows)
+        {
+            if (!after.Rows.TryGetValue(id, out var now))
+            {
+                throw new Refusal($"{publish} removed step {id} from the journal, whose rows must stay.");
+            }
+
+            if (row.FirstOrDefault(column => column.Value != now.GetValueOrDefault(column.Key)).Key is { } changed)
+            {
+                throw new Refusal($"{publish} changed the {changed} of step {id} in the journal. Either the step ran again, because its guard does not hold, or a script rewrote its row.");
+            }
+        }
     }
 
     // A step's journal row must name its own side and the DACPAC's version.
@@ -630,7 +615,7 @@ internal sealed partial class UpgradeCheck(
         return Path.Combine(output, file);
     }
 
-    private sealed record StepPlan(IReadOnlyList<ProjectStep> New, IReadOnlyList<ProjectStep> Carried, IReadOnlySet<string> AtRepeat);
+    private sealed record StepPlan(IReadOnlyList<ProjectStep> New, IReadOnlyList<ProjectStep> Carried);
 
     // A publish adds a constraint unchecked, then checks the rows it finds with an ALTER TABLE. Only that statement's
     // conflict can be the generated row's fault.

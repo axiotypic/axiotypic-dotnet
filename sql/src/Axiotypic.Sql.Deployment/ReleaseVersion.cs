@@ -55,9 +55,9 @@ internal sealed partial class ReleaseVersion : IComparable<ReleaseVersion>
 
         foreach (var (left, right) in _labels.Zip(other._labels))
         {
-            var leftNumeric = ulong.TryParse(left, NumberStyles.None, CultureInfo.InvariantCulture, out var leftNumber);
-            var rightNumeric = ulong.TryParse(right, NumberStyles.None, CultureInfo.InvariantCulture, out var rightNumber);
-            var order = leftNumeric && rightNumeric ? leftNumber.CompareTo(rightNumber)
+            var leftNumeric = left.All(char.IsAsciiDigit);
+            var rightNumeric = right.All(char.IsAsciiDigit);
+            var order = leftNumeric && rightNumeric ? CompareNumbers(left, right)
                 : leftNumeric != rightNumeric ? (leftNumeric ? -1 : 1)
                 : string.CompareOrdinal(left, right);
             if (order is not 0)
@@ -67,6 +67,15 @@ internal sealed partial class ReleaseVersion : IComparable<ReleaseVersion>
         }
 
         return _labels.Length.CompareTo(other._labels.Length);
+    }
+
+    // A label's number can be longer than any integer type holds.
+    private static int CompareNumbers(string left, string right)
+    {
+        var (leftDigits, rightDigits) = (left.TrimStart('0'), right.TrimStart('0'));
+        return leftDigits.Length != rightDigits.Length
+            ? leftDigits.Length.CompareTo(rightDigits.Length)
+            : string.CompareOrdinal(leftDigits, rightDigits);
     }
 
     [GeneratedRegex(@"\A(?<numbers>\d{1,9}(?:\.\d{1,9}){1,3})(?:-(?<label>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?\z", RegexOptions.CultureInvariant)]

@@ -11,13 +11,9 @@ namespace Axiotypic.Sql.Deployment;
 internal sealed record TableDigest(long Rows, long Checksum, IReadOnlyDictionary<string, long> Columns);
 
 /// <summary>The step journal's rows by step id, with every column as text, and whether the table exists.</summary>
-internal sealed record StepJournal(bool Exists, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string?>> Rows)
-{
-    public static string Format(IReadOnlyDictionary<string, string?> row) =>
-        string.Join("|", row.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}={pair.Value}"));
-}
+internal sealed record StepJournal(bool Exists, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string?>> Rows);
 
-/// <summary>Reads the step journal. Only the steps' own wrappers write it.</summary>
+/// <summary>Reads the step journal. The steps' own wrappers write it, and <see cref="SkippedSteps"/> for those they skip.</summary>
 [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities",
     Justification = "Only the journal's names reach the text, and the settings hold them to regular identifiers.")]
 internal sealed class StepJournalReader(JournalSettings settings)
@@ -193,7 +189,7 @@ internal sealed record DataDigest(IReadOnlyDictionary<string, TableDigest> Table
         var differences = new List<string>();
         foreach (var table in before.Tables.Keys.Union(after.Tables.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
-            if (table == journal.StepsInModel)
+            if (table == journal.Steps)
             {
                 continue;
             }

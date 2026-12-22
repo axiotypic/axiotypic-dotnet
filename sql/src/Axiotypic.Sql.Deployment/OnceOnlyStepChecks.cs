@@ -71,7 +71,7 @@ internal static partial class OnceOnlyStepChecks
                     Add($"the fixture {side}/{name} is not a <None> item in the project, so the build compiles it into the model.");
                 }
 
-                if (scripts.Values.Any(script => script.Includes.Any(include => include.Path.Equals($"{side}/{name}", StringComparison.OrdinalIgnoreCase))))
+                if (scripts.Values.Any(script => script.Includes.Contains($"{side}/{name}")))
                 {
                     Add($"a deployment script includes the fixture {side}/{name}. Fixtures run only in the upgrade check.");
                 }
@@ -152,16 +152,15 @@ internal static partial class OnceOnlyStepChecks
             return;
         }
 
-        var position = script.Includes.FindIndex(include => include.Path.Equals(relative, StringComparison.OrdinalIgnoreCase));
-        if (position < 0)
+        if (!script.Includes.Contains(relative))
         {
             add($"{script.Name} does not include the step with :r, so it never runs.");
         }
         else if (step.Side is StepSide.Post &&
-            script.Includes.Skip(script.Includes[position].End)
-                .FirstOrDefault(include => include.HasStatements && !include.Path.StartsWith(stepDirectory + "/", StringComparison.OrdinalIgnoreCase)) is { } later)
+            script.Runs.SkipWhile(path => !path.Equals(relative, StringComparison.OrdinalIgnoreCase))
+                .FirstOrDefault(path => !path.StartsWith(stepDirectory + "/", StringComparison.OrdinalIgnoreCase)) is { } later)
         {
-            add($"{script.Name} includes '{later.Path}' after this step. Post steps go last, so that they run over the data every other script writes.");
+            add($"{script.Name} runs statements of '{later}' after this step. Post steps go last, so that they run over the data every other script writes.");
         }
     }
 
@@ -174,34 +173,38 @@ internal static partial class OnceOnlyStepChecks
     [GeneratedRegex(@"^\s*go(?![^\s/-])\s*\d*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex GoLine();
 
-    // A file that a deployment script includes, relative to the project. End is where the files that it includes itself
-    // end in the list. One that only includes others has no statements of its own.
-    private sealed record IncludedFile(string Path, bool HasStatements, int End);
-
-    // The script a side's steps are included from, with every file that the build puts in it, in order.
-    private sealed record DeploymentScript(string Item, string? Name, List<IncludedFile> Includes)
+    // The script a side's steps are included from. Includes has every file that the build puts in it, and Runs has the
+    // file of each run of statements, in the order that they execute. A script that includes another has a run on either
+    // side of it. Paths are relative to the project.
+    private sealed record DeploymentScript(string Item, string? Name)
     {
+        public HashSet<string> Includes { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public List<string> Runs { get; } = [];
+
         public static DeploymentScript Read(string projectFile, string item)
         {
             var directory = Path.GetDirectoryName(projectFile)!;
             if (MsBuildProject.ReadItems(projectFile, item) is not [var name, ..])
             {
-                return new DeploymentScript(item, null, []);
+                return new DeploymentScript(item, null);
             }
 
-            var script = new DeploymentScript(item, name, []);
-            _ = script.Follow(directory, Path.GetFullPath(name, directory), []);
+            var script = new DeploymentScript(item, name);
+            script.Follow(directory, Path.GetFullPath(name, directory), []);
             return script;
         }
 
-        // Adds what a script includes, each file's own includes after it, and returns whether the script has statements of
-        // its own. The build reads :r only where a line starts in code, and takes its path from the including file.
-        private bool Follow(string directory, string path, HashSet<string> open)
+        // Adds what a script runs and includes. The build reads :r only where a line starts in code, and takes its path
+        // from the including file.
+        private void Follow(string directory, string path, HashSet<string> open)
         {
+            var relative = Path.GetRelativePath(directory, path).Replace('\\', '/');
             // The build refuses a file that includes itself, and one that is not there.
             if (!File.Exists(path) || !open.Add(path))
             {
-                return true;
+                Runs.Add(relative);
+                return;
             }
 
             var state = default(SqlCmdLineState);
@@ -211,10 +214,9 @@ internal static partial class OnceOnlyStepChecks
                 if (state.InCode && IncludeLine().Match(line) is { Success: true } include)
                 {
                     var included = Path.GetFullPath(MsBuildProject.NormalizeRelativePath(include.Groups["path"].Value), Path.GetDirectoryName(path)!);
-                    var position = Includes.Count;
-                    Includes.Add(new IncludedFile("", false, 0));
-                    var writes = Follow(directory, included, open);
-                    Includes[position] = new IncludedFile(Path.GetRelativePath(directory, included).Replace('\\', '/'), writes, Includes.Count);
+                    EndRun();
+                    _ = Includes.Add(Path.GetRelativePath(directory, included).Replace('\\', '/'));
+                    Follow(directory, included, open);
                 }
                 else if (!state.InCode || line.TrimStart() is not [':', ..])
                 {
@@ -223,8 +225,18 @@ internal static partial class OnceOnlyStepChecks
                 }
             }
 
+            EndRun();
             _ = open.Remove(path);
-            return !string.IsNullOrWhiteSpace(SqlCmdScript.StripCommentsAndStrings(own.ToString()));
+
+            void EndRun()
+            {
+                if (!string.IsNullOrWhiteSpace(SqlCmdScript.StripCommentsAndStrings(own.ToString())))
+                {
+                    Runs.Add(relative);
+                }
+
+                _ = own.Clear();
+            }
         }
     }
 }

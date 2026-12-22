@@ -83,8 +83,11 @@ internal sealed class ScriptRenames
                 ? literal.Value
                 : null;
 
-        // A name without its schema is not one that sqlpackage writes.
-        return Argument("@objname", 0) is { } name && Argument("@newname", 1) is { } newName && SqlModelName.SplitParts(name) is { Count: 2 or 3 } parts
+        // A name without its schema is not one that sqlpackage writes. An index, a statistic and a type can each share a
+        // name with a column or a table, so the type says which was renamed.
+        return Argument("@objname", 0) is { } name && Argument("@newname", 1) is { } newName && SqlModelName.SplitParts(name) is { Count: 2 or 3 } parts &&
+            (Argument("@objtype", 2) ?? "") is var type &&
+            (type.Length is 0 || type.Equals(parts.Count is 3 ? "COLUMN" : "OBJECT", StringComparison.OrdinalIgnoreCase))
             ? (parts, newName)
             : null;
     }

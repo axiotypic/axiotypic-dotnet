@@ -111,16 +111,21 @@ internal sealed class Deployment : IAsyncDisposable
         return await PublishAsync(release);
     }
 
-    public Task<DeploymentVerdict> CheckUpgradeAsync(string? previous, string project, bool fixtures = true) => Deployer().CheckUpgradeAsync(
+    public Task<DeploymentVerdict> CheckUpgradeAsync(string? previous, string project, bool fixtures = true) => CheckUpgradeAsync(
+        previous is null ? null : _projects[previous],
+        _projects[project],
+        fixtures && Directory.Exists(_projects.StepDirectory(project)) ? _projects.StepDirectory(project) : null);
+
+    public Task<DeploymentVerdict> CheckUpgradeAsync(string? previousDacpac, string dacpac, string? stepDirectory) => Deployer().CheckUpgradeAsync(
         new UpgradeCheckRequest
         {
             Database = Database.Id,
             Environment = "test",
             Server = SqlServer.Name,
             SignIn = SqlServer.SignIn,
-            DacpacPath = _projects[project],
-            PreviousDacpacPath = previous is null ? null : _projects[previous],
-            StepDirectory = fixtures && Directory.Exists(_projects.StepDirectory(project)) ? _projects.StepDirectory(project) : null,
+            DacpacPath = dacpac,
+            PreviousDacpacPath = previousDacpac,
+            StepDirectory = stepDirectory,
             OutputDirectory = NextOutput(),
         },
         TestContext.Current.CancellationToken);

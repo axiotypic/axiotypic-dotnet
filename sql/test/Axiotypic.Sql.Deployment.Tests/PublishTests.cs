@@ -17,7 +17,7 @@ public sealed class PublishTests(SqlProjects projects)
         var verdict = await deployment.ReportAndPublishAsync(release);
 
         verdict.AssertOutcome(DeploymentOutcome.Permitted);
-        Assert.Equal(["bundle", "release", "collation", "destructive", "dataLoss", "refactorLog", "reviewedScript"], verdict.Gates.Select(gate => gate.Name));
+        Assert.Equal(["bundle", "release", "collation", "destructive", "dataLoss", "refactorLog", "stepJournal", "reviewedScript"], verdict.Gates.Select(gate => gate.Name));
         Assert.Equal(PublishPhase.Recorded, verdict.Publish!.Phase);
         Assert.Equal(ReleaseOrder.First, verdict.Release!.Prior!.Order);
         Assert.IsType<short>(await deployment.Database.ScalarAsync("select col_length('dbo.widget', 'added')"));
@@ -268,6 +268,56 @@ public sealed class PublishTests(SqlProjects projects)
     }
 
     [SqlServerFact]
+    public async Task A_pre_step_skipped_on_a_new_database_does_not_run_over_the_rows_that_follow()
+    {
+        await using var deployment = await Deployment.CreateAsync(projects);
+        (await deployment.ReportAndPublishAsync(await deployment.BundleAsync("PreStep", "1.0.0"))).AssertOutcome(DeploymentOutcome.Permitted);
+        var recorded = Assert.Single((await deployment.StatusAsync()).Steps);
+        var statement = await File.ReadAllTextAsync(Path.Combine(deployment.Output, "journal-row.sql"), TestContext.Current.CancellationToken);
+        await deployment.Database.ExecuteAsync("insert into dbo.widget (id, name) values (1, 'a');");
+
+        (await deployment.ReportAndPublishAsync(await deployment.BundleAsync("PreStep", "1.1.0"))).AssertOutcome(DeploymentOutcome.Permitted);
+
+        Assert.Equal((SqlProjects.PreStepId, StepSide.Pre), (recorded.Id, recorded.Side));
+        Assert.Equal(DBNull.Value, await deployment.Database.ScalarAsync("select note from dbo.widget where id = 1"));
+        Assert.Equal(recorded, Assert.Single((await deployment.StatusAsync()).Steps));
+        // The file for recovery records it too.
+        await deployment.Database.ExecuteAsync("delete from deploy.applied_step;");
+        await deployment.Database.ExecuteAsync(statement);
+        Assert.Equal(recorded with { AppliedAt = default }, Assert.Single((await deployment.StatusAsync()).Steps) with { AppliedAt = default });
+    }
+
+    [SqlServerFact]
+    public async Task A_pre_step_is_refused_on_a_database_that_has_rows_and_no_journal()
+    {
+        await using var deployment = await Deployment.CreateAsync(projects);
+        await deployment.InstallAsync("WithoutJournal");
+        await deployment.Database.ExecuteAsync("insert into dbo.widget (id, name) values (1, 'a');");
+
+        var message = (await deployment.ReportAsync("PreStep")).AssertRefusedBy("stepJournal");
+        // The step refuses too, for a publish that has no report.
+        var step = await File.ReadAllTextAsync(projects.PreStep("PreStep"), TestContext.Current.CancellationToken);
+        var exception = await Assert.ThrowsAsync<SqlException>(() => deployment.Database.ExecuteAsync(step.Replace("\ngo\n", "\n", StringComparison.Ordinal)));
+
+        Assert.Contains(SqlProjects.PreStepId, message, StringComparison.Ordinal);
+        Assert.Contains("Publish a release that adds the journal first", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(DBNull.Value, await deployment.Database.ScalarAsync("select note from dbo.widget where id = 1"));
+    }
+
+    [SqlServerFact]
+    public async Task A_pre_step_skipped_by_a_publish_that_fails_later_is_still_recorded()
+    {
+        await using var deployment = await Deployment.CreateAsync(projects);
+
+        var verdict = await deployment.ReportAndPublishAsync(await deployment.BundleAsync("PreStepAndPostFails", "1.0.0"));
+
+        verdict.AssertOutcome(DeploymentOutcome.Failed);
+        Assert.Contains("the post-deployment script fails", verdict.Failure, StringComparison.Ordinal);
+        Assert.Equal(1, await deployment.Database.ScalarAsync("select count(*) from dbo.widget where note is null"));
+        Assert.Equal(SqlProjects.PreStepId, Assert.Single((await deployment.StatusAsync()).Steps).Id);
+    }
+
+    [SqlServerFact]
     public async Task The_status_of_a_database_without_journals_is_empty()
     {
         await using var deployment = await Deployment.CreateAsync(projects);
@@ -301,7 +351,7 @@ public sealed class PublishTests(SqlProjects projects)
     public async Task Journals_with_other_names_are_declared_written_and_read()
     {
         await using var deployment = await Deployment.CreateAsync(projects);
-        var journal = new JournalSettings { Schema = "ops", ReleaseTable = "releases", StepTable = "steps" };
+        var journal = new JournalSettings { Schema = "order", ReleaseTable = "table", StepTable = "group" };
         foreach (var statement in journal.CreateModelScripts().Values)
         {
             await deployment.Database.ExecuteAsync(statement);

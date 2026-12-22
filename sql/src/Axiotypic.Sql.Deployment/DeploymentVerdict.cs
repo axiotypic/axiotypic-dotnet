@@ -118,7 +118,7 @@ public sealed record VerdictTarget(string Server, string DatabaseName);
 /// <summary>What one gate found.</summary>
 /// <param name="Name">
 /// The gate: <c>bundle</c>, <c>release</c>, <c>collation</c>, <c>destructive</c>, <c>dataLoss</c>,
-/// <c>refactorLog</c> or <c>reviewedScript</c>.
+/// <c>refactorLog</c>, <c>stepJournal</c> or <c>reviewedScript</c>.
 /// </param>
 /// <param name="Outcome">Whether it lets the deployment go on.</param>
 /// <param name="Message">What it found. Empty when it found nothing.</param>

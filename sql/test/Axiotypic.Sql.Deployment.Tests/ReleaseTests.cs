@@ -14,7 +14,7 @@ public sealed class ReleaseTests
     [Fact]
     public void Versions_order_by_their_numbers_and_then_their_labels()
     {
-        string[] ordered = ["v1.0-alpha", "v1.0-alpha.1", "v1.0-alpha.2", "v1.0-alpha.10", "v1.0-alpha.beta", "v1.0-rc.1", "v1.0", "v1.0.0.1", "v1.2", "v1.10", "v2026.3.1"];
+        string[] ordered = ["v1.0-alpha", "v1.0-alpha.1", "v1.0-alpha.2", "v1.0-alpha.10", "v1.0-alpha.beta", "v1.0-rc.1", "v1.0-rc.99999999999999999999", "v1.0-rc.100000000000000000000", "v1.0-rc.100000000000000000000a", "v1.0", "v1.0.0.1", "v1.2", "v1.10", "v2026.3.1"];
         var versions = ordered.Select(tag => ReleaseVersion.TryParseTag(tag, "v")!).ToList();
 
         for (var left = 0; left < versions.Count; left++)

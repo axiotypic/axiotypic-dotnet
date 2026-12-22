@@ -121,13 +121,10 @@ public sealed partial record JournalSettings
     /// </summary>
     public string? RepositoryForUnnamedRows { get; init; }
 
-    internal string Releases => $"{Schema}.{ReleaseTable}";
+    // Bracketed, as a model names them, because a name can be a reserved word.
+    internal string Releases => $"[{Schema}].[{ReleaseTable}]";
 
-    internal string Steps => $"{Schema}.{StepTable}";
-
-    internal string ReleasesInModel => $"[{Schema}].[{ReleaseTable}]";
-
-    internal string StepsInModel => $"[{Schema}].[{StepTable}]";
+    internal string Steps => $"[{Schema}].[{StepTable}]";
 
     /// <summary>
     /// The SQL files that declare the journal, for a SQL project to compile: the schema and its two tables, keyed
@@ -141,7 +138,7 @@ public sealed partial record JournalSettings
         {
             [$"{Schema}.sql"] = $"create schema [{Schema}];\n",
             [$"{Schema}.{ReleaseTable}.sql"] = $"""
-                create table {ReleasesInModel}
+                create table {Releases}
                 (
                     [id] bigint identity(1, 1) not null constraint [pk_{ReleaseTable}] primary key,
                     [commit_sha] varchar(64) not null,
@@ -154,7 +151,7 @@ public sealed partial record JournalSettings
 
                 """.ReplaceLineEndings("\n"),
             [$"{Schema}.{StepTable}.sql"] = $"""
-                create table {StepsInModel}
+                create table {Steps}
                 (
                     [step_id] varchar(128) not null constraint [pk_{StepTable}] primary key,
                     [side] varchar(4) not null constraint [ck_{StepTable}_side] check ([side] = 'post' or [side] = 'pre'),

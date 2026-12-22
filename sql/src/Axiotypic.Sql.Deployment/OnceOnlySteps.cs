@@ -73,6 +73,29 @@ internal static partial class OnceOnlySteps
         return steps;
     }
 
+    /// <summary>The pre-deployment steps a DACPAC carries, each with the hash that its wrapper would journal.</summary>
+    /// <exception cref="SqlDeploymentException">A step declares no hash, or breaks the rules of <see cref="InDacpac"/>.</exception>
+    public static IReadOnlyList<(string Id, string Hash)> PreStepHashes(Dacpac dacpac)
+    {
+        var hashes = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var (startLine, fragment) in SqlCmdScript.Parse(dacpac.PreDeployment, $"{dacpac.FileName}'s predeploy.sql"))
+        {
+            // A wrapper is one batch.
+            var visitor = new StepIdVisitor("predeploy.sql") { StartLine = startLine };
+            fragment.Accept(visitor);
+            foreach (var id in visitor.Ids)
+            {
+                hashes[id] = visitor.Hash ?? hashes.GetValueOrDefault(id);
+            }
+        }
+
+        return
+        [
+            .. hashes.OrderBy(step => step.Key, StringComparer.Ordinal).Select(step => (step.Key, step.Value ?? throw new SqlDeploymentException(
+                $"Step {step.Key} of {dacpac.FileName} declares no @step_hash of 64 hexadecimal digits, so it could not be recorded. Generate its file again."))),
+        ];
+    }
+
     /// <summary>The ids a step file declares, under the same rules as <see cref="InDacpac"/>.</summary>
     /// <exception cref="SqlDeploymentException">A declaration breaks the rules, or the file does not parse.</exception>
     public static IReadOnlySet<string> DeclaredIds(string script, string description)
@@ -161,10 +184,19 @@ internal static partial class OnceOnlySteps
     {
         public HashSet<string> Ids { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>The last <c>@step_hash</c> declared, when it is a SHA-256.</summary>
+        public string? Hash { get; private set; }
+
         public int StartLine { get; set; }
 
         public override void Visit(DeclareVariableElement node)
         {
+            if (node.VariableName.Value.Equals("@step_hash", StringComparison.OrdinalIgnoreCase))
+            {
+                Hash = node.Value is StringLiteral { Value: { Length: 64 } hash } && hash.All(char.IsAsciiHexDigit) ? hash : null;
+                return;
+            }
+
             if (!node.VariableName.Value.Equals("@step_id", StringComparison.OrdinalIgnoreCase))
             {
                 return;

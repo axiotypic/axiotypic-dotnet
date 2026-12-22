@@ -83,6 +83,7 @@ internal static class DeploymentGates
             report.DestructiveGate(allowDestructive),
             DataLoss.Gate(dataLoss, allowDataLoss),
             await RefactorLogs.GateAsync(dacpac, target, cancellationToken).ConfigureAwait(false),
+            await SkippedSteps.GateAsync(settings.Journal, dacpac, target, cancellationToken).ConfigureAwait(false),
         ];
         var section = new ReportSection
         {

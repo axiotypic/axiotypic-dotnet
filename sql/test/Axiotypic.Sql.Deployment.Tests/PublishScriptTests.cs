@@ -13,6 +13,10 @@ public sealed class PublishScriptTests
     [InlineData("execute sp_rename @objname = N'[dbo].[widget]', @newname = N'gizmo', @objtype = N'OBJECT';\ngo\nalter table [dbo].[gizmo] alter column [name] varchar(20) not null;", "[dbo].[widget].[name]", "[dbo].[gizmo].[name]")]
     [InlineData("execute sp_rename N'[dbo].[widget].[name]', N'label', N'COLUMN';\ngo\nalter table [dbo].[widget] alter column [label] varchar(20) not null;", "[dbo].[widget].[name]", "[dbo].[widget].[label]")]
     [InlineData("alter schema [shop] transfer [dbo].[widget];\ngo\nalter table [shop].[widget] alter column [name] varchar(20) not null;", "[dbo].[widget].[name]", "[shop].[widget].[name]")]
+    // An index or a type can have the name of a column or a table, and the script renames that one instead.
+    [InlineData("execute sp_rename N'[dbo].[widget].[name]', N'label', N'INDEX';\ngo\nalter table [dbo].[widget] alter column [label] varchar(20) not null;", "[dbo].[widget].[label]")]
+    [InlineData("execute sp_rename @newname = N'gizmo', @objtype = N'USERDATATYPE', @objname = N'[dbo].[widget]';\ngo\nalter table [dbo].[gizmo] alter column [name] varchar(20) not null;", "[dbo].[gizmo].[name]")]
+    [InlineData("execute sp_rename N'[dbo].[widget].[name]', N'label', 'column';\ngo\nalter table [dbo].[widget] alter column [label] varchar(20) not null;", "[dbo].[widget].[name]", "[dbo].[widget].[label]")]
     // A column renamed before its table, and two names that change places.
     [InlineData("execute sp_rename N'[dbo].[widget].[name]', N'label', N'COLUMN';\nexecute sp_rename N'[dbo].[widget]', N'gizmo';\nalter table [dbo].[gizmo] alter column [label] varchar(20) not null;", "[dbo].[widget].[name]", "[dbo].[gizmo].[label]")]
     [InlineData("execute sp_rename N'[dbo].[a]', N'c';\nexecute sp_rename N'[dbo].[b]', N'a';\nexecute sp_rename N'[dbo].[c]', N'b';\nalter table [dbo].[b] alter column [name] varchar(20) not null;", "[dbo].[a].[name]", "[dbo].[b].[name]")]

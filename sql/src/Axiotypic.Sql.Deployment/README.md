@@ -63,6 +63,7 @@ the database matches the DACPAC, and writes the journal row.
 | `destructive` | A dropped object or a table rebuild, unless the request allows destructive changes. |
 | `dataLoss` | A narrowed or changed column type and a column made `NOT NULL`, unless the request allows data loss. A dropped table, a dropped column and a change to a code page that cannot hold every character are refused even then. |
 | `refactorLog` | A rename in the refactor log that a publish would silently ignore. That includes any rename of a role, a schema or a user. |
+| `stepJournal` | A pre-deployment step on a database that has rows and no step journal, because the step could not be recorded. |
 | `reviewedScript` | A publish whose script is not the reviewed one. |
 
 `dataLoss` recognizes a table or column that the same release renames or moves.
@@ -127,14 +128,21 @@ directly or through another script, and declare the variable that it journals th
 </ItemGroup>
 ```
 
+In the post-deployment script, steps go last, after every other statement.
+
+A pre-deployment step runs before the publish that creates the journal, so it cannot be recorded then. On a database
+that has rows, publish a release that adds the journal first, and the step in a release after it. An empty database has
+nothing for a pre-deployment step to change, so the step is skipped. `PublishAsync` records it as soon as the journal is
+there. If you publish with sqlpackage yourself, nothing records it, and the next publish runs it.
+
 `SqlProjectFiles.CheckAsync` finds a step that was edited outside its body, is not included or runs too early, and a
 refactor log that the build would ignore. Run it in a test or before a build.
 
 ## Check an upgrade
 
 `CheckUpgradeAsync` publishes the previous release's DACPAC to a throwaway database, puts a row in each table that the
-new one changes, and publishes the new one over it. It then checks that the steps ran once, that nothing differs from
-the model, and that a second publish changes nothing.
+new one changes, and publishes the new one over it. It then checks that the steps ran once, that no journal row was
+removed or changed, that nothing differs from the model, and that a second publish changes nothing.
 
 > **Warning:** it drops and recreates the database named for the id and `-upgrade-check`, such as
 > `shop-upgrade-check`. Run it on a development server.

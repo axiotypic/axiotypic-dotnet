@@ -89,8 +89,66 @@ public sealed class UpgradeCheckTests(SqlProjects projects)
         var verdict = await deployment.CheckUpgradeAsync("PreStepBackfillsNoteNotNull", "PreStepBackfillsNoteNotNull");
 
         verdict.AssertOutcome(DeploymentOutcome.Permitted);
+        Assert.Equal([new CheckedStep(SqlProjects.PreStepId, StepSide.Pre, StepPlanKind.Journaled)], verdict.UpgradeCheck!.Steps);
+        Assert.Equal(1, await deployment.Database.ScalarAsync("select count(*) from deploy.applied_step where side = 'pre'"));
+    }
+
+    [SqlServerFact]
+    public async Task A_new_database_journals_a_pre_step_that_it_skipped()
+    {
+        await using var deployment = Deployment.ForUpgradeCheck(projects);
+
+        var verdict = await deployment.CheckUpgradeAsync(null, "PreStep");
+
+        verdict.AssertOutcome(DeploymentOutcome.Permitted);
         Assert.Equal([new CheckedStep(SqlProjects.PreStepId, StepSide.Pre, StepPlanKind.Carried)], verdict.UpgradeCheck!.Steps);
         Assert.Equal(1, await deployment.Database.ScalarAsync("select count(*) from deploy.applied_step where side = 'pre'"));
+    }
+
+    [SqlServerFact]
+    public async Task A_pre_step_that_the_previous_release_has_no_journal_for_is_refused()
+    {
+        await using var deployment = Deployment.ForUpgradeCheck(projects);
+
+        var message = (await deployment.CheckUpgradeAsync("WithoutJournal", "PreStep")).AssertStoppedAt("seed");
+
+        Assert.Contains("Publish a release that adds the journal first", message, StringComparison.Ordinal);
+    }
+
+    [SqlServerTheory]
+    [InlineData("PostStepAndJournalRowRewritten", "changed the dacpac_version")]
+    [InlineData("PostStepAndJournalRowRemoved", "changed the applied_at")]
+    public async Task A_release_that_rewrites_an_earlier_journal_row_is_refused(string project, string expected)
+    {
+        await using var deployment = Deployment.ForUpgradeCheck(projects);
+
+        var message = (await deployment.CheckUpgradeAsync("PostStep", project)).AssertStoppedAt("steps");
+
+        Assert.Contains($"{expected} of step {SqlProjects.PostStepId}", message, StringComparison.Ordinal);
+    }
+
+    [SqlServerFact]
+    public async Task DACPACs_that_are_replaced_during_a_check_do_not_change_what_is_checked()
+    {
+        await using var deployment = Deployment.ForUpgradeCheck(projects);
+        using var directory = new TestDirectory();
+        var previous = Path.Combine(directory.FullName, "previous.dacpac");
+        var candidate = Path.Combine(directory.FullName, "candidate.dacpac");
+        File.Copy(projects["Base"], previous);
+        File.Copy(projects["Additive"], candidate);
+        // The log first says that sqlpackage publishes once both have been read.
+        await using var log = new ReactingWriter("/Action:Publish", () =>
+        {
+            File.Copy(projects["NoteDropped"], previous, overwrite: true);
+            File.Copy(projects["NoteDropped"], candidate, overwrite: true);
+        });
+        deployment.LogTo = log;
+
+        var verdict = await deployment.CheckUpgradeAsync(previous, candidate, stepDirectory: null);
+
+        Assert.True(log.Reacted);
+        verdict.AssertOutcome(DeploymentOutcome.Permitted);
+        Assert.IsType<short>(await deployment.Database.ScalarAsync("select col_length('dbo.widget', 'added')"));
     }
 
     [SqlServerFact]
@@ -250,5 +308,22 @@ public sealed class UpgradeCheckTests(SqlProjects projects)
 
         verdict.AssertOutcome(DeploymentOutcome.Failed);
         Assert.Contains(expected, verdict.Failure, StringComparison.Ordinal);
+    }
+}
+
+/// <summary>A writer that does something once, the first time it is given a text.</summary>
+internal sealed class ReactingWriter(string text, Action react) : StringWriter
+{
+    public bool Reacted { get; private set; }
+
+    public override Task WriteLineAsync(ReadOnlyMemory<char> buffer, CancellationToken cancellationToken = default)
+    {
+        if (!Reacted && buffer.Span.Contains(text, StringComparison.Ordinal))
+        {
+            Reacted = true;
+            react();
+        }
+
+        return base.WriteLineAsync(buffer, cancellationToken);
     }
 }

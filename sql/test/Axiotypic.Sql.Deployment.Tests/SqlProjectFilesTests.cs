@@ -35,6 +35,51 @@ public sealed class SqlProjectFilesTests
     }
 
     [Theory]
+    [InlineData(StepSide.Pre)]
+    [InlineData(StepSide.Post)]
+    public void A_journal_named_by_reserved_words_is_written_in_brackets(StepSide side)
+    {
+        var journal = new JournalSettings { Schema = "order", ReleaseTable = "table", StepTable = "group" };
+
+        var step = new SqlProjectFiles(new SqlDeploymentSettings { Journal = journal }).CreateStep(StepId, side, Body);
+
+        Assert.Contains("[order].[group]", step, StringComparison.Ordinal);
+        Assert.DoesNotContain("order.group", step, StringComparison.Ordinal);
+        Assert.NotEmpty(SqlCmdScript.Parse(step, "the step").ToList());
+    }
+
+    [Fact]
+    public async Task The_hash_that_a_pre_step_would_journal_is_read_from_the_DACPAC()
+    {
+        using var directory = new TestDirectory();
+        var step = s_files.CreateStep(StepId, StepSide.Pre, Body);
+        var dacpac = await Dacpac.OpenAsync(await DacpacFile.WriteAsync(directory.FullName, "", ("predeploy.sql", step)), TestContext.Current.CancellationToken);
+        var edited = await DacpacFile.CopyWithAsync(dacpac.Path, Directory.CreateDirectory(Path.Combine(directory.FullName, "edited")).FullName, "predeploy.sql", step.Replace("@step_hash char(64) =", "@step_hash char(64); --", StringComparison.Ordinal));
+
+        var (id, hash) = Assert.Single(OnceOnlySteps.PreStepHashes(dacpac));
+
+        Assert.Equal(StepId, id);
+        Assert.Contains($"declare @step_hash char(64) = '{hash}';", step, StringComparison.Ordinal);
+        var unhashed = await Dacpac.OpenAsync(edited, TestContext.Current.CancellationToken);
+        Assert.Contains("Generate its file again", Assert.Throws<SqlDeploymentException>(() => OnceOnlySteps.PreStepHashes(unhashed)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_DACPAC_opened_with_a_copy_keeps_the_bytes_that_were_hashed()
+    {
+        using var directory = new TestDirectory();
+        var original = await DacpacFile.WriteAsync(directory.FullName);
+        var bytes = await File.ReadAllBytesAsync(original, TestContext.Current.CancellationToken);
+
+        var dacpac = await Dacpac.OpenAsync(original, TestContext.Current.CancellationToken, copyTo: Path.Combine(directory.FullName, "copy"));
+        await File.WriteAllTextAsync(original, "another build", TestContext.Current.CancellationToken);
+
+        Assert.NotEqual(original, dacpac.Path);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(dacpac.Path, TestContext.Current.CancellationToken));
+        Assert.Equal(dacpac.Sha256, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)));
+    }
+
+    [Theory]
     [InlineData("backfill_notes")]
     [InlineData("20270104_Backfill")]
     [InlineData("20270104_it's")]
@@ -120,6 +165,24 @@ public sealed class SqlProjectFilesTests
     }
 
     [Theory]
+    [InlineData(":r ./deploy-steps/post/{0}.sql\ngo\nprint 'after';\ngo\n", "PostDeployment.sql")]
+    [InlineData("print 'before';\ngo\n:r ./deploy-steps/post/{0}.sql\ngo\n/* Nothing\nmore */\n-- here\n", null)]
+    [InlineData(":r ./wrapper.sql\n", "wrapper.sql")]
+    public async Task A_statement_after_a_post_step_in_the_script_that_includes_it_is_a_problem(string script, string? expected)
+    {
+        ArgumentNullException.ThrowIfNull(script);
+        using var project = await ProjectAsync();
+        await project.WriteAsync("wrapper.sql", $":r ./deploy-steps/post/{StepId}.sql\nprint 'after';\n");
+        await project.WriteAsync("PostDeployment.sql", script.Replace("{0}", StepId, StringComparison.Ordinal));
+
+        var problems = await CheckAsync(project);
+
+        Assert.Equal(
+            expected is null ? [] : [$"PostDeployment.sql runs statements of '{expected}' after this step. Post steps go last, so that they run over the data every other script writes."],
+            problems.Select(problem => problem.Message));
+    }
+
+    [Theory]
     [InlineData("deploy-steps/**/*.sql", "", 0)]
     [InlineData("deploy-steps\\post\\*.sql", "", 0)]
     [InlineData("**/????????_*", "", 0)]
@@ -184,6 +247,32 @@ public sealed class SqlProjectFilesTests
 
         Assert.Contains("Build the project again", Assert.Single(stale).Message, StringComparison.Ordinal);
         Assert.Contains("the build ignores it", Assert.Single(await CheckAsync(project)).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("[remark]", "[comment]", "[comment]")]
+    [InlineData("[dbo].[widget].[note]", "[dbo].[gizmo].[note]", "[dbo].[gizmo]")]
+    [InlineData("SqlSimpleColumn", "SqlComputedColumn", "SqlComputedColumn")]
+    [InlineData("Value=\"[remark]\"", "Value=\"remark\"", null)]
+    public async Task An_operation_edited_after_the_build_is_a_problem_when_it_does_something_else(string from, string to, string? expected)
+    {
+        using var project = await ProjectAsync();
+        var built = await DacpacFile.WriteAsync(Directory.CreateDirectory(Path.Combine(project.FullName, "bin")).FullName, "", ("refactor.xml", Rename));
+        var same = await CheckAsync(project, built);
+        await project.WriteAsync("shop.refactorlog", Rename.Replace(from, to, StringComparison.Ordinal));
+
+        var problems = await CheckAsync(project, built);
+
+        Assert.Empty(same);
+        if (expected is null)
+        {
+            Assert.Empty(problems);
+            return;
+        }
+
+        var message = Assert.Single(problems).Message;
+        Assert.Contains(expected, message, StringComparison.Ordinal);
+        Assert.Contains("Build the project again", message, StringComparison.Ordinal);
     }
 
     [Theory]

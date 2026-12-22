@@ -46,6 +46,8 @@ public sealed class SqlProjects : IAsyncLifetime
 
     private const string ShortNotes = "update dbo.widget set note = 'x' where note is null;";
 
+    private const string FillNotes = "if object_id('dbo.widget') is not null exec sp_executesql N'update dbo.widget set note = N''filled'' where note is null;';";
+
     private static readonly SqlProjectFiles s_steps = new(new SqlDeploymentSettings());
 
     private static readonly Dictionary<string, Project> s_projects = new(StringComparer.Ordinal)
@@ -110,6 +112,11 @@ public sealed class SqlProjects : IAsyncLifetime
         ["PreStepBackfillsNoteNotNull"] = new(
             WithNote("note varchar(200) not null"),
             PreStep: "if object_id('dbo.widget') is not null\nbegin\n    exec sp_executesql N'update dbo.widget set note = N'''' where note is null;';\nend;"),
+        ["PreStep"] = new(Widget, PreStep: FillNotes),
+        // It leaves the journal and a row behind.
+        ["PreStepAndPostFails"] = new(Widget, PreStep: FillNotes, Post: "insert into dbo.widget (id, name) values (1, 'a');\ngo\nthrow 50000, 'the post-deployment script fails', 1;"),
+        ["PostStepAndJournalRowRewritten"] = new(Widget, Post: "update deploy.applied_step set dacpac_version = '9.9.9.9';", PostStep: "update dbo.widget set note = 'backfilled' where note is null;"),
+        ["PostStepAndJournalRowRemoved"] = new(Widget, Post: "delete from deploy.applied_step;", PostStep: "update dbo.widget set note = 'backfilled' where note is null;"),
         // The generated row's id is over 100.
         ["IdCheckAdded"] = new(WithNote(AddedColumn + ",\n    constraint ck_widget_id check (id < 100)")),
         ["NameCheckAdded"] = new(WithNote(AddedColumn + ",\n    constraint ck_widget_name check (len(name) >= 3)")),
@@ -141,6 +148,9 @@ public sealed class SqlProjects : IAsyncLifetime
     public string StepDirectory(string name) => Path.Combine(_root, name, new StepSettings().Directory);
 
     public string ProjectFile(string name) => Path.Combine(_root, name, $"{name}.sqlproj");
+
+    /// <summary>The file of a project's pre-deployment step.</summary>
+    public string PreStep(string name) => Path.Combine(StepDirectory(name), "pre", PreStepId + ".sql");
 
     /// <summary>The batches that create a project's tables without sqlpackage, which takes seconds to start.</summary>
     public static IEnumerable<string> SchemaBatches(string name) =>
