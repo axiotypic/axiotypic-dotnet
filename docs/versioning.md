@@ -75,8 +75,8 @@ followed by one of two labels.
 3. Tag the merge commit `v<version>` and push the tag:
 
    ```shell
-   git tag -a v0.19.0 -m 0.19.0
-   git push origin v0.19.0
+   git tag -a v<version> -m <version>
+   git push origin v<version>
    ```
 
 4. Check the [Publish workflow](../.github/workflows/publish.yml). It checks that the tag is on `main`, matches
@@ -136,7 +136,7 @@ With central package management, one property keeps every Axiotypic package at t
 <Project>
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <AxiotypicVersion>0.19.0</AxiotypicVersion>
+    <AxiotypicVersion>0.20.0</AxiotypicVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Axiotypic.Numerics" Version="$(AxiotypicVersion)" />
@@ -147,7 +147,8 @@ With central package management, one property keeps every Axiotypic package at t
 
 ## Earlier versions
 
-Up to and including 0.18.0, each family had its own version and `<family>/v<version>` release tags, and its packages
-went to GitHub Packages. Version 0.19.0 is the first shared version and the first release on feedz.io. It is higher
-than every family's last version, so no package's version goes backwards. Earlier versions remain on GitHub Packages.
+Up to and including 0.18.0, each family had its own version and its packages went to GitHub Packages. This
+repository does not hold the tags of those releases. Version 0.19.0 is the first shared version and the first
+release on feedz.io. It is higher than every family's last version, so no package's version goes backwards.
+Earlier versions remain on GitHub Packages.
 To move to feedz.io, change the feed and reference every Axiotypic package at 0.19.0 or later.

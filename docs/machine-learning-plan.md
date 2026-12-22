@@ -5,7 +5,7 @@ and prediction on CPUs. The first implementation covers standardization, mean, o
 squares and ridge regression, K-fold validation and fixed-parameter exact Gaussian process (GP)
 regression. The [C#](../learning/test/Axiotypic.Learning.Tests) and
 [F#](../learning/test/Axiotypic.Learning.FSharp.Tests/LearningTests.fs) tests exercise the APIs.
-Only core Learning is packable. Native scoring persistence, adapters and trainable GP parameters
+No Learning project is packable yet. Native scoring persistence, adapters and trainable GP parameters
 are future work. Publish ridge first, then GP regression in a [later release](#shipping-a-family).
 
 Build neural training on the [shared derivative checks](machine-learning-execution.md#sharing-derivatives).
@@ -173,13 +173,14 @@ Follow the [family layout](../README.md#layout-of-a-family) with `learning/learn
 
 All Learning projects, including adapters, take the [shared version](versioning.md), and each
 release [publishes every packable project](../.github/workflows/publish.yml) in the repository.
-Start with only `Axiotypic.Learning` packable. Set `IsPackable` to `false` on unfinished projects.
+Make `Axiotypic.Learning` packable first. Keep `IsPackable` set to `false` on unfinished projects.
 Enable each package once its prerequisites have shipped and its acceptance checks pass. Each release
 republishes every package at the new version, so an adapter fix also advances core.
 
-Publish the required Numerics packages first and Bayesian before enabling its bridge. Include
-unfinished projects in build and test checks, but keep them out of the dependency graph of
-packable projects. Inspect the package IDs and versions and restore clean consumers before tagging.
+A package can ship only when the Axiotypic packages it needs are packable too. The bridge therefore
+waits for Bayesian. Include unfinished projects in build and test checks, but keep them out of the
+dependency graph of packable projects. Inspect the package IDs and versions and restore clean consumers
+before tagging.
 
 Run the [repository build and tests](../README.md#build-and-test) and the corresponding family checks,
 with warnings as errors. Require independently derived cases, public XML documentation, clean C# and F#
