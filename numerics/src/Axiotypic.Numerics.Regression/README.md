@@ -572,10 +572,10 @@ use the original units.
 
 ### Sparse mixed-model factorization
 
-`GeneralizedLinearMixedModel.Fit` selects a sparse Cholesky factor when there are at least 128
-observed group coordinates and more group coordinates than population coefficients. Smaller
-systems use the dense factor. A group with an intercept and a slope contributes two coordinates.
-Override this choice to compare fits or account for the structure of a crossed design.
+`GeneralizedLinearMixedModel.Fit` selects a sparse Cholesky factor when there are more observed
+group coordinates than population coefficients, and the dense factor otherwise. A group with an
+intercept and a slope contributes two coordinates. Override this choice to compare fits or
+account for the structure of a crossed design.
 
 ```csharp
 var sparse = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFactorization.Sparse);

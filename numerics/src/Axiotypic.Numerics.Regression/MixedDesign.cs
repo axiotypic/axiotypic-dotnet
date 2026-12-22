@@ -84,7 +84,7 @@ internal sealed partial class MixedDesign
         }
 
         Factorization = factorization == MixedModelFactorization.Automatic
-            ? Dimension >= 128 && Dimension > spec.Design.ColumnCount ? MixedModelFactorization.Sparse : MixedModelFactorization.Dense
+            ? Dimension > spec.Design.ColumnCount ? MixedModelFactorization.Sparse : MixedModelFactorization.Dense
             : factorization;
         _entries = entries.ToArray();
         for (var i = 0; i < n; i++)

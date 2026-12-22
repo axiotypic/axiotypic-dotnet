@@ -9,6 +9,9 @@ namespace Axiotypic.Numerics.Regression;
 
 public sealed partial class MixedModelTests
 {
+    private static readonly MixedModelFactorization[] s_factorizations =
+        [MixedModelFactorization.Dense, MixedModelFactorization.Sparse];
+
     [Theory]
     [InlineData(MixedModelMethod.Automatic, 19.0 / 3, 5.0 / 3)]
     [InlineData(MixedModelMethod.MaximumLikelihood, 14.0 / 3, 1.25)]
@@ -67,28 +70,31 @@ public sealed partial class MixedModelTests
         double covariance, double a, double b, double fitted, double uncertainty)
     {
         var spec = Schools(Family.Gaussian, covariance == 0 ? Covariance.Diagonal : Covariance.Unstructured);
-        var fit = Fit(spec, method);
-        Success(fit);
-        Assert.False(fit.IsSingular);
-        Assert.Equal(likelihood, fit.LogLikelihood, 8);
-        Assert.Equal(0.117235875, fit.Dispersion, 6);
-        Assert.Equal(3.059087163, fit.Coefficients[0], 8);
-        Assert.Equal(0.417968392, fit.Coefficients[1], 8);
-        Assert.Equal(uncertainty, fit.Covariance[0, 0], 6);
-        var effects = fit.Varying[0];
-        Assert.Equal(v0, effects.Covariance[0, 0], 6);
-        Assert.Equal(v1, effects.Covariance[1, 1], 6);
-        Assert.Equal(covariance, effects.Covariance[1, 0], 6);
-        Assert.Equal(a, effects.Modes[0, 0], 6);
-        Assert.Equal(b, effects.Modes[0, 1], 6);
-        Assert.Equal(fitted, fit.FittedValues[0], 6);
-        Assert.Throws<ArgumentException>(() => fit.PredictPopulationMean(spec.Design));
-        var other = spec.SelectRows([1, 0]);
-        var local = effects.ForRows(other.Varying[0].Design, other.Varying[0].Groups);
-        var predictions = fit.PredictMean(other.Design, [local], other.Offset);
-        Assert.Equal(fit.FittedValues[0], predictions[1]);
-        var swapped = spec.SelectRows([0, 1]);
-        Assert.Throws<ArgumentException>(() => fit.PredictMean(swapped.Design, [local], swapped.Offset));
+        foreach (var factorization in s_factorizations)
+        {
+            var fit = Fit(spec, method, factorization: factorization);
+            Success(fit);
+            Assert.False(fit.IsSingular);
+            Assert.Equal(likelihood, fit.LogLikelihood, 8);
+            Assert.Equal(0.117235875, fit.Dispersion, 6);
+            Assert.Equal(3.059087163, fit.Coefficients[0], 8);
+            Assert.Equal(0.417968392, fit.Coefficients[1], 8);
+            Assert.Equal(uncertainty, fit.Covariance[0, 0], 6);
+            var effects = fit.Varying[0];
+            Assert.Equal(v0, effects.Covariance[0, 0], 6);
+            Assert.Equal(v1, effects.Covariance[1, 1], 6);
+            Assert.Equal(covariance, effects.Covariance[1, 0], 6);
+            Assert.Equal(a, effects.Modes[0, 0], 6);
+            Assert.Equal(b, effects.Modes[0, 1], 6);
+            Assert.Equal(fitted, fit.FittedValues[0], 6);
+            Assert.Throws<ArgumentException>(() => fit.PredictPopulationMean(spec.Design));
+            var other = spec.SelectRows([1, 0]);
+            var local = effects.ForRows(other.Varying[0].Design, other.Varying[0].Groups);
+            var predictions = fit.PredictMean(other.Design, [local], other.Offset);
+            Assert.Equal(fit.FittedValues[0], predictions[1]);
+            var swapped = spec.SelectRows([0, 1]);
+            Assert.Throws<ArgumentException>(() => fit.PredictMean(swapped.Design, [local], swapped.Offset));
+        }
     }
 
     [Theory]
@@ -154,25 +160,29 @@ public sealed partial class MixedModelTests
         double v0, double v1, double covariance, double a, double b, double fitted, double uncertainty)
     {
         var spec = Schools(family);
-        var fit = Fit(spec);
-        Success(fit);
-        Assert.Equal(MixedModelMethod.Laplace, fit.Method);
-        Assert.Equal(1, fit.Dispersion);
-        Assert.Equal(likelihood, fit.LogLikelihood, 6);
-        // glmer uses a separate derivative-free search and inner convergence test.
-        Close(intercept, fit.Coefficients[0]);
-        Close(slope, fit.Coefficients[1]);
-        Close(uncertainty, fit.Covariance[0, 0]);
-        var effects = fit.Varying[0];
-        Close(v0, effects.Covariance[0, 0]);
-        Close(v1, effects.Covariance[1, 1]);
-        Close(covariance, effects.Covariance[1, 0]);
-        Close(a, effects.Modes[0, 0]);
-        Close(b, effects.Modes[0, 1]);
-        Close(fitted, fit.FittedValues[0]);
-        var observed = spec.Response is BinomialResponse counts
-            ? counts.Successes[0] / 20.0 : ((PoissonResponse)spec.Response).Counts[0];
-        Assert.Equal(observed - fit.FittedValues[0], fit.Residuals[0]);
+        foreach (var factorization in s_factorizations)
+        {
+            var fit = Fit(spec, factorization: factorization);
+            Success(fit);
+            Assert.Equal(MixedModelMethod.Laplace, fit.Method);
+            Assert.Equal(1, fit.Dispersion);
+            Assert.Equal(likelihood, fit.LogLikelihood, 6);
+            // glmer uses a separate derivative-free search and inner convergence test.
+            Close(intercept, fit.Coefficients[0]);
+            Close(slope, fit.Coefficients[1]);
+            Close(uncertainty, fit.Covariance[0, 0]);
+            var effects = fit.Varying[0];
+            Close(v0, effects.Covariance[0, 0]);
+            Close(v1, effects.Covariance[1, 1]);
+            Close(covariance, effects.Covariance[1, 0]);
+            Close(a, effects.Modes[0, 0]);
+            Close(b, effects.Modes[0, 1]);
+            Close(fitted, fit.FittedValues[0]);
+            var observed = spec.Response is BinomialResponse counts
+                ? counts.Successes[0] / 20.0 : ((PoissonResponse)spec.Response).Counts[0];
+            Assert.Equal(observed - fit.FittedValues[0], fit.Residuals[0]);
+        }
+
         Assert.Throws<ArgumentException>(() => Fit(spec, MixedModelMethod.MaximumLikelihood));
 
         static void Close(double expected, double actual) => Assert.InRange(actual, expected - 2e-5, expected + 2e-5);
@@ -504,48 +514,51 @@ public sealed partial class MixedModelTests
         var spec = Schools(Family.Gaussian, structure, scale);
         var keep = Enumerable.Range(0, 96)
             .Where(i => (i + 1) % 7 != 0 && (spec.Design[i, 1] != 2 * scale || (i / 6 + 1) % 3 != 0)).ToArray();
-        var fit = Fit(spec.SelectRows(keep));
-        Success(fit);
-        var original = fit.Covariance[0, 0];
-        var kr = fit.KenwardRoger;
-        Assert.Same(kr, fit.KenwardRoger);
-        Assert.Equal(original, fit.Covariance[0, 0]);
-        Assert.True(kr.Covariance[0, 0] > original);
-        var correlated = structure == Covariance.Unstructured;
-        Close(correlated ? 0.028134476467032 : 0.027578320708549, kr.Covariance[0, 0], 2e-8);
-        Close(correlated ? 0.005955688775854 : 0.000204812848363, kr.Covariance[0, 1] * scale, 2e-8);
-        Close(correlated ? 0.006688349092837 : 0.006677569517539, kr.Covariance[1, 1] * scale * scale, 2e-8);
-        Assert.Equal(kr.Covariance[1, 0], kr.Covariance[0, 1]);
+        foreach (var factorization in s_factorizations)
+        {
+            var fit = Fit(spec.SelectRows(keep), factorization: factorization);
+            Success(fit);
+            var original = fit.Covariance[0, 0];
+            var kr = fit.KenwardRoger;
+            Assert.Same(kr, fit.KenwardRoger);
+            Assert.Equal(original, fit.Covariance[0, 0]);
+            Assert.True(kr.Covariance[0, 0] > original);
+            var correlated = structure == Covariance.Unstructured;
+            Close(correlated ? 0.028134476467032 : 0.027578320708549, kr.Covariance[0, 0], 2e-8);
+            Close(correlated ? 0.005955688775854 : 0.000204812848363, kr.Covariance[0, 1] * scale, 2e-8);
+            Close(correlated ? 0.006688349092837 : 0.006677569517539, kr.Covariance[1, 1] * scale * scale, 2e-8);
+            Assert.Equal(kr.Covariance[1, 0], kr.Covariance[0, 1]);
 
-        var single = Contrast.Linear(fit.Schema, [1, 0.7 * scale]).EqualTo([3]);
-        var test = kr.TTest(single);
-        Close(correlated ? 3.352869017124 : 3.358398052266, test.Estimate);
-        Close(correlated ? 0.1993733477893 : 0.1764569855796, test.StandardError);
-        Close(correlated ? 14.97911029263 : 18.81068708403, test.DegreesOfFreedom);
-        Close(correlated ? 1.769890614951 : 2.031078855219, test.Statistic);
-        Close(correlated ? 0.0970917470184 : 0.05662249305406, test.PValue);
-        var interval = test.GetConfidenceInterval();
-        Close(correlated ? 2.927863162873 : 2.988817601024, interval.Lower);
-        Close(correlated ? 3.777874871375 : 3.727978503509, interval.Upper);
-        var squared = kr.WaldTest(single);
-        Assert.Equal(test.Statistic * test.Statistic, squared.Statistic);
-        Assert.Equal(1, squared.Scaling);
-        Assert.Equal(test.PValue, squared.PValue);
+            var single = Contrast.Linear(fit.Schema, [1, 0.7 * scale]).EqualTo([3]);
+            var test = kr.TTest(single);
+            Close(correlated ? 3.352869017124 : 3.358398052266, test.Estimate);
+            Close(correlated ? 0.1993733477893 : 0.1764569855796, test.StandardError);
+            Close(correlated ? 14.97911029263 : 18.81068708403, test.DegreesOfFreedom);
+            Close(correlated ? 1.769890614951 : 2.031078855219, test.Statistic);
+            Close(correlated ? 0.0970917470184 : 0.05662249305406, test.PValue);
+            var interval = test.GetConfidenceInterval();
+            Close(correlated ? 2.927863162873 : 2.988817601024, interval.Lower);
+            Close(correlated ? 3.777874871375 : 3.727978503509, interval.Upper);
+            var squared = kr.WaldTest(single);
+            Assert.Equal(test.Statistic * test.Statistic, squared.Statistic);
+            Assert.Equal(1, squared.Scaling);
+            Assert.Equal(test.PValue, squared.PValue);
 
-        var both = Contrast.Stack(Contrast.ForColumn(fit.Schema.Columns[0]), Contrast.ForColumn(fit.Schema.Columns[1]));
-        var joint = kr.WaldTest(both.EqualTo([3, 0.3 / scale]));
-        Assert.Equal(2, joint.NumeratorDegreesOfFreedom);
-        Close(correlated ? 13.91157216638 : 19.18427519446, joint.DenominatorDegreesOfFreedom);
-        Close(correlated ? 0.933060346893 : 0.9667003239063, joint.Scaling);
-        Close(correlated ? 1.333862381196 : 1.359218272545, joint.Statistic);
-        Close(correlated ? 0.2951476822321 : 0.2805101494211, joint.PValue);
+            var both = Contrast.Stack(Contrast.ForColumn(fit.Schema.Columns[0]), Contrast.ForColumn(fit.Schema.Columns[1]));
+            var joint = kr.WaldTest(both.EqualTo([3, 0.3 / scale]));
+            Assert.Equal(2, joint.NumeratorDegreesOfFreedom);
+            Close(correlated ? 13.91157216638 : 19.18427519446, joint.DenominatorDegreesOfFreedom);
+            Close(correlated ? 0.933060346893 : 0.9667003239063, joint.Scaling);
+            Close(correlated ? 1.333862381196 : 1.359218272545, joint.Statistic);
+            Close(correlated ? 0.2951476822321 : 0.2805101494211, joint.PValue);
 
-        // The same null in a different basis with radically different restriction units.
-        var rotated = Contrast.Stack(Contrast.Linear(fit.Schema, [1e-100, scale * 1e-100]),
-            Contrast.Linear(fit.Schema, [1e100, -scale * 1e100]));
-        var equivalent = kr.WaldTest(rotated.EqualTo([3.3e-100, 2.7e100]));
-        Assert.Equal(joint.DenominatorDegreesOfFreedom, equivalent.DenominatorDegreesOfFreedom, 10);
-        Assert.Equal(joint.Statistic, equivalent.Statistic, 10);
+            // The same null in a different basis with radically different restriction units.
+            var rotated = Contrast.Stack(Contrast.Linear(fit.Schema, [1e-100, scale * 1e-100]),
+                Contrast.Linear(fit.Schema, [1e100, -scale * 1e100]));
+            var equivalent = kr.WaldTest(rotated.EqualTo([3.3e-100, 2.7e100]));
+            Assert.Equal(joint.DenominatorDegreesOfFreedom, equivalent.DenominatorDegreesOfFreedom, 10);
+            Assert.Equal(joint.Statistic, equivalent.Statistic, 10);
+        }
 
         static void Close(double expected, double actual, double tolerance = 2e-6) =>
             Assert.InRange(actual, expected - tolerance, expected + tolerance);
@@ -781,6 +794,7 @@ public sealed partial class MixedModelTests
 
     [Theory]
     [InlineData(MixedModelFactorization.Automatic, MixedModelFactorization.Automatic)]
+    [InlineData(MixedModelFactorization.Dense, MixedModelFactorization.Dense)]
     [InlineData(MixedModelFactorization.Sparse, MixedModelFactorization.Sparse)]
     [InlineData(MixedModelFactorization.Sparse, MixedModelFactorization.Dense)]
     [InlineData(MixedModelFactorization.Dense, MixedModelFactorization.Sparse)]
