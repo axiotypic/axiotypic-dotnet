@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text;
+
 namespace Axiotypic.Sql.Deployment.Tests;
 
 /// <summary>What an upgrade check passes and refuses, on databases that it creates.</summary>
@@ -312,18 +314,27 @@ public sealed class UpgradeCheckTests(SqlProjects projects)
 }
 
 /// <summary>A writer that does something once, the first time it is given a text.</summary>
-internal sealed class ReactingWriter(string text, Action react) : StringWriter
+internal sealed class ReactingWriter(string text, Action react) : TextWriter
 {
+    public override Encoding Encoding => Encoding.UTF8;
+
+    /// <summary>Whether it was given the text and did it. A log swallows what a writer throws.</summary>
     public bool Reacted { get; private set; }
 
-    public override Task WriteLineAsync(ReadOnlyMemory<char> buffer, CancellationToken cancellationToken = default)
+    public override void Write(char value)
     {
-        if (!Reacted && buffer.Span.Contains(text, StringComparison.Ordinal))
-        {
-            Reacted = true;
-            react();
-        }
-
-        return base.WriteLineAsync(buffer, cancellationToken);
     }
+
+    public override void Write(char[] buffer, int index, int count) => Write(new string(buffer, index, count));
+
+    public override void Write(string? value)
+    {
+        if (!Reacted && value?.Contains(text, StringComparison.Ordinal) is true)
+        {
+            react();
+            Reacted = true;
+        }
+    }
+
+    public override void WriteLine(string? value) => Write(value);
 }
