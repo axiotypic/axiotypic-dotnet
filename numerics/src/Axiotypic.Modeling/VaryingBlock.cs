@@ -18,7 +18,7 @@ public sealed class VaryingBlock
     internal VaryingBlock(GroupIndex groups, DesignMatrix design, Covariance covariance)
         => (Groups, Design, Covariance) = (groups, design, covariance);
 
-    /// <summary>Gets the group code of each observation and the fitted group axis.</summary>
+    /// <summary>Gets the group code of each observation and the fitted group levels.</summary>
     public GroupIndex Groups { get; }
     /// <summary>Gets the local columns in coefficient order.</summary>
     public DesignMatrix Design { get; }
@@ -51,7 +51,7 @@ public sealed class VaryingBlock
             CheckInputs(block.Design);
             if (block.Groups.Name == Groups.Name)
             {
-                if (!block.Groups.SharesAxis(Groups))
+                if (!block.Groups.SharesLevels(Groups))
                 {
                     throw new ArgumentException($"Reuse the same fitted GroupIndex for all blocks grouped by '{Groups.Name}'.");
                 }

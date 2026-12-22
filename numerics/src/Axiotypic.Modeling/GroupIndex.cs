@@ -55,8 +55,8 @@ public abstract class GroupIndex
         return codes;
     }
 
-    /// <summary>Checks whether another membership uses this fitted key lookup, including after row selection.</summary>
-    public abstract bool SharesAxis(GroupIndex other);
+    /// <summary>Checks whether another membership uses the same fitted levels, including after row selection.</summary>
+    public abstract bool SharesLevels(GroupIndex other);
 
     /// <summary>Checks row alignment and the encoding of a predictor that also serves as this grouping.</summary>
     public void ValidateRows(DesignMatrix design)
@@ -95,7 +95,7 @@ public abstract class GroupIndex
     internal abstract GroupIndex SelectRows(ReadOnlySpan<int> rows);
 }
 
-/// <summary>Typed keys and row membership on a fitted group axis.</summary>
+/// <summary>Typed keys and row membership on fitted group levels.</summary>
 public sealed class GroupIndex<T> : GroupIndex where T : notnull, IEquatable<T>
 {
     internal GroupIndex(string name, CategoryLookup<T> levels, int[] codes) : base(name, codes) => Levels = levels;
@@ -107,10 +107,10 @@ public sealed class GroupIndex<T> : GroupIndex where T : notnull, IEquatable<T>
     /// <inheritdoc/>
     public override int Count => Keys.Count;
 
-    /// <summary>Maps prediction rows to this fitted axis. Unseen and missing keys are errors.</summary>
+    /// <summary>Maps prediction rows to these fitted levels. Unseen and missing keys are errors.</summary>
     public GroupIndex<T> Map(ReadOnlySpan<T> values) => new(Name, Levels, Encode(Name, Levels, values));
 
-    /// <summary>Maps prediction keys, extending a copy of the axis for previously unseen groups.</summary>
+    /// <summary>Maps prediction keys, extending a copy of the levels for previously unseen groups.</summary>
     /// <remarks>The fitted keys keep their positions. New keys follow in first occurrence order. Missing keys fail.</remarks>
     public GroupIndex<T> MapIncludingNew(ReadOnlySpan<T> values)
     {
@@ -119,7 +119,7 @@ public sealed class GroupIndex<T> : GroupIndex where T : notnull, IEquatable<T>
     }
 
     /// <inheritdoc/>
-    public override bool SharesAxis(GroupIndex other) => other is GroupIndex<T> typed && typed.Levels == Levels;
+    public override bool SharesLevels(GroupIndex other) => other is GroupIndex<T> typed && typed.Levels == Levels;
 
     internal override GroupIndex SelectRows(ReadOnlySpan<int> rows) =>
         new GroupIndex<T>(Name, Levels, NumericInput.SelectRows(Codes, rows));

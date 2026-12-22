@@ -29,7 +29,7 @@ public sealed class FittedGroupEffects
     {
         ArgumentNullException.ThrowIfNull(design);
         ArgumentNullException.ThrowIfNull(groups);
-        if (design.Schema != Block.Design.Schema || groups.RowCount != design.RowCount || !Block.Groups.SharesAxis(groups))
+        if (design.Schema != Block.Design.Schema || groups.RowCount != design.RowCount || !Block.Groups.SharesLevels(groups))
         {
             throw new ArgumentException("Use the fitted local schema and one mapped group per prediction row.");
         }

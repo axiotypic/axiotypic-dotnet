@@ -103,7 +103,7 @@ public sealed class Normal
             if (input.GroupDimension?.Groups is { } inputGroups)
             {
                 groups ??= inputGroups;
-                if (!groups.SharesAxis(inputGroups))
+                if (!groups.SharesLevels(inputGroups))
                 {
                     throw new ArgumentException("Use the same fitted group dimension for the parameter, mean and scale.");
                 }
@@ -344,7 +344,7 @@ public sealed partial class Model
             throw new ArgumentException("The output must have as many elements as its dimension.", nameof(dimension));
         }
 
-        if (dimension?.Groups is { } groups && (value.GroupDimension is null || !groups.SharesAxis(value.GroupDimension.Groups!)))
+        if (dimension?.Groups is { } groups && (value.GroupDimension is null || !groups.SharesLevels(value.GroupDimension.Groups!)))
         {
             throw new ArgumentException("The output belongs to a different group dimension.", nameof(dimension));
         }

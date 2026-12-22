@@ -57,7 +57,7 @@ public sealed class VaryingTests
         Assert.Equal([1, 0], index.Codes.ToArray());
         Assert.Equal(3, index.Count);
         var mapped = index.Map(["c", "b", "c"]);
-        Assert.True(index.SharesAxis(mapped));
+        Assert.True(index.SharesLevels(mapped));
         Assert.Equal([2, 1, 2], mapped.Codes.ToArray());
         Assert.Throws<ArgumentException>(() => index.Map(["D"]));
         Assert.Throws<ArgumentException>(() => GroupIndex.Create(source, ["a", "A", "C"]));
@@ -86,7 +86,7 @@ public sealed class VaryingTests
         Assert.Equal(2, selected.Varying.Count);
         Assert.NotSame(spec.Varying[0], reduced.Varying[0]);
         Assert.Same(spec.Varying[1].Design.Schema, selected.Varying[1].Design.Schema);
-        Assert.True(spec.Varying[0].Groups.SharesAxis(selected.Varying[1].Groups));
+        Assert.True(spec.Varying[0].Groups.SharesLevels(selected.Varying[1].Groups));
         Assert.All(selected.Varying, block => Assert.Equal(3, block.Groups.Count));
         Assert.Equal([1, 1, 1], selected.Varying[0].Groups.Codes.ToArray());
         Assert.Equal(Covariance.Diagonal, selected.Varying[1].Covariance);
@@ -133,7 +133,7 @@ public sealed class VaryingTests
         Assert.Throws<ArgumentException>(() => spec.WithVarying(GroupIndex.Create(school), slope));
         Assert.Throws<ArgumentException>(() => spec.WithVarying(groups.Map(["B", "A"]), slope));
         var paired = spec.WithVarying(groups.Map(["a", "b"]), slope);
-        Assert.True(paired.Varying[0].Groups.SharesAxis(paired.Varying[1].Groups));
+        Assert.True(paired.Varying[0].Groups.SharesLevels(paired.Varying[1].Groups));
     }
 
     [Fact]

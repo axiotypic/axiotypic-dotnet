@@ -1,6 +1,6 @@
 #nullable enable
 abstract Axiotypic.Modeling.GroupIndex.Count.get -> int
-abstract Axiotypic.Modeling.GroupIndex.SharesAxis(Axiotypic.Modeling.GroupIndex! other) -> bool
+abstract Axiotypic.Modeling.GroupIndex.SharesLevels(Axiotypic.Modeling.GroupIndex! other) -> bool
 Axiotypic.Modeling.BinomialColumn
 Axiotypic.Modeling.BinomialColumn.On(Axiotypic.Modeling.TermSet! terms, Axiotypic.Modeling.Link link = Axiotypic.Modeling.Link.Logit, Axiotypic.Modeling.OffsetColumn? offset = null) -> Axiotypic.Modeling.RegressionFormula!
 Axiotypic.Modeling.BinomialResponse
@@ -203,7 +203,7 @@ override Axiotypic.Modeling.ColumnComponent.GetHashCode() -> int
 override Axiotypic.Modeling.ColumnComponent.ToString() -> string!
 override Axiotypic.Modeling.DesignColumn.ToString() -> string!
 override Axiotypic.Modeling.GroupIndex<T>.Count.get -> int
-override Axiotypic.Modeling.GroupIndex<T>.SharesAxis(Axiotypic.Modeling.GroupIndex! other) -> bool
+override Axiotypic.Modeling.GroupIndex<T>.SharesLevels(Axiotypic.Modeling.GroupIndex! other) -> bool
 override Axiotypic.Modeling.MissingObservation.GetHashCode() -> int
 override Axiotypic.Modeling.Scale.GetHashCode() -> int
 override Axiotypic.Modeling.Term.ToString() -> string!
