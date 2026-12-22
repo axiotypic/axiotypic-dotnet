@@ -19,8 +19,12 @@ namespace Axiotypic.Values;
 /// <item>Domain literals are not supported (e.g. <c>user@[IPv6:2001:db8::1]</c>).</item>
 /// <item>Domains must contain at least one ASCII letter (e.g. <c>email@123.123.123.123</c> is treated as invalid).</item>
 /// <item>Top-level domains are not checked against the registry of assigned domains.</item>
+/// <item>The local part can have up to 64 characters, and the domain up to 189.</item>
 /// </list>
 /// </summary>
+/// <remarks>
+/// Comparison is case-sensitive, including in the domain: <c>a@example.org</c> and <c>a@Example.org</c> are not equal.
+/// </remarks>
 [JsonConverter(typeof(JsonStringEmailAddressConverter))]
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct EmailAddress

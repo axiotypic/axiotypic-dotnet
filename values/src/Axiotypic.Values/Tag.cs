@@ -50,8 +50,12 @@ public readonly partial struct Tag
     public static int MaxSerializedByteLength => MaxLength;
 
     /// <summary>
-    /// An empty <see cref="Tag"/>.
+    /// An empty <see cref="Tag"/>, which is the default value.
     /// </summary>
+    /// <remarks>
+    /// Empty text is not a valid <see cref="Tag"/>. This value is written to JSON as an empty
+    /// string, which cannot be read back, so use a nullable property for an optional tag.
+    /// </remarks>
     public static readonly Tag Empty;
 
     /// <summary>

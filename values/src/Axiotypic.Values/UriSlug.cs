@@ -349,7 +349,7 @@ public readonly partial struct UriSlug
 
     /// <summary>
     /// Attempts to parse the supplied string as a <see cref="UriSlug"/>, lower-casing the
-    /// input and removing one '/' from each end.
+    /// input and removing one '/' from each end. A <see langword="null"/> string gives an empty path.
     /// </summary>
     public static bool TryParseSanitised(string? s, out UriSlug value)
     {

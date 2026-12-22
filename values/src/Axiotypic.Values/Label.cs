@@ -35,8 +35,12 @@ public readonly partial struct Label : IComparableValue<Label, CharSequence>, IR
     public static int MaxSerializedCharLength => MaxLength;
 
     /// <summary>
-    /// An empty <see cref="Label"/>.
+    /// An empty <see cref="Label"/>, which is the default value.
     /// </summary>
+    /// <remarks>
+    /// Empty text is not a valid <see cref="Label"/>. This value is written to JSON as an empty
+    /// string, which cannot be read back, so use a nullable property for an optional label.
+    /// </remarks>
     public static readonly Label Empty;
 
     /// <summary>

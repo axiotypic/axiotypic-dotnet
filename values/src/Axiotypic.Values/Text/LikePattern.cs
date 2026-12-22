@@ -28,8 +28,8 @@ namespace Axiotypic.Values.Text;
 /// <item>
 /// <term>[ ]</term>
 /// <description>Any single character within the specified range
-/// <c>[a-f]</c> or set <c>[abcdef]</c>. An opening bracket inside a set is
-/// literal. The first closing bracket ends the set.</description>
+/// <c>[a-f]</c> or set <c>[abcdef]</c>. Both ends of a range must be ASCII. An opening bracket
+/// inside a set is literal. The first closing bracket ends the set.</description>
 /// </item>
 /// <item>
 /// <term>[^ ]</term>

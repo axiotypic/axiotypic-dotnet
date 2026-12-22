@@ -10,8 +10,12 @@ using Axiotypic.Values.Text.Json.Serialization;
 namespace Axiotypic.Values.Units;
 
 /// <summary>
-/// Represents a length quantity, stored internally in millimetres.
+/// Represents a length quantity, stored internally in millimeters.
 /// </summary>
+/// <remarks>
+/// Conversion uses <see cref="double"/>, so a value in another unit can change in its last digit: 1.001 m and 1001 mm
+/// are not equal. Use <see cref="DecimalQuantity"/> where decimal precision matters.
+/// </remarks>
 [StructLayout(LayoutKind.Sequential)]
 [JsonConverter(typeof(JsonStringLengthConverter))]
 public readonly record struct Length

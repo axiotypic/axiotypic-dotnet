@@ -274,7 +274,7 @@ public readonly partial struct UriPath : IComparableValue<UriPath, CharSequence>
 
     /// <summary>
     /// Attempts to parse the supplied string as a <see cref="UriPath"/>, lower-casing the
-    /// input and removing one '/' from each end.
+    /// input and removing one '/' from each end. A <see langword="null"/> string gives an empty path.
     /// </summary>
     public static bool TryParseSanitised(string? s, out UriPath value)
     {

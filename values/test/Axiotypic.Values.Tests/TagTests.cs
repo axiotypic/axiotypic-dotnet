@@ -266,5 +266,8 @@ public class TagTests
         Assert.Equal(string.Empty, Tag.Empty.ToString());
         Assert.Equal(default, (AsciiString)Tag.Empty);
         Assert.Equal("\"\"", JsonSerializer.Serialize(Tag.Empty));
+
+        // Empty text is not a valid tag, so what was written cannot be read back.
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Tag>("\"\""));
     }
 }

@@ -91,6 +91,18 @@ public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
     }
 
     [Fact]
+    public void Comparison_treats_NaN_as_equal_to_itself_and_less_than_every_other_value()
+    {
+        var type = GenerateAndLoad("double", "true");
+        var nan = Parse(type, "NaN");
+        var lowest = Parse(type, "-Infinity");
+
+        Assert.True((bool)type.GetMethod("op_Equality")!.Invoke(null, [nan, nan])!);
+        Assert.True((bool)type.GetMethod("op_LessThan")!.Invoke(null, [nan, lowest])!);
+        Assert.False((bool)type.GetMethod("op_GreaterThanOrEqual")!.Invoke(null, [nan, lowest])!);
+    }
+
+    [Fact]
     public void Divisible_operators_preserve_an_existing_public_operator_over_an_explicit_implementation()
     {
         var type = GenerateAndLoad("Step", "true", divisible: true);

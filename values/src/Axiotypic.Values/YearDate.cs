@@ -286,25 +286,33 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
         return false;
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Returns <see langword="true"/> if <paramref name="left"/> sorts before <paramref name="right"/>.
+    /// </summary>
     public static bool operator <(YearDate left, YearDate right)
     {
         return left.CompareTo(right) < 0;
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Returns <see langword="true"/> if <paramref name="left"/> sorts before or is equal to <paramref name="right"/>.
+    /// </summary>
     public static bool operator <=(YearDate left, YearDate right)
     {
         return left.CompareTo(right) <= 0;
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Returns <see langword="true"/> if <paramref name="left"/> sorts after <paramref name="right"/>.
+    /// </summary>
     public static bool operator >(YearDate left, YearDate right)
     {
         return left.CompareTo(right) > 0;
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Returns <see langword="true"/> if <paramref name="left"/> sorts after or is equal to <paramref name="right"/>.
+    /// </summary>
     public static bool operator >=(YearDate left, YearDate right)
     {
         return left.CompareTo(right) >= 0;

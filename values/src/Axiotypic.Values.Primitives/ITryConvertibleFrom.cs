@@ -32,12 +32,13 @@ public interface ITryConvertibleFrom<TSelf, TFrom>
 
     /// <summary>
     /// Converts a value of type <typeparamref name="TFrom"/> to a value of type <typeparamref name="TSelf"/>,
-    /// throwing an <see cref="InvalidCastException"/> if the conversion fails.
+    /// throwing an exception if the conversion fails.
     /// </summary>
     /// <param name="value">The value to convert.</param>
     /// <returns>The converted value.</returns>
-    /// <exception cref="InvalidCastException">Thrown when <paramref name="value"/> cannot be converted
-    /// to a valid <typeparamref name="TSelf"/>.</exception>
+    /// <exception cref="InvalidCastException">Thrown by the default implementation when <paramref name="value"/>
+    /// cannot be converted to a valid <typeparamref name="TSelf"/>. An implementation may throw another exception:
+    /// generated value types throw <see cref="ArgumentOutOfRangeException"/>.</exception>
     static virtual TSelf FromValue(TFrom value)
     {
         return !TSelf.TryFromValue(value, out var result)

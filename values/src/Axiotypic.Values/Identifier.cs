@@ -83,8 +83,12 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     private static readonly SearchValues<byte> s_validPrefixBytes = SearchValues.Create(ValidPrefixBytes);
 
     /// <summary>
-    /// An empty <see cref="Identifier"/>.
+    /// An empty <see cref="Identifier"/>, which is the default value.
     /// </summary>
+    /// <remarks>
+    /// Empty text is not a valid <see cref="Identifier"/>. This value is written to JSON as an empty
+    /// string, which cannot be read back, so use a nullable property for an optional identifier.
+    /// </remarks>
     public static readonly Identifier Empty;
 
     private Identifier(ReadOnlyMemory<AsciiChar> value)
@@ -191,9 +195,9 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     }
 
     /// <summary>
-    /// Creates a new <see cref="Identifier"/> of the specified length with the given prefix and a random value
+    /// Creates a new <see cref="Identifier"/> with the given prefix and a random value of the specified length.
     /// </summary>
-    /// <param name="idLength">The length of <see cref="Identifier"/> to create.</param>
+    /// <param name="idLength">The number of random characters, excluding the prefix and its delimiter.</param>
     /// <param name="prefix">The prefix to use.</param>
     /// <returns>A new <see cref="Identifier"/> with the given prefix and a random value.</returns>
     public static Identifier New(int idLength, ReadOnlySpan<char> prefix)
@@ -215,9 +219,9 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     }
 
     /// <summary>
-    /// Creates a new <see cref="Identifier"/> of the specified length with the given prefix and a random value
+    /// Creates a new <see cref="Identifier"/> with the given prefix and a random value of the specified length.
     /// </summary>
-    /// <param name="idLength">The length of <see cref="Identifier"/> to create.</param>
+    /// <param name="idLength">The number of random characters, excluding the prefix and its delimiter.</param>
     /// <param name="utf8Prefix">The prefix to use.</param>
     /// <returns>A new <see cref="Identifier"/> with the given prefix and a random value.</returns>
     public static Identifier New(int idLength, ReadOnlySpan<byte> utf8Prefix)
@@ -286,7 +290,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// Creates an <see cref="Identifier"/> that deterministically encodes the supplied 128-bit value.
     /// </summary>
     /// <param name="value">The value to encode. It is treated as an opaque 128-bit quantity —
-    /// no RFC 4122 version or variant bits are asserted or required.</param>
+    /// no RFC 9562 version or variant bits are asserted or required.</param>
     /// <returns>An <see cref="Identifier"/> with a fixed-length body of <see cref="UuidIdLength"/>
     /// base-62 characters, most-significant digit first, zero-padded with leading <c>'0'</c>s.
     /// The same <paramref name="value"/> always produces the same <see cref="Identifier"/>.</returns>
@@ -301,7 +305,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// </summary>
     /// <param name="prefix">The prefix to use.</param>
     /// <param name="value">The value to encode. It is treated as an opaque 128-bit quantity —
-    /// no RFC 4122 version or variant bits are asserted or required.</param>
+    /// no RFC 9562 version or variant bits are asserted or required.</param>
     /// <returns>An <see cref="Identifier"/> with a fixed-length body of <see cref="UuidIdLength"/>
     /// base-62 characters, most-significant digit first, zero-padded with leading <c>'0'</c>s.
     /// The same <paramref name="prefix"/> and <paramref name="value"/> always produce the same
@@ -318,7 +322,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// </summary>
     /// <param name="utf8Prefix">The prefix to use.</param>
     /// <param name="value">The value to encode. It is treated as an opaque 128-bit quantity —
-    /// no RFC 4122 version or variant bits are asserted or required.</param>
+    /// no RFC 9562 version or variant bits are asserted or required.</param>
     /// <returns>An <see cref="Identifier"/> with a fixed-length body of <see cref="UuidIdLength"/>
     /// base-62 characters, most-significant digit first, zero-padded with leading <c>'0'</c>s.
     /// The same <paramref name="utf8Prefix"/> and <paramref name="value"/> always produce the same

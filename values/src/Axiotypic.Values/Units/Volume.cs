@@ -13,6 +13,11 @@ namespace Axiotypic.Values.Units;
 /// Represents a volume quantity, stored as an <see cref="Amount"/> together with the
 /// <see cref="UnitOfVolume"/> in which the amount is expressed.
 /// </summary>
+/// <remarks>
+/// Conversion uses <see cref="double"/>, so a value in another unit can change in its last digit. Equality compares
+/// amounts in the base unit, so 1.001 L and 1001 mL are not equal. Use <see cref="DecimalQuantity"/> where decimal
+/// precision matters.
+/// </remarks>
 [StructLayout(LayoutKind.Sequential)]
 [JsonConverter(typeof(JsonStringVolumeConverter))]
 public readonly record struct Volume : IQuantity<double, UnitOfVolume>, IComparable<Volume>, IRepeatableHash64
