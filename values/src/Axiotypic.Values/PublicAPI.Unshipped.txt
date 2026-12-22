@@ -1,1 +1,71 @@
 #nullable enable
+*REMOVED*Axiotypic.Values.Units.Length.Centimetres.get -> double
+*REMOVED*Axiotypic.Values.Units.Length.Kilometres.get -> double
+*REMOVED*Axiotypic.Values.Units.Length.Metres.get -> double
+*REMOVED*Axiotypic.Values.Units.Length.Millimetres.get -> double
+*REMOVED*Axiotypic.Values.Units.UnitCatalogue
+*REMOVED*Axiotypic.Values.Units.UnitCatalogue.Resolve(Axiotypic.Values.Units.QuantityKind kind, Axiotypic.Values.Units.UnitCode code) -> Axiotypic.Values.Units.UnitDefinition!
+*REMOVED*Axiotypic.Values.Units.UnitCatalogue.TryResolve(Axiotypic.Values.Units.QuantityKind kind, Axiotypic.Values.Units.UnitCode code, out Axiotypic.Values.Units.UnitDefinition? definition, out Axiotypic.Values.Units.UnitResolutionError error) -> bool
+*REMOVED*static Axiotypic.Values.Units.KnownUnits.Centimetre.get -> Axiotypic.Values.Units.UnitDefinition!
+*REMOVED*static Axiotypic.Values.Units.KnownUnits.Kilometre.get -> Axiotypic.Values.Units.UnitDefinition!
+*REMOVED*static Axiotypic.Values.Units.KnownUnits.Metre.get -> Axiotypic.Values.Units.UnitDefinition!
+*REMOVED*static Axiotypic.Values.Units.KnownUnits.Millimetre.get -> Axiotypic.Values.Units.UnitDefinition!
+*REMOVED*static Axiotypic.Values.Units.Length.FromCentimetres(double cm) -> Axiotypic.Values.Units.Length
+*REMOVED*static Axiotypic.Values.Units.Length.FromMetres(double m) -> Axiotypic.Values.Units.Length
+*REMOVED*static Axiotypic.Values.Units.Length.FromMillimetres(double mm) -> Axiotypic.Values.Units.Length
+*REMOVED*static Axiotypic.Values.Units.UnitCatalogue.Default.get -> Axiotypic.Values.Units.UnitCatalogue!
+*REMOVED*static Axiotypic.Values.Units.Volume.CubicCentimetre(double amount) -> Axiotypic.Values.Units.Volume
+*REMOVED*static Axiotypic.Values.Units.Volume.CubicMetre(double amount) -> Axiotypic.Values.Units.Volume
+*REMOVED*static Axiotypic.Values.Units.Volume.Litre(double amount) -> Axiotypic.Values.Units.Volume
+*REMOVED*static Axiotypic.Values.Units.Volume.Millilitre(double amount) -> Axiotypic.Values.Units.Volume
+*REMOVED*static Axiotypic.Values.UriAsciiPath.TryParseSanitised(System.ReadOnlySpan<char> s, out Axiotypic.Values.UriAsciiPath value) -> bool
+*REMOVED*static Axiotypic.Values.UriAsciiPath.TryParseSanitised(string? s, out Axiotypic.Values.UriAsciiPath value) -> bool
+*REMOVED*static Axiotypic.Values.UriPath.TryParseSanitised(System.ReadOnlySpan<char> s, out Axiotypic.Values.UriPath value) -> bool
+*REMOVED*static Axiotypic.Values.UriPath.TryParseSanitised(string? s, out Axiotypic.Values.UriPath value) -> bool
+*REMOVED*static Axiotypic.Values.UriSlug.TryParseSanitised(System.ReadOnlySpan<char> s, out Axiotypic.Values.UriSlug value) -> bool
+*REMOVED*static Axiotypic.Values.UriSlug.TryParseSanitised(string? s, out Axiotypic.Values.UriSlug value) -> bool
+*REMOVED*static readonly Axiotypic.Values.Units.UnitOfLength.Centimetre -> Axiotypic.Values.Units.UnitOfLength!
+*REMOVED*static readonly Axiotypic.Values.Units.UnitOfLength.Kilometre -> Axiotypic.Values.Units.UnitOfLength!
+*REMOVED*static readonly Axiotypic.Values.Units.UnitOfLength.Metre -> Axiotypic.Values.Units.UnitOfLength!
+*REMOVED*static readonly Axiotypic.Values.Units.UnitOfLength.Millimetre -> Axiotypic.Values.Units.UnitOfLength!
+*REMOVED*static readonly Axiotypic.Values.Units.UnitOfVolume.CubicCentimetre -> Axiotypic.Values.Units.UnitOfVolume!
+*REMOVED*static readonly Axiotypic.Values.Units.UnitOfVolume.CubicMetre -> Axiotypic.Values.Units.UnitOfVolume!
+*REMOVED*static readonly Axiotypic.Values.Units.UnitOfVolume.CubicMillimetre -> Axiotypic.Values.Units.UnitOfVolume!
+*REMOVED*static readonly Axiotypic.Values.Units.UnitOfVolume.Litre -> Axiotypic.Values.Units.UnitOfVolume!
+*REMOVED*static readonly Axiotypic.Values.Units.UnitOfVolume.Microlitre -> Axiotypic.Values.Units.UnitOfVolume!
+*REMOVED*static readonly Axiotypic.Values.Units.UnitOfVolume.Millilitre -> Axiotypic.Values.Units.UnitOfVolume!
+Axiotypic.Values.Units.Length.Centimeters.get -> double
+Axiotypic.Values.Units.Length.Kilometers.get -> double
+Axiotypic.Values.Units.Length.Meters.get -> double
+Axiotypic.Values.Units.Length.Millimeters.get -> double
+Axiotypic.Values.Units.UnitCatalog
+Axiotypic.Values.Units.UnitCatalog.Resolve(Axiotypic.Values.Units.QuantityKind kind, Axiotypic.Values.Units.UnitCode code) -> Axiotypic.Values.Units.UnitDefinition!
+Axiotypic.Values.Units.UnitCatalog.TryResolve(Axiotypic.Values.Units.QuantityKind kind, Axiotypic.Values.Units.UnitCode code, out Axiotypic.Values.Units.UnitDefinition? definition, out Axiotypic.Values.Units.UnitResolutionError error) -> bool
+static Axiotypic.Values.Units.KnownUnits.Centimeter.get -> Axiotypic.Values.Units.UnitDefinition!
+static Axiotypic.Values.Units.KnownUnits.Kilometer.get -> Axiotypic.Values.Units.UnitDefinition!
+static Axiotypic.Values.Units.KnownUnits.Meter.get -> Axiotypic.Values.Units.UnitDefinition!
+static Axiotypic.Values.Units.KnownUnits.Millimeter.get -> Axiotypic.Values.Units.UnitDefinition!
+static Axiotypic.Values.Units.Length.FromCentimeters(double cm) -> Axiotypic.Values.Units.Length
+static Axiotypic.Values.Units.Length.FromMeters(double m) -> Axiotypic.Values.Units.Length
+static Axiotypic.Values.Units.Length.FromMillimeters(double mm) -> Axiotypic.Values.Units.Length
+static Axiotypic.Values.Units.UnitCatalog.Default.get -> Axiotypic.Values.Units.UnitCatalog!
+static Axiotypic.Values.Units.Volume.CubicCentimeter(double amount) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.CubicMeter(double amount) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.Liter(double amount) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.Milliliter(double amount) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.UriAsciiPath.TryParseSanitized(System.ReadOnlySpan<char> s, out Axiotypic.Values.UriAsciiPath value) -> bool
+static Axiotypic.Values.UriAsciiPath.TryParseSanitized(string? s, out Axiotypic.Values.UriAsciiPath value) -> bool
+static Axiotypic.Values.UriPath.TryParseSanitized(System.ReadOnlySpan<char> s, out Axiotypic.Values.UriPath value) -> bool
+static Axiotypic.Values.UriPath.TryParseSanitized(string? s, out Axiotypic.Values.UriPath value) -> bool
+static Axiotypic.Values.UriSlug.TryParseSanitized(System.ReadOnlySpan<char> s, out Axiotypic.Values.UriSlug value) -> bool
+static Axiotypic.Values.UriSlug.TryParseSanitized(string? s, out Axiotypic.Values.UriSlug value) -> bool
+static readonly Axiotypic.Values.Units.UnitOfLength.Centimeter -> Axiotypic.Values.Units.UnitOfLength!
+static readonly Axiotypic.Values.Units.UnitOfLength.Kilometer -> Axiotypic.Values.Units.UnitOfLength!
+static readonly Axiotypic.Values.Units.UnitOfLength.Meter -> Axiotypic.Values.Units.UnitOfLength!
+static readonly Axiotypic.Values.Units.UnitOfLength.Millimeter -> Axiotypic.Values.Units.UnitOfLength!
+static readonly Axiotypic.Values.Units.UnitOfVolume.CubicCentimeter -> Axiotypic.Values.Units.UnitOfVolume!
+static readonly Axiotypic.Values.Units.UnitOfVolume.CubicMeter -> Axiotypic.Values.Units.UnitOfVolume!
+static readonly Axiotypic.Values.Units.UnitOfVolume.CubicMillimeter -> Axiotypic.Values.Units.UnitOfVolume!
+static readonly Axiotypic.Values.Units.UnitOfVolume.Liter -> Axiotypic.Values.Units.UnitOfVolume!
+static readonly Axiotypic.Values.Units.UnitOfVolume.Microliter -> Axiotypic.Values.Units.UnitOfVolume!
+static readonly Axiotypic.Values.Units.UnitOfVolume.Milliliter -> Axiotypic.Values.Units.UnitOfVolume!

@@ -6,20 +6,20 @@ using System.Diagnostics.CodeAnalysis;
 namespace Axiotypic.Values.Units;
 
 /// <summary>Resolves a finite set of case-sensitive UCUM codes by quantity kind.</summary>
-public sealed class UnitCatalogue
+public sealed class UnitCatalog
 {
     private readonly UnitDefinition[] units =
     [
         KnownUnits.Second, KnownUnits.Minute, KnownUnits.Hour,
-        KnownUnits.Millimetre, KnownUnits.Centimetre, KnownUnits.Metre, KnownUnits.Kilometre,
+        KnownUnits.Millimeter, KnownUnits.Centimeter, KnownUnits.Meter, KnownUnits.Kilometer,
         KnownUnits.Gram, KnownUnits.Kilogram,
         KnownUnits.One, KnownUnits.Fraction, KnownUnits.Percent, KnownUnits.Celsius,
     ];
 
-    private UnitCatalogue() { }
+    private UnitCatalog() { }
 
     /// <summary>The catalog containing the definitions in <see cref="KnownUnits"/>.</summary>
-    public static UnitCatalogue Default { get; } = new();
+    public static UnitCatalog Default { get; } = new();
 
     /// <summary>Finds the definition for the given quantity kind and unit code.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The kind is unspecified or unknown.</exception>

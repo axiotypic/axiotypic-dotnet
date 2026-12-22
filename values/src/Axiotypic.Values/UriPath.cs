@@ -267,18 +267,18 @@ public readonly partial struct UriPath : IComparableValue<UriPath, CharSequence>
     /// Attempts to parse the supplied character span as a <see cref="UriPath"/>, lower-casing the
     /// input and removing one '/' from each end.
     /// </summary>
-    public static bool TryParseSanitised(ReadOnlySpan<char> s, out UriPath value)
+    public static bool TryParseSanitized(ReadOnlySpan<char> s, out UriPath value)
     {
-        return UriPathHelper.TryParseSanitised(s, out value);
+        return UriPathHelper.TryParseSanitized(s, out value);
     }
 
     /// <summary>
     /// Attempts to parse the supplied string as a <see cref="UriPath"/>, lower-casing the
     /// input and removing one '/' from each end. A <see langword="null"/> string gives an empty path.
     /// </summary>
-    public static bool TryParseSanitised(string? s, out UriPath value)
+    public static bool TryParseSanitized(string? s, out UriPath value)
     {
-        return TryParseSanitised(s.AsSpan(), out value);
+        return TryParseSanitized(s.AsSpan(), out value);
     }
 
     /// <summary>

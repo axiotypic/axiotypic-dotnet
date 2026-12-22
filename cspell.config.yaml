@@ -21,6 +21,7 @@ overrides:
   - filename: '**/*.md'
     # British spellings that the US dictionary accepts.
     flagWords:
+      - analyse->analyze
       - cancelled->canceled
       - catalogue->catalog
       - catalogues->catalogs
@@ -33,6 +34,8 @@ overrides:
       - honour->honor
       - labelled->labeled
       - labelling->labeling
+      - litre->liter
+      - litres->liters
       - maths->math
       - metre->meter
       - metres->meters

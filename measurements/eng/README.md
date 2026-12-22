@@ -18,6 +18,10 @@ The [package contract](PackageContract.psd1) names the release whose APIs and ve
 checks compare against. It is `v0.20.0`. After each release, advance it to that release's tag, `v<version>`, in a
 follow-up change.
 
+An intended breaking change needs an entry in the project's `CompatibilitySuppressions.xml`. Rerun the failed
+`dotnet pack` with `-p:ApiCompatGenerateSuppressionFile=true` to write it, and check that it lists only the changes
+you meant. Delete these files when you advance the baseline, because the SDK rejects entries it no longer needs.
+
 ## What the checks cover
 
 1. Rebuild the API baselines from the tag in [PackageContract.psd1](PackageContract.psd1).

@@ -56,19 +56,19 @@ if later calculations need its full precision.
 ### Resolve an input unit
 
 ```csharp
-var unit = UnitCatalogue.Default.Resolve(QuantityKind.Fraction, UnitCode.Parse("%"));
+var unit = UnitCatalog.Default.Resolve(QuantityKind.Fraction, UnitCode.Parse("%"));
 var share = UnitConverter.ConvertExact(new DecimalQuantity(75m, unit), KnownUnits.Fraction);
 Console.WriteLine(share.Amount); // 0.75
 ```
 
 `UnitCode.TryParse` accepts nonempty visible ASCII without trimming or changing case.
-`UnitCatalogue.Default.TryResolve` distinguishes an unsupported code from a code known only
+`UnitCatalog.Default.TryResolve` distinguishes an unsupported code from a code known only
 for another kind. The catalog recognizes this finite subset of UCUM codes.
 
 | Kind | Codes | Named units in `KnownUnits` |
 | --- | --- | --- |
 | Duration | `s`, `min`, `h` | Second, Minute, Hour |
-| Length | `mm`, `cm`, `m`, `km` | `Millimetre`, `Centimetre`, `Metre`, `Kilometre` |
+| Length | `mm`, `cm`, `m`, `km` | `Millimeter`, `Centimeter`, `Meter`, `Kilometer` |
 | Mass | `g`, `kg` | Gram, Kilogram |
 | Count | `1` | One |
 | Fraction | `1`, `%` | Fraction, Percent |

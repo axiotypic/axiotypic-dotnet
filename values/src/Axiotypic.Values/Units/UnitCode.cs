@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Values.Units;
 
-/// <summary>A case-sensitive unit code. Use <see cref="UnitCatalogue"/> to check support for a quantity kind.</summary>
+/// <summary>A case-sensitive unit code. Use <see cref="UnitCatalog"/> to check support for a quantity kind.</summary>
 public readonly record struct UnitCode
 {
     private readonly string? text;

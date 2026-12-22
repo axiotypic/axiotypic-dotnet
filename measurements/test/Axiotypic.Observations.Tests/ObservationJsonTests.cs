@@ -14,7 +14,7 @@ public class ObservationJsonTests
     private static readonly DefinitionId Id = new("practice", 1);
     private static readonly VariableDefinition<decimal> Practice =
         Variable.Quantity(Id, MeasurementScale.Ratio, KnownUnits.Minute, new NumericDomain<decimal>(0m, 240m));
-    private static readonly VariableCatalogue Catalogue = VariableCatalogue.Create(Practice);
+    private static readonly VariableCatalog Catalog = VariableCatalog.Create(Practice);
 
     [Fact]
     public void RoundTripRetainsTicksOffsetsSourceAndMissingReasons()
@@ -32,7 +32,7 @@ public class ObservationJsonTests
         using var stream = new MemoryStream();
         ObservationJson.WriteBatch(stream, batch);
         stream.Position = 0;
-        var restored = ObservationJson.ReadBatch<decimal>(stream, Catalogue, Limits);
+        var restored = ObservationJson.ReadBatch<decimal>(stream, Catalog, Limits);
         Assert.True(stream.CanRead);
         Assert.Same(Practice, restored.Definition);
         Assert.Equal(6, restored.Count);
@@ -53,7 +53,7 @@ public class ObservationJsonTests
     public void StandaloneBatchDeclaresItsFormatAndPreservesUnicode()
     {
         var definition = Variable.Categorical(Id, MeasurementScale.Nominal, new Category<string>("hello", "你好", "Hello"));
-        var catalogue = VariableCatalogue.Create(definition);
+        var catalog = VariableCatalog.Create(definition);
         var row = Observation.RecordStored(definition, new ObservationContext("case"), "你好");
         var batch = ObservationBatch.Create(definition, row);
         using var stream = new MemoryStream();
@@ -61,7 +61,7 @@ public class ObservationJsonTests
         using var document = JsonDocument.Parse(stream.ToArray());
         Assert.Equal(1, document.RootElement.GetProperty("format").GetInt32());
         stream.Position = 0;
-        var read = ObservationJson.ReadBatch<string>(stream, catalogue, Limits);
+        var read = ObservationJson.ReadBatch<string>(stream, catalog, Limits);
         Assert.Equal(row.Value, Assert.Single(read).Value);
     }
 
@@ -75,7 +75,7 @@ public class ObservationJsonTests
         var json = "{" + format + "\"definition\":{\"key\":\"practice\",\"revision\":1},\"rows\":[]}";
         using var input = new MemoryStream(Encoding.UTF8.GetBytes(json));
         Assert.Equal("$.format", Assert.Throws<JsonException>(() =>
-            ObservationJson.ReadBatch<decimal>(input, Catalogue, Limits)).Path);
+            ObservationJson.ReadBatch<decimal>(input, Catalog, Limits)).Path);
     }
 
     [Fact]
@@ -141,19 +141,19 @@ public class ObservationJsonTests
         Assert.Empty(Read(""));
         using var input = Input("");
         Assert.Equal("$.definition", Assert.Throws<JsonException>(() =>
-            ObservationJson.ReadBatch<int>(input, Catalogue, Limits)).Path);
+            ObservationJson.ReadBatch<int>(input, Catalog, Limits)).Path);
         input.Position = 0;
         Assert.Equal("$.definition", Assert.Throws<JsonException>(() =>
-            ObservationJson.ReadBatch<decimal>(input, VariableCatalogue.Create(), Limits)).Path);
+            ObservationJson.ReadBatch<decimal>(input, VariableCatalog.Create(), Limits)).Path);
         input.Position = 0;
         Assert.Throws<JsonException>(() =>
-            ObservationJson.ReadBatch<decimal>(input, Catalogue, new ObservationJsonLimits(1, 10, 10)));
+            ObservationJson.ReadBatch<decimal>(input, Catalog, new ObservationJsonLimits(1, 10, 10)));
         input.Position = 0;
         Assert.ThrowsAny<JsonException>(() =>
-            ObservationJson.ReadBatch<decimal>(input, Catalogue, new ObservationJsonLimits(4096, 1, 10)));
+            ObservationJson.ReadBatch<decimal>(input, Catalog, new ObservationJsonLimits(4096, 1, 10)));
         using var one = Input("""{"case":"x","value":0}""");
         Assert.Equal("$.rows", Assert.Throws<JsonException>(() =>
-            ObservationJson.ReadBatch<decimal>(one, Catalogue, new ObservationJsonLimits(4096, 10, 0))).Path);
+            ObservationJson.ReadBatch<decimal>(one, Catalog, new ObservationJsonLimits(4096, 10, 0))).Path);
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class ObservationJsonTests
         using var stream = new MemoryStream();
         Assert.Throws<JsonException>(() => ObservationJson.WriteBatch(stream, bad));
         Assert.Equal(0, stream.Length);
-        var dataset = ObservationDataset.Create(Catalogue, ObservationBatch.Create(Practice), bad);
+        var dataset = ObservationDataset.Create(Catalog, ObservationBatch.Create(Practice), bad);
         Assert.Throws<JsonException>(() => ObservationJson.WriteDataset(stream, dataset));
         Assert.Equal(0, stream.Length);
     }
@@ -173,7 +173,7 @@ public class ObservationJsonTests
     public void RejectsTrailingDocumentsAndUnsupportedDomains()
     {
         using var trailing = Input("", "{}");
-        Assert.ThrowsAny<JsonException>(() => ObservationJson.ReadBatch<decimal>(trailing, Catalogue, Limits));
+        Assert.ThrowsAny<JsonException>(() => ObservationJson.ReadBatch<decimal>(trailing, Catalog, Limits));
         var unsupported = Variable.Numeric(Id, MeasurementScale.Ratio, new NumericDomain<double>(0, 240));
         using var stream = new MemoryStream();
         Assert.Throws<NotSupportedException>(() => ObservationJson.WriteBatch(stream, ObservationBatch.Create(unsupported)));
@@ -186,6 +186,6 @@ public class ObservationJsonTests
     private static ObservationBatch<decimal> Read(string rows)
     {
         using var stream = Input(rows);
-        return ObservationJson.ReadBatch<decimal>(stream, Catalogue, Limits);
+        return ObservationJson.ReadBatch<decimal>(stream, Catalog, Limits);
     }
 }

@@ -6,9 +6,9 @@ using System.Text.Json;
 
 namespace Axiotypic.Measurements.Tests;
 
-public class CatalogueEncodingTests
+public class CatalogEncodingTests
 {
-    private static readonly CatalogueJsonLimits Limits = new(8192, 10, 10, 20);
+    private static readonly CatalogJsonLimits Limits = new(8192, 10, 10, 20);
     private const string Empty = """{"format":1,"definitions":[]}""";
 
     [Theory]
@@ -21,7 +21,7 @@ public class CatalogueEncodingTests
     public void InvalidPropertyNamesHaveTheContainingObjectPath(string text, string path)
     {
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(text));
-        var ex = Assert.Throws<JsonException>(() => CatalogueJson.Read(stream, Limits));
+        var ex = Assert.Throws<JsonException>(() => CatalogJson.Read(stream, Limits));
         Assert.Equal(path, ex.Path);
         Assert.IsType<InvalidOperationException>(ex.InnerException);
     }
@@ -30,7 +30,7 @@ public class CatalogueEncodingTests
     public void RawInvalidUtf8InANameIsAJsonError()
     {
         using var stream = new MemoryStream([.. "{\""u8, 0xff, .. "\":0}"u8]);
-        var ex = Assert.Throws<JsonException>(() => CatalogueJson.Read(stream, Limits));
+        var ex = Assert.Throws<JsonException>(() => CatalogJson.Read(stream, Limits));
         Assert.Equal("$", ex.Path);
     }
 
@@ -39,10 +39,10 @@ public class CatalogueEncodingTests
     {
         byte[] bytes = [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(Empty)];
         using var stream = new MemoryStream(bytes);
-        var catalogue = CatalogueJson.Read(stream, new CatalogueJsonLimits(bytes.Length, 4, 0, 0));
-        Assert.Equal(Empty, Encoding.UTF8.GetString(Write(catalogue)));
+        var catalog = CatalogJson.Read(stream, new CatalogJsonLimits(bytes.Length, 4, 0, 0));
+        Assert.Equal(Empty, Encoding.UTF8.GetString(Write(catalog)));
         stream.Position = 0;
-        Assert.Throws<JsonException>(() => CatalogueJson.Read(stream, new CatalogueJsonLimits(bytes.Length - 1, 4, 0, 0)));
+        Assert.Throws<JsonException>(() => CatalogJson.Read(stream, new CatalogJsonLimits(bytes.Length - 1, 4, 0, 0)));
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public class CatalogueEncodingTests
             var last = Variable.Categorical(new DefinitionId(key, 1), MeasurementScale.Nominal,
                 [new Category<string>(categoryKey, code, label), new Category<string>("b", "a\uFFFD", "B")], metadata);
             using var stream = new MemoryStream();
-            Assert.Throws<JsonException>(() => CatalogueJson.Write(stream, VariableCatalogue.Create(first, last)));
+            Assert.Throws<JsonException>(() => CatalogJson.Write(stream, VariableCatalog.Create(first, last)));
             Assert.Equal(0, stream.Length);
         }
     }
@@ -78,18 +78,18 @@ public class CatalogueEncodingTests
         var score = Variable.Numeric(new DefinitionId("score", 1), MeasurementScale.Interval, new NumericDomain<decimal>(-1.500m, 1.50m));
         var decimalCodes = Variable.Categorical(new DefinitionId("code", 1), MeasurementScale.Ordinal,
             new Category<decimal>("a", 0.0100m, "A"), new Category<decimal>("b", 1e-28m, "B"));
-        var bytes = Write(VariableCatalogue.Create(item, score, decimalCodes));
+        var bytes = Write(VariableCatalog.Create(item, score, decimalCodes));
         using var stream = new MemoryStream(bytes);
-        var restored = CatalogueJson.Read(stream, Limits);
+        var restored = CatalogJson.Read(stream, Limits);
         Assert.True(restored.Resolve<string>(id).Domain.Contains("\U0001F600"));
         Assert.True(DefinitionCompatibility.Compare(decimalCodes, restored.Resolve<decimal>(decimalCodes.Id)).HasSameRepresentation);
         Assert.Equal(bytes, Write(restored));
     }
 
-    private static byte[] Write(VariableCatalogue catalogue)
+    private static byte[] Write(VariableCatalog catalog)
     {
         using var stream = new MemoryStream();
-        CatalogueJson.Write(stream, catalogue);
+        CatalogJson.Write(stream, catalog);
         return stream.ToArray();
     }
 }

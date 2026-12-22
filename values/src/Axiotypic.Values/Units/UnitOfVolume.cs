@@ -11,28 +11,28 @@ namespace Axiotypic.Values.Units;
 /// </summary>
 public sealed class UnitOfVolume : UnitOfMeasure<double>, IRepeatableHash64
 {
-    /// <summary>The cubic metre, equal to 1,000,000,000 microlitres.</summary>
-    public static readonly UnitOfVolume CubicMetre = new(1000000000.000000, "cubic metre", "m³");
+    /// <summary>The cubic meter, equal to 1,000,000,000 microliters.</summary>
+    public static readonly UnitOfVolume CubicMeter = new(1000000000.000000, "cubic meter", "m³");
 
-    /// <summary>The cubic centimetre, equal to 1,000 microlitres.</summary>
-    public static readonly UnitOfVolume CubicCentimetre = new(1000.000000, "cubic centimetre", "cm³");
+    /// <summary>The cubic centimeter, equal to 1,000 microliters.</summary>
+    public static readonly UnitOfVolume CubicCentimeter = new(1000.000000, "cubic centimeter", "cm³");
 
-    /// <summary>The cubic millimetre, equal to 1 microlitre.</summary>
-    public static readonly UnitOfVolume CubicMillimetre = new(1.000000, "cubic millimetre", "mm³");
+    /// <summary>The cubic millimeter, equal to 1 microliter.</summary>
+    public static readonly UnitOfVolume CubicMillimeter = new(1.000000, "cubic millimeter", "mm³");
 
-    /// <summary>The litre, equal to 1,000,000 microlitres.</summary>
-    public static readonly UnitOfVolume Litre = new(1000000.000000, "litre", "L");
+    /// <summary>The liter, equal to 1,000,000 microliters.</summary>
+    public static readonly UnitOfVolume Liter = new(1000000.000000, "liter", "L");
 
-    /// <summary>The millilitre, equal to 1,000 microlitres.</summary>
-    public static readonly UnitOfVolume Millilitre = new(1000.000000, "millilitre", "mL");
+    /// <summary>The milliliter, equal to 1,000 microliters.</summary>
+    public static readonly UnitOfVolume Milliliter = new(1000.000000, "milliliter", "mL");
 
-    /// <summary>The microlitre, the base unit used for volume values.</summary>
-    public static readonly UnitOfVolume Microlitre = new(1.000000, "microlitre", "μL");
+    /// <summary>The microliter, the base unit used for volume values.</summary>
+    public static readonly UnitOfVolume Microliter = new(1.000000, "microliter", "μL");
 
     /// <summary>
     /// Initializes a new instance of the <see cref="UnitOfVolume"/> class.
     /// </summary>
-    /// <param name="units">The number of microlitres represented by one of these units.</param>
+    /// <param name="units">The number of microliters represented by one of these units.</param>
     /// <param name="name">The full name of the unit.</param>
     /// <param name="abbreviation">The abbreviation for the unit.</param>
     /// <exception cref="ArgumentOutOfRangeException">The scale factor must be finite and positive.</exception>
@@ -45,11 +45,11 @@ public sealed class UnitOfVolume : UnitOfMeasure<double>, IRepeatableHash64
     }
 
     /// <inheritdoc/>
-    public override UnitOfMeasure<double> BaseUnitOfMeasure => Microlitre;
+    public override UnitOfMeasure<double> BaseUnitOfMeasure => Microliter;
 
     /// <summary>
-    /// Parses the name of a unit of volume, such as "litre" or "cubic meter", or a symbol, such as "L", "mL", "cm³", "cc" or
-    /// "m3". Case is ignored in a name but not in a symbol, except that the litre can be "L" or "l".
+    /// Parses the name of a unit of volume, such as "liter" or "cubic meter", or a symbol, such as "L", "mL", "cm³", "cc" or
+    /// "m3". Case is ignored in a name but not in a symbol, except that the liter can be "L" or "l".
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a recognized unit.</exception>
     public static UnitOfVolume Parse(string nameOrAbbreviation)
@@ -84,18 +84,18 @@ public sealed class UnitOfVolume : UnitOfMeasure<double>, IRepeatableHash64
 
         unitOfVolume = text switch
         {
-            "m³" or "m3" or "cbm" => CubicMetre,
-            "cm³" or "cm3" or "cbcm" or "cc" => CubicCentimetre,
-            "mm³" or "mm3" or "cbmm" => CubicMillimetre,
-            "L" or "l" => Litre,
-            "mL" or "ml" => Millilitre,
-            "μL" or "μl" or "µL" or "µl" or "uL" or "ul" => Microlitre,
-            _ when IsName(text, "cubic metre", "cubic meter") => CubicMetre,
-            _ when IsName(text, "cubic centimetre", "cubic centimeter") => CubicCentimetre,
-            _ when IsName(text, "cubic millimetre", "cubic millimeter") => CubicMillimetre,
-            _ when IsName(text, "litre", "liter") => Litre,
-            _ when IsName(text, "millilitre", "milliliter") => Millilitre,
-            _ when IsName(text, "microlitre", "microliter") => Microlitre,
+            "m³" or "m3" or "cbm" => CubicMeter,
+            "cm³" or "cm3" or "cbcm" or "cc" => CubicCentimeter,
+            "mm³" or "mm3" or "cbmm" => CubicMillimeter,
+            "L" or "l" => Liter,
+            "mL" or "ml" => Milliliter,
+            "μL" or "μl" or "µL" or "µl" or "uL" or "ul" => Microliter,
+            _ when IsName(text, "cubic meter", "cubic metre") => CubicMeter,
+            _ when IsName(text, "cubic centimeter", "cubic centimetre") => CubicCentimeter,
+            _ when IsName(text, "cubic millimeter", "cubic millimetre") => CubicMillimeter,
+            _ when IsName(text, "liter", "litre") => Liter,
+            _ when IsName(text, "milliliter", "millilitre") => Milliliter,
+            _ when IsName(text, "microliter", "microlitre") => Microliter,
             _ => null,
         };
 

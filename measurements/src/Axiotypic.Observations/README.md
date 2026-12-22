@@ -107,8 +107,8 @@ columns. The recording package itself has no Numerics dependency.
 The following continues the C# example.
 
 ```csharp
-var catalogue = VariableCatalogue.Create(practice);
-var dataset = ObservationDataset.Create(catalogue, batch);
+var catalog = VariableCatalog.Create(practice);
+var dataset = ObservationDataset.Create(catalog, batch);
 using var stream = new System.IO.MemoryStream();
 ObservationJson.WriteDataset(stream, dataset);
 stream.Position = 0;
@@ -127,7 +127,7 @@ contains either `instant` or both `start` and `end`. Use timestamps with seconds
 offset or Z, and at most seven fractional digits. Row and category limits apply across the file.
 
 When both sides already share a catalog, use `WriteBatch(stream, batch)` and
-`ReadBatch<decimal>(stream, catalogue, new ObservationJsonLimits(65536, 12, 1000))`.
+`ReadBatch<decimal>(stream, catalog, new ObservationJsonLimits(65536, 12, 1000))`.
 A standalone batch requires `format` equal to 1 alongside `definition` and `rows`. Inside a dataset,
 the envelope declares the format once for every batch. This version covers the rows and embedded
 definitions and can evolve independently of catalog documents. Resolve the same revision

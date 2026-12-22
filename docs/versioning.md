@@ -87,7 +87,8 @@ followed by one of two labels.
    notes link to that page.
 5. Edit the GitHub release to describe breaking changes and how to upgrade.
 6. In a follow-up pull request, advance the Measurements API baseline in
-   [`PackageContract.psd1`](../measurements/eng/PackageContract.psd1) to the new tag.
+   [`PackageContract.psd1`](../measurements/eng/PackageContract.psd1) to the new tag, and delete the
+   `CompatibilitySuppressions.xml` files under `measurements/src`.
 
 Only the job that pushes the packages receives the `FEEDZ_PUBLISH_TOKEN` secret.
 

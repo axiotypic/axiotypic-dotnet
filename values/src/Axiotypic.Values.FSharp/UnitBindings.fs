@@ -15,7 +15,7 @@ type UnitBinding<[<Measure>] 'u> = private Binding of UnitDefinition
 module UnitBindings =
     let seconds: UnitBinding<s> = Binding KnownUnits.Second
     let minutes: UnitBinding<minute> = Binding KnownUnits.Minute
-    let metres: UnitBinding<m> = Binding KnownUnits.Metre
+    let meters: UnitBinding<m> = Binding KnownUnits.Meter
     let kilograms: UnitBinding<kg> = Binding KnownUnits.Kilogram
 
     let ofDecimal (Binding unitDef: UnitBinding<'u>) (value: decimal<'u>) = DecimalQuantity(decimal value, unitDef)

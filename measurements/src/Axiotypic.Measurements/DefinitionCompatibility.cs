@@ -14,7 +14,7 @@ public static class DefinitionCompatibility
         var differences = new List<ValidationIssue>();
         bool sameId = left.Id == right.Id;
 
-        if (left is not ICatalogueEntry entry || right is not ICatalogueEntry)
+        if (left is not ICatalogEntry entry || right is not ICatalogEntry)
         {
             differences.Add(new ValidationIssue("UnsupportedDomain", "domain", "Unrecognized definition implementation."));
             return new CompatibilityReport(sameId, differences);

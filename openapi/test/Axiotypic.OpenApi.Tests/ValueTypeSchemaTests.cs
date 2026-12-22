@@ -105,8 +105,8 @@ public sealed class ValueTypeSchemaTests
     [Fact]
     public void Quantity_examples_are_what_is_written()
     {
-        Assert.Equal("\"12.5 mm\"", JsonSerializer.Serialize(Length.FromMillimetres(12.5)));
-        Assert.Equal("\"2 L\"", JsonSerializer.Serialize(Volume.Litre(2)));
+        Assert.Equal("\"12.5 mm\"", JsonSerializer.Serialize(Length.FromMillimeters(12.5)));
+        Assert.Equal("\"2 L\"", JsonSerializer.Serialize(Volume.Liter(2)));
         Assert.Equal("\"\"", JsonSerializer.Serialize(default(Volume)));
     }
 

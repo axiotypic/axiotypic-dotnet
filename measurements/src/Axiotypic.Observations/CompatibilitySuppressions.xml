@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Observations.ObservationDataset.Create(Axiotypic.Measurements.VariableCatalogue,Axiotypic.Observations.IObservationBatch[])</Target>
+    <Left>lib/net11.0/Axiotypic.Observations.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Observations.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Observations.ObservationDataset.get_Catalogue</Target>
+    <Left>lib/net11.0/Axiotypic.Observations.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Observations.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Observations.ObservationJson.ReadBatch``1(System.IO.Stream,Axiotypic.Measurements.VariableCatalogue,Axiotypic.Observations.ObservationJsonLimits)</Target>
+    <Left>lib/net11.0/Axiotypic.Observations.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Observations.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

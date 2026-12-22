@@ -10,9 +10,9 @@ public class QuantityExtensionsTests
     [Fact]
     public void ToString_WithUnits_DelegatesWithNullFormatAndCurrentCulture()
     {
-        var quantity = new TestQuantity(1.5, TestUnit.Metre);
+        var quantity = new TestQuantity(1.5, TestUnit.Meter);
 
-        var result = quantity.ToString(TestUnit.Metre);
+        var result = quantity.ToString(TestUnit.Meter);
 
         Assert.Equal($"1.5 m (format=null,culture={CultureInfo.CurrentCulture.Name})", result);
     }
@@ -20,9 +20,9 @@ public class QuantityExtensionsTests
     [Fact]
     public void ToString_WithFormatAndUnits_PassesCurrentCulture()
     {
-        var quantity = new TestQuantity(1.5, TestUnit.Metre);
+        var quantity = new TestQuantity(1.5, TestUnit.Meter);
 
-        var result = quantity.ToString("F2", TestUnit.Metre);
+        var result = quantity.ToString("F2", TestUnit.Meter);
 
         Assert.Equal($"1.5 m (format=F2,culture={CultureInfo.CurrentCulture.Name})", result);
     }
@@ -30,7 +30,7 @@ public class QuantityExtensionsTests
     [Fact]
     public void ToStringInvariant_NoUnits_UsesQuantityOwnUnits()
     {
-        var quantity = new TestQuantity(2.5, TestUnit.Centimetre);
+        var quantity = new TestQuantity(2.5, TestUnit.Centimeter);
 
         var result = quantity.ToStringInvariant();
 
@@ -40,9 +40,9 @@ public class QuantityExtensionsTests
     [Fact]
     public void ToStringInvariant_WithUnits_UsesInvariantCulture()
     {
-        var quantity = new TestQuantity(2.5, TestUnit.Centimetre);
+        var quantity = new TestQuantity(2.5, TestUnit.Centimeter);
 
-        var result = quantity.ToStringInvariant(TestUnit.Metre);
+        var result = quantity.ToStringInvariant(TestUnit.Meter);
 
         Assert.Equal("2.5 m (format=null,culture=)", result);
     }
@@ -51,14 +51,14 @@ public class QuantityExtensionsTests
     public void ToString_NullQuantity_Throws()
     {
         IQuantity<double, TestUnit> quantity = null!;
-        _ = Assert.Throws<ArgumentNullException>(() => quantity.ToString(TestUnit.Metre));
+        _ = Assert.Throws<ArgumentNullException>(() => quantity.ToString(TestUnit.Meter));
     }
 
     [Fact]
     public void ToString_FormatNullQuantity_Throws()
     {
         IQuantity<double, TestUnit> quantity = null!;
-        _ = Assert.Throws<ArgumentNullException>(() => quantity.ToString("F2", TestUnit.Metre));
+        _ = Assert.Throws<ArgumentNullException>(() => quantity.ToString("F2", TestUnit.Meter));
     }
 
     [Fact]
@@ -72,15 +72,15 @@ public class QuantityExtensionsTests
     public void ToStringInvariant_WithUnits_NullQuantity_Throws()
     {
         IQuantity<double, TestUnit> quantity = null!;
-        _ = Assert.Throws<ArgumentNullException>(() => quantity.ToStringInvariant(TestUnit.Metre));
+        _ = Assert.Throws<ArgumentNullException>(() => quantity.ToStringInvariant(TestUnit.Meter));
     }
 
     private sealed record TestUnit(double BaseUnits, string Name, string Abbreviation) : IUnitOfMeasure<double>
     {
-        public static readonly TestUnit Metre = new(1.0, "Metre", "m");
-        public static readonly TestUnit Centimetre = new(0.01, "Centimetre", "cm");
+        public static readonly TestUnit Meter = new(1.0, "Meter", "m");
+        public static readonly TestUnit Centimeter = new(0.01, "Centimeter", "cm");
 
-        public IUnitOfMeasure<double> BaseUnitOfMeasure => Metre;
+        public IUnitOfMeasure<double> BaseUnitOfMeasure => Meter;
     }
 
     private sealed record TestQuantity(double Amount, TestUnit Units) : IQuantity<double, TestUnit>

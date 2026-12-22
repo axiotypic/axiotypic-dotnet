@@ -8,7 +8,7 @@ using static Axiotypic.Measurements.JsonField;
 namespace Axiotypic.Measurements;
 
 /// <summary>Reads and writes version 1 catalog-only JSON using a closed set of portable types.</summary>
-public static partial class CatalogueJson
+public static partial class CatalogJson
 {
     private const int Format = 1;
 
@@ -47,27 +47,27 @@ public static partial class CatalogueJson
     /// <summary>Writes an explicit catalog export, leaving the destination stream open.</summary>
     /// <exception cref="NotSupportedException">A domain or stored type has no portable codec.</exception>
     /// <exception cref="JsonException">A text field contains an unpaired surrogate.</exception>
-    public static void Write(Stream destination, VariableCatalogue catalogue)
+    public static void Write(Stream destination, VariableCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(destination);
-        ArgumentNullException.ThrowIfNull(catalogue);
-        CheckPortable(catalogue);
+        ArgumentNullException.ThrowIfNull(catalog);
+        CheckPortable(catalog);
         using var writer = new Utf8JsonWriter(destination);
         writer.WriteStartObject();
         writer.WriteNumber("format", Format);
         writer.WritePropertyName("definitions");
-        WriteDefinitionsCore(writer, catalogue);
+        WriteDefinitionsCore(writer, catalog);
         writer.WriteEndObject();
     }
 
     /// <summary>Checks all definitions before exporting any part of a containing document.</summary>
     /// <exception cref="NotSupportedException">A definition has no portable codec.</exception>
     /// <exception cref="JsonException">A text field contains an unpaired surrogate.</exception>
-    public static void CheckPortable(VariableCatalogue catalogue)
+    public static void CheckPortable(VariableCatalog catalog)
     {
-        ArgumentNullException.ThrowIfNull(catalogue);
+        ArgumentNullException.ThrowIfNull(catalog);
         // Reject unsupported schemas before emitting any part of the file.
-        foreach (var definition in catalogue.Definitions)
+        foreach (var definition in catalog.Definitions)
         {
             CheckPortable(definition);
         }
@@ -101,18 +101,18 @@ public static partial class CatalogueJson
 
     /// <summary>Writes a version 1 array of definitions as a JSON value, leaving the writer open.</summary>
     /// <remarks>The caller supplies the property name when embedding the array in an object.</remarks>
-    public static void WriteDefinitions(Utf8JsonWriter writer, VariableCatalogue catalogue)
+    public static void WriteDefinitions(Utf8JsonWriter writer, VariableCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        ArgumentNullException.ThrowIfNull(catalogue);
-        CheckPortable(catalogue);
-        WriteDefinitionsCore(writer, catalogue);
+        ArgumentNullException.ThrowIfNull(catalog);
+        CheckPortable(catalog);
+        WriteDefinitionsCore(writer, catalog);
     }
 
-    private static void WriteDefinitionsCore(Utf8JsonWriter writer, VariableCatalogue catalogue)
+    private static void WriteDefinitionsCore(Utf8JsonWriter writer, VariableCatalog catalog)
     {
         writer.WriteStartArray();
-        foreach (var definition in catalogue.Definitions)
+        foreach (var definition in catalog.Definitions)
         {
             WriteDefinition(writer, definition);
         }

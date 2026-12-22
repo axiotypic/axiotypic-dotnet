@@ -88,7 +88,7 @@ public class ValueJsonTests
         Check(new Code("A1"), "\"\\u00411\"");
         Check(new YearDate(2024, 3, 15), "\"2024-03-15\"");
         Check(new DateMonthOnly(new(2024, 3, 1)), "\"2024-03\"");
-        Check(Length.FromMetres(1.5), "\"1.5 m\"");
+        Check(Length.FromMeters(1.5), "\"1.5 m\"");
         Check(Mass.FromGrams(1.5), "\"1.5 g\"");
 
         static void Check<T>(T expected, string json)

@@ -20,8 +20,8 @@ var frequency = Variable.Categorical(
     new Category<byte>("sometimes", 10, "Sometimes"),
     new Category<byte>("often", 70, "Often"));
 
-var catalogue = VariableCatalogue.Create(frequency);
-var item = catalogue.Resolve<byte>(frequency.Id);
+var catalog = VariableCatalog.Create(frequency);
+var item = catalog.Resolve<byte>(frequency.Id);
 item.Validate(10);
 var choices = (CategoryDomain<byte>)item.Domain;
 choices.TryGetRank(10, out var rank); // 1
@@ -33,7 +33,7 @@ An unselected category remains in the codebook. Keep missing responses separate 
 
 Use `TryValidate` when importing columns. A failed check returns a `ValidationIssue` with a
 code, path and definition ID. Messages omit submitted values. For untyped inspection, call
-`DescribeDomain()` on an entry in `catalogue.Definitions`.
+`DescribeDomain()` on an entry in `catalog.Definitions`.
 
 ## Choose a scale and domain
 
@@ -44,7 +44,7 @@ code, path and definition ID. Messages omit submitted values. For untyped inspec
 | `Variable.Quantity` | Interval, ratio or absolute with a compatible unit | Decimal bounds in the storage unit |
 | `Variable.Custom` | Any declared scale | Immutable application domain implementing `IValueDomain<T>` with kind `Custom` |
 
-The protocol determines the strongest justified interpretation. Use `ScaleRules.CanAnalyseAs`
+The protocol determines the strongest justified interpretation. Use `ScaleRules.CanAnalyzeAs`
 to check a weaker interpretation. Order, differences, ratios and a fixed reference become
 available at ordinal, interval, ratio and absolute scales respectively. Combining results across
 cases also needs an aggregation rule.
@@ -101,11 +101,11 @@ This example continues the C# survey above.
 
 ```csharp
 using var stream = new System.IO.MemoryStream();
-CatalogueJson.Write(stream, catalogue);
+CatalogJson.Write(stream, catalog);
 stream.Position = 0;
-var limits = new CatalogueJsonLimits(
+var limits = new CatalogJsonLimits(
     maxBytes: 1_048_576, maxDepth: 12, maxDefinitions: 100, maxCategories: 2_000);
-var restored = CatalogueJson.Read(stream, limits);
+var restored = CatalogJson.Read(stream, limits);
 ```
 
 The UTF-8 document contains `format` (currently 1) and `definitions` in registration order.
@@ -131,9 +131,9 @@ units and decimals that would need rounding. It rejects observation batches. The
 that every definition is portable before writing. Both operations leave the stream open.
 
 When embedding the version 1 definitions array in another document, call
-`CatalogueJson.CheckPortable(catalogue)` before starting the document. Write the property
-name and call `CatalogueJson.WriteDefinitions(writer, catalogue)` to write its array value.
+`CatalogJson.CheckPortable(catalog)` before starting the document. Write the property
+name and call `CatalogJson.WriteDefinitions(writer, catalog)` to write its array value.
 Parse the enclosing document with its own byte and depth limits. Pass the array element
-to `CatalogueJson.ReadDefinitions(element, maxDefinitions, maxCategories)`. Use
-`catalogue.TryGetDefinition(id, out var definition)` to inspect the stored type before
+to `CatalogJson.ReadDefinitions(element, maxDefinitions, maxCategories)`. Use
+`catalog.TryGetDefinition(id, out var definition)` to inspect the stored type before
 choosing a typed reader.

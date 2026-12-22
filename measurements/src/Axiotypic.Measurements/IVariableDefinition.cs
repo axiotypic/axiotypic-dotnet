@@ -31,7 +31,7 @@ public interface IVariableDefinition
 }
 
 // Only the validated definitions made by Variable can participate in typed resolution.
-internal interface ICatalogueEntry : IVariableDefinition
+internal interface ICatalogEntry : IVariableDefinition
 {
     bool CodesEqual(object left, object right);
 }

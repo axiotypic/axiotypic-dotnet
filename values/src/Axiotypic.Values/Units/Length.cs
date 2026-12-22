@@ -23,14 +23,14 @@ public readonly record struct Length
       IComparable<Length>,
       IRepeatableHash64
 {
-    private Length(double valueInMillimetres)
+    private Length(double valueInMillimeters)
     {
-        if (!double.IsFinite(valueInMillimetres))
+        if (!double.IsFinite(valueInMillimeters))
         {
-            throw new ArgumentOutOfRangeException(nameof(valueInMillimetres), valueInMillimetres, "Length must be a finite number.");
+            throw new ArgumentOutOfRangeException(nameof(valueInMillimeters), valueInMillimeters, "Length must be a finite number.");
         }
 
-        Amount = valueInMillimetres == 0d ? 0d : valueInMillimetres;
+        Amount = valueInMillimeters == 0d ? 0d : valueInMillimeters;
     }
 
     /// <summary>
@@ -41,7 +41,7 @@ public readonly record struct Length
     /// <summary>
     /// Gets the units of the amount of the quantity.
     /// </summary>
-    public UnitOfLength Units => UnitOfLength.Millimetre;
+    public UnitOfLength Units => UnitOfLength.Millimeter;
 
     /// <summary>
     /// Returns the length expressed in the given <paramref name="unitOfLength"/>.
@@ -51,7 +51,7 @@ public readonly record struct Length
     {
         ArgumentNullException.ThrowIfNull(unitOfLength);
 
-        if (unitOfLength == UnitOfLength.Millimetre)
+        if (unitOfLength == UnitOfLength.Millimeter)
         {
             return Amount;
         }
@@ -60,52 +60,52 @@ public readonly record struct Length
     }
 
     /// <summary>
-    /// Gets the length in millimetres.
+    /// Gets the length in millimeters.
     /// </summary>
-    public double Millimetres => Amount;
+    public double Millimeters => Amount;
 
     /// <summary>
-    /// Gets the length in centimetres.
+    /// Gets the length in centimeters.
     /// </summary>
-    public double Centimetres => ConvertValueTo(UnitOfLength.Centimetre);
+    public double Centimeters => ConvertValueTo(UnitOfLength.Centimeter);
 
     /// <summary>
-    /// Gets the length in metres.
+    /// Gets the length in meters.
     /// </summary>
-    public double Metres => ConvertValueTo(UnitOfLength.Metre);
+    public double Meters => ConvertValueTo(UnitOfLength.Meter);
 
     /// <summary>
-    /// Gets the length in kilometres.
+    /// Gets the length in kilometers.
     /// </summary>
-    public double Kilometres => ConvertValueTo(UnitOfLength.Kilometre);
+    public double Kilometers => ConvertValueTo(UnitOfLength.Kilometer);
 
     /// <summary>
-    /// A <see cref="Length"/> of zero millimetres.
+    /// A <see cref="Length"/> of zero millimeters.
     /// </summary>
     public static readonly Length Zero;
 
     /// <summary>
-    /// Creates a <see cref="Length"/> from a value in millimetres.
+    /// Creates a <see cref="Length"/> from a value in millimeters.
     /// </summary>
-    public static Length FromMillimetres(double mm)
+    public static Length FromMillimeters(double mm)
     {
         return new Length(mm);
     }
 
     /// <summary>
-    /// Creates a <see cref="Length"/> from a value in centimetres.
+    /// Creates a <see cref="Length"/> from a value in centimeters.
     /// </summary>
-    public static Length FromCentimetres(double cm)
+    public static Length FromCentimeters(double cm)
     {
-        return new Length(cm * UnitOfLength.Centimetre.BaseUnits);
+        return new Length(cm * UnitOfLength.Centimeter.BaseUnits);
     }
 
     /// <summary>
-    /// Creates a <see cref="Length"/> from a value in metres.
+    /// Creates a <see cref="Length"/> from a value in meters.
     /// </summary>
-    public static Length FromMetres(double m)
+    public static Length FromMeters(double m)
     {
-        return new Length(m * UnitOfLength.Metre.BaseUnits);
+        return new Length(m * UnitOfLength.Meter.BaseUnits);
     }
 
     /// <summary>
@@ -128,11 +128,11 @@ public readonly record struct Length
         if (QuantityText.TryParse(value, formatProvider, out var amount, out var unit)
             && UnitOfLength.TryParse(unit, out var unitOfLength))
         {
-            var millimetres = amount * unitOfLength.BaseUnits;
+            var millimeters = amount * unitOfLength.BaseUnits;
 
-            if (double.IsFinite(millimetres))
+            if (double.IsFinite(millimeters))
             {
-                length = new Length(millimetres);
+                length = new Length(millimeters);
                 return true;
             }
         }
@@ -142,19 +142,19 @@ public readonly record struct Length
     }
 
     /// <summary>
-    /// Returns a string of the form "&lt;amount&gt; mm" using the value in millimetres.
+    /// Returns a string of the form "&lt;amount&gt; mm" using the value in millimeters.
     /// </summary>
     public override string ToString()
     {
-        return ToString(null, null, UnitOfLength.Millimetre);
+        return ToString(null, null, UnitOfLength.Millimeter);
     }
 
     /// <summary>
-    /// Formats the length in millimetres using the given format and format provider.
+    /// Formats the length in millimeters using the given format and format provider.
     /// </summary>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        return ToString(format, formatProvider, UnitOfLength.Millimetre);
+        return ToString(format, formatProvider, UnitOfLength.Millimeter);
     }
 
     /// <summary>

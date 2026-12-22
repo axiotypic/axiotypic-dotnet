@@ -10,7 +10,7 @@ namespace Axiotypic.Values;
 
 internal static class UriPathHelper
 {
-    public static bool TryParseSanitised<TPath>(ReadOnlySpan<char> text, out TPath value)
+    public static bool TryParseSanitized<TPath>(ReadOnlySpan<char> text, out TPath value)
         where TPath : struct, ISpanSerializable<TPath>
     {
         text = text.TrimOnce('/');

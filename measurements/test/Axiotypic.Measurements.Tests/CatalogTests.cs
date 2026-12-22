@@ -5,7 +5,7 @@ using Axiotypic.Values.Units;
 
 namespace Axiotypic.Measurements.Tests;
 
-public class CatalogueTests
+public class CatalogTests
 {
     private static readonly DefinitionId Id = new("question", 1);
     private static readonly DefinitionId Next = new("question", 2);
@@ -18,7 +18,7 @@ public class CatalogueTests
         var old = Variable.Numeric(Id, MeasurementScale.Ordinal, new NumericDomain<int>(1, 5));
         var replacement = Variable.Numeric(Next, MeasurementScale.Ordinal, new NumericDomain<int>(1, 6));
         IVariableDefinition[] source = [old];
-        var first = VariableCatalogue.Create(source);
+        var first = VariableCatalog.Create(source);
         source[0] = replacement;
         var both = first.WithDefinitions(replacement);
         Assert.False(first.TryResolve<int>(Next, out var missing, out var failure));
@@ -39,9 +39,9 @@ public class CatalogueTests
     [Fact]
     public void InvalidDefinitionsNameTheParameterOfTheCalledMethod()
     {
-        Assert.Throws<ArgumentNullException>("definitions", () => VariableCatalogue.Create(null!));
-        Assert.Throws<ArgumentException>("definitions", () => VariableCatalogue.Create([null!]));
-        var empty = VariableCatalogue.Create();
+        Assert.Throws<ArgumentNullException>("definitions", () => VariableCatalog.Create(null!));
+        Assert.Throws<ArgumentException>("definitions", () => VariableCatalog.Create([null!]));
+        var empty = VariableCatalog.Create();
         Assert.Throws<ArgumentNullException>("additions", () => empty.WithDefinitions(null!));
         Assert.Throws<ArgumentException>("additions", () => empty.WithDefinitions([null!]));
     }
@@ -58,7 +58,7 @@ public class CatalogueTests
         Assert.True(comparison.HasSameId);
         Assert.True(comparison.HasSameRepresentation);
         Assert.Empty(comparison.Differences);
-        Assert.Same(first, Assert.Single(VariableCatalogue.Create(first, translated).Definitions));
+        Assert.Same(first, Assert.Single(VariableCatalog.Create(first, translated).Definitions));
         var changed = Variable.Categorical(Id, MeasurementScale.Nominal,
             new Category<byte>("yes", 2, "Yes"), new Category<byte>("no", 0, "No"));
         Assert.Equal("domain.categories[1].code", Assert.Single(DefinitionCompatibility.Compare(first, changed).Differences).Path);
@@ -75,13 +75,13 @@ public class CatalogueTests
         var comparison = DefinitionCompatibility.Compare(first, second);
         Assert.False(comparison.HasSameId);
         Assert.True(comparison.HasSameRepresentation);
-        var catalogue = VariableCatalogue.Create(first);
-        var failure = Assert.Throws<DefinitionConflictException>(() => catalogue.WithDefinitions(second, other));
+        var catalog = VariableCatalog.Create(first);
+        var failure = Assert.Throws<DefinitionConflictException>(() => catalog.WithDefinitions(second, other));
         Assert.Equal(Id, failure.Id);
         Assert.Equal(1, failure.Index);
         Assert.Contains(failure.Report.Differences, d => d.Path == "domain.categories[0].key" && d.Code == "DefinitionConflict");
-        Assert.Same(first, Assert.Single(catalogue.Definitions));
-        Assert.False(catalogue.TryResolve<int>(Next, out _, out _));
+        Assert.Same(first, Assert.Single(catalog.Definitions));
+        Assert.False(catalog.TryResolve<int>(Next, out _, out _));
     }
 
     [Fact]
@@ -89,14 +89,14 @@ public class CatalogueTests
     {
         var duration = Variable.Quantity(Id, MeasurementScale.Ratio, KnownUnits.Minute, new NumericDomain<decimal>(0, 10),
             new VariableMetadata("practice", "students"));
-        var length = Variable.Quantity(Id, MeasurementScale.Interval, KnownUnits.Metre, new NumericDomain<decimal>(1, 11));
+        var length = Variable.Quantity(Id, MeasurementScale.Interval, KnownUnits.Meter, new NumericDomain<decimal>(1, 11));
         var report = DefinitionCompatibility.Compare(duration, length);
         Assert.False(report.HasSameRepresentation);
         Assert.Equal(ChangedPaths, report.Differences.Select(d => d.Path));
         var seconds = Variable.Quantity(Id, MeasurementScale.Ratio, KnownUnits.Second, new NumericDomain<decimal>(0, 10),
             duration.Metadata);
         Assert.Equal("unit", Assert.Single(Assert.Throws<DefinitionConflictException>(() =>
-            VariableCatalogue.Create(duration, seconds)).Report.Differences).Path);
+            VariableCatalog.Create(duration, seconds)).Report.Differences).Path);
         var category = Variable.Categorical(Id, MeasurementScale.Nominal, new Category<bool>("yes", true, "Yes"));
         var differences = DefinitionCompatibility.Compare(duration, category).Differences;
         Assert.Contains(differences, d => d.Path == "domain.kind");

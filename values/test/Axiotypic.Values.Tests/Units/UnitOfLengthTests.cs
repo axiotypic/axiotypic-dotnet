@@ -6,39 +6,39 @@ namespace Axiotypic.Values.Units;
 public class UnitOfLengthTests
 {
     [Fact]
-    public void TryParseMillimetre()
+    public void TryParseMillimeter()
     {
         Assert.True(UnitOfLength.TryParse("mm", out var unit));
-        Assert.Equal(UnitOfLength.Millimetre, unit);
+        Assert.Equal(UnitOfLength.Millimeter, unit);
     }
 
     [Fact]
-    public void TryParseCentimetre()
+    public void TryParseCentimeter()
     {
         Assert.True(UnitOfLength.TryParse("cm", out var unit));
-        Assert.Equal(UnitOfLength.Centimetre, unit);
+        Assert.Equal(UnitOfLength.Centimeter, unit);
     }
 
     [Fact]
-    public void TryParseMetre()
+    public void TryParseMeter()
     {
         Assert.True(UnitOfLength.TryParse("m", out var unit));
-        Assert.Equal(UnitOfLength.Metre, unit);
+        Assert.Equal(UnitOfLength.Meter, unit);
     }
 
     [Fact]
-    public void TryParseKilometre()
+    public void TryParseKilometer()
     {
         Assert.True(UnitOfLength.TryParse("km", out var unit));
-        Assert.Equal(UnitOfLength.Kilometre, unit);
+        Assert.Equal(UnitOfLength.Kilometer, unit);
     }
 
     [Fact]
     public void InterfaceBaseUnitOfMeasure_returns_base_unit()
     {
-        IUnitOfMeasure<double> unit = UnitOfLength.Metre;
+        IUnitOfMeasure<double> unit = UnitOfLength.Meter;
 
-        Assert.Same(UnitOfLength.Millimetre, unit.BaseUnitOfMeasure);
+        Assert.Same(UnitOfLength.Millimeter, unit.BaseUnitOfMeasure);
     }
 
     [Fact]
@@ -46,6 +46,6 @@ public class UnitOfLengthTests
     {
         UnitOfMeasure<double>? unit = null;
 
-        Assert.False(UnitOfLength.Metre.Equals(unit));
+        Assert.False(UnitOfLength.Meter.Equals(unit));
     }
 }

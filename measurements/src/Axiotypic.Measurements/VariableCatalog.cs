@@ -7,12 +7,12 @@ using System.Runtime.CompilerServices;
 namespace Axiotypic.Measurements;
 
 /// <summary>An immutable snapshot of definitions in registration order, indexed by exact key and revision.</summary>
-public sealed class VariableCatalogue
+public sealed class VariableCatalog
 {
     private readonly Dictionary<DefinitionId, IVariableDefinition> index;
 
     // Errors name the parameter of the public method that was called.
-    private VariableCatalogue(VariableCatalogue? previous, IVariableDefinition[] additions,
+    private VariableCatalog(VariableCatalog? previous, IVariableDefinition[] additions,
         [CallerArgumentExpression(nameof(additions))] string? parameter = null)
     {
         ArgumentNullException.ThrowIfNull(additions, parameter);
@@ -21,7 +21,7 @@ public sealed class VariableCatalogue
         for (int i = 0; i < additions.Length; i++)
         {
             var definition = additions[i];
-            if (definition is not ICatalogueEntry)
+            if (definition is not ICatalogEntry)
             {
                 throw new ArgumentException("Expected a definition created by Variable.", parameter);
             }
@@ -43,7 +43,7 @@ public sealed class VariableCatalogue
     }
 
     /// <summary>Returns a catalog containing the supplied definitions.</summary>
-    public static VariableCatalogue Create(params IVariableDefinition[] definitions) => new(null, definitions);
+    public static VariableCatalog Create(params IVariableDefinition[] definitions) => new(null, definitions);
 
     /// <summary>Registered definitions, retaining the first presentation of each identifier.</summary>
     public IReadOnlyList<IVariableDefinition> Definitions { get; }
@@ -53,7 +53,7 @@ public sealed class VariableCatalogue
         index.TryGetValue(id, out definition);
 
     /// <summary>Returns a new snapshot with all compatible additions. A conflict rejects the entire addition.</summary>
-    public VariableCatalogue WithDefinitions(params IVariableDefinition[] additions) => new(this, additions);
+    public VariableCatalog WithDefinitions(params IVariableDefinition[] additions) => new(this, additions);
 
     /// <summary>Resolves a definition by exact ID and stored type.</summary>
     /// <exception cref="KeyNotFoundException">The requested revision is absent.</exception>

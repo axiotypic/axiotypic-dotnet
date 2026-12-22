@@ -16,7 +16,7 @@ if (JsonSerializer.IsReflectionEnabledByDefault)
 var limits = new ObservationDatasetLimits(16384, 12, 2, 3, 2, 4);
 using var source = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "observations-v1.json"));
 var dataset = ObservationJson.ReadDataset(source, limits);
-var practice = dataset.Catalogue.Resolve<decimal>(new DefinitionId("training.practice", 1));
+var practice = dataset.Catalog.Resolve<decimal>(new DefinitionId("training.practice", 1));
 var start = new DateTimeOffset(2026, 1, 8, 9, 0, 0, TimeSpan.Zero);
 var context = new ObservationContext("case-7", "entry-1", EffectiveTime.During(start, start.AddSeconds(90)),
     sourceKey: "timer-1", recordedAt: start.AddMinutes(5));
@@ -31,7 +31,7 @@ if (durations.Count != 2 || durations[0].Context != context || durations[0].Valu
 }
 
 using var output = new MemoryStream();
-ObservationJson.WriteDataset(output, ObservationDataset.Create(dataset.Catalogue, batch, dataset.Batches[1]));
+ObservationJson.WriteDataset(output, ObservationDataset.Create(dataset.Catalog, batch, dataset.Batches[1]));
 output.Position = 0;
 var copy = ObservationJson.ReadDataset(output, limits);
 var elapsed = (ObservationBatch<decimal>)copy.Batches[0];

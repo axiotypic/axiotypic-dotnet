@@ -4,10 +4,10 @@
 namespace Axiotypic.Measurements;
 
 /// <summary>Explicit resource limits for one catalog document, including all its codebooks.</summary>
-public sealed class CatalogueJsonLimits
+public sealed class CatalogJsonLimits
 {
     /// <summary>Sets positive byte and depth limits and nonnegative definition and category limits.</summary>
-    public CatalogueJsonLimits(int maxBytes, int maxDepth, int maxDefinitions, int maxCategories)
+    public CatalogJsonLimits(int maxBytes, int maxDepth, int maxDefinitions, int maxCategories)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxBytes);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDepth);

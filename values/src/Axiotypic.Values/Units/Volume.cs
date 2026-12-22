@@ -36,35 +36,35 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     }
 
     /// <summary>
-    /// Creates a <see cref="Volume"/> with the given amount expressed in cubic metres.
+    /// Creates a <see cref="Volume"/> with the given amount expressed in cubic meters.
     /// </summary>
-    public static Volume CubicMetre(double amount)
+    public static Volume CubicMeter(double amount)
     {
-        return new Volume(amount, UnitOfVolume.CubicMetre);
+        return new Volume(amount, UnitOfVolume.CubicMeter);
     }
 
     /// <summary>
-    /// Creates a <see cref="Volume"/> with the given amount expressed in cubic centimetres.
+    /// Creates a <see cref="Volume"/> with the given amount expressed in cubic centimeters.
     /// </summary>
-    public static Volume CubicCentimetre(double amount)
+    public static Volume CubicCentimeter(double amount)
     {
-        return new Volume(amount, UnitOfVolume.CubicCentimetre);
+        return new Volume(amount, UnitOfVolume.CubicCentimeter);
     }
 
     /// <summary>
-    /// Creates a <see cref="Volume"/> with the given amount expressed in litres.
+    /// Creates a <see cref="Volume"/> with the given amount expressed in liters.
     /// </summary>
-    public static Volume Litre(double amount)
+    public static Volume Liter(double amount)
     {
-        return new Volume(amount, UnitOfVolume.Litre);
+        return new Volume(amount, UnitOfVolume.Liter);
     }
 
     /// <summary>
-    /// Creates a <see cref="Volume"/> with the given amount expressed in millilitres.
+    /// Creates a <see cref="Volume"/> with the given amount expressed in milliliters.
     /// </summary>
-    public static Volume Millilitre(double amount)
+    public static Volume Milliliter(double amount)
     {
-        return new Volume(amount, UnitOfVolume.Millilitre);
+        return new Volume(amount, UnitOfVolume.Milliliter);
     }
 
     /// <summary>
@@ -154,7 +154,7 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        return Units is null ? 0 : HashCode.Combine(BaseAmount, UnitOfVolume.Microlitre);
+        return Units is null ? 0 : HashCode.Combine(BaseAmount, UnitOfVolume.Microliter);
     }
 
     /// <summary>
@@ -226,7 +226,7 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
         }
 
         var h0 = RepeatableHash64Provider.Default.GetRepeatableHashCode(BaseAmount);
-        var h1 = UnitOfVolume.Microlitre.GetRepeatableHashCode();
+        var h1 = UnitOfVolume.Microliter.GetRepeatableHashCode();
         return RepeatableHash64Provider.Default.CombineHashCodes(h0, h1);
     }
 

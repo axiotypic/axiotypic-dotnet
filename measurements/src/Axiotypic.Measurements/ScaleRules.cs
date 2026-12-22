@@ -7,19 +7,19 @@ namespace Axiotypic.Measurements;
 public static class ScaleRules
 {
     /// <summary>Whether ranking is meaningful.</summary>
-    public static bool SupportsOrder(MeasurementScale scale) => CanAnalyseAs(scale, MeasurementScale.Ordinal);
+    public static bool SupportsOrder(MeasurementScale scale) => CanAnalyzeAs(scale, MeasurementScale.Ordinal);
 
     /// <summary>Whether differences are meaningful.</summary>
-    public static bool SupportsDifferences(MeasurementScale scale) => CanAnalyseAs(scale, MeasurementScale.Interval);
+    public static bool SupportsDifferences(MeasurementScale scale) => CanAnalyzeAs(scale, MeasurementScale.Interval);
 
     /// <summary>Whether ratios with a nonzero denominator are meaningful.</summary>
-    public static bool SupportsRatios(MeasurementScale scale) => CanAnalyseAs(scale, MeasurementScale.Ratio);
+    public static bool SupportsRatios(MeasurementScale scale) => CanAnalyzeAs(scale, MeasurementScale.Ratio);
 
     /// <summary>Whether the unit and origin are both fixed.</summary>
-    public static bool HasFixedReference(MeasurementScale scale) => CanAnalyseAs(scale, MeasurementScale.Absolute);
+    public static bool HasFixedReference(MeasurementScale scale) => CanAnalyzeAs(scale, MeasurementScale.Absolute);
 
     /// <summary>Whether the requested interpretation follows from the declared scale.</summary>
-    public static bool CanAnalyseAs(MeasurementScale declared, MeasurementScale requested)
+    public static bool CanAnalyzeAs(MeasurementScale declared, MeasurementScale requested)
     {
         Validate(declared, nameof(declared));
         return requested switch

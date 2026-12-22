@@ -25,7 +25,7 @@ public class RecordingBenchmarks
     private readonly VariableDefinition<decimal> equivalent = Variable.Quantity(new DefinitionId("practice", 1),
         MeasurementScale.Ratio, KnownUnits.Minute, new NumericDomain<decimal>(0, 240));
     private readonly ObservationJsonLimits limits = new(131072, 12, Size);
-    private VariableCatalogue catalogue = null!;
+    private VariableCatalog catalog = null!;
     private byte[] json = null!;
 
     [GlobalSetup]
@@ -41,7 +41,7 @@ public class RecordingBenchmarks
         }
 
         batch = ObservationBatch.Create(duration, records);
-        catalogue = VariableCatalogue.Create(duration);
+        catalog = VariableCatalog.Create(duration);
         using var output = new MemoryStream();
         ObservationJson.WriteBatch(output, batch);
         json = output.ToArray();
@@ -73,7 +73,7 @@ public class RecordingBenchmarks
     public ObservationBatch<decimal> ReadBatch()
     {
         using var input = new MemoryStream(json);
-        return ObservationJson.ReadBatch<decimal>(input, catalogue, limits);
+        return ObservationJson.ReadBatch<decimal>(input, catalog, limits);
     }
 
     [Benchmark]

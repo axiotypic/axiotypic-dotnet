@@ -7,7 +7,7 @@ using Axiotypic.Values.Units;
 namespace Axiotypic.Measurements;
 
 /// <summary>An immutable definition of a variable whose stored values have type <typeparamref name="T"/>.</summary>
-public sealed class VariableDefinition<T> : ICatalogueEntry where T : notnull
+public sealed class VariableDefinition<T> : ICatalogEntry where T : notnull
 {
     private readonly DomainDescription description;
 
@@ -67,5 +67,5 @@ public sealed class VariableDefinition<T> : ICatalogueEntry where T : notnull
         }
     }
 
-    bool ICatalogueEntry.CodesEqual(object left, object right) => EqualityComparer<T>.Default.Equals((T)left, (T)right);
+    bool ICatalogEntry.CodesEqual(object left, object right) => EqualityComparer<T>.Default.Equals((T)left, (T)right);
 }

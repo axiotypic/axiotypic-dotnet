@@ -6,13 +6,13 @@ using System.IO;
 using Axiotypic.Measurements;
 using Axiotypic.Values.Units;
 
-var limits = new CatalogueJsonLimits(16384, 12, 2, 3);
+var limits = new CatalogJsonLimits(16384, 12, 2, 3);
 using var source = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "catalogue-v1.json"));
-var catalogue = CatalogueJson.Read(source, limits);
+var catalog = CatalogJson.Read(source, limits);
 using var output = new MemoryStream();
-CatalogueJson.Write(output, catalogue);
+CatalogJson.Write(output, catalog);
 output.Position = 0;
-var copy = CatalogueJson.Read(output, limits);
+var copy = CatalogJson.Read(output, limits);
 
 var practice = Variable.Quantity(new DefinitionId("training.practice", 1), MeasurementScale.Ratio,
     KnownUnits.Minute, new NumericDomain<decimal>(0m, 240m));

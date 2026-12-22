@@ -33,7 +33,7 @@ public static partial class ObservationJson
         root.CheckObject("format", "definitions", "batches");
         CheckFormat(root);
 
-        var catalogue = CatalogueJson.ReadDefinitions(root.Required("definitions").Value,
+        var catalog = CatalogJson.ReadDefinitions(root.Required("definitions").Value,
             limits.MaxDefinitions, limits.MaxCategories);
         var array = root.Required("batches");
         var batches = new IObservationBatch[array.Count(limits.MaxBatches)];
@@ -44,7 +44,7 @@ public static partial class ObservationJson
             var field = array.At(element, index);
             field.CheckObject("definition", "rows");
             var id = ReadReference(field);
-            if (!catalogue.TryGetDefinition(id, out var definition))
+            if (!catalog.TryGetDefinition(id, out var definition))
             {
                 throw Error(field.Path + ".definition", "UnknownDefinition.");
             }
@@ -54,7 +54,7 @@ public static partial class ObservationJson
             batches[index++] = batch;
         }
 
-        return new ObservationDataset(catalogue, batches);
+        return new ObservationDataset(catalog, batches);
     }
 
     /// <summary>Writes the entire dataset as a version 1 envelope and leaves the stream open.</summary>
@@ -72,7 +72,7 @@ public static partial class ObservationJson
         writer.WriteStartObject();
         writer.WriteNumber("format", Format);
         writer.WritePropertyName("definitions");
-        CatalogueJson.WriteDefinitions(writer, dataset.Catalogue);
+        CatalogJson.WriteDefinitions(writer, dataset.Catalog);
         writer.WriteStartArray("batches");
         foreach (var batch in dataset.Batches)
         {

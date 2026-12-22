@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Values.Units;
 
-/// <summary>Named definitions from <see cref="UnitCatalogue.Default"/>.</summary>
+/// <summary>Named definitions from <see cref="UnitCatalog.Default"/>.</summary>
 public static class KnownUnits
 {
     /// <summary>One second (s).</summary>
@@ -15,17 +15,17 @@ public static class KnownUnits
     /// <summary>One hour (h), equal to 3,600 seconds.</summary>
     public static UnitDefinition Hour { get; } = new(QuantityKind.Duration, "h", 3600, ConversionKind.Linear);
 
-    /// <summary>One millimetre (mm).</summary>
-    public static UnitDefinition Millimetre { get; } = new(QuantityKind.Length, "mm", 1, ConversionKind.Linear);
+    /// <summary>One millimeter (mm).</summary>
+    public static UnitDefinition Millimeter { get; } = new(QuantityKind.Length, "mm", 1, ConversionKind.Linear);
 
-    /// <summary>One centimetre (cm).</summary>
-    public static UnitDefinition Centimetre { get; } = new(QuantityKind.Length, "cm", 10, ConversionKind.Linear);
+    /// <summary>One centimeter (cm).</summary>
+    public static UnitDefinition Centimeter { get; } = new(QuantityKind.Length, "cm", 10, ConversionKind.Linear);
 
-    /// <summary>One metre (m).</summary>
-    public static UnitDefinition Metre { get; } = new(QuantityKind.Length, "m", 1000, ConversionKind.Linear);
+    /// <summary>One meter (m).</summary>
+    public static UnitDefinition Meter { get; } = new(QuantityKind.Length, "m", 1000, ConversionKind.Linear);
 
-    /// <summary>One kilometre (km).</summary>
-    public static UnitDefinition Kilometre { get; } = new(QuantityKind.Length, "km", 1_000_000, ConversionKind.Linear);
+    /// <summary>One kilometer (km).</summary>
+    public static UnitDefinition Kilometer { get; } = new(QuantityKind.Length, "km", 1_000_000, ConversionKind.Linear);
 
     /// <summary>One gram (g).</summary>
     public static UnitDefinition Gram { get; } = new(QuantityKind.Mass, "g", 1, ConversionKind.Linear);

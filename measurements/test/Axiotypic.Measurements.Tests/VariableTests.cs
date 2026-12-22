@@ -19,7 +19,7 @@ public class VariableTests
         Assert.Throws<ArgumentException>(() => new DefinitionId(" ", 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => new DefinitionId("k", 0));
         Assert.Throws<ArgumentException>(() => Variable.Numeric(default, MeasurementScale.Interval, new NumericDomain<int>(1, 1)));
-        Assert.Throws<ArgumentException>(() => VariableCatalogue.Create().Resolve<int>(default));
+        Assert.Throws<ArgumentException>(() => VariableCatalog.Create().Resolve<int>(default));
     }
 
     [Fact]
@@ -32,7 +32,7 @@ public class VariableTests
             var scale = levels[i];
             for (int j = 0; j < levels.Length; j++)
             {
-                Assert.Equal(j <= i, ScaleRules.CanAnalyseAs(scale, levels[j]));
+                Assert.Equal(j <= i, ScaleRules.CanAnalyzeAs(scale, levels[j]));
             }
 
             Assert.Equal(i >= 1, ScaleRules.SupportsOrder(scale));
@@ -48,8 +48,8 @@ public class VariableTests
     [InlineData((MeasurementScale)99)]
     public void UnsupportedScalesFailExplicitly(MeasurementScale scale)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => ScaleRules.CanAnalyseAs(scale, MeasurementScale.Nominal));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ScaleRules.CanAnalyseAs(MeasurementScale.Absolute, scale));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ScaleRules.CanAnalyzeAs(scale, MeasurementScale.Nominal));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ScaleRules.CanAnalyzeAs(MeasurementScale.Absolute, scale));
         Assert.Throws<ArgumentOutOfRangeException>(() => Variable.Numeric(Id, scale, new NumericDomain<int>(0, 1)));
     }
 
@@ -91,7 +91,7 @@ public class VariableTests
         Assert.Equal("never", category.Key);
         Assert.False(domain.TryGetCategory(30, out _));
         Assert.Equal("sometimes", domain.Categories[1].Key);
-        var untyped = Assert.Single(VariableCatalogue.Create(survey).Definitions);
+        var untyped = Assert.Single(VariableCatalog.Create(survey).Definitions);
         Assert.Equal(typeof(byte), untyped.ValueType);
         Assert.Equal(new CategoryDescription("sometimes", (byte)10, "Sometimes"), untyped.DescribeDomain().Categories[1]);
         Assert.True(survey.TryValidate(10, out var issue));
@@ -153,9 +153,9 @@ public class VariableTests
         a.Validate(Guid.NewGuid());
         Assert.False(a.TryValidate(Guid.Empty, out _));
         Assert.Equal(DomainKind.Custom, a.DescribeDomain().Kind);
-        Assert.Same(a, VariableCatalogue.Create(a, a).Resolve<Guid>(Id));
+        Assert.Same(a, VariableCatalog.Create(a, a).Resolve<Guid>(Id));
         using var output = new MemoryStream();
-        Assert.Throws<NotSupportedException>(() => CatalogueJson.Write(output, VariableCatalogue.Create(a)));
+        Assert.Throws<NotSupportedException>(() => CatalogJson.Write(output, VariableCatalog.Create(a)));
         var report = DefinitionCompatibility.Compare(a, b);
         Assert.False(report.HasSameRepresentation);
         Assert.Equal("UnsupportedDomain", Assert.Single(report.Differences).Code);

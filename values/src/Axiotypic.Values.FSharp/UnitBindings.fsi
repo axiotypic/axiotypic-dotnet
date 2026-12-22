@@ -23,8 +23,8 @@ module UnitBindings =
     /// Elapsed time in minutes.
     val minutes: UnitBinding<minute>
 
-    /// Length in SI metres.
-    val metres: UnitBinding<m>
+    /// Length in SI meters.
+    val meters: UnitBinding<m>
 
     /// Mass in SI kilograms.
     val kilograms: UnitBinding<kg>

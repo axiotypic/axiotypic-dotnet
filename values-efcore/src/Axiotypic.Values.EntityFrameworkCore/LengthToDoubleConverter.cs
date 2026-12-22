@@ -31,7 +31,7 @@ public sealed class LengthToDoubleConverter : ValueConverter<Length, double>
     /// <returns>The store form of <paramref name="value"/>.</returns>
     public static double ToStore(Length value)
     {
-        return value.Millimetres;
+        return value.Millimeters;
     }
 
     /// <summary>
@@ -41,6 +41,6 @@ public sealed class LengthToDoubleConverter : ValueConverter<Length, double>
     /// <returns>The value that <paramref name="value"/> stores.</returns>
     public static Length FromStore(double value)
     {
-        return Length.FromMillimetres(value);
+        return Length.FromMillimeters(value);
     }
 }

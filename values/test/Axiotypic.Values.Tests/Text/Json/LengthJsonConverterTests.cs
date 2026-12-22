@@ -11,9 +11,9 @@ public class LengthJsonConverterTests
     [Theory]
     [InlineData(0)]
     [InlineData(5)]
-    public void JsonRoundtrip_PreservesLengthIncludingZero(double metres)
+    public void JsonRoundtrip_PreservesLengthIncludingZero(double meters)
     {
-        var length = Length.FromMetres(metres);
+        var length = Length.FromMeters(meters);
 
         var restored = JsonSerializer.Deserialize<Length>(JsonSerializer.Serialize(length));
 
@@ -24,7 +24,7 @@ public class LengthJsonConverterTests
     [MemberData(nameof(LengthData))]
     public void Deserialize(string data, double lengthInCm)
     {
-        var expected = Length.FromCentimetres(lengthInCm);
+        var expected = Length.FromCentimeters(lengthInCm);
         var options = JsonSerializerOptions.Default;
         var result = JsonSerializer.Deserialize<Length>(data, options);
         Assert.Equal(expected, result);
