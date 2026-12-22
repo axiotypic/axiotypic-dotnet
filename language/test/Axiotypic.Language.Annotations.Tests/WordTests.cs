@@ -118,6 +118,9 @@ public class WordTests
         Assert.Empty(sentence.Words);
         Assert.Empty(sentence.Comments);
 
+        sentence = JsonSerializer.Deserialize<Sentence>("""{"text":null,"tokens":[],"comments":[]}""")!;
+        Assert.Equal("# sent_id = 1\n# text = \n\n", sentence.ToString());
+
         Assert.Empty(JsonSerializer.Deserialize<Document>("""{"sentences":null}""")!.Sentences);
     }
 

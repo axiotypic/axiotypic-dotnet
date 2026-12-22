@@ -46,7 +46,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     /// The text of the sentence.
     /// </summary>
     [JsonPropertyName("text")]
-    public required string Text { get; init; }
+    public required string Text { get; init => field = value ?? ""; } = "";
 
     /// <summary>
     /// The tokens that make up the sentence.
