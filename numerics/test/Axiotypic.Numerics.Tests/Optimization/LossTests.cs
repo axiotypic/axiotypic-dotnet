@@ -286,13 +286,18 @@ public sealed class LossTests
     {
         double[] scores = [1, 2, 3, 4];
         double[] targets = [4, 0, 1, 2];
+        // Build every input here, not in Run. In a Debug build, each use of constants such as [0, 1]
+        // as a ReadOnlySpan<int> allocates.
+        int[] binaryLabels = [0, 0, 1, 1];
+        int[] classLabels = [0, 1];
+        nint[] shape = [2, 2];
         var gradient = new double[4];
         void Run()
         {
             Losses.HalfSquaredError<double>(scores, targets, gradient);
-            Losses.BinaryCrossEntropyFromLogits<double>(scores, [0, 0, 1, 1], gradient);
-            Losses.CrossEntropyFromLogits(new ReadOnlyTensorSpan<double>(scores, [2, 2]), [0, 1],
-                new TensorSpan<double>(gradient, [2, 2]));
+            Losses.BinaryCrossEntropyFromLogits<double>(scores, binaryLabels, gradient);
+            Losses.CrossEntropyFromLogits(new ReadOnlyTensorSpan<double>(scores, shape), classLabels,
+                new TensorSpan<double>(gradient, shape));
         }
 
         Run();
