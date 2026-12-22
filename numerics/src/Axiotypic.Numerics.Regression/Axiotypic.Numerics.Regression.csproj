@@ -8,7 +8,7 @@
     <TrackPublicApi>true</TrackPublicApi>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../Axiotypic.Modelling/Axiotypic.Modelling.csproj" />
+    <ProjectReference Include="../Axiotypic.Modeling/Axiotypic.Modeling.csproj" />
     <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
   </ItemGroup>
 </Project>

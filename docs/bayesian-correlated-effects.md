@@ -26,8 +26,8 @@ example. Age is measured in years relative to ten. The block has two columns in 
 
 ```csharp
 using Axiotypic.Bayesian;
-using Axiotypic.Modelling;
-using static Axiotypic.Modelling.Formulas.SeriesFormula;
+using Axiotypic.Modeling;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 var line = Intercept + age10;
 var spec = Binomial(successes, trials).On(line + (line | school), Link.Logit);
@@ -45,10 +45,10 @@ model.Observe("successes", spec, beta, varying: [u]);
 ### F# formula
 
 ```fsharp
-open Axiotypic.Modelling
+open Axiotypic.Modeling
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
-open type Axiotypic.Modelling.Formulas.SeriesFormula
+open type Axiotypic.Modeling.Formulas.SeriesFormula
 
 let line = Intercept + Effect age10
 let spec = Binomial(successes, trials).On(line + Varying(line, school), Link.Logit)
@@ -209,7 +209,7 @@ to share the effects, or reuse only the bound scales and factor to share a popul
 
 ## Proposed API contracts
 
-- **Modelling.** Keep `VaryingBlock` independent of distribution types. Its encoded local design has
+- **Modeling.** Keep `VaryingBlock` independent of distribution types. Its encoded local design has
   *q* columns. Read the scale priors in that order. A single term may eventually span several columns.
   In programmatically generated models, derive the array from `block.Design.Schema.Columns`, matching
   column identities. Check coverage before ordering it. An array alone cannot detect swapped valid priors.

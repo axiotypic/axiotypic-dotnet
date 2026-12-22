@@ -10,7 +10,7 @@ design, the plan wins.
 | State | Work |
 | --- | --- |
 | Released in 0.20.0 | Collections, Globalization, Language, Localization, Measurements, Observations, Numerics, Ranges, Outcomes, Notifications and Values, with their F# companions and generators |
-| Built and tested, no package | Modelling, Regression, Bayesian and its F# companion, Learning, Learning Gaussian processes, and the Numerics libraries for Gaussian processes and automatic differentiation |
+| Built and tested, no package | Modeling, Regression, Bayesian and its F# companion, Learning, Learning Gaussian processes, and the Numerics libraries for Gaussian processes and automatic differentiation |
 | Accepted, just started | [Typography, Drawing and Plot](plotting-implementation-plan.md), 35 pull requests in six stages. C1 and T1 are merged, and the [choices for C2](plotting-implementation-plan.md#contract-points-to-settle-in-c2) are accepted |
 | Proposed, not accepted | [Validation](numerical-validation.md) in five parts, and the [documentation site](documentation-site.md) in five steps |
 
@@ -20,7 +20,7 @@ Three findings shape the order below.
 
 1. **Eight working libraries have no package.** Built as if they were packages, they lack XML documentation on only five
    public members, all in automatic differentiation. An API compatibility rule (RS0026) rejects 28 overloads: 12 in
-   Modelling, 12 in Bayesian and 4 in Regression. Settle those before each first release. Beyond that, the build asks
+   Modeling, 12 in Bayesian and 4 in Regression. Settle those before each first release. Beyond that, the build asks
    only for the [API lists](../README.md#public-api-baselines).
 2. **Several streams need the same things.** Four libraries plan a saved file format, and every stream that ships a
    package needs to test it from a separate consumer. Settle each once, in the [foundations](#foundations).
@@ -31,7 +31,7 @@ Three findings shape the order below.
 
 ```mermaid
 flowchart LR
-    F["Foundations"] --> S["Modelling and Regression packages"]
+    F["Foundations"] --> S["Modeling and Regression packages"]
     F --> L["Learning package"]
     S --> N["Bayesian packages"]
     V["Calibration and published posteriors"] --> N
@@ -42,7 +42,7 @@ flowchart LR
     W["Site prototype"] --> A["Citation audit and guides"]
 ```
 
-1. **Ship what is built.** Release Modelling and Regression first, then Learning, then Bayesian.
+1. **Ship what is built.** Release Modeling and Regression first, then Learning, then Bayesian.
 2. **Start Plot beside it.** It is the longest piece of work and shares almost no files with the statistical libraries.
 3. **Gather evidence throughout.** Bayesian should not ship before its calibration check passes. The other validation
    work and the site can fill any gap in the schedule.
@@ -58,7 +58,7 @@ can own several streams.
 | Stream | Works in | Finished when | Needs someone who knows |
 | --- | --- | --- | --- |
 | **F. Foundations** | `eng/`, `.github/`, root build files | Any family can test its packages from a separate consumer, and a newcomer can take a task without asking how | .NET packaging, GitHub Actions, PowerShell |
-| **S. Statistical models** | `numerics/src/Axiotypic.Modelling`, `numerics/src/Axiotypic.Numerics.Regression` | Both packages are published, and schemas and fits can be saved | Regression, API design |
+| **S. Statistical models** | `numerics/src/Axiotypic.Modeling`, `numerics/src/Axiotypic.Numerics.Regression` | Both packages are published, and schemas and fits can be saved | Regression, API design |
 | **N. Bayesian and NetMC** | `bayesian/`, kernels in `numerics/` | The [conditions for leaving NetMC](statistical-modelling-plan.md#when-to-switch-development) are met | Bayesian computation, F# |
 | **L. Learning** | `learning/` | A pipeline saved in C# loads in F#, and the package is published | Machine learning, serialization |
 | **V. Validation** | `numerics/test`, `bayesian/test` | The five parts of the [validation proposal](numerical-validation.md#work-in-priority-order) are done | Statistics, R and Python |
@@ -74,7 +74,7 @@ Its contract change C2 belongs to the owner of P. Its release changes R1 to R4 b
 
 | Task | Pull request | Next step |
 | --- | --- | --- |
-| **S1** | [Review the public API of Modelling and Regression](https://github.com/axiotypic/axiotypic-dotnet/pull/15) | Review the API changes, and settle the package name `Axiotypic.Modelling` before S3 |
+| **S1** | [Review the public API of Modeling and Regression](https://github.com/axiotypic/axiotypic-dotnet/pull/15) | Review the API changes and the new package name, `Axiotypic.Modeling` |
 
 ## Tasks ready to assign
 
@@ -108,8 +108,8 @@ If there are too few people for all of them, start with F3, F4, V1 and C2. Those
 | Task | What to do | Size | Needs |
 | --- | --- | --- | --- |
 | **F5** | Add a CI job that publishes trimmed and Native AOT clients in C# and F# | M | F3 |
-| **S2** | Test Modelling and Regression from packages, using the [shared Gaussian case](statistical-modelling-plan.md#shared-gaussian-acceptance-test) | S | F3 |
-| **S3** | Publish Modelling and Regression | S | S1, S2 |
+| **S2** | Test Modeling and Regression from packages, using the [shared Gaussian case](statistical-modelling-plan.md#shared-gaussian-acceptance-test) | S | F3 |
+| **S3** | Publish Modeling and Regression | S | S1, S2 |
 | **S4** | Save and reload a design schema | M | F4 |
 | **S5** | Save and reload regression fits | M | S4 |
 | **S6** | Report the estimable contrasts of an aliased design | M | S1, a [decision](#decisions-needed) on rank tolerance |
@@ -149,7 +149,7 @@ describe the same design schema. Agree on these points once, in F4, and start fr
 - how category keys and their comparers are saved, and an error for a comparer that cannot be saved;
 - no training data unless the model needs it, and a clear statement where it does.
 
-Modelling owns the schema format. Regression, Bayesian and the later Learning adapter embed it and do not define their own.
+Modeling owns the schema format. Regression, Bayesian and the later Learning adapter embed it and do not define their own.
 
 ### Files that several streams change
 
@@ -168,7 +168,7 @@ Keep changes to them small and merge them quickly.
 | Decision | Holds up | Recommendation |
 | --- | --- | --- |
 | Accept the validation and site proposals? | V, W | Accept both. V1 is needed before Bayesian ships. |
-| Can Modelling and Regression ship before schemas can be saved? | S3 | Yes. Saving adds to the API and should not break it. State the limit in both READMEs. |
+| Can Modeling and Regression ship before schemas can be saved? | S3 | Yes. Saving adds to the API and should not break it. State the limit in both READMEs. |
 | Who owns streams F, S, N, L, V and W, and who is the second reviewer for each stream? | All | Name them before assigning tasks. Frank Buckley owns the decisions for T, D and P, so a second reviewer matters most there. |
 | May NetMC code and test files be reused here under MIT? | N5 | The copyright holders record permission, as the [migration plan](statistical-modelling-plan.md#establish-provenance-before-importing-code) requires. |
 | Should posterior summaries correct the mean for rounding? | The MCMC part of V3 | Yes, using the [second pass](numerical-validation.md#the-mean-loses-digits-at-large-offsets) that already runs. |
@@ -205,7 +205,7 @@ no estimates. Measure the first few tasks in each stream before promising dates.
 
 | Topic | Plan |
 | --- | --- |
-| Modelling, Regression, Bayesian and NetMC | [Statistical models](statistical-modelling-plan.md) |
+| Modeling, Regression, Bayesian and NetMC | [Statistical models](statistical-modelling-plan.md) |
 | Learning and Gaussian processes | [Machine learning](machine-learning-plan.md), [execution](machine-learning-execution.md) and [Gaussian processes](gaussian-processes.md) |
 | Typography, Drawing and Plot | [Implementation plan](plotting-implementation-plan.md), [plotting](plotting-plan.md) and [drawing and typography](drawing-typography-plan.md) |
 | Reference data and calibration | [Validation](numerical-validation.md) |

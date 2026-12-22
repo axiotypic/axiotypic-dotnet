@@ -4,12 +4,12 @@
 #r "Axiotypic.Collections.dll"
 #r "Axiotypic.Numerics.dll"
 #r "Axiotypic.Numerics.GaussianProcesses.dll"
-#r "Axiotypic.Modelling.dll"
+#r "Axiotypic.Modeling.dll"
 #r "Axiotypic.Bayesian.dll"
 
 open System
 open Axiotypic.Numerics
-open Axiotypic.Modelling
+open Axiotypic.Modeling
 open Axiotypic.Bayesian
 
 let check label expected actual =
@@ -69,7 +69,7 @@ check "cached density" endpoint.LogDensity refreshed.LogDensity
 
 // A formula over series produces the same specification as the explicit builder.
 module GaussianFormulas =
-    open type Axiotypic.Modelling.Formulas.SeriesFormula
+    open type Axiotypic.Modeling.Formulas.SeriesFormula
 
     let scores = Series.Create([| 1.; 2.; 3.; 4.; 5.; 6.; 7.; 8.; 9. |], name = "scores")
     let centered = Continuous(age, center = Center.Mean)
@@ -257,7 +257,7 @@ if simulatedNext["next"].Draws() = future then failwith "Missing new-group noise
 printfn "F# resampling, conditional moves and new-group simulation passed."
 
 module SchoolLines =
-    open type Axiotypic.Modelling.Formulas.SeriesFormula
+    open type Axiotypic.Modeling.Formulas.SeriesFormula
 
     let age10 = Series.Create([| -1.; -1.; 0.; 1.; 1.; 0. |], name = "age10")
     let school =

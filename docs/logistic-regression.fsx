@@ -3,12 +3,12 @@
 #r "System.Numerics.Tensors.dll"
 #r "Axiotypic.Collections.dll"
 #r "Axiotypic.Numerics.dll"
-#r "Axiotypic.Modelling.dll"
+#r "Axiotypic.Modeling.dll"
 #r "Axiotypic.Numerics.Regression.dll"
 open Axiotypic.Numerics
-open Axiotypic.Modelling
+open Axiotypic.Modeling
 open Axiotypic.Numerics.Regression
-open type Axiotypic.Modelling.Formulas.SeriesFormula
+open type Axiotypic.Modeling.Formulas.SeriesFormula
 
 let check name expected actual =
     if not (abs (actual - expected) < 1e-9) then failwithf "%s expected %.15g, got %.15g" name expected actual

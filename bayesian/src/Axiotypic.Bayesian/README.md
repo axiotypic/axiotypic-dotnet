@@ -1,7 +1,7 @@
 # Axiotypic.Bayesian
 
 Build a scalar log density from expressions and compile it to evaluate values and reverse-mode gradients.
-The project has packaging disabled. See the [design builder](../../../numerics/src/Axiotypic.Modelling/README.md)
+The project has packaging disabled. See the [design builder](../../../numerics/src/Axiotypic.Modeling/README.md)
 for the shared schema, observations and contrasts.
 
 F# callers can use the graph directly or compose models with the optional
@@ -11,7 +11,7 @@ F# callers can use the graph directly or compose models with the optional
 
 ```csharp
 using Axiotypic.Bayesian;
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 
 double[] x = [-1, 0, 1];
 double[] y = [2, 3, 6];
@@ -177,9 +177,9 @@ groups and within-group variation.
 
 ```csharp
 using Axiotypic.Bayesian;
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 using Axiotypic.Numerics;
-using static Axiotypic.Modelling.Formulas.SeriesFormula;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 var age10 = Series.Create([-1d, -1, 0, 1, 1, 0], name: "age10");
 var school = Series.Create(["B", "A", "C", "B", "C", "A"], name: "school",
@@ -615,8 +615,8 @@ The [density interface](ILogDensity.cs) expects a position and a separate writab
 length. [Tests of the handwritten density](../../test/Axiotypic.Bayesian.Tests/GaussianLinearDensityTests.cs)
 check the completed square, prediction variance, central differences on a non-orthogonal matrix and
 input ownership.
-The [same Gaussian data](../../../numerics/test/ModellingReference/GaussianExample.cs) also exercise
-the [scalar least-squares fit](../../../numerics/test/Axiotypic.Modelling.Tests/DesignReferenceTests.cs).
+The [same Gaussian data](../../../numerics/test/ModelingReference/GaussianExample.cs) also exercise
+the [scalar least-squares fit](../../../numerics/test/Axiotypic.Modeling.Tests/DesignReferenceTests.cs).
 
 ## Predict means and simulate outcomes
 

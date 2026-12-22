@@ -2,8 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Modelling;
-using static Axiotypic.Modelling.Formulas.SeriesFormula;
+using Axiotypic.Modeling;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 namespace Axiotypic.Numerics.Regression;
 

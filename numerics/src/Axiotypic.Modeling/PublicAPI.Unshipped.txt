@@ -1,0 +1,324 @@
+#nullable enable
+abstract Axiotypic.Modeling.GroupIndex.Count.get -> int
+abstract Axiotypic.Modeling.GroupIndex.SharesAxis(Axiotypic.Modeling.GroupIndex! other) -> bool
+Axiotypic.Modeling.BinomialColumn
+Axiotypic.Modeling.BinomialColumn.On(Axiotypic.Modeling.TermSet! terms, Axiotypic.Modeling.Link link = Axiotypic.Modeling.Link.Logit, Axiotypic.Modeling.OffsetColumn? offset = null) -> Axiotypic.Modeling.RegressionFormula!
+Axiotypic.Modeling.BinomialResponse
+Axiotypic.Modeling.BinomialResponse.LogCombinations(int row) -> double
+Axiotypic.Modeling.BinomialResponse.MissingSuccesses.get -> System.ReadOnlySpan<bool>
+Axiotypic.Modeling.BinomialResponse.MissingTrials.get -> System.ReadOnlySpan<bool>
+Axiotypic.Modeling.BinomialResponse.Successes.get -> System.ReadOnlySpan<int>
+Axiotypic.Modeling.BinomialResponse.Trials.get -> System.ReadOnlySpan<int>
+Axiotypic.Modeling.BinomialResponse.TrialsName.get -> string?
+Axiotypic.Modeling.CategoricalInput<T>
+Axiotypic.Modeling.CategoricalInput<T>.Kind.get -> Axiotypic.Modeling.CodingKind
+Axiotypic.Modeling.CategoricalInput<T>.Levels.get -> Axiotypic.Numerics.CategoryLookup<T>!
+Axiotypic.Modeling.CategoricalInput<T>.ReferenceIndex.get -> int?
+Axiotypic.Modeling.Center
+Axiotypic.Modeling.Center.Center() -> void
+Axiotypic.Modeling.Center.Equals(Axiotypic.Modeling.Center other) -> bool
+Axiotypic.Modeling.Coding
+Axiotypic.Modeling.CodingKind
+Axiotypic.Modeling.CodingKind.Indicators = 2 -> Axiotypic.Modeling.CodingKind
+Axiotypic.Modeling.CodingKind.Sum = 1 -> Axiotypic.Modeling.CodingKind
+Axiotypic.Modeling.CodingKind.Treatment = 0 -> Axiotypic.Modeling.CodingKind
+Axiotypic.Modeling.CoefficientVector
+Axiotypic.Modeling.CoefficientVector.AsReadOnlySpan() -> System.ReadOnlySpan<double>
+Axiotypic.Modeling.CoefficientVector.Length.get -> int
+Axiotypic.Modeling.CoefficientVector.Schema.get -> Axiotypic.Modeling.DesignSchema!
+Axiotypic.Modeling.CoefficientVector.this[int index].get -> double
+Axiotypic.Modeling.ColumnComponent
+Axiotypic.Modeling.ColumnComponent.<Clone>$() -> Axiotypic.Modeling.ColumnComponent!
+Axiotypic.Modeling.ColumnComponent.CodingColumn.get -> int
+Axiotypic.Modeling.ColumnComponent.Equals(Axiotypic.Modeling.ColumnComponent? other) -> bool
+Axiotypic.Modeling.ColumnComponent.Input.get -> Axiotypic.Modeling.DesignInput!
+Axiotypic.Modeling.ContinuousInput<T>
+Axiotypic.Modeling.ContinuousInput<T>.Center.get -> double
+Axiotypic.Modeling.ContinuousInput<T>.Divisor.get -> double
+Axiotypic.Modeling.Contrast
+Axiotypic.Modeling.Contrast.AsTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.Modeling.Contrast.ColumnCount.get -> int
+Axiotypic.Modeling.Contrast.EqualTo() -> Axiotypic.Modeling.LinearHypothesis!
+Axiotypic.Modeling.Contrast.EqualTo(System.ReadOnlySpan<double> target) -> Axiotypic.Modeling.LinearHypothesis!
+Axiotypic.Modeling.Contrast.Evaluate(Axiotypic.Modeling.CoefficientVector! coefficients) -> double[]!
+Axiotypic.Modeling.Contrast.Labels.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Modeling.Contrast.RowCount.get -> int
+Axiotypic.Modeling.Contrast.RowSpan(int row) -> System.ReadOnlySpan<double>
+Axiotypic.Modeling.Contrast.Schema.get -> Axiotypic.Modeling.DesignSchema!
+Axiotypic.Modeling.Contrast.TransformCovariance(System.Numerics.Tensors.ReadOnlyTensorSpan<double> covariance, System.Numerics.Tensors.TensorSpan<double> destination) -> void
+Axiotypic.Modeling.Covariance
+Axiotypic.Modeling.Covariance.Diagonal = 1 -> Axiotypic.Modeling.Covariance
+Axiotypic.Modeling.Covariance.Unstructured = 0 -> Axiotypic.Modeling.Covariance
+Axiotypic.Modeling.DesignColumn
+Axiotypic.Modeling.DesignColumn.Components.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.ColumnComponent!>!
+Axiotypic.Modeling.DesignColumn.DisplayName.get -> string!
+Axiotypic.Modeling.DesignColumn.Index.get -> int
+Axiotypic.Modeling.DesignColumn.TermId.get -> int
+Axiotypic.Modeling.DesignInput
+Axiotypic.Modeling.DesignInput.ColumnCount.get -> int
+Axiotypic.Modeling.DesignInput.ItemType.get -> System.Type!
+Axiotypic.Modeling.DesignInput.Name.get -> string!
+Axiotypic.Modeling.DesignMatrix
+Axiotypic.Modeling.DesignMatrix.AsTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.Modeling.DesignMatrix.ColumnCount.get -> int
+Axiotypic.Modeling.DesignMatrix.Missing.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.MissingObservation>!
+Axiotypic.Modeling.DesignMatrix.RowCount.get -> int
+Axiotypic.Modeling.DesignMatrix.RowSpan(int row) -> System.ReadOnlySpan<double>
+Axiotypic.Modeling.DesignMatrix.Schema.get -> Axiotypic.Modeling.DesignSchema!
+Axiotypic.Modeling.DesignMatrix.this[int row, int column].get -> double
+Axiotypic.Modeling.DesignMatrixBuilder
+Axiotypic.Modeling.DesignMatrixBuilder.Build() -> Axiotypic.Modeling.DesignMatrix!
+Axiotypic.Modeling.DesignMatrixBuilder.Categorical<T>(Axiotypic.Numerics.IReadOnlySeries<T>! series, Axiotypic.Modeling.Coding? coding = null, T[]? levels = null) -> Axiotypic.Modeling.DesignMatrixBuilder!
+Axiotypic.Modeling.DesignMatrixBuilder.Categorical<T>(string! name, Axiotypic.Numerics.IReadOnlySeries<T>! series, Axiotypic.Modeling.Coding? coding = null, T[]? levels = null) -> Axiotypic.Modeling.DesignMatrixBuilder!
+Axiotypic.Modeling.DesignMatrixBuilder.Categorical<T>(string! name, System.ReadOnlySpan<T> values, System.ReadOnlySpan<T> levels, Axiotypic.Modeling.Coding? coding = null, System.Collections.Generic.IEqualityComparer<T>? comparer = null) -> Axiotypic.Modeling.DesignMatrixBuilder!
+Axiotypic.Modeling.DesignMatrixBuilder.Continuous<T>(Axiotypic.Numerics.IReadOnlySeries<T>! series, Axiotypic.Modeling.Center center = default(Axiotypic.Modeling.Center), Axiotypic.Modeling.Scale scale = default(Axiotypic.Modeling.Scale)) -> Axiotypic.Modeling.DesignMatrixBuilder!
+Axiotypic.Modeling.DesignMatrixBuilder.Continuous<T>(string! name, Axiotypic.Numerics.IReadOnlySeries<T>! series, Axiotypic.Modeling.Center center = default(Axiotypic.Modeling.Center), Axiotypic.Modeling.Scale scale = default(Axiotypic.Modeling.Scale)) -> Axiotypic.Modeling.DesignMatrixBuilder!
+Axiotypic.Modeling.DesignMatrixBuilder.Continuous<T>(string! name, System.ReadOnlySpan<T> values, Axiotypic.Modeling.Center center = default(Axiotypic.Modeling.Center), Axiotypic.Modeling.Scale scale = default(Axiotypic.Modeling.Scale)) -> Axiotypic.Modeling.DesignMatrixBuilder!
+Axiotypic.Modeling.DesignMatrixBuilder.DesignMatrixBuilder() -> void
+Axiotypic.Modeling.DesignMatrixBuilder.DesignMatrixBuilder(int rowCount) -> void
+Axiotypic.Modeling.DesignMatrixBuilder.Interaction(Axiotypic.Numerics.IReadOnlySeries! left, Axiotypic.Numerics.IReadOnlySeries! right) -> Axiotypic.Modeling.DesignMatrixBuilder!
+Axiotypic.Modeling.DesignMatrixBuilder.Interaction(string! left, string! right) -> Axiotypic.Modeling.DesignMatrixBuilder!
+Axiotypic.Modeling.DesignMatrixBuilder.Intercept() -> Axiotypic.Modeling.DesignMatrixBuilder!
+Axiotypic.Modeling.DesignSchema
+Axiotypic.Modeling.DesignSchema.BindCoefficients(System.ReadOnlySpan<double> values) -> Axiotypic.Modeling.CoefficientVector!
+Axiotypic.Modeling.DesignSchema.ColumnCount.get -> int
+Axiotypic.Modeling.DesignSchema.Columns.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.DesignColumn!>!
+Axiotypic.Modeling.DesignSchema.Inputs.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.DesignInput!>!
+Axiotypic.Modeling.DesignSchema.Interaction(string! left, string! right) -> Axiotypic.Modeling.Term!
+Axiotypic.Modeling.DesignSchema.Term(string! name) -> Axiotypic.Modeling.Term!
+Axiotypic.Modeling.DesignSchema.Terms.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Term!>!
+Axiotypic.Modeling.DesignSchema.Transform(Axiotypic.Numerics.IReadOnlyDataFrame! data) -> Axiotypic.Modeling.DesignMatrix!
+Axiotypic.Modeling.DesignSchema.Transform(int rowCount) -> Axiotypic.Modeling.DesignMatrix!
+Axiotypic.Modeling.DesignSchema.TransformInto(Axiotypic.Numerics.IReadOnlyDataFrame! data, System.Numerics.Tensors.TensorSpan<double> destination) -> void
+Axiotypic.Modeling.Family
+Axiotypic.Modeling.Family.Binomial = 1 -> Axiotypic.Modeling.Family
+Axiotypic.Modeling.Family.Gaussian = 0 -> Axiotypic.Modeling.Family
+Axiotypic.Modeling.Family.Poisson = 2 -> Axiotypic.Modeling.Family
+Axiotypic.Modeling.Formula
+Axiotypic.Modeling.Formulas.BinomialSeries
+Axiotypic.Modeling.Formulas.BinomialSeries.On(Axiotypic.Modeling.Formulas.SeriesTerms! terms, Axiotypic.Modeling.Link link = Axiotypic.Modeling.Link.Logit, Axiotypic.Modeling.Offset? offset = null) -> Axiotypic.Modeling.RegressionSpec!
+Axiotypic.Modeling.Formulas.BinomialSeries.On<T>(Axiotypic.Numerics.IReadOnlySeries<T>! series) -> Axiotypic.Modeling.RegressionSpec!
+Axiotypic.Modeling.Formulas.GaussianSeries
+Axiotypic.Modeling.Formulas.GaussianSeries.On(Axiotypic.Modeling.Formulas.SeriesTerms! terms, Axiotypic.Modeling.Link link = Axiotypic.Modeling.Link.Identity, Axiotypic.Modeling.Offset? offset = null) -> Axiotypic.Modeling.RegressionSpec!
+Axiotypic.Modeling.Formulas.GaussianSeries.On<T>(Axiotypic.Numerics.IReadOnlySeries<T>! series) -> Axiotypic.Modeling.RegressionSpec!
+Axiotypic.Modeling.Formulas.PoissonSeries
+Axiotypic.Modeling.Formulas.PoissonSeries.On(Axiotypic.Modeling.Formulas.SeriesTerms! terms, Axiotypic.Modeling.Link link = Axiotypic.Modeling.Link.Log, Axiotypic.Modeling.Offset? offset = null) -> Axiotypic.Modeling.RegressionSpec!
+Axiotypic.Modeling.Formulas.PoissonSeries.On<T>(Axiotypic.Numerics.IReadOnlySeries<T>! series) -> Axiotypic.Modeling.RegressionSpec!
+Axiotypic.Modeling.Formulas.SeriesEffect
+Axiotypic.Modeling.Formulas.SeriesFormula
+Axiotypic.Modeling.Formulas.SeriesFormula.extension<T>(Axiotypic.Numerics.IReadOnlySeries<T>!)
+Axiotypic.Modeling.Formulas.SeriesFormula.extension<TLeft, TRight>(Axiotypic.Numerics.IReadOnlySeries<TLeft>!)
+Axiotypic.Modeling.Formulas.SeriesTerms
+Axiotypic.Modeling.FrameExtensions
+Axiotypic.Modeling.GaussianColumn
+Axiotypic.Modeling.GaussianColumn.On(Axiotypic.Modeling.TermSet! terms, Axiotypic.Modeling.Link link = Axiotypic.Modeling.Link.Identity, Axiotypic.Modeling.OffsetColumn? offset = null) -> Axiotypic.Modeling.RegressionFormula!
+Axiotypic.Modeling.GaussianResponse
+Axiotypic.Modeling.GaussianResponse.Values.get -> System.ReadOnlySpan<double>
+Axiotypic.Modeling.GroupIndex
+Axiotypic.Modeling.GroupIndex.Codes.get -> System.ReadOnlySpan<int>
+Axiotypic.Modeling.GroupIndex.Name.get -> string!
+Axiotypic.Modeling.GroupIndex.RowCount.get -> int
+Axiotypic.Modeling.GroupIndex.ValidateRows(Axiotypic.Modeling.DesignMatrix! design) -> void
+Axiotypic.Modeling.GroupIndex<T>
+Axiotypic.Modeling.GroupIndex<T>.Keys.get -> System.Collections.Generic.IReadOnlyList<T>!
+Axiotypic.Modeling.GroupIndex<T>.Levels.get -> Axiotypic.Numerics.CategoryLookup<T>!
+Axiotypic.Modeling.GroupIndex<T>.Map(System.ReadOnlySpan<T> values) -> Axiotypic.Modeling.GroupIndex<T>!
+Axiotypic.Modeling.GroupIndex<T>.MapIncludingNew(System.ReadOnlySpan<T> values) -> Axiotypic.Modeling.GroupIndex<T>!
+Axiotypic.Modeling.Grouping
+Axiotypic.Modeling.LinearHypothesis
+Axiotypic.Modeling.LinearHypothesis.Contrast.get -> Axiotypic.Modeling.Contrast!
+Axiotypic.Modeling.LinearHypothesis.Target.get -> System.ReadOnlySpan<double>
+Axiotypic.Modeling.Link
+Axiotypic.Modeling.Link.Identity = 0 -> Axiotypic.Modeling.Link
+Axiotypic.Modeling.Link.Log = 2 -> Axiotypic.Modeling.Link
+Axiotypic.Modeling.Link.Logit = 1 -> Axiotypic.Modeling.Link
+Axiotypic.Modeling.MainEffect
+Axiotypic.Modeling.MissingObservation
+Axiotypic.Modeling.MissingObservation.Deconstruct(out string! Input, out int Row) -> void
+Axiotypic.Modeling.MissingObservation.Equals(Axiotypic.Modeling.MissingObservation other) -> bool
+Axiotypic.Modeling.MissingObservation.Input.get -> string!
+Axiotypic.Modeling.MissingObservation.Input.init -> void
+Axiotypic.Modeling.MissingObservation.MissingObservation() -> void
+Axiotypic.Modeling.MissingObservation.MissingObservation(string! Input, int Row) -> void
+Axiotypic.Modeling.MissingObservation.Row.get -> int
+Axiotypic.Modeling.MissingObservation.Row.init -> void
+Axiotypic.Modeling.Offset
+Axiotypic.Modeling.Offset.Count.get -> int
+Axiotypic.Modeling.Offset.IsLogExposure.get -> bool
+Axiotypic.Modeling.Offset.Name.get -> string!
+Axiotypic.Modeling.Offset.Values.get -> System.ReadOnlySpan<double>
+Axiotypic.Modeling.OffsetColumn
+Axiotypic.Modeling.PoissonColumn
+Axiotypic.Modeling.PoissonColumn.On(Axiotypic.Modeling.TermSet! terms, Axiotypic.Modeling.Link link = Axiotypic.Modeling.Link.Log, Axiotypic.Modeling.OffsetColumn? offset = null) -> Axiotypic.Modeling.RegressionFormula!
+Axiotypic.Modeling.PoissonResponse
+Axiotypic.Modeling.PoissonResponse.Counts.get -> System.ReadOnlySpan<int>
+Axiotypic.Modeling.PoissonResponse.LogFactorial(int row) -> double
+Axiotypic.Modeling.PoissonResponse.Missing.get -> System.ReadOnlySpan<bool>
+Axiotypic.Modeling.PoissonResponse.SaturatedLogLikelihood(int row) -> double
+Axiotypic.Modeling.RegressionFormula
+Axiotypic.Modeling.RegressionFormula.Bind(Axiotypic.Numerics.IReadOnlyDataFrame! frame) -> Axiotypic.Modeling.RegressionSpec!
+Axiotypic.Modeling.RegressionSpec
+Axiotypic.Modeling.RegressionSpec.Design.get -> Axiotypic.Modeling.DesignMatrix!
+Axiotypic.Modeling.RegressionSpec.FullColumnIndices.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Modeling.RegressionSpec.Link.get -> Axiotypic.Modeling.Link
+Axiotypic.Modeling.RegressionSpec.Missing.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.MissingObservation>!
+Axiotypic.Modeling.RegressionSpec.Offset.get -> Axiotypic.Modeling.Offset?
+Axiotypic.Modeling.RegressionSpec.PredictMean(Axiotypic.Modeling.CoefficientVector! coefficients) -> double[]!
+Axiotypic.Modeling.RegressionSpec.PredictMean(Axiotypic.Modeling.DesignMatrix! rows, Axiotypic.Modeling.CoefficientVector! coefficients, Axiotypic.Modeling.Offset? offset = null) -> double[]!
+Axiotypic.Modeling.RegressionSpec.RegressionSpec(Axiotypic.Modeling.DesignMatrix! design, Axiotypic.Modeling.Response! response, Axiotypic.Modeling.Link link, Axiotypic.Modeling.Offset? offset = null) -> void
+Axiotypic.Modeling.RegressionSpec.Response.get -> Axiotypic.Modeling.Response!
+Axiotypic.Modeling.RegressionSpec.SelectRows(System.ReadOnlySpan<int> indices) -> Axiotypic.Modeling.RegressionSpec!
+Axiotypic.Modeling.RegressionSpec.ValidatePopulationRows(Axiotypic.Modeling.DesignMatrix! rows, Axiotypic.Modeling.Offset? offset = null) -> void
+Axiotypic.Modeling.RegressionSpec.ValidatePrediction(Axiotypic.Modeling.DesignMatrix! rows, Axiotypic.Modeling.Offset? offset = null) -> void
+Axiotypic.Modeling.RegressionSpec.Varying.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.VaryingBlock!>!
+Axiotypic.Modeling.RegressionSpec.Without(Axiotypic.Modeling.Term! term) -> Axiotypic.Modeling.RegressionSpec!
+Axiotypic.Modeling.RegressionSpec.WithResponse(Axiotypic.Modeling.Response! response) -> Axiotypic.Modeling.RegressionSpec!
+Axiotypic.Modeling.RegressionSpec.WithVarying(Axiotypic.Modeling.GroupIndex! groups, Axiotypic.Modeling.DesignMatrix! design, Axiotypic.Modeling.Covariance covariance = Axiotypic.Modeling.Covariance.Unstructured) -> Axiotypic.Modeling.RegressionSpec!
+Axiotypic.Modeling.Response
+Axiotypic.Modeling.Response.Count.get -> int
+Axiotypic.Modeling.Response.Family.get -> Axiotypic.Modeling.Family
+Axiotypic.Modeling.Response.Name.get -> string!
+Axiotypic.Modeling.Scale
+Axiotypic.Modeling.Scale.Equals(Axiotypic.Modeling.Scale other) -> bool
+Axiotypic.Modeling.Scale.Scale() -> void
+Axiotypic.Modeling.Term
+Axiotypic.Modeling.Term.ColumnIndices.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Modeling.Term.Id.get -> int
+Axiotypic.Modeling.Term.Inputs.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.DesignInput!>!
+Axiotypic.Modeling.Term.Kind.get -> Axiotypic.Modeling.TermKind
+Axiotypic.Modeling.Term.Name.get -> string!
+Axiotypic.Modeling.TermKind
+Axiotypic.Modeling.TermKind.Categorical = 2 -> Axiotypic.Modeling.TermKind
+Axiotypic.Modeling.TermKind.Continuous = 1 -> Axiotypic.Modeling.TermKind
+Axiotypic.Modeling.TermKind.Interaction = 3 -> Axiotypic.Modeling.TermKind
+Axiotypic.Modeling.TermKind.Intercept = 0 -> Axiotypic.Modeling.TermKind
+Axiotypic.Modeling.TermSet
+Axiotypic.Modeling.VaryingBlock
+Axiotypic.Modeling.VaryingBlock.Covariance.get -> Axiotypic.Modeling.Covariance
+Axiotypic.Modeling.VaryingBlock.Design.get -> Axiotypic.Modeling.DesignMatrix!
+Axiotypic.Modeling.VaryingBlock.Groups.get -> Axiotypic.Modeling.GroupIndex!
+override Axiotypic.Modeling.Center.GetHashCode() -> int
+override Axiotypic.Modeling.ColumnComponent.Equals(object? obj) -> bool
+override Axiotypic.Modeling.ColumnComponent.GetHashCode() -> int
+override Axiotypic.Modeling.ColumnComponent.ToString() -> string!
+override Axiotypic.Modeling.DesignColumn.ToString() -> string!
+override Axiotypic.Modeling.GroupIndex<T>.Count.get -> int
+override Axiotypic.Modeling.GroupIndex<T>.SharesAxis(Axiotypic.Modeling.GroupIndex! other) -> bool
+override Axiotypic.Modeling.MissingObservation.GetHashCode() -> int
+override Axiotypic.Modeling.Scale.GetHashCode() -> int
+override Axiotypic.Modeling.Term.ToString() -> string!
+static Axiotypic.Modeling.Center.At(double value) -> Axiotypic.Modeling.Center
+static Axiotypic.Modeling.Center.Mean.get -> Axiotypic.Modeling.Center
+static Axiotypic.Modeling.Center.operator !=(Axiotypic.Modeling.Center left, Axiotypic.Modeling.Center right) -> bool
+static Axiotypic.Modeling.Center.operator ==(Axiotypic.Modeling.Center left, Axiotypic.Modeling.Center right) -> bool
+static Axiotypic.Modeling.Coding.Indicators() -> Axiotypic.Modeling.Coding!
+static Axiotypic.Modeling.Coding.Sum() -> Axiotypic.Modeling.Coding!
+static Axiotypic.Modeling.Coding.Treatment<T>(T reference) -> Axiotypic.Modeling.Coding!
+static Axiotypic.Modeling.ColumnComponent.operator !=(Axiotypic.Modeling.ColumnComponent? left, Axiotypic.Modeling.ColumnComponent? right) -> bool
+static Axiotypic.Modeling.ColumnComponent.operator ==(Axiotypic.Modeling.ColumnComponent? left, Axiotypic.Modeling.ColumnComponent? right) -> bool
+static Axiotypic.Modeling.Contrast.Difference(Axiotypic.Modeling.DesignMatrix! rows, int first, int second, string? label = null) -> Axiotypic.Modeling.Contrast!
+static Axiotypic.Modeling.Contrast.ForColumn(Axiotypic.Modeling.DesignColumn! column) -> Axiotypic.Modeling.Contrast!
+static Axiotypic.Modeling.Contrast.ForTerm(Axiotypic.Modeling.Term! term) -> Axiotypic.Modeling.Contrast!
+static Axiotypic.Modeling.Contrast.Linear(Axiotypic.Modeling.DesignSchema! schema, System.ReadOnlySpan<double> weights, string! label = "Linear contrast") -> Axiotypic.Modeling.Contrast!
+static Axiotypic.Modeling.Contrast.Stack(params Axiotypic.Modeling.Contrast![]! rows) -> Axiotypic.Modeling.Contrast!
+static Axiotypic.Modeling.Formula.Bernoulli(string! outcomes) -> Axiotypic.Modeling.BinomialColumn!
+static Axiotypic.Modeling.Formula.Binomial(string! successes, int trials) -> Axiotypic.Modeling.BinomialColumn!
+static Axiotypic.Modeling.Formula.Binomial(string! successes, string! trials) -> Axiotypic.Modeling.BinomialColumn!
+static Axiotypic.Modeling.Formula.Binomial<T, TTrials>(string! successes, string! trials) -> Axiotypic.Modeling.BinomialColumn!
+static Axiotypic.Modeling.Formula.Categorical<T>(string! name, Axiotypic.Modeling.Coding? coding = null, T[]? levels = null) -> Axiotypic.Modeling.MainEffect!
+static Axiotypic.Modeling.Formula.Continuous<T>(string! name, Axiotypic.Modeling.Center center = default(Axiotypic.Modeling.Center), Axiotypic.Modeling.Scale scale = default(Axiotypic.Modeling.Scale)) -> Axiotypic.Modeling.MainEffect!
+static Axiotypic.Modeling.Formula.Cross(Axiotypic.Modeling.MainEffect! left, Axiotypic.Modeling.MainEffect! right) -> Axiotypic.Modeling.TermSet!
+static Axiotypic.Modeling.Formula.FixedOffset(string! name) -> Axiotypic.Modeling.OffsetColumn!
+static Axiotypic.Modeling.Formula.FixedOffset<T>(string! name) -> Axiotypic.Modeling.OffsetColumn!
+static Axiotypic.Modeling.Formula.Gaussian(string! name) -> Axiotypic.Modeling.GaussianColumn!
+static Axiotypic.Modeling.Formula.Gaussian<T>(string! name) -> Axiotypic.Modeling.GaussianColumn!
+static Axiotypic.Modeling.Formula.Group<T>(string! name, T[]? levels = null) -> Axiotypic.Modeling.Grouping!
+static Axiotypic.Modeling.Formula.Include(Axiotypic.Modeling.TermSet! left, Axiotypic.Modeling.TermSet! right) -> Axiotypic.Modeling.TermSet!
+static Axiotypic.Modeling.Formula.Interaction(Axiotypic.Modeling.MainEffect! left, Axiotypic.Modeling.MainEffect! right) -> Axiotypic.Modeling.TermSet!
+static Axiotypic.Modeling.Formula.Intercept.get -> Axiotypic.Modeling.TermSet!
+static Axiotypic.Modeling.Formula.LogExposure(string! name) -> Axiotypic.Modeling.OffsetColumn!
+static Axiotypic.Modeling.Formula.LogExposure<T>(string! name) -> Axiotypic.Modeling.OffsetColumn!
+static Axiotypic.Modeling.Formula.Poisson(string! name) -> Axiotypic.Modeling.PoissonColumn!
+static Axiotypic.Modeling.Formula.Poisson<T>(string! name) -> Axiotypic.Modeling.PoissonColumn!
+static Axiotypic.Modeling.Formula.Varying(Axiotypic.Modeling.TermSet! terms, Axiotypic.Modeling.Grouping! group, Axiotypic.Modeling.Covariance covariance = Axiotypic.Modeling.Covariance.Unstructured) -> Axiotypic.Modeling.TermSet!
+static Axiotypic.Modeling.Formulas.SeriesEffect.Multiply(Axiotypic.Modeling.Formulas.SeriesEffect! left, Axiotypic.Modeling.Formulas.SeriesEffect! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesEffect.operator *(Axiotypic.Modeling.Formulas.SeriesEffect! left, Axiotypic.Modeling.Formulas.SeriesEffect! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Add<T>(Axiotypic.Modeling.Formulas.SeriesTerms! left, Axiotypic.Numerics.IReadOnlySeries<T>! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Add<T>(Axiotypic.Numerics.IReadOnlySeries<T>! left, Axiotypic.Modeling.Formulas.SeriesTerms! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Add<TLeft, TRight>(Axiotypic.Numerics.IReadOnlySeries<TLeft>! left, Axiotypic.Numerics.IReadOnlySeries<TRight>! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Bernoulli<T>(Axiotypic.Numerics.IReadOnlySeries<T>! outcomes) -> Axiotypic.Modeling.Formulas.BinomialSeries!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Binomial<T, TTrials>(Axiotypic.Numerics.IReadOnlySeries<T>! successes, Axiotypic.Numerics.IReadOnlySeries<TTrials>! trials) -> Axiotypic.Modeling.Formulas.BinomialSeries!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Binomial<T>(Axiotypic.Numerics.IReadOnlySeries<T>! successes, int trials) -> Axiotypic.Modeling.Formulas.BinomialSeries!
+static Axiotypic.Modeling.Formulas.SeriesFormula.BitwiseOr<T>(Axiotypic.Modeling.Formulas.SeriesTerms! terms, Axiotypic.Numerics.IReadOnlySeries<T>! group) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Categorical<T>(Axiotypic.Numerics.IReadOnlySeries<T>! series, Axiotypic.Modeling.Coding? coding = null, T[]? levels = null) -> Axiotypic.Modeling.Formulas.SeriesEffect!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Continuous<T>(Axiotypic.Numerics.IReadOnlySeries<T>! series, Axiotypic.Modeling.Center center = default(Axiotypic.Modeling.Center), Axiotypic.Modeling.Scale scale = default(Axiotypic.Modeling.Scale)) -> Axiotypic.Modeling.Formulas.SeriesEffect!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Cross(Axiotypic.Modeling.Formulas.SeriesEffect! left, Axiotypic.Modeling.Formulas.SeriesEffect! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Cross<TLeft, TRight>(Axiotypic.Numerics.IReadOnlySeries<TLeft>! left, Axiotypic.Numerics.IReadOnlySeries<TRight>! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Effect<T>(Axiotypic.Numerics.IReadOnlySeries<T>! series) -> Axiotypic.Modeling.Formulas.SeriesEffect!
+static Axiotypic.Modeling.Formulas.SeriesFormula.extension<T>(Axiotypic.Numerics.IReadOnlySeries<T>!).Add(Axiotypic.Modeling.Formulas.SeriesTerms! left, Axiotypic.Numerics.IReadOnlySeries<T>! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.extension<T>(Axiotypic.Numerics.IReadOnlySeries<T>!).Add(Axiotypic.Numerics.IReadOnlySeries<T>! left, Axiotypic.Modeling.Formulas.SeriesTerms! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.extension<T>(Axiotypic.Numerics.IReadOnlySeries<T>!).BitwiseOr(Axiotypic.Modeling.Formulas.SeriesTerms! terms, Axiotypic.Numerics.IReadOnlySeries<T>! group) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.extension<T>(Axiotypic.Numerics.IReadOnlySeries<T>!).operator +(Axiotypic.Modeling.Formulas.SeriesTerms! left, Axiotypic.Numerics.IReadOnlySeries<T>! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.extension<T>(Axiotypic.Numerics.IReadOnlySeries<T>!).operator +(Axiotypic.Numerics.IReadOnlySeries<T>! left, Axiotypic.Modeling.Formulas.SeriesTerms! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.extension<T>(Axiotypic.Numerics.IReadOnlySeries<T>!).operator |(Axiotypic.Modeling.Formulas.SeriesTerms! terms, Axiotypic.Numerics.IReadOnlySeries<T>! group) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.extension<TLeft, TRight>(Axiotypic.Numerics.IReadOnlySeries<TLeft>!).Add(Axiotypic.Numerics.IReadOnlySeries<TLeft>! left, Axiotypic.Numerics.IReadOnlySeries<TRight>! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.extension<TLeft, TRight>(Axiotypic.Numerics.IReadOnlySeries<TLeft>!).Multiply(Axiotypic.Numerics.IReadOnlySeries<TLeft>! left, Axiotypic.Numerics.IReadOnlySeries<TRight>! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.extension<TLeft, TRight>(Axiotypic.Numerics.IReadOnlySeries<TLeft>!).operator *(Axiotypic.Numerics.IReadOnlySeries<TLeft>! left, Axiotypic.Numerics.IReadOnlySeries<TRight>! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.extension<TLeft, TRight>(Axiotypic.Numerics.IReadOnlySeries<TLeft>!).operator +(Axiotypic.Numerics.IReadOnlySeries<TLeft>! left, Axiotypic.Numerics.IReadOnlySeries<TRight>! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Gaussian<T>(Axiotypic.Numerics.IReadOnlySeries<T>! series) -> Axiotypic.Modeling.Formulas.GaussianSeries!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Include(Axiotypic.Modeling.Formulas.SeriesTerms! left, Axiotypic.Modeling.Formulas.SeriesTerms! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Include<TLeft, TRight>(Axiotypic.Numerics.IReadOnlySeries<TLeft>! left, Axiotypic.Numerics.IReadOnlySeries<TRight>! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Interaction(Axiotypic.Modeling.Formulas.SeriesEffect! left, Axiotypic.Modeling.Formulas.SeriesEffect! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Interaction<TLeft, TRight>(Axiotypic.Numerics.IReadOnlySeries<TLeft>! left, Axiotypic.Numerics.IReadOnlySeries<TRight>! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Intercept.get -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Multiply<TLeft, TRight>(Axiotypic.Numerics.IReadOnlySeries<TLeft>! left, Axiotypic.Numerics.IReadOnlySeries<TRight>! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.op_Addition<T>(Axiotypic.Modeling.Formulas.SeriesTerms! left, Axiotypic.Numerics.IReadOnlySeries<T>! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.op_Addition<T>(Axiotypic.Numerics.IReadOnlySeries<T>! left, Axiotypic.Modeling.Formulas.SeriesTerms! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.op_Addition<TLeft, TRight>(Axiotypic.Numerics.IReadOnlySeries<TLeft>! left, Axiotypic.Numerics.IReadOnlySeries<TRight>! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.op_BitwiseOr<T>(Axiotypic.Modeling.Formulas.SeriesTerms! terms, Axiotypic.Numerics.IReadOnlySeries<T>! group) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.op_Multiply<TLeft, TRight>(Axiotypic.Numerics.IReadOnlySeries<TLeft>! left, Axiotypic.Numerics.IReadOnlySeries<TRight>! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Poisson<T>(Axiotypic.Numerics.IReadOnlySeries<T>! counts) -> Axiotypic.Modeling.Formulas.PoissonSeries!
+static Axiotypic.Modeling.Formulas.SeriesFormula.Varying<T>(Axiotypic.Modeling.Formulas.SeriesTerms! terms, Axiotypic.Numerics.IReadOnlySeries<T>! group, Axiotypic.Modeling.Covariance covariance = Axiotypic.Modeling.Covariance.Unstructured, T[]? levels = null) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesTerms.Add(Axiotypic.Modeling.Formulas.SeriesTerms! left, Axiotypic.Modeling.Formulas.SeriesTerms! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.Formulas.SeriesTerms.operator +(Axiotypic.Modeling.Formulas.SeriesTerms! left, Axiotypic.Modeling.Formulas.SeriesTerms! right) -> Axiotypic.Modeling.Formulas.SeriesTerms!
+static Axiotypic.Modeling.FrameExtensions.RequireUniqueSeries<T>(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, string! name) -> Axiotypic.Numerics.IReadOnlySeries<T>!
+static Axiotypic.Modeling.GroupIndex.Create<T>(Axiotypic.Numerics.IReadOnlySeries<T>! series, T[]? levels = null) -> Axiotypic.Modeling.GroupIndex<T>!
+static Axiotypic.Modeling.MainEffect.Multiply(Axiotypic.Modeling.MainEffect! left, Axiotypic.Modeling.MainEffect! right) -> Axiotypic.Modeling.TermSet!
+static Axiotypic.Modeling.MainEffect.operator *(Axiotypic.Modeling.MainEffect! left, Axiotypic.Modeling.MainEffect! right) -> Axiotypic.Modeling.TermSet!
+static Axiotypic.Modeling.MissingObservation.operator !=(Axiotypic.Modeling.MissingObservation left, Axiotypic.Modeling.MissingObservation right) -> bool
+static Axiotypic.Modeling.MissingObservation.operator ==(Axiotypic.Modeling.MissingObservation left, Axiotypic.Modeling.MissingObservation right) -> bool
+static Axiotypic.Modeling.Offset.Fixed(System.ReadOnlySpan<double> values) -> Axiotypic.Modeling.Offset!
+static Axiotypic.Modeling.Offset.Fixed<T>(Axiotypic.Numerics.IReadOnlySeries<T>! series) -> Axiotypic.Modeling.Offset!
+static Axiotypic.Modeling.Offset.Fixed<T>(System.ReadOnlySpan<T> values) -> Axiotypic.Modeling.Offset!
+static Axiotypic.Modeling.Offset.LogExposure(System.ReadOnlySpan<double> exposure) -> Axiotypic.Modeling.Offset!
+static Axiotypic.Modeling.Offset.LogExposure<T>(Axiotypic.Numerics.IReadOnlySeries<T>! exposure) -> Axiotypic.Modeling.Offset!
+static Axiotypic.Modeling.Offset.LogExposure<T>(System.ReadOnlySpan<T> exposure) -> Axiotypic.Modeling.Offset!
+static Axiotypic.Modeling.Response.Bernoulli(System.ReadOnlySpan<int> outcomes) -> Axiotypic.Modeling.BinomialResponse!
+static Axiotypic.Modeling.Response.Bernoulli<T>(Axiotypic.Numerics.IReadOnlySeries<T>! outcomes) -> Axiotypic.Modeling.BinomialResponse!
+static Axiotypic.Modeling.Response.Bernoulli<T>(System.ReadOnlySpan<T> outcomes) -> Axiotypic.Modeling.BinomialResponse!
+static Axiotypic.Modeling.Response.Binomial(System.ReadOnlySpan<int> successes, int trials) -> Axiotypic.Modeling.BinomialResponse!
+static Axiotypic.Modeling.Response.Binomial(System.ReadOnlySpan<int> successes, System.ReadOnlySpan<int> trials) -> Axiotypic.Modeling.BinomialResponse!
+static Axiotypic.Modeling.Response.Binomial<T, TTrials>(Axiotypic.Numerics.IReadOnlySeries<T>! successes, Axiotypic.Numerics.IReadOnlySeries<TTrials>! trials) -> Axiotypic.Modeling.BinomialResponse!
+static Axiotypic.Modeling.Response.Binomial<T, TTrials>(System.ReadOnlySpan<T> successes, System.ReadOnlySpan<TTrials> trials) -> Axiotypic.Modeling.BinomialResponse!
+static Axiotypic.Modeling.Response.Binomial<T>(Axiotypic.Numerics.IReadOnlySeries<T>! successes, int trials) -> Axiotypic.Modeling.BinomialResponse!
+static Axiotypic.Modeling.Response.Binomial<T>(System.ReadOnlySpan<T> successes, int trials) -> Axiotypic.Modeling.BinomialResponse!
+static Axiotypic.Modeling.Response.Gaussian(System.ReadOnlySpan<double> values) -> Axiotypic.Modeling.GaussianResponse!
+static Axiotypic.Modeling.Response.Gaussian<T>(Axiotypic.Numerics.IReadOnlySeries<T>! series) -> Axiotypic.Modeling.GaussianResponse!
+static Axiotypic.Modeling.Response.Gaussian<T>(System.ReadOnlySpan<T> values) -> Axiotypic.Modeling.GaussianResponse!
+static Axiotypic.Modeling.Response.Poisson(System.ReadOnlySpan<int> counts) -> Axiotypic.Modeling.PoissonResponse!
+static Axiotypic.Modeling.Response.Poisson<T>(Axiotypic.Numerics.IReadOnlySeries<T>! counts) -> Axiotypic.Modeling.PoissonResponse!
+static Axiotypic.Modeling.Response.Poisson<T>(System.ReadOnlySpan<T> counts) -> Axiotypic.Modeling.PoissonResponse!
+static Axiotypic.Modeling.Scale.By(double divisor) -> Axiotypic.Modeling.Scale
+static Axiotypic.Modeling.Scale.operator !=(Axiotypic.Modeling.Scale left, Axiotypic.Modeling.Scale right) -> bool
+static Axiotypic.Modeling.Scale.operator ==(Axiotypic.Modeling.Scale left, Axiotypic.Modeling.Scale right) -> bool
+static Axiotypic.Modeling.Scale.SampleStandardDeviation.get -> Axiotypic.Modeling.Scale
+static Axiotypic.Modeling.TermSet.Add(Axiotypic.Modeling.TermSet! left, Axiotypic.Modeling.TermSet! right) -> Axiotypic.Modeling.TermSet!
+static Axiotypic.Modeling.TermSet.BitwiseOr(Axiotypic.Modeling.TermSet! terms, Axiotypic.Modeling.Grouping! group) -> Axiotypic.Modeling.TermSet!
+static Axiotypic.Modeling.TermSet.operator +(Axiotypic.Modeling.TermSet! left, Axiotypic.Modeling.TermSet! right) -> Axiotypic.Modeling.TermSet!
+static Axiotypic.Modeling.TermSet.operator |(Axiotypic.Modeling.TermSet! terms, Axiotypic.Modeling.Grouping! group) -> Axiotypic.Modeling.TermSet!
+~override Axiotypic.Modeling.Center.Equals(object obj) -> bool
+~override Axiotypic.Modeling.Center.ToString() -> string
+~override Axiotypic.Modeling.MissingObservation.Equals(object obj) -> bool
+~override Axiotypic.Modeling.MissingObservation.ToString() -> string
+~override Axiotypic.Modeling.Scale.Equals(object obj) -> bool
+~override Axiotypic.Modeling.Scale.ToString() -> string

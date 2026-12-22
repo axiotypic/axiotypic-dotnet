@@ -1,7 +1,7 @@
 # Axiotypic.Numerics.Regression
 
 Fit Gaussian identity-link, binomial logit-link and Poisson log-link models using the shared
-[specification](../Axiotypic.Modelling/README.md), [QR solver](../../Least-squares.md)
+[specification](../Axiotypic.Modeling/README.md), [QR solver](../../Least-squares.md)
 and [SVD](../../Linear-algebra.md). Packaging remains disabled.
 
 `GeneralizedLinearModel.Fit(spec)` returns a `RegressionFit` with status, rank, coefficients,
@@ -20,10 +20,10 @@ The builder, series formula and named frame formula all return a `RegressionSpec
 The same specification can be used in the [Bayesian graph](../../../bayesian/src/Axiotypic.Bayesian/README.md).
 
 ```csharp
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Regression;
-using static Axiotypic.Modelling.Formulas.SeriesFormula;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 var x = Series.Create([-1d, 0, 1], name: "x");
 var y = Series.Create([2d, 3, 6], name: "score");
@@ -401,10 +401,10 @@ a diagonal or unstructured covariance. Blocks can be crossed. For nested groups,
 that identifies each nested group uniquely. This example fits a random intercept.
 
 ```csharp
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Regression;
-using static Axiotypic.Modelling.Formulas.SeriesFormula;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 var score = Series.Create([0d, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8], name: "score");
 var school = Series.Create([1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4], name: "school",
