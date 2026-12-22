@@ -262,6 +262,19 @@ The sketches leave these open. Each needs an answer before another family depend
 | A frame example for the first release | The only [frame example](plotting-api.md#grouping-and-small-multiples) uses dates and facets, which come later. | Add a short one with two numeric columns. |
 | Axis limits that are not numbers | `Range<T>` accepts only number types, so it cannot hold dates. | Keep `Range<T>` for `Axis.Linear`. Give date axes their own factory later, so nothing has to change. |
 | Diagnostics | Typography, Plot and Drawing each report typed errors. | Separate types that carry the inner one. Do not take a dependency on Notifications for this. |
+| Displacements in Drawing | The [Drawing page](drawing.md#a-small-recording-api) separates points, displacements and sizes, but names no type for a displacement. Subtracting two points must return something, and changing that type later would break callers. | Add `VectorD`. `PointD - PointD` returns it. A translation moves a point and leaves a vector unchanged. |
+| Bounds with no ink | A line of spaces has no ink. A zero rectangle at the origin would be wrong, because combining it with other bounds stretches them to the page corner. | Return `RectD?` and `TextBounds?`, with no value when there is no ink. |
+| Corners in any order | `RectD` rejects negative sizes. A bar below zero, or on a reversed axis, can give its corners in the opposite order. | Add `RectD.FromCorners`, which takes two opposite corners in any order. |
+| Unset transforms | In C#, `default(Affine2D)` skips the constructor and holds only zeros, so it moves every point to the origin. | Provide `Affine2D.Identity`. `DrawPicture` rejects a transform that has no inverse, which includes this one. |
+| Circles | The path commands have no arc, and cubic curves only approximate a circle. Four curves miss by up to 0.03% of the radius, which is 0.08 units at a radius of 300. Eight curves miss by 0.0013 units there. | Keep the five path commands. Add an ellipse helper to `PathBuilder` that uses eight curves. A symbol stores its shape once, so the extra curves cost little. |
+| Color of symbols | `DrawSymbols(symbol, positions)` does not say where the fill and outline come from. Color and size for each point arrive in a later increment. | The symbol is a `Path2D`. Each batch takes one fill and an optional outline. Add overloads with a color or size for each point later. |
+| Bars that touch | A browser smooths the edges of each shape separately, so a faint line can show where two bars meet partway across a pixel. In Chromium, two black rectangles that met at x = 20.5 left a gray level of 63 there. As one path they left 0. | Add an operation that fills many rectangles as one path. A histogram uses it for bars of one color. |
+| `Rgba32` or the framework's type | `System.Numerics.Colors.Rgba<byte>` in .NET 11 holds the same four bytes in the same order. It has no `==` operator and does not say which color space it uses. | Keep `Rgba32`, defined as sRGB with straight alpha. |
+| Named colors | The [Drawing example](drawing.md#a-standalone-drawing) uses `Colors.White` and `Colors.Gray`, which no page defines. | A short `Colors` class with the CSS values, which SVG also uses. |
+| Heat maps and images | The [feature table](plotting-plan.md#feature-priorities) puts heat maps in the next increments. The [Drawing page](drawing.md#delivery-and-verification) leaves placing a bitmap until later. | This can wait until that increment is planned. Small heat maps can use rectangles. Large ones probably need an image. |
+
+D1 needs only C1, so it could merge before this review. The rows on displacements, bounds with no ink, corners, unset
+transforms and circles shape the types that D1 adds. Settle those five before D1 merges.
 
 ## Decisions and owners
 
