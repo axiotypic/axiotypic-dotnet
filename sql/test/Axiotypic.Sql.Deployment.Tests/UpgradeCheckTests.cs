@@ -176,7 +176,7 @@ public sealed class UpgradeCheckTests(SqlProjects projects)
     [InlineData("Narrowed", "publish", "data loss")]
     [InlineData("NoteNotNull", "publish", "Cannot insert the value NULL into column 'note'")]
     // The row is in the table under its old name.
-    [InlineData("WidgetRenamedAndNoteNotNull", "publish", "Rows were detected")]
+    [InlineData("WidgetRenamedAndNoteNotNull", "publish", "Cannot insert the value NULL into column 'note'")]
     [InlineData("PostFails", "publish", "the post-deployment script fails")]
     [InlineData("PostIsNotRepeatable", "repeat", "[dbo].[color]")]
     public async Task A_change_that_fails_over_rows_is_refused_at_the_stage_that_finds_it(string project, string stage, string expected)
