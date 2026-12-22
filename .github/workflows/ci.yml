@@ -42,8 +42,6 @@ jobs:
              git diff --quiet HEAD^1 HEAD -- '*AnalyzerReleases.*.md'; then
             echo 'prose-only=true' >> "$GITHUB_OUTPUT"
           fi
-          # Trial only: fail, to see that the builds still run.
-          exit 1
 
   build:
     needs: changes
