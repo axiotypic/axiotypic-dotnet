@@ -240,6 +240,7 @@ public sealed class DesignSchema
     }
 
     /// <summary>Writes the design to a non-broadcast observation by coefficient destination.</summary>
+    /// <remarks>If a value overflows, the destination may be partly written.</remarks>
     public void TransformInto(IReadOnlyDataFrame data, TensorSpan<double> destination)
     {
         var values = Read(data);
