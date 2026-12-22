@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "definitions": [
+    {
+      "key": "training.practice", "revision": 1,
+      "scale": "ratio", "valueType": "decimal",
+      "domain": { "kind": "numeric", "minimum": 0, "maximum": 240 },
+      "quantityKind": "duration", "unit": "min"
+    },
+    {
+      "key": "word.clarity", "revision": 2,
+      "scale": "ordinal", "valueType": "byte",
+      "domain": {
+        "kind": "categorical",
+        "categories": [
+          { "key": "unclear", "code": 10, "label": "Unclear" },
+          { "key": "developing", "code": 50, "label": "Developing" },
+          { "key": "clear", "code": 90, "label": "Clear" }
+        ]
+      }
+    }
+  ],
+  "batches": [
+    {
+      "definition": { "key": "training.practice", "revision": 1 },
+      "rows": [
+        {
+          "case": "case-7", "record": "entry-1", "source": "timer-1",
+          "effective": { "start": "2026-01-08T09:00:00Z", "end": "2026-01-08T09:01:30Z" },
+          "recordedAt": "2026-01-08T09:05:00Z", "value": 1.5
+        },
+        { "case": "case-8", "record": "entry-3", "missing": "notCollected" }
+      ]
+    },
+    {
+      "definition": { "key": "word.clarity", "revision": 2 },
+      "rows": [
+        {
+          "case": "case-7", "record": "attempt-1", "source": "session-4",
+          "target": "word-8", "procedure": "elicitation-2",
+          "effective": { "instant": "2026-01-08T10:00:00.1234567+01:00" }, "value": 50
+        },
+        {
+          "case": "case-7", "record": "attempt-2", "source": "session-4",
+          "target": "word-8", "procedure": "elicitation-2",
+          "effective": { "instant": "2026-01-08T10:00:00.1234567+01:00" }, "value": 50
+        }
+      ]
+    }
+  ]
+}

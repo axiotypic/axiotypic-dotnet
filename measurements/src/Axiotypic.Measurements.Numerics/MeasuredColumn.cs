@@ -1,0 +1,230 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Diagnostics.CodeAnalysis;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Measurements.Numerics;
+
+/// <summary>Validates and snapshots stored values before exposing them to Numerics.</summary>
+public static class MeasuredColumn
+{
+    /// <summary>Binds a complete array without sharing its storage.</summary>
+    public static MeasuredColumn<T> Bind<T>(VariableDefinition<T> definition, T[] values, string name)
+        where T : notnull, IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        return Bind(definition, values.AsSpan(), name);
+    }
+
+    /// <summary>Binds a complete span, preserving the declared categories, including unused levels.</summary>
+    public static MeasuredColumn<T> Bind<T>(VariableDefinition<T> definition, ReadOnlySpan<T> values, string name)
+        where T : notnull, IEquatable<T>
+    {
+        CheckColumn(definition, name);
+        var snapshot = values.ToArray();
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            Validate(definition, snapshot[i], i);
+        }
+
+        return new MeasuredColumn<T>(definition, SeriesFor(definition, snapshot, name));
+    }
+
+    /// <summary>Projects aligned buffers. Values at false positions are never read.</summary>
+    public static ColumnProjection<T> Project<T>(VariableDefinition<T> definition, T[] values, bool[] present,
+        string name, MissingPolicy policy) where T : notnull, IEquatable<T> =>
+        Project(FromArrays(definition, values, present), name, policy);
+
+    /// <summary>Projects an indexed source such as an observation batch, retaining original row indices.</summary>
+    /// <remarks>An optional selection is applied before the missing policy. Apply the same selection to aligned sources.</remarks>
+    public static ColumnProjection<T> Project<T>(IMeasuredValues<T> source, string name, MissingPolicy policy,
+        bool[]? selection = null) where T : notnull, IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var definition = source.Definition;
+        CheckColumn(definition, name);
+        var (values, rows) = Read(source, definition, policy, selection, static value => value);
+        return new ColumnProjection<T>(definition, SeriesFor(definition, values, name), rows, ProjectionPrecision.Exact);
+    }
+
+    /// <summary>Explicitly converts a numeric decimal column to approximate double values after validation.</summary>
+    public static ColumnProjection<double> ProjectDouble(VariableDefinition<decimal> definition, decimal[] values,
+        bool[] present, string name, MissingPolicy policy) =>
+        ProjectDouble(FromArrays(definition, values, present), name, policy);
+
+    /// <summary>Converts selected decimal measurements to double. Retain the source for exact calculations.</summary>
+    /// <remarks>The storage unit is unchanged. Rounding can collapse distinct decimals, so category codes are excluded.</remarks>
+    public static ColumnProjection<double> ProjectDouble(IMeasuredValues<decimal> source, string name,
+        MissingPolicy policy, bool[]? selection = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var definition = source.Definition;
+        CheckColumn(definition, name);
+        if (definition.DomainKind != DomainKind.Numeric)
+        {
+            throw new NotSupportedException("Only numeric decimal domains support approximate projection.");
+        }
+
+        var (values, rows) = Read(source, definition, policy, selection, static amount => (double)amount);
+        var series = new ReadOnlySeries<double>(values, name);
+        return new ColumnProjection<double>(definition, series, rows, ProjectionPrecision.Approximate);
+    }
+
+    private static ArraySource<T> FromArrays<T>(VariableDefinition<T> definition, T[] values, bool[] present)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(values);
+        ArgumentNullException.ThrowIfNull(present);
+        if (values.Length != present.Length)
+        {
+            throw new ArgumentException("Provide one validity bit per source row.", nameof(present));
+        }
+
+        return new ArraySource<T>(definition, values, present);
+    }
+
+    private sealed class ArraySource<T>(VariableDefinition<T> definition, T[] values, bool[] present)
+        : IMeasuredValues<T> where T : notnull
+    {
+        public VariableDefinition<T> Definition => definition;
+        public int Count => values.Length;
+
+        public bool TryGetValue(int index, [MaybeNullWhen(false)] out T value)
+        {
+            if (present[index])
+            {
+                value = values[index];
+                return true;
+            }
+
+            value = default;
+            return false;
+        }
+    }
+
+    private static (ReadOnlyMemory<TResult> Values, ProjectionRows Rows) Read<T, TResult>(
+        IMeasuredValues<T> source, VariableDefinition<T> definition, MissingPolicy policy, bool[]? selection,
+        Func<T, TResult> convert) where T : notnull
+    {
+        if (!Enum.IsDefined(policy)) throw new ArgumentOutOfRangeException(nameof(policy));
+        int count = source.Count;
+        if (selection is not null && selection.Length != count)
+        {
+            throw new ArgumentException("Provide one selection bit per source row.", nameof(selection));
+        }
+
+        var values = new TResult[count];
+        var indices = new List<int>(count);
+        var excluded = new List<ProjectionExclusion>();
+        bool[]? present = policy == MissingPolicy.Preserve ? new bool[count] : null;
+        int missing = 0;
+        for (int index = 0; index < count; index++)
+        {
+            if (selection is not null && !selection[index])
+            {
+                excluded.Add(new(index, ExclusionReason.NotSelected));
+                continue;
+            }
+
+            if (source.TryGetValue(index, out var value))
+            {
+                Validate(definition, value, index);
+                values[indices.Count] = convert(value);
+                if (present is not null) present[indices.Count] = true;
+            }
+            else
+            {
+                missing++;
+                if (policy == MissingPolicy.Reject)
+                {
+                    throw new ProjectionException(index, "A stored value is required.");
+                }
+
+                if (policy == MissingPolicy.Omit)
+                {
+                    excluded.Add(new(index, ExclusionReason.Missing));
+                    continue;
+                }
+
+                // A false bit carries no observation. The buffer still has to satisfy the series codebook.
+                if (missing == 1 && !definition.TryValidate(default!, out _))
+                {
+                    throw new ProjectionException(index, "The default placeholder is outside the domain. Cannot preserve missing rows.");
+                }
+            }
+
+            indices.Add(index);
+        }
+
+        // A slice avoids a second full-size copy for a handful of omissions. Compact sparse
+        // selections so the result does not retain a large, mostly unused backing array.
+        if (indices.Count <= count / 2)
+        {
+            Array.Resize(ref values, indices.Count);
+            indices.TrimExcess();
+        }
+
+        if (present is not null) Array.Resize(ref present, indices.Count);
+        var rows = new ProjectionRows(indices.AsReadOnly(), excluded.AsReadOnly(), present, policy, missing);
+        return (values.AsMemory(0, indices.Count), rows);
+    }
+
+    private static void CheckColumn<T>(VariableDefinition<T> definition, string name) where T : notnull, IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (!Series<T>.IsSupported || typeof(INaValue).IsAssignableFrom(typeof(T)))
+        {
+            throw new NotSupportedException("A supported, non-NA series element type is required.");
+        }
+    }
+
+    private static void Validate<T>(VariableDefinition<T> definition, T value, int index) where T : notnull
+    {
+        if (!definition.TryValidate(value, out var issue))
+        {
+            throw new ProjectionException(index, issue.Message);
+        }
+
+        if (IsNaN(value))
+        {
+            throw new ProjectionException(index, "Numerics would treat the stored value as missing.");
+        }
+    }
+
+    private static bool IsNaN<T>(T value) => value is double.NaN or float.NaN || value is Half half && Half.IsNaN(half);
+
+    private static ReadOnlySeries<T> SeriesFor<T>(VariableDefinition<T> definition, ReadOnlyMemory<T> values, string name)
+        where T : notnull, IEquatable<T>
+    {
+        if (definition.Domain is not CategoryDomain<T> domain)
+        {
+            return new ReadOnlySeries<T>(values, name);
+        }
+
+        var codes = new T[domain.Categories.Count];
+        var labels = new ValueLabel<T>[codes.Length];
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < codes.Length; i++)
+        {
+            var category = domain.Categories[i];
+            if (IsNaN(category.Code))
+            {
+                throw new NotSupportedException("NaN cannot represent a category in a measured series.");
+            }
+
+            codes[i] = category.Code;
+            labels[i] = new ValueLabel<T>(category.Code, category.Label);
+            seen.Add(category.Label);
+        }
+
+        var categories = domain.IsOrdered
+            ? ReadOnlyCategorySet.CreateOrdered<T>(codes)
+            : ReadOnlyCategorySet.Create<T>(codes);
+        // The Numerics lookup must be reversible. Never drop levels or invent unique display text.
+        var lookup = seen.Count == codes.Length ? ReadOnlyValueLabelCollection.Create<T>(labels.AsSpan()) : null;
+        return new ReadOnlySeries<T>(values, name, categories, lookup);
+    }
+}

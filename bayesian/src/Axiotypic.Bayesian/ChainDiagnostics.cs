@@ -1,0 +1,249 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>Raw split-chain diagnostics for one scalar quantity, indexed by [chain, draw].</summary>
+/// <remarks>
+/// See Gelman et al. (2013), Bayesian Data Analysis, section 11.4, and Geyer (1992),
+/// Practical Markov Chain Monte Carlo. These estimates use the original scale.
+/// https://mc-stan.org/docs/2_31/reference-manual/effective-sample-size.html
+/// </remarks>
+public static class ChainDiagnostics
+{
+    /// <summary>Compares between- and within-chain variation after splitting each chain in half.</summary>
+    public static double SplitRHat(ReadOnlyTensorSpan<double> chains) => Calculate(chains, false).RHat;
+
+    /// <summary>Estimates the effective number of draws for the mean of one quantity.</summary>
+    public static double EffectiveSampleSize(ReadOnlyTensorSpan<double> chains) => Evaluate(chains).EffectiveSampleSize;
+
+    /// <summary>Computes both diagnostics, dropping the central draw of odd-length chains after checking finiteness.</summary>
+    public static (double RHat, double EffectiveSampleSize) Evaluate(ReadOnlyTensorSpan<double> chains)
+        => Calculate(chains, true);
+
+    /// <summary>Computes raw split R-hat for equally long chains.</summary>
+    public static double SplitRHat(IReadOnlyList<double[]> chains) => SplitRHat(Pack(chains));
+
+    /// <summary>Computes the effective sample size for equally long chains.</summary>
+    public static double EffectiveSampleSize(IReadOnlyList<double[]> chains) => EffectiveSampleSize(Pack(chains));
+
+    private static ReadOnlyTensorSpan<double> Pack(IReadOnlyList<double[]> chains)
+    {
+        ArgumentNullException.ThrowIfNull(chains);
+        ArgumentOutOfRangeException.ThrowIfZero(chains.Count);
+        var draws = chains[0]?.Length ?? throw new ArgumentException("A chain cannot be null.", nameof(chains));
+        var flat = new double[checked(chains.Count * draws)];
+        for (var c = 0; c < chains.Count; c++)
+        {
+            if (chains[c]?.Length != draws)
+            {
+                throw new ArgumentException("Chains must have equal lengths.", nameof(chains));
+            }
+
+            chains[c].CopyTo(flat, c * draws);
+        }
+
+        return new ReadOnlyTensorSpan<double>(flat, [chains.Count, draws]);
+    }
+
+    private static (int Chains, int Draws) Shape(ReadOnlyTensorSpan<double> chains)
+    {
+        if (chains.Rank != 2 || chains.Lengths[0] == 0)
+        {
+            throw new ArgumentException("Supply a [chain, draw] matrix with at least one chain.", nameof(chains));
+        }
+
+        return (checked((int)chains.Lengths[0]), checked((int)chains.Lengths[1]));
+    }
+
+    private static (double RHat, double EffectiveSampleSize) Calculate(ReadOnlyTensorSpan<double> chains, bool includeSize)
+    {
+        var (count, draws) = Shape(chains);
+        var n = draws / 2;
+        if (n < 2)
+        {
+            return (double.NaN, double.NaN);
+        }
+
+        // Scale by an exact power of two before subtracting or squaring. This keeps
+        // both very small and very large coordinates in range without changing ratios.
+        var maximum = 0.0;
+        for (var c = 0; c < count; c++)
+        {
+            for (var d = 0; d < draws; d++)
+            {
+                var value = chains[c, d];
+                if (!double.IsFinite(value))
+                {
+                    return (double.NaN, double.NaN);
+                }
+
+                if (d < n || d >= draws - n)
+                {
+                    maximum = Math.Max(maximum, Math.Abs(value));
+                }
+            }
+        }
+
+        if (maximum == 0)
+        {
+            return (double.NaN, double.NaN);
+        }
+
+        var shift = -Math.ILogB(maximum);
+        var origin = Math.ScaleB(chains[0, 0], shift);
+        var halves = checked(2 * count);
+        var data = new double[checked(n * halves)];
+        var means = new double[halves];
+        var sumSquares = 0.0;
+        for (var h = 0; h < halves; h++)
+        {
+            var row = data.AsSpan(h * n, n);
+            var start = h < count ? 0 : draws - n;
+            var first = Math.ScaleB(chains[h % count, start], shift);
+            for (var j = 0; j < n; j++)
+            {
+                row[j] = Math.ScaleB(chains[h % count, start + j], shift) - first;
+            }
+
+            var mean = SpanPrimitives.Mean<double>(row);
+            means[h] = first - origin + mean;
+            TensorPrimitives.Subtract<double>(row, mean, row);
+            sumSquares += TensorPrimitives.Dot<double>(row, row);
+        }
+
+        var w = sumSquares / halves / (n - 1);
+        var variance = sumSquares / data.Length + SpanPrimitives.Variance<double>(means);
+        var rHat = Math.Sqrt(variance / w);
+        return (rHat, includeSize && variance > 0 ? Size(data, n, w, variance) : double.NaN);
+    }
+
+    private static double Size(double[] data, int n, double within, double variance)
+    {
+        // Truncate at the first non-positive pair and monotonise the retained
+        // sequence. Keep one positive even lag at the truncation boundary.
+        double Rho(int lag)
+        {
+            if (lag == 0)
+            {
+                return 1;
+            }
+
+            var products = 0.0;
+            for (var i = 0; i < data.Length; i += n)
+            {
+                products += TensorPrimitives.Dot<double>(data.AsSpan(i, n - lag), data.AsSpan(i + lag, n - lag));
+            }
+
+            return 1 - (within - products / data.Length) / variance;
+        }
+
+        var tau = -1.0;
+        var bound = double.PositiveInfinity;
+        for (var lag = 0; lag < n - 1; lag += 2)
+        {
+            var rho = Rho(lag);
+            var pair = rho + Rho(lag + 1);
+            if (pair <= 0)
+            {
+                tau += Math.Max(0, rho);
+                break;
+            }
+
+            bound = Math.Min(bound, pair);
+            tau += 2 * bound;
+        }
+
+        return data.Length / Math.Max(tau, 1 / Math.Log10(data.Length));
+    }
+
+    /// <summary>Estimates ESS for a self-normalised weighted mean using one weight per draw.</summary>
+    public static double EffectiveSampleSize(IReadOnlyList<double[]> chains, IReadOnlyList<double[]> weights)
+        => EffectiveSampleSize(Pack(chains), Pack(weights));
+
+    /// <summary>Estimates ESS for the weighted mean of one quantity. Both tensors have axes [chain, draw].</summary>
+    /// <remarks>Uses the ratio-estimator variance in Owen (2013), Monte Carlo theory, methods and examples,
+    /// section 9.2, with the serial correlation of the linearised weighted residuals.</remarks>
+    public static double EffectiveSampleSize(ReadOnlyTensorSpan<double> chains, ReadOnlyTensorSpan<double> weights)
+    {
+        var (count, draws) = Shape(chains);
+        if (!chains.Lengths.SequenceEqual(weights.Lengths))
+        {
+            throw new ArgumentException("Supply one weight per draw.", nameof(weights));
+        }
+
+        var maximum = 0.0;
+        var magnitude = 0.0;
+        var anchor = 0.0;
+        for (var c = 0; c < count; c++)
+        {
+            for (var d = 0; d < draws; d++)
+            {
+                var w = weights[c, d];
+                if (w < 0 || double.IsNaN(w))
+                {
+                    throw new ArgumentOutOfRangeException(nameof(weights), "Weights must be non-negative.");
+                }
+
+                if (w > 0)
+                {
+                    magnitude = Math.Max(magnitude, Math.Abs(chains[c, d]));
+                    if (w > maximum)
+                    {
+                        maximum = w;
+                        anchor = chains[c, d];
+                    }
+                }
+            }
+        }
+
+        if (maximum == 0 || !double.IsFinite(maximum) || !double.IsFinite(magnitude))
+        {
+            return double.NaN;
+        }
+
+        var shift = magnitude == 0 ? 0 : -Math.ILogB(magnitude);
+        anchor = Math.ScaleB(anchor, shift);
+        var centred = new double[checked(count * draws)];
+        var mass = 0.0;
+        var sum = 0.0;
+        for (var c = 0; c < count; c++)
+        {
+            for (var d = 0; d < draws; d++)
+            {
+                var w = weights[c, d] / maximum;
+                if (w > 0)
+                {
+                    var delta = Math.ScaleB(chains[c, d], shift) - anchor;
+                    centred[c * draws + d] = delta;
+                    sum += w * delta;
+                    mass += w;
+                }
+            }
+        }
+
+        if (mass == 1)
+        {
+            return 1;
+        }
+
+        var mean = sum / mass;
+        var variance = 0.0;
+        for (var i = 0; i < centred.Length; i++)
+        {
+            var residual = centred[i] - mean;
+            var probability = weights[i / draws, i % draws] / maximum / mass;
+            centred[i] = probability * residual;
+            variance += centred[i] * residual;
+        }
+
+        // A heavy draw close to the mean barely affects the ratio. The Kish size 1 / Σp² is at most
+        // 1 / max(p)², which is mass² here, so use that as a limit.
+        var independent = Math.Min(mass * mass, variance / TensorPrimitives.Dot<double>(centred, centred));
+        var size = EffectiveSampleSize(new ReadOnlyTensorSpan<double>(centred, [count, draws]));
+        return independent * (size / centred.Length);
+    }
+}

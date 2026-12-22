@@ -1,0 +1,99 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics;
+
+public sealed class ShapiroWilkTestTests
+{
+    [Fact]
+    public void ThreeValues_UseTheExactDistribution()
+    {
+        var symmetric = ShapiroWilkTest.Normality(new[] { 1, 0, 2 });
+        Assert.Equal(1.0, symmetric.Statistic);
+        Assert.Equal(1.0, symmetric.PValue, 1e-15);
+
+        var tied = ShapiroWilkTest.Normality(new[] { 3, 5, 5 });
+        Assert.Equal(0.75, tied.Statistic, 1e-15);
+        Assert.Equal(0.0, tied.PValue);
+
+        // The p-value is still measurable when W rounds to the same value as a tie.
+        var near = ShapiroWilkTest.Normality(new[] { 0.0, 1e-20, 1.0 });
+        Assert.Equal(0.75, near.Statistic, 1e-15);
+        Assert.Equal(3 * Math.Sqrt(3) / Math.PI * 1e-20, near.PValue, 1e-35);
+    }
+
+    [Fact]
+    public void ThreeValues_KeepANarrowGapAtEitherEndOfAWideIntegerRange()
+    {
+        var nearZero = ShapiroWilkTest.Normality(new[] { 0L, 1L, long.MaxValue });
+        var nearMaximum = ShapiroWilkTest.Normality(new[] { long.MaxValue - 1, 0L, long.MaxValue });
+
+        Assert.True(nearZero.PValue > 0.0);
+        Assert.Equal(nearZero, nearMaximum);
+    }
+
+    [Fact]
+    public void Sorting_DoesNotChangeTheSource()
+    {
+        float[] sample = [7, 9, 2, 0, 4, 3, 8];
+        var original = sample.ToArray();
+        var series = Series.Create(sample);
+        var result = ShapiroWilkTest.Normality(series);
+        Assert.Equal(original, sample);
+        Assert.Equal(original, series.ToArray());
+        Assert.Equal(result, ShapiroWilkTest.Normality(original.Order().ToArray()));
+        Assert.Equal(result, ShapiroWilkTest.Normality(original.OrderDescending().ToArray()));
+    }
+
+    [Fact]
+    public void ShiftScaleAndReflection_KeepBothResults()
+    {
+        int[] values = [-4, 2, -2, 0, 1, 2, 4, 7, -3, 2, 1, 7];
+        var result = ShapiroWilkTest.Normality(values);
+        Check(Array.ConvertAll(values, i => (long.MaxValue - 8) + i));
+        Check(Array.ConvertAll(values, i => decimal.MaxValue - 10 - i));
+        Check(Array.ConvertAll(values, i => (NaInt<int>)(i + 100)));
+        Check(Array.ConvertAll(values, i => Math.ScaleB((double)i, 1021)));
+        Check(Array.ConvertAll(values, i => -i * double.Epsilon));
+        Check(Array.ConvertAll(values, i => (Half)i));
+
+        void Check<T>(T[] sample) where T : struct, System.Numerics.INumberBase<T>
+        {
+            var actual = ShapiroWilkTest.Normality(sample);
+            Assert.Equal(result.Statistic, actual.Statistic, 1e-15);
+            Assert.Equal(result.PValue, actual.PValue, 1e-14);
+        }
+    }
+
+    [Fact]
+    public void AboveFiveThousand_StillReturnsTheStatisticAndApproximation()
+    {
+        var result = ShapiroWilkTest.Normality(Enumerable.Range(1, 5001).ToArray());
+        Assert.InRange(result.Statistic, 0.954, 0.956);
+        Assert.InRange(result.PValue, double.Epsilon, 1e-35);
+    }
+
+    [Fact]
+    public void ConstantOrNonFiniteSample_HasNoStatistic()
+    {
+        double[] equal = [1, 1, 1, 1];
+        NaInt<int>[] missing = [1, NaInt<int>.Na, 3];
+        var invalid = new ShapiroWilkTestResult { Statistic = double.NaN, PValue = double.NaN };
+        Assert.Equal(invalid, ShapiroWilkTest.Normality(equal));
+        Assert.Equal(invalid, ShapiroWilkTest.Normality(Series.Create(missing)));
+        foreach (var value in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity })
+        {
+            Assert.Equal(invalid, ShapiroWilkTest.Normality(new[] { 1, 2, 3, value }));
+        }
+    }
+
+    [Fact]
+    public void MissingOrShortSample_IsRejected()
+    {
+        Assert.Throws<ArgumentNullException>(() => ShapiroWilkTest.Normality((IReadOnlySeries<double>)null!));
+        for (var length = 0; length < 3; length++)
+        {
+            Assert.Throws<NumericsArgumentException>(() => ShapiroWilkTest.Normality(new double[length]));
+        }
+    }
+}

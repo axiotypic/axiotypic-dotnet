@@ -1,0 +1,179 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Numerics.Optimization;
+
+namespace Axiotypic.Numerics.DifferentialEquations;
+
+internal sealed class OdeEventTracker
+{
+    // Resolve the crossing down to adjacent representable times. An absolute
+    // tolerance in ordinary time units could consume an entire short step.
+    private static readonly ScalarSolverOptions s_rootOptions = new()
+    {
+        AbsoluteTolerance = double.Epsilon,
+        RelativeTolerance = 0,
+    };
+
+    private readonly OdeEvent[] _events;
+    private readonly double[] _values;
+    private readonly (double Time, int Index)[] _crossings;
+    private readonly double[] _sample;
+    private double[]? _start;
+    private double[]? _polynomial;
+    private bool _firstStep = true;
+
+    internal OdeEventTracker(OdeEvent[] events, int dimension)
+    {
+        _events = events;
+        _values = new double[events.Length];
+        _crossings = new (double, int)[events.Length];
+        _sample = new double[dimension];
+    }
+
+    internal List<OdeEventOccurrence> Occurrences { get; } = [];
+
+    internal OdeStatus Start(double time, ReadOnlySpan<double> y)
+    {
+        for (var i = 0; i < _events.Length; i++)
+        {
+            _values[i] = _events[i].Function(time, y);
+            if (!double.IsFinite(_values[i]))
+            {
+                return OdeStatus.NonFiniteEvent;
+            }
+        }
+
+        // Directed initial events need the sign at the first accepted endpoint.
+        var stop = false;
+        for (var i = 0; i < _events.Length; i++)
+        {
+            if (_values[i] == 0 && _events[i].Direction == OdeEventDirection.Any)
+            {
+                Occurrences.Add(new(i, time, y));
+                stop |= _events[i].IsTerminal;
+            }
+        }
+
+        return stop ? OdeStatus.TerminalEvent : OdeStatus.Converged;
+    }
+
+    internal OdeStatus Accept(double t, double end, ReadOnlySpan<double> y, ReadOnlySpan<double> next,
+        ReadOnlySpan<double> coefficients)
+    {
+        var forward = end > t;
+        var count = 0;
+        for (var i = 0; i < _events.Length; i++)
+        {
+            var previous = _values[i];
+            var current = _events[i].Function(end, next);
+            if (!double.IsFinite(current))
+            {
+                return OdeStatus.NonFiniteEvent;
+            }
+
+            _values[i] = current;
+            if (!Crosses(previous, current, _events[i].Direction))
+            {
+                continue;
+            }
+
+            double time;
+            if (previous == 0 || current == 0)
+            {
+                time = previous == 0 ? t : end;
+            }
+            else
+            {
+                var root = Locate(_events[i].Function, t, end, previous, current, y, coefficients);
+                if (!root.Converged)
+                {
+                    return root.Status == SolverStatus.NonFiniteValue
+                        ? OdeStatus.NonFiniteEvent
+                        : OdeStatus.EventLocationFailed;
+                }
+
+                time = root.X;
+            }
+
+            // Sort in integration order and break simultaneous ties by declaration order.
+            _crossings[count++] = (forward ? time : -time, i);
+        }
+
+        _firstStep = false;
+        if (count == 0)
+        {
+            return OdeStatus.Converged;
+        }
+
+        var hits = _crossings.AsSpan(0, count);
+        hits.Sort();
+        var stop = false;
+        foreach (var (key, index) in hits)
+        {
+            var time = forward ? key : -key;
+            if (stop && time != Occurrences[^1].Time)
+            {
+                break;
+            }
+
+            if (time != t && time != end)
+            {
+                OdeInterpolation.Evaluate(time - t, end - t, y, coefficients, _sample);
+            }
+
+            var state = time == t ? y : time == end ? next : _sample;
+            var position = Occurrences.Count;
+            // An initial directed hit can precede an undirected hit recorded in Start.
+            while (position > 0 && Occurrences[position - 1].Time == time
+                && Occurrences[position - 1].EventIndex > index)
+            {
+                position--;
+            }
+
+            Occurrences.Insert(position, new(index, time, state));
+            stop |= _events[index].IsTerminal;
+        }
+
+        return stop ? OdeStatus.TerminalEvent : OdeStatus.Converged;
+    }
+
+    private bool Crosses(double previous, double current, OdeEventDirection direction)
+    {
+        // Treat a zero at a shared endpoint as belonging to the step arriving
+        // there, including when several consecutive endpoints are all zero.
+        if (previous == 0)
+        {
+            return _firstStep && ((current > 0 && direction == OdeEventDirection.Rising)
+                || (current < 0 && direction == OdeEventDirection.Falling));
+        }
+
+        return previous < 0
+            ? current >= 0 && direction != OdeEventDirection.Falling
+            : current <= 0 && direction != OdeEventDirection.Rising;
+    }
+
+    private ScalarSolverResult Locate(OdeEventFunction function, double t, double end, double left, double right,
+        ReadOnlySpan<double> y, ReadOnlySpan<double> coefficients)
+    {
+        // Brent accepts a delegate, so copy the spans into reusable arrays only
+        // for steps with a bracket. Reuse both endpoint values exactly.
+        var start = _start ??= new double[y.Length];
+        var polynomial = _polynomial ??= new double[coefficients.Length];
+        y.CopyTo(start);
+        coefficients.CopyTo(polynomial);
+        return RootFinding.Brent(Residual, Math.Min(t, end), Math.Max(t, end), s_rootOptions);
+
+        double Residual(double time)
+        {
+            if (time == t || time == end)
+            {
+                return time == t ? left : right;
+            }
+
+            OdeInterpolation.Evaluate(time - t, end - t, start, polynomial, _sample);
+            // A time-only event could otherwise accept a root with an overflowing state.
+            return Ode.IsFinite(_sample) ? function(time, _sample) : double.NaN;
+        }
+    }
+}

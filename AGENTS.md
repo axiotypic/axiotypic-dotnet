@@ -1,0 +1,26 @@
+# Agent instructions
+
+This repository will be public. Never add a private feed, package, workflow, URL, issue link or internal
+identifier, and never commit a secret.
+
+- **Build and test:** `dotnet build Axiotypic.slnx` and `dotnet test --solution Axiotypic.slnx`, with the
+  SDK that `global.json` names.
+- **Spelling and lint:** use US English in documentation, comments and names. Run `pnpm install`, then `pnpm lint`,
+  for F# formatting, Markdown, Python, R, YAML and PowerShell. Add a correct word to `cspell.config.yaml` rather than
+  reword to avoid it.
+- **Families:** follow the [layout](README.md#layout-of-a-family). Name test projects `*.Tests`.
+- **Packages:** put versions in `Directory.Packages.props`, never in a project.
+- **Public API:** the build checks each published library against its
+  [API baseline](README.md#public-api-baselines). Record every change there. Only a release edits
+  `PublicAPI.Shipped.txt`.
+- **Python:** use uv, with a `pyproject.toml` and a committed `uv.lock`. Never use pip or a
+  `requirements.txt`. The .NET build and tests must not need Python.
+- **Warnings are errors.** Fix the code rather than suppress a rule. Where a suppression is right, keep it
+  narrow and say why.
+- **Formatting:** the build enforces `.editorconfig` for C#, and `pnpm lint` checks F#. Before you commit, run
+  `dotnet format Axiotypic.slnx`, then `dotnet tool restore` and `dotnet fantomas .`.
+- **Workflows:** pin each action to a full commit SHA, with its release in a comment:
+  `owner/repo@<sha> # v1.2.3`. Give a workflow read-only permissions unless a job needs more.
+- **Commits and pull requests:** use Conventional Commits, `type(scope): description`, with the family as
+  the scope. Open pull requests as drafts.
+- **AI authorship:** disclose it in pull requests and issues, never in files.

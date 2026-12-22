@@ -1,0 +1,61 @@
+#nullable enable
+Axiotypic.Values.AddableValueAttribute
+Axiotypic.Values.AddableValueAttribute.AddableValueAttribute() -> void
+Axiotypic.Values.ComparableValueAttribute
+Axiotypic.Values.ComparableValueAttribute.ComparableValueAttribute() -> void
+Axiotypic.Values.DivisibleValueAttribute
+Axiotypic.Values.DivisibleValueAttribute.DivisibleValueAttribute() -> void
+Axiotypic.Values.EfCoreValueConverterAttribute<TValue, TStore>
+Axiotypic.Values.EfCoreValueConverterAttribute<TValue, TStore>.EfCoreValueConverterAttribute() -> void
+Axiotypic.Values.EquatableValueAttribute
+Axiotypic.Values.EquatableValueAttribute.EquatableValueAttribute() -> void
+Axiotypic.Values.IAddableValue<TSelf, T>
+Axiotypic.Values.IComparableValue<TSelf, T>
+Axiotypic.Values.IDivisibleValue<TSelf, T>
+Axiotypic.Values.IDivisibleValue<TSelf, T>.Zero.get -> TSelf
+Axiotypic.Values.IEnumeratedValue<TSelf>
+Axiotypic.Values.IEnumeratedValue<TSelf>.All.get -> System.Collections.Generic.IReadOnlyCollection<TSelf>!
+Axiotypic.Values.IEquatableValue<TSelf, T>
+Axiotypic.Values.IFormattableValue<TSelf, T>
+Axiotypic.Values.IFormattableValue<TSelf, T>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.IParsableValue<TSelf, T>
+Axiotypic.Values.IParsableValue<TSelf, T>.Parse(string! s, System.IFormatProvider? provider) -> TSelf
+Axiotypic.Values.IParsableValue<TSelf, T>.TryParse(string? s, System.IFormatProvider? provider, out TSelf result) -> bool
+Axiotypic.Values.ISpanFormattableValue<TSelf, T>
+Axiotypic.Values.ISpanFormattableValue<TSelf, T>.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.ISpanParsableValue<TSelf, T>
+Axiotypic.Values.ISpanParsableValue<TSelf, T>.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> TSelf
+Axiotypic.Values.ISpanParsableValue<TSelf, T>.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out TSelf result) -> bool
+Axiotypic.Values.ISpanSerializableValue<TSelf, T>
+Axiotypic.Values.IValue<TSelf, T>
+Axiotypic.Values.IValue<TSelf, T>.IsValidValue(T value) -> bool
+Axiotypic.Values.Units.IQuantity<TAmount, TUnits>
+Axiotypic.Values.Units.IQuantity<TAmount, TUnits>.Amount.get -> TAmount
+Axiotypic.Values.Units.IQuantity<TAmount, TUnits>.ToString(string? format, System.IFormatProvider? formatProvider, TUnits units) -> string!
+Axiotypic.Values.Units.IQuantity<TAmount, TUnits>.Units.get -> TUnits
+Axiotypic.Values.Units.IUnitOfMeasure<T>
+Axiotypic.Values.Units.IUnitOfMeasure<T>.Abbreviation.get -> string!
+Axiotypic.Values.Units.IUnitOfMeasure<T>.BaseUnitOfMeasure.get -> Axiotypic.Values.Units.IUnitOfMeasure<T>!
+Axiotypic.Values.Units.IUnitOfMeasure<T>.BaseUnits.get -> T
+Axiotypic.Values.Units.IUnitOfMeasure<T>.Name.get -> string!
+Axiotypic.Values.Units.QuantityExtensions
+Axiotypic.Values.ValueAttribute
+Axiotypic.Values.ValueAttribute.AsciiStringConversion.get -> bool
+Axiotypic.Values.ValueAttribute.AsciiStringConversion.set -> void
+Axiotypic.Values.ValueAttribute.ImplicitDowncast.get -> bool
+Axiotypic.Values.ValueAttribute.ImplicitDowncast.set -> void
+Axiotypic.Values.ValueAttribute.Json.get -> Axiotypic.Values.ValueJson
+Axiotypic.Values.ValueAttribute.Json.set -> void
+Axiotypic.Values.ValueAttribute.MaxSerializedCharLength.get -> int
+Axiotypic.Values.ValueAttribute.MaxSerializedCharLength.set -> void
+Axiotypic.Values.ValueAttribute.RejectDefault.get -> bool
+Axiotypic.Values.ValueAttribute.RejectDefault.set -> void
+Axiotypic.Values.ValueAttribute.ValueAttribute() -> void
+Axiotypic.Values.ValueJson
+Axiotypic.Values.ValueJson.None = 0 -> Axiotypic.Values.ValueJson
+Axiotypic.Values.ValueJson.Number = 1 -> Axiotypic.Values.ValueJson
+Axiotypic.Values.ValueJson.String = 2 -> Axiotypic.Values.ValueJson
+static Axiotypic.Values.Units.QuantityExtensions.ToString<TAmount, TUnits>(this Axiotypic.Values.Units.IQuantity<TAmount, TUnits>! quantity, string? format, TUnits units) -> string!
+static Axiotypic.Values.Units.QuantityExtensions.ToString<TAmount, TUnits>(this Axiotypic.Values.Units.IQuantity<TAmount, TUnits>! quantity, TUnits units) -> string!
+static Axiotypic.Values.Units.QuantityExtensions.ToStringInvariant<TAmount, TUnits>(this Axiotypic.Values.Units.IQuantity<TAmount, TUnits>! quantity) -> string!
+static Axiotypic.Values.Units.QuantityExtensions.ToStringInvariant<TAmount, TUnits>(this Axiotypic.Values.Units.IQuantity<TAmount, TUnits>! quantity, TUnits units) -> string!

@@ -1,0 +1,242 @@
+# Implementing statistical models in Axiotypic
+
+The [API proposal](statistical-modelling.md) defines the types, examples and statistical conventions.
+This plan lists what exists, what remains and the checks that each part must pass.
+[NetMC](https://github.com/frankbuckley/netmc) remains the executable reference for Bayesian work until
+[all migration checks pass](#when-to-switch-development).
+
+## Verify the starting point
+
+Run from the repository root with the SDK in [global.json](../global.json). The [LKJ reference](lkj-reference.fsx)
+uses Numerics alone and checks factors, densities and derivatives in the [full build](../.github/workflows/build.yml).
+
+```sh
+dotnet build Axiotypic.slnx -c Release
+dotnet test --solution Axiotypic.slnx -c Release --no-build
+dotnet fsi --warnaserror+ --exec docs/lkj-reference.fsx
+dotnet fsi --warnaserror+ --exec docs/design-graph.fsx
+dotnet fsi --warnaserror+ --exec docs/gaussian-regression.fsx
+dotnet fsi --warnaserror+ --exec docs/logistic-regression.fsx
+dotnet fsi --warnaserror+ --exec docs/poisson-regression.fsx
+```
+
+The [F# consumer](design-graph.fsx) builds a design from series and checks formulas against the builder,
+contrasts, the compiled density, NUTS, a named posterior, prediction and model comparison. The
+[F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) provides the Bayesian
+computation expression.
+
+## What exists and what remains
+
+Everything in the middle column runs from source. No project below has a package yet.
+
+| Project | Available | Remaining |
+| --- | --- | --- |
+| [Modelling](../numerics/src/Axiotypic.Modelling/README.md) | Builder, formulas, training schemas, coding, two-way interactions, Gaussian, Bernoulli, binomial and Poisson responses, offsets, contrasts, reductions, group indexes and [varying intercepts and slopes](../numerics/src/Axiotypic.Modelling/README.md#vary-intercepts-and-slopes-by-group) | Saved schemas |
+| [Regression](../numerics/src/Axiotypic.Numerics.Regression/README.md) | Gaussian, logistic and Poisson fits, [mixed-effects fits](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model), Wald, likelihood ratio and score tests, parametric bootstrap and permutation tests, and pairs bootstrap intervals | Estimable subsets of aliased designs, saved fits, and sparse factorization and small-sample inference for mixed models |
+| [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) | Graph with reverse-mode gradients, normal and half-normal priors, [hierarchical models](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) with independent or [correlated effects](bayesian-correlated-effects.md), [shared scopes](bayesian-csharp-api.md#a-shared-scope-for-c-and-f), adaptive NUTS, split diagnostics, named posteriors, prior and posterior prediction, sequential importance updates, [resampling and moves](../bayesian/src/Axiotypic.Bayesian/README.md#resample-and-move), PSIS-LOO and WAIC | Further priors, automatic prediction for unseen groups, saved draws and the [NetMC migration](#netmc-migration) |
+| [F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) | [Computation expression](statistical-modelling-fsharp.md#bayesian-model), component delegates shared with C# and a test project | [Checks against packed assemblies](bayesian-fsharp-api.md#further-checks-for-the-companion) |
+
+- An aliased design fails as a whole. Reporting its estimable subset needs an explicit rank tolerance and a
+  statement of which contrasts are estimable.
+- `GeneralizedLinearModel.Fit` rejects a specification with varying blocks. Pass it to
+  `GeneralizedLinearMixedModel.Fit`.
+
+## Projects and releases
+
+The table describes the intended dependencies. Bayesian references Modelling and Numerics.
+
+| Source directory | Owns | Direct dependencies among these projects |
+| --- | --- | --- |
+| `numerics/src/Axiotypic.Numerics` | Series, tensors, random streams, distributions and solvers | None |
+| `numerics/src/Axiotypic.Modelling` | Terms, schemas, responses, links and contrasts | Numerics |
+| `numerics/src/Axiotypic.Numerics.Regression` | Fits, covariance, tests and refits | Modelling, Numerics |
+| `bayesian/src/Axiotypic.Bayesian` | Graph, inference, prediction, updates and persistence | Modelling, Numerics |
+| `bayesian/src/Axiotypic.Bayesian.FSharp` | Bayesian computation expression | Bayesian, Modelling |
+
+- Keep `LinearRegression.Fit`, `LeastSquares` and `MultipleLinearRegression.Fit` in Numerics. Regression adds
+  schema-aware predictions, joint term tests and model comparison. Bayesian differentiates the
+  likelihood, specifies priors and represents joint draws.
+- Use the [family layout](../README.md#layout-of-a-family). Add each project and its `*.Tests` project to
+  [the solution](../Axiotypic.slnx) and the appropriate family filter. Include referenced projects in each
+  filter. Put shared reference cases in a single set of test assets, with no dependency between the fits.
+- Every package shares [one version](versioning.md). The [publisher](../.github/workflows/publish.yml)
+  packs every packable project in the solution and checks that each Axiotypic dependency is in the same
+  release. Set `IsPackable` to false on unfinished projects. Check the resulting package list before publication.
+- The [Bayesian family](../bayesian/bayesian.slnf) ships in the same release as Modelling. A packable Bayesian
+  package therefore needs Modelling to be packable too. Verify dependencies from packed packages in a fresh consumer
+  before the release. See [release rules](../README.md#releases).
+- Before the first package of either family, restore the packages in a small consumer and run the shared example
+  below without referencing either source tree.
+
+## Shared Gaussian acceptance test
+
+Use an intercept and `x = [−1, 0, 1]` with `y = [1, 4, 4]`. Supply the same design, response and identity link
+to both fits. At `x = 2` the prediction row is `[1, 2]`. First check that both give 5 for `β = [1, 2]`.
+
+| Check | Expected result |
+| --- | --- |
+| Least squares | Intercept 3, slope 1.5, residual sum of squares 1.5, one residual degree of freedom |
+| Estimated coefficient covariance | Diagonal entries 0.5 and 0.75, off-diagonal zero |
+| Regression prediction at 2 | Fitted mean 6 |
+| Independent standard normal priors, known observation variance 1 | Posterior mean `[9/4, 1]` |
+| Posterior covariance | Diagonal entries 1/4 and 1/3, off-diagonal zero |
+| Bayesian prediction at 2 | Mean 17/4, variance of the mean 19/12, variance of a new observation 31/12 |
+
+The design gives `XᵀX = diag(3, 2)` and `Xᵀy = [9, 3]`. Adding the prior precision gives posterior
+precision `diag(4, 3)`. The fits should agree on the definition of the prediction. Their estimates differ
+because the prior shrinks both coefficients. Check deterministic calculations directly and sampled moments
+against independently set Monte Carlo error bounds.
+
+## NetMC migration
+
+Treat [NetMC](https://github.com/frankbuckley/netmc) as the reference implementation while Axiotypic gains
+equivalent behavior. Keep correctness fixes and reproducible examples there during the transition. Develop
+new shared APIs in Axiotypic. Avoid maintaining two evolving implementations of the same feature.
+
+### Establish provenance before importing code
+
+NetMC carries the [GNU AGPL v3](https://github.com/frankbuckley/netmc/blob/main/LICENSE).
+Axiotypic packages declare [MIT](../LICENSE). Inventory the source, contributions, tests, examples, fixtures
+and notices separately. Document permission for material intended for reuse under the target license before
+copying it. If that permission is unavailable, leave the material in NetMC. Implement from published methods
+and independently derived tests where appropriate. Keep the reference executable outside the package graph.
+
+The NetMC reference library is pinned at `5859ac41f027f04081db76aabda1aac4aa32887555ee343d5b816071c159c9ca`.
+The NetMC baseline commit `c73a1b9884f2` adds the checks and records SDK 11.0.101, sample settings,
+platform, timings and expected results in `docs/migration-baseline.md`. The original, weighted, trimmed
+and two moved files remain in that repository.
+The ten-move case deliberately retains poor mixing. Check that the importer preserves this warning as
+well as the better mixed 256-move result. Consult the
+[NetMC design and checks](https://github.com/frankbuckley/netmc/blob/main/docs/design.md).
+Update the manifest as each operation gains a replacement, example and test. Distinguish the baseline from
+later proposals such as rank-normalized diagnostics and new inference methods.
+
+### Remaining Bayesian work
+
+1. **Persistence and updates.** Import the baseline files and save draws. Verify
+   [updates](../bayesian/src/Axiotypic.Bayesian/README.md#update-a-posterior-with-new-evidence) on imported draws
+   before migrating saved analyses. Report sampler, update and estimate diagnostics separately. Never attach
+   original trajectories to new rows.
+2. **Application examples.** Cover the existing normal, half-normal, log-normal, beta, binomial and
+   beta-binomial models, custom densities and the Hilbert space Gaussian process approximation. Convert
+   QuickStart and GrowthCurve. Include a [new group](../bayesian/src/Axiotypic.Bayesian/README.md#add-a-new-group),
+   a curve reconstructed from saved draws and the same examples after reloading a result. Publish the
+   old-to-new API guide with the candidate package.
+3. **Distributions.** Keep numeric distribution functions in Numerics separate from the differentiable
+   expressions in Bayesian.
+
+### Random streams and files
+
+- The baseline uses xoshiro256++ with 64-bit stream identifiers. Numerics offers
+  [PCG64-DXSM and Philox](../numerics/src/Axiotypic.Numerics/README.md#random-numbers-and-sampling)
+  with 32-bit child indices. NetMC puts the update number in the high 32 bits of its stream identifier.
+  Narrowing that identifier would reuse the same stream on successive updates.
+- For new fits use a versioned `IRandomSource` scheme with [Philox](../numerics/src/Axiotypic.Numerics/Philox.cs).
+  Keep the 64-bit user seed in the low word of the 128-bit seed, the update index in the next 32 bits and
+  a stable operation ID in the high 32 bits. Use the chain number as the child index. Assign different IDs
+  to fitting, updating, moving, prior draws and prediction. Reject overflow. Record the generator and mapping
+  version. [Version one](../bayesian/src/Axiotypic.Bayesian/README.md#random-streams) uses IDs 1 through 5
+  respectively, plus 6 for global resampling and 7 for prediction on an update graph.
+  [Reference vectors and parallel replay](../bayesian/test/Axiotypic.Bayesian.Tests/InferenceStreamsTests.cs)
+  check the mapping.
+  Expect matching distributions across generators. Require repeatability within the same recorded scheme
+  and numerical environment.
+- Import NetMC format 1 explicitly. Preserve draws, seed, update count, raw log weights, move count, sampler
+  statistics and curve intervals. Mark absent schema and diagnostic history as unknown. Reject malformed
+  lengths, unsupported versions and incompatible metadata. Write new files in a versioned Axiotypic format
+  alongside the original. Include schema, axes and stream metadata without the raw training data.
+- Preserve the original files and executable for exact legacy replay. Require an explicit choice of a new
+  stream scheme to continue an imported fit in Axiotypic. Verify that the next update from a converted file
+  matches the same update on the in-memory import with that scheme. Document that a legacy seed alone cannot
+  reproduce new draws across different generators.
+
+### When to switch development
+
+Make Bayesian the primary implementation once a fresh consumer can restore the packages, build all three sample
+conversions, read the baseline files and pass all migration checks. In particular, a Beta(2, 2) prior updated
+by 3/10 then 7/10 must recover Beta(5, 9) then Beta(12, 12). Compare the sequential result to a full refit.
+For 20 future trials verify variance 4 for the expected count and 8.8 for a simulated count. The additional
+4.8 is the mean conditional variance, `20 × (0.25 − 0.01)`.
+
+If a check fails, keep the affected workflow on NetMC and retain the last working release. Record any API
+break and its replacement. Make repository archival a separate decision. Rank-normalized diagnostics,
+additional distributions, exact Gaussian processes and alternative inference methods can follow independently.
+
+## First-class F# support
+
+Make F# a first-class language for probabilistic modeling over the same computational graph and
+inference engine as C#. Add F# examples and consumer tests alongside the features they exercise. Keep named
+functions available for operations that rely on C# extension operators.
+
+1. **Bayesian composition.** The [F# Bayesian computation expression](statistical-modelling-fsharp.md#bayesian-model)
+   builds a core model using public graph operations. The tests exercise reusable priors, grouped
+   likelihoods and delegates shared with C#. The expression is optional for callers. A separate `glm`
+   expression remains deferred.
+2. **Hierarchical models.** [Available from source](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models)
+   in the core graph. [C#](../bayesian/test/Axiotypic.Bayesian.Tests/GroupEffectTests.cs) checks fitted
+   group prediction, crossed effects, NUTS, offsets and pointwise likelihoods. [F#](design-graph.fsx)
+   checks shared scopes, components and the three school fixtures. The tests exercise the
+   [companion API](bayesian-fsharp-api.md#public-surface) with a shared scale and a
+   [component passed between languages](bayesian-csharp-api.md#exchange-components-across-languages).
+   For automatic prediction at unseen keys, reuse one simulated effect vector per new key and draw.
+3. **Hierarchical formulas.** The [graph tests](../bayesian/test/Axiotypic.Bayesian.Tests/HierarchicalTests.cs)
+   check the diagonal and correlated formulas against independent scalar calculations. The reusable
+   [correlated component](bayesian-correlated-effects.md#c-component) matches all eleven derivatives.
+4. **Multiple slopes.** [Graph checks](../bayesian/test/Axiotypic.Bayesian.Tests/CorrelationPriorTests.cs)
+   cover orders 2, 3, 4 and 8, the factor density plus Jacobian and prior marginals. The three-column
+   fixture checks the saved correlations and 18 derivatives at three positions. Keep the independent
+   [LKJ reference](multiple-varying-slopes.md#run-the-reference) and develop the standalone Numerics
+   [factor transform and inverse](multiple-varying-slopes.md#delivery-sequence) separately.
+
+The [frequentist mixed-effects solver](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model)
+fits Gaussian ML and REML and binomial and Poisson models by Laplace approximation. It uses the same
+varying blocks and key order. The general LKJ transform is independent of the NetMC migration.
+
+### Bayesian family layout
+
+The family takes the [shared version](versioning.md). The
+[companion assembly](statistical-modelling.md#f-assembly) and core build together. Both remain
+unpublished. Keep the F# companion in its own package when publishing begins.
+
+```text
+bayesian/
+  bayesian.slnf
+  src/
+    Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+    Axiotypic.Bayesian.FSharp/Axiotypic.Bayesian.FSharp.fsproj
+  test/
+    Axiotypic.Bayesian.Tests/Axiotypic.Bayesian.Tests.csproj
+    Axiotypic.Bayesian.FSharp.Tests/Axiotypic.Bayesian.FSharp.Tests.fsproj
+```
+
+- The [F# test project](../bayesian/test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs) checks reusable
+  components, scope, formula likelihoods, gradients and seeded draws. Keep the core-only script. Test shared
+  formulas and regression in the Numerics family.
+  Use a module such as `Axiotypic.Bayesian.FSharp.Tests.Composition` inside the test project. The test
+  platform already uses the project name as a generated namespace.
+- Include both languages in `Axiotypic.slnx` and the applicable family filters. With
+  [central package management](../Directory.Packages.props), use the existing central version of
+  `FSharp.Core`. Keep F# types out of the core signatures.
+- The version and pack steps in [publish.yml](../.github/workflows/publish.yml) already discover
+  `src/*/*.csproj` and `src/*/*.fsproj`. Verify the expected package IDs and versions before pushing.
+  Publish the referenced Numerics packages first.
+- Restore the packed libraries in clean consumers. Check that a C# core consumer resolves neither the
+  companion nor `FSharp.Core`. An F# consumer referencing the companion should receive the core transitively.
+  Build a model with `bayes`, pass it to a C# method accepting the core `Model`, and inspect the result in F#.
+
+## Checks for every release
+
+- Treat builder and formula support as a release requirement for modeling features. Compile C# and F#
+  consumers against the same assemblies. Run the [F# checks](statistical-modelling-fsharp.md#compatibility-checks)
+  in CI for each affected family. Compare designs, failures and fixed predictions before testing either fit.
+- For Bayesian features, test equivalent C# and F# models at fixed parameter values. Compare log densities,
+  gradients and parameter order. Include the computation expression.
+- Keep reference generators and their versions with the fixtures. Run the .NET tests without Python or R.
+  Compare scalar regression against `LinearRegression.Fit`. Use certified results, analytic examples and
+  external reference cases alongside cross-package checks. Set numerical tolerances before observing results.
+- Run the [build and tests](../README.md#build-and-test) in Release for the solution and affected family filters.
+  Validate the public examples against the packed libraries. Keep tests and benchmarks out of the packages.
+- Measure time and allocations before and after each numerical change with the
+  [benchmark suite](../README.md#run-benchmarks). Cover tall and wide designs, repeated predictions,
+  likelihood and gradient evaluations, chain exports and repeated refits. Record solver failure counts
+  and effective samples per second alongside elapsed time.

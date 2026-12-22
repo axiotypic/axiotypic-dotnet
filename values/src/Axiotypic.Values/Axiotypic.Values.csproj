@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Validated value types, such as codes, labels, identifiers, paths and quantities, with their JSON converters.</Description>
+    <!-- ValuesMarshal reinterprets the one-byte AsciiChar representation. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Diagnostics" />
+    <PackageReference Include="CommunityToolkit.HighPerformance" />
+    <Using Include="CommunityToolkit.Diagnostics" />
+    <Using Include="System.Globalization" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Axiotypic.Values.Abstractions/Axiotypic.Values.Abstractions.csproj" />
+    <ProjectReference Include="../Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj" />
+    <ProjectReference Include="../Axiotypic.Values.Generators/Axiotypic.Values.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <InternalsVisibleTo Include="Axiotypic.Values.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

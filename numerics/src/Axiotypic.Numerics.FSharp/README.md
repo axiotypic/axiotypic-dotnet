@@ -1,0 +1,26 @@
+# Axiotypic.Numerics.FSharp
+
+Use `Measured` with F# arrays whose elements carry units of measure.
+
+```fsharp
+open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
+open Axiotypic.Numerics.FSharp
+
+let times = [| 1.0<s>; 2.0<s>; 3.0<s> |]
+let average: float<s> = Measured.mean times
+let middle: float<s> = Measured.median times
+let spread: float<s> = Measured.standardDeviation times
+let variance: float<s^2> = Measured.variance times
+let distances = [| 3.0<m>; 6.0<m>; 9.0<m> |]
+let correlation: float = Measured.correlation times distances
+let speed: float<m/s> = Measured.rate distances[0] times[0]
+let precise: decimal<s> = Measured.meanDecimal [| 1M<s>; 1.0000000000000001M<s> |]
+```
+
+Each statistical function copies its input arrays to unmeasured arrays and calls the
+corresponding `Axiotypic.Numerics` span kernel. The same rules apply for empty inputs,
+sample sizes, NaN and overflow. Variance and standard deviation use the sample convention.
+Correlation is Pearson's. Rate uses F# division and rejects zero exposure.
+
+F# units are checked at compile time. A series stores the underlying numeric type and its
+JSON carries no unit. Keep the runtime unit definition alongside data when exchanging it.

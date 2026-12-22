@@ -1,0 +1,21 @@
+TranslatedMovement = {Name}, bonjour!
+TranslatedPair = {Second} puis {First} et {First}.
+TranslatedSuffix = {Name} avec un suffixe.
+EscapedContent = {{début}} {Name} {{fin}}
+TypedFormatting = Le {date:DateOnly} : {amount:DECIMAL}
+TypeAnnotationOptional = {amount}
+SpacedType = {count:int} sur {total: int }
+UnknownHole = {Other}
+MissingHole = {Name}
+MismatchedType = {amount:int}
+UnexpectedType = {Name:string}
+UnclosedHole = prefix {Name
+EmptyHole = {}
+EmptyType = {amount:}
+EmptyName = {:decimal}
+NestedHole = {Name{Other}}
+AliasNames = {name} et {Name}
+ParameterlessEscaped = {{un}} et {{deux}}
+SatelliteOnlyEscaped = {{satellite}}
+EqualsSign ==a==b
+EqualsSignAndHoles = ?taille={size}&page={page}

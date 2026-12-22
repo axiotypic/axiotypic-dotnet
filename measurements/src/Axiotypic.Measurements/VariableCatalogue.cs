@@ -1,0 +1,91 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+
+namespace Axiotypic.Measurements;
+
+/// <summary>An immutable snapshot of definitions in registration order, indexed by exact key and revision.</summary>
+public sealed class VariableCatalogue
+{
+    private readonly Dictionary<DefinitionId, IVariableDefinition> index;
+
+    // Errors name the parameter of the public method that was called.
+    private VariableCatalogue(VariableCatalogue? previous, IVariableDefinition[] additions,
+        [CallerArgumentExpression(nameof(additions))] string? parameter = null)
+    {
+        ArgumentNullException.ThrowIfNull(additions, parameter);
+        index = previous is null ? [] : new(previous.index);
+        var definitions = previous is null ? [] : new List<IVariableDefinition>(previous.Definitions);
+        for (int i = 0; i < additions.Length; i++)
+        {
+            var definition = additions[i];
+            if (definition is not ICatalogueEntry)
+            {
+                throw new ArgumentException("Expected a definition created by Variable.", parameter);
+            }
+
+            if (index.TryAdd(definition.Id, definition))
+            {
+                definitions.Add(definition);
+                continue;
+            }
+
+            var comparison = DefinitionCompatibility.Compare(index[definition.Id], definition);
+            if (!comparison.HasSameRepresentation)
+            {
+                throw new DefinitionConflictException(definition.Id, i, comparison);
+            }
+        }
+
+        Definitions = definitions.AsReadOnly();
+    }
+
+    /// <summary>Returns a catalogue containing the supplied definitions.</summary>
+    public static VariableCatalogue Create(params IVariableDefinition[] definitions) => new(null, definitions);
+
+    /// <summary>Registered definitions, retaining the first presentation of each identifier.</summary>
+    public IReadOnlyList<IVariableDefinition> Definitions { get; }
+
+    /// <summary>Looks up an exact key and revision without requiring the stored type in advance.</summary>
+    public bool TryGetDefinition(DefinitionId id, [NotNullWhen(true)] out IVariableDefinition? definition) =>
+        index.TryGetValue(id, out definition);
+
+    /// <summary>Returns a new snapshot with all compatible additions. A conflict rejects the entire addition.</summary>
+    public VariableCatalogue WithDefinitions(params IVariableDefinition[] additions) => new(this, additions);
+
+    /// <summary>Resolves a definition by exact ID and stored type.</summary>
+    /// <exception cref="KeyNotFoundException">The requested revision is absent.</exception>
+    /// <exception cref="InvalidOperationException">The stored type differs from the requested type.</exception>
+    public VariableDefinition<T> Resolve<T>(DefinitionId id) where T : notnull
+    {
+        if (TryResolve<T>(id, out var value, out var issue))
+        {
+            return value;
+        }
+
+        throw issue.Code == "UnknownDefinition"
+            ? new KeyNotFoundException(issue.Message)
+            : new InvalidOperationException(issue.Message);
+    }
+
+    /// <summary>Resolves a definition or reports UnknownDefinition or ValueTypeMismatch.</summary>
+    public bool TryResolve<T>(DefinitionId id, [NotNullWhen(true)] out VariableDefinition<T>? value,
+        [NotNullWhen(false)] out ValidationIssue? issue) where T : notnull
+    {
+        DefinitionId.Validate(id);
+        if (!index.TryGetValue(id, out var definition))
+        {
+            value = null;
+            issue = new ValidationIssue("UnknownDefinition", "definition", "The requested revision is absent.", id);
+            return false;
+        }
+
+        value = definition as VariableDefinition<T>;
+        issue = value is null
+            ? new ValidationIssue("ValueTypeMismatch", "valueType", "The stored type differs from the requested type.", id)
+            : null;
+        return value is not null;
+    }
+}

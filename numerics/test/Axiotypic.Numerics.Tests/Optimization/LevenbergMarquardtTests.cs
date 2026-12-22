@@ -1,0 +1,301 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics.Optimization;
+
+public sealed class LevenbergMarquardtTests
+{
+    [Fact]
+    public void ExactInitialFitAvoidsNumericalJacobian()
+    {
+        var result = LevenbergMarquardt.Minimize((x, r) => r[0] = x[0] - 2, [2], 1);
+        Assert.True(result.Converged);
+        Assert.Equal(0, result.Iterations);
+        Assert.Equal(1, result.Evaluations);
+        Assert.Equal(0, result.Cost);
+        Assert.Equal(0, result.ResidualNorm);
+    }
+
+    [Fact]
+    public void NonzeroResidualOrthogonalToJacobianStopsWithoutTakingAStep()
+    {
+        var result = LevenbergMarquardt.Minimize((x, r, j) =>
+        {
+            r[0] = x[0] - 1;
+            r[1] = x[0] + 1;
+            j.Fill(1);
+        }, [0], 2);
+        Assert.True(result.Converged);
+        Assert.Equal(1, result.Evaluations);
+        Assert.Equal(0, result.Iterations);
+        Assert.Equal(1, result.Cost, 1e-14);
+        Assert.Equal(Math.Sqrt(2), result.ResidualNorm, 1e-14);
+    }
+
+    [Fact]
+    public void ReturnsAnIndependentSnapshotOfPointAndResiduals()
+    {
+        double[] initial = [0];
+        var first = LevenbergMarquardt.Minimize(Quadratic, initial, 1);
+        Assert.Equal(0, initial[0]);
+        initial[0] = 4;
+        var second = LevenbergMarquardt.Minimize(Quadratic, initial, 1);
+        initial[0] = 12;
+        Assert.True(first.Converged);
+        Assert.Equal(0, first.Point.Span[0]);
+        Assert.Equal(-4, first.Residuals.Span[0]);
+        Assert.True(second.Converged);
+        Assert.Equal(2, second.Point.Span[0], 1e-12);
+        Assert.Equal(0, second.Residuals.Span[0], 1e-12);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void DampingHandlesWideAndSingularProblemsWithUnusedParameter(int rows)
+    {
+        var fit = LevenbergMarquardt.Minimize((x, r, j) =>
+        {
+            for (var i = 0; i < r.Length; i++)
+            {
+                r[i] = (i + 1) * (x[0] + x[1] - 6);
+                j[3 * i] = i + 1;
+                j[3 * i + 1] = i + 1;
+                j[3 * i + 2] = 0;
+            }
+        }, [0, 0, 7], rows);
+
+        Assert.True(fit.Converged);
+        Assert.Equal(0, fit.ResidualNorm, 1e-10);
+        Assert.Equal(6, fit.Point.Span[0] + fit.Point.Span[1], 1e-10);
+        Assert.Equal(7, fit.Point.Span[2]);
+    }
+
+    [Theory]
+    [InlineData(1e-200)]
+    [InlineData(1e200)]
+    [InlineData(1.4e308)]
+    public void HandlesExtremeResidualScalesAndOverflowingJacobianNorm(double factor)
+    {
+        var fit = LevenbergMarquardt.Minimize((x, r, j) =>
+        {
+            r.Fill((x[0] - 0.25) * factor);
+            j.Fill(factor);
+        }, [0.5], 2);
+
+        Assert.True(fit.Converged);
+        Assert.Equal(0.25, fit.Point.Span[0], 1e-12);
+    }
+
+    [Fact]
+    public void NumericalJacobianUsesAvailableSideAtDomainBoundary()
+    {
+        var invalid = 0;
+        var fit = LevenbergMarquardt.Minimize((x, r) =>
+        {
+            if (x[0] < 0)
+            {
+                invalid++;
+                r[0] = double.NaN;
+                return;
+            }
+
+            r[0] = x[0] - 2;
+        }, [0], 1);
+        Assert.True(fit.Converged);
+        Assert.Equal(2, fit.Point.Span[0], 1e-12);
+        Assert.Equal(1, invalid);
+    }
+
+    [Fact]
+    public void NumericalJacobianRetriesWhenRelativeProbesLoseAllPrecision()
+    {
+        var fit = LevenbergMarquardt.Minimize((x, r) => r[0] = x[0] - 1, [1e-15], 1);
+        Assert.True(fit.Converged);
+        Assert.Equal(1, fit.Point.Span[0], 1e-12);
+        Assert.Equal(0, fit.ResidualNorm, 1e-12);
+    }
+
+    [Fact]
+    public void NumericalRetryKeepsTheOriginalEstimateIfBothWiderProbesAreInvalid()
+    {
+        var fit = LevenbergMarquardt.Minimize((x, r) =>
+            r[0] = Math.Abs(x[0]) < 1e-12 ? 1 : double.NaN, [1e-15], 1);
+        Assert.True(fit.Converged);
+        Assert.Equal(5, fit.Evaluations);
+        Assert.Equal(1, fit.ResidualNorm);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void NumericalRetryRespectsTheEvaluationLimit(int limit)
+    {
+        var calls = 0;
+        var fit = LevenbergMarquardt.Minimize((x, r) =>
+        {
+            calls++;
+            r[0] = x[0] - 1;
+        }, [1e-15], 1, new() { MaxEvaluations = limit });
+        Assert.Equal(SolverStatus.EvaluationLimit, fit.Status);
+        Assert.Equal(limit, fit.Evaluations);
+        Assert.Equal(limit, calls);
+        Assert.Equal(1e-15, fit.Point.Span[0]);
+    }
+
+    [Fact]
+    public void RejectedNonFiniteTrialsDoNotCorruptTheLinearisation()
+    {
+        var invalid = 0;
+        var fit = LevenbergMarquardt.Minimize((x, r, j) =>
+        {
+            if (x[0] <= 0.5)
+            {
+                invalid++;
+                return;
+            }
+
+            r[0] = Math.Log(x[0]);
+            j[0] = 1 / x[0];
+        }, [10], 1);
+
+        Assert.True(fit.Converged);
+        Assert.True(invalid > 0);
+        Assert.Equal(1, fit.Point.Span[0], 1e-10);
+        Assert.True(fit.Evaluations > fit.Iterations + 1);
+    }
+
+    [Fact]
+    public void NoFiniteTrialsStopsAtLastAcceptedPoint()
+    {
+        var result = LevenbergMarquardt.Minimize((x, r, j) =>
+        {
+            r[0] = x[0] == 0 ? 1 : double.NaN;
+            j[0] = 1;
+        }, [0], 1);
+        Assert.Equal(SolverStatus.NonFiniteValue, result.Status);
+        Assert.False(result.Converged);
+        Assert.Equal(0, result.Iterations);
+        Assert.Equal(0, result.Point.Span[0]);
+        Assert.Equal(1, result.Residuals.Span[0]);
+    }
+
+    [Fact]
+    public void NumericalJacobianFailsWhenNeitherSideIsFinite()
+    {
+        var fit = LevenbergMarquardt.Minimize((x, r) => r[0] = x[0] == 2 ? 1 : double.PositiveInfinity, [2], 1);
+        Assert.Equal(SolverStatus.NonFiniteValue, fit.Status);
+        Assert.Equal(3, fit.Evaluations);
+        Assert.Equal(1, fit.Residuals.Span[0]);
+    }
+
+    [Fact]
+    public void NonFiniteOrIncompleteInitialValuesFailImmediately()
+    {
+        var missing = LevenbergMarquardt.Minimize((_, r, j) =>
+        {
+            r.Fill(1);
+            j[0] = 2;
+        }, [0, 0], 1);
+        var invalid = LevenbergMarquardt.Minimize((_, r) => r[0] = double.NegativeInfinity, [0], 1);
+        var partial = LevenbergMarquardt.Minimize((_, r) => r[0] = 1, [0], 2);
+        foreach (var result in new[] { missing, invalid, partial })
+        {
+            Assert.Equal(SolverStatus.NonFiniteValue, result.Status);
+            Assert.Equal(1, result.Evaluations);
+            Assert.False(result.Converged);
+        }
+    }
+
+    [Fact]
+    public void CountsAcceptedStepsAndPreservesLatestIterateOnLimit()
+    {
+        var fit = LevenbergMarquardt.Minimize(Quadratic, [4], 1, new() { MaxIterations = 1 });
+        Assert.Equal(SolverStatus.IterationLimit, fit.Status);
+        Assert.Equal(1, fit.Iterations);
+        var x = fit.Point.Span[0];
+        Assert.InRange(x, 2.1, 3.99);
+        Assert.Equal(x * x - 4, fit.Residuals.Span[0]);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void EveryNumericalProbeCountsAgainstTheBudget(int limit)
+    {
+        var calls = 0;
+        var result = LevenbergMarquardt.Minimize((x, r) =>
+        {
+            calls++;
+            r[0] = x[0] * x[0] - 4;
+        }, [4], 1, new() { MaxEvaluations = limit });
+
+        Assert.Equal(SolverStatus.EvaluationLimit, result.Status);
+        Assert.Equal(limit, result.Evaluations);
+        Assert.Equal(limit, calls);
+        var value = result.Point.Span[0];
+        Assert.Equal(value * value - 4, result.Residuals.Span[0]);
+    }
+
+    [Fact]
+    public void RejectedAnalyticTrialConsumesBudgetAndLeavesCurrentResiduals()
+    {
+        var result = LevenbergMarquardt.Minimize((x, r, j) =>
+        {
+            r[0] = x[0] == 0 ? 1 : 3;
+            j[0] = 1;
+        }, [0], 1, new() { MaxEvaluations = 2 });
+        Assert.Equal(SolverStatus.EvaluationLimit, result.Status);
+        Assert.Equal(2, result.Evaluations);
+        Assert.Equal(0, result.Iterations);
+        Assert.Equal(1, result.Residuals.Span[0]);
+    }
+
+    [Fact]
+    public void CallbackExceptionsPropagate()
+    {
+        var exception = new ArithmeticException();
+        var thrown = Assert.Throws<ArithmeticException>(() =>
+            LevenbergMarquardt.Minimize((_, _, _) => throw exception, [1], 1));
+        Assert.Same(exception, thrown);
+    }
+
+    [Fact]
+    public void RejectsInvalidInputsBeforeCallingModel()
+    {
+        static void Never(ReadOnlySpan<double> _, Span<double> __, Span<double> ___) =>
+            throw new InvalidOperationException();
+
+        Assert.Throws<ArgumentNullException>(() => LevenbergMarquardt.Minimize((ResidualFunction)null!, [1], 1));
+        Assert.Throws<ArgumentNullException>(() => LevenbergMarquardt.Minimize((ResidualJacobian)null!, [1], 1));
+        Assert.Throws<ArgumentException>(() => LevenbergMarquardt.Minimize(Never, [], 1));
+        Assert.Throws<ArgumentException>(() => LevenbergMarquardt.Minimize(Never, [double.NaN], 1));
+        Assert.Throws<ArgumentException>(() => LevenbergMarquardt.Minimize(Never, [double.PositiveInfinity], 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LevenbergMarquardt.Minimize(Never, [1], 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LevenbergMarquardt.Minimize(Never, [1, 2], int.MaxValue));
+
+        LevenbergMarquardtOptions[] invalid =
+        [
+            new() { MaxIterations = 0 },
+            new() { MaxEvaluations = -1 },
+            new() { FunctionTolerance = double.NaN },
+            new() { GradientTolerance = -1 },
+            new() { StepTolerance = double.PositiveInfinity },
+            new() { DifferenceStep = 0 },
+            new() { DifferenceStep = double.NaN },
+            new() { GradientTolerance = 0, FunctionTolerance = 0, StepTolerance = 0 },
+        ];
+        foreach (var options in invalid)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => LevenbergMarquardt.Minimize(Never, [1], 1, options));
+        }
+    }
+
+    private static void Quadratic(ReadOnlySpan<double> x, Span<double> residuals, Span<double> jacobian)
+    {
+        residuals[0] = x[0] * x[0] - 4;
+        jacobian[0] = 2 * x[0];
+    }
+}

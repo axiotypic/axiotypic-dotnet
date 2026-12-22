@@ -1,0 +1,45 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics.Integration;
+
+/// <summary>The outcome of an adaptive integration.</summary>
+public enum IntegrationStatus
+{
+    /// <summary>A default-initialised result.</summary>
+    NotStarted,
+
+    /// <summary>The estimated absolute error met the requested tolerance.</summary>
+    Converged,
+
+    /// <summary>Refinement would exceed the subinterval limit.</summary>
+    IntervalLimit,
+
+    /// <summary>The remaining budget cannot cover a complete quadrature step.</summary>
+    EvaluationLimit,
+
+    /// <summary>The integrand or the quadrature produced a non-finite value.</summary>
+    NonFiniteValue,
+
+    /// <summary>Floating-point resolution or repeated failure to reduce the error prevented refinement.</summary>
+    RoundoffLimit,
+}
+
+/// <summary>An adaptive integral and its diagnostics.</summary>
+/// <param name="Value">The last complete estimate, or NaN if none is available.</param>
+/// <param name="EstimatedAbsoluteError">Estimated absolute error, not a guaranteed bound.</param>
+/// <param name="Evaluations">Actual number of integrand calls.</param>
+/// <param name="Subintervals">Number of subintervals in the reported estimate.</param>
+/// <param name="Status">Reason for termination.</param>
+public readonly record struct IntegrationResult(
+    double Value, double EstimatedAbsoluteError, int Evaluations, int Subintervals, IntegrationStatus Status)
+{
+    /// <summary>Whether the estimated error satisfied the requested tolerance.</summary>
+    public bool Converged => Status == IntegrationStatus.Converged;
+}
+
+/// <summary>A fixed-rule estimate using two resolutions.</summary>
+/// <param name="Value">The estimate at the finer resolution.</param>
+/// <param name="EstimatedAbsoluteError">Estimated absolute error, not a guaranteed bound.</param>
+/// <param name="Evaluations">Number of integrand calls across both resolutions.</param>
+public readonly record struct QuadratureEstimate(double Value, double EstimatedAbsoluteError, int Evaluations);

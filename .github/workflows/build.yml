@@ -1,0 +1,70 @@
+name: Build
+
+# CI and Publish pass the whole solution. A family's solution filter also works.
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: The GitHub-hosted runner to build and test on.
+        required: true
+        type: string
+      solution:
+        description: The solution or solution filter to build and test.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      SOLUTION: ${{ inputs.solution }}
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore "$SOLUTION"
+
+      - name: Build
+        run: dotnet build "$SOLUTION" --no-restore --configuration Release
+
+      - name: Test
+        run: dotnet test --solution "$SOLUTION" --no-build --configuration Release
+
+      - name: Exercise the design builder and graph from F#
+        if: inputs.solution == 'Axiotypic.slnx'
+        run: dotnet fsi --warnaserror+ --exec docs/design-graph.fsx
+
+      - name: Exercise Gaussian least squares from F#
+        if: inputs.solution == 'Axiotypic.slnx' || inputs.solution == 'numerics/numerics.slnf'
+        run: dotnet fsi --warnaserror+ --exec docs/gaussian-regression.fsx
+
+      - name: Exercise grouped logistic regression from F#
+        if: inputs.solution == 'Axiotypic.slnx' || inputs.solution == 'numerics/numerics.slnf'
+        run: dotnet fsi --warnaserror+ --exec docs/logistic-regression.fsx
+
+      - name: Exercise Poisson regression from F#
+        if: inputs.solution == 'Axiotypic.slnx' || inputs.solution == 'numerics/numerics.slnf'
+        run: dotnet fsi --warnaserror+ --exec docs/poisson-regression.fsx
+
+      - name: Check the F# correlated effects reference
+        if: inputs.solution == 'Axiotypic.slnx'
+        run: dotnet fsi --warnaserror+ --exec docs/lkj-reference.fsx
+
+      - name: Check the F# machine learning reference
+        if: inputs.solution == 'Axiotypic.slnx'
+        run: dotnet fsi --warnaserror+ --exec docs/machine-learning-reference.fsx

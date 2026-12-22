@@ -1,0 +1,232 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics;
+
+public sealed class RandomSourceTests
+{
+    [Fact]
+    public void AutomaticSeeds_CanBeRecordedAndReplayed()
+    {
+        var pcg = new Pcg64Dxsm();
+        var philox = new Philox();
+        Assert.Null(pcg.Stream);
+        Assert.Null(philox.Stream);
+        AssertSameStream(pcg, new Pcg64Dxsm(pcg.Seed));
+        AssertSameStream(philox, new Philox(philox.Seed));
+    }
+
+    [Fact]
+    public void SystemRandomAdapter_ContinuesTheCallersStream()
+    {
+        var original = new Random(73);
+        var first = RandomSource.FromRandom(original);
+        var replay = RandomSource.FromRandom(new Random(73));
+        AssertSameStream(first, replay);
+        // Rewrapping the same Random continues from the bytes already consumed.
+        Assert.Equal(replay.NextUInt64(), RandomSource.FromRandom(original).NextUInt64());
+        _ = Assert.Throws<ArgumentNullException>(() => RandomSource.FromRandom(null!));
+    }
+
+    [Fact]
+    public void SystemRandomAdapter_ReadsEightBytesPerWordInLittleEndianOrder()
+    {
+        var rng = RandomSource.FromRandom(new CountingBytes());
+        Assert.Equal(0x03020100u, rng.NextUInt32());
+        Assert.Equal(0x0f0e0d0c0b0a0908UL, rng.NextUInt64());
+        Assert.Equal(0x07060504u, rng.NextUInt32());
+        Assert.Equal(0x1716151413121110UL, rng.NextUInt64());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ChildStreams_AreRepeatableRegardlessOfScheduling(bool philox)
+    {
+        const int count = 32;
+        var serial = Enumerable.Range(0, count).Select(Run).ToArray();
+        var parallel = new ulong[count];
+        _ = Parallel.For(0, count, i => parallel[count - 1 - i] = Run(count - 1 - i));
+        Assert.Equal(serial, parallel);
+        Assert.Distinct(serial);
+        Assert.DoesNotContain(Create(philox).NextUInt64(), serial);
+
+        ulong Run(int index) => Create(philox, (uint)index).NextUInt64();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Sampling_MatchesScalarCallsAcrossChunksAndDistributions(bool philox)
+    {
+        ContinuousDistribution[] distributions =
+        [
+            NormalDistribution.Standard, new StudentTDistribution(5),
+            new ChiSquaredDistribution(7), new FDistribution(3, 11),
+        ];
+        var scalar = Create(philox);
+        var bulk = Create(philox);
+        var chunks = Create(philox);
+        foreach (var distribution in distributions)
+        {
+            var expected = distribution.Sample(29, bulk);
+            var values = new double[31];
+            distribution.Sample(values.AsSpan(1, 3), chunks);
+            distribution.Sample(values.AsSpan(4, 26), chunks);
+            Assert.Equal(0, values[0]);
+            Assert.Equal(0, values[^1]);
+            Assert.Equal(expected, values[1..^1]);
+            foreach (var value in expected)
+            {
+                Assert.Equal(value, distribution.Sample(scalar));
+            }
+        }
+
+        AssertSameStream(scalar, chunks);
+    }
+
+    [Fact]
+    public void Advance_ComposesAndWrapsTheFullCounter()
+    {
+        var pcg = new Pcg64Dxsm(7);
+        pcg.Advance(UInt128.MaxValue);
+        pcg.Advance(1);
+        AssertSameStream(new Pcg64Dxsm(7), pcg);
+
+        var philox = new Philox(7);
+        philox.AdvanceBlocks(UInt128.MaxValue, UInt128.MaxValue);
+        philox.AdvanceBlocks(1);
+        AssertSameStream(new Philox(7), philox);
+    }
+
+    [Fact]
+    public void UniformDraws_IncludeZeroButExcludeOne()
+    {
+        var rng = new Words(0, ulong.MaxValue, 0, ulong.MaxValue);
+        Assert.Equal(0, rng.NextDouble());
+        Assert.Equal(double.BitDecrement(1), rng.NextDouble());
+        Assert.Equal(0, rng.NextSingle());
+        Assert.Equal(0, rng.NextSingle());
+        Assert.Equal(float.BitDecrement(1), rng.NextSingle());
+        Assert.Equal(float.BitDecrement(1), rng.NextSingle());
+    }
+
+    [Fact]
+    public void Sampling_RedrawsZeroBeforeTakingAQuantile()
+    {
+        var rng = new Words(0, 1, 1UL << 63, ulong.MaxValue);
+        Assert.Equal(0.0, NormalDistribution.Standard.Sample(rng));
+        Assert.True(double.IsFinite(NormalDistribution.Standard.Sample(rng)));
+    }
+
+    [Fact]
+    public void BoundedDraws_RejectIncompleteIntervalsAndSupportExtremeBounds()
+    {
+        // Draws of zero fall in the rejection region for these non-power-of-two bounds.
+        var small = new Words(0xffff_ffff_0000_0000);
+        Assert.Equal(9, small.NextInt32(10));
+        var large = new Words(0, ulong.MaxValue);
+        Assert.Equal(ulong.MaxValue - 1, large.NextUInt64(ulong.MaxValue));
+
+        var extremes = new Words(1, 1, ulong.MaxValue);
+        Assert.Equal(int.MinValue, extremes.NextInt32(int.MinValue, int.MaxValue));
+        Assert.Equal(long.MinValue, extremes.NextInt64(long.MinValue, long.MaxValue));
+        Assert.Equal(long.MaxValue - 1, extremes.NextInt64(long.MinValue, long.MaxValue));
+    }
+
+    [Fact]
+    public void BoundedUInt64_UsesTheSmallestWordAndPreservesTheSavedHalf()
+    {
+        const ulong width = 1UL << 32;
+        var rng = new Words(0x12345678_ffffffffUL, ulong.MaxValue);
+
+        // Exactly 2^32 outcomes use the low half. One more requires a full word.
+        Assert.Equal(width - 1, rng.NextUInt64(width));
+        Assert.Equal(width, rng.NextUInt64(width + 1));
+        Assert.Equal(0x12345678u, rng.NextUInt32());
+    }
+
+    [Fact]
+    public void EmptyDrawsAndSingletonRanges_ConsumeNoWords()
+    {
+        var rng = new Words();
+        rng.Fill(Span<ulong>.Empty);
+        rng.Fill(Span<uint>.Empty);
+        rng.Fill(Span<float>.Empty);
+        rng.Fill(Span<double>.Empty);
+        rng.Shuffle(Span<int>.Empty);
+        rng.Shuffle<int>([1]);
+        Assert.Equal(0, rng.NextInt32(1));
+        Assert.Equal(100L, rng.NextInt64(100, 101));
+        Assert.Empty(NormalDistribution.Standard.Sample(0, rng));
+        Assert.Empty(Bootstrap.Mean<int>([1], 0, rng));
+        Assert.Equal<double>([4.0, 4.0], Bootstrap.Mean<int>([4], 2, rng));
+    }
+
+    [Fact]
+    public void Bootstrap_PropagatesMissingValuesPerReplicateAndKeepsDrawing()
+    {
+        NaInt<int>[] sample = [NaInt<int>.Na, 42];
+        var rng = new Words(0, ulong.MaxValue);
+        var means = Bootstrap.Mean(sample, 2, rng);
+        Assert.True(double.IsNaN(means[0]));
+        Assert.Equal(42, means[1]);
+        double[] large = [double.MaxValue, double.MaxValue];
+        Assert.Equal(double.MaxValue, Assert.Single(Bootstrap.Mean(large, 1, new Philox(7))));
+    }
+
+    [Fact]
+    public void InvalidArguments_AreRejectedBeforeDrawing()
+    {
+        var rng = new Words();
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new Philox(-1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new Pcg64Dxsm(-1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => rng.NextUInt64(0));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => rng.NextUInt32(0));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => rng.NextInt32(0));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => rng.NextInt64(-1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => rng.NextInt32(9, 2));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => rng.NextInt64(long.MinValue, long.MinValue));
+        var normal = NormalDistribution.Standard;
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => normal.Sample(-1, rng));
+        _ = Assert.Throws<ArgumentNullException>(() => normal.Sample(null!));
+        _ = Assert.Throws<ArgumentNullException>(() => normal.Sample(0, null!));
+        _ = Assert.Throws<ArgumentNullException>(() => normal.Sample(Span<double>.Empty, null!));
+        _ = Assert.Throws<EmptySequenceException>(() => Bootstrap.Mean<int>([], 1, rng));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Bootstrap.Mean<int>([1], -1, rng));
+        _ = Assert.Throws<ArgumentNullException>(() => Bootstrap.Mean<int>([1], 1, null!));
+    }
+
+    private static RandomSource Create(bool philox, uint? stream = null) =>
+        philox ? new Philox(9876, stream) : new Pcg64Dxsm(9876, stream);
+
+    private static void AssertSameStream(IRandomSource first, IRandomSource second)
+    {
+        for (var i = 0; i < 32; i++)
+        {
+            Assert.Equal(first.NextUInt64(), second.NextUInt64());
+            Assert.Equal(first.NextUInt32(), second.NextUInt32());
+        }
+    }
+
+    private sealed class CountingBytes : Random
+    {
+        private byte _next;
+
+        public override void NextBytes(Span<byte> buffer)
+        {
+            foreach (ref var value in buffer)
+            {
+                value = _next++;
+            }
+        }
+    }
+
+    // A finite script also fails a test if a sampler consumes too many words.
+    private sealed class Words(params ulong[] words) : RandomSource
+    {
+        private int _index;
+
+        public override ulong NextUInt64() => words[_index++];
+    }
+}

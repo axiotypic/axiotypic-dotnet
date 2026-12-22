@@ -1,0 +1,63 @@
+# Reference values
+
+The Numerics tests compare their results with the JSON files in this directory. Python scripts write all of them
+except `nist.json`. The .NET build and tests only read the files, so they do not need Python.
+
+## Update the values
+
+Install [uv](https://docs.astral.sh/uv/), edit a script, and run it from this directory. For example:
+
+```shell
+uv run --locked statistical_resampling.py
+```
+
+To move to newer Python packages, edit `pyproject.toml`, run `uv lock`, and then run every script in the table.
+uv installs the Python version and the packages that the project names. With nothing changed, a script should leave
+its files as they were.
+
+Commit `uv.lock` and the JSON files with the change, and check any value that moved. Numerics follows
+NumPy's random streams, so review a change to `random_sequences.json` separately. It affects reproducibility.
+
+## Scripts
+
+| Script | Writes | Contents |
+| --- | --- | --- |
+| `generate.py` | `statistics.json`, `categories.json`, `resampling.json`, `hypothesis_tests.json`, `regression_normality.json` | NumPy, SciPy and pandas results for statistics, categories, calendar periods, hypothesis tests, simple regression and the Shapiro–Wilk test. |
+| `distributions.py` | `distributions.json` | Distribution values that mpmath calculates to at least 50 digits. It stops if SciPy disagrees. |
+| `random_vectors.py` | `random_sequences.json` | NumPy's seeded words, jumps, uniform draws, bounded integers, shuffles and bootstrap means, and SciPy quantiles of the uniform draws. |
+| `statistical_resampling.py` | `statistical_resampling.json` | SciPy's [bootstrap intervals and permutation tests](../../../Statistical-resampling.md), checked against separate NumPy draws, and NumPy's jackknife estimates. |
+| `clustering.py` | `clustering.json` | NumPy distances checked against SciPy, NumPy means and variances, and SciPy linkages, leaf orders and flat clusters. |
+| `tensor_reductions.py` | `tensor_reductions.json` | NumPy and SciPy [statistics along each dimension](../../../Tensor-reductions.md) of a tensor. |
+| `linear_algebra.py` | `linear_algebra.json` | NumPy and SciPy factors and solutions for [QR, LU, Cholesky and triangular systems](../../../Linear-algebra.md). |
+| `spectral.py` | `svd.json`, `symmetric_eigen.json` | [Singular values](../../../Linear-algebra.md#singular-value-decomposition) and [symmetric eigenproblems](../../../Linear-algebra.md#symmetric-eigenproblems) from NumPy, checked against SciPy, with rank, pseudoinverses and minimum-norm solutions. |
+| `least_squares.py` | `least_squares.json`, `nist_least_squares.json` | NumPy and SciPy [regression fits](../../../Least-squares.md), and NIST's certified results for its 11 linear datasets. |
+| `interpolation.py` | `interpolation.json` | [Linear, cubic and PCHIP interpolation and moving averages](../../../Interpolation.md) from NumPy and SciPy. |
+| `savitzky_golay.py` | `savitzky_golay.json` | SciPy's [Savitzky–Golay](../../../Interpolation.md) coefficients and filtered signals, checked against NumPy polynomial fits. |
+| `integration.py` | `integration.json` | [Sampled and adaptive integrals](../../../Integration.md) and Gauss–Legendre rules from SciPy, checked against NumPy and exact results. With `--print-rule` it writes no file and derives the Gauss–Kronrod constants. |
+| `ode.py` | `ode.json` | [Trajectories, dense output and event times](../../../Differential-equations.md) from SciPy, checked against exact solutions where there are any, and fixed-step results from NumPy matrix powers. |
+| `signal_processing.py` | `signal_processing.json` | [Fourier transforms, convolution and correlation](../../../Signal-processing.md) from NumPy and SciPy, checked against each other and direct lag products. |
+| `lbfgs.py` | `lbfgs.json` | SciPy's [unconstrained minima](../../../Optimization.md) of Rosenbrock functions and linear least squares, which NumPy also solves. |
+| `lbfgsb.py` | `lbfgsb.json` | The same two kinds of problem with bounds. |
+| `levenberg_marquardt.py` | `levenberg_marquardt.json` | SciPy's nonlinear least-squares fits. NumPy checks the linear cases. |
+| `nist_nonlinear.py` | `nist_nonlinear.json` | The observations, starting points and certified results of NIST's 27 nonlinear regression datasets. |
+| `optimization_models.py` | `optimization_models.json` | Gaussian fits from NumPy and logistic fits from SciPy, with their likelihoods. |
+| `scalar_minimization.py` | `scalar_minimization.json` | Minima on an interval from SciPy, checked against NumPy. |
+| `root_finding.py` | `root_finding.json` | Zeros between two bounds from SciPy. NumPy checks the polynomials. |
+
+## NIST data
+
+`least_squares.py` and `nist_nonlinear.py` download the original `.dat` files of NIST's
+[linear](https://www.itl.nist.gov/div898/strd/lls/lls.shtml) and
+[nonlinear](https://www.itl.nist.gov/div898/strd/nls/nls_main.shtml) regression datasets. To read local copies
+instead, pass `--nist-directory PATH`.
+
+`nist.json` is recorded by hand. It holds the observations, published results and source URLs of the linear datasets
+Norris, NoInt1 and NoInt2, and of the
+[Dataplot Shapiro–Wilk example](https://www.itl.nist.gov/div898/software/dataplot/refman1/auxillar/wilkshap.htm).
+`generate.py` also runs SciPy on the Dataplot observations.
+
+## Distribution coefficients
+
+`coefficients.py` derives the constants that the distributions use, and writes
+[`DistributionCoefficients.cs`](../../../src/Axiotypic.Numerics/DistributionCoefficients.cs). Run it only to change a
+fit.

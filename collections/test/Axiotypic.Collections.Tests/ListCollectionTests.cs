@@ -1,0 +1,252 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections;
+
+namespace Axiotypic.Collections.Generic;
+
+public class ListCollectionTests
+{
+    [Fact]
+    public void NonGenericList_UsesBackingListTypeAndNullChecks()
+    {
+        IList list = new ListCollection<string?>();
+        Assert.Equal(0, list.Add(null));
+        list.Insert(0, "first");
+        list.Remove(1);
+        Assert.True(list.Contains(null));
+        Assert.Equal(1, list.IndexOf(null));
+        IList snapshot = ReadOnlyListCollection.CreateRange((IEnumerable<string?>)list);
+        IList values = ReadOnlyValueCollection.CreateRange((IEnumerable<string?>)list);
+        Assert.True(snapshot.Contains(null));
+        Assert.Equal(1, values.IndexOf(null));
+        list.Remove(null);
+        Assert.Single(list);
+        _ = Assert.Throws<ArgumentException>(() => list[0] = 42);
+    }
+
+    [Fact]
+    public void NonGenericCopyTo_CanBoxValueTypes()
+    {
+        ICollection list = new ListCollection<int> { 1, 2 };
+        var array = new object?[3];
+        list.CopyTo(array, 1);
+        Assert.Equal([null, 1, 2], array);
+    }
+
+    [Fact]
+    public void CreateFromArray()
+    {
+        int[] items = [1, 2, 3, 4, 5, 6];
+        var collection = new ListCollection<int>(items);
+        Assert.Equal(6, collection.Count);
+    }
+
+    [Fact]
+    public void CreateFromInitialiser()
+    {
+        ListCollection<int> collection = [1, 2, 3, 4, 5, 6];
+        Assert.Equal(6, collection.Count);
+    }
+
+    [Fact]
+    public void IndexerGet()
+    {
+        ListCollection<int> collection = [1, 2, 3, 4, 5, 6];
+        Assert.Equal(1, collection[0]);
+        Assert.Equal(2, collection[1]);
+        Assert.Equal(3, collection[2]);
+        Assert.Equal(4, collection[3]);
+        Assert.Equal(5, collection[4]);
+        Assert.Equal(6, collection[5]);
+    }
+
+    [Fact]
+    public void AsReadOnly_ReturnsAnIndependentSnapshot()
+    {
+        ListCollection<int> collection = [1, 2, 3];
+        var snapshot = collection.AsReadOnly();
+
+        collection[0] = 5;
+        collection.Clear();
+
+        Assert.Equal([1, 2, 3], snapshot);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void InsertRange_OfTheSameItems_InsertsACopyOfThem(int index)
+    {
+        int[] original = [1, 2, 3];
+        int[] expected = [.. original[..index], .. original, .. original[index..]];
+
+        ListCollection<int> collection = [.. original];
+        collection.InsertRange(index, collection);
+
+        List<int> shared = [.. original];
+        var first = new WrappedList(shared);
+        first.InsertRange(index, new WrappedList(shared));
+
+        Assert.Equal(expected, collection);
+        Assert.Equal(expected, first);
+    }
+
+    [Fact]
+    public void AddRange_OfTheSameItems_AppendsACopyOfThem()
+    {
+        ListCollection<int> collection = [1, 2, 3];
+        collection.AddRange(collection);
+
+        List<int> shared = [1, 2, 3];
+        var first = new WrappedList(shared);
+        first.AddRange(new WrappedList(shared));
+
+        Assert.Equal([1, 2, 3, 1, 2, 3], collection);
+        Assert.Equal([1, 2, 3, 1, 2, 3], first);
+    }
+
+    private sealed class WrappedList(List<int> items) : ListCollection<int>(items);
+
+    [Fact]
+    public void InsertRange_And_AddRange_KeepTheOrderOfTheirItems()
+    {
+        ListCollection<int> collection = [1, 5];
+
+        collection.InsertRange(1, [2, 3]);
+        collection.InsertRange(3, Enumerable.Range(4, 1));
+        collection.AddRange([6, 7]);
+
+        Assert.Equal([1, 2, 3, 4, 5, 6, 7], collection);
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => collection.InsertRange(8, [8]));
+        _ = Assert.Throws<ArgumentNullException>(() => collection.InsertRange(0, null!));
+        _ = Assert.Throws<ArgumentNullException>(() => collection.AddRange(null!));
+    }
+
+    [Fact]
+    public void Slice_CopiesTheRange()
+    {
+        ListCollection<int> collection = [1, 2, 3, 4];
+
+        var slice = collection[1..3];
+        slice[0] = 9;
+
+        Assert.Equal([9, 3], slice);
+        Assert.Equal([1, 2, 3, 4], collection);
+        Assert.Empty(collection.Slice(4, 0));
+        _ = Assert.ThrowsAny<ArgumentException>(() => collection.Slice(3, 2));
+    }
+
+    [Fact]
+    public void Sort_OrdersAllItemsOrARange()
+    {
+        ListCollection<int> collection = [3, 1, 2];
+        collection.Sort();
+        Assert.Equal([1, 2, 3], collection);
+
+        collection.Sort((x, y) => y.CompareTo(x));
+        Assert.Equal([3, 2, 1], collection);
+
+        collection.Sort(1, 2, null);
+        Assert.Equal([3, 1, 2], collection);
+
+        ListCollection<string> words = ["b", "A", "a"];
+        words.Sort(StringComparer.Ordinal);
+        Assert.Equal(["A", "a", "b"], words);
+    }
+
+    [Fact]
+    public void Reverse_ReversesAllItemsOrARange()
+    {
+        ListCollection<int> collection = [1, 2, 3, 4];
+
+        collection.Reverse();
+        Assert.Equal([4, 3, 2, 1], collection);
+
+        collection.Reverse(1, 2);
+        Assert.Equal([4, 2, 3, 1], collection);
+    }
+
+    [Fact]
+    public void Find_ReturnsMatchesAndTheirIndexes()
+    {
+        ListCollection<int> collection = [1, 4, 5, 4, 1];
+
+        Assert.Equal(4, collection.Find(i => i > 1));
+        Assert.Equal(0, collection.Find(i => i > 9));
+        Assert.Equal([4, 5, 4], collection.FindAll(i => i > 1));
+
+        Assert.Equal(1, collection.FindIndex(i => i == 4));
+        Assert.Equal(3, collection.FindIndex(2, i => i == 4));
+        Assert.Equal(-1, collection.FindIndex(2, 1, i => i == 4));
+
+        Assert.Equal(3, collection.FindLastIndex(i => i == 4));
+        Assert.Equal(1, collection.FindLastIndex(2, i => i == 4));
+        Assert.Equal(-1, collection.FindLastIndex(2, 1, i => i == 4));
+    }
+
+    [Fact]
+    public void BinarySearch_ReturnsTheIndexOrTheComplementOfTheNextOne()
+    {
+        ListCollection<int> collection = [1, 3, 5, 7];
+
+        Assert.Equal(2, collection.BinarySearch(5));
+        Assert.Equal(~2, collection.BinarySearch(4));
+        Assert.Equal(~4, collection.BinarySearch(9));
+        Assert.Equal(~2, collection.BinarySearch(0, 2, 5, null));
+
+        ListCollection<string> words = ["a", "B"];
+        Assert.Equal(1, words.BinarySearch("b", StringComparer.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void RemoveRange_RemovesAllItemsInRange()
+    {
+        ListCollection<int> collection = [1, 2, 3, 4, 5];
+
+        collection.RemoveRange(1, 3);
+
+        Assert.Equal([1, 5], collection);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void RemoveRange_EmptyRangeDoesNotChangeCollection(int index)
+    {
+        ListCollection<int> collection = [1, 2, 3];
+
+        collection.RemoveRange(index, 0);
+
+        Assert.Equal([1, 2, 3], collection);
+    }
+
+    [Theory]
+    [InlineData(-1, 1)]
+    [InlineData(0, -1)]
+    [InlineData(2, 2)]
+    public void RemoveRange_InvalidRangeDoesNotChangeCollection(int index, int count)
+    {
+        ListCollection<int> collection = [1, 2, 3];
+
+        _ = Assert.ThrowsAny<ArgumentException>(() => collection.RemoveRange(index, count));
+
+        Assert.Equal([1, 2, 3], collection);
+    }
+
+    [Fact]
+    public void ToString_Int32()
+    {
+        ListCollection<int> collection = [1, 2, 3, 4, 5, 6, 7, 8];
+        Assert.Equal("[1,2,3,4,5,6,7,8]", collection.ToString());
+    }
+
+    [Fact]
+    public void ToString_Guid()
+    {
+        ListCollection<Guid> collection = [.. Enumerable.Range(1, 100).Select(i => Guid.NewGuid())];
+        var expected = $"[\"{string.Join("\",\"", collection.Select(i => i.ToString()))}\"]";
+        Assert.Equal(expected, collection.ToString());
+    }
+}

@@ -1,0 +1,388 @@
+#nullable enable
+abstract Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.GetKeyForItem(TValue item) -> TKey
+Axiotypic.Collections.Generic.CollectionOutputOptions
+Axiotypic.Collections.Generic.CollectionOutputOptions.CollectionOutputOptions() -> void
+Axiotypic.Collections.Generic.CollectionOutputOptions.InitialOutputCapacity.get -> int
+Axiotypic.Collections.Generic.CollectionOutputOptions.InitialOutputCapacity.set -> void
+Axiotypic.Collections.Generic.CollectionOutputOptions.MaximumCount.get -> int
+Axiotypic.Collections.Generic.CollectionOutputOptions.MaximumCount.set -> void
+Axiotypic.Collections.Generic.CollectionOutputOptions.QuoteNonNumericValues.get -> bool
+Axiotypic.Collections.Generic.CollectionOutputOptions.QuoteNonNumericValues.set -> void
+Axiotypic.Collections.Generic.CollectionWriter
+Axiotypic.Collections.Generic.DictionaryEqualityComparer<TKey, TValue>
+Axiotypic.Collections.Generic.DictionaryEqualityComparer<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>? x, Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>? y) -> bool
+Axiotypic.Collections.Generic.DictionaryEqualityComparer<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>? x, Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>? y) -> bool
+Axiotypic.Collections.Generic.DictionaryEqualityComparer<TKey, TValue>.Equals(System.Collections.Generic.IDictionary<TKey, TValue>? x, System.Collections.Generic.IDictionary<TKey, TValue>? y) -> bool
+Axiotypic.Collections.Generic.DictionaryEqualityComparer<TKey, TValue>.Equals(System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>? x, System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>? y) -> bool
+Axiotypic.Collections.Generic.DictionaryEqualityComparer<TKey, TValue>.GetHashCode(Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>! obj) -> int
+Axiotypic.Collections.Generic.DictionaryEqualityComparer<TKey, TValue>.GetHashCode(Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>! obj) -> int
+Axiotypic.Collections.Generic.DictionaryEqualityComparer<TKey, TValue>.GetHashCode(System.Collections.Generic.IDictionary<TKey, TValue>! obj) -> int
+Axiotypic.Collections.Generic.DictionaryEqualityComparer<TKey, TValue>.GetHashCode(System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>! obj) -> int
+Axiotypic.Collections.Generic.DictionaryEqualityComparer<TKey, TValue>.ValueComparer.get -> System.Collections.Generic.IEqualityComparer<TValue>!
+Axiotypic.Collections.Generic.IReadOnlyKeyedCollection<TKey, TItem>
+Axiotypic.Collections.Generic.IReadOnlyKeyedCollection<TKey, TItem>.this[TKey key].get -> TItem
+Axiotypic.Collections.Generic.ListCollection<T>
+Axiotypic.Collections.Generic.ListCollection<T>.Add(T item) -> void
+Axiotypic.Collections.Generic.ListCollection<T>.AddRange(System.Collections.Generic.IEnumerable<T>! collection) -> void
+Axiotypic.Collections.Generic.ListCollection<T>.AsReadOnly() -> Axiotypic.Collections.Generic.ReadOnlyListCollection<T>!
+Axiotypic.Collections.Generic.ListCollection<T>.AsSpan() -> System.ReadOnlySpan<T>
+Axiotypic.Collections.Generic.ListCollection<T>.BinarySearch(int index, int count, T item, System.Collections.Generic.IComparer<T>? comparer) -> int
+Axiotypic.Collections.Generic.ListCollection<T>.BinarySearch(T item) -> int
+Axiotypic.Collections.Generic.ListCollection<T>.BinarySearch(T item, System.Collections.Generic.IComparer<T>? comparer) -> int
+Axiotypic.Collections.Generic.ListCollection<T>.Clear() -> void
+Axiotypic.Collections.Generic.ListCollection<T>.Contains(T item) -> bool
+Axiotypic.Collections.Generic.ListCollection<T>.Contains(T item, System.Collections.Generic.IEqualityComparer<T>! comparer) -> bool
+Axiotypic.Collections.Generic.ListCollection<T>.CopyTo(T[]! array, int arrayIndex) -> void
+Axiotypic.Collections.Generic.ListCollection<T>.Count.get -> int
+Axiotypic.Collections.Generic.ListCollection<T>.EnsureCapacity(int capacity) -> int
+Axiotypic.Collections.Generic.ListCollection<T>.Find(System.Predicate<T>! match) -> T?
+Axiotypic.Collections.Generic.ListCollection<T>.FindAll(System.Predicate<T>! match) -> Axiotypic.Collections.Generic.ListCollection<T>!
+Axiotypic.Collections.Generic.ListCollection<T>.FindIndex(int startIndex, int count, System.Predicate<T>! match) -> int
+Axiotypic.Collections.Generic.ListCollection<T>.FindIndex(int startIndex, System.Predicate<T>! match) -> int
+Axiotypic.Collections.Generic.ListCollection<T>.FindIndex(System.Predicate<T>! match) -> int
+Axiotypic.Collections.Generic.ListCollection<T>.FindLastIndex(int startIndex, int count, System.Predicate<T>! match) -> int
+Axiotypic.Collections.Generic.ListCollection<T>.FindLastIndex(int startIndex, System.Predicate<T>! match) -> int
+Axiotypic.Collections.Generic.ListCollection<T>.FindLastIndex(System.Predicate<T>! match) -> int
+Axiotypic.Collections.Generic.ListCollection<T>.ForEach(System.Action<T>! action) -> void
+Axiotypic.Collections.Generic.ListCollection<T>.GetEnumerator() -> System.Collections.Generic.IEnumerator<T>!
+Axiotypic.Collections.Generic.ListCollection<T>.IndexOf(T item) -> int
+Axiotypic.Collections.Generic.ListCollection<T>.IndexOf(T item, int index) -> int
+Axiotypic.Collections.Generic.ListCollection<T>.Insert(int index, T item) -> void
+Axiotypic.Collections.Generic.ListCollection<T>.InsertRange(int index, System.Collections.Generic.IEnumerable<T>! collection) -> void
+Axiotypic.Collections.Generic.ListCollection<T>.IsReadOnly.get -> bool
+Axiotypic.Collections.Generic.ListCollection<T>.LastIndexOf(T item) -> int
+Axiotypic.Collections.Generic.ListCollection<T>.LastIndexOf(T item, int index) -> int
+Axiotypic.Collections.Generic.ListCollection<T>.LastIndexOf(T item, int index, int count) -> int
+Axiotypic.Collections.Generic.ListCollection<T>.ListCollection() -> void
+Axiotypic.Collections.Generic.ListCollection<T>.ListCollection(int count) -> void
+Axiotypic.Collections.Generic.ListCollection<T>.ListCollection(System.Collections.Generic.IEnumerable<T>! collection) -> void
+Axiotypic.Collections.Generic.ListCollection<T>.ListCollection(System.Collections.Generic.List<T>! collection) -> void
+Axiotypic.Collections.Generic.ListCollection<T>.Remove(T item) -> bool
+Axiotypic.Collections.Generic.ListCollection<T>.RemoveAll(System.Predicate<T>! match) -> int
+Axiotypic.Collections.Generic.ListCollection<T>.RemoveAt(int index) -> void
+Axiotypic.Collections.Generic.ListCollection<T>.RemoveRange(int index, int count) -> void
+Axiotypic.Collections.Generic.ListCollection<T>.Reverse() -> void
+Axiotypic.Collections.Generic.ListCollection<T>.Reverse(int index, int count) -> void
+Axiotypic.Collections.Generic.ListCollection<T>.Slice(int start, int length) -> Axiotypic.Collections.Generic.ListCollection<T>!
+Axiotypic.Collections.Generic.ListCollection<T>.Sort() -> void
+Axiotypic.Collections.Generic.ListCollection<T>.Sort(int index, int count, System.Collections.Generic.IComparer<T>? comparer) -> void
+Axiotypic.Collections.Generic.ListCollection<T>.Sort(System.Collections.Generic.IComparer<T>? comparer) -> void
+Axiotypic.Collections.Generic.ListCollection<T>.Sort(System.Comparison<T>! comparison) -> void
+Axiotypic.Collections.Generic.ListCollection<T>.SyncRoot.get -> object!
+Axiotypic.Collections.Generic.ListCollection<T>.this[int index].get -> T
+Axiotypic.Collections.Generic.ListCollection<T>.this[int index].set -> void
+Axiotypic.Collections.Generic.ListCollection<T>.ToArray() -> T[]!
+Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>
+Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.Clear() -> void
+Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.Contains(TItem item) -> bool
+Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.Contains(TKey key) -> bool
+Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.Count.get -> int
+Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.GetEnumerator() -> System.Collections.Generic.IEnumerator<TItem>!
+Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.IndexOf(TItem item) -> int
+Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.IsFixedSize.get -> bool
+Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.IsReadOnly.get -> bool
+Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.IsSynchronized.get -> bool
+Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.ReadOnlyKeyedCollection(System.Collections.ObjectModel.KeyedCollection<TKey, TItem>! collection) -> void
+Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.SyncRoot.get -> object!
+Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.this[int index].get -> TItem
+Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.this[int index].set -> void
+Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.this[TKey key].get -> TItem
+Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.this[TKey key].set -> void
+Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>
+Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.Contains(TValue item) -> bool
+Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.ContainsKey(TKey key) -> bool
+Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.CopyTo(TValue[]! array, int arrayIndex) -> void
+Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.Count.get -> int
+Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.GetEnumerator() -> System.Collections.Generic.IEnumerator<TValue>!
+Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.Keys.get -> System.Collections.Generic.IReadOnlyCollection<TKey>!
+Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.ReadOnlyKeyedValueCollection() -> void
+Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.ReadOnlyKeyedValueCollection(System.Collections.Generic.IEnumerable<TValue>! list) -> void
+Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.this[TKey key].get -> TValue
+Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.ToDictionary() -> System.Collections.Generic.Dictionary<TKey, TValue>!
+Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.TryGetValue(TKey key, out TValue item) -> bool
+Axiotypic.Collections.Generic.ReadOnlyListCollection
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.AsSpan() -> System.ReadOnlySpan<T>
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.BinarySearch(int index, int count, T item, System.Collections.Generic.IComparer<T>? comparer) -> int
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.BinarySearch(T item) -> int
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.BinarySearch(T item, System.Collections.Generic.IComparer<T>? comparer) -> int
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.Contains(T item) -> bool
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.Contains(T item, System.Collections.Generic.IEqualityComparer<T>! comparer) -> bool
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.CopyTo(T[]! array, int arrayIndex) -> void
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.Count.get -> int
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.Find(System.Predicate<T>! match) -> T?
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.FindAll(System.Predicate<T>! match) -> Axiotypic.Collections.Generic.ReadOnlyListCollection<T>!
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.FindIndex(int startIndex, int count, System.Predicate<T>! match) -> int
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.FindIndex(int startIndex, System.Predicate<T>! match) -> int
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.FindIndex(System.Predicate<T>! match) -> int
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.FindLastIndex(int startIndex, int count, System.Predicate<T>! match) -> int
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.FindLastIndex(int startIndex, System.Predicate<T>! match) -> int
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.FindLastIndex(System.Predicate<T>! match) -> int
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.ForEach(System.Action<T>! action) -> void
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.GetEnumerator() -> System.Collections.Generic.IEnumerator<T>!
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.IndexOf(T item) -> int
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.IndexOf(T item, int index) -> int
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.LastIndexOf(T item) -> int
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.LastIndexOf(T item, int index) -> int
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.LastIndexOf(T item, int index, int count) -> int
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.ReadOnlyListCollection() -> void
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.ReadOnlyListCollection(System.Collections.Generic.IEnumerable<T>! items) -> void
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.Slice(int start, int length) -> Axiotypic.Collections.Generic.ReadOnlyListCollection<T>!
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.this[int index].get -> T
+Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.ToArray() -> T[]!
+Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>
+Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.ContainsKey(TKey key) -> bool
+Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.Count.get -> int
+Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.GetEnumerator() -> System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<TKey, TValue>>!
+Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.Keys.get -> System.Collections.Generic.IEnumerable<TKey>!
+Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.ReadOnlySortedValueDictionary() -> void
+Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.ReadOnlySortedValueDictionary(System.Collections.Generic.IDictionary<TKey, TValue>! source, System.Collections.Generic.IComparer<TKey>? comparer = null) -> void
+Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.ReadOnlySortedValueDictionary(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey, TValue>>! collection, System.Collections.Generic.IComparer<TKey>? comparer = null) -> void
+Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.this[TKey key].get -> TValue
+Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.TryGetValue(TKey key, out TValue value) -> bool
+Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.Values.get -> System.Collections.Generic.IEnumerable<TValue>!
+Axiotypic.Collections.Generic.ReadOnlyValueCollection
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.AsSpan() -> System.ReadOnlySpan<T>
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.Contains(T item) -> bool
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.CopyTo(T[]! array, int arrayIndex) -> void
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.Count.get -> int
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.Enumerator
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.Enumerator.Current.get -> T
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.Enumerator.Dispose() -> void
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.Enumerator.Enumerator() -> void
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.Enumerator.Enumerator(Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>! collection) -> void
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.Enumerator.MoveNext() -> bool
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.GetEnumerator() -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.Enumerator
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.IndexOf(T item) -> int
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.ReadOnlyValueCollection() -> void
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.ReadOnlyValueCollection(System.Collections.Generic.IEnumerable<T>! list) -> void
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.ReadOnlyValueCollection(System.Collections.Generic.List<T>! items, bool noCopy) -> void
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.this[int index].get -> T
+Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>
+Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.ContainsKey(TKey key) -> bool
+Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.Count.get -> int
+Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.GetEnumerator() -> System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<TKey, TValue>>!
+Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.Keys.get -> System.Collections.Generic.IEnumerable<TKey>!
+Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.ReadOnlyValueDictionary() -> void
+Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.ReadOnlyValueDictionary(System.Collections.Generic.IDictionary<TKey, TValue>! source, System.Collections.Generic.IEqualityComparer<TKey>? comparer = null) -> void
+Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.ReadOnlyValueDictionary(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey, TValue>>! collection, System.Collections.Generic.IEqualityComparer<TKey>? comparer = null) -> void
+Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.this[TKey key].get -> TValue
+Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.TryGetValue(TKey key, out TValue value) -> bool
+Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.Values.get -> System.Collections.Generic.IEnumerable<TValue>!
+Axiotypic.Collections.Generic.ReadOnlyValueSet
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.Contains(T item) -> bool
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.CopyTo(T[]! array, int arrayIndex) -> void
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.Count.get -> int
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.GetEnumerator() -> System.Collections.Generic.IEnumerator<T>!
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.IsProperSubsetOf(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.IsProperSupersetOf(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.IsSubsetOf(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.IsSupersetOf(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.Overlaps(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.ReadOnlyValueSet() -> void
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.ReadOnlyValueSet(System.Collections.Generic.HashSet<T>! set, bool noCopy) -> void
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.ReadOnlyValueSet(System.Collections.Generic.IEnumerable<T>! set) -> void
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.SetEquals(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.ReadOnlyWrappedSet
+Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>
+Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>.Contains(T item) -> bool
+Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>.Count.get -> int
+Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>.GetEnumerator() -> System.Collections.Generic.IEnumerator<T>!
+Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>.IsEmpty.get -> bool
+Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>.IsProperSubsetOf(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>.IsProperSupersetOf(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>.IsSubsetOf(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>.IsSupersetOf(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>.Overlaps(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>.ReadOnlyWrappedSet() -> void
+Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>.ReadOnlyWrappedSet(System.Collections.Generic.IEnumerable<T>! set) -> void
+Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>.ReadOnlyWrappedSet(System.Collections.Generic.IReadOnlySet<T>! set) -> void
+Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>.SetEquals(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.Set
+Axiotypic.Collections.Generic.Set<T>
+Axiotypic.Collections.Generic.Set<T>.Add(T item) -> bool
+Axiotypic.Collections.Generic.Set<T>.AsReadOnly() -> Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>!
+Axiotypic.Collections.Generic.Set<T>.Clear() -> void
+Axiotypic.Collections.Generic.Set<T>.Contains(T item) -> bool
+Axiotypic.Collections.Generic.Set<T>.CopyTo(T[]! array, int arrayIndex) -> void
+Axiotypic.Collections.Generic.Set<T>.Count.get -> int
+Axiotypic.Collections.Generic.Set<T>.ExceptWith(System.Collections.Generic.IEnumerable<T>! other) -> void
+Axiotypic.Collections.Generic.Set<T>.GetEnumerator() -> System.Collections.Generic.IEnumerator<T>!
+Axiotypic.Collections.Generic.Set<T>.IntersectWith(System.Collections.Generic.IEnumerable<T>! other) -> void
+Axiotypic.Collections.Generic.Set<T>.IsEmpty.get -> bool
+Axiotypic.Collections.Generic.Set<T>.IsProperSubsetOf(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.Set<T>.IsProperSupersetOf(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.Set<T>.IsReadOnly.get -> bool
+Axiotypic.Collections.Generic.Set<T>.IsSubsetOf(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.Set<T>.IsSupersetOf(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.Set<T>.Overlaps(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.Set<T>.Remove(T item) -> bool
+Axiotypic.Collections.Generic.Set<T>.Set() -> void
+Axiotypic.Collections.Generic.Set<T>.Set(System.Collections.Generic.IEnumerable<T>! set) -> void
+Axiotypic.Collections.Generic.Set<T>.Set(System.Collections.Generic.ISet<T>! set) -> void
+Axiotypic.Collections.Generic.Set<T>.SetEquals(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.Set<T>.SymmetricExceptWith(System.Collections.Generic.IEnumerable<T>! other) -> void
+Axiotypic.Collections.Generic.Set<T>.UnionWith(System.Collections.Generic.IEnumerable<T>! other) -> void
+Axiotypic.Collections.Generic.ValueCollection<T>
+Axiotypic.Collections.Generic.ValueCollection<T>.Equals(Axiotypic.Collections.Generic.ValueCollection<T>? other) -> bool
+Axiotypic.Collections.Generic.ValueCollection<T>.ValueCollection() -> void
+Axiotypic.Collections.Generic.ValueCollection<T>.ValueCollection(System.Collections.Generic.IEnumerable<T>! list) -> void
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.Add(TKey key, TValue value) -> void
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.AsReadOnly() -> Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>!
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.Clear() -> void
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.Contains(System.Collections.Generic.KeyValuePair<TKey, TValue> item) -> bool
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.ContainsKey(TKey key) -> bool
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.Count.get -> int
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>? other) -> bool
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.GetEnumerator() -> System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<TKey, TValue>>!
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.IsReadOnly.get -> bool
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.Keys.get -> System.Collections.Generic.ICollection<TKey>!
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.Remove(TKey key) -> bool
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.SyncRoot.get -> object!
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.this[TKey key].get -> TValue
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.this[TKey key].set -> void
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.TryGetValue(TKey key, out TValue value) -> bool
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.ValueDictionary() -> void
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.ValueDictionary(System.Collections.Generic.IDictionary<TKey, TValue>! source) -> void
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.ValueDictionary(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey, TValue>>! collection) -> void
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.Values.get -> System.Collections.Generic.ICollection<TValue>!
+Axiotypic.Collections.Generic.ValueSet
+Axiotypic.Collections.Generic.ValueSet<T>
+Axiotypic.Collections.Generic.ValueSet<T>.Add(T item) -> bool
+Axiotypic.Collections.Generic.ValueSet<T>.Clear() -> void
+Axiotypic.Collections.Generic.ValueSet<T>.Contains(T item) -> bool
+Axiotypic.Collections.Generic.ValueSet<T>.CopyTo(T[]! array, int arrayIndex) -> void
+Axiotypic.Collections.Generic.ValueSet<T>.Count.get -> int
+Axiotypic.Collections.Generic.ValueSet<T>.ExceptWith(System.Collections.Generic.IEnumerable<T>! other) -> void
+Axiotypic.Collections.Generic.ValueSet<T>.GetEnumerator() -> System.Collections.Generic.IEnumerator<T>!
+Axiotypic.Collections.Generic.ValueSet<T>.IntersectWith(System.Collections.Generic.IEnumerable<T>! other) -> void
+Axiotypic.Collections.Generic.ValueSet<T>.IsProperSubsetOf(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.ValueSet<T>.IsProperSupersetOf(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.ValueSet<T>.IsSubsetOf(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.ValueSet<T>.IsSupersetOf(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.ValueSet<T>.Overlaps(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.ValueSet<T>.Remove(T item) -> bool
+Axiotypic.Collections.Generic.ValueSet<T>.SetEquals(System.Collections.Generic.IEnumerable<T>! other) -> bool
+Axiotypic.Collections.Generic.ValueSet<T>.SymmetricExceptWith(System.Collections.Generic.IEnumerable<T>! other) -> void
+Axiotypic.Collections.Generic.ValueSet<T>.UnionWith(System.Collections.Generic.IEnumerable<T>! other) -> void
+Axiotypic.Collections.Generic.ValueSet<T>.ValueSet() -> void
+Axiotypic.Collections.Generic.ValueSet<T>.ValueSet(System.Collections.Generic.HashSet<T>! set, bool noCopy) -> void
+Axiotypic.Collections.Generic.ValueSet<T>.ValueSet(System.Collections.Generic.IEnumerable<T>! set) -> void
+Axiotypic.Collections.Memory.ArrayBuilder
+override Axiotypic.Collections.Generic.ListCollection<T>.ToString() -> string!
+override Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.Equals(object? obj) -> bool
+override Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.GetHashCode() -> int
+override Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.ToString() -> string!
+override Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.Equals(object? obj) -> bool
+override Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.GetHashCode() -> int
+override Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.ToString() -> string!
+override Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.Equals(object? obj) -> bool
+override Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.GetHashCode() -> int
+override Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.ToString() -> string!
+override Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.Equals(object? obj) -> bool
+override Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.GetHashCode() -> int
+override Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.ToString() -> string!
+override Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.Equals(object? obj) -> bool
+override Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.GetHashCode() -> int
+override Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.ToString() -> string!
+override Axiotypic.Collections.Generic.ValueCollection<T>.Equals(object? obj) -> bool
+override Axiotypic.Collections.Generic.ValueCollection<T>.GetHashCode() -> int
+override Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.Equals(object? obj) -> bool
+override Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.GetHashCode() -> int
+override Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.ToString() -> string!
+override Axiotypic.Collections.Generic.ValueSet<T>.Equals(object? obj) -> bool
+override Axiotypic.Collections.Generic.ValueSet<T>.GetHashCode() -> int
+override Axiotypic.Collections.Generic.ValueSet<T>.ToString() -> string!
+static Axiotypic.Collections.Generic.CollectionWriter.WriteToString<T>(System.Collections.Generic.IEnumerable<T>! collection) -> string!
+static Axiotypic.Collections.Generic.CollectionWriter.WriteToString<T>(System.Collections.Generic.IEnumerable<T>! collection, Axiotypic.Collections.Generic.CollectionOutputOptions! options) -> string!
+static Axiotypic.Collections.Generic.CollectionWriter.WriteToString<TKey, TValue>(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey, TValue>>! collection) -> string!
+static Axiotypic.Collections.Generic.CollectionWriter.WriteToString<TKey, TValue>(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey, TValue>>! collection, Axiotypic.Collections.Generic.CollectionOutputOptions! options) -> string!
+static Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.operator !=(Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>? left, Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>? right) -> bool
+static Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.operator ==(Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>? left, Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>? right) -> bool
+static Axiotypic.Collections.Generic.ReadOnlyListCollection.Create<T>(System.ReadOnlySpan<T> items) -> Axiotypic.Collections.Generic.ReadOnlyListCollection<T>!
+static Axiotypic.Collections.Generic.ReadOnlyListCollection.Create<T>(System.Span<T> items) -> Axiotypic.Collections.Generic.ReadOnlyListCollection<T>!
+static Axiotypic.Collections.Generic.ReadOnlyListCollection.CreateRange<T>(System.Collections.Generic.IEnumerable<T>! items) -> Axiotypic.Collections.Generic.ReadOnlyListCollection<T>!
+static Axiotypic.Collections.Generic.ReadOnlyListCollection.CreateUnsafe<T>(System.Collections.Generic.List<T>! items) -> Axiotypic.Collections.Generic.ReadOnlyListCollection<T>!
+static Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.explicit operator Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>!(Axiotypic.Collections.Generic.ListCollection<System.Collections.Generic.KeyValuePair<TKey, TValue>>! value) -> Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>!
+static Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.explicit operator Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>!(System.Collections.Generic.Dictionary<TKey, TValue>! value) -> Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>!
+static Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.explicit operator Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>!(System.Collections.Generic.KeyValuePair<TKey, TValue>[]! value) -> Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>!
+static Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.explicit operator Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>!(System.Collections.ObjectModel.Collection<System.Collections.Generic.KeyValuePair<TKey, TValue>>! value) -> Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>!
+static Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.operator !=(Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>? left, Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>? right) -> bool
+static Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.operator ==(Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>? left, Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>? right) -> bool
+static Axiotypic.Collections.Generic.ReadOnlyValueCollection.Create<T>(System.ReadOnlySpan<T> items) -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueCollection.Create<T>(System.Span<T> items) -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueCollection.CreateRange<T>(System.Collections.Generic.IEnumerable<T>! items) -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueCollection.CreateUnsafe<T>(System.Collections.Generic.List<T>! items) -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.explicit operator Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>!(Axiotypic.Collections.Generic.ListCollection<T>! collection) -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.explicit operator Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>!(Axiotypic.Collections.Generic.ReadOnlyListCollection<T>! collection) -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.explicit operator Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>!(System.Collections.Generic.HashSet<T>! collection) -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.explicit operator Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>!(System.Collections.ObjectModel.Collection<T>! collection) -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.explicit operator Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>!(System.Collections.ObjectModel.ReadOnlyCollection<T>! collection) -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.explicit operator Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>!(T[]! collection) -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.operator !=(Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>? left, Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>? right) -> bool
+static Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.operator ==(Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>? left, Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>? right) -> bool
+static Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.explicit operator Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>!(Axiotypic.Collections.Generic.ListCollection<System.Collections.Generic.KeyValuePair<TKey, TValue>>! value) -> Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>!
+static Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.explicit operator Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>!(System.Collections.Generic.Dictionary<TKey, TValue>! value) -> Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>!
+static Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.explicit operator Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>!(System.Collections.Generic.KeyValuePair<TKey, TValue>[]! value) -> Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>!
+static Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.explicit operator Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>!(System.Collections.ObjectModel.Collection<System.Collections.Generic.KeyValuePair<TKey, TValue>>! value) -> Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>!
+static Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.operator !=(Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>? left, Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>? right) -> bool
+static Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.operator ==(Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>? left, Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>? right) -> bool
+static Axiotypic.Collections.Generic.ReadOnlyValueSet.Create<T>(System.ReadOnlySpan<T> items) -> Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.explicit operator Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!(Axiotypic.Collections.Generic.ListCollection<T>! collection) -> Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.explicit operator Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!(Axiotypic.Collections.Generic.ReadOnlyListCollection<T>! collection) -> Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.explicit operator Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!(System.Collections.Generic.HashSet<T>! collection) -> Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.explicit operator Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!(System.Collections.ObjectModel.Collection<T>! collection) -> Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.explicit operator Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!(System.Collections.ObjectModel.ReadOnlyCollection<T>! collection) -> Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.explicit operator Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!(T[]! collection) -> Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.operator !=(Axiotypic.Collections.Generic.ReadOnlyValueSet<T>? left, Axiotypic.Collections.Generic.ReadOnlyValueSet<T>? right) -> bool
+static Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.operator ==(Axiotypic.Collections.Generic.ReadOnlyValueSet<T>? left, Axiotypic.Collections.Generic.ReadOnlyValueSet<T>? right) -> bool
+static Axiotypic.Collections.Generic.ReadOnlyWrappedSet.Create<T>(System.Collections.Generic.IReadOnlySet<T>! set) -> Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>!
+static Axiotypic.Collections.Generic.ReadOnlyWrappedSet.Create<T>(System.ReadOnlySpan<T> span) -> Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>!
+static Axiotypic.Collections.Generic.Set.Create<T>(System.Collections.Generic.ISet<T>! set) -> Axiotypic.Collections.Generic.Set<T>!
+static Axiotypic.Collections.Generic.Set.Create<T>(System.ReadOnlySpan<T> span) -> Axiotypic.Collections.Generic.Set<T>!
+static Axiotypic.Collections.Generic.ValueCollection<T>.operator !=(Axiotypic.Collections.Generic.ValueCollection<T>? left, Axiotypic.Collections.Generic.ValueCollection<T>? right) -> bool
+static Axiotypic.Collections.Generic.ValueCollection<T>.operator ==(Axiotypic.Collections.Generic.ValueCollection<T>? left, Axiotypic.Collections.Generic.ValueCollection<T>? right) -> bool
+static Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.operator !=(Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>? left, Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>? right) -> bool
+static Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.operator ==(Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>? left, Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>? right) -> bool
+static Axiotypic.Collections.Generic.ValueSet.Create<T>(System.ReadOnlySpan<T> items) -> Axiotypic.Collections.Generic.ValueSet<T>!
+static Axiotypic.Collections.Generic.ValueSet<T>.operator !=(Axiotypic.Collections.Generic.ValueSet<T>? left, Axiotypic.Collections.Generic.ValueSet<T>? right) -> bool
+static Axiotypic.Collections.Generic.ValueSet<T>.operator ==(Axiotypic.Collections.Generic.ValueSet<T>? left, Axiotypic.Collections.Generic.ValueSet<T>? right) -> bool
+static readonly Axiotypic.Collections.Generic.CollectionOutputOptions.Default -> Axiotypic.Collections.Generic.CollectionOutputOptions!
+static readonly Axiotypic.Collections.Generic.DictionaryEqualityComparer<TKey, TValue>.Default -> Axiotypic.Collections.Generic.DictionaryEqualityComparer<TKey, TValue>!
+static readonly Axiotypic.Collections.Generic.ListCollection<T>.Empty -> Axiotypic.Collections.Generic.ListCollection<T>!
+static readonly Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.Empty -> Axiotypic.Collections.Generic.ReadOnlyListCollection<T>!
+static readonly Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.Empty -> Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>!
+static readonly Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.Empty -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>!
+static readonly Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.Empty -> Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>!
+static readonly Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.Empty -> Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!
+static readonly Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>.Empty -> Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>!
+static readonly Axiotypic.Collections.Generic.ValueCollection<T>.Empty -> Axiotypic.Collections.Generic.ValueCollection<T>!
+static readonly Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.Empty -> Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>!
+static readonly Axiotypic.Collections.Generic.ValueSet<T>.Empty -> Axiotypic.Collections.Generic.ValueSet<T>!
+virtual Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.CopyTo(System.Array! array, int index) -> void
+virtual Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>? other) -> bool
+virtual Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>? other) -> bool
+virtual Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.Equals(Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>? other) -> bool
+virtual Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>? other) -> bool
+virtual Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.Equals(Axiotypic.Collections.Generic.ReadOnlyValueSet<T>? other) -> bool
+virtual Axiotypic.Collections.Generic.ValueSet<T>.Equals(Axiotypic.Collections.Generic.ValueSet<T>? other) -> bool
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.Add(T item) -> void
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.AddRange(System.Collections.Generic.IEnumerable<T>! items) -> void
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.ArrayBuilder() -> void
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.ArrayBuilder(bool rentFromPool) -> void
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.ArrayBuilder(int capacity, bool rentFromPool = false) -> void
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.ArrayBuilder(System.Span<T> initialBuffer) -> void
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.ArrayBuilder(System.Span<T> initialBuffer, bool rentFromPool) -> void
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.Buffer.get -> System.ReadOnlySpan<T>
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.BufferAllocated.get -> bool
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.Capacity.get -> int
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.Count.get -> int
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.Dispose() -> void
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.this[int index].get -> T
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.ToArray() -> T[]!
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.ToMemory() -> System.Memory<T>
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.ToReadOnlyMemory() -> System.ReadOnlyMemory<T>

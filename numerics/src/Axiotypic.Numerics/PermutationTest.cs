@@ -1,0 +1,421 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
+
+namespace Axiotypic.Numerics;
+
+/// <summary>Tests statistics by exchanging labels or permuting the pairings of two samples.</summary>
+/// <remarks>
+/// When the number of label assignments fits the iteration budget, the test counts them all without
+/// consuming random words. Otherwise it samples assignments independently and adds one to both the
+/// tail count and the denominator. Ties count in both tails. A two-sided test doubles the smaller
+/// tail probability, capped at one. A nonfinite statistic gives a NaN p-value without skipping draws.
+/// </remarks>
+public static class PermutationTest
+{
+    /// <summary>Tests whether observations are exchangeable between two independent samples.</summary>
+    /// <remarks>
+    /// The statistic must be invariant to the order within each group. Exact enumeration considers
+    /// each partition of the pooled observations into groups of the original sizes once. Randomized
+    /// tests shuffle a fresh copy of the pooled observations at every iteration.
+    /// </remarks>
+    /// <exception cref="EmptySequenceException">Either sample is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The iteration count is not positive or the alternative is unknown.
+    /// </exception>
+    public static PermutationTestResult TwoSample<T>(
+        ReadOnlySpan<T> x,
+        ReadOnlySpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        int iterations,
+        IRandomSource rng,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
+    {
+        Validate(x, y, statistic, iterations, rng, alternative, paired: false);
+
+        var length = checked(x.Length + y.Length);
+        var counts = new TailCounts(statistic(x, y));
+        using var buffer = new ResampleBuffer<T>(length);
+        var pooled = buffer.Values;
+        var first = pooled[..x.Length];
+        var second = pooled[x.Length..];
+
+        var exact = CanEnumeratePartitions(length, Math.Min(x.Length, y.Length), iterations);
+        if (exact)
+        {
+            // Select positions for the first group, leaving the complement for the second.
+            using var selection = new ResampleBuffer<int>(x.Length);
+            var positions = selection.Values;
+            for (var i = 0; i < positions.Length; i++)
+            {
+                positions[i] = i;
+            }
+
+            do
+            {
+                var selected = 0;
+                for (var i = 0; i < length; i++)
+                {
+                    var value = i < x.Length ? x[i] : y[i - x.Length];
+                    if (selected < positions.Length && i == positions[selected])
+                    {
+                        first[selected++] = value;
+                    }
+                    else
+                    {
+                        second[i - selected] = value;
+                    }
+                }
+
+                counts.Add(statistic(first, second));
+            }
+            while (NextPartition(positions, length));
+        }
+        else
+        {
+            for (var i = 0; i < iterations; i++)
+            {
+                x.CopyTo(first);
+                y.CopyTo(second);
+                rng.Shuffle(pooled);
+                counts.Add(statistic(first, second));
+            }
+        }
+
+        return counts.Result(exact, alternative);
+    }
+
+    /// <inheritdoc cref="TwoSample{T}(ReadOnlySpan{T}, ReadOnlySpan{T},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double}, int, IRandomSource, AlternativeHypothesis)"/>
+    [OverloadResolutionPriority(-1)]
+    public static PermutationTestResult TwoSample<T>(
+        ReadOnlyTensorSpan<T> x,
+        ReadOnlyTensorSpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        int iterations,
+        IRandomSource rng,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
+    {
+        using var first = new TensorSample<T>(x);
+        using var second = new TensorSample<T>(y);
+        return TwoSample(first.Values, second.Values, statistic, iterations, rng, alternative);
+    }
+
+    /// <inheritdoc cref="TwoSample{T}(ReadOnlySpan{T}, ReadOnlySpan{T},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double}, int, IRandomSource, AlternativeHypothesis)"/>
+    public static PermutationTestResult TwoSample<T>(
+        IReadOnlySeries<T> x,
+        IReadOnlySeries<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        int iterations,
+        IRandomSource rng,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
+        where T : IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(x);
+        ArgumentNullException.ThrowIfNull(y);
+        return TwoSample(x.AsReadOnlySpan(), y.AsReadOnlySpan(), statistic, iterations, rng, alternative);
+    }
+
+    /// <summary>Tests whether labels are exchangeable within each pair of observations.</summary>
+    /// <remarks>
+    /// Observations at the same position form a pair. Each pair can swap labels independently,
+    /// giving two to the power of the sample length possible assignments.
+    /// </remarks>
+    /// <exception cref="NumericsArgumentException">The samples differ in length or are empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The iteration count is not positive or the alternative is unknown.
+    /// </exception>
+    public static PermutationTestResult Paired<T>(
+        ReadOnlySpan<T> x,
+        ReadOnlySpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        int iterations,
+        IRandomSource rng,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
+    {
+        Validate(x, y, statistic, iterations, rng, alternative, paired: true);
+
+        // At 31 pairs even the largest int budget cannot cover all assignments.
+        var exact = x.Length < 31 && (1 << x.Length) <= iterations;
+        var permutations = exact ? 1 << x.Length : iterations;
+        var counts = new TailCounts(statistic(x, y));
+        using var first = new ResampleBuffer<T>(x.Length);
+        using var second = new ResampleBuffer<T>(y.Length);
+        var a = first.Values;
+        var b = second.Values;
+        for (var i = 0; i < permutations; i++)
+        {
+            for (var j = 0; j < x.Length; j++)
+            {
+                // Shuffling two elements in NumPy swaps them when the low bit is zero.
+                var swap = exact ? (i & (1 << j)) != 0 : (rng.NextUInt32() & 1) == 0;
+                (a[j], b[j]) = swap ? (y[j], x[j]) : (x[j], y[j]);
+            }
+
+            counts.Add(statistic(a, b));
+        }
+
+        return counts.Result(exact, alternative);
+    }
+
+    /// <inheritdoc cref="Paired{T}(ReadOnlySpan{T}, ReadOnlySpan{T},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double}, int, IRandomSource, AlternativeHypothesis)"/>
+    [OverloadResolutionPriority(-1)]
+    public static PermutationTestResult Paired<T>(
+        ReadOnlyTensorSpan<T> x,
+        ReadOnlyTensorSpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        int iterations,
+        IRandomSource rng,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
+    {
+        using var first = new TensorSample<T>(x);
+        using var second = new TensorSample<T>(y);
+        return Paired(first.Values, second.Values, statistic, iterations, rng, alternative);
+    }
+
+    /// <inheritdoc cref="Paired{T}(ReadOnlySpan{T}, ReadOnlySpan{T},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double}, int, IRandomSource, AlternativeHypothesis)"/>
+    public static PermutationTestResult Paired<T>(
+        IReadOnlySeries<T> x,
+        IReadOnlySeries<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        int iterations,
+        IRandomSource rng,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
+        where T : IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(x);
+        ArgumentNullException.ThrowIfNull(y);
+        return Paired(x.AsReadOnlySpan(), y.AsReadOnlySpan(), statistic, iterations, rng, alternative);
+    }
+
+    /// <summary>Tests an association by permuting the observations of y relative to a fixed x.</summary>
+    /// <remarks>
+    /// Use a statistic such as a correlation. For n observations there are n! pairings, counting
+    /// equal values at different positions separately. Each randomized draw shuffles a fresh copy of y.
+    /// </remarks>
+    /// <exception cref="NumericsArgumentException">The samples differ in length or are empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The iteration count is not positive or the alternative is unknown.
+    /// </exception>
+    public static PermutationTestResult Pairings<T>(
+        ReadOnlySpan<T> x,
+        ReadOnlySpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        int iterations,
+        IRandomSource rng,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
+    {
+        Validate(x, y, statistic, iterations, rng, alternative, paired: true);
+        var counts = new TailCounts(statistic(x, y));
+        using var buffer = new ResampleBuffer<T>(y.Length);
+        var shuffled = buffer.Values;
+        var exact = CanEnumeratePairings(y.Length, iterations);
+        if (exact)
+        {
+            using var indices = new ResampleBuffer<int>(y.Length);
+            var order = indices.Values;
+            for (var i = 0; i < order.Length; i++)
+            {
+                order[i] = i;
+            }
+
+            do
+            {
+                for (var i = 0; i < order.Length; i++)
+                {
+                    shuffled[i] = y[order[i]];
+                }
+
+                counts.Add(statistic(x, shuffled));
+            }
+            while (NextPairing(order));
+        }
+        else
+        {
+            for (var i = 0; i < iterations; i++)
+            {
+                y.CopyTo(shuffled);
+                rng.Shuffle(shuffled);
+                counts.Add(statistic(x, shuffled));
+            }
+        }
+
+        return counts.Result(exact, alternative);
+    }
+
+    /// <inheritdoc cref="Pairings{T}(ReadOnlySpan{T}, ReadOnlySpan{T},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double}, int, IRandomSource, AlternativeHypothesis)"/>
+    [OverloadResolutionPriority(-1)]
+    public static PermutationTestResult Pairings<T>(
+        ReadOnlyTensorSpan<T> x,
+        ReadOnlyTensorSpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        int iterations,
+        IRandomSource rng,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
+    {
+        using var first = new TensorSample<T>(x);
+        using var second = new TensorSample<T>(y);
+        return Pairings(first.Values, second.Values, statistic, iterations, rng, alternative);
+    }
+
+    /// <inheritdoc cref="Pairings{T}(ReadOnlySpan{T}, ReadOnlySpan{T},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double}, int, IRandomSource, AlternativeHypothesis)"/>
+    public static PermutationTestResult Pairings<T>(
+        IReadOnlySeries<T> x,
+        IReadOnlySeries<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        int iterations,
+        IRandomSource rng,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
+        where T : IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(x);
+        ArgumentNullException.ThrowIfNull(y);
+        return Pairings(x.AsReadOnlySpan(), y.AsReadOnlySpan(), statistic, iterations, rng, alternative);
+    }
+
+    private static void Validate<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic, int iterations, IRandomSource rng,
+        AlternativeHypothesis alternative, bool paired)
+    {
+        ArgumentNullException.ThrowIfNull(statistic);
+        ArgumentNullException.ThrowIfNull(rng);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(iterations);
+        TTest.Validate(alternative);
+        EmptySequenceException.ThrowIfEmpty(x);
+        EmptySequenceException.ThrowIfEmpty(y);
+        if (paired && x.Length != y.Length)
+        {
+            NumericsArgumentException.Throw("Samples must be the same length.");
+        }
+    }
+
+    private static bool CanEnumeratePairings(int length, int iterations)
+    {
+        // Divide the budget before multiplying so the factorial never overflows.
+        var count = 1;
+        for (var i = 2; i <= length; i++)
+        {
+            if (count > iterations / i)
+            {
+                return false;
+            }
+
+            count *= i;
+        }
+
+        return true;
+    }
+
+    private static bool NextPairing(Span<int> order)
+    {
+        // Find the last ascent. Exchange its lower index with the next larger
+        // index, then put the descending suffix back in increasing order.
+        for (var i = order.Length - 2; i >= 0; i--)
+        {
+            if (order[i] < order[i + 1])
+            {
+                var j = order.Length - 1;
+                while (order[j] < order[i])
+                {
+                    j--;
+                }
+
+                (order[i], order[j]) = (order[j], order[i]);
+                order[(i + 1)..].Reverse();
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool CanEnumeratePartitions(int length, int smaller, int iterations)
+    {
+        // C(length, k) increases up to the smaller group size. Stop as soon as it exceeds
+        // the budget, so even the intermediate product fits in a long.
+        var partitions = 1L;
+        for (var k = 1; k <= smaller; k++)
+        {
+            partitions = partitions * (length - k + 1) / k;
+            if (partitions > iterations)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool NextPartition(Span<int> positions, int length)
+    {
+        // Advance the rightmost position with space left, then reset its suffix.
+        for (var i = positions.Length - 1; i >= 0; i--)
+        {
+            if (positions[i] < length - positions.Length + i)
+            {
+                positions[i]++;
+                for (var j = i + 1; j < positions.Length; j++)
+                {
+                    positions[j] = positions[j - 1] + 1;
+                }
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private struct TailCounts(double observed)
+    {
+        // Allow 100 machine epsilons relative to the observation for rounding in re-ordered sums.
+        private readonly double _tolerance = (100.0 / (1L << 52)) * Math.Abs(observed);
+        private bool _invalid = !double.IsFinite(observed);
+        private int _less;
+        private int _greater;
+        private int _total;
+
+        public void Add(double value)
+        {
+            _total++;
+            _invalid |= !double.IsFinite(value);
+            if (value <= observed + _tolerance)
+            {
+                _less++;
+            }
+
+            if (value >= observed - _tolerance)
+            {
+                _greater++;
+            }
+        }
+
+        public readonly PermutationTestResult Result(bool exact, AlternativeHypothesis alternative)
+        {
+            var adjustment = exact ? 0.0 : 1.0;
+            var less = (_less + adjustment) / (_total + adjustment);
+            var greater = (_greater + adjustment) / (_total + adjustment);
+            var pValue = alternative switch
+            {
+                AlternativeHypothesis.Less => less,
+                AlternativeHypothesis.Greater => greater,
+                _ => Math.Min(1.0, 2.0 * Math.Min(less, greater)),
+            };
+            return new PermutationTestResult
+            {
+                Statistic = observed,
+                PValue = _invalid ? double.NaN : pValue,
+                Alternative = alternative,
+                Permutations = _total,
+                IsExact = exact,
+            };
+        }
+    }
+}

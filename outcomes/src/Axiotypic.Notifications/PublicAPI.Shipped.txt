@@ -1,0 +1,128 @@
+#nullable enable
+Axiotypic.Notifications.DiagnosticCode
+Axiotypic.Notifications.DiagnosticCode.AsSpan() -> System.ReadOnlySpan<char>
+Axiotypic.Notifications.DiagnosticCode.CompareTo(Axiotypic.Notifications.DiagnosticCode other) -> int
+Axiotypic.Notifications.DiagnosticCode.DiagnosticCode() -> void
+Axiotypic.Notifications.DiagnosticCode.DiagnosticCode(string! code) -> void
+Axiotypic.Notifications.DiagnosticCode.DiagnosticCode(System.ReadOnlySpan<char> code) -> void
+Axiotypic.Notifications.DiagnosticCode.Equals(Axiotypic.Notifications.DiagnosticCode other) -> bool
+Axiotypic.Notifications.DiagnosticCode.Equals(string? other) -> bool
+Axiotypic.Notifications.DiagnosticCode.Equals(System.ReadOnlySpan<char> other) -> bool
+Axiotypic.Notifications.DiagnosticCode.Length.get -> int
+Axiotypic.Notifications.DiagnosticCode.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Notifications.DiagnosticCode.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Notifications.INotification
+Axiotypic.Notifications.INotification.Code.get -> Axiotypic.Notifications.DiagnosticCode
+Axiotypic.Notifications.INotification.Level.get -> Axiotypic.Notifications.NotificationLevel
+Axiotypic.Notifications.INotification.Message.get -> string!
+Axiotypic.Notifications.Notification
+Axiotypic.Notifications.Notification.<Clone>$() -> Axiotypic.Notifications.Notification!
+Axiotypic.Notifications.Notification.Code.get -> Axiotypic.Notifications.DiagnosticCode
+Axiotypic.Notifications.Notification.Code.init -> void
+Axiotypic.Notifications.Notification.Equals(Axiotypic.Notifications.Notification? other) -> bool
+Axiotypic.Notifications.Notification.Field.get -> string?
+Axiotypic.Notifications.Notification.Field.init -> void
+Axiotypic.Notifications.Notification.Level.get -> Axiotypic.Notifications.NotificationLevel
+Axiotypic.Notifications.Notification.Level.init -> void
+Axiotypic.Notifications.Notification.Message.get -> string!
+Axiotypic.Notifications.Notification.Message.init -> void
+Axiotypic.Notifications.Notification.Notification(Axiotypic.Notifications.DiagnosticCode code, Axiotypic.Notifications.NotificationLevel level, string! message) -> void
+Axiotypic.Notifications.Notification.Notification(Axiotypic.Notifications.NotificationLevel level, string! message, Axiotypic.Notifications.DiagnosticCode code) -> void
+Axiotypic.Notifications.Notification.Notification(string! code, Axiotypic.Notifications.NotificationLevel level, string! message) -> void
+Axiotypic.Notifications.NotificationCollectionExtensions
+Axiotypic.Notifications.NotificationExtensions
+Axiotypic.Notifications.NotificationLevel
+Axiotypic.Notifications.NotificationLevel.Critical = 5 -> Axiotypic.Notifications.NotificationLevel
+Axiotypic.Notifications.NotificationLevel.Debug = 1 -> Axiotypic.Notifications.NotificationLevel
+Axiotypic.Notifications.NotificationLevel.Error = 4 -> Axiotypic.Notifications.NotificationLevel
+Axiotypic.Notifications.NotificationLevel.Information = 2 -> Axiotypic.Notifications.NotificationLevel
+Axiotypic.Notifications.NotificationLevel.Trace = 0 -> Axiotypic.Notifications.NotificationLevel
+Axiotypic.Notifications.NotificationLevel.Warning = 3 -> Axiotypic.Notifications.NotificationLevel
+Axiotypic.Notifications.Text.Json.Serialization.JsonStringDiagnosticCodeConverter
+Axiotypic.Notifications.Text.Json.Serialization.JsonStringDiagnosticCodeConverter.JsonStringDiagnosticCodeConverter() -> void
+Axiotypic.Notifications.Text.Json.Serialization.JsonStringNotificationLevelConverter
+Axiotypic.Notifications.Text.Json.Serialization.JsonStringNotificationLevelConverter.JsonStringNotificationLevelConverter() -> void
+const Axiotypic.Notifications.DiagnosticCode.MaxDigitsLength = 8 -> int
+const Axiotypic.Notifications.DiagnosticCode.MaxLength = 12 -> int
+const Axiotypic.Notifications.DiagnosticCode.MaxPrefixLength = 4 -> int
+const Axiotypic.Notifications.DiagnosticCode.MinDigitsLength = 6 -> int
+const Axiotypic.Notifications.DiagnosticCode.MinLength = 9 -> int
+const Axiotypic.Notifications.DiagnosticCode.MinPrefixLength = 3 -> int
+override Axiotypic.Notifications.DiagnosticCode.Equals(object? obj) -> bool
+override Axiotypic.Notifications.DiagnosticCode.GetHashCode() -> int
+override Axiotypic.Notifications.DiagnosticCode.ToString() -> string!
+override Axiotypic.Notifications.Notification.Equals(object? obj) -> bool
+override Axiotypic.Notifications.Notification.GetHashCode() -> int
+override Axiotypic.Notifications.Notification.ToString() -> string!
+override Axiotypic.Notifications.Text.Json.Serialization.JsonStringDiagnosticCodeConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Notifications.DiagnosticCode
+override Axiotypic.Notifications.Text.Json.Serialization.JsonStringDiagnosticCodeConverter.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Notifications.DiagnosticCode
+override Axiotypic.Notifications.Text.Json.Serialization.JsonStringDiagnosticCodeConverter.Write(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Notifications.DiagnosticCode value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Notifications.Text.Json.Serialization.JsonStringDiagnosticCodeConverter.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Notifications.DiagnosticCode value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Notifications.Text.Json.Serialization.JsonStringNotificationLevelConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Notifications.NotificationLevel
+override Axiotypic.Notifications.Text.Json.Serialization.JsonStringNotificationLevelConverter.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Notifications.NotificationLevel
+override Axiotypic.Notifications.Text.Json.Serialization.JsonStringNotificationLevelConverter.Write(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Notifications.NotificationLevel value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Notifications.Text.Json.Serialization.JsonStringNotificationLevelConverter.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Notifications.NotificationLevel value, System.Text.Json.JsonSerializerOptions! options) -> void
+static Axiotypic.Notifications.DiagnosticCode.Equals(Axiotypic.Notifications.DiagnosticCode a, Axiotypic.Notifications.DiagnosticCode b) -> bool
+static Axiotypic.Notifications.DiagnosticCode.Equals(Axiotypic.Notifications.DiagnosticCode a, string? b) -> bool
+static Axiotypic.Notifications.DiagnosticCode.Equals(Axiotypic.Notifications.DiagnosticCode a, System.ReadOnlySpan<char> b) -> bool
+static Axiotypic.Notifications.DiagnosticCode.explicit operator string!(Axiotypic.Notifications.DiagnosticCode code) -> string!
+static Axiotypic.Notifications.DiagnosticCode.FromString(string! code) -> Axiotypic.Notifications.DiagnosticCode
+static Axiotypic.Notifications.DiagnosticCode.implicit operator Axiotypic.Notifications.DiagnosticCode(string! code) -> Axiotypic.Notifications.DiagnosticCode
+static Axiotypic.Notifications.DiagnosticCode.IsValid(System.ReadOnlySpan<char> code) -> bool
+static Axiotypic.Notifications.DiagnosticCode.operator !=(Axiotypic.Notifications.DiagnosticCode left, Axiotypic.Notifications.DiagnosticCode right) -> bool
+static Axiotypic.Notifications.DiagnosticCode.operator !=(Axiotypic.Notifications.DiagnosticCode left, string? right) -> bool
+static Axiotypic.Notifications.DiagnosticCode.operator !=(Axiotypic.Notifications.DiagnosticCode? left, string? right) -> bool
+static Axiotypic.Notifications.DiagnosticCode.operator !=(string? left, Axiotypic.Notifications.DiagnosticCode right) -> bool
+static Axiotypic.Notifications.DiagnosticCode.operator !=(string? left, Axiotypic.Notifications.DiagnosticCode? right) -> bool
+static Axiotypic.Notifications.DiagnosticCode.operator <(Axiotypic.Notifications.DiagnosticCode left, Axiotypic.Notifications.DiagnosticCode right) -> bool
+static Axiotypic.Notifications.DiagnosticCode.operator <=(Axiotypic.Notifications.DiagnosticCode left, Axiotypic.Notifications.DiagnosticCode right) -> bool
+static Axiotypic.Notifications.DiagnosticCode.operator ==(Axiotypic.Notifications.DiagnosticCode left, Axiotypic.Notifications.DiagnosticCode right) -> bool
+static Axiotypic.Notifications.DiagnosticCode.operator ==(Axiotypic.Notifications.DiagnosticCode left, string? right) -> bool
+static Axiotypic.Notifications.DiagnosticCode.operator ==(Axiotypic.Notifications.DiagnosticCode? left, string? right) -> bool
+static Axiotypic.Notifications.DiagnosticCode.operator ==(string? left, Axiotypic.Notifications.DiagnosticCode right) -> bool
+static Axiotypic.Notifications.DiagnosticCode.operator ==(string? left, Axiotypic.Notifications.DiagnosticCode? right) -> bool
+static Axiotypic.Notifications.DiagnosticCode.operator >(Axiotypic.Notifications.DiagnosticCode left, Axiotypic.Notifications.DiagnosticCode right) -> bool
+static Axiotypic.Notifications.DiagnosticCode.operator >=(Axiotypic.Notifications.DiagnosticCode left, Axiotypic.Notifications.DiagnosticCode right) -> bool
+static Axiotypic.Notifications.DiagnosticCode.Parse(string! s) -> Axiotypic.Notifications.DiagnosticCode
+static Axiotypic.Notifications.DiagnosticCode.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Notifications.DiagnosticCode
+static Axiotypic.Notifications.DiagnosticCode.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Notifications.DiagnosticCode
+static Axiotypic.Notifications.DiagnosticCode.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Notifications.DiagnosticCode
+static Axiotypic.Notifications.DiagnosticCode.ParseInvariant(string! s) -> Axiotypic.Notifications.DiagnosticCode
+static Axiotypic.Notifications.DiagnosticCode.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Notifications.DiagnosticCode
+static Axiotypic.Notifications.DiagnosticCode.TryParse(string? s, out Axiotypic.Notifications.DiagnosticCode result) -> bool
+static Axiotypic.Notifications.DiagnosticCode.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Notifications.DiagnosticCode result) -> bool
+static Axiotypic.Notifications.DiagnosticCode.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Notifications.DiagnosticCode result) -> bool
+static Axiotypic.Notifications.DiagnosticCode.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Notifications.DiagnosticCode result) -> bool
+static Axiotypic.Notifications.Notification.Critical(Axiotypic.Notifications.DiagnosticCode code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.Critical(string! code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.Debug(Axiotypic.Notifications.DiagnosticCode code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.Debug(string! code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.Error(Axiotypic.Notifications.DiagnosticCode code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.Error(string! code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.Information(Axiotypic.Notifications.DiagnosticCode code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.Information(string! code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.operator !=(Axiotypic.Notifications.Notification? left, Axiotypic.Notifications.Notification? right) -> bool
+static Axiotypic.Notifications.Notification.operator ==(Axiotypic.Notifications.Notification? left, Axiotypic.Notifications.Notification? right) -> bool
+static Axiotypic.Notifications.Notification.Trace(Axiotypic.Notifications.DiagnosticCode code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.Trace(string! code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.Warning(Axiotypic.Notifications.DiagnosticCode code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.Warning(string! code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.NotificationCollectionExtensions.AddCritical(this System.Collections.Generic.ICollection<Axiotypic.Notifications.Notification!>! notifications, Axiotypic.Notifications.DiagnosticCode code, string! message) -> void
+static Axiotypic.Notifications.NotificationCollectionExtensions.AddDebug(this System.Collections.Generic.ICollection<Axiotypic.Notifications.Notification!>! notifications, Axiotypic.Notifications.DiagnosticCode code, string! message) -> void
+static Axiotypic.Notifications.NotificationCollectionExtensions.AddError(this System.Collections.Generic.ICollection<Axiotypic.Notifications.Notification!>! notifications, Axiotypic.Notifications.DiagnosticCode code, string! message) -> void
+static Axiotypic.Notifications.NotificationCollectionExtensions.AddInformation(this System.Collections.Generic.ICollection<Axiotypic.Notifications.Notification!>! notifications, Axiotypic.Notifications.DiagnosticCode code, string! message) -> void
+static Axiotypic.Notifications.NotificationCollectionExtensions.AddTrace(this System.Collections.Generic.ICollection<Axiotypic.Notifications.Notification!>! notifications, Axiotypic.Notifications.DiagnosticCode code, string! message) -> void
+static Axiotypic.Notifications.NotificationCollectionExtensions.AddWarning(this System.Collections.Generic.ICollection<Axiotypic.Notifications.Notification!>! notifications, Axiotypic.Notifications.DiagnosticCode code, string! message) -> void
+static Axiotypic.Notifications.NotificationCollectionExtensions.AnyCritical(this System.Collections.Generic.IEnumerable<Axiotypic.Notifications.Notification!>! notifications) -> bool
+static Axiotypic.Notifications.NotificationCollectionExtensions.AnyErrors(this System.Collections.Generic.IEnumerable<Axiotypic.Notifications.Notification!>! notifications) -> bool
+static Axiotypic.Notifications.NotificationCollectionExtensions.AnyWarnings(this System.Collections.Generic.IEnumerable<Axiotypic.Notifications.Notification!>! notifications) -> bool
+static Axiotypic.Notifications.NotificationCollectionExtensions.HasNotificationWithCode(this System.Collections.Generic.IEnumerable<Axiotypic.Notifications.Notification!>! notifications, Axiotypic.Notifications.DiagnosticCode code) -> bool
+static Axiotypic.Notifications.NotificationCollectionExtensions.NoErrors(this System.Collections.Generic.IEnumerable<Axiotypic.Notifications.Notification!>! notifications) -> bool
+static Axiotypic.Notifications.NotificationCollectionExtensions.NoWarnings(this System.Collections.Generic.IEnumerable<Axiotypic.Notifications.Notification!>! notifications) -> bool
+static Axiotypic.Notifications.NotificationCollectionExtensions.ToDiagnosticString(this System.Collections.Generic.IEnumerable<Axiotypic.Notifications.Notification!>! notifications) -> string!
+static Axiotypic.Notifications.NotificationCollectionExtensions.WhereErrorOrAbove(this System.Collections.Generic.IEnumerable<Axiotypic.Notifications.Notification!>! notifications) -> System.Collections.Generic.IEnumerable<Axiotypic.Notifications.Notification!>!
+static Axiotypic.Notifications.NotificationExtensions.IsCritical(this Axiotypic.Notifications.Notification! notification) -> bool
+static Axiotypic.Notifications.NotificationExtensions.IsErrorOrAbove(this Axiotypic.Notifications.Notification! notification) -> bool
+static Axiotypic.Notifications.NotificationExtensions.IsWarningOrAbove(this Axiotypic.Notifications.Notification! notification) -> bool
+static readonly Axiotypic.Notifications.DiagnosticCode.Empty -> Axiotypic.Notifications.DiagnosticCode
+static readonly Axiotypic.Notifications.Text.Json.Serialization.JsonStringDiagnosticCodeConverter.Default -> Axiotypic.Notifications.Text.Json.Serialization.JsonStringDiagnosticCodeConverter!

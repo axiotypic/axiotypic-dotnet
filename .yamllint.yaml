@@ -1,0 +1,24 @@
+# YAML rules. Run `pnpm lint:yaml`.
+extends: default
+
+ignore: |
+  .venv/
+  artifacts/
+  bin/
+  node_modules/
+  obj/
+  pnpm-lock.yaml
+
+rules:
+  # The pinned actions put one space before the release comment.
+  comments:
+    min-spaces-from-content: 1
+  document-start: disable
+  # The limit in .editorconfig.
+  line-length:
+    max: 120
+  # Git normalizes line endings, so a Windows checkout has CRLF.
+  new-lines: disable
+  # GitHub Actions uses `on` as a key.
+  truthy:
+    check-keys: false

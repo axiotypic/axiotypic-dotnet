@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <Using Include="System.Globalization" />
+    <ProjectReference Include="../../src/Axiotypic.Values.Generators/Axiotypic.Values.Generators.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Values/Axiotypic.Values.csproj" />
+  </ItemGroup>
+  <!-- GeneratedSourceSnapshotTests reads these from the output: a CI build maps [CallerFilePath] to /_/. -->
+  <ItemGroup>
+    <None Update="Snapshots/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

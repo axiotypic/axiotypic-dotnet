@@ -1,0 +1,56 @@
+#nullable enable
+Axiotypic.Measurements.Numerics.ColumnProjection
+Axiotypic.Measurements.Numerics.ColumnProjection.Exclusions.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Measurements.Numerics.ProjectionExclusion>!
+Axiotypic.Measurements.Numerics.ColumnProjection.MissingCount.get -> int
+Axiotypic.Measurements.Numerics.ColumnProjection.MissingPolicy.get -> Axiotypic.Measurements.Numerics.MissingPolicy
+Axiotypic.Measurements.Numerics.ColumnProjection.Output.get -> Axiotypic.Numerics.ReadOnlySeries!
+Axiotypic.Measurements.Numerics.ColumnProjection.Precision.get -> Axiotypic.Measurements.Numerics.ProjectionPrecision
+Axiotypic.Measurements.Numerics.ColumnProjection.Present.get -> Axiotypic.Numerics.ReadOnlySeries<bool>?
+Axiotypic.Measurements.Numerics.ColumnProjection.SourceCount.get -> int
+Axiotypic.Measurements.Numerics.ColumnProjection.SourceDefinition.get -> Axiotypic.Measurements.IVariableDefinition!
+Axiotypic.Measurements.Numerics.ColumnProjection.SourceIndices.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Measurements.Numerics.ColumnProjection<T>
+Axiotypic.Measurements.Numerics.ColumnProjection<T>.Values.get -> Axiotypic.Numerics.IReadOnlySeries<T>!
+Axiotypic.Measurements.Numerics.ExclusionReason
+Axiotypic.Measurements.Numerics.ExclusionReason.Missing = 1 -> Axiotypic.Measurements.Numerics.ExclusionReason
+Axiotypic.Measurements.Numerics.ExclusionReason.NotSelected = 0 -> Axiotypic.Measurements.Numerics.ExclusionReason
+Axiotypic.Measurements.Numerics.MeasuredColumn
+Axiotypic.Measurements.Numerics.MeasuredColumn<T>
+Axiotypic.Measurements.Numerics.MeasuredColumn<T>.Definition.get -> Axiotypic.Measurements.VariableDefinition<T>!
+Axiotypic.Measurements.Numerics.MeasuredColumn<T>.Series.get -> Axiotypic.Numerics.IReadOnlySeries<T>!
+Axiotypic.Measurements.Numerics.MeasuredFrame
+Axiotypic.Measurements.Numerics.MeasuredFrame.Columns.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Measurements.Numerics.ColumnProjection!>!
+Axiotypic.Measurements.Numerics.MeasuredFrame.Data.get -> Axiotypic.Numerics.ReadOnlyDataFrame!
+Axiotypic.Measurements.Numerics.MissingPolicy
+Axiotypic.Measurements.Numerics.MissingPolicy.Omit = 1 -> Axiotypic.Measurements.Numerics.MissingPolicy
+Axiotypic.Measurements.Numerics.MissingPolicy.Preserve = 2 -> Axiotypic.Measurements.Numerics.MissingPolicy
+Axiotypic.Measurements.Numerics.MissingPolicy.Reject = 0 -> Axiotypic.Measurements.Numerics.MissingPolicy
+Axiotypic.Measurements.Numerics.ProjectedStatistics
+Axiotypic.Measurements.Numerics.ProjectionException
+Axiotypic.Measurements.Numerics.ProjectionException.SourceIndex.get -> int
+Axiotypic.Measurements.Numerics.ProjectionExclusion
+Axiotypic.Measurements.Numerics.ProjectionExclusion.Deconstruct(out int SourceIndex, out Axiotypic.Measurements.Numerics.ExclusionReason Reason) -> void
+Axiotypic.Measurements.Numerics.ProjectionExclusion.Equals(Axiotypic.Measurements.Numerics.ProjectionExclusion other) -> bool
+Axiotypic.Measurements.Numerics.ProjectionExclusion.ProjectionExclusion() -> void
+Axiotypic.Measurements.Numerics.ProjectionExclusion.ProjectionExclusion(int SourceIndex, Axiotypic.Measurements.Numerics.ExclusionReason Reason) -> void
+Axiotypic.Measurements.Numerics.ProjectionExclusion.Reason.get -> Axiotypic.Measurements.Numerics.ExclusionReason
+Axiotypic.Measurements.Numerics.ProjectionExclusion.Reason.init -> void
+Axiotypic.Measurements.Numerics.ProjectionExclusion.SourceIndex.get -> int
+Axiotypic.Measurements.Numerics.ProjectionExclusion.SourceIndex.init -> void
+Axiotypic.Measurements.Numerics.ProjectionPrecision
+Axiotypic.Measurements.Numerics.ProjectionPrecision.Approximate = 1 -> Axiotypic.Measurements.Numerics.ProjectionPrecision
+Axiotypic.Measurements.Numerics.ProjectionPrecision.Exact = 0 -> Axiotypic.Measurements.Numerics.ProjectionPrecision
+override Axiotypic.Measurements.Numerics.ProjectionExclusion.GetHashCode() -> int
+static Axiotypic.Measurements.Numerics.MeasuredColumn.Bind<T>(Axiotypic.Measurements.VariableDefinition<T>! definition, System.ReadOnlySpan<T> values, string! name) -> Axiotypic.Measurements.Numerics.MeasuredColumn<T>!
+static Axiotypic.Measurements.Numerics.MeasuredColumn.Bind<T>(Axiotypic.Measurements.VariableDefinition<T>! definition, T[]! values, string! name) -> Axiotypic.Measurements.Numerics.MeasuredColumn<T>!
+static Axiotypic.Measurements.Numerics.MeasuredColumn.Project<T>(Axiotypic.Measurements.IMeasuredValues<T>! source, string! name, Axiotypic.Measurements.Numerics.MissingPolicy policy, bool[]? selection = null) -> Axiotypic.Measurements.Numerics.ColumnProjection<T>!
+static Axiotypic.Measurements.Numerics.MeasuredColumn.Project<T>(Axiotypic.Measurements.VariableDefinition<T>! definition, T[]! values, bool[]! present, string! name, Axiotypic.Measurements.Numerics.MissingPolicy policy) -> Axiotypic.Measurements.Numerics.ColumnProjection<T>!
+static Axiotypic.Measurements.Numerics.MeasuredColumn.ProjectDouble(Axiotypic.Measurements.IMeasuredValues<decimal>! source, string! name, Axiotypic.Measurements.Numerics.MissingPolicy policy, bool[]? selection = null) -> Axiotypic.Measurements.Numerics.ColumnProjection<double>!
+static Axiotypic.Measurements.Numerics.MeasuredColumn.ProjectDouble(Axiotypic.Measurements.VariableDefinition<decimal>! definition, decimal[]! values, bool[]! present, string! name, Axiotypic.Measurements.Numerics.MissingPolicy policy) -> Axiotypic.Measurements.Numerics.ColumnProjection<double>!
+static Axiotypic.Measurements.Numerics.MeasuredFrame.Create(params Axiotypic.Measurements.Numerics.ColumnProjection![]! columns) -> Axiotypic.Measurements.Numerics.MeasuredFrame!
+static Axiotypic.Measurements.Numerics.ProjectedStatistics.CategoryCounts<T>(this Axiotypic.Measurements.Numerics.ColumnProjection<T>! column) -> int[]!
+static Axiotypic.Measurements.Numerics.ProjectedStatistics.TryQuantile<T>(this Axiotypic.Measurements.Numerics.ColumnProjection<T>! column, double probability, out T value) -> bool
+static Axiotypic.Measurements.Numerics.ProjectionExclusion.operator !=(Axiotypic.Measurements.Numerics.ProjectionExclusion left, Axiotypic.Measurements.Numerics.ProjectionExclusion right) -> bool
+static Axiotypic.Measurements.Numerics.ProjectionExclusion.operator ==(Axiotypic.Measurements.Numerics.ProjectionExclusion left, Axiotypic.Measurements.Numerics.ProjectionExclusion right) -> bool
+~override Axiotypic.Measurements.Numerics.ProjectionExclusion.Equals(object obj) -> bool
+~override Axiotypic.Measurements.Numerics.ProjectionExclusion.ToString() -> string

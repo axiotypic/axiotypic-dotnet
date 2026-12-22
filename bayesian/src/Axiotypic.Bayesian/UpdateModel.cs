@@ -1,0 +1,262 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+
+using Axiotypic.Modelling;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>Additional observations and conditional priors evaluated against an immutable set of joint draws.</summary>
+/// <remarks>
+/// Use Fitted to read an existing quantity and Retain to include it in the result. Declare only
+/// new evidence. For the next batch begin another update on the returned posterior.
+/// </remarks>
+public sealed partial class UpdateModel
+{
+    private readonly ParameterDraws _source;
+    private readonly Model _graph = new();
+    private readonly Dictionary<string, Expr> _inputs = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _retained = new(StringComparer.Ordinal);
+    private readonly List<Expr> _increments = [];
+
+    internal UpdateModel(ParameterDraws source)
+    {
+        _source = source;
+        _graph.ReserveInputs(source);
+    }
+
+    /// <summary>Reads an existing variable on its declared scale in the current joint draw.</summary>
+    public Expr Fitted(string name)
+    {
+        if (!_inputs.TryGetValue(name, out var node))
+        {
+            node = _graph.UpdateInput(_source[name].Length, _source[name].Axis);
+            _inputs.Add(name, node);
+        }
+
+        return node;
+    }
+
+    /// <summary>Reads and retains an existing variable, preserving its axis and coefficient schema.</summary>
+    public Expr Retain(string name)
+    {
+        var value = Fitted(name);
+        _retained.Add(name);
+        return value;
+    }
+
+    /// <summary>Includes every source variable in the result.</summary>
+    public void RetainAll()
+    {
+        foreach (var variable in _source.Variables)
+        {
+            _retained.Add(variable.Name);
+        }
+    }
+
+    /// <summary>Reads a coefficient block for use with observations encoded using the training schema.</summary>
+    public CoefficientExpr FittedCoefficients(string name)
+    {
+        var schema = _source[name].Schema ?? throw new ArgumentException("Expected a fitted coefficient block.", nameof(name));
+        return new CoefficientExpr(schema, Fitted(name));
+    }
+
+    /// <summary>Draws a new parameter from its conditional Gaussian prior.</summary>
+    public Expr Parameter(string name, Normal prior, Axis? axis = null) => _graph.Parameter(name, prior, axis);
+
+    /// <summary>Draws a new positive scalar from a half-normal prior.</summary>
+    public Expr HalfNormal(string name, double scale) => _graph.HalfNormal(name, scale);
+
+    /// <summary>Draws a new coefficient vector in design order.</summary>
+    public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior) =>
+        _graph.Coefficients(name, schema, prior);
+
+    /// <summary>Records a derived quantity on the updated draws.</summary>
+    public Expr Deterministic(string name, Expr value, Axis? axis = null) => _graph.Deterministic(name, value, axis);
+
+    /// <summary>Adds new Gaussian observations.</summary>
+    public void Observe(string name, Normal likelihood, ReadOnlySpan<double> observed) =>
+        _graph.Observe(name, likelihood, observed);
+
+    /// <summary>Adds a batch of grouped binomial or Poisson counts.</summary>
+    public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients) =>
+        _graph.Observe(name, spec, coefficients);
+
+    /// <summary>Adds a batch with optional group effects on the linear predictor. Only Gaussian data require a scale.</summary>
+    public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? standardDeviation = null,
+        Expr? additionalPredictor = null)
+        => _graph.Observe(name, spec, coefficients, standardDeviation, additionalPredictor);
+
+    /// <summary>Adds a custom scalar log likelihood increment on the declared parameter scales.</summary>
+    public void AddLogLikelihood(Expr increment)
+    {
+        _graph.AddLogDensity(increment);
+        _increments.Add(increment);
+    }
+
+    /// <summary>Declares future Gaussian responses without adding evidence.</summary>
+    public void Outcome(string name, Normal distribution, int count) => _graph.Outcome(name, distribution, count);
+
+    /// <summary>Declares future regression rows with the same schema and offset rules as the training data.</summary>
+    public void Outcome(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
+        Offset? offset = null, ReadOnlySpan<int> trials = default, Expr? standardDeviation = null,
+        Expr? additionalPredictor = null)
+        => _graph.RegressionOutcome(name, spec, rows, coefficients, offset, trials, standardDeviation, additionalPredictor);
+
+    /// <summary>Evaluates this batch's derived quantities and conditional response means.</summary>
+    public Predictions Predict(ParameterDraws source, CancellationToken cancellationToken = default)
+        => Generate(source, null, cancellationToken);
+
+    /// <summary>Simulates observations and future outcomes declared in this batch in joint draw order.</summary>
+    public Predictions Simulate(ParameterDraws source, ulong seed, CancellationToken cancellationToken = default)
+        => Generate(source, seed, cancellationToken);
+
+    private Predictions Generate(ParameterDraws source, ulong? seed, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        token.ThrowIfCancellationRequested();
+        var plan = Prepare();
+        return new CompiledModel(plan).GenerateUpdate(source, _source, plan, seed, token);
+    }
+
+    /// <summary>Conditions on the new batch. Each call starts from the same source draws.</summary>
+    /// <remarks>
+    /// When adding parameters, draw <paramref name="drawsEach"/> independent conditional proposals per
+    /// source draw. Without new parameters, use each source draw once. Priors cancel against proposals.
+    /// </remarks>
+    public UpdatedPosterior Update(int drawsEach = 1, ulong? seed = null, bool smooth = true,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(drawsEach);
+        cancellationToken.ThrowIfCancellationRequested();
+        return CompiledModel.ApplyUpdate(_source, Prepare(), drawsEach, seed ?? _source.Seed, smooth, cancellationToken);
+    }
+
+    private UpdatePlan Prepare()
+    {
+        var inputs = _inputs.Select(pair => (_source[pair.Key], pair.Value.Offset)).ToArray();
+        var retained = _source.Variables.Where(v => _retained.Contains(v.Name)).ToArray();
+        return _graph.PrepareUpdate(inputs, retained, _increments);
+    }
+}
+
+internal sealed record UpdatePlan(int Dimension, (PosteriorVariable Variable, int Offset)[] Inputs,
+    PosteriorVariable[] Retained, ParameterBlock[] Parameters, ParameterPrior[] Priors, NamedOutput[] Outputs, Expr[] Evidence,
+    OutcomeSpec[] Outcomes, Expr? Target, object DensityId);
+
+public sealed partial class Model
+{
+    // Reserve omitted parameter names too. An unrelated new variable must never satisfy
+    // an original fitted model's prediction binding by name.
+    internal void ReserveInputs(ParameterDraws source)
+    {
+        _names.UnionWith(source.Parameters.Select(block => block.Name));
+        _names.UnionWith(source.Variables.Select(variable => variable.Name));
+    }
+
+    internal Expr UpdateInput(int length, Axis? axis)
+    {
+        var input = new Expr(Operation.Fitted, length, owner: _owner, offset: _count, axis: axis);
+        _count = checked(_count + length);
+        return input;
+    }
+
+    internal UpdatePlan PrepareUpdate((PosteriorVariable, int)[] inputs, PosteriorVariable[] retained, List<Expr> custom)
+        => new(_count, inputs, retained, [.. _parameters], [.. _priors], [.. _outputs],
+            [.. _observations.Select(o => Functions.Sum(o.Terms)), .. custom], [.. _outcomes], _target, _densityId);
+}
+
+public sealed partial class CompiledModel
+{
+    internal static UpdatedPosterior ApplyUpdate(ParameterDraws source, UpdatePlan plan, int drawsEach, ulong seed,
+        bool smooth, CancellationToken token)
+    {
+        var update = checked(source.UpdateCount + 1);
+        var copies = plan.Parameters.Length == 0 ? 1 : drawsEach;
+        var draws = checked(source.Draws * copies);
+        var raw = new double[checked(draws * source.Chains)];
+        var variables = new PosteriorVariable[plan.Retained.Length + plan.Parameters.Length + plan.Outputs.Length];
+        if (variables.Length == 0)
+        {
+            throw new InvalidOperationException("Retain a fitted variable or declare a new parameter or output.");
+        }
+
+        for (var i = 0; i < plan.Retained.Length; i++)
+        {
+            variables[i] = plan.Retained[i].Repeat(copies, token);
+        }
+
+        var laws = new PriorSampler[plan.Parameters.Length];
+        var start = plan.Retained.Length;
+        for (var i = 0; i < laws.Length; i++)
+        {
+            var block = plan.Parameters[i];
+            laws[i] = PriorLaw(block, plan.Priors[i]);
+            variables[start + i] = new PosteriorVariable(source.Chains, draws, block.Name, block.Length, block.Axis, block.Schema, false);
+        }
+
+        var outputStart = start + laws.Length;
+        for (var i = 0; i < plan.Outputs.Length; i++)
+        {
+            var output = plan.Outputs[i];
+            variables[outputStart + i] = new PosteriorVariable(source.Chains, draws, output.Name, output.Expression.Length,
+                output.Axis, null, true);
+        }
+
+        // Only the new likelihoods enter the ratio. Shared subexpressions are evaluated once per proposal.
+        var roots = plan.Outputs.Select(o => o.Expression).Concat(plan.Evidence).ToArray();
+        var steps = CompileSteps(roots, out var length, out _, out var offsets);
+        var workspace = new double[laws.Aggregate(length, (size, law) => Math.Max(size, law.Size))];
+        var position = new double[plan.Dimension];
+        for (var c = 0; c < source.Chains; c++)
+        {
+            var rng = InferenceStreams.Create(seed, InferenceOperation.Update, update, c);
+            for (var d = 0; d < draws; d++)
+            {
+                token.ThrowIfCancellationRequested();
+                var parent = d / copies;
+                if (source.IsExcluded(c, parent))
+                {
+                    raw[c * draws + d] = double.NegativeInfinity;
+                    for (var i = start; i < variables.Length; i++)
+                    {
+                        variables[i].MarkExcluded(c, d);
+                    }
+
+                    continue;
+                }
+
+                foreach (var (variable, offset) in plan.Inputs)
+                {
+                    variable.CopyValues(c, parent, position.AsSpan(offset, variable.Length));
+                }
+
+                for (var i = 0; i < laws.Length; i++)
+                {
+                    DrawPrior(plan.Parameters[i], laws[i], variables[start + i], position, workspace, rng, c, d);
+                }
+
+                foreach (var step in steps)
+                {
+                    step.Forward(position, workspace, workspace.AsSpan(step.Start, step.Node.Length));
+                }
+
+                for (var i = 0; i < plan.Outputs.Length; i++)
+                {
+                    var output = variables[outputStart + i];
+                    output.Store(c, d, workspace.AsSpan(offsets[i], output.Length), ParameterTransform.Identity);
+                }
+
+                var increment = 0.0;
+                for (var i = plan.Outputs.Length; i < offsets.Length; i++)
+                {
+                    increment += workspace[offsets[i]];
+                }
+
+                raw[c * draws + d] = source.Accumulate(c, parent, increment);
+            }
+        }
+
+        return new UpdatedPosterior(source, variables, [.. source.Parameters, .. plan.Parameters], raw, seed, smooth, token, plan.DensityId);
+    }
+}

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Bayesian</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../numerics/test/ModellingReference/GaussianExample.cs" Link="GaussianExample.cs" />
+    <ProjectReference Include="../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj" />
+  </ItemGroup>
+</Project>

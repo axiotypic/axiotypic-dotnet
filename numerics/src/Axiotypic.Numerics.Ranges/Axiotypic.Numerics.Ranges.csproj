@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Bounded and open-ended ranges with System.Text.Json support.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Diagnostics" />
+    <Using Include="CommunityToolkit.Diagnostics" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../values/src/Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj" />
+  </ItemGroup>
+</Project>

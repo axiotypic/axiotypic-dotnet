@@ -1,0 +1,73 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics;
+
+public sealed class CategoryLookupTests
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SourceMembershipSurvivesMutation(bool sorted)
+    {
+        ISet<string> source = sorted
+            ? new SortedSet<string>(StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        source.Add("B");
+        source.Add("A");
+        var categories = CategorySet.Create(source).AsReadOnly();
+        string[] order = ["b", "a"];
+        var lookup = new CategoryLookup<string>(categories, order);
+        source.Clear();
+        order[0] = "changed";
+        Assert.Equal(["B", "A"], lookup.Keys);
+        Assert.Equal(0, lookup.IndexOf("B"));
+        Assert.Equal(1, lookup.IndexOf("a"));
+        Assert.Equal(-1, lookup.IndexOf("C"));
+        Assert.Equal(-1, lookup.IndexOf(null!));
+    }
+
+    [Fact]
+    public void ExplicitOrderCoversExactlyTheDeclaredSet()
+    {
+        var ordered = CategorySet.CreateOrdered<int>(5, 1);
+        Assert.Equal(0, new CategoryLookup<int>(ordered, [5, 1]).IndexOf(5));
+        Assert.Throws<ArgumentException>(() => new CategoryLookup<int>(ordered, [1, 5]));
+        Assert.Throws<ArgumentException>(() => new CategoryLookup<int>(ordered, [5, 2]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CategoryLookup<int>(ordered, [5]));
+        Assert.Throws<ArgumentException>(() => new CategoryLookup<string>(["a", "A"], StringComparer.OrdinalIgnoreCase));
+        Assert.Throws<ArgumentException>(() => new CategoryLookup<double>([1, double.NaN]));
+        Assert.Throws<ArgumentException>(() => new CategoryLookup<string>(["x", null!]));
+        Assert.Equal(-1, new CategoryLookup<double>([1]).IndexOf(double.NaN));
+    }
+
+    [Fact]
+    public void AListedMissingCategoryIsRejectedBeforeCheckingTheOrder()
+    {
+        var categories = new CategorySet<double> { 1, double.NaN };
+        Assert.Throws<ArgumentException>("categories", () => new CategoryLookup<double>(categories, [1]));
+        Assert.Throws<ArgumentException>("categories", () => new CategoryLookup<double>(categories, [1, double.NaN]));
+        var labels = new CategorySet<string> { "A", null! };
+        Assert.Throws<ArgumentException>("categories", () => new CategoryLookup<string>(labels, ["A"]));
+    }
+
+    [Fact]
+    public void AnOpaqueWrapperRequiresMembershipRules()
+    {
+        var backing = new HashSet<string>(["A"], StringComparer.OrdinalIgnoreCase);
+        var view = new System.Collections.ObjectModel.ReadOnlySet<string>(backing);
+        var hidden = ReadOnlyCategorySet.Create(view);
+        Assert.Throws<ArgumentException>(() => new CategoryLookup<string>(hidden, ["A"]));
+        var explicitSet = ReadOnlyCategorySet.Create(view, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(0, new CategoryLookup<string>(explicitSet, ["A"]).IndexOf("a"));
+    }
+
+    [Fact]
+    public void OrdinaryOwnedStorageHasKnownEquality()
+    {
+        var mutable = new CategorySet<string> { "a", "b" };
+        var readOnly = new ReadOnlyCategorySet<string>(["b", "a"]);
+        Assert.Equal(0, new CategoryLookup<string>(mutable, ["a", "b"]).IndexOf("a"));
+        Assert.Equal(1, new CategoryLookup<string>(readOnly, ["a", "b"]).IndexOf("b"));
+    }
+}

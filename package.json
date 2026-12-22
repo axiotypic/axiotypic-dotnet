@@ -1,0 +1,24 @@
+{
+  "name": "axiotypic-dotnet-lint",
+  "description": "Spelling and lint checks. The .NET build and tests do not use this file.",
+  "private": true,
+  "license": "MIT",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "lint": "pnpm run --no-bail \"/^lint:/\"",
+    "lint:spelling": "cspell lint --no-progress",
+    "lint:markdown": "markdownlint-cli2",
+    "lint:fsharp": "dotnet tool restore && dotnet fantomas check .",
+    "lint:python": "uv run --locked ruff check",
+    "lint:r": "uv run --locked jarl check .",
+    "lint:yaml": "uv run --locked yamllint --strict .",
+    "lint:powershell": "pwsh -NoProfile -File eng/lint/Test-PowerShell.ps1"
+  },
+  "devDependencies": {
+    "cspell": "10.7.0",
+    "markdownlint-cli2": "0.25.0"
+  }
+}

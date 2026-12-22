@@ -1,0 +1,182 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using static Axiotypic.Numerics.LeastSquares;
+
+namespace Axiotypic.Numerics;
+
+/// <summary>One-sided Jacobi iteration on a tall matrix in column-major order.</summary>
+internal static class JacobiSvd
+{
+    // Each column is stored times a separate power of two. A common matrix
+    // scale could erase a small, independent column before the first sweep.
+    public static Scaled[] Decompose(double[] work, int rows, int count, double[]? right)
+    {
+        var norms = new Scaled[count];
+        for (var j = 0; j < count; j++)
+        {
+            norms[j] = Measure(work.AsSpan(j * rows, rows), 0);
+        }
+
+        var tolerance = DenseMatrix.MachineEpsilon * Math.Sqrt(rows);
+        for (var sweep = 0; sweep < Jacobi.MaxSweeps; sweep++)
+        {
+            var changed = false;
+            for (var p = 0; p < count - 1; p++)
+            {
+                for (var q = p + 1; q < count; q++)
+                {
+                    if (norms[p].Value == 0 || norms[q].Value == 0)
+                    {
+                        continue;
+                    }
+
+                    var x = work.AsSpan(p * rows, rows);
+                    var y = work.AsSpan(q * rows, rows);
+                    var correlation = TensorPrimitives.Dot<double>(x, y) / (norms[p].Value * norms[q].Value);
+                    if (Math.Abs(correlation) <= tolerance)
+                    {
+                        continue;
+                    }
+
+                    Rotate(x, y, norms, p, q, correlation, right);
+                    changed = true;
+                }
+            }
+
+            if (!changed)
+            {
+                Sort(work, rows, norms, right);
+                return norms;
+            }
+        }
+
+        throw new InvalidOperationException("The singular value decomposition did not converge.");
+    }
+
+    private static Scaled Measure(Span<double> column, int exponent)
+    {
+        var square = TensorPrimitives.Dot<double>(column, column);
+        if (square is >= 1e-16 and <= 1e16)
+        {
+            return new(Math.Sqrt(square), exponent);
+        }
+
+        var maximum = Math.Abs(TensorPrimitives.MaxMagnitude<double>(column));
+        if (maximum == 0)
+        {
+            return default;
+        }
+
+        var shift = Math.ILogB(maximum);
+        for (var i = 0; i < column.Length; i++)
+        {
+            column[i] = Math.ScaleB(column[i], -shift);
+        }
+
+        var norm = new Scaled(Math.Sqrt(TensorPrimitives.Dot<double>(column, column)), exponent + shift);
+        return norm.Restore() == 0 ? default : norm;
+    }
+
+    private static void Rotate(Span<double> x, Span<double> y, Scaled[] norms,
+        int p, int q, double correlation, double[]? right)
+    {
+        var a = norms[p];
+        var b = norms[q];
+        var ratio = Math.ScaleB(a.Value / b.Value, a.Exponent - b.Exponent);
+        var swap = ratio > 1;
+        if (swap)
+        {
+            ratio = Math.ScaleB(b.Value / a.Value, b.Exponent - a.Exponent);
+        }
+
+        // For the smaller column first, t = ratio * factor. Keep the factor
+        // separate so projecting off the larger column still works if t underflows.
+        var delta = (1 - ratio) * (1 + ratio);
+        var factor = 2 * correlation / (delta + double.Hypot(delta, 2 * correlation * ratio));
+        var t = swap ? -ratio * factor : ratio * factor;
+        var c = 1 / Math.Sqrt(1 + t * t);
+        if (a.Exponent == b.Exponent)
+        {
+            Jacobi.Rotate(x, y, c, t);
+        }
+        else
+        {
+            var tx = swap ? Math.ScaleB(t, b.Exponent - a.Exponent) : factor * (a.Value / b.Value);
+            var ty = swap ? -factor * (b.Value / a.Value) : Math.ScaleB(t, a.Exponent - b.Exponent);
+            for (var i = 0; i < x.Length; i++)
+            {
+                var u = x[i];
+                var v = y[i];
+                x[i] = c * (u - tx * v);
+                y[i] = c * (v + ty * u);
+            }
+        }
+
+        norms[p] = Measure(x, a.Exponent);
+        norms[q] = Measure(y, b.Exponent);
+        if (right is not null)
+        {
+            var n = norms.Length;
+            Jacobi.Rotate(right.AsSpan(p * n, n), right.AsSpan(q * n, n), c, t);
+        }
+    }
+
+    private static void Sort(double[] work, int rows, Scaled[] norms, double[]? right)
+    {
+        for (var i = 0; i < norms.Length; i++)
+        {
+            var index = i;
+            for (var j = i + 1; j < norms.Length; j++)
+            {
+                if (norms[j].Restore() > norms[index].Restore())
+                {
+                    index = j;
+                }
+            }
+
+            if (index != i)
+            {
+                (norms[index], norms[i]) = (norms[i], norms[index]);
+                if (right is not null)
+                {
+                    Jacobi.SwapColumns(work, rows, i, index);
+                    Jacobi.SwapColumns(right, norms.Length, i, index);
+                }
+            }
+        }
+    }
+
+    // Fill zero singular directions or extend a thin basis on demand. Two
+    // modified Gram-Schmidt passes remove roundoff near the existing span.
+    public static void CompleteBasis(double[] basis, int rows, int start, int count)
+    {
+        var axis = 0;
+        for (var j = start; j < count; j++)
+        {
+            var next = basis.AsSpan(j * rows, rows);
+            while (true)
+            {
+                next.Clear();
+                next[axis++] = 1;
+                for (var pass = 0; pass < 2; pass++)
+                {
+                    for (var k = 0; k < j; k++)
+                    {
+                        var previous = basis.AsSpan(k * rows, rows);
+                        var dot = TensorPrimitives.Dot<double>(next, previous);
+                        TensorPrimitives.MultiplyAdd<double>(previous, -dot, next, next);
+                    }
+                }
+
+                var length = Math.Sqrt(TensorPrimitives.Dot<double>(next, next));
+                if (length > 0.1 / Math.Sqrt(rows))
+                {
+                    TensorPrimitives.Divide<double>(next, length, next);
+                    break;
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,131 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+
+namespace Axiotypic.Numerics;
+
+/// <summary>Distances between real-valued vectors and between rows of matrices.</summary>
+/// <remarks>
+/// Results are computed in double precision. Missing values propagate to the affected pairs.
+/// Cosine distance is undefined for a zero vector and correlation distance for a constant vector.
+/// Both return NaN in those cases.
+/// </remarks>
+public static partial class Distances
+{
+    /// <summary>Computes a distance between nonempty vectors of the same length.</summary>
+    public static double Between<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y,
+        DistanceMetric metric = DistanceMetric.Euclidean)
+        where T : struct, INumberBase<T>
+    {
+        EmptySequenceException.ThrowIfEmpty(x);
+        if (x.Length != y.Length)
+        {
+            throw new NumericsArgumentException("The vectors must have the same length.", nameof(y));
+        }
+
+        ValidateMetric(metric);
+        return Compute(x, y, metric);
+    }
+
+    private static void ValidateMetric(DistanceMetric metric)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)metric, (uint)DistanceMetric.Correlation, nameof(metric));
+    }
+
+    private static double Compute<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, DistanceMetric metric)
+        where T : struct, INumberBase<T>
+    {
+        if (metric == DistanceMetric.Correlation)
+        {
+            return x.Length == 1 ? double.NaN : 1 - SpanPrimitives.PearsonCorrelation<T, T, double>(x, y);
+        }
+
+        if (metric == DistanceMetric.Cosine)
+        {
+            return CosineDistance(x, y);
+        }
+
+        double result = 0;
+        if (metric is DistanceMetric.Manhattan or DistanceMetric.Chebyshev)
+        {
+            for (var i = 0; i < x.Length; i++)
+            {
+                var difference = Math.Abs(Difference(x[i], y[i]));
+                result = metric == DistanceMetric.Chebyshev ? Math.Max(result, difference) : result + difference;
+            }
+
+            return result;
+        }
+
+        for (var i = 0; i < x.Length; i++)
+        {
+            var difference = Difference(x[i], y[i]);
+            result += difference * difference;
+        }
+
+        // The norm can be representable even when its square overflows or underflows.
+        if (!double.IsNormal(result) && !double.IsNaN(result))
+        {
+            return ScaledNorm(x, y, metric);
+        }
+
+        return metric == DistanceMetric.Euclidean ? Math.Sqrt(result) : result;
+    }
+
+    private static double Difference<T>(T x, T y)
+        where T : struct, INumberBase<T>
+    {
+        // Preserve unit differences near the integer limits and avoid unsigned underflow.
+        if (!NumericsNumberHelper.ConvertsExactlyToDouble<T>() && T.IsNegative(x) == T.IsNegative(y)
+            && !T.IsNaN(x) && !T.IsNaN(y))
+        {
+            return NumericsNumberHelper.SubtractSameSign(x, y);
+        }
+
+        return NumericsNumberHelper.ConvertInputChecked<T, double>(x)
+            - NumericsNumberHelper.ConvertInputChecked<T, double>(y);
+    }
+
+    private static double ScaledNorm<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, DistanceMetric metric)
+        where T : struct, INumberBase<T>
+    {
+        double scale = 0;
+        for (var i = 0; i < x.Length; i++)
+        {
+            scale = Math.Max(scale, Math.Abs(Difference(x[i], y[i])));
+        }
+
+        if (scale == 0 || !double.IsFinite(scale))
+        {
+            return scale;
+        }
+
+        double sum = 0;
+        for (var i = 0; i < x.Length; i++)
+        {
+            var ratio = Difference(x[i], y[i]) / scale;
+            sum += ratio * ratio;
+        }
+
+        return metric == DistanceMetric.Euclidean ? scale * Math.Sqrt(sum) : (sum * scale) * scale;
+    }
+
+    private static double CosineDistance<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y)
+        where T : struct, INumberBase<T>
+    {
+        var scaledX = new SampleCentre<T, double>(x, aboutZero: true);
+        var scaledY = new SampleCentre<T, double>(y, aboutZero: true);
+        double xx = 0, yy = 0, xy = 0;
+        for (var i = 0; i < x.Length; i++)
+        {
+            var a = scaledX.GetValue(x[i]);
+            var b = scaledY.GetValue(y[i]);
+            xx += a * a;
+            yy += b * b;
+            xy += a * b;
+        }
+
+        return 1 - Math.Clamp(xy / Math.Sqrt(xx * yy), -1, 1);
+    }
+}

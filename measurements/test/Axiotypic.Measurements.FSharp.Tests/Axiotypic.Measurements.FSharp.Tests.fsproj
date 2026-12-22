@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <GenerateProgramFile>false</GenerateProgramFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="MeasurementsTests.fs" />
+    <None Include="../Fixtures/catalogue-v1.json" Link="catalogue-v1.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FSharp.Core" />
+    <ProjectReference Include="../../src/Axiotypic.Measurements/Axiotypic.Measurements.csproj" />
+    <ProjectReference Include="../../../values/src/Axiotypic.Values.FSharp/Axiotypic.Values.FSharp.fsproj" />
+  </ItemGroup>
+</Project>

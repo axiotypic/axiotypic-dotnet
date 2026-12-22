@@ -1,0 +1,71 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+
+namespace Axiotypic.Numerics;
+
+public static partial class Sequence
+{
+    /// <summary>
+    /// Returns the sample arithmetic mean of a sequence. If the sequence is empty, an
+    /// <see cref="EmptySequenceException"/> is thrown.
+    /// </summary>
+    /// <typeparam name="T">The type of the elements in the sequence.</typeparam>
+    /// <param name="sequence">The sequence of elements to use for the calculation.</param>
+    public static T Mean<T>(IEnumerable<T> sequence)
+        where T : struct, INumberBase<T>
+    {
+        return Mean<T, T>(sequence);
+    }
+
+    /// <summary>
+    /// Returns the sample arithmetic mean of <paramref name="sequence"/>,
+    /// accumulated in a <typeparamref name="TResult"/> value. Throws
+    /// <see cref="EmptySequenceException"/> when the sequence is empty.
+    /// </summary>
+    /// <remarks>
+    /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/> or <see cref="BFloat16"/> result, with or
+    /// without NA, is computed in <see cref="double"/>. The mean of finite values is finite, even when their sum is
+    /// not.
+    /// </remarks>
+    /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
+    /// or the result type cannot represent a missing input.</exception>
+    public static TResult Mean<T, TResult>(IEnumerable<T> sequence)
+        where T : struct, INumberBase<T>
+        where TResult : struct, INumberBase<TResult>
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+
+        if (sequence.TryGetSpan(out var span))
+        {
+            return SpanPrimitives.Mean<T, TResult>(span);
+        }
+
+        if (NumericsNumberHelper.IsComputedInDouble<TResult>())
+        {
+            var mean = new MeanAccumulator();
+
+            foreach (var item in sequence)
+            {
+                mean.Add(NumericsNumberHelper.ConvertInputChecked<T, double>(item));
+            }
+
+            if (mean.Count == 0)
+            {
+                EmptySequenceException.Throw();
+            }
+
+            return TResult.CreateChecked(mean.GetMean());
+        }
+
+        var sum = SumChecked<T, TResult>(sequence, out var size);
+
+        if (size == 0)
+        {
+            EmptySequenceException.Throw();
+        }
+
+        return sum / TResult.CreateChecked(size);
+    }
+}

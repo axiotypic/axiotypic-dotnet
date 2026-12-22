@@ -1,0 +1,295 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics.DifferentialEquations;
+
+public static partial class Ode
+{
+    // Use a short Euler probe to estimate the scale of the first two derivatives.
+    // The probe is bounded by the requested interval even when starting backwards.
+    private static OdeStatus InitialStep(OdeFunction function, double t, double target, ReadOnlySpan<double> y,
+        ReadOnlySpan<double> derivative, Span<double> scratch, Span<double> probe, OdeOptions options,
+        ref int evaluations, out double step)
+    {
+        var limit = Math.Min(Math.Abs(target - t), options.MaxStep);
+        var minimum = target > t ? Math.BitIncrement(t) - t : t - Math.BitDecrement(t);
+        step = minimum;
+        if (minimum > limit)
+        {
+            return OdeStatus.StepSizeUnderflow;
+        }
+
+        var n = y.Length;
+        scratch = scratch[..n];
+        probe = probe[..n];
+        var stateNorm = 0.0;
+        var slopeNorm = 0.0;
+        for (var i = 0; i < n; i++)
+        {
+            var scale = ProbeScale(options, i, y[i]);
+            stateNorm = double.Hypot(stateNorm, y[i] / scale);
+            slopeNorm = double.Hypot(slopeNorm, derivative[i] / scale);
+        }
+
+        var rootN = Math.Sqrt(n);
+        stateNorm /= rootN;
+        slopeNorm /= rootN;
+        var guess = stateNorm < 1e-5 || slopeNorm < 1e-5 || !double.IsFinite(stateNorm)
+            ? 1e-6 : 0.01 * stateNorm / slopeNorm;
+        var distance = Math.Clamp(guess, minimum, limit);
+        var time = distance == Math.Abs(target - t) ? target : t + Math.CopySign(distance, target - t);
+        // At large times, rounding the probe time can exceed the specified limit.
+        if (Math.Abs(time - t) > limit)
+        {
+            time = target > t ? Math.BitDecrement(time) : Math.BitIncrement(time);
+        }
+
+        var h = time - t;
+        for (var i = 0; i < n; i++)
+        {
+            scratch[i] = Math.FusedMultiplyAdd(h, derivative[i], y[i]);
+        }
+
+        if (!EvaluateDerivative(function, time, scratch, probe, ref evaluations))
+        {
+            return OdeStatus.NonFiniteDerivative;
+        }
+
+        var changeNorm = 0.0;
+        for (var i = 0; i < n; i++)
+        {
+            var change = (probe[i] - derivative[i]) / ProbeScale(options, i, y[i]);
+            changeNorm = double.Hypot(changeNorm, change);
+        }
+
+        // Target a scaled error of 0.01 on the first step. Bound the increase
+        // from the probe when both derivative estimates are close to zero.
+        // Saturate an overflowing norm before the reciprocal, otherwise the
+        // estimate collapses to the smallest representable time increment.
+        var size = Math.Min(double.MaxValue, Math.Max(slopeNorm, changeNorm / rootN / Math.Abs(h)));
+        var order = options.Method == OdeMethod.RK23 ? 3 : 5;
+        var estimate = size <= 1e-15 ? Math.Max(1e-6, distance * 0.001) : Math.Pow(0.01 / size, 1.0 / order);
+        step = Math.Clamp(Math.Min(estimate, 100 * distance), minimum, limit);
+        return OdeStatus.Converged;
+    }
+
+    // A relative-only component starting at zero has no scale until the first
+    // step. Use a unit reference just for estimating the initial step size.
+    private static double ProbeScale(OdeOptions options, int i, double value)
+    {
+        var scale = AbsoluteTolerance(options, i) + options.RelativeTolerance * Math.Abs(value);
+        return scale == 0 ? options.RelativeTolerance : Math.Min(double.MaxValue, scale);
+    }
+
+    // Keep the slopes unscaled for interpolation. Both embedded pairs use the
+    // endpoint slope as the first slope of the next accepted step (FSAL).
+    private static OdeStatus AdaptiveStep(OdeMethod method, OdeFunction function, double t, double end,
+        ReadOnlySpan<double> y, Span<double> next, Span<double> stages, Span<double> scratch,
+        OdeOptions options, ref int evaluations, out double errorNorm)
+    {
+        errorNorm = double.PositiveInfinity;
+        var completed = method == OdeMethod.RK23
+            ? BogackiShampine(function, t, end, y, next, stages, scratch[..y.Length], ref evaluations)
+            : DormandPrince(function, t, end, y, next, stages, scratch[..y.Length], ref evaluations);
+        if (!completed)
+        {
+            return OdeStatus.NonFiniteDerivative;
+        }
+
+        // The scratch vector now holds the embedded error in state units.
+        // An overflowing sum of squares already implies rejection of this step.
+        var sum = 0.0;
+        for (var i = 0; i < y.Length; i++)
+        {
+            var scale = AbsoluteTolerance(options, i) +
+                options.RelativeTolerance * Math.Max(Math.Abs(y[i]), Math.Abs(next[i]));
+            var error = scratch[i];
+            if (error != 0)
+            {
+                var ratio = error / scale;
+                sum += ratio * ratio;
+            }
+        }
+
+        errorNorm = Math.Sqrt(sum / y.Length);
+        return OdeStatus.Converged;
+    }
+
+    // The largest absolute row sum is below 32. Scale the differences by
+    // a power of two so opposite signs cannot overflow before cancellation.
+    private const double SlopeScale = 64;
+
+    private static double Difference(double first, double value) => value / SlopeScale - first / SlopeScale;
+
+    // The coefficients of a Runge–Kutta row sum to its time fraction.
+    // Express rows in differences from k1 to preserve constant derivatives
+    // exactly, including a zero error estimate, even at very large scales.
+    private static bool BogackiShampine(OdeFunction function, double t, double end, ReadOnlySpan<double> y,
+        Span<double> next, Span<double> stages, Span<double> scratch, ref int evaluations)
+    {
+        var n = y.Length;
+        var h = end - t;
+        var k1 = stages[..n];
+        var k2 = stages.Slice(n, n);
+        var k3 = stages.Slice(2 * n, n);
+        var k4 = stages.Slice(3 * n, n);
+        for (var i = 0; i < n; i++)
+        {
+            var (up, down) = SlopeFactors(stages, n, i, 1);
+            var first = k1[i] * up;
+            scratch[i] = Math.FusedMultiplyAdd(h * down, 0.5 * first, y[i]);
+        }
+
+        if (!EvaluateDerivative(function, Math.FusedMultiplyAdd(0.5, h, t), scratch, k2, ref evaluations))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            var (up, down) = SlopeFactors(stages, n, i, 2);
+            scratch[i] = Math.FusedMultiplyAdd(h * down, 0.75 * (k2[i] * up), y[i]);
+        }
+
+        if (!EvaluateDerivative(function, Math.FusedMultiplyAdd(0.75, h, t), scratch, k3, ref evaluations))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            var (up, down) = SlopeFactors(stages, n, i, 3);
+            var first = k1[i] * up;
+            var correction = (1.0 / 3) * Difference(first, k2[i] * up) + (4.0 / 9) * Difference(first, k3[i] * up);
+            var slope = Math.FusedMultiplyAdd(SlopeScale, correction, first);
+            next[i] = Math.FusedMultiplyAdd(h * down, slope, y[i]);
+        }
+
+        if (!EvaluateDerivative(function, end, next, k4, ref evaluations))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            var (up, down) = SlopeFactors(stages, n, i, 4);
+            var first = k1[i] * up;
+            var error = (1.0 / 12) * Difference(first, k2[i] * up) + (1.0 / 9) * Difference(first, k3[i] * up)
+                - (1.0 / 8) * Difference(first, k4[i] * up);
+            scratch[i] = (h * down) * (SlopeScale * error);
+        }
+
+        return true;
+    }
+
+    private static bool DormandPrince(OdeFunction function, double t, double end, ReadOnlySpan<double> y,
+        Span<double> next, Span<double> stages, Span<double> scratch, ref int evaluations)
+    {
+        var n = y.Length;
+        var h = end - t;
+        var k1 = stages[..n];
+        var k2 = stages.Slice(n, n);
+        var k3 = stages.Slice(2 * n, n);
+        var k4 = stages.Slice(3 * n, n);
+        var k5 = stages.Slice(4 * n, n);
+        var k6 = stages.Slice(5 * n, n);
+        var k7 = stages.Slice(6 * n, n);
+        for (var i = 0; i < n; i++)
+        {
+            var (up, down) = SlopeFactors(stages, n, i, 1);
+            var first = k1[i] * up;
+            scratch[i] = Math.FusedMultiplyAdd(h * down, 0.2 * first, y[i]);
+        }
+
+        if (!EvaluateDerivative(function, Math.FusedMultiplyAdd(0.2, h, t), scratch, k2, ref evaluations))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            var (up, down) = SlopeFactors(stages, n, i, 2);
+            var first = k1[i] * up;
+            var correction = (9.0 / 40) * Difference(first, k2[i] * up);
+            var slope = Math.FusedMultiplyAdd(SlopeScale, correction, 0.3 * first);
+            scratch[i] = Math.FusedMultiplyAdd(h * down, slope, y[i]);
+        }
+
+        if (!EvaluateDerivative(function, Math.FusedMultiplyAdd(0.3, h, t), scratch, k3, ref evaluations))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            var (up, down) = SlopeFactors(stages, n, i, 3);
+            var first = k1[i] * up;
+            var correction = -(56.0 / 15) * Difference(first, k2[i] * up) + (32.0 / 9) * Difference(first, k3[i] * up);
+            var slope = Math.FusedMultiplyAdd(SlopeScale, correction, 0.8 * first);
+            scratch[i] = Math.FusedMultiplyAdd(h * down, slope, y[i]);
+        }
+
+        if (!EvaluateDerivative(function, Math.FusedMultiplyAdd(0.8, h, t), scratch, k4, ref evaluations))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            var (up, down) = SlopeFactors(stages, n, i, 4);
+            var first = k1[i] * up;
+            var correction = -(25360.0 / 2187) * Difference(first, k2[i] * up)
+                + (64448.0 / 6561) * Difference(first, k3[i] * up) - (212.0 / 729) * Difference(first, k4[i] * up);
+            var slope = Math.FusedMultiplyAdd(SlopeScale, correction, (8.0 / 9) * first);
+            scratch[i] = Math.FusedMultiplyAdd(h * down, slope, y[i]);
+        }
+
+        if (!EvaluateDerivative(function, Math.FusedMultiplyAdd(8.0 / 9, h, t), scratch, k5, ref evaluations))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            var (up, down) = SlopeFactors(stages, n, i, 5);
+            var first = k1[i] * up;
+            var correction = -(355.0 / 33) * Difference(first, k2[i] * up) + (46732.0 / 5247) * Difference(first, k3[i] * up)
+                + (49.0 / 176) * Difference(first, k4[i] * up) - (5103.0 / 18656) * Difference(first, k5[i] * up);
+            var slope = Math.FusedMultiplyAdd(SlopeScale, correction, first);
+            scratch[i] = Math.FusedMultiplyAdd(h * down, slope, y[i]);
+        }
+
+        if (!EvaluateDerivative(function, end, scratch, k6, ref evaluations))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            var (up, down) = SlopeFactors(stages, n, i, 6);
+            var first = k1[i] * up;
+            var correction = (500.0 / 1113) * Difference(first, k3[i] * up) + (125.0 / 192) * Difference(first, k4[i] * up)
+                - (2187.0 / 6784) * Difference(first, k5[i] * up) + (11.0 / 84) * Difference(first, k6[i] * up);
+            var slope = Math.FusedMultiplyAdd(SlopeScale, correction, first);
+            next[i] = Math.FusedMultiplyAdd(h * down, slope, y[i]);
+        }
+
+        if (!EvaluateDerivative(function, end, next, k7, ref evaluations))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            var (up, down) = SlopeFactors(stages, n, i, 7);
+            var first = k1[i] * up;
+            var error = -(71.0 / 16695) * Difference(first, k3[i] * up)
+                + (71.0 / 1920) * Difference(first, k4[i] * up)
+                - (17253.0 / 339200) * Difference(first, k5[i] * up) + (22.0 / 525) * Difference(first, k6[i] * up)
+                - (1.0 / 40) * Difference(first, k7[i] * up);
+            scratch[i] = (h * down) * (SlopeScale * error);
+        }
+
+        return true;
+    }
+}

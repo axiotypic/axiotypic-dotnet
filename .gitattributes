@@ -1,0 +1,30 @@
+# Normalise line endings: the repository stores LF, and a checkout uses the platform's own.
+* text=auto
+
+# Diff drivers name the enclosing member or heading in each hunk header.
+*.cs diff=csharp
+*.md diff=markdown
+*.py diff=python
+
+# Scripts keep the line endings their shells need on every platform.
+*.sh text eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.snk binary
+*.dll binary
+*.exe binary
+*.pdb binary
+*.nupkg binary
+*.snupkg binary
+
+# Generated files collapse in pull request diffs and stay out of the language statistics.
+*.g.cs linguist-generated=true
+pnpm-lock.yaml linguist-generated=true
+uv.lock linguist-generated=true

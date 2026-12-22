@@ -1,0 +1,334 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics.Integration;
+
+/// <summary>Double-precision integration of sampled data and real functions.</summary>
+public static partial class Integrate
+{
+    private static readonly IntegrationOptions s_defaults = new();
+    private const int NodesPerPanel = 15;
+    private const double MachineEpsilon = 2.2204460492503131e-16;
+
+    /// <summary>Approximates a definite integral with an adaptive embedded 7/15 Gauss–Kronrod rule.</summary>
+    /// <param name="function">Deterministic integrand. Exceptions propagate to the caller.</param>
+    /// <param name="lowerBound">Starting limit, possibly infinite.</param>
+    /// <param name="upperBound">Ending limit, possibly infinite. Reversing the limits negates the result.</param>
+    /// <param name="options">Tolerances and work limits, or null for the defaults.</param>
+    /// <remarks>
+    /// Bisects the interval with the largest estimated error until the total estimated error
+    /// is at most max(absolute tolerance, relative tolerance times the absolute integral).
+    /// Infinite tails use a rational transformation. Endpoints are never sampled.
+    /// Split at known singularities or discontinuities. A narrow peak may be missed by both rules.
+    /// </remarks>
+    public static IntegrationResult GaussKronrod(Func<double, double> function, double lowerBound,
+        double upperBound, IntegrationOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(function);
+        if (double.IsNaN(lowerBound))
+        {
+            throw new ArgumentOutOfRangeException(nameof(lowerBound));
+        }
+
+        if (double.IsNaN(upperBound) || (lowerBound == upperBound && double.IsInfinity(upperBound)))
+        {
+            throw new ArgumentOutOfRangeException(nameof(upperBound));
+        }
+
+        options ??= s_defaults;
+        IntegrationOptions.Validate(options);
+        if (lowerBound == upperBound)
+        {
+            return new(0, 0, 0, 0, IntegrationStatus.Converged);
+        }
+
+        var sign = lowerBound < upperBound ? 1 : -1;
+        var a = Math.Min(lowerBound, upperBound);
+        var b = Math.Max(lowerBound, upperBound);
+        var leftTail = double.IsNegativeInfinity(a);
+        var rightTail = double.IsPositiveInfinity(b);
+        var count = leftTail && rightTail ? 2 : 1;
+        var evaluations = 0;
+        if (count > options.MaxIntervals || count * NodesPerPanel > options.MaxEvaluations)
+        {
+            return Failure(count > options.MaxIntervals ? IntegrationStatus.IntervalLimit : IntegrationStatus.EvaluationLimit, 0);
+        }
+
+        // Keep the two tails independent. Cancelling large values at +x and -x
+        // inside a single integrand can hide a divergent improper integral.
+        var first = leftTail ? new Segment(0, 1, rightTail ? 0 : b, Tail: -1)
+            : rightTail ? new Segment(0, 1, a, Tail: 1) : new Segment(a, b);
+        var status = EvaluatePanel(function, first, ref evaluations, out var panel, out _);
+        if (status != IntegrationStatus.Converged)
+        {
+            return Failure(status, evaluations);
+        }
+
+        var total = NewSum();
+        var error = NewSum();
+        total.Add(panel.Value);
+        error.Add(panel.Error);
+        PriorityQueue<Panel, double>? queue = null;
+        if (count == 2)
+        {
+            status = EvaluatePanel(function, new(0, 1, Tail: 1), ref evaluations, out var second, out _);
+            if (status != IntegrationStatus.Converged)
+            {
+                return Failure(status, evaluations);
+            }
+
+            total.Add(second.Value);
+            error.Add(second.Error);
+            queue = new();
+            queue.Enqueue(panel, -panel.Error);
+            queue.Enqueue(second, -second.Error);
+        }
+
+        var stalled = 0;
+        while (true)
+        {
+            var value = total.GetSum();
+            var estimate = Math.Max(0, error.GetSum());
+            if (!double.IsFinite(value) || !double.IsFinite(estimate))
+            {
+                return Failure(IntegrationStatus.NonFiniteValue, evaluations);
+            }
+
+            if (estimate <= Math.Max(options.AbsoluteTolerance, options.RelativeTolerance * Math.Abs(value)))
+            {
+                return new(sign * value, estimate, evaluations, count, IntegrationStatus.Converged);
+            }
+
+            if (count == options.MaxIntervals)
+            {
+                return new(sign * value, estimate, evaluations, count, IntegrationStatus.IntervalLimit);
+            }
+
+            if (options.MaxEvaluations - evaluations < 2 * NodesPerPanel)
+            {
+                return new(sign * value, estimate, evaluations, count, IntegrationStatus.EvaluationLimit);
+            }
+
+            if (stalled >= 10)
+            {
+                return new(sign * value, estimate, evaluations, count, IntegrationStatus.RoundoffLimit);
+            }
+
+            if (queue is not null)
+            {
+                panel = queue.Dequeue();
+            }
+
+            var segment = panel.Segment;
+            var mid = Midpoint(segment.A, segment.B);
+            status = EvaluatePanel(function, segment with { B = mid }, ref evaluations, out var left, out var leftAtFloor);
+            Panel right = default;
+            var rightAtFloor = false;
+            if (status == IntegrationStatus.Converged)
+            {
+                status = EvaluatePanel(function, segment.RightChild(mid), ref evaluations, out right, out rightAtFloor);
+            }
+
+            if (status != IntegrationStatus.Converged)
+            {
+                return status == IntegrationStatus.NonFiniteValue ? Failure(status, evaluations)
+                    : new(sign * value, estimate, evaluations, count, status);
+            }
+
+            var combined = left.Value + right.Value;
+            // An unresolved oscillation can change very little on subdivision
+            // even though its error is still far above floating-point noise.
+            stalled = leftAtFloor && rightAtFloor &&
+                Math.Abs(combined - panel.Value) <= 1e-5 * Math.Abs(combined) &&
+                left.Error + right.Error >= 0.99 * panel.Error ? stalled + 1 : 0;
+
+            total.Add(-panel.Value);
+            total.Add(left.Value);
+            total.Add(right.Value);
+            error.Add(-panel.Error);
+            error.Add(left.Error);
+            error.Add(right.Error);
+            count++;
+            queue ??= new();
+            queue.Enqueue(left, -left.Error);
+            queue.Enqueue(right, -right.Error);
+        }
+    }
+
+    private static IntegrationResult Failure(IntegrationStatus status, int evaluations) =>
+        new(double.NaN, double.NaN, evaluations, 0, status);
+
+    private readonly record struct Segment(double A, double B, double Anchor = 0, int Tail = 0, bool FromInfinity = false)
+    {
+        // At the first split of a tail, reflect its far half into s = 1 - t.
+        // Both the finite endpoint and infinity can then be approached at zero
+        // without losing the spacing of the nodes to subtraction near one.
+        public Segment RightChild(double mid) => Tail != 0 && B == 1
+            ? this with { A = 0, B = 1 - mid, FromInfinity = true }
+            : this with { A = mid };
+
+        public double Transform(double x) => FromInfinity
+            ? Anchor + Tail * (1 - x) / x
+            : Anchor + Tail * x / (1 - x);
+
+        public bool ReachesEndpoint(double x)
+        {
+            var mapped = Transform(x);
+            return !double.IsFinite(mapped) || mapped == Anchor;
+        }
+
+        public double Sample(Func<double, double> function, double x)
+        {
+            if (Tail == 0)
+            {
+                return function(x);
+            }
+
+            var denominator = FromInfinity ? x : 1 - x;
+            return function(Transform(x)) / denominator / denominator;
+        }
+    }
+
+    private readonly record struct Panel(Segment Segment, double Value, double Error);
+
+    // Reproduce the symmetric nodes and weights with integration.py --print-rule.
+    // The centre and every second positive node also belong to the Gauss rule.
+    private static ReadOnlySpan<double> Nodes =>
+    [
+        0.0, 0.2077849550078984676, 0.4058451513773971669, 0.5860872354676911303,
+        0.7415311855993944399, 0.8648644233597690728, 0.9491079123427585245, 0.9914553711208126392,
+    ];
+
+    private static ReadOnlySpan<double> KronrodWeights =>
+    [
+        0.209482141084727828, 0.2044329400752988924, 0.1903505780647854099, 0.1690047266392679028,
+        0.1406532597155259187, 0.1047900103222501838, 0.06309209262997855329, 0.02293532201052922496,
+    ];
+
+    private static ReadOnlySpan<double> GaussWeights =>
+    [
+        0.4179591836734693878, 0.381830050505118945, 0.2797053914892766679, 0.1294849661688696933,
+    ];
+
+    private static IntegrationStatus EvaluatePanel(Func<double, double> function, Segment segment,
+        ref int evaluations, out Panel panel, out bool nearRoundoff)
+    {
+        panel = default;
+        nearRoundoff = false;
+        var mid = Midpoint(segment.A, segment.B);
+        var half = HalfWidth(segment.A, segment.B);
+        var outer = Nodes[^1];
+        var first = Math.FusedMultiplyAdd(-outer, half, mid);
+        // The outer node closest to zero must also stay strictly inside
+        // the original domain after mapping back to the integrand's coordinates.
+        if (first <= segment.A || Math.FusedMultiplyAdd(outer, half, mid) >= segment.B ||
+            (segment.Tail != 0 && segment.ReachesEndpoint(first)))
+        {
+            return IntegrationStatus.RoundoffLimit;
+        }
+
+        Span<double> samples = stackalloc double[NodesPerPanel];
+        var magnitude = 0.0;
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var node = Nodes[(i + 1) / 2];
+            var x = Math.FusedMultiplyAdd((i & 1) == 0 ? node : -node, half, mid);
+            var y = segment.Sample(function, x);
+            evaluations++;
+            if (!double.IsFinite(y))
+            {
+                return IntegrationStatus.NonFiniteValue;
+            }
+
+            samples[i] = y;
+            magnitude = Math.Max(magnitude, Math.Abs(y));
+        }
+
+        // Keep the weighted averages in range even on very short intervals
+        // with a large integrand, or very wide intervals with tiny values.
+        var exponent = NormalizationExponent(magnitude);
+        if (exponent != 0)
+        {
+            ScaleSamples(samples, exponent);
+        }
+
+        var fine = NewSum();
+        var coarse = NewSum();
+        var absolute = 0.0;
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var j = (i + 1) / 2;
+            var term = samples[i] * KronrodWeights[j];
+            fine.Add(term);
+            absolute += Math.Abs(term);
+            if ((j & 1) == 0)
+            {
+                coarse.Add(samples[i] * GaussWeights[j / 2]);
+            }
+        }
+
+        var result = fine.GetSum();
+        var deviation = 0.0;
+        for (var i = 0; i < samples.Length; i++)
+        {
+            deviation += KronrodWeights[(i + 1) / 2] * Math.Abs(samples[i] - 0.5 * result);
+        }
+
+        // QUADPACK's error heuristic scales the rule difference by the
+        // absolute deviation from the mean and includes a roundoff floor.
+        var difference = Math.Abs(result - coarse.GetSum());
+        if (deviation > 0 && difference > 0)
+        {
+            var ratio = Math.Min(1, 200 * difference / deviation);
+            difference = deviation * ratio * Math.Sqrt(ratio);
+        }
+
+        var floor = 50 * MachineEpsilon * absolute;
+        var error = Math.Max(difference, floor);
+        nearRoundoff = error <= 100 * floor;
+        panel = new(segment, ScaleByHalfWidth(segment.A, segment.B, result, exponent),
+            ScaleByHalfWidth(segment.A, segment.B, error, exponent));
+        return double.IsFinite(panel.Value) && double.IsFinite(panel.Error)
+            ? IntegrationStatus.Converged : IntegrationStatus.NonFiniteValue;
+    }
+
+    private static FloatingPointSummation<double> NewSum() => new(SummationCompensation.KahanBabushkaNeumaier);
+
+    private static double Midpoint(double a, double b) =>
+        double.IsFinite(b - a) ? a + (b - a) * 0.5 : a * 0.5 + b * 0.5;
+
+    private static double HalfWidth(double a, double b) =>
+        double.IsFinite(b - a) ? (b - a) * 0.5 : b * 0.5 - a * 0.5;
+
+    private static int NormalizationExponent(double magnitude) =>
+        (magnitude > 1e300 && double.IsFinite(magnitude)) || (magnitude > 0 && magnitude < 1e-280)
+            ? Math.ILogB(magnitude) : 0;
+
+    private static void ScaleSamples(Span<double> samples, int exponent)
+    {
+        for (var i = 0; i < samples.Length; i++)
+        {
+            samples[i] = Math.ScaleB(samples[i], -exponent);
+        }
+    }
+
+    private static double ScaleByHalfWidth(double a, double b, double value, int exponent)
+    {
+        // Halving the width can round away a significant bit at subnormal
+        // spacing. Apply the factor of one half after forming the product.
+        var half = HalfWidth(a, b);
+        return double.IsNormal(half) ? RescaleProduct(half, value, exponent)
+            : RescaleProduct(b - a, value, exponent - 1);
+    }
+
+    private static double RescaleProduct(double width, double value, int exponent)
+    {
+        if (exponent == 0 || width == 0)
+        {
+            return width * value;
+        }
+
+        var power = Math.ILogB(width);
+        return Math.ScaleB(Math.ScaleB(width, -power) * value, power + exponent);
+    }
+}

@@ -1,0 +1,55 @@
+#nullable enable
+Axiotypic.Numerics.Range<T>
+Axiotypic.Numerics.Range<T>.Deconstruct(out T start, out T end) -> void
+Axiotypic.Numerics.Range<T>.Difference.get -> T
+Axiotypic.Numerics.Range<T>.End.get -> T
+Axiotypic.Numerics.Range<T>.Equals(Axiotypic.Numerics.Range<T> other) -> bool
+Axiotypic.Numerics.Range<T>.Includes(T value) -> bool
+Axiotypic.Numerics.Range<T>.IsEmpty.get -> bool
+Axiotypic.Numerics.Range<T>.Length.get -> T
+Axiotypic.Numerics.Range<T>.Range() -> void
+Axiotypic.Numerics.Range<T>.Range(T start, T end) -> void
+Axiotypic.Numerics.Range<T>.Start.get -> T
+Axiotypic.Numerics.Range<T>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Numerics.Range<T>.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Numerics.Range<T>.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Numerics.Range<T>.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Numerics.Serialization.JsonStringRangeConverter<T>
+Axiotypic.Numerics.Serialization.JsonStringRangeConverter<T>.JsonStringRangeConverter() -> void
+Axiotypic.Numerics.Serialization.JsonStringRangeConverterFactory
+Axiotypic.Numerics.Serialization.JsonStringRangeConverterFactory.JsonStringRangeConverterFactory() -> void
+Axiotypic.Numerics.UnboundedRange
+Axiotypic.Numerics.UnboundedRange<T>
+Axiotypic.Numerics.UnboundedRange<T>.End.get -> T?
+Axiotypic.Numerics.UnboundedRange<T>.Equals(Axiotypic.Numerics.UnboundedRange<T> other) -> bool
+Axiotypic.Numerics.UnboundedRange<T>.Includes(T value) -> bool
+Axiotypic.Numerics.UnboundedRange<T>.Start.get -> T?
+Axiotypic.Numerics.UnboundedRange<T>.UnboundedRange() -> void
+Axiotypic.Numerics.UnboundedRange<T>.UnboundedRange(T? start, T? end) -> void
+const Axiotypic.Numerics.Range<T>.MaxLength = 64 -> int
+override Axiotypic.Numerics.Range<T>.GetHashCode() -> int
+override Axiotypic.Numerics.Range<T>.ToString() -> string!
+override Axiotypic.Numerics.Serialization.JsonStringRangeConverter<T>.GetMaxCharCountToWrite(Axiotypic.Numerics.Range<T> value) -> int
+override Axiotypic.Numerics.Serialization.JsonStringRangeConverterFactory.CanConvert(System.Type! typeToConvert) -> bool
+override Axiotypic.Numerics.Serialization.JsonStringRangeConverterFactory.CreateConverter(System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> System.Text.Json.Serialization.JsonConverter!
+override Axiotypic.Numerics.UnboundedRange<T>.GetHashCode() -> int
+static Axiotypic.Numerics.Range<T>.implicit operator (T start, T end)(Axiotypic.Numerics.Range<T> range) -> (T start, T end)
+static Axiotypic.Numerics.Range<T>.implicit operator Axiotypic.Numerics.Range<T>((T start, T end) valueTuple) -> Axiotypic.Numerics.Range<T>
+static Axiotypic.Numerics.Range<T>.operator !=(Axiotypic.Numerics.Range<T> left, Axiotypic.Numerics.Range<T> right) -> bool
+static Axiotypic.Numerics.Range<T>.operator ==(Axiotypic.Numerics.Range<T> left, Axiotypic.Numerics.Range<T> right) -> bool
+static Axiotypic.Numerics.Range<T>.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Numerics.Range<T>
+static Axiotypic.Numerics.Range<T>.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Numerics.Range<T>
+static Axiotypic.Numerics.Range<T>.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Numerics.Range<T> result) -> bool
+static Axiotypic.Numerics.Range<T>.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Numerics.Range<T> result) -> bool
+static Axiotypic.Numerics.UnboundedRange.Between<T>(T minimum, T maximum) -> Axiotypic.Numerics.UnboundedRange<T>
+static Axiotypic.Numerics.UnboundedRange.GreaterThanOrEqual<T>(T minimum) -> Axiotypic.Numerics.UnboundedRange<T>
+static Axiotypic.Numerics.UnboundedRange.LessThanOrEqual<T>(T maximum) -> Axiotypic.Numerics.UnboundedRange<T>
+static Axiotypic.Numerics.UnboundedRange<T>.operator !=(Axiotypic.Numerics.UnboundedRange<T> left, Axiotypic.Numerics.UnboundedRange<T> right) -> bool
+static Axiotypic.Numerics.UnboundedRange<T>.operator ==(Axiotypic.Numerics.UnboundedRange<T> left, Axiotypic.Numerics.UnboundedRange<T> right) -> bool
+static readonly Axiotypic.Numerics.Range<T>.Empty -> Axiotypic.Numerics.Range<T>
+static readonly Axiotypic.Numerics.Range<T>.Unbounded -> Axiotypic.Numerics.Range<T>
+static readonly Axiotypic.Numerics.Serialization.JsonStringRangeConverter<T>.Default -> Axiotypic.Numerics.Serialization.JsonStringRangeConverter<T>!
+static readonly Axiotypic.Numerics.UnboundedRange<T>.Infinite -> Axiotypic.Numerics.UnboundedRange<T>
+~override Axiotypic.Numerics.Range<T>.Equals(object obj) -> bool
+~override Axiotypic.Numerics.UnboundedRange<T>.Equals(object obj) -> bool
+~override Axiotypic.Numerics.UnboundedRange<T>.ToString() -> string

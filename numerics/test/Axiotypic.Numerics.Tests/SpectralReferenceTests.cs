@@ -1,0 +1,214 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using System.Text.Json;
+
+namespace Axiotypic.Numerics;
+
+public sealed class SpectralReferenceTests
+{
+    private static readonly JsonElement s_svd = ReferenceFile.Load("svd.json").GetProperty("cases");
+    private static readonly JsonElement s_eigen = ReferenceFile.Load("symmetric_eigen.json").GetProperty("cases");
+
+    public static TheoryData<string> Rectangular => ReferenceFile.Names(s_svd);
+    public static TheoryData<string> Symmetric => ReferenceFile.Names(s_eigen);
+
+    [Theory]
+    [MemberData(nameof(Rectangular))]
+    public void SingularValuesAndSubspacesMatchNumPy(string name)
+    {
+        var test = ReferenceFile.Find(s_svd, name);
+        var m = test.GetProperty("rows").GetInt32();
+        var n = test.GetProperty("columns").GetInt32();
+        var k = Math.Min(m, n);
+        var a = Read(test, "matrix");
+        var matrix = new ReadOnlyTensorSpan<double>(a, [m, n]);
+        var svd = SvdFactorization.Create(matrix);
+        Assert.Equal(m, svd.RowCount);
+        Assert.Equal(n, svd.ColumnCount);
+        var s = Read(test, "s");
+        Close(s, svd.SingularValues);
+        Assert.Equal(svd.SingularValues.ToArray(), SvdFactorization.ComputeSingularValues(matrix));
+        var u = svd.GetU();
+        var vt = svd.GetVT();
+        var v = Transpose(vt, k, n);
+        Orthonormal(u, m, k);
+        Orthonormal(v, n, k);
+        Orthonormal(svd.GetU(full: true), m, m);
+        Orthonormal(svd.GetVT(full: true), n, n);
+        var tolerance = name is "ill-conditioned" or "truncated" or "truncated-wide" ? 2e-8 : 2e-12;
+        Subspaces(s, Read(test, "u"), u, m, tolerance, skipNull: true);
+        Subspaces(s, Transpose(Read(test, "vt"), k, n), v, n, tolerance, skipNull: true);
+        Close(a, Reconstruct(u, svd.SingularValues, v, m, n));
+    }
+
+    [Theory]
+    [MemberData(nameof(Symmetric))]
+    public void EigenvaluesAndInvariantSubspacesMatchNumPy(string name)
+    {
+        var test = ReferenceFile.Find(s_eigen, name);
+        var n = test.GetProperty("order").GetInt32();
+        var a = Read(test, "matrix");
+        var matrix = new ReadOnlyTensorSpan<double>(a, [n, n]);
+        var eigen = SymmetricEigenDecomposition.Create(matrix);
+        Assert.Equal(n, eigen.Order);
+        var values = Read(test, "values");
+        Close(values, eigen.Eigenvalues);
+        Assert.Equal(eigen.Eigenvalues.ToArray(), SymmetricEigenDecomposition.ComputeEigenvalues(matrix));
+        var vectors = eigen.GetEigenvectors();
+        Orthonormal(vectors, n, n);
+        Subspaces(values, Read(test, "vectors"), vectors, n, name == "clustered" ? 1e-9 : 2e-12);
+        Close(a, Reconstruct(vectors, eigen.Eigenvalues, vectors, n, n));
+    }
+
+    [Theory]
+    [MemberData(nameof(Rectangular))]
+    public void MinimumNormAndPseudoInverseMatchSciPy(string name)
+    {
+        var test = ReferenceFile.Find(s_svd, name);
+        var m = test.GetProperty("rows").GetInt32();
+        var n = test.GetProperty("columns").GetInt32();
+        var a = Read(test, "matrix");
+        var matrix = new ReadOnlyTensorSpan<double>(a, [m, n]);
+        var svd = SvdFactorization.Create(matrix);
+        var b = Read(test, "response");
+        var cutoff = test.GetProperty("tolerance").Deserialize<double?>();
+        var rank = test.GetProperty("rank").GetInt32();
+        var fit = LeastSquares.SolveMinimumNorm(matrix, b, cutoff);
+        Assert.Equal(rank, svd.GetRank(cutoff));
+        Assert.Equal(rank, fit.Rank);
+        Assert.Equal(m, fit.ObservationCount);
+        Assert.Equal(m - rank, fit.DegreesOfFreedom);
+        var tolerance = name == "ill-conditioned" ? 2e-8 : 2e-12;
+        var x = Read(test, "solution");
+        Close(x, svd.Solve(b, cutoff), tolerance);
+        Close(x, fit.Coefficients, tolerance);
+        var inverse = svd.GetPseudoInverse(cutoff);
+        Close(Read(test, "inverse"), inverse, tolerance);
+        Close(x, Multiply(inverse, b, n, m, 1), tolerance);
+        var residual = Read(test, "residual");
+        var scale = b.Max(Math.Abs);
+        Close(Read(test, "fitted"), fit.FittedValues, tolerance, scale);
+        Close(residual, fit.Residuals, tolerance, scale);
+        var ss = residual.Sum(r => r * r);
+        Assert.Equal(Math.Sqrt(ss), fit.ResidualNorm, tolerance * scale);
+        Assert.Equal(ss, fit.ResidualSumOfSquares, tolerance * Math.Max(ss, 1));
+
+        // Both projectors must be symmetric. A⁺A fixes the minimum-norm
+        // solution, even if A has more columns than rows.
+        var columnSpace = Multiply(a, inverse, m, n, m);
+        var rowSpace = Multiply(inverse, a, n, m, n);
+        Close(columnSpace, Transpose(columnSpace, m, m), tolerance);
+        Close(rowSpace, Transpose(rowSpace, n, n), tolerance);
+        Close(x, Multiply(rowSpace, fit.Coefficients.ToArray(), n, n, 1), tolerance);
+        Close(inverse, Multiply(rowSpace, inverse, n, n, m), tolerance);
+        if (cutoff is null)
+        {
+            Close(a, Multiply(columnSpace, a, m, m, n), tolerance);
+        }
+    }
+
+    // Compare projectors, since signs and bases in repeated spaces are arbitrary.
+    // A thin rectangular SVD need not return the whole null space.
+    private static void Subspaces(double[] values, double[] reference, double[] actual,
+        int rows, double tolerance, bool skipNull = false)
+    {
+        var width = values.Length;
+        var gap = 1e-13 * values.Max(Math.Abs);
+        for (var first = 0; first < width;)
+        {
+            if (skipNull && values[first] <= gap)
+            {
+                break;
+            }
+
+            var end = first + 1;
+            while (end < width && Math.Abs(values[end] - values[first]) <= gap)
+            {
+                end++;
+            }
+
+            for (var i = 0; i < rows; i++)
+            {
+                for (var j = 0; j <= i; j++)
+                {
+                    var expected = 0.0;
+                    var computed = 0.0;
+                    for (var k = first; k < end; k++)
+                    {
+                        expected += reference[i * width + k] * reference[j * width + k];
+                        computed += actual[i * width + k] * actual[j * width + k];
+                    }
+
+                    Assert.Equal(expected, computed, tolerance);
+                }
+            }
+
+            first = end;
+        }
+    }
+
+    private static double[] Reconstruct(double[] left, ReadOnlySpan<double> values, double[] right, int m, int n)
+    {
+        var width = values.Length;
+        var scaled = new double[left.Length];
+        for (var i = 0; i < left.Length; i++)
+        {
+            scaled[i] = left[i] * values[i % width];
+        }
+
+        return Multiply(scaled, Transpose(right, n, width), m, width, n);
+    }
+
+    internal static void Orthonormal(double[] columns, int rows, int count)
+    {
+        Assert.Equal(rows * count, columns.Length);
+        var gram = Multiply(Transpose(columns, rows, count), columns, count, rows, count);
+        for (var i = 0; i < gram.Length; i++)
+        {
+            Assert.Equal(i % (count + 1) == 0 ? 1.0 : 0.0, gram[i], 2e-13);
+        }
+    }
+
+    private static double[] Transpose(double[] a, int m, int n)
+    {
+        var result = new double[m * n];
+        for (var i = 0; i < result.Length; i++)
+        {
+            result[i % n * m + i / n] = a[i];
+        }
+
+        return result;
+    }
+
+    private static double[] Multiply(double[] a, double[] b, int m, int inner, int n)
+    {
+        var result = new double[m * n];
+        for (var i = 0; i < m; i++)
+        {
+            for (var j = 0; j < n; j++)
+            {
+                for (var k = 0; k < inner; k++)
+                {
+                    result[i * n + j] += a[i * inner + k] * b[k * n + j];
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static double[] Read(JsonElement test, string key) => ReferenceFile.Doubles(test.GetProperty(key));
+
+    private static void Close(double[] expected, ReadOnlySpan<double> actual,
+        double tolerance = 2e-13, double? scale = null)
+    {
+        Assert.Equal(expected.Length, actual.Length);
+        var bound = tolerance * (scale ?? expected.Max(Math.Abs));
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i], actual[i], bound);
+        }
+    }
+}

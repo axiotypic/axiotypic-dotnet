@@ -1,0 +1,86 @@
+#nullable enable
+Axiotypic.Observations.EffectiveTime
+Axiotypic.Observations.EffectiveTime.<Clone>$() -> Axiotypic.Observations.EffectiveTime!
+Axiotypic.Observations.EffectiveTime.End.get -> System.DateTimeOffset?
+Axiotypic.Observations.EffectiveTime.Equals(Axiotypic.Observations.EffectiveTime? other) -> bool
+Axiotypic.Observations.EffectiveTime.IsInstant.get -> bool
+Axiotypic.Observations.EffectiveTime.Start.get -> System.DateTimeOffset
+Axiotypic.Observations.IObservationBatch
+Axiotypic.Observations.IObservationBatch.Count.get -> int
+Axiotypic.Observations.IObservationBatch.Definition.get -> Axiotypic.Measurements.IVariableDefinition!
+Axiotypic.Observations.MissingReason
+Axiotypic.Observations.MissingReason.Declined = 2 -> Axiotypic.Observations.MissingReason
+Axiotypic.Observations.MissingReason.NotApplicable = 3 -> Axiotypic.Observations.MissingReason
+Axiotypic.Observations.MissingReason.NotCollected = 4 -> Axiotypic.Observations.MissingReason
+Axiotypic.Observations.MissingReason.Unknown = 1 -> Axiotypic.Observations.MissingReason
+Axiotypic.Observations.MissingReason.Unspecified = 0 -> Axiotypic.Observations.MissingReason
+Axiotypic.Observations.Observation
+Axiotypic.Observations.Observation<T>
+Axiotypic.Observations.Observation<T>.Context.get -> Axiotypic.Observations.ObservationContext!
+Axiotypic.Observations.Observation<T>.Definition.get -> Axiotypic.Measurements.VariableDefinition<T>!
+Axiotypic.Observations.Observation<T>.HasValue.get -> bool
+Axiotypic.Observations.Observation<T>.Reason.get -> Axiotypic.Observations.MissingReason?
+Axiotypic.Observations.Observation<T>.TryGetValue(out T value) -> bool
+Axiotypic.Observations.Observation<T>.Value.get -> T
+Axiotypic.Observations.ObservationBatch
+Axiotypic.Observations.ObservationBatch<T>
+Axiotypic.Observations.ObservationBatch<T>.Count.get -> int
+Axiotypic.Observations.ObservationBatch<T>.Definition.get -> Axiotypic.Measurements.VariableDefinition<T>!
+Axiotypic.Observations.ObservationBatch<T>.GetEnumerator() -> System.Collections.Generic.List<Axiotypic.Observations.Observation<T>!>.Enumerator
+Axiotypic.Observations.ObservationBatch<T>.this[int index].get -> Axiotypic.Observations.Observation<T>!
+Axiotypic.Observations.ObservationBatchException
+Axiotypic.Observations.ObservationBatchException.Index.get -> int
+Axiotypic.Observations.ObservationBatchException.Report.get -> Axiotypic.Measurements.CompatibilityReport?
+Axiotypic.Observations.ObservationContext
+Axiotypic.Observations.ObservationContext.<Clone>$() -> Axiotypic.Observations.ObservationContext!
+Axiotypic.Observations.ObservationContext.CaseKey.get -> string!
+Axiotypic.Observations.ObservationContext.Effective.get -> Axiotypic.Observations.EffectiveTime?
+Axiotypic.Observations.ObservationContext.Equals(Axiotypic.Observations.ObservationContext? other) -> bool
+Axiotypic.Observations.ObservationContext.ObservationContext(string! caseKey, string? recordKey = null, Axiotypic.Observations.EffectiveTime? effective = null, string? sourceKey = null, string? targetKey = null, string? procedureKey = null, System.DateTimeOffset? resultAt = null, System.DateTimeOffset? recordedAt = null) -> void
+Axiotypic.Observations.ObservationContext.ProcedureKey.get -> string?
+Axiotypic.Observations.ObservationContext.RecordedAt.get -> System.DateTimeOffset?
+Axiotypic.Observations.ObservationContext.RecordKey.get -> string?
+Axiotypic.Observations.ObservationContext.ResultAt.get -> System.DateTimeOffset?
+Axiotypic.Observations.ObservationContext.SourceKey.get -> string?
+Axiotypic.Observations.ObservationContext.TargetKey.get -> string?
+Axiotypic.Observations.ObservationDataset
+Axiotypic.Observations.ObservationDataset.Batches.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Observations.IObservationBatch!>!
+Axiotypic.Observations.ObservationDataset.Catalogue.get -> Axiotypic.Measurements.VariableCatalogue!
+Axiotypic.Observations.ObservationDatasetLimits
+Axiotypic.Observations.ObservationDatasetLimits.MaxBatches.get -> int
+Axiotypic.Observations.ObservationDatasetLimits.MaxBytes.get -> int
+Axiotypic.Observations.ObservationDatasetLimits.MaxCategories.get -> int
+Axiotypic.Observations.ObservationDatasetLimits.MaxDefinitions.get -> int
+Axiotypic.Observations.ObservationDatasetLimits.MaxDepth.get -> int
+Axiotypic.Observations.ObservationDatasetLimits.MaxRows.get -> int
+Axiotypic.Observations.ObservationDatasetLimits.ObservationDatasetLimits(int maxBytes, int maxDepth, int maxDefinitions, int maxCategories, int maxBatches, int maxRows) -> void
+Axiotypic.Observations.ObservationJson
+Axiotypic.Observations.ObservationJsonLimits
+Axiotypic.Observations.ObservationJsonLimits.MaxBytes.get -> int
+Axiotypic.Observations.ObservationJsonLimits.MaxDepth.get -> int
+Axiotypic.Observations.ObservationJsonLimits.MaxRows.get -> int
+Axiotypic.Observations.ObservationJsonLimits.ObservationJsonLimits(int maxBytes, int maxDepth, int maxRows) -> void
+override Axiotypic.Observations.EffectiveTime.Equals(object? obj) -> bool
+override Axiotypic.Observations.EffectiveTime.GetHashCode() -> int
+override Axiotypic.Observations.EffectiveTime.ToString() -> string!
+override Axiotypic.Observations.ObservationContext.Equals(object? obj) -> bool
+override Axiotypic.Observations.ObservationContext.GetHashCode() -> int
+override Axiotypic.Observations.ObservationContext.ToString() -> string!
+static Axiotypic.Observations.EffectiveTime.At(System.DateTimeOffset instant) -> Axiotypic.Observations.EffectiveTime!
+static Axiotypic.Observations.EffectiveTime.During(System.DateTimeOffset start, System.DateTimeOffset end) -> Axiotypic.Observations.EffectiveTime!
+static Axiotypic.Observations.EffectiveTime.operator !=(Axiotypic.Observations.EffectiveTime? left, Axiotypic.Observations.EffectiveTime? right) -> bool
+static Axiotypic.Observations.EffectiveTime.operator ==(Axiotypic.Observations.EffectiveTime? left, Axiotypic.Observations.EffectiveTime? right) -> bool
+static Axiotypic.Observations.Observation.Missing<T>(Axiotypic.Measurements.VariableDefinition<T>! definition, Axiotypic.Observations.ObservationContext! context, Axiotypic.Observations.MissingReason reason) -> Axiotypic.Observations.Observation<T>!
+static Axiotypic.Observations.Observation.RecordQuantity(Axiotypic.Measurements.VariableDefinition<decimal>! definition, Axiotypic.Observations.ObservationContext! context, Axiotypic.Values.Units.DecimalQuantity! input) -> Axiotypic.Observations.Observation<decimal>!
+static Axiotypic.Observations.Observation.RecordStored<T>(Axiotypic.Measurements.VariableDefinition<T>! definition, Axiotypic.Observations.ObservationContext! context, T value) -> Axiotypic.Observations.Observation<T>!
+static Axiotypic.Observations.Observation.TryRecordQuantity(Axiotypic.Measurements.VariableDefinition<decimal>! definition, Axiotypic.Observations.ObservationContext! context, Axiotypic.Values.Units.DecimalQuantity! input, out Axiotypic.Observations.Observation<decimal>? observation, out Axiotypic.Measurements.ValidationIssue? issue) -> bool
+static Axiotypic.Observations.Observation.TryRecordStored<T>(Axiotypic.Measurements.VariableDefinition<T>! definition, Axiotypic.Observations.ObservationContext! context, T value, out Axiotypic.Observations.Observation<T>? observation, out Axiotypic.Measurements.ValidationIssue? issue) -> bool
+static Axiotypic.Observations.ObservationBatch.Create<T>(Axiotypic.Measurements.VariableDefinition<T>! definition, params Axiotypic.Observations.Observation<T>![]! rows) -> Axiotypic.Observations.ObservationBatch<T>!
+static Axiotypic.Observations.ObservationBatch.Create<T>(Axiotypic.Measurements.VariableDefinition<T>! definition, System.Collections.Generic.IEnumerable<Axiotypic.Observations.Observation<T>!>! rows) -> Axiotypic.Observations.ObservationBatch<T>!
+static Axiotypic.Observations.ObservationContext.operator !=(Axiotypic.Observations.ObservationContext? left, Axiotypic.Observations.ObservationContext? right) -> bool
+static Axiotypic.Observations.ObservationContext.operator ==(Axiotypic.Observations.ObservationContext? left, Axiotypic.Observations.ObservationContext? right) -> bool
+static Axiotypic.Observations.ObservationDataset.Create(Axiotypic.Measurements.VariableCatalogue! catalogue, params Axiotypic.Observations.IObservationBatch![]! batches) -> Axiotypic.Observations.ObservationDataset!
+static Axiotypic.Observations.ObservationJson.ReadBatch<T>(System.IO.Stream! source, Axiotypic.Measurements.VariableCatalogue! catalogue, Axiotypic.Observations.ObservationJsonLimits! limits) -> Axiotypic.Observations.ObservationBatch<T>!
+static Axiotypic.Observations.ObservationJson.ReadDataset(System.IO.Stream! source, Axiotypic.Observations.ObservationDatasetLimits! limits) -> Axiotypic.Observations.ObservationDataset!
+static Axiotypic.Observations.ObservationJson.WriteBatch<T>(System.IO.Stream! destination, Axiotypic.Observations.ObservationBatch<T>! batch) -> void
+static Axiotypic.Observations.ObservationJson.WriteDataset(System.IO.Stream! destination, Axiotypic.Observations.ObservationDataset! dataset) -> void

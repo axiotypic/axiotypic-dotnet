@@ -1,0 +1,185 @@
+# Gaussian processes
+
+[Plan and workstreams](machine-learning-plan.md) · [API](machine-learning-api.md) · [Execution](machine-learning-execution.md)
+
+Start with exact conditioning for one real response, known Gaussian observation noise and
+fixed parameters in double precision. This is useful on its own and gives a reference for every
+approximation. Develop the NetMC curve migration alongside it. Use
+[scikit-learn's GP regressor](https://scikit-learn.org/stable/modules/gaussian_process.html)
+for independent fixtures with hyperparameter optimization and target normalization disabled.
+Match the kernel and set its training diagonal adjustment to the observation variance.
+Compare latent variances before adding query noise.
+
+## One model, several questions
+
+These are proposed APIs. The example reproduces the [executable reference](machine-learning-reference.fsx)
+using the same `x`, `y` and `query` as the [ridge example](machine-learning-api.md#the-same-fit-in-both-languages).
+
+```csharp
+var kernel = Kernels.Constant(variance: 1.0) + Kernels.Linear(variance: 1.0);
+var gp = GaussianProcess.Exact(kernel, noiseVariance: 1.0);
+var fit = gp.Fit(x, y);
+
+double[] mean = fit.Predict(query);
+var latent = fit.PredictLatent(query);
+var observed = fit.PredictObservations(query);
+var joint = fit.PredictJointLatent(query);
+```
+
+```fsharp
+let kernel = Kernels.Sum(Kernels.Constant(1.0), Kernels.Linear(1.0))
+let gp = GaussianProcess.Exact(kernel, noiseVariance = 1.0)
+let fit = gp.Fit(x, y)
+
+let latent = fit.PredictLatent(query)
+let observed = fit.PredictObservations(query)
+```
+
+The zero mean and uncentered linear term give `k(a,b) = 1 + ab`. Both marginal means equal
+`4.25`. `latent.Variance[0]` is `19/12`. `observed.Variance[0]` is `31/12`.
+Return `[q]` means and variances for `q` queries. A joint request returns a `[q,q]` covariance.
+Expose draws in `[draw,query]` order with an explicit random source. A sampled curve must
+preserve correlation across query points. Independent marginal draws would give the wrong
+uncertainty for a difference or integral.
+
+### Components
+
+Borrow the separation between [PTGP kernels](https://github.com/pymc-devs/ptgp/blob/main/ptgp/kernels/base.py),
+[likelihoods](https://github.com/pymc-devs/ptgp/blob/main/ptgp/likelihoods/base.py),
+[objectives](https://github.com/pymc-devs/ptgp/blob/main/ptgp/objectives.py) and
+[prediction specifications](https://github.com/pymc-devs/ptgp/blob/main/ptgp/gp/base.py).
+Validate combinations at construction. Use a trained predictor to own reusable state.
+
+| Component | First implementation | Extensions |
+| --- | --- | --- |
+| Mean | Zero, fixed constant or linear coefficients | Regression design, learned coefficients, offsets, Bayesian mean functions |
+| Covariance | Constant, linear, squared exponential and Matérn 3/2 and 5/2 | Matérn 1/2, periodic, rational quadratic, categorical, random walk, input warping and nonstationary length scales |
+| Composition | `Sum`, `Product`, `Scale`, optional `+` and `*`, active columns, shared or per-feature length scales | Named axes, parameter sharing, additive component predictions |
+| Likelihood | Gaussian with scalar noise variance | Known per-row variances with explicit query noise variance, then Bernoulli, Poisson, negative binomial and Student t with suitable inference |
+| Inference | Exact conditioning and log marginal likelihood | Optimization, posterior sampling, finite basis and inducing-variable approximations |
+
+Kernels need three operations that write into destinations. Fill a symmetric training matrix,
+a rectangular cross-covariance and a diagonal without materializing a square matrix. Use
+`Distances.Cross` on scaled inputs where appropriate, or fill tiles directly. For the squared
+exponential use `variance × exp(−½ Σ ((xⱼ − x′ⱼ)/ℓⱼ)²)`. Validate finite parameters, positive
+length scales and distinct in-range active columns. A categorical equality kernel operates on keys.
+Integer positions alone do not define distances between unordered categories.
+
+Use variance units for kernel magnitude, observation noise and jitter throughout the GP API.
+Pass `noiseVariance: 0.5` for the two-point example below. NetMC's amplitude is a standard
+deviation, so square it once when translating. Observation noise is independent between
+observations, even at identical inputs. Keep it separate from a latent kernel and numerical jitter.
+
+## Exact conditioning
+
+Follow [Rasmussen and Williams, chapter 2](https://gaussianprocess.org/gpml/chapters/RW2.pdf).
+For training rows `X`, query rows `U`, mean function `m` and residual `r = y − m(X)` compute
+
+```text
+A = K(X,X) + diag(noise variance) + jitter I
+L Lᵀ = A
+α = solve(A, r)
+log p(y) = −½ rᵀα − Σ log Lᵢᵢ − n/2 log(2π)
+
+B = K(X,U)
+V = solve(L, B)
+mean = m(U) + Bᵀα
+latent covariance = K(U,U) − VᵀV
+latent diagonal = diag K(U,U) − column sums of V²
+```
+
+Add query noise variance only to the diagonal for observations. Report any jitter used in the
+training objective. Cache training features, fitted parameters, `L` and `α`. Do not form the
+inverse. A mean-only request skips `V`. A marginal request uses query blocks and the diagonal
+kernel operation. Compute the full covariance only on explicit request.
+
+* [Current Cholesky](../numerics/src/Axiotypic.Numerics/CholeskyFactorization.cs) checks both
+  triangles for exact agreement. Compute each pair once and mirror it. A valid kernel may be
+  semidefinite. Fail clearly on duplicate noiseless rows unless the caller selected a bounded
+  jitter policy. Report retries and the final diagonal adjustment. Cap by a documented fraction
+  of the covariance scale. A materially negative variance is a diagnostic failure. Clamp only a
+  round-off-sized negative using a scale-aware bound and report it.
+* Prototype marginal variance with `k(u,u) − bᵀ solve(A,b)` using the public vector solve.
+  The current `GetL()` copies the full factor. Add a log determinant and lower-factor solve
+  with multiple right-hand sides to Numerics to avoid copies and redundant substitution.
+  Check that new methods retain the [existing precision and overlap rules](../numerics/Linear-algebra.md).
+* Exact factorization costs O(n³) time and O(n²) storage. At 10,000 rows one full double matrix
+  occupies about 763 MiB. Current factorization copies the input, so budget at least two such
+  matrices during creation, plus features and workspace. Check sizes before allocation and
+  expose a memory estimate. Never switch approximations silently.
+* Test noiseless interpolation on distinct points with a strictly positive definite kernel,
+  repeated queries, padded inputs, tiny and large scales, joint symmetry and marginal equality.
+  For repeated queries a joint latent covariance may be singular. Reuse one latent draw per
+  distinct query or factor the semidefinite covariance with an explicit rank policy.
+
+### A two-point check
+
+Take `X = [0,1]`, `y = [1,−1]`, zero mean, squared exponential variance 1, length scale
+`1/√(2 log 2)` and noise **variance** 1/2. With no jitter the off-diagonal is 1/2 and the
+training diagonal including noise is 3/2. The determinant is 2 and `α = [1,−1]`.
+At the training points the posterior means are `[1/2,−1/2]`, latent variances `5/16`,
+latent cross-covariance `1/16` and new observation variances `13/16`.
+The log marginal likelihood is `−1 − (log 2)/2 − log(2π)`. The [reference script](machine-learning-reference.fsx)
+checks the off-diagonal entry and detects confusion between noise standard deviation and variance.
+
+## Learning parameters
+
+Add an explicit optimization request after fixed conditioning. Report parameter names, units,
+initial and final values, bounds, objective components, gradient norm, convergence, number of
+factorizations and jitter. Keep the default `Fit` reproducible with supplied parameters.
+Separate maximum marginal likelihood, maximum a posteriori (MAP) estimates and integration over
+hyperparameter draws. Plug-in predictions condition on a single parameter vector.
+
+1. Differentiate the [log marginal likelihood](https://gaussianprocess.org/gpml/chapters/RW5.pdf).
+   For a parameter θ, use `½(αᵀ A′ α − tr(solve(A,A′))) + m′ᵀα`. Reuse factors, solve in blocks,
+   and benchmark the cost per parameter. Hold jitter fixed during a derivative check. Compare
+   each derivative to central differences on the two-point and multi-feature examples.
+2. Optimize positive parameters in log coordinates. Apply the chain rule. For MAP specify the
+   coordinate system of the target density. Optimization of a physical-scale density through
+   log coordinates differs from sampling a transformed density, which needs the change-of-variable
+   Jacobian. Start with full-batch [L-BFGS](../numerics/Optimization.md#l-bfgs), then bounded
+   [L-BFGS-B](../numerics/Optimization.md#l-bfgs-b), fixed parameter groups and seeded
+   restarts. A failed line search must leave a diagnostic result.
+3. For Bayesian inference expose the marginal likelihood as a density contribution and bind priors
+   in Bayesian. With draws of hyperparameters, average conditional variances and add the variance
+   of conditional means, respecting weights. Preserve draw identity across predictions.
+   Add [Cholesky derivatives](https://arxiv.org/abs/1602.07527) when models genuinely need the
+   factor itself differentiated. Validate them separately from correlation-factor transforms.
+
+## Bayesian curves
+
+Retain the one-dimensional squared-exponential [NetMC curve behavior](https://github.com/frankbuckley/netmc/blob/main/src/NetMC/GaussianProcess.cs).
+A [Hilbert space approximation](https://arxiv.org/abs/2004.11408) represents a latent curve with
+fixed basis functions and parameter-dependent spectral weights. It can supply a latent predictor
+for a non-Gaussian likelihood before a general variational GP trainer exists.
+
+* Record center, half-width, basis count, kernel, length-scale range and coefficient order.
+  Evaluate each unique age once, gather back to rows and sum adjoints for repeated ages.
+  Keep one likelihood contribution per observation. Check domain boundaries and refuse unsupported
+  extrapolation. Reconstruct predictions at new ages from saved joint draws.
+* Exercise a trend plus latent departure, logistic link and beta-binomial observations as in
+  [GrowthCurve](https://github.com/frankbuckley/netmc/blob/main/samples/GrowthCurve/Program.cs).
+  Compare latent curves, expected scores and simulated outcomes separately. Vary the domain
+  extension and basis count and compare implied covariance with the exact kernel across the
+  stated length-scale range.
+* `Axiotypic.Numerics.GaussianProcesses` owns the kernel, spectral density, basis evaluation and
+  spectral scaling. Bayesian supplies the curve, priors, likelihood and posterior state directly
+  over that numerical library. Compare the implied covariance against the shared exact kernel
+  before Learning ships. The optional `Axiotypic.Learning.Bayesian` bridge exposes the resulting
+  predictive distributions to pipelines. A finite Hilbert basis and variational Fourier inducing
+  variables have different objectives and persistence requirements.
+
+## Scaling beyond exact fits
+
+| Stage | Implementation | Evidence to advance |
+| --- | --- | --- |
+| [Collapsed variational free energy](https://proceedings.mlr.press/v5/titsias09a.html) | Follow [PTGP VFE](https://github.com/pymc-devs/ptgp/blob/main/ptgp/gp/vfe.py) for Gaussian data. Start with fixed inducing points. Use the low-rank covariance plus the trace correction. Stream sufficient statistics in blocks. With m points target O(nm² + m³) time. | Check the bound against exact log likelihood at the same parameters. Recover the exact result when inducing and training points coincide in a well-conditioned case. Track residual trace, held-out score, time and memory as m changes. |
+| [Stochastic variational GP](https://arxiv.org/abs/1309.6835) | Start with whitened Gaussian inducing variables and a triangular variational factor. For uniform minibatches scale the expected log likelihood by n/batch size and subtract one KL divergence. Reuse Adam, batching and checkpoint support. | Compare full-data Gaussian results to the collapsed optimum. Average fixed-state minibatch gradients against full-data gradients. Check resumed updates and short batches. |
+| Non-Gaussian responses | Follow [PTGP likelihood operations](https://github.com/pymc-devs/ptgp/tree/main/ptgp/likelihoods). Implement expected log likelihood, predictive moments and predictive log density separately. Use analytic expectations or checked quadrature. | Validate Bernoulli calibration and Poisson moments first. Test tails and dispersion for negative binomial and Student t. Compare small fits with high-accuracy integration or posterior simulation. |
+| [Variational Fourier features](https://www.jmlr.org/papers/v18/16-579.html) | Generalize inducing variables to covariance and cross-covariance operations. Start with [one-dimensional Matérn features](https://github.com/pymc-devs/ptgp/blob/main/ptgp/inducing_fourier.py) and explicit domain checks. | Compare structured solves and determinants against dense small matrices. Measure error near boundaries and the cost of increasing frequencies. |
+
+Choose between exact, basis and inducing methods using predictive log score, interval coverage,
+RMSE, wall time and peak memory on the same splits. Add staged tuning, inducing-point initialization
+by k-means and trainable locations once fixed locations work. Investigate Kronecker or Toeplitz
+structure, state-space methods, matrix-free iterative solves and correlated outputs only with a
+specific workload and an independent accuracy reference.

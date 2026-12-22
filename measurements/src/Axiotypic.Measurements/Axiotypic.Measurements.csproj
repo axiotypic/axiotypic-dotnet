@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Variable definitions, measurement scales, validation and portable catalogs of numeric and categorical domains.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../values/src/Axiotypic.Values/Axiotypic.Values.csproj" />
+  </ItemGroup>
+</Project>

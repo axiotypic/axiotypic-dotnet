@@ -1,0 +1,847 @@
+#nullable enable
+Axiotypic.Language.Annotations.AttributeValue
+Axiotypic.Language.Annotations.AttributeValue.<Clone>$() -> Axiotypic.Language.Annotations.AttributeValue!
+Axiotypic.Language.Annotations.AttributeValue.AttributeValue(Axiotypic.Values.Primitives.CharSequence name, Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Values.Primitives.CharSequence>! values) -> void
+Axiotypic.Language.Annotations.AttributeValue.AttributeValue(Axiotypic.Values.Primitives.CharSequence name, System.Collections.Generic.IEnumerable<Axiotypic.Values.Primitives.CharSequence>! values) -> void
+Axiotypic.Language.Annotations.AttributeValue.Equals(Axiotypic.Language.Annotations.AttributeValue? other) -> bool
+Axiotypic.Language.Annotations.AttributeValue.GetRepeatableHashCode() -> ulong
+Axiotypic.Language.Annotations.AttributeValue.Name.get -> Axiotypic.Values.Primitives.CharSequence
+Axiotypic.Language.Annotations.AttributeValue.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Language.Annotations.AttributeValue.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.AttributeValue.Value.get -> Axiotypic.Values.Primitives.CharSequence
+Axiotypic.Language.Annotations.AttributeValue.Values.get -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Values.Primitives.CharSequence>!
+Axiotypic.Language.Annotations.AttributeValueSerializer
+Axiotypic.Language.Annotations.Document
+Axiotypic.Language.Annotations.Document.Document() -> void
+Axiotypic.Language.Annotations.Document.Document(Axiotypic.Language.Annotations.Document! original) -> void
+Axiotypic.Language.Annotations.Document.GetRepeatableHashCode() -> ulong
+Axiotypic.Language.Annotations.Document.Id.get -> string?
+Axiotypic.Language.Annotations.Document.Id.init -> void
+Axiotypic.Language.Annotations.Document.Language.get -> Axiotypic.Globalization.LanguageTag?
+Axiotypic.Language.Annotations.Document.Language.init -> void
+Axiotypic.Language.Annotations.Document.Sentences.get -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Language.Annotations.Sentence!>!
+Axiotypic.Language.Annotations.Document.Sentences.init -> void
+Axiotypic.Language.Annotations.IAnnotator
+Axiotypic.Language.Annotations.IAnnotator.AnnotateTextAsync(Axiotypic.Globalization.LanguageTag language, string! text, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axiotypic.Language.Annotations.Document!>!
+Axiotypic.Language.Annotations.PosTag
+Axiotypic.Language.Annotations.PosTag.Equals(Axiotypic.Language.Annotations.PosTag other) -> bool
+Axiotypic.Language.Annotations.PosTag.GetRepeatableHashCode() -> ulong
+Axiotypic.Language.Annotations.PosTag.IsValidTreebankTag.get -> bool
+Axiotypic.Language.Annotations.PosTag.IsValidUniversalPosTag.get -> bool
+Axiotypic.Language.Annotations.PosTag.Length.get -> int
+Axiotypic.Language.Annotations.PosTag.PosTag() -> void
+Axiotypic.Language.Annotations.PosTag.PosTag(Axiotypic.Values.Primitives.AsciiString value) -> void
+Axiotypic.Language.Annotations.PosTag.PosTag(string! value) -> void
+Axiotypic.Language.Annotations.PosTag.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Language.Annotations.PosTag.ToStringInvariant() -> string!
+Axiotypic.Language.Annotations.PosTag.ToStringInvariant(string? format) -> string!
+Axiotypic.Language.Annotations.PosTag.ToTreebankPosTag() -> Axiotypic.Language.Annotations.TreebankPosTag
+Axiotypic.Language.Annotations.PosTag.ToUniversalPosTag() -> Axiotypic.Language.Annotations.UniversalPosTag
+Axiotypic.Language.Annotations.PosTag.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.PosTag.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Language.Annotations.PosTag.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.PosTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Language.Annotations.PosTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Language.Annotations.PosTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Language.Annotations.PosTag.Value.get -> Axiotypic.Values.Primitives.AsciiString
+Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection
+Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection.ReadOnlyAttributeValueCollection() -> void
+Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection.ReadOnlyAttributeValueCollection(System.Collections.Generic.IEnumerable<Axiotypic.Language.Annotations.AttributeValue!>! list) -> void
+Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection
+Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.Count.get -> int
+Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.Equals(Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection? other) -> bool
+Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.GetEnumerator() -> System.Collections.Generic.IEnumerator<Axiotypic.Language.Annotations.WordFeature!>!
+Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.ReadOnlyWordFeatureCollection(System.Collections.Generic.IEnumerable<Axiotypic.Language.Annotations.WordFeature!>! features) -> void
+Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.this[int index].get -> Axiotypic.Language.Annotations.WordFeature!
+Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection
+Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection.ReadOnlyWordFeatureValueCollection() -> void
+Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection.ReadOnlyWordFeatureValueCollection(System.Collections.Generic.IEnumerable<Axiotypic.Language.Annotations.WordFeature!>! list) -> void
+Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.Sentence
+Axiotypic.Language.Annotations.Sentence.Comments.get -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<string!>!
+Axiotypic.Language.Annotations.Sentence.Comments.init -> void
+Axiotypic.Language.Annotations.Sentence.DocumentId.get -> string?
+Axiotypic.Language.Annotations.Sentence.DocumentId.init -> void
+Axiotypic.Language.Annotations.Sentence.GetRepeatableHashCode() -> ulong
+Axiotypic.Language.Annotations.Sentence.Id.get -> string?
+Axiotypic.Language.Annotations.Sentence.Id.init -> void
+Axiotypic.Language.Annotations.Sentence.Index.get -> int
+Axiotypic.Language.Annotations.Sentence.Index.init -> void
+Axiotypic.Language.Annotations.Sentence.Language.get -> Axiotypic.Globalization.LanguageTag?
+Axiotypic.Language.Annotations.Sentence.Language.init -> void
+Axiotypic.Language.Annotations.Sentence.Sentence() -> void
+Axiotypic.Language.Annotations.Sentence.Sentence(Axiotypic.Language.Annotations.Sentence! original) -> void
+Axiotypic.Language.Annotations.Sentence.Text.get -> string!
+Axiotypic.Language.Annotations.Sentence.Text.init -> void
+Axiotypic.Language.Annotations.Sentence.Tokens.get -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Language.Annotations.Token!>!
+Axiotypic.Language.Annotations.Sentence.Tokens.init -> void
+Axiotypic.Language.Annotations.Sentence.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Language.Annotations.Sentence.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.Sentence.Words.get -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Language.Annotations.Word!>!
+Axiotypic.Language.Annotations.Serialization.JsonKeyedCollectionConverter<TCollection, TItem, TItemConverter>
+Axiotypic.Language.Annotations.Serialization.JsonKeyedCollectionConverter<TCollection, TItem, TItemConverter>.JsonKeyedCollectionConverter() -> void
+Axiotypic.Language.Annotations.Serialization.JsonStringAttributeValueConverter
+Axiotypic.Language.Annotations.Serialization.JsonStringAttributeValueConverter.JsonStringAttributeValueConverter() -> void
+Axiotypic.Language.Annotations.Serialization.JsonStringReadOnlyWordFeatureCollectionConverter
+Axiotypic.Language.Annotations.Serialization.JsonStringReadOnlyWordFeatureCollectionConverter.JsonStringReadOnlyWordFeatureCollectionConverter() -> void
+Axiotypic.Language.Annotations.Serialization.JsonStringTokenIdentifierConverter
+Axiotypic.Language.Annotations.Serialization.JsonStringTokenIdentifierConverter.JsonStringTokenIdentifierConverter() -> void
+Axiotypic.Language.Annotations.Serialization.JsonStringWordFeatureCollectionConverter
+Axiotypic.Language.Annotations.Serialization.JsonStringWordFeatureCollectionConverter.JsonStringWordFeatureCollectionConverter() -> void
+Axiotypic.Language.Annotations.Serialization.JsonStringWordFeatureConverter
+Axiotypic.Language.Annotations.Serialization.JsonStringWordFeatureConverter.JsonStringWordFeatureConverter() -> void
+Axiotypic.Language.Annotations.Token
+Axiotypic.Language.Annotations.Token.Attributes.get -> Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection!
+Axiotypic.Language.Annotations.Token.Attributes.init -> void
+Axiotypic.Language.Annotations.Token.GetRepeatableHashCode() -> ulong
+Axiotypic.Language.Annotations.Token.Index.get -> Axiotypic.Language.Annotations.TokenIndex
+Axiotypic.Language.Annotations.Token.IsEmptyNode.get -> bool
+Axiotypic.Language.Annotations.Token.IsMultiwordToken.get -> bool
+Axiotypic.Language.Annotations.Token.Text.get -> Axiotypic.Language.Annotations.TokenText
+Axiotypic.Language.Annotations.Token.Text.init -> void
+Axiotypic.Language.Annotations.Token.Token() -> void
+Axiotypic.Language.Annotations.Token.Token(Axiotypic.Language.Annotations.Token! original) -> void
+Axiotypic.Language.Annotations.Token.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Language.Annotations.Token.ToStringInvariant() -> string!
+Axiotypic.Language.Annotations.Token.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Language.Annotations.Token.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.Token.Words.get -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Language.Annotations.Word!>!
+Axiotypic.Language.Annotations.Token.Words.init -> void
+Axiotypic.Language.Annotations.TokenIndex
+Axiotypic.Language.Annotations.TokenIndex.CompareTo(Axiotypic.Language.Annotations.TokenIndex other) -> int
+Axiotypic.Language.Annotations.TokenIndex.EmptyId.get -> int?
+Axiotypic.Language.Annotations.TokenIndex.End.get -> int
+Axiotypic.Language.Annotations.TokenIndex.Equals(Axiotypic.Language.Annotations.TokenIndex other) -> bool
+Axiotypic.Language.Annotations.TokenIndex.GetRepeatableHashCode() -> ulong
+Axiotypic.Language.Annotations.TokenIndex.IsEmptyNode.get -> bool
+Axiotypic.Language.Annotations.TokenIndex.IsInRange(int index) -> bool
+Axiotypic.Language.Annotations.TokenIndex.IsMultiwordIndex.get -> bool
+Axiotypic.Language.Annotations.TokenIndex.Start.get -> int
+Axiotypic.Language.Annotations.TokenIndex.TokenIndex() -> void
+Axiotypic.Language.Annotations.TokenIndex.TokenIndex(int start, int? end = null, int? emptyId = null) -> void
+Axiotypic.Language.Annotations.TokenIndex.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Language.Annotations.TokenIndex.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Language.Annotations.TokenIndex.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.TokenText
+Axiotypic.Language.Annotations.TokenText.CompareTo(Axiotypic.Language.Annotations.TokenText other) -> int
+Axiotypic.Language.Annotations.TokenText.Equals(Axiotypic.Language.Annotations.TokenText other) -> bool
+Axiotypic.Language.Annotations.TokenText.Equals(Axiotypic.Language.Annotations.TokenText other, System.StringComparison stringComparison) -> bool
+Axiotypic.Language.Annotations.TokenText.Equals(Axiotypic.Values.Primitives.CharSequence other) -> bool
+Axiotypic.Language.Annotations.TokenText.Equals(Axiotypic.Values.Primitives.CharSequence other, System.StringComparison stringComparison) -> bool
+Axiotypic.Language.Annotations.TokenText.Equals(string! other) -> bool
+Axiotypic.Language.Annotations.TokenText.Equals(string! other, System.StringComparison stringComparison) -> bool
+Axiotypic.Language.Annotations.TokenText.GetRepeatableHashCode() -> ulong
+Axiotypic.Language.Annotations.TokenText.Length.get -> int
+Axiotypic.Language.Annotations.TokenText.TokenText() -> void
+Axiotypic.Language.Annotations.TokenText.TokenText(string! word) -> void
+Axiotypic.Language.Annotations.TokenText.TokenText(System.ReadOnlyMemory<char> word) -> void
+Axiotypic.Language.Annotations.TokenText.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Language.Annotations.TokenText.ToStringInvariant() -> string!
+Axiotypic.Language.Annotations.TokenText.ToStringInvariant(string? format) -> string!
+Axiotypic.Language.Annotations.TokenText.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Language.Annotations.TokenText.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.TokenText.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Language.Annotations.TokenText.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Language.Annotations.TokenText.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Language.Annotations.TokenText.Value.get -> Axiotypic.Values.Primitives.CharSequence
+Axiotypic.Language.Annotations.TreebankPosTag
+Axiotypic.Language.Annotations.TreebankPosTag.Equals(Axiotypic.Language.Annotations.TreebankPosTag other) -> bool
+Axiotypic.Language.Annotations.TreebankPosTag.GetRepeatableHashCode() -> ulong
+Axiotypic.Language.Annotations.TreebankPosTag.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Language.Annotations.TreebankPosTag.ToStringInvariant() -> string!
+Axiotypic.Language.Annotations.TreebankPosTag.ToStringInvariant(string? format) -> string!
+Axiotypic.Language.Annotations.TreebankPosTag.TreebankPosTag() -> void
+Axiotypic.Language.Annotations.TreebankPosTag.TreebankPosTag(Axiotypic.Values.Primitives.AsciiString value) -> void
+Axiotypic.Language.Annotations.TreebankPosTag.TreebankPosTag(string! value) -> void
+Axiotypic.Language.Annotations.TreebankPosTag.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.TreebankPosTag.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Language.Annotations.TreebankPosTag.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.TreebankPosTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Language.Annotations.TreebankPosTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Language.Annotations.TreebankPosTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Language.Annotations.TreebankPosTag.Value.get -> Axiotypic.Values.Primitives.AsciiString
+Axiotypic.Language.Annotations.UniversalFeatureName
+Axiotypic.Language.Annotations.UniversalFeatureName.Equals(Axiotypic.Language.Annotations.UniversalFeatureName other) -> bool
+Axiotypic.Language.Annotations.UniversalFeatureName.GetRepeatableHashCode() -> ulong
+Axiotypic.Language.Annotations.UniversalFeatureName.ToAlphaNumericCode() -> Axiotypic.Values.AlphaNumericCode
+Axiotypic.Language.Annotations.UniversalFeatureName.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Language.Annotations.UniversalFeatureName.ToStringInvariant() -> string!
+Axiotypic.Language.Annotations.UniversalFeatureName.ToStringInvariant(string? format) -> string!
+Axiotypic.Language.Annotations.UniversalFeatureName.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.UniversalFeatureName.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Language.Annotations.UniversalFeatureName.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.UniversalFeatureName.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Language.Annotations.UniversalFeatureName.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Language.Annotations.UniversalFeatureName.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Language.Annotations.UniversalFeatureName.UniversalFeatureName() -> void
+Axiotypic.Language.Annotations.UniversalFeatureName.UniversalFeatureName(string! value) -> void
+Axiotypic.Language.Annotations.UniversalFeatureName.Value.get -> Axiotypic.Values.Primitives.AsciiString
+Axiotypic.Language.Annotations.UniversalFeatureValues
+Axiotypic.Language.Annotations.UniversalPosTag
+Axiotypic.Language.Annotations.UniversalPosTag.Equals(Axiotypic.Language.Annotations.UniversalPosTag other) -> bool
+Axiotypic.Language.Annotations.UniversalPosTag.GetRepeatableHashCode() -> ulong
+Axiotypic.Language.Annotations.UniversalPosTag.Length.get -> int
+Axiotypic.Language.Annotations.UniversalPosTag.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Language.Annotations.UniversalPosTag.ToStringInvariant() -> string!
+Axiotypic.Language.Annotations.UniversalPosTag.ToStringInvariant(string? format) -> string!
+Axiotypic.Language.Annotations.UniversalPosTag.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.UniversalPosTag.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Language.Annotations.UniversalPosTag.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.UniversalPosTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Language.Annotations.UniversalPosTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Language.Annotations.UniversalPosTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Language.Annotations.UniversalPosTag.UniversalPosTag() -> void
+Axiotypic.Language.Annotations.UniversalPosTag.UniversalPosTag(Axiotypic.Values.Primitives.AsciiString value) -> void
+Axiotypic.Language.Annotations.UniversalPosTag.UniversalPosTag(string! value) -> void
+Axiotypic.Language.Annotations.UniversalPosTag.Value.get -> Axiotypic.Values.Primitives.AsciiString
+Axiotypic.Language.Annotations.UniversalRelationTag
+Axiotypic.Language.Annotations.UniversalRelationTag.Equals(Axiotypic.Language.Annotations.UniversalRelationTag other) -> bool
+Axiotypic.Language.Annotations.UniversalRelationTag.GetRepeatableHashCode() -> ulong
+Axiotypic.Language.Annotations.UniversalRelationTag.Length.get -> int
+Axiotypic.Language.Annotations.UniversalRelationTag.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Language.Annotations.UniversalRelationTag.ToStringInvariant() -> string!
+Axiotypic.Language.Annotations.UniversalRelationTag.ToStringInvariant(string? format) -> string!
+Axiotypic.Language.Annotations.UniversalRelationTag.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.UniversalRelationTag.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Language.Annotations.UniversalRelationTag.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.UniversalRelationTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Language.Annotations.UniversalRelationTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Language.Annotations.UniversalRelationTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Language.Annotations.UniversalRelationTag.UniversalRelationTag() -> void
+Axiotypic.Language.Annotations.UniversalRelationTag.UniversalRelationTag(string! value) -> void
+Axiotypic.Language.Annotations.UniversalRelationTag.Value.get -> Axiotypic.Values.Primitives.AsciiString
+Axiotypic.Language.Annotations.Word
+Axiotypic.Language.Annotations.Word.AltPos.get -> Axiotypic.Language.Annotations.PosTag?
+Axiotypic.Language.Annotations.Word.AltPos.init -> void
+Axiotypic.Language.Annotations.Word.Attributes.get -> Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection!
+Axiotypic.Language.Annotations.Word.Attributes.init -> void
+Axiotypic.Language.Annotations.Word.Features.get -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection!
+Axiotypic.Language.Annotations.Word.Features.init -> void
+Axiotypic.Language.Annotations.Word.Form.get -> Axiotypic.Language.Annotations.TokenText
+Axiotypic.Language.Annotations.Word.Form.init -> void
+Axiotypic.Language.Annotations.Word.GetRepeatableHashCode() -> ulong
+Axiotypic.Language.Annotations.Word.HeadIndex.get -> int?
+Axiotypic.Language.Annotations.Word.HeadIndex.init -> void
+Axiotypic.Language.Annotations.Word.Index.get -> int
+Axiotypic.Language.Annotations.Word.Index.init -> void
+Axiotypic.Language.Annotations.Word.Lemma.get -> Axiotypic.Language.Annotations.TokenText?
+Axiotypic.Language.Annotations.Word.Lemma.init -> void
+Axiotypic.Language.Annotations.Word.Pos.get -> Axiotypic.Language.Annotations.UniversalPosTag
+Axiotypic.Language.Annotations.Word.Pos.init -> void
+Axiotypic.Language.Annotations.Word.Relation.get -> Axiotypic.Language.Annotations.UniversalRelationTag?
+Axiotypic.Language.Annotations.Word.Relation.init -> void
+Axiotypic.Language.Annotations.Word.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Language.Annotations.Word.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.Word.Word() -> void
+Axiotypic.Language.Annotations.Word.Word(Axiotypic.Language.Annotations.Word! original) -> void
+Axiotypic.Language.Annotations.WordFeature
+Axiotypic.Language.Annotations.WordFeature.<Clone>$() -> Axiotypic.Language.Annotations.WordFeature!
+Axiotypic.Language.Annotations.WordFeature.Equals(Axiotypic.Language.Annotations.WordFeature? other) -> bool
+Axiotypic.Language.Annotations.WordFeature.FirstValue.get -> Axiotypic.Values.AlphaNumericCode
+Axiotypic.Language.Annotations.WordFeature.GetRepeatableHashCode() -> ulong
+Axiotypic.Language.Annotations.WordFeature.Layer.get -> Axiotypic.Values.AlphaNumericCode?
+Axiotypic.Language.Annotations.WordFeature.Name.get -> Axiotypic.Values.AlphaNumericCode
+Axiotypic.Language.Annotations.WordFeature.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Language.Annotations.WordFeature.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.WordFeature.Values.get -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Values.AlphaNumericCode>!
+Axiotypic.Language.Annotations.WordFeature.WordFeature(Axiotypic.Values.AlphaNumericCode name, Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Values.AlphaNumericCode>! values) -> void
+Axiotypic.Language.Annotations.WordFeature.WordFeature(Axiotypic.Values.AlphaNumericCode name, Axiotypic.Values.AlphaNumericCode? layer, Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Values.AlphaNumericCode>! values) -> void
+Axiotypic.Language.Annotations.WordFeature.WordFeature(Axiotypic.Values.AlphaNumericCode name, Axiotypic.Values.AlphaNumericCode? layer, System.Collections.Generic.IEnumerable<Axiotypic.Values.AlphaNumericCode>! values) -> void
+Axiotypic.Language.Annotations.WordFeature.WordFeature(Axiotypic.Values.AlphaNumericCode name, System.Collections.Generic.IEnumerable<Axiotypic.Values.AlphaNumericCode>! values) -> void
+Axiotypic.Language.Annotations.WordFeatureCollection
+Axiotypic.Language.Annotations.WordFeatureCollection.Add(Axiotypic.Language.Annotations.WordFeature! item) -> void
+Axiotypic.Language.Annotations.WordFeatureCollection.AsReadOnly() -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection!
+Axiotypic.Language.Annotations.WordFeatureCollection.Clear() -> void
+Axiotypic.Language.Annotations.WordFeatureCollection.Contains(Axiotypic.Language.Annotations.WordFeature! item) -> bool
+Axiotypic.Language.Annotations.WordFeatureCollection.ContainsName(Axiotypic.Values.AlphaNumericCode name) -> bool
+Axiotypic.Language.Annotations.WordFeatureCollection.CopyTo(Axiotypic.Language.Annotations.WordFeature![]! array, int arrayIndex) -> void
+Axiotypic.Language.Annotations.WordFeatureCollection.Count.get -> int
+Axiotypic.Language.Annotations.WordFeatureCollection.GetEnumerator() -> System.Collections.Generic.IEnumerator<Axiotypic.Language.Annotations.WordFeature!>!
+Axiotypic.Language.Annotations.WordFeatureCollection.IndexOf(Axiotypic.Language.Annotations.WordFeature! item) -> int
+Axiotypic.Language.Annotations.WordFeatureCollection.Insert(int index, Axiotypic.Language.Annotations.WordFeature! item) -> void
+Axiotypic.Language.Annotations.WordFeatureCollection.IsReadOnly.get -> bool
+Axiotypic.Language.Annotations.WordFeatureCollection.Remove(Axiotypic.Language.Annotations.WordFeature! item) -> bool
+Axiotypic.Language.Annotations.WordFeatureCollection.RemoveAt(int index) -> void
+Axiotypic.Language.Annotations.WordFeatureCollection.this[int index].get -> Axiotypic.Language.Annotations.WordFeature!
+Axiotypic.Language.Annotations.WordFeatureCollection.this[int index].set -> void
+Axiotypic.Language.Annotations.WordFeatureCollection.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Language.Annotations.WordFeatureCollection.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Language.Annotations.WordFeatureCollection.WordFeatureCollection() -> void
+Axiotypic.Language.Annotations.WordFeatureCollection.WordFeatureCollection(System.Collections.Generic.IEnumerable<Axiotypic.Language.Annotations.WordFeature!>! features) -> void
+Axiotypic.Language.Annotations.WordFeatureKey
+Axiotypic.Language.Annotations.WordFeatureKey.Deconstruct(out Axiotypic.Values.AlphaNumericCode Name, out Axiotypic.Values.AlphaNumericCode? Layer) -> void
+Axiotypic.Language.Annotations.WordFeatureKey.Equals(Axiotypic.Language.Annotations.WordFeatureKey other) -> bool
+Axiotypic.Language.Annotations.WordFeatureKey.Layer.get -> Axiotypic.Values.AlphaNumericCode?
+Axiotypic.Language.Annotations.WordFeatureKey.Layer.init -> void
+Axiotypic.Language.Annotations.WordFeatureKey.Name.get -> Axiotypic.Values.AlphaNumericCode
+Axiotypic.Language.Annotations.WordFeatureKey.Name.init -> void
+Axiotypic.Language.Annotations.WordFeatureKey.WordFeatureKey() -> void
+Axiotypic.Language.Annotations.WordFeatureKey.WordFeatureKey(Axiotypic.Values.AlphaNumericCode Name, Axiotypic.Values.AlphaNumericCode? Layer = null) -> void
+Axiotypic.Language.Annotations.WordFeatureSerializer
+const Axiotypic.Language.Annotations.TokenIndex.MaxSerializedCharLength = 21 -> int
+override Axiotypic.Language.Annotations.AttributeValue.Equals(object? obj) -> bool
+override Axiotypic.Language.Annotations.AttributeValue.GetHashCode() -> int
+override Axiotypic.Language.Annotations.AttributeValue.ToString() -> string!
+override Axiotypic.Language.Annotations.Document.Equals(object? obj) -> bool
+override Axiotypic.Language.Annotations.Document.GetHashCode() -> int
+override Axiotypic.Language.Annotations.Document.ToString() -> string!
+override Axiotypic.Language.Annotations.PosTag.Equals(object? obj) -> bool
+override Axiotypic.Language.Annotations.PosTag.GetHashCode() -> int
+override Axiotypic.Language.Annotations.PosTag.ToString() -> string!
+override Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection.ToString() -> string!
+override Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.Equals(object? obj) -> bool
+override Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.GetHashCode() -> int
+override Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.ToString() -> string!
+override Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection.ToString() -> string!
+override Axiotypic.Language.Annotations.Sentence.Equals(object? obj) -> bool
+override Axiotypic.Language.Annotations.Sentence.GetHashCode() -> int
+override Axiotypic.Language.Annotations.Sentence.ToString() -> string!
+override Axiotypic.Language.Annotations.Serialization.JsonKeyedCollectionConverter<TCollection, TItem, TItemConverter>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TCollection
+override Axiotypic.Language.Annotations.Serialization.JsonKeyedCollectionConverter<TCollection, TItem, TItemConverter>.Write(System.Text.Json.Utf8JsonWriter! writer, TCollection value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Language.Annotations.Serialization.JsonStringAttributeValueConverter.GetMaxCharCountToWrite(Axiotypic.Language.Annotations.AttributeValue! value) -> int
+override Axiotypic.Language.Annotations.Serialization.JsonStringReadOnlyWordFeatureCollectionConverter.GetMaxCharCountToWrite(Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection! value) -> int
+override Axiotypic.Language.Annotations.Serialization.JsonStringTokenIdentifierConverter.GetMaxCharCountToWrite(Axiotypic.Language.Annotations.TokenIndex value) -> int
+override Axiotypic.Language.Annotations.Serialization.JsonStringWordFeatureCollectionConverter.GetMaxCharCountToWrite(Axiotypic.Language.Annotations.WordFeatureCollection! value) -> int
+override Axiotypic.Language.Annotations.Serialization.JsonStringWordFeatureConverter.GetMaxCharCountToWrite(Axiotypic.Language.Annotations.WordFeature! value) -> int
+override Axiotypic.Language.Annotations.Token.Equals(object? obj) -> bool
+override Axiotypic.Language.Annotations.Token.GetHashCode() -> int
+override Axiotypic.Language.Annotations.Token.ToString() -> string!
+override Axiotypic.Language.Annotations.TokenIndex.Equals(object? obj) -> bool
+override Axiotypic.Language.Annotations.TokenIndex.GetHashCode() -> int
+override Axiotypic.Language.Annotations.TokenIndex.ToString() -> string!
+override Axiotypic.Language.Annotations.TokenText.Equals(object? obj) -> bool
+override Axiotypic.Language.Annotations.TokenText.GetHashCode() -> int
+override Axiotypic.Language.Annotations.TokenText.ToString() -> string!
+override Axiotypic.Language.Annotations.TreebankPosTag.Equals(object? obj) -> bool
+override Axiotypic.Language.Annotations.TreebankPosTag.GetHashCode() -> int
+override Axiotypic.Language.Annotations.TreebankPosTag.ToString() -> string!
+override Axiotypic.Language.Annotations.UniversalFeatureName.Equals(object? obj) -> bool
+override Axiotypic.Language.Annotations.UniversalFeatureName.GetHashCode() -> int
+override Axiotypic.Language.Annotations.UniversalFeatureName.ToString() -> string!
+override Axiotypic.Language.Annotations.UniversalPosTag.Equals(object? obj) -> bool
+override Axiotypic.Language.Annotations.UniversalPosTag.GetHashCode() -> int
+override Axiotypic.Language.Annotations.UniversalPosTag.ToString() -> string!
+override Axiotypic.Language.Annotations.UniversalRelationTag.Equals(object? obj) -> bool
+override Axiotypic.Language.Annotations.UniversalRelationTag.GetHashCode() -> int
+override Axiotypic.Language.Annotations.UniversalRelationTag.ToString() -> string!
+override Axiotypic.Language.Annotations.Word.Equals(object? obj) -> bool
+override Axiotypic.Language.Annotations.Word.GetHashCode() -> int
+override Axiotypic.Language.Annotations.Word.ToString() -> string!
+override Axiotypic.Language.Annotations.WordFeature.Equals(object? obj) -> bool
+override Axiotypic.Language.Annotations.WordFeature.GetHashCode() -> int
+override Axiotypic.Language.Annotations.WordFeature.ToString() -> string!
+override Axiotypic.Language.Annotations.WordFeatureCollection.ToString() -> string!
+override Axiotypic.Language.Annotations.WordFeatureKey.GetHashCode() -> int
+override Axiotypic.Language.Annotations.WordFeatureKey.ToString() -> string!
+static Axiotypic.Language.Annotations.AttributeValue.MaxSerializedCharLength.get -> int
+static Axiotypic.Language.Annotations.AttributeValue.operator !=(Axiotypic.Language.Annotations.AttributeValue? left, Axiotypic.Language.Annotations.AttributeValue? right) -> bool
+static Axiotypic.Language.Annotations.AttributeValue.operator ==(Axiotypic.Language.Annotations.AttributeValue? left, Axiotypic.Language.Annotations.AttributeValue? right) -> bool
+static Axiotypic.Language.Annotations.AttributeValue.Parse(string! s) -> Axiotypic.Language.Annotations.AttributeValue!
+static Axiotypic.Language.Annotations.AttributeValue.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.AttributeValue!
+static Axiotypic.Language.Annotations.AttributeValue.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.AttributeValue!
+static Axiotypic.Language.Annotations.AttributeValue.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.AttributeValue!
+static Axiotypic.Language.Annotations.AttributeValue.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.AttributeValue!
+static Axiotypic.Language.Annotations.AttributeValue.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.AttributeValue! result) -> bool
+static Axiotypic.Language.Annotations.AttributeValue.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.AttributeValue! result) -> bool
+static Axiotypic.Language.Annotations.AttributeValue.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.AttributeValue! result) -> bool
+static Axiotypic.Language.Annotations.AttributeValueSerializer.SerializeToString(System.Collections.Generic.IEnumerable<Axiotypic.Language.Annotations.AttributeValue!>! features) -> string!
+static Axiotypic.Language.Annotations.AttributeValueSerializer.TryDeserialize(string? values, out System.Collections.Generic.IEnumerable<Axiotypic.Language.Annotations.AttributeValue!>! features) -> bool
+static Axiotypic.Language.Annotations.AttributeValueSerializer.TryDeserialize(System.ReadOnlySpan<char> values, out System.Collections.Generic.IEnumerable<Axiotypic.Language.Annotations.AttributeValue!>! features) -> bool
+static Axiotypic.Language.Annotations.AttributeValueSerializer.TrySerialize(System.Span<char> destination, System.Collections.Generic.IEnumerable<Axiotypic.Language.Annotations.AttributeValue!>! features, out int charsWritten) -> bool
+static Axiotypic.Language.Annotations.AttributeValueSerializer.TrySerialize(System.Span<char> destination, System.Collections.Generic.IReadOnlyList<Axiotypic.Language.Annotations.AttributeValue!>! features, out int charsWritten) -> bool
+static Axiotypic.Language.Annotations.Document.operator !=(Axiotypic.Language.Annotations.Document? left, Axiotypic.Language.Annotations.Document? right) -> bool
+static Axiotypic.Language.Annotations.Document.operator ==(Axiotypic.Language.Annotations.Document? left, Axiotypic.Language.Annotations.Document? right) -> bool
+static Axiotypic.Language.Annotations.PosTag.explicit operator Axiotypic.Language.Annotations.PosTag(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.PosTag.explicit operator Axiotypic.Language.Annotations.PosTag(string! value) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.PosTag.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.PosTag.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Language.Annotations.PosTag value) -> Axiotypic.Values.Primitives.AsciiString
+static Axiotypic.Language.Annotations.PosTag.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+static Axiotypic.Language.Annotations.PosTag.MaxSerializedByteLength.get -> int
+static Axiotypic.Language.Annotations.PosTag.MaxSerializedCharLength.get -> int
+static Axiotypic.Language.Annotations.PosTag.operator !=(Axiotypic.Language.Annotations.PosTag left, Axiotypic.Language.Annotations.PosTag right) -> bool
+static Axiotypic.Language.Annotations.PosTag.operator ==(Axiotypic.Language.Annotations.PosTag left, Axiotypic.Language.Annotations.PosTag right) -> bool
+static Axiotypic.Language.Annotations.PosTag.Parse(string! s) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.PosTag.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.PosTag.Parse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.PosTag.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.PosTag.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.PosTag.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.PosTag.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Language.Annotations.PosTag result) -> bool
+static Axiotypic.Language.Annotations.PosTag.TryParse(string? s, out Axiotypic.Language.Annotations.PosTag result) -> bool
+static Axiotypic.Language.Annotations.PosTag.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.PosTag result) -> bool
+static Axiotypic.Language.Annotations.PosTag.TryParse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.PosTag result) -> bool
+static Axiotypic.Language.Annotations.PosTag.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.PosTag result) -> bool
+static Axiotypic.Language.Annotations.PosTag.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.PosTag result) -> bool
+static Axiotypic.Language.Annotations.PosTag.TryParseInvariant(string? s, out Axiotypic.Language.Annotations.PosTag result) -> bool
+static Axiotypic.Language.Annotations.PosTag.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.PosTag result) -> bool
+static Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection.Create(System.ReadOnlySpan<Axiotypic.Language.Annotations.AttributeValue!> items) -> Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection!
+static Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection.Create(System.Span<Axiotypic.Language.Annotations.AttributeValue!> items) -> Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection!
+static Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection.Parse(string! s) -> Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection!
+static Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection!
+static Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection!
+static Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection!
+static Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection!
+static Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection! result) -> bool
+static Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection! result) -> bool
+static Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.Create(System.ReadOnlySpan<Axiotypic.Language.Annotations.WordFeature!> items) -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection!
+static Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.Create(System.Span<Axiotypic.Language.Annotations.WordFeature!> items) -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection!
+static Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.Parse(string! s) -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection!
+static Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection!
+static Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection!
+static Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection!
+static Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection!
+static Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection! result) -> bool
+static Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection! result) -> bool
+static Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection.Create(System.ReadOnlySpan<Axiotypic.Language.Annotations.WordFeature!> items) -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection!
+static Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection.Create(System.Span<Axiotypic.Language.Annotations.WordFeature!> items) -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection!
+static Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection.Parse(string! s) -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection!
+static Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection!
+static Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection!
+static Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection!
+static Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection!
+static Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection! result) -> bool
+static Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection! result) -> bool
+static Axiotypic.Language.Annotations.Sentence.FromConllu(string! conlluDefinition) -> Axiotypic.Language.Annotations.Sentence!
+static Axiotypic.Language.Annotations.Sentence.operator !=(Axiotypic.Language.Annotations.Sentence? left, Axiotypic.Language.Annotations.Sentence? right) -> bool
+static Axiotypic.Language.Annotations.Sentence.operator ==(Axiotypic.Language.Annotations.Sentence? left, Axiotypic.Language.Annotations.Sentence? right) -> bool
+static Axiotypic.Language.Annotations.Sentence.ReadConllu(string! conlluDefinition) -> Axiotypic.Language.Annotations.Sentence!
+static Axiotypic.Language.Annotations.Token.operator !=(Axiotypic.Language.Annotations.Token? left, Axiotypic.Language.Annotations.Token? right) -> bool
+static Axiotypic.Language.Annotations.Token.operator ==(Axiotypic.Language.Annotations.Token? left, Axiotypic.Language.Annotations.Token? right) -> bool
+static Axiotypic.Language.Annotations.Token.Parse(string! s) -> Axiotypic.Language.Annotations.Token!
+static Axiotypic.Language.Annotations.Token.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.Token!
+static Axiotypic.Language.Annotations.Token.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.Token!
+static Axiotypic.Language.Annotations.Token.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.Token!
+static Axiotypic.Language.Annotations.Token.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.Token!
+static Axiotypic.Language.Annotations.Token.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.Token!
+static Axiotypic.Language.Annotations.Token.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.Token! result) -> bool
+static Axiotypic.Language.Annotations.Token.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.Token! result) -> bool
+static Axiotypic.Language.Annotations.TokenIndex.explicit operator Axiotypic.Language.Annotations.TokenIndex(int index) -> Axiotypic.Language.Annotations.TokenIndex
+static Axiotypic.Language.Annotations.TokenIndex.FromInt32(int index) -> Axiotypic.Language.Annotations.TokenIndex
+static Axiotypic.Language.Annotations.TokenIndex.operator !=(Axiotypic.Language.Annotations.TokenIndex li, Axiotypic.Language.Annotations.TokenIndex ri) -> bool
+static Axiotypic.Language.Annotations.TokenIndex.operator <(Axiotypic.Language.Annotations.TokenIndex li, Axiotypic.Language.Annotations.TokenIndex ri) -> bool
+static Axiotypic.Language.Annotations.TokenIndex.operator <=(Axiotypic.Language.Annotations.TokenIndex li, Axiotypic.Language.Annotations.TokenIndex ri) -> bool
+static Axiotypic.Language.Annotations.TokenIndex.operator ==(Axiotypic.Language.Annotations.TokenIndex li, Axiotypic.Language.Annotations.TokenIndex ri) -> bool
+static Axiotypic.Language.Annotations.TokenIndex.operator >(Axiotypic.Language.Annotations.TokenIndex li, Axiotypic.Language.Annotations.TokenIndex ri) -> bool
+static Axiotypic.Language.Annotations.TokenIndex.operator >=(Axiotypic.Language.Annotations.TokenIndex li, Axiotypic.Language.Annotations.TokenIndex ri) -> bool
+static Axiotypic.Language.Annotations.TokenIndex.Parse(string! s) -> Axiotypic.Language.Annotations.TokenIndex
+static Axiotypic.Language.Annotations.TokenIndex.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.TokenIndex
+static Axiotypic.Language.Annotations.TokenIndex.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.TokenIndex
+static Axiotypic.Language.Annotations.TokenIndex.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.TokenIndex
+static Axiotypic.Language.Annotations.TokenIndex.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.TokenIndex
+static Axiotypic.Language.Annotations.TokenIndex.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.TokenIndex result) -> bool
+static Axiotypic.Language.Annotations.TokenIndex.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.TokenIndex result) -> bool
+static Axiotypic.Language.Annotations.TokenText.explicit operator Axiotypic.Language.Annotations.TokenText(Axiotypic.Values.Primitives.CharSequence value) -> Axiotypic.Language.Annotations.TokenText
+static Axiotypic.Language.Annotations.TokenText.explicit operator Axiotypic.Language.Annotations.TokenText(string! word) -> Axiotypic.Language.Annotations.TokenText
+static Axiotypic.Language.Annotations.TokenText.FromValue(Axiotypic.Values.Primitives.CharSequence value) -> Axiotypic.Language.Annotations.TokenText
+static Axiotypic.Language.Annotations.TokenText.implicit operator Axiotypic.Values.Primitives.CharSequence(Axiotypic.Language.Annotations.TokenText value) -> Axiotypic.Values.Primitives.CharSequence
+static Axiotypic.Language.Annotations.TokenText.IsValidValue(Axiotypic.Values.Primitives.CharSequence value) -> bool
+static Axiotypic.Language.Annotations.TokenText.MaxSerializedCharLength.get -> int
+static Axiotypic.Language.Annotations.TokenText.operator !=(Axiotypic.Language.Annotations.TokenText left, Axiotypic.Language.Annotations.TokenText right) -> bool
+static Axiotypic.Language.Annotations.TokenText.operator !=(Axiotypic.Language.Annotations.TokenText left, Axiotypic.Values.Primitives.CharSequence right) -> bool
+static Axiotypic.Language.Annotations.TokenText.operator !=(Axiotypic.Language.Annotations.TokenText left, string! right) -> bool
+static Axiotypic.Language.Annotations.TokenText.operator <(Axiotypic.Language.Annotations.TokenText left, Axiotypic.Language.Annotations.TokenText right) -> bool
+static Axiotypic.Language.Annotations.TokenText.operator <=(Axiotypic.Language.Annotations.TokenText left, Axiotypic.Language.Annotations.TokenText right) -> bool
+static Axiotypic.Language.Annotations.TokenText.operator ==(Axiotypic.Language.Annotations.TokenText left, Axiotypic.Language.Annotations.TokenText right) -> bool
+static Axiotypic.Language.Annotations.TokenText.operator ==(Axiotypic.Language.Annotations.TokenText left, Axiotypic.Values.Primitives.CharSequence right) -> bool
+static Axiotypic.Language.Annotations.TokenText.operator ==(Axiotypic.Language.Annotations.TokenText left, string! right) -> bool
+static Axiotypic.Language.Annotations.TokenText.operator >(Axiotypic.Language.Annotations.TokenText left, Axiotypic.Language.Annotations.TokenText right) -> bool
+static Axiotypic.Language.Annotations.TokenText.operator >=(Axiotypic.Language.Annotations.TokenText left, Axiotypic.Language.Annotations.TokenText right) -> bool
+static Axiotypic.Language.Annotations.TokenText.Parse(string! s) -> Axiotypic.Language.Annotations.TokenText
+static Axiotypic.Language.Annotations.TokenText.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.TokenText
+static Axiotypic.Language.Annotations.TokenText.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.TokenText
+static Axiotypic.Language.Annotations.TokenText.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.TokenText
+static Axiotypic.Language.Annotations.TokenText.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.TokenText
+static Axiotypic.Language.Annotations.TokenText.TryFromValue(Axiotypic.Values.Primitives.CharSequence value, out Axiotypic.Language.Annotations.TokenText result) -> bool
+static Axiotypic.Language.Annotations.TokenText.TryParse(string? s, out Axiotypic.Language.Annotations.TokenText result) -> bool
+static Axiotypic.Language.Annotations.TokenText.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.TokenText result) -> bool
+static Axiotypic.Language.Annotations.TokenText.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.TokenText result) -> bool
+static Axiotypic.Language.Annotations.TokenText.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.TokenText result) -> bool
+static Axiotypic.Language.Annotations.TokenText.TryParseInvariant(string? s, out Axiotypic.Language.Annotations.TokenText result) -> bool
+static Axiotypic.Language.Annotations.TokenText.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.TokenText result) -> bool
+static Axiotypic.Language.Annotations.TreebankPosTag.explicit operator Axiotypic.Language.Annotations.TreebankPosTag(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.TreebankPosTag
+static Axiotypic.Language.Annotations.TreebankPosTag.explicit operator Axiotypic.Language.Annotations.TreebankPosTag(string! value) -> Axiotypic.Language.Annotations.TreebankPosTag
+static Axiotypic.Language.Annotations.TreebankPosTag.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.TreebankPosTag
+static Axiotypic.Language.Annotations.TreebankPosTag.implicit operator Axiotypic.Language.Annotations.PosTag(Axiotypic.Language.Annotations.TreebankPosTag value) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.TreebankPosTag.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Language.Annotations.TreebankPosTag value) -> Axiotypic.Values.Primitives.AsciiString
+static Axiotypic.Language.Annotations.TreebankPosTag.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+static Axiotypic.Language.Annotations.TreebankPosTag.MaxSerializedByteLength.get -> int
+static Axiotypic.Language.Annotations.TreebankPosTag.MaxSerializedCharLength.get -> int
+static Axiotypic.Language.Annotations.TreebankPosTag.operator !=(Axiotypic.Language.Annotations.TreebankPosTag left, Axiotypic.Language.Annotations.TreebankPosTag right) -> bool
+static Axiotypic.Language.Annotations.TreebankPosTag.operator ==(Axiotypic.Language.Annotations.TreebankPosTag left, Axiotypic.Language.Annotations.TreebankPosTag right) -> bool
+static Axiotypic.Language.Annotations.TreebankPosTag.Parse(string! s) -> Axiotypic.Language.Annotations.TreebankPosTag
+static Axiotypic.Language.Annotations.TreebankPosTag.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.TreebankPosTag
+static Axiotypic.Language.Annotations.TreebankPosTag.Parse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.TreebankPosTag
+static Axiotypic.Language.Annotations.TreebankPosTag.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.TreebankPosTag
+static Axiotypic.Language.Annotations.TreebankPosTag.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.TreebankPosTag
+static Axiotypic.Language.Annotations.TreebankPosTag.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.TreebankPosTag
+static Axiotypic.Language.Annotations.TreebankPosTag.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Language.Annotations.TreebankPosTag result) -> bool
+static Axiotypic.Language.Annotations.TreebankPosTag.TryParse(string? s, out Axiotypic.Language.Annotations.TreebankPosTag result) -> bool
+static Axiotypic.Language.Annotations.TreebankPosTag.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.TreebankPosTag result) -> bool
+static Axiotypic.Language.Annotations.TreebankPosTag.TryParse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.TreebankPosTag result) -> bool
+static Axiotypic.Language.Annotations.TreebankPosTag.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.TreebankPosTag result) -> bool
+static Axiotypic.Language.Annotations.TreebankPosTag.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.TreebankPosTag result) -> bool
+static Axiotypic.Language.Annotations.TreebankPosTag.TryParseInvariant(string? s, out Axiotypic.Language.Annotations.TreebankPosTag result) -> bool
+static Axiotypic.Language.Annotations.TreebankPosTag.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.TreebankPosTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalFeatureName.explicit operator Axiotypic.Language.Annotations.UniversalFeatureName(Axiotypic.Values.AlphaNumericCode value) -> Axiotypic.Language.Annotations.UniversalFeatureName
+static Axiotypic.Language.Annotations.UniversalFeatureName.explicit operator Axiotypic.Language.Annotations.UniversalFeatureName(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.UniversalFeatureName
+static Axiotypic.Language.Annotations.UniversalFeatureName.explicit operator Axiotypic.Language.Annotations.UniversalFeatureName(string! value) -> Axiotypic.Language.Annotations.UniversalFeatureName
+static Axiotypic.Language.Annotations.UniversalFeatureName.FromAlphaNumericCode(Axiotypic.Values.AlphaNumericCode value) -> Axiotypic.Language.Annotations.UniversalFeatureName
+static Axiotypic.Language.Annotations.UniversalFeatureName.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.UniversalFeatureName
+static Axiotypic.Language.Annotations.UniversalFeatureName.implicit operator Axiotypic.Values.AlphaNumericCode(Axiotypic.Language.Annotations.UniversalFeatureName value) -> Axiotypic.Values.AlphaNumericCode
+static Axiotypic.Language.Annotations.UniversalFeatureName.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Language.Annotations.UniversalFeatureName value) -> Axiotypic.Values.Primitives.AsciiString
+static Axiotypic.Language.Annotations.UniversalFeatureName.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+static Axiotypic.Language.Annotations.UniversalFeatureName.MaxSerializedByteLength.get -> int
+static Axiotypic.Language.Annotations.UniversalFeatureName.MaxSerializedCharLength.get -> int
+static Axiotypic.Language.Annotations.UniversalFeatureName.operator !=(Axiotypic.Language.Annotations.UniversalFeatureName left, Axiotypic.Language.Annotations.UniversalFeatureName right) -> bool
+static Axiotypic.Language.Annotations.UniversalFeatureName.operator ==(Axiotypic.Language.Annotations.UniversalFeatureName left, Axiotypic.Language.Annotations.UniversalFeatureName right) -> bool
+static Axiotypic.Language.Annotations.UniversalFeatureName.Parse(string! s) -> Axiotypic.Language.Annotations.UniversalFeatureName
+static Axiotypic.Language.Annotations.UniversalFeatureName.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.UniversalFeatureName
+static Axiotypic.Language.Annotations.UniversalFeatureName.Parse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.UniversalFeatureName
+static Axiotypic.Language.Annotations.UniversalFeatureName.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.UniversalFeatureName
+static Axiotypic.Language.Annotations.UniversalFeatureName.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.UniversalFeatureName
+static Axiotypic.Language.Annotations.UniversalFeatureName.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.UniversalFeatureName
+static Axiotypic.Language.Annotations.UniversalFeatureName.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Language.Annotations.UniversalFeatureName result) -> bool
+static Axiotypic.Language.Annotations.UniversalFeatureName.TryParse(string? s, out Axiotypic.Language.Annotations.UniversalFeatureName result) -> bool
+static Axiotypic.Language.Annotations.UniversalFeatureName.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.UniversalFeatureName result) -> bool
+static Axiotypic.Language.Annotations.UniversalFeatureName.TryParse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.UniversalFeatureName result) -> bool
+static Axiotypic.Language.Annotations.UniversalFeatureName.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.UniversalFeatureName result) -> bool
+static Axiotypic.Language.Annotations.UniversalFeatureName.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.UniversalFeatureName result) -> bool
+static Axiotypic.Language.Annotations.UniversalFeatureName.TryParseInvariant(string? s, out Axiotypic.Language.Annotations.UniversalFeatureName result) -> bool
+static Axiotypic.Language.Annotations.UniversalFeatureName.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.UniversalFeatureName result) -> bool
+static Axiotypic.Language.Annotations.UniversalPosTag.explicit operator Axiotypic.Language.Annotations.UniversalPosTag(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.UniversalPosTag
+static Axiotypic.Language.Annotations.UniversalPosTag.explicit operator Axiotypic.Language.Annotations.UniversalPosTag(string! value) -> Axiotypic.Language.Annotations.UniversalPosTag
+static Axiotypic.Language.Annotations.UniversalPosTag.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.UniversalPosTag
+static Axiotypic.Language.Annotations.UniversalPosTag.implicit operator Axiotypic.Language.Annotations.PosTag(Axiotypic.Language.Annotations.UniversalPosTag value) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.UniversalPosTag.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Language.Annotations.UniversalPosTag value) -> Axiotypic.Values.Primitives.AsciiString
+static Axiotypic.Language.Annotations.UniversalPosTag.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+static Axiotypic.Language.Annotations.UniversalPosTag.MaxSerializedByteLength.get -> int
+static Axiotypic.Language.Annotations.UniversalPosTag.MaxSerializedCharLength.get -> int
+static Axiotypic.Language.Annotations.UniversalPosTag.operator !=(Axiotypic.Language.Annotations.UniversalPosTag left, Axiotypic.Language.Annotations.UniversalPosTag right) -> bool
+static Axiotypic.Language.Annotations.UniversalPosTag.operator ==(Axiotypic.Language.Annotations.UniversalPosTag left, Axiotypic.Language.Annotations.UniversalPosTag right) -> bool
+static Axiotypic.Language.Annotations.UniversalPosTag.Parse(string! s) -> Axiotypic.Language.Annotations.UniversalPosTag
+static Axiotypic.Language.Annotations.UniversalPosTag.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.UniversalPosTag
+static Axiotypic.Language.Annotations.UniversalPosTag.Parse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.UniversalPosTag
+static Axiotypic.Language.Annotations.UniversalPosTag.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.UniversalPosTag
+static Axiotypic.Language.Annotations.UniversalPosTag.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.UniversalPosTag
+static Axiotypic.Language.Annotations.UniversalPosTag.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.UniversalPosTag
+static Axiotypic.Language.Annotations.UniversalPosTag.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Language.Annotations.UniversalPosTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalPosTag.TryParse(string? s, out Axiotypic.Language.Annotations.UniversalPosTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalPosTag.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.UniversalPosTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalPosTag.TryParse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.UniversalPosTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalPosTag.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.UniversalPosTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalPosTag.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.UniversalPosTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalPosTag.TryParseInvariant(string? s, out Axiotypic.Language.Annotations.UniversalPosTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalPosTag.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.UniversalPosTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalRelationTag.explicit operator Axiotypic.Language.Annotations.UniversalRelationTag(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.UniversalRelationTag
+static Axiotypic.Language.Annotations.UniversalRelationTag.explicit operator Axiotypic.Language.Annotations.UniversalRelationTag(string! value) -> Axiotypic.Language.Annotations.UniversalRelationTag
+static Axiotypic.Language.Annotations.UniversalRelationTag.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.UniversalRelationTag
+static Axiotypic.Language.Annotations.UniversalRelationTag.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Language.Annotations.UniversalRelationTag value) -> Axiotypic.Values.Primitives.AsciiString
+static Axiotypic.Language.Annotations.UniversalRelationTag.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+static Axiotypic.Language.Annotations.UniversalRelationTag.MaxSerializedByteLength.get -> int
+static Axiotypic.Language.Annotations.UniversalRelationTag.MaxSerializedCharLength.get -> int
+static Axiotypic.Language.Annotations.UniversalRelationTag.operator !=(Axiotypic.Language.Annotations.UniversalRelationTag left, Axiotypic.Language.Annotations.UniversalRelationTag right) -> bool
+static Axiotypic.Language.Annotations.UniversalRelationTag.operator ==(Axiotypic.Language.Annotations.UniversalRelationTag left, Axiotypic.Language.Annotations.UniversalRelationTag right) -> bool
+static Axiotypic.Language.Annotations.UniversalRelationTag.Parse(string! s) -> Axiotypic.Language.Annotations.UniversalRelationTag
+static Axiotypic.Language.Annotations.UniversalRelationTag.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.UniversalRelationTag
+static Axiotypic.Language.Annotations.UniversalRelationTag.Parse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.UniversalRelationTag
+static Axiotypic.Language.Annotations.UniversalRelationTag.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.UniversalRelationTag
+static Axiotypic.Language.Annotations.UniversalRelationTag.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.UniversalRelationTag
+static Axiotypic.Language.Annotations.UniversalRelationTag.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.UniversalRelationTag
+static Axiotypic.Language.Annotations.UniversalRelationTag.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Language.Annotations.UniversalRelationTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalRelationTag.TryParse(string? s, out Axiotypic.Language.Annotations.UniversalRelationTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalRelationTag.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.UniversalRelationTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalRelationTag.TryParse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.UniversalRelationTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalRelationTag.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.UniversalRelationTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalRelationTag.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.UniversalRelationTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalRelationTag.TryParseInvariant(string? s, out Axiotypic.Language.Annotations.UniversalRelationTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalRelationTag.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.UniversalRelationTag result) -> bool
+static Axiotypic.Language.Annotations.Word.operator !=(Axiotypic.Language.Annotations.Word? left, Axiotypic.Language.Annotations.Word? right) -> bool
+static Axiotypic.Language.Annotations.Word.operator ==(Axiotypic.Language.Annotations.Word? left, Axiotypic.Language.Annotations.Word? right) -> bool
+static Axiotypic.Language.Annotations.Word.Parse(string! s) -> Axiotypic.Language.Annotations.Word!
+static Axiotypic.Language.Annotations.Word.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.Word!
+static Axiotypic.Language.Annotations.Word.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.Word!
+static Axiotypic.Language.Annotations.Word.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.Word!
+static Axiotypic.Language.Annotations.Word.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.Word! result) -> bool
+static Axiotypic.Language.Annotations.Word.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.Word! result) -> bool
+static Axiotypic.Language.Annotations.WordFeature.MaxSerializedCharLength.get -> int
+static Axiotypic.Language.Annotations.WordFeature.operator !=(Axiotypic.Language.Annotations.WordFeature? left, Axiotypic.Language.Annotations.WordFeature? right) -> bool
+static Axiotypic.Language.Annotations.WordFeature.operator ==(Axiotypic.Language.Annotations.WordFeature? left, Axiotypic.Language.Annotations.WordFeature? right) -> bool
+static Axiotypic.Language.Annotations.WordFeature.Parse(string! s) -> Axiotypic.Language.Annotations.WordFeature!
+static Axiotypic.Language.Annotations.WordFeature.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.WordFeature!
+static Axiotypic.Language.Annotations.WordFeature.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.WordFeature!
+static Axiotypic.Language.Annotations.WordFeature.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.WordFeature!
+static Axiotypic.Language.Annotations.WordFeature.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.WordFeature!
+static Axiotypic.Language.Annotations.WordFeature.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.WordFeature! result) -> bool
+static Axiotypic.Language.Annotations.WordFeature.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.WordFeature! result) -> bool
+static Axiotypic.Language.Annotations.WordFeature.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.WordFeature! result) -> bool
+static Axiotypic.Language.Annotations.WordFeatureCollection.Create(System.ReadOnlySpan<Axiotypic.Language.Annotations.WordFeature!> items) -> Axiotypic.Language.Annotations.WordFeatureCollection!
+static Axiotypic.Language.Annotations.WordFeatureCollection.Create(System.Span<Axiotypic.Language.Annotations.WordFeature!> items) -> Axiotypic.Language.Annotations.WordFeatureCollection!
+static Axiotypic.Language.Annotations.WordFeatureCollection.Parse(string! s) -> Axiotypic.Language.Annotations.WordFeatureCollection!
+static Axiotypic.Language.Annotations.WordFeatureCollection.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.WordFeatureCollection!
+static Axiotypic.Language.Annotations.WordFeatureCollection.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.WordFeatureCollection!
+static Axiotypic.Language.Annotations.WordFeatureCollection.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.WordFeatureCollection!
+static Axiotypic.Language.Annotations.WordFeatureCollection.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.WordFeatureCollection!
+static Axiotypic.Language.Annotations.WordFeatureCollection.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.WordFeatureCollection! result) -> bool
+static Axiotypic.Language.Annotations.WordFeatureCollection.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.WordFeatureCollection! result) -> bool
+static Axiotypic.Language.Annotations.WordFeatureKey.FromAlphaNumericCode(Axiotypic.Values.AlphaNumericCode name) -> Axiotypic.Language.Annotations.WordFeatureKey
+static Axiotypic.Language.Annotations.WordFeatureKey.FromUniversalFeatureName(Axiotypic.Language.Annotations.UniversalFeatureName name) -> Axiotypic.Language.Annotations.WordFeatureKey
+static Axiotypic.Language.Annotations.WordFeatureKey.implicit operator Axiotypic.Language.Annotations.WordFeatureKey(Axiotypic.Language.Annotations.UniversalFeatureName name) -> Axiotypic.Language.Annotations.WordFeatureKey
+static Axiotypic.Language.Annotations.WordFeatureKey.implicit operator Axiotypic.Language.Annotations.WordFeatureKey(Axiotypic.Values.AlphaNumericCode name) -> Axiotypic.Language.Annotations.WordFeatureKey
+static Axiotypic.Language.Annotations.WordFeatureKey.operator !=(Axiotypic.Language.Annotations.WordFeatureKey left, Axiotypic.Language.Annotations.WordFeatureKey right) -> bool
+static Axiotypic.Language.Annotations.WordFeatureKey.operator ==(Axiotypic.Language.Annotations.WordFeatureKey left, Axiotypic.Language.Annotations.WordFeatureKey right) -> bool
+static Axiotypic.Language.Annotations.WordFeatureSerializer.SerializeToString(System.Collections.Generic.IEnumerable<Axiotypic.Language.Annotations.WordFeature!>! features) -> string!
+static Axiotypic.Language.Annotations.WordFeatureSerializer.TryDeserialize(string? values, out System.Collections.Generic.IEnumerable<Axiotypic.Language.Annotations.WordFeature!>! features) -> bool
+static Axiotypic.Language.Annotations.WordFeatureSerializer.TryDeserialize(System.ReadOnlySpan<char> values, out System.Collections.Generic.IEnumerable<Axiotypic.Language.Annotations.WordFeature!>! features) -> bool
+static Axiotypic.Language.Annotations.WordFeatureSerializer.TrySerialize(System.Span<char> destination, System.Collections.Generic.IEnumerable<Axiotypic.Language.Annotations.WordFeature!>! features, out int charsWritten) -> bool
+static Axiotypic.Language.Annotations.WordFeatureSerializer.TrySerialize(System.Span<char> destination, System.Collections.Generic.IReadOnlyList<Axiotypic.Language.Annotations.WordFeature!>! features, out int charsWritten) -> bool
+static readonly Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection.Empty -> Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection!
+static readonly Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection.Empty -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection!
+static readonly Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection.Empty -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection!
+static readonly Axiotypic.Language.Annotations.Serialization.JsonStringAttributeValueConverter.Default -> Axiotypic.Language.Annotations.Serialization.JsonStringAttributeValueConverter!
+static readonly Axiotypic.Language.Annotations.Serialization.JsonStringReadOnlyWordFeatureCollectionConverter.Default -> Axiotypic.Language.Annotations.Serialization.JsonStringReadOnlyWordFeatureCollectionConverter!
+static readonly Axiotypic.Language.Annotations.Serialization.JsonStringTokenIdentifierConverter.Default -> Axiotypic.Language.Annotations.Serialization.JsonStringTokenIdentifierConverter!
+static readonly Axiotypic.Language.Annotations.Serialization.JsonStringWordFeatureCollectionConverter.Default -> Axiotypic.Language.Annotations.Serialization.JsonStringWordFeatureCollectionConverter!
+static readonly Axiotypic.Language.Annotations.Serialization.JsonStringWordFeatureConverter.Default -> Axiotypic.Language.Annotations.Serialization.JsonStringWordFeatureConverter!
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.AdditionalWordInMultiwordExpression -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.Adjective -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.AdjectiveComparative -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.AdjectiveSuperlative -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.Adverb -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.AdverbComparative -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.AdverbParticle -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.AdverbSuperlative -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.Affix -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.All -> System.Collections.Frozen.FrozenSet<Axiotypic.Language.Annotations.TreebankPosTag>!
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.AuxiliaryBe -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.CardinalNumber -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.ClosingQuotationMark -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.ClosingQuotationMark2 -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.ConjunctionCoordinating -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.ConjunctionSubordinatingOrPreposition -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.Determiner -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.Email -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.ExistentialThere -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.ForeignWord -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.FormsOfHave -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.InfinitivalTo -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.Interjection -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.LeftRoundBracket -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.ListItemMarker -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.MissingTag -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.NounPlural -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.NounProperPlural -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.NounProperSingular -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.NounSingularOrMass -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.OpeningQuotationMark -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.PossessiveEnding -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.Predeterminer -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.PronounPersonal -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.PronounPossessive -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.PunctuationMarkColonOrEllipsis -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.PunctuationMarkComma -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.PunctuationMarkHyphen -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.PunctuationMarkSentenceCloser -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.RightRoundBracket -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.Space -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.SuperfluousPunctuation -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.Symbol -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.SymbolCurrency -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.SymbolNumberSign -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.Unknown -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.Verb3rdPersonSingularPresent -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.VerbBaseForm -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.VerbGerundOrPresentParticiple -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.VerbModalAuxiliary -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.VerbNon3rdPersonSingularPresent -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.VerbPastParticiple -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.VerbPastTense -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.WhAdverb -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.WhDeterminer -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.WhPronounPersonal -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.TreebankPosTag.WhPronounPossessive -> Axiotypic.Language.Annotations.TreebankPosTag
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Abbr -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.All -> System.Collections.Frozen.FrozenSet<Axiotypic.Language.Annotations.UniversalFeatureName>!
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Animacy -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Aspect -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Case -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Clusivity -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Definite -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Degree -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Deixis -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.DeixisRef -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Evident -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.ExtPos -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Foreign -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Gender -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Mood -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.NounClass -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Number -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.NumType -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Person -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Polarity -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Polite -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Poss -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.PronType -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Reflex -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Tense -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Typo -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.VerbForm -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureName.Voice -> Axiotypic.Language.Annotations.UniversalFeatureName
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.CaseAbsolutive -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.CaseAccusative -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.CaseNominative -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.DegreeComparative -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.DegreeEquative -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.DegreePositive -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.DegreeSuperlative -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.MoodConditional -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.MoodImperative -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.MoodIndicative -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.MoodPotential -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.MoodSubjective -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.MoodSubjunctive -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.NumberDual -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.NumberPlural -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.NumberSingular -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.NumberTrial -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.NumeralTypeCardinal -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.NumeralTypeFraction -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.NumeralTypeMultiplicative -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.NumeralTypeOrdinal -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.PersonFirst -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.PersonFourth -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.PersonSecond -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.PersonThird -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.PersonZero -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.PossessiveYes -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.PronominalArticle -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.PronominalDemonstrative -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.PronominalEmphatic -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.PronominalExclamative -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.PronominalIndefinite -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.PronominalInterrogative -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.PronominalNegative -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.PronominalPersonal -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.PronominalRecipricol -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.PronominalReciprocal -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.PronominalRelative -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.PronominalTotal -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.TenseFuture -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.TenseImperfect -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.TensePast -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.TensePluperfect -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.TensePresent -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.VerbFormConverb -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.VerbFormFinite -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.VerbFormInfinitive -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalFeatureValues.VerbFormParticiple -> Axiotypic.Values.AlphaNumericCode
+static readonly Axiotypic.Language.Annotations.UniversalPosTag.Adjective -> Axiotypic.Language.Annotations.UniversalPosTag
+static readonly Axiotypic.Language.Annotations.UniversalPosTag.Adposition -> Axiotypic.Language.Annotations.UniversalPosTag
+static readonly Axiotypic.Language.Annotations.UniversalPosTag.Adverb -> Axiotypic.Language.Annotations.UniversalPosTag
+static readonly Axiotypic.Language.Annotations.UniversalPosTag.All -> System.Collections.Frozen.FrozenSet<Axiotypic.Language.Annotations.UniversalPosTag>!
+static readonly Axiotypic.Language.Annotations.UniversalPosTag.Auxiliary -> Axiotypic.Language.Annotations.UniversalPosTag
+static readonly Axiotypic.Language.Annotations.UniversalPosTag.CoordinatingConjunction -> Axiotypic.Language.Annotations.UniversalPosTag
+static readonly Axiotypic.Language.Annotations.UniversalPosTag.Determiner -> Axiotypic.Language.Annotations.UniversalPosTag
+static readonly Axiotypic.Language.Annotations.UniversalPosTag.Interjection -> Axiotypic.Language.Annotations.UniversalPosTag
+static readonly Axiotypic.Language.Annotations.UniversalPosTag.Noun -> Axiotypic.Language.Annotations.UniversalPosTag
+static readonly Axiotypic.Language.Annotations.UniversalPosTag.Numeral -> Axiotypic.Language.Annotations.UniversalPosTag
+static readonly Axiotypic.Language.Annotations.UniversalPosTag.Other -> Axiotypic.Language.Annotations.UniversalPosTag
+static readonly Axiotypic.Language.Annotations.UniversalPosTag.Particle -> Axiotypic.Language.Annotations.UniversalPosTag
+static readonly Axiotypic.Language.Annotations.UniversalPosTag.Pronoun -> Axiotypic.Language.Annotations.UniversalPosTag
+static readonly Axiotypic.Language.Annotations.UniversalPosTag.ProperNoun -> Axiotypic.Language.Annotations.UniversalPosTag
+static readonly Axiotypic.Language.Annotations.UniversalPosTag.Punctuation -> Axiotypic.Language.Annotations.UniversalPosTag
+static readonly Axiotypic.Language.Annotations.UniversalPosTag.SubordinatingConjunction -> Axiotypic.Language.Annotations.UniversalPosTag
+static readonly Axiotypic.Language.Annotations.UniversalPosTag.Symbol -> Axiotypic.Language.Annotations.UniversalPosTag
+static readonly Axiotypic.Language.Annotations.UniversalPosTag.Verb -> Axiotypic.Language.Annotations.UniversalPosTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.AdjectivalModifier -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.AdverbialClauseModifier -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.AdverbialModifier -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.AdverbialRelativeClauseModifier -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.AgentModifier -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.All -> System.Collections.Frozen.FrozenSet<Axiotypic.Language.Annotations.UniversalRelationTag>!
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.AppositionalModifier -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.Auxiliary -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.CaseMarking -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.Classifier -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.ClausalComplement -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.ClausalModifierOfNoun -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.ClausalPassiveSubject -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.ClausalSubject -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.Compound -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.Conjunct -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.CoordinatingConjunction -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.Copula -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.Determiner -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.DirectObject -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.DiscourseElement -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.DislocatedElements -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.EmphasizingWord -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.Expletive -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.FixedMultiwordExpression -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.FlatMultiwordExpression -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.ForeignWords -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.GoesWith -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.ImpersonalExpletive -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.IndirectObject -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.LightVerbConstruction -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.List -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.LocativeAdverbialModifier -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.LocativeModifier -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.Marker -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.Names -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.NominalModifier -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.NominalSubject -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.NumericModifier -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.NumericModifierGoverningNoun -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.Object -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.ObliqueAdpositionless -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.ObliqueArgument -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.ObliqueNominal -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.ObliqueNounPhraseAdverbialModifier -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.ObliqueTemporalModifier -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.OpenClausalComplement -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.Orphan -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.OuterClauseClausalSubject -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.OuterClauseNominalSubject -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.OverriddenDisfluency -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.Parataxis -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.PassiveAuxiliary -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.PassiveNominalSubject -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.PhrasalVerbParticle -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.PossessiveDeterminer -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.PossessiveNominalModifier -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.Preconjunct -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.PronominalQuantifierAgreeing -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.PronominalQuantifierGoverning -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.Punctuation -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.ReduplicatedCompounds -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.ReflexiveCliticWithReflexiveverb -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.ReflexivePronounReflexivePassive -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.RelativeClauseModifier -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.Root -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.SerialVerbCompounds -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.TemporalModifier -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.UnspecifiedDependency -> Axiotypic.Language.Annotations.UniversalRelationTag
+static readonly Axiotypic.Language.Annotations.UniversalRelationTag.Vocative -> Axiotypic.Language.Annotations.UniversalRelationTag
+virtual Axiotypic.Language.Annotations.Document.<Clone>$() -> Axiotypic.Language.Annotations.Document!
+virtual Axiotypic.Language.Annotations.Document.EqualityContract.get -> System.Type!
+virtual Axiotypic.Language.Annotations.Document.Equals(Axiotypic.Language.Annotations.Document? other) -> bool
+virtual Axiotypic.Language.Annotations.Document.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Axiotypic.Language.Annotations.Sentence.<Clone>$() -> Axiotypic.Language.Annotations.Sentence!
+virtual Axiotypic.Language.Annotations.Sentence.EqualityContract.get -> System.Type!
+virtual Axiotypic.Language.Annotations.Sentence.Equals(Axiotypic.Language.Annotations.Sentence? other) -> bool
+virtual Axiotypic.Language.Annotations.Sentence.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Axiotypic.Language.Annotations.Token.<Clone>$() -> Axiotypic.Language.Annotations.Token!
+virtual Axiotypic.Language.Annotations.Token.EqualityContract.get -> System.Type!
+virtual Axiotypic.Language.Annotations.Token.Equals(Axiotypic.Language.Annotations.Token? other) -> bool
+virtual Axiotypic.Language.Annotations.Token.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Axiotypic.Language.Annotations.Word.<Clone>$() -> Axiotypic.Language.Annotations.Word!
+virtual Axiotypic.Language.Annotations.Word.EqualityContract.get -> System.Type!
+virtual Axiotypic.Language.Annotations.Word.Equals(Axiotypic.Language.Annotations.Word? other) -> bool
+virtual Axiotypic.Language.Annotations.Word.PrintMembers(System.Text.StringBuilder! builder) -> bool
+~override Axiotypic.Language.Annotations.WordFeatureKey.Equals(object obj) -> bool

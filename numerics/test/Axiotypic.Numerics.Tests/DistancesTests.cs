@@ -1,0 +1,271 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Numerics;
+
+public sealed class DistancesTests
+{
+    [Fact]
+    public void DifferencesKeepSmallOffsetsNearLargeIntegerAndDecimalLimits()
+    {
+        Assert.Equal(5,
+            Distances.Between<long>([long.MaxValue, long.MinValue], [long.MaxValue - 3, long.MinValue + 4]));
+        Assert.Equal(5, Distances.Between<ulong>([ulong.MaxValue - 3, 4], [ulong.MaxValue, 0]));
+        Assert.Equal(1, Distances.Between<decimal>([decimal.MaxValue], [decimal.MaxValue - 1]));
+        Assert.Equal(Math.ScaleB(1, 64), Distances.Between<long>([long.MaxValue], [long.MinValue]));
+        Assert.Equal(25,
+            Distances.Between<Half>([(Half)1, (Half)4], [(Half)4, (Half)0], DistanceMetric.SquaredEuclidean));
+        Assert.Equal(2,
+            Distances.Between<long>([long.MaxValue - 1, long.MaxValue], [2, 1], DistanceMetric.Correlation));
+    }
+
+    [Theory]
+    [InlineData(1e-300)]
+    [InlineData(1e-160)]
+    [InlineData(1e200)]
+    [InlineData(1e307)]
+    public void NormAndCosineKeepScale(double scale)
+    {
+        double[] x = [3 * scale, 4 * scale];
+        var norm = Distances.Between(x, new double[2]);
+        Assert.Equal(5, norm / scale, 2e-14);
+        Assert.Equal(1, Distances.Between<double>(x, [-4 * scale, 3 * scale], DistanceMetric.Cosine), 2e-15);
+        Assert.Equal(2, Distances.Between<double>(x, [-3 * scale, -4 * scale], DistanceMetric.Cosine), 2e-15);
+    }
+
+    [Fact]
+    public void SquaredNormKeepsRepresentableSumOfTinySquares()
+    {
+        var x = Enumerable.Repeat(Math.ScaleB(1.0, -540), 64).ToArray();
+        Assert.Equal(double.Epsilon, Distances.Between(x, new double[64], DistanceMetric.SquaredEuclidean));
+        Assert.Equal(double.PositiveInfinity, Distances.Between<double>([1e200], [0], DistanceMetric.SquaredEuclidean));
+    }
+
+    [Fact]
+    public void UndefinedAnglesAndCorrelationReturnNaN()
+    {
+        Assert.True(double.IsNaN(Distances.Between<double>([0, 0], [1, 2], DistanceMetric.Cosine)));
+        Assert.True(double.IsNaN(Distances.Between<int>([1], [2], DistanceMetric.Correlation)));
+        Assert.True(double.IsNaN(Distances.Between<int>([1, 2], [7, 7], DistanceMetric.Correlation)));
+        Assert.Equal(0, Distances.Between<int>([7, 7], [7, 7], DistanceMetric.Cosine));
+    }
+
+    [Fact]
+    public void MissingValuesAffectOnlyPairsContainingThatObservation()
+    {
+        NaInt<int>[] values = [1, 2, 3, NaInt<int>.Na, 4, 5, 4, 1, 3];
+        var matrix = new ReadOnlyTensorSpan<NaInt<int>>(values, [3, 3]);
+        foreach (var metric in Enum.GetValues<DistanceMetric>())
+        {
+            var pairs = Distances.Pairwise(matrix, metric);
+            Assert.True(double.IsNaN(pairs[0]));
+            Assert.True(double.IsFinite(pairs[1]));
+            Assert.True(double.IsNaN(pairs[2]));
+            Assert.True(double.IsNaN(Distances.Between<double>([1, 2], [3, double.NaN], metric)));
+            Assert.True(double.IsNaN(Distances.Between<NaFloat<double>>(
+                [new(1), new(2)], [new(3), NaFloat<double>.Na], metric)));
+        }
+    }
+
+    [Fact]
+    public void StridedAndPaddedRowsAndColumnsUseLogicalCoordinates()
+    {
+        int[] values = [0, 99, 0, 99, 3, 99, 4, 99, 3, 99, 0, 99];
+        var strided = new ReadOnlyTensorSpan<int>(values, [3, 2], [4, 2]);
+        var padded = new ReadOnlyTensorSpan<int>([0, 0, 99, 3, 4, 99, 3, 0, 99], [3, 2], [3, 1]);
+        double[] destination = [-1, -1, -1, -1];
+        Distances.Pairwise(strided, destination);
+        Assert.Equal(new double[] { 5, 3, 4, -1 }, destination);
+        Assert.Equal(new double[] { 5, 3, 4 }, Distances.Pairwise(padded));
+        double[] cross = new double[9];
+        Distances.Cross(padded, strided, cross);
+        Assert.Equal(new double[] { 0, 5, 3, 5, 0, 4, 3, 4, 0 }, cross);
+        TensorStatistics.Mean(strided, 1, destination);
+        Assert.Equal(new double[] { 0, 3.5, 1.5, -1 }, destination);
+        TensorStatistics.Variance(strided, 0, destination);
+        Assert.Equal(3, destination[0]);
+        Assert.Equal(16.0 / 3, destination[1], 1e-14);
+        TensorStatistics.PopulationVariance(strided, 1, destination);
+        Assert.Equal(new double[] { 0, 0.25, 2.25, -1 }, destination);
+    }
+
+    [Fact]
+    public void PreparedCosineAndCorrelationMatchIndividualPairsForLargeOffsetsAndConstants()
+    {
+        const long offset = long.MaxValue;
+        long[] data = [offset - 1, offset - 2, offset - 3, 0, 0, 0, 4, 4, 4, -1, -2, -3];
+        var matrix = new ReadOnlyTensorSpan<long>(data, [4, 3]);
+        foreach (var metric in new[] { DistanceMetric.Cosine, DistanceMetric.Correlation })
+        {
+            var pairs = Distances.Pairwise(matrix, metric);
+            var index = 0;
+            for (var i = 0; i < 4; i++)
+            {
+                for (var j = i + 1; j < 4; j++)
+                {
+                    var expected = Distances.Between(data.AsSpan(3 * i, 3), data.AsSpan(3 * j, 3), metric);
+                    Assert.Equal(expected, pairs[index++]);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void TransposedViewKeepsRowAndColumnOrder()
+    {
+        int[] data = [0, 3, 3, 0, 4, 0];
+        var transposed = new ReadOnlyTensorSpan<int>(data, [3, 2], [1, 3]);
+        Assert.Equal(new double[] { 5, 3, 4 }, Distances.Pairwise(transposed));
+        double[] means = new double[2];
+        TensorStatistics.Mean(transposed, 0, means);
+        Assert.Equal(2, means[0]);
+        Assert.Equal(4.0 / 3, means[1], 1e-15);
+    }
+
+    [Fact]
+    public void ColumnWithGapsGivesTheDistancesBetweenItsRows()
+    {
+        var column = new ReadOnlyTensorSpan<double>([0, 99, 3, 99, 7], [3, 1], [2, 0]);
+        Assert.Equal<double[]>([3, 7, 4], Distances.Pairwise(column));
+        var cross = new double[9];
+        Distances.Cross(column, column, cross);
+        Assert.Equal<double[]>([0, 3, 7, 3, 0, 4, 7, 4, 0], cross);
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(400_000)] // Too wide to copy every row
+    public void TransposedRowsGiveTheSameDistancesAsContiguousRows(int width)
+    {
+        const int n = 3;
+        var rng = new Pcg64Dxsm(4021);
+        var data = new double[n * width];
+        var columns = new double[data.Length];
+        for (var i = 0; i < data.Length; i++)
+        {
+            data[i] = columns[i % width * n + i / width] = rng.NextDouble();
+        }
+
+        var rows = new ReadOnlyTensorSpan<double>(data, [n, width]);
+        var transposed = new ReadOnlyTensorSpan<double>(columns, [n, width], [1, n]);
+        foreach (var metric in Enum.GetValues<DistanceMetric>())
+        {
+            Assert.Equal(Distances.Pairwise(rows, metric), Distances.Pairwise(transposed, metric));
+            var expected = new double[n * n];
+            var actual = new double[n * n];
+            Distances.Cross(rows, rows, expected, metric);
+            Distances.Cross(transposed, transposed, actual, metric);
+            Assert.Equal(expected, actual);
+        }
+    }
+
+    [Fact]
+    public void ReductionsPropagateMissingValuesWithinEachLane()
+    {
+        NaInt<int>[] values = [1, 2, 3, NaInt<int>.Na];
+        var matrix = new ReadOnlyTensorSpan<NaInt<int>>(values, [2, 2]);
+        var output = new double[2];
+        TensorStatistics.Mean(matrix, 1, output);
+        Assert.Equal(1.5, output[0]);
+        Assert.True(double.IsNaN(output[1]));
+        TensorStatistics.Variance(matrix, 0, output);
+        Assert.Equal(2, output[0]);
+        Assert.True(double.IsNaN(output[1]));
+    }
+
+    [Fact]
+    public void SquareConversionIncludesZeroDiagonalAndMirrorsNaN()
+    {
+        double[] pairs = [2, double.NaN, 7];
+        var output = Enumerable.Repeat(-1.0, 10).ToArray();
+        Distances.ToSquare(pairs, output);
+        Assert.Equal(new double[] { 0, 2, double.NaN, 2, 0, 7, double.NaN, 7, 0, -1 }, output);
+        var roundTrip = new double[3];
+        Distances.ToCondensed(new ReadOnlyTensorSpan<double>(output.AsSpan(0, 9), [3, 3]), roundTrip);
+        Assert.Equal(pairs, roundTrip);
+        Distances.ToSquare([], output);
+        Assert.Equal(0, output[0]);
+        Assert.Empty(Distances.Pairwise(new ReadOnlyTensorSpan<double>([1, 2], [1, 2])));
+        Assert.Equal(0, Distances.CondensedLength(0));
+        Assert.Equal(2_147_450_880, Distances.CondensedLength(65_536));
+        Assert.Throws<OverflowException>(() => Distances.CondensedLength(65_537));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Distances.CondensedLength(-1));
+    }
+
+    [Fact]
+    public void InvalidMetricsShapesAndDestinationsFail()
+    {
+        Assert.Throws<EmptySequenceException>(() => Distances.Between<int>([], []));
+        Assert.Throws<NumericsArgumentException>(() => Distances.Between<int>([1], [1, 2]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Distances.Between<int>([1], [2], (DistanceMetric)(-1)));
+        Assert.Throws<NumericsArgumentException>("observations", () =>
+            Distances.Pairwise(new ReadOnlyTensorSpan<int>([1, 2])));
+        Assert.Throws<NumericsArgumentException>("observations", () =>
+            Distances.Pairwise(new ReadOnlyTensorSpan<int>([1, 2]), new double[1]));
+        Assert.Throws<NumericsArgumentException>("destination", () =>
+            Distances.Pairwise(new ReadOnlyTensorSpan<double>(new double[6], [3, 2]), new double[2]));
+        Assert.Throws<NumericsArgumentException>("x", () => Distances.Cross(
+            new ReadOnlyTensorSpan<int>([1, 2]), new ReadOnlyTensorSpan<int>([1], [1, 1]), new double[1]));
+        Assert.Throws<NumericsArgumentException>("y", () => Distances.Cross(
+            new ReadOnlyTensorSpan<int>([1], [1, 1]), new ReadOnlyTensorSpan<int>([1, 2]), new double[1]));
+        Assert.Throws<NumericsArgumentException>("y", () => Distances.Cross(
+            new ReadOnlyTensorSpan<int>([1, 2], [1, 2]), new ReadOnlyTensorSpan<int>([1], [1, 1]), new double[1]));
+        Assert.Throws<NumericsArgumentException>("destination", () => Distances.Cross(
+            new ReadOnlyTensorSpan<int>([1, 2], [2, 1]), new ReadOnlyTensorSpan<int>([1], [1, 1]), new double[1]));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            TensorStatistics.Mean(new ReadOnlyTensorSpan<int>([1], [1, 1]), 2, new double[1]));
+        Assert.Throws<NumericsArgumentException>(() =>
+            TensorStatistics.Mean(new ReadOnlyTensorSpan<int>([1], [1, 1]), 0, []));
+        Assert.Throws<NumericsArgumentException>(() =>
+            TensorStatistics.Variance(new ReadOnlyTensorSpan<int>([1], [1, 1]), 1, new double[1]));
+    }
+
+    [Fact]
+    public void MatrixOperationsRejectAliasedOutputsBeforeWriting()
+    {
+        double[] data = [0, 1, 2, 1, 0, 3, 2, 3, 0];
+        var original = data.ToArray();
+        Assert.Throws<NumericsArgumentException>(() => Distances.Pairwise(
+            new ReadOnlyTensorSpan<double>(data, [3, 3]), data.AsSpan(2, 3)));
+        Assert.Throws<NumericsArgumentException>(() => Distances.Cross(
+            new ReadOnlyTensorSpan<double>(original, [3, 3]), new ReadOnlyTensorSpan<double>(data, [3, 3]), data));
+        Assert.Throws<NumericsArgumentException>(() => Distances.Cross(
+            new ReadOnlyTensorSpan<double>(data, [3, 3]), new ReadOnlyTensorSpan<double>(original, [3, 3]), data));
+        Assert.Throws<NumericsArgumentException>(() => Distances.ToCondensed(
+            new ReadOnlyTensorSpan<double>(data, [3, 3]), data.AsSpan(4)));
+        Assert.Throws<NumericsArgumentException>(() => TensorStatistics.Mean(
+            new ReadOnlyTensorSpan<double>(data, [3, 3], [1, 3]), 0, data.AsSpan(5)));
+        Assert.Equal(original, data);
+    }
+
+    [Fact]
+    public void OutputMayUsePaddingBetweenRowsAndIgnoreUnusedCapacity()
+    {
+        double[] data = [1, 2, -1, -1, -1, 4, 6, -1, -1, -1, 1, 6];
+        var rows = new ReadOnlyTensorSpan<double>(data, [3, 2], [5, 1]);
+        Distances.Pairwise(rows, data.AsSpan(2));
+        TensorStatistics.Mean(rows, 1, data.AsSpan(7));
+        Assert.Equal<double[]>([1, 2, 5, 4, 3, 4, 6, 1.5, 5, 3.5, 1, 6], data);
+        Distances.ToSquare(data.AsSpan(9), data);
+        Assert.Equal<double[]>([0, 3.5, 1, 3.5, 0, 6, 1, 6, 0, 3.5, 1, 6], data);
+    }
+
+    [Fact]
+    public void SquareConversionRejectsInvalidShapesDiagonalSymmetryAndOverlap()
+    {
+        Assert.Throws<NumericsArgumentException>("condensed", () => Distances.ToSquare([1, 2], new double[9]));
+        Assert.Throws<NumericsArgumentException>("destination", () => Distances.ToSquare([1], new double[3]));
+        Assert.Throws<NumericsArgumentException>("square", () =>
+            Distances.ToCondensed(new ReadOnlyTensorSpan<double>([0]), []));
+        var buffer = new double[9];
+        Assert.Throws<NumericsArgumentException>(() => Distances.ToSquare(buffer.AsSpan(0, 3), buffer));
+        Assert.Throws<NumericsArgumentException>(() =>
+            Distances.ToCondensed(new ReadOnlyTensorSpan<double>([0, 1], [1, 2]), buffer));
+        Assert.Throws<NumericsArgumentException>(() =>
+            Distances.ToCondensed(new ReadOnlyTensorSpan<double>([1, 0, 0, 0], [2, 2]), buffer));
+        Assert.Throws<NumericsArgumentException>(() =>
+            Distances.ToCondensed(new ReadOnlyTensorSpan<double>([0, 1, 2, 0], [2, 2]), buffer));
+    }
+}

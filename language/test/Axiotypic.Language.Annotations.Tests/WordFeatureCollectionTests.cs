@@ -1,0 +1,159 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Text.Json;
+using Axiotypic.Values;
+
+namespace Axiotypic.Language.Annotations;
+
+public class WordFeatureCollectionTests
+{
+    [Theory]
+    [InlineData("Voice=Pass", 1)]
+    [InlineData("Voice=Pass|Gender=Masc", 2)]
+    [InlineData("Voice=Pass|Number=Sing|Gender=Masc", 3)]
+    public void ParseAndFormat(string feature, int count)
+    {
+        var col = WordFeatureCollection.ParseInvariant(feature);
+        Assert.Equal(count, col.Count);
+        var s = col.ToString();
+        Assert.Equal(feature, s);
+    }
+
+    [Theory]
+    [InlineData("Voice=Pass", 1)]
+    [InlineData("Voice=Pass|Gender=Masc", 2)]
+    [InlineData("Voice=Pass|Number=Sing|Gender=Masc", 3)]
+    public void JsonSerializeDeserialize(string feature, int count)
+    {
+        var col = WordFeatureCollection.ParseInvariant(feature);
+        Assert.Equal(count, col.Count);
+        var json = JsonSerializer.Serialize(col);
+        var deserialized = JsonSerializer.Deserialize<WordFeatureCollection>(json);
+
+        Assert.NotNull(deserialized);
+        Assert.Equal(count, deserialized.Count);
+
+        for (var i = 0; i < deserialized.Count; i++)
+        {
+            Assert.Equal(col[i], deserialized[i]);
+        }
+    }
+
+    [Fact]
+    public void JsonSerialize_WithLongFeatureCollection_DoesNotAssumeFixedItemWidth()
+    {
+        var feature = string.Join('|', Enumerable.Range(0, 33).Select(i => $"F{i}=A"));
+        var col = WordFeatureCollection.ParseInvariant(feature);
+
+        var json = JsonSerializer.Serialize(col);
+        var deserialized = JsonSerializer.Deserialize<WordFeatureCollection>(json);
+
+        Assert.NotNull(deserialized);
+        Assert.Equal(feature, deserialized.ToString());
+    }
+
+    [Fact]
+    public void Add_DuplicateFeatureName_Throws()
+    {
+        var col = WordFeatureCollection.ParseInvariant("Voice=Pass");
+        var duplicate = WordFeature.ParseInvariant("Voice=Act");
+        _ = Assert.Throws<InvalidOperationException>(() => col.Add(duplicate));
+    }
+
+    [Fact]
+    public void Insert_DuplicateFeatureName_Throws()
+    {
+        var col = WordFeatureCollection.ParseInvariant("Voice=Pass|Gender=Masc");
+        var duplicate = WordFeature.ParseInvariant("Voice=Act");
+        _ = Assert.Throws<InvalidOperationException>(() => col.Insert(0, duplicate));
+    }
+
+    [Fact]
+    public void Constructor_DuplicateFeatureName_Throws()
+    {
+        WordFeature[] features =
+        [
+            WordFeature.ParseInvariant("Voice=Pass"),
+            WordFeature.ParseInvariant("Voice=Act"),
+        ];
+
+        _ = Assert.Throws<InvalidOperationException>(() => new WordFeatureCollection(features));
+    }
+
+    [Fact]
+    public void IndexerSetter_DuplicateFeatureName_Throws()
+    {
+        var col = WordFeatureCollection.ParseInvariant("Voice=Pass|Gender=Masc");
+        _ = Assert.Throws<InvalidOperationException>(() => col[1] = WordFeature.ParseInvariant("Voice=Act"));
+    }
+
+    [Fact]
+    public void IndexerSetter_SameSlotSameName_ReplacesValue()
+    {
+        var col = WordFeatureCollection.ParseInvariant("Voice=Pass|Gender=Masc");
+        var updated = WordFeature.ParseInvariant("Voice=Act");
+        col[0] = updated;
+
+        Assert.Equal(updated, col[0]);
+    }
+
+    [Fact]
+    public void Insert_NewFeatureName_AddsAtIndex()
+    {
+        var col = WordFeatureCollection.ParseInvariant("Voice=Pass|Gender=Masc");
+        var added = WordFeature.ParseInvariant("Number=Sing");
+        col.Insert(1, added);
+
+        Assert.Equal(3, col.Count);
+        Assert.Equal(added, col[1]);
+    }
+
+    [Fact]
+    public void Add_LayeredFeature_AlongsideTheUnlayeredFeatureOfTheSameName()
+    {
+        var col = WordFeatureCollection.ParseInvariant("Number=Sing");
+        col.Add(WordFeature.ParseInvariant("Number[psor]=Plur"));
+
+        Assert.Equal("Number=Sing|Number[psor]=Plur", col.ToString());
+        _ = Assert.Throws<InvalidOperationException>(
+            () => col.Add(WordFeature.ParseInvariant("Number[psor]=Sing")));
+    }
+
+    [Fact]
+    public void ContainsName_DoesNotMatchALayeredFeature()
+    {
+        var col = WordFeatureCollection.ParseInvariant("Number[psor]=Plur");
+
+        Assert.False(col.ContainsName(new AlphaNumericCode("Number")));
+
+        col.Add(WordFeature.ParseInvariant("Number=Sing"));
+
+        Assert.True(col.ContainsName(new AlphaNumericCode("Number")));
+    }
+
+    [Fact]
+    public void Insert_NullItem_Throws()
+    {
+        var col = WordFeatureCollection.ParseInvariant("Voice=Pass");
+        _ = Assert.Throws<ArgumentNullException>(() => col.Insert(0, null!));
+    }
+
+    [Theory]
+    [InlineData("Voice=Pass|Voice=Act")]
+    [InlineData("Number[psor]=Sing|Number[psor]=Plur")]
+    public void TryParse_And_Parse_And_JsonDeserialize_RejectDuplicateFeatureNames(string raw)
+    {
+        Assert.False(WordFeatureCollection.TryParse(raw, CultureInfo.InvariantCulture, out _));
+        Assert.False(WordFeatureCollection.TryParse(raw.AsSpan(), CultureInfo.InvariantCulture, out _));
+        _ = Assert.Throws<FormatException>(() => WordFeatureCollection.ParseInvariant(raw));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<WordFeatureCollection>($"\"{raw}\""));
+    }
+
+    [Fact]
+    public void TryParse_AllowsSameFeatureNameAcrossDifferentLayers()
+    {
+        Assert.True(WordFeatureCollection.TryParse("Number=Sing|Number[psor]=Plur", CultureInfo.InvariantCulture, out var parsed));
+        Assert.Equal(2, parsed.Count);
+    }
+}

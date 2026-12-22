@@ -1,0 +1,171 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
+
+namespace Axiotypic.Numerics;
+
+public static partial class SpanPrimitives
+{
+    // Prefer spans to tensors for implicit conversions, then prefer the same-type overload within
+    // each pair. This keeps calls with arrays, collection expressions and default literals unambiguous.
+
+    /// <inheritdoc cref="Quantiles{T}(ReadOnlySpan{T}, Span{T}, QuantileMethod)"/>
+    /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static void Quantiles<T>(
+        ReadOnlyTensorSpan<T> span,
+        Span<T> destination,
+        QuantileMethod method = QuantileMethod.Linear)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        Quantiles<T, T>(span, destination, method);
+    }
+
+    /// <inheritdoc cref="Quantiles{T, TResult}(ReadOnlySpan{T}, Span{TResult}, QuantileMethod)"/>
+    /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-2)]
+    public static void Quantiles<T, TResult>(
+        ReadOnlyTensorSpan<T> span,
+        Span<TResult> destination,
+        QuantileMethod method = QuantileMethod.Linear)
+        where T : struct, INumberBase<T>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        using var sample = new TensorSample<T>(span);
+        Quantiles<T, TResult>(sample.Values, destination, method);
+    }
+
+    /// <inheritdoc cref="Quantiles{T}(ReadOnlySpan{T}, ReadOnlySpan{double}, Span{T}, QuantileMethod)"/>
+    /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static void Quantiles<T>(
+        ReadOnlyTensorSpan<T> span,
+        ReadOnlySpan<double> probabilities,
+        Span<T> destination,
+        QuantileMethod method = QuantileMethod.Linear)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        Quantiles<T, T>(span, probabilities, destination, method);
+    }
+
+    /// <inheritdoc cref="Quantiles{T, TResult}(ReadOnlySpan{T}, ReadOnlySpan{double}, Span{TResult}, QuantileMethod)"/>
+    /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-2)]
+    public static void Quantiles<T, TResult>(
+        ReadOnlyTensorSpan<T> span,
+        ReadOnlySpan<double> probabilities,
+        Span<TResult> destination,
+        QuantileMethod method = QuantileMethod.Linear)
+        where T : struct, INumberBase<T>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        using var sample = new TensorSample<T>(span);
+        Quantiles<T, TResult>(sample.Values, probabilities, destination, method);
+    }
+
+    /// <inheritdoc cref="Quantiles{T}(ReadOnlySpan{T}, Span{T}, QuantileMethod)"/>
+    /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-3)]
+    public static void Quantiles<T>(
+        ReadOnlyTensorSpan<T> span,
+        TensorSpan<T> destination,
+        QuantileMethod method = QuantileMethod.Linear)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        Quantiles<T, T>(span, destination, method);
+    }
+
+    /// <inheritdoc cref="Quantiles{T, TResult}(ReadOnlySpan{T}, Span{TResult}, QuantileMethod)"/>
+    /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-4)]
+    public static void Quantiles<T, TResult>(
+        ReadOnlyTensorSpan<T> span,
+        TensorSpan<TResult> destination,
+        QuantileMethod method = QuantileMethod.Linear)
+        where T : struct, INumberBase<T>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        using var sample = new TensorSample<T>(span);
+        using var output = new TensorOutput<TResult>(destination);
+        Quantiles<T, TResult>(sample.Values, output.Values, method);
+        output.Commit();
+    }
+
+    /// <inheritdoc cref="Quantiles{T}(ReadOnlySpan{T}, ReadOnlySpan{double}, Span{T}, QuantileMethod)"/>
+    /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-3)]
+    public static void Quantiles<T>(
+        ReadOnlyTensorSpan<T> span,
+        ReadOnlySpan<double> probabilities,
+        TensorSpan<T> destination,
+        QuantileMethod method = QuantileMethod.Linear)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        Quantiles<T, T>(span, probabilities, destination, method);
+    }
+
+    /// <inheritdoc cref="Quantiles{T, TResult}(ReadOnlySpan{T}, ReadOnlySpan{double}, Span{TResult}, QuantileMethod)"/>
+    /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-4)]
+    public static void Quantiles<T, TResult>(
+        ReadOnlyTensorSpan<T> span,
+        ReadOnlySpan<double> probabilities,
+        TensorSpan<TResult> destination,
+        QuantileMethod method = QuantileMethod.Linear)
+        where T : struct, INumberBase<T>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        using var sample = new TensorSample<T>(span);
+        using var output = new TensorOutput<TResult>(destination);
+        Quantiles<T, TResult>(sample.Values, probabilities, output.Values, method);
+        output.Commit();
+    }
+
+    /// <inheritdoc cref="Quantiles{T}(ReadOnlySpan{T}, ReadOnlySpan{double}, Span{T}, QuantileMethod)"/>
+    /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-5)]
+    public static void Quantiles<T>(
+        ReadOnlyTensorSpan<T> span,
+        ReadOnlyTensorSpan<double> probabilities,
+        TensorSpan<T> destination,
+        QuantileMethod method = QuantileMethod.Linear)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        Quantiles<T, T>(span, probabilities, destination, method);
+    }
+
+    /// <inheritdoc cref="Quantiles{T, TResult}(ReadOnlySpan{T}, ReadOnlySpan{double}, Span{TResult}, QuantileMethod)"/>
+    /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-6)]
+    public static void Quantiles<T, TResult>(
+        ReadOnlyTensorSpan<T> span,
+        ReadOnlyTensorSpan<double> probabilities,
+        TensorSpan<TResult> destination,
+        QuantileMethod method = QuantileMethod.Linear)
+        where T : struct, INumberBase<T>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        using var levels = new TensorSample<double>(probabilities);
+        Quantiles<T, TResult>(span, levels.Values, destination, method);
+    }
+
+    /// <summary>Sorts a rank-one tensor in place to compute its median.</summary>
+    /// <inheritdoc cref="Median{T, TResult, TComparer}(Span{T}, TComparer, MedianMethod)"/>
+    [OverloadResolutionPriority(-1)]
+    public static TResult Median<T, TResult, TComparer>(
+        TensorSpan<T> span,
+        TComparer comparer,
+        MedianMethod median = MedianMethod.MeanOfMiddleTwo)
+        where T : struct, INumber<T>
+        where TResult : struct, INumberBase<TResult>
+        where TComparer : IComparer<T>
+    {
+        using var output = new TensorOutput<T>(span, copyInput: true);
+        var result = Median<T, TResult, TComparer>(output.Values, comparer, median);
+        output.Commit();
+        return result;
+    }
+}

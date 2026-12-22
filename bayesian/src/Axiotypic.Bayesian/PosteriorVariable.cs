@@ -1,0 +1,285 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Modelling;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>Scalar or vector draws stored in a separate contiguous buffer per chain.</summary>
+public sealed class PosteriorVariable
+{
+    private readonly double[][] _values;
+    private double[]? _weights;
+    private bool _particleRows;
+
+    // Preserved by views and row selection. A later output with the same name cannot
+    // silently replace a fitted input in a prediction.
+    internal object Origin { get; private init; } = new();
+
+    // Draw buffers are immutable after construction. A new view can safely change
+    // the weights without rewriting the samples or altering the source summaries.
+    internal PosteriorVariable WithEstimation(double[]? weights, bool particleRows)
+    {
+        var view = (PosteriorVariable)MemberwiseClone();
+        view._weights = weights;
+        view._particleRows = particleRows;
+        return view;
+    }
+
+    internal PosteriorVariable EmptyCopy(int draws)
+        => new(Chains, draws, Name, Length, Axis, Schema, IsDeterministic) { Origin = Origin };
+
+    internal void CopyRowFrom(PosteriorVariable source, int index, int chain, int draw)
+    {
+        var (c, d) = Math.DivRem(index, source.DrawsPerChain);
+        source._values[c].AsSpan(d * Length, Length).CopyTo(_values[chain].AsSpan(draw * Length));
+        if (source._logPositions?[c] is { } logs)
+        {
+            _logPositions ??= new double[Chains][];
+            _logPositions[chain] ??= new double[_values[chain].Length];
+            logs.AsSpan(d * Length, Length).CopyTo(_logPositions[chain].AsSpan(draw * Length));
+        }
+    }
+
+    internal PosteriorVariable Repeat(int copies, CancellationToken token)
+    {
+        if (copies == 1)
+        {
+            return this;
+        }
+
+        var expanded = EmptyCopy(checked(DrawsPerChain * copies));
+        for (var c = 0; c < Chains; c++)
+        {
+            for (var i = 0; i < expanded.DrawsPerChain; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                expanded.CopyRowFrom(this, c * DrawsPerChain + i / copies, c, i);
+            }
+        }
+
+        return expanded;
+    }
+
+    // Keep the original log coordinate. Taking log(exp(z)) can lose information on replay.
+    private double[][]? _logPositions;
+
+    internal PosteriorVariable(int chains, int draws, string name, int length, Axis? axis, DesignSchema? schema, bool derived)
+    {
+        Name = name;
+        Length = length;
+        Axis = axis;
+        Schema = schema;
+        IsDeterministic = derived;
+        DrawsPerChain = draws;
+        _values = new double[chains][];
+        for (var chain = 0; chain < chains; chain++)
+        {
+            _values[chain] = new double[checked(length * DrawsPerChain)];
+        }
+    }
+
+    internal void Store(int chain, int draw, ReadOnlySpan<double> values, ParameterTransform transform)
+    {
+        if (transform == ParameterTransform.Log)
+        {
+            _logPositions ??= new double[Chains][];
+            _logPositions[chain] ??= new double[_values[chain].Length];
+            values.CopyTo(_logPositions[chain].AsSpan(draw * Length, Length));
+        }
+
+        var destination = _values[chain].AsSpan(draw * Length, Length);
+        for (var i = 0; i < Length; i++)
+        {
+            var value = transform == ParameterTransform.Log ? Math.Exp(values[i]) : values[i];
+            if (!double.IsFinite(value) || (transform == ParameterTransform.Log && value == 0))
+            {
+                throw new ArithmeticException($"Invalid '{Name}' at chain {chain}, draw {draw}, element {i}.");
+            }
+
+            destination[i] = value;
+        }
+    }
+
+    // The raw log weight is permanently negative infinity. No new value exists at this index.
+    internal void MarkExcluded(int chain, int draw)
+        => _values[chain].AsSpan(draw * Length, Length).Fill(double.NaN);
+
+    internal void CopyValues(int chain, int draw, Span<double> destination)
+        => _values[chain].AsSpan(draw * Length, Length).CopyTo(destination);
+
+    internal void RestorePosition(int chain, int draw, Span<double> destination)
+        => (_logPositions ?? _values)[chain].AsSpan(draw * Length, Length).CopyTo(destination);
+
+    /// <summary>Gets the declared variable name.</summary>
+    public string Name { get; }
+    /// <summary>Gets the number of elements per draw, one for scalars.</summary>
+    public int Length { get; }
+    /// <summary>Gets the optional declared axis.</summary>
+    public Axis? Axis { get; }
+    /// <summary>Gets the design and its column labels for a coefficient block.</summary>
+    public DesignSchema? Schema { get; }
+    /// <summary>Whether this variable was derived from the sampled parameters.</summary>
+    public bool IsDeterministic { get; }
+    /// <summary>Gets the number of chains.</summary>
+    public int Chains => _values.Length;
+    /// <summary>Gets the number of retained draws per chain.</summary>
+    public int DrawsPerChain { get; }
+
+    /// <summary>Borrows one [draw, element] tensor. Scalars retain the element axis.</summary>
+    public ReadOnlyTensorSpan<double> ChainValues(int chain)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(chain);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(chain, Chains);
+        return new(_values[chain], [DrawsPerChain, Length]);
+    }
+
+    /// <summary>Copies every element to [chain, draw, element], including strided destinations.</summary>
+    public void CopyDrawsTo(TensorSpan<double> destination)
+    {
+        ValidateDestination(destination, [Chains, DrawsPerChain, Length]);
+        for (var c = 0; c < Chains; c++)
+        {
+            for (var d = 0; d < DrawsPerChain; d++)
+            {
+                for (var e = 0; e < Length; e++)
+                {
+                    destination[c, d, e] = _values[c][d * Length + e];
+                }
+            }
+        }
+    }
+
+    /// <summary>Copies one element to [chain, draw] for diagnostics.</summary>
+    public void CopyDrawsTo(int element, TensorSpan<double> destination)
+    {
+        CheckElement(element);
+        ValidateDestination(destination, [Chains, DrawsPerChain]);
+        for (var c = 0; c < Chains; c++)
+        {
+            for (var d = 0; d < DrawsPerChain; d++)
+            {
+                destination[c, d] = _values[c][d * Length + element];
+            }
+        }
+    }
+
+    internal static void ValidateDestination(TensorSpan<double> destination, ReadOnlySpan<nint> shape)
+    {
+        if (!destination.Lengths.SequenceEqual(shape))
+        {
+            throw new ArgumentException("Incorrect posterior destination shape.", nameof(destination));
+        }
+
+        for (var i = 0; i < shape.Length; i++)
+        {
+            if (shape[i] > 1 && destination.Strides[i] == 0)
+            {
+                throw new ArgumentException("Destination cells must be distinct.", nameof(destination));
+            }
+        }
+    }
+
+    /// <summary>Exports independent arrays for one element, one per chain.</summary>
+    public IReadOnlyList<double[]> ByChain(int element = 0)
+    {
+        CheckElement(element);
+        var result = new double[Chains][];
+        for (var c = 0; c < Chains; c++)
+        {
+            result[c] = new double[DrawsPerChain];
+            for (var d = 0; d < DrawsPerChain; d++)
+            {
+                result[c][d] = _values[c][d * Length + element];
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Exports one element in chain-major order.</summary>
+    public double[] Draws(int element = 0)
+    {
+        CheckElement(element);
+        var result = new double[checked(Chains * DrawsPerChain)];
+        CopyDrawsTo(element, new TensorSpan<double>(result, [Chains, DrawsPerChain]));
+        return result;
+    }
+
+    /// <summary>Uses the weighted empirical CDF after reweighting and linear interpolation for ordinary samples.</summary>
+    public double Quantile(double probability, int element = 0)
+    {
+        if (probability is not (>= 0 and <= 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(probability));
+        }
+
+        var values = Draws(element);
+        return _weights is null ? SpanPrimitives.Quantile<double>(values, probability)
+            : ImportanceWeights.Quantiles(values, _weights, probability, probability).Lower;
+    }
+
+    /// <summary>Estimates the probability of an event for a single element.</summary>
+    public double Probability(Func<double, bool> predicate, int element = 0)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        CheckElement(element);
+        var count = 0.0;
+        for (var c = 0; c < Chains; c++)
+        {
+            var chain = _values[c];
+            for (var i = element; i < chain.Length; i += Length)
+            {
+                var weight = _weights?[c * DrawsPerChain + i / Length] ?? 1;
+                if (weight > 0 && predicate(chain[i]))
+                {
+                    count += weight;
+                }
+            }
+        }
+
+        return _weights is null ? count / ((double)Chains * DrawsPerChain) : Math.Clamp(count, 0, 1);
+    }
+
+    /// <summary>Gets summaries in element order, with a central interval of the specified probability.</summary>
+    public IReadOnlyList<ElementSummary> Summaries(double level = 0.9) =>
+        Enumerable.Range(0, Length).Select(i => Summary(i, level)).ToArray();
+
+    /// <summary>Summarises one element, retaining chain boundaries for R-hat and ESS.</summary>
+    public ElementSummary Summary(int element = 0, double level = 0.9)
+    {
+        if (level is not (> 0 and < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(level));
+        }
+
+        var values = Draws(element);
+        var matrix = new ReadOnlyTensorSpan<double>(values, [Chains, DrawsPerChain]);
+        var label = Schema is not null ? $"{Name}[{Schema.Columns[element].DisplayName}]"
+            : Length == 1 && Axis is null ? Name : $"{Name}[{element}]";
+        var tail = (1 - level) / 2;
+        if (_weights is not null)
+        {
+            var size = _particleRows ? double.NaN
+                : ChainDiagnostics.EffectiveSampleSize(matrix, new ReadOnlyTensorSpan<double>(_weights, matrix.Lengths));
+            var (mean, deviation) = ImportanceWeights.Moments(values, _weights);
+            var (lower, upper) = ImportanceWeights.Quantiles(values, _weights, tail, 1 - tail);
+            return new ElementSummary(label, mean, deviation, lower, upper, size, double.NaN);
+        }
+
+        // Resampling creates dependent particles. Their storage order is not a Markov chain.
+        var diagnostics = _particleRows ? (RHat: double.NaN, EffectiveSampleSize: double.NaN) : ChainDiagnostics.Evaluate(matrix);
+        return new ElementSummary(label, SpanPrimitives.Mean<double>(values),
+            values.Length == 1 ? double.NaN : SpanPrimitives.StandardDeviation<double>(values),
+            SpanPrimitives.Quantile<double>(values, tail), SpanPrimitives.Quantile<double>(values, 1 - tail),
+            diagnostics.EffectiveSampleSize, diagnostics.RHat);
+    }
+
+    private void CheckElement(int element)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(element);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(element, Length);
+    }
+}

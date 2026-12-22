@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>F# computation expressions for the Axiotypic Bayesian graph.</Description>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Bayes.fsi" />
+    <Compile Include="Bayes.fs" />
+    <None Include="README.md" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FSharp.Core" />
+    <ProjectReference Include="../Axiotypic.Bayesian/Axiotypic.Bayesian.csproj" />
+  </ItemGroup>
+</Project>

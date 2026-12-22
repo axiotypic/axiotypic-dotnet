@@ -1,0 +1,208 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
+
+namespace Axiotypic.Numerics;
+
+/// <summary>Ordinary least squares with one predictor.</summary>
+/// <remarks>
+/// The tests and intervals assume independent, normally distributed errors of equal variance. A missing or infinite
+/// value on either side gives NaN for the fitted coefficients and statistics. Results are in double precision.
+/// </remarks>
+public static class LinearRegression
+{
+    /// <summary>Fits a straight line to paired values and tests whether its slope is zero.</summary>
+    /// <param name="x">Predictor values, at least two.</param>
+    /// <param name="y">One response for each predictor value.</param>
+    /// <param name="alternative">The alternative hypothesis about the slope.</param>
+    /// <param name="includeIntercept">Whether to estimate the intercept. Set to false to fix it at zero.</param>
+    /// <remarks>Two points determine a line with an intercept but leave no degrees of freedom for inference.
+    /// Its standard errors, statistic, p-value and confidence limits are NaN.</remarks>
+    /// <exception cref="NumericsArgumentException">Lengths differ, there are fewer than two pairs, or the predictor
+    /// is constant (all zero for a fit through the origin).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The alternative is not a named one.</exception>
+    public static LinearRegressionResult Fit<TX, TY>(
+        ReadOnlySpan<TX> x,
+        ReadOnlySpan<TY> y,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        bool includeIntercept = true)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        TTest.Validate(alternative);
+        if (x.Length != y.Length || x.Length < 2)
+        {
+            NumericsArgumentException.Throw("A fit needs two samples of equal length with at least two pairs.");
+        }
+
+        var centreX = new SampleCentre<TX, double>(x, aboutZero: !includeIntercept);
+        var centreY = new SampleCentre<TY, double>(y, aboutZero: !includeIntercept);
+        var squaresX = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        var squaresY = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        var products = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        var lostPrecision = false;
+        for (var i = 0; i < x.Length; i++)
+        {
+            var xi = centreX.GetValue(x[i]);
+            var yi = centreY.GetValue(y[i]);
+            lostPrecision |= Underflows(xi, x[i], centreX) || Underflows(yi, y[i], centreY);
+            var dx = xi - centreX.MeanOffset;
+            var dy = yi - centreY.MeanOffset;
+            squaresX.Add(dx * dx);
+            squaresY.Add(dy * dy);
+            products.Add(dx * dy);
+        }
+
+        var xx = squaresX.GetSum();
+        var yy = squaresY.GetSum();
+        var xy = products.GetSum();
+        if (xx == 0.0 && double.IsFinite(yy))
+        {
+            NumericsArgumentException.Throw(includeIntercept
+                ? "The predictor must have at least two distinct values."
+                : "The predictor must have a nonzero value.");
+        }
+
+        var degrees = x.Length - (includeIntercept ? 2 : 1);
+        var slope = double.IsFinite(xx) && double.IsFinite(yy) ? xy / xx : double.NaN;
+        var slopeExponent = centreY.Exponent - centreX.Exponent;
+        var correlation = Math.Clamp(xy / Math.Sqrt(xx * yy), -1.0, 1.0);
+
+        // A near-perfect fit can lose all the significant digits in the residuals. Scaling can also
+        // erase a small value that determines the intercept. In either case use the original observations.
+        if (double.IsFinite(correlation) && (degrees == 0 || lostPrecision || Math.Abs(correlation) >= 1.0 - 1e-14))
+        {
+            return ExactLinearRegression.Fit(x, y, alternative, includeIntercept);
+        }
+
+        // Work in the two scaled coordinate systems until the last step. A slope and its standard error can
+        // both overflow (or both round to zero) while their ratio is well determined.
+        var intercept = 0.0;
+        var interceptFactor = double.NaN;
+        var offset = 0.0;
+        if (includeIntercept)
+        {
+            // Average the differences directly to avoid subtracting two rounded means.
+            var offsets = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+            for (var i = 0; i < x.Length; i++)
+            {
+                offsets.Add(Math.FusedMultiplyAdd(-slope, centreX.GetValue(x[i]), centreY.GetValue(y[i])));
+            }
+
+            offset = offsets.GetSum() / x.Length;
+            var (originX, restX) = GetOrigin(centreX);
+            var (originY, restY) = GetOrigin(centreY);
+            var originDifference = Math.FusedMultiplyAdd(-slope, originX, originY);
+            var remainder = Math.FusedMultiplyAdd(-slope, restX, restY);
+            intercept = Math.ScaleB(originDifference + (remainder + offset), centreY.Exponent);
+            var meanX = originX + centreX.MeanOffset;
+            interceptFactor = double.Hypot(1.0 / Math.Sqrt(x.Length), meanX / Math.Sqrt(xx));
+        }
+
+        // Summing the squared errors avoids the cancellation in 1 - r² for strong correlations.
+        var errors = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        for (var i = 0; i < x.Length; i++)
+        {
+            var error = Math.FusedMultiplyAdd(-slope, centreX.GetValue(x[i]), centreY.GetValue(y[i])) - offset;
+            errors.Add(error * error);
+        }
+
+        var residual = degrees == 0 ? double.NaN : Math.Sqrt(errors.GetSum() / degrees);
+        var slopeError = residual / Math.Sqrt(xx);
+        var statistic = slope / slopeError;
+        return new LinearRegressionResult
+        {
+            Slope = Math.ScaleB(slope, slopeExponent),
+            SlopeStandardError = Math.ScaleB(slopeError, slopeExponent),
+            HasIntercept = includeIntercept,
+            Intercept = intercept,
+            InterceptStandardError = Math.ScaleB(residual * interceptFactor, centreY.Exponent),
+            Correlation = correlation,
+            ResidualStandardDeviation = Math.ScaleB(residual, centreY.Exponent),
+            Alternative = alternative,
+            DegreesOfFreedom = degrees,
+            Statistic = statistic,
+            PValue = TTest.GetPValue(statistic, degrees, alternative),
+        };
+    }
+
+    /// <summary>Fits a straight line to a rank-two tensor with X in column zero and Y in column one.</summary>
+    /// <exception cref="NumericsArgumentException">The tensor must contain at least two rows and exactly two
+    /// columns, with a nonconstant predictor (nonzero for a fit through the origin).</exception>
+    [OverloadResolutionPriority(-1)]
+    public static LinearRegressionResult Fit<T>(
+        ReadOnlyTensorSpan<T> points,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        bool includeIntercept = true)
+        where T : struct, INumberBase<T>
+    {
+        var (rows, columns) = TensorViews.Dimensions(points);
+        if (rows < 2 || columns != 2)
+        {
+            NumericsArgumentException.Throw("A fit needs at least two rows and exactly two columns.");
+        }
+
+        var x = points.Slice([0.., 0..1]).SqueezeDimension(1);
+        var y = points.Slice([0.., 1..2]).SqueezeDimension(1);
+        return Fit(x, y, alternative, includeIntercept);
+    }
+
+    /// <inheritdoc cref="Fit{T}(ReadOnlyTensorSpan{T}, AlternativeHypothesis, bool)"/>
+    [OverloadResolutionPriority(-1)]
+    public static LinearRegressionResult Fit<T>(
+        TensorSpan<T> points,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        bool includeIntercept = true)
+        where T : struct, INumberBase<T>
+    {
+        return Fit(points.AsReadOnlyTensorSpan(), alternative, includeIntercept);
+    }
+
+    /// <summary>Fits a straight line to two rank-one tensors.</summary>
+    /// <inheritdoc cref="Fit{TX, TY}(ReadOnlySpan{TX}, ReadOnlySpan{TY}, AlternativeHypothesis, bool)"/>
+    [OverloadResolutionPriority(-1)]
+    public static LinearRegressionResult Fit<TX, TY>(
+        ReadOnlyTensorSpan<TX> x,
+        ReadOnlyTensorSpan<TY> y,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        bool includeIntercept = true)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        using var first = new TensorSample<TX>(x);
+        using var second = new TensorSample<TY>(y);
+        return Fit(first.Values, second.Values, alternative, includeIntercept);
+    }
+
+    /// <inheritdoc cref="Fit{TX, TY}(ReadOnlySpan{TX}, ReadOnlySpan{TY}, AlternativeHypothesis, bool)"/>
+    public static LinearRegressionResult Fit<TX, TY>(
+        IReadOnlySeries<TX> x,
+        IReadOnlySeries<TY> y,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        bool includeIntercept = true)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        ArgumentNullException.ThrowIfNull(x);
+        ArgumentNullException.ThrowIfNull(y);
+        return Fit(x.AsReadOnlySpan(), y.AsReadOnlySpan(), alternative, includeIntercept);
+    }
+
+    private static bool Underflows<T>(double scaled, T value, SampleCentre<T, double> centre)
+        where T : struct, INumberBase<T>
+    {
+        return centre.Exponent > 0 && (double.IsSubnormal(scaled) || (scaled == 0.0 && value != centre.Origin));
+    }
+
+    // Preserve the low bits of a large integer origin when the two origins nearly cancel in the intercept.
+    private static (double Value, double Remainder) GetOrigin<T>(SampleCentre<T, double> centre)
+        where T : struct, INumberBase<T>
+    {
+        var origin = NumericsNumberHelper.ConvertInputChecked<T, double>(centre.Origin);
+        var remainder = NumericsNumberHelper.GetDistance(centre.Origin, origin, 1.0);
+        return (Math.ScaleB(origin, -centre.Exponent), Math.ScaleB(remainder, -centre.Exponent));
+    }
+}

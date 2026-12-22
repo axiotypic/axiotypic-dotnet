@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Axiotypic.Measurements" />
+    <None Include="$(FixtureDirectory)/catalogue-v1.json"
+          Link="catalogue-v1.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

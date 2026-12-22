@@ -1,0 +1,238 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+module Axiotypic.Bayesian.FSharp.Tests.BayesTests
+
+open System
+open Xunit
+open Axiotypic.Numerics
+open Axiotypic.Modelling
+open Axiotypic.Bayesian
+open Axiotypic.Bayesian.FSharp
+open type Axiotypic.Modelling.Formulas.SeriesFormula
+
+let private evaluate (model: Model) (q: float array) =
+    let target = model.Compile()
+    let gradient = Array.zeroCreate<float> target.Dimension
+    let density = target.Evaluate(ReadOnlySpan<float>(q), Span<float>(gradient))
+    density, gradient
+
+let private prior = Normal(0., 1.)
+
+[<Fact>]
+let ``Declarations are delayed and a bound expression is shared once per build`` () =
+    let mutable executions = 0
+    let part =
+        bayes {
+            executions <- executions + 1
+            return! parameter "a" prior
+        }
+    let program enabled =
+        bayes {
+            let! a = scope "left" part
+            let! b = scope "right" part
+            if enabled then
+                let! _ = deterministic "sum" (a + a + b)
+                return ()
+            do! observeValues "y" (Normal(a + b, Expr.FromDouble 1.)) [| 1.; 2. |]
+        }
+    let delayed = program true
+    Assert.Equal(0, executions)
+    let first = build delayed
+    let second = build delayed
+    Assert.NotSame(first, second)
+    Assert.Equal(4, executions)
+    let target = first.Compile()
+    Assert.Equal(2, target.Dimension)
+    Assert.Equal("left.a", target.Parameters[0].Name)
+    Assert.Equal("right.a", target.Parameters[1].Name)
+    let draws = second.SamplePrior(8, 42UL)
+    let expected = Array.map2 (fun a b -> 2. * a + b) (draws["left.a"].Draws()) (draws["right.a"].Draws())
+    Assert.Equal<float>(expected, draws["sum"].Draws())
+    Assert.Equal(2, (build (program false)).Compile().Dimension)
+
+[<Fact>]
+let ``A failed graph does not poison a reusable component`` () =
+    let declare = parameter "a" prior
+    let repeated =
+        bayes {
+            let! _ = declare
+            let! _ = declare
+            return ()
+        }
+    Assert.Throws<ArgumentException>(fun () -> build repeated |> ignore) |> ignore
+    let valid =
+        bayes {
+            let! _ = declare
+            return ()
+        }
+    Assert.Equal(1, (build valid).Compile().Dimension)
+
+[<Fact>]
+let ``A component crosses the delegate boundary in either direction`` () =
+    let functions = Func<ModelScope, Expr>(fun s -> s.Parameter("x", prior))
+    let part =
+        bayes {
+            let! x = Step.ofFunc functions
+            return! deterministic "twice" (x + x)
+        }
+    let model = Model()
+    let twice = (Step.toFunc part).Invoke(model.Scope("nested"))
+    model.Observe("y", Normal(twice, Expr.FromDouble 1.), ReadOnlySpan<float>([| 3. |]))
+    Assert.Equal("nested.x", model.Compile().Parameters[0].Name)
+    let _, gradient = evaluate model [| 1. |]
+    Assert.Equal(1., gradient[0], 12)
+
+[<Fact>]
+let ``Array observations are captured when the step is made and seeded sampling matches C sharp`` () =
+    let data = [| 1.; 2. |]
+    let likelihood = observeValues "y" (Normal(0., 1.)) data
+    data[0] <- 100.
+    let program =
+        bayes {
+            let! mu = parameter "mu" prior
+            do! likelihood
+            do! observeValues "other" (Normal(mu, Expr.FromDouble 1.)) [| 3. |]
+        }
+    let direct = Model()
+    let mu = direct.Parameter("mu", prior)
+    direct.Observe("y", prior, ReadOnlySpan<float>([| 1.; 2. |]))
+    direct.Observe("other", Normal(mu, Expr.FromDouble 1.), ReadOnlySpan<float>([| 3. |]))
+    let model = build program
+    Assert.Equal<float * float array>(evaluate direct [| 0.2 |], evaluate model [| 0.2 |])
+    let options = NutsOptions(42UL, Chains = 2, Warmup = 60, Draws = 20)
+    let reference = direct.Sample(options)
+    let actual = model.Sample(options)
+    Assert.Equal<float>(reference["mu"].Draws(), actual["mu"].Draws())
+
+let private age = Series.Create([| -1.; -1.; 0.; 1.; 1.; 0. |], name = "age")
+let private school =
+    Series.Create(
+        [| "B"; "A"; "C"; "B"; "C"; "A" |],
+        name = "school",
+        categories = CategorySet<string>([| "C"; "A"; "B" |])
+    )
+let private hits = Series.Create([| 3; 4; 5; 7; 8; 5 |], name = "successes")
+let private trials = Series.Create(Array.create 6 10, name = "trials")
+let private line = Intercept + Effect age
+let private counts = Binomial(hits, trials)
+let private scales = [| HalfNormal(1.); HalfNormal(0.5) |]
+
+let private schools (spec: RegressionSpec) groupPrior =
+    bayes {
+        let! beta = coefficients "beta" spec.Design.Schema prior
+        let! effects = groupEffects "school" spec.Varying[0] groupPrior
+        do! observeMixed "y" spec beta [| effects |]
+    }
+
+[<Fact>]
+let ``Reusable deviations and the diagonal formula have identical gradients`` () =
+    let groups = GroupIndex.Create(school)
+    let deviation scale =
+        bayes {
+            let! sd = halfNormal "scale" scale
+            let! z = parameterBy "z" groups prior
+            let! effect = deterministic "effect" (sd * z)
+            return byRow groups effect
+        }
+    let spec = counts.On(line)
+    let manual =
+        bayes {
+            let! beta = coefficients "beta" spec.Design.Schema prior
+            let! a = scope "intercept" (deviation 1.)
+            let! b = scope "slope" (deviation 0.5)
+            let x = designColumn spec.Design spec.Design.Schema.Columns[1]
+            do! observeWithEffects "y" spec beta (a + b * x)
+        }
+    let mixed = counts.On(line + Varying(line, school, Covariance.Diagonal))
+    let automatic = schools mixed (GaussianGroupPrior.Diagonal(scales))
+    let q = [| 0.25; 0.5; log 0.5; 1.; -1.; 0.; log 0.25; -1.; 0.; 1. |]
+    let expected, derivatives = evaluate (build manual) q
+    let actual, gradient = evaluate (build automatic) q
+    Assert.Equal(-21.937618887830, actual, 10)
+    Assert.Equal(expected, actual, 12)
+    Array.iter2 (fun (x: float) y -> Assert.Equal(x, y, 12)) derivatives gradient
+
+[<Fact>]
+let ``Correlated slopes retain the joint prior and partial correlation derivative`` () =
+    let spec = counts.On(line + Varying(line, school))
+    let program = schools spec (GaussianGroupPrior.Correlated(scales, CorrelationPrior.Lkj(2.)))
+    let q = [| 0.25; 0.5; log 0.5; log 0.25; log 4.; 1.; -1.; 0.; -1.; 0.; 1. |]
+    let density, gradient = evaluate (build program) q
+    Assert.Equal(-23.741493987967, density, 10)
+    Assert.Equal(-1.18660297468617, gradient[4], 12)
+
+[<Fact>]
+let ``A shared scale and Gaussian mixed likelihood use the same coordinates as the core`` () =
+    let y = Series.Create([| 2.; 3.; 4.; 1.; 5.; 4. |], name = "outcome")
+    let offset = Offset.Fixed<double>(ReadOnlySpan<float>(Array.create 6 0.25))
+    let spec = Gaussian(y).On(line + Varying(line, school, Covariance.Diagonal), offset = offset)
+    let varying = GaussianGroupPrior.Diagonal(scales)
+    let program =
+        bayes {
+            let! sd = halfNormal "sd" 1.
+            let! beta = coefficients "beta" spec.Design.Schema (Normal(Expr.FromDouble 0., sd))
+            let! u = groupEffects "school" spec.Varying[0] varying
+            do! observeGaussianMixed "y" spec beta sd [| u |]
+        }
+    let direct = Model()
+    let sd = direct.HalfNormal("sd", 1.)
+    let beta = direct.Coefficients("beta", spec.Design.Schema, Normal(Expr.FromDouble 0., sd))
+    let effects = direct.GroupEffects("school", spec.Varying[0], varying)
+    direct.Observe("y", spec, beta, ReadOnlySpan<GroupEffect>([| effects |]), sd)
+    let q = [| log 0.6; 0.25; 0.5; log 0.5; 1.; -1.; 0.; log 0.25; -1.; 0.; 1. |]
+    Assert.Equal<float * float array>(evaluate direct q, evaluate (build program) q)
+
+[<Fact>]
+let ``Named axes and a standalone correlation matrix register in the current scope`` () =
+    let part =
+        bayes {
+            let! z = parameterOn "z" (Axis("feature", 2)) prior
+            let! omega = correlationMatrix "omega" 2 (CorrelationPrior.Lkj(2.))
+            do! observeValues "y" (Normal(z, Expr.FromDouble 1.)) [| 1.; 0. |]
+            return omega
+        }
+    let program =
+        bayes {
+            let! omega = scope "joint" part
+            let! _ = deterministic "rho" omega.Correlations
+            return ()
+        }
+    let model = build program
+    Assert.Equal("joint.z", model.Compile().Parameters[0].Name)
+    let density, gradient = evaluate model [| 0.; 1.; 0. |]
+    Assert.True(Double.IsFinite density)
+    Assert.Equal(3, gradient.Length)
+
+[<Fact>]
+let ``The graph rejects foreign symbols and duplicate or malformed paths`` () =
+    let foreign = Model().Parameter("x", prior)
+    let invalid =
+        bayes {
+            let! _ = deterministic "other" foreign
+            return ()
+        }
+    Assert.Throws<ArgumentException>(fun () -> build invalid |> ignore) |> ignore
+    Assert.Throws<ArgumentException>(fun () -> build (scope "bad.path" (bayes { return () })) |> ignore) |> ignore
+
+[<Fact>]
+let ``Fixed likelihoods honour the response family and coefficient schema`` () =
+    let countSpec = counts.On(line)
+    let gaussian = Gaussian(age).On(Intercept)
+    let valid =
+        bayes {
+            let! b = coefficients "beta" countSpec.Design.Schema prior
+            do! observe "y" countSpec b
+            let! a = coefficients "a" gaussian.Design.Schema prior
+            do! observeGaussian "x" gaussian a (Expr.FromDouble 1.)
+            let intercept = designColumn gaussian.Design gaussian.Design.Schema.Columns[0]
+            do! observeGaussianWithEffects "x2" gaussian a (Expr.FromDouble 2.) intercept
+        }
+    let density, _ = evaluate (build valid) [| 0.1; -0.1; 0.3 |]
+    Assert.True(Double.IsFinite density)
+    let invalid =
+        bayes {
+            let! b = coefficients "beta" (counts.On(line)).Design.Schema prior
+            do! observe "y" countSpec b
+        }
+    Assert.Throws<ArgumentException>(fun () -> build invalid |> ignore) |> ignore

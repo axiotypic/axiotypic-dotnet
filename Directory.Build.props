@@ -1,0 +1,74 @@
+<Project>
+
+  <Import Project="$(MSBuildThisFileDirectory)eng/Version.props" />
+
+  <PropertyGroup>
+    <RepositoryUrl>https://github.com/axiotypic/axiotypic-dotnet</RepositoryUrl>
+    <!-- One version for every package, set in eng/Version.props. See docs/versioning.md. -->
+    <Version>$(AxiotypicVersion)</Version>
+    <!-- The frameworks a library targets, unless its family sets its own. -->
+    <LibraryTargetFrameworks>net11.0</LibraryTargetFrameworks>
+  </PropertyGroup>
+
+  <!-- Language, nullability and analysis. -->
+  <PropertyGroup>
+    <LangVersion>preview</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <WarningsAsErrors>$(WarningsAsErrors);Nullable</WarningsAsErrors>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- NuGet audit advisories stay warnings, so a new disclosure does not break a passing build. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisMode>AllEnabledByDefault</AnalysisMode>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <!-- The build checks the code style in .editorconfig. dotnet format applies it. -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- The compiler reports unnecessary usings (IDE0005) only in projects that parse documentation
+         comments. Directory.Build.targets exempts projects that are not packaged from CS1591. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Deterministic>true</Deterministic>
+    <NuGetAuditMode>all</NuGetAuditMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)eng/analyzers.globalconfig" />
+  </ItemGroup>
+
+  <!-- .NET 11 previews, applied in Directory.Build.targets. A project that cannot use one yet sets it
+       to false, with a comment saying why. Unsafe code is opt-in, also with a comment. -->
+  <PropertyGroup>
+    <UseRuntimeAsync Condition=" '$(UseRuntimeAsync)' == '' ">true</UseRuntimeAsync>
+    <UseMemorySafetyRules Condition=" '$(UseMemorySafetyRules)' == '' ">true</UseMemorySafetyRules>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- Test projects are the ones named *.Tests. They run on xUnit v3 and Microsoft.Testing.Platform;
+       Directory.Build.targets adds the packages. -->
+  <PropertyGroup Condition=" $(MSBuildProjectName.EndsWith('.Tests')) ">
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- Shared library and package settings. The AOT checks apply to runtime libraries. -->
+  <PropertyGroup Condition=" '$(IsTestProject)' != 'true' ">
+    <IsPackable>true</IsPackable>
+    <Authors>Axiotypic</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
+    <!-- Every package in a release shares one set of release notes. -->
+    <PackageReleaseNotes>See $(RepositoryUrl)/releases/tag/v$(Version) for the changes in this release.</PackageReleaseNotes>
+    <IsAotCompatible Condition=" !$(MSBuildProjectName.EndsWith('.Generators')) ">true</IsAotCompatible>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <PropertyGroup Condition=" '$(GITHUB_ACTIONS)' == 'true' ">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+</Project>

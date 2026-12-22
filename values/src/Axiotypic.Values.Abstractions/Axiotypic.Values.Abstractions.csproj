@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Values</RootNamespace>
+    <Description>The interfaces and marker attributes for value types that wrap a single value.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.Globalization" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,118 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Modelling;
+
+/// <summary>Immutable group membership in observation order, independent of contrast coding.</summary>
+public abstract class GroupIndex
+{
+    private readonly int[] _codes;
+
+    private protected GroupIndex(string name, int[] codes) => (Name, _codes) = (name, codes);
+
+    /// <summary>Gets the grouping column name.</summary>
+    public string Name { get; }
+    /// <summary>Gets the number of declared groups, including unused keys.</summary>
+    public abstract int Count { get; }
+    /// <summary>Gets the number of observations.</summary>
+    public int RowCount => _codes.Length;
+    /// <summary>Gets the zero-based group of each observation.</summary>
+    public ReadOnlySpan<int> Codes => _codes;
+
+    /// <summary>Snapshots a named series, preserving category equality and the declared or supplied order.</summary>
+    public static GroupIndex<T> Create<T>(IReadOnlySeries<T> series, T[]? levels = null)
+        where T : notnull, IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        var name = series.Name;
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        return Create(name, series, levels);
+    }
+
+    internal static GroupIndex<T> Create<T>(string name, IReadOnlySeries<T> series, T[]? levels)
+        where T : notnull, IEquatable<T>
+    {
+        var lookup = DesignMatrixBuilder.Levels(name, series, levels);
+        return new GroupIndex<T>(name, lookup, Encode(name, lookup, series.AsReadOnlySpan()));
+    }
+
+    private protected static int[] Encode<T>(string name, CategoryLookup<T> lookup, ReadOnlySpan<T> values)
+        where T : notnull, IEquatable<T>
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(values.Length);
+        var codes = new int[values.Length];
+        for (var i = 0; i < values.Length; i++)
+        {
+            codes[i] = lookup.IndexOf(values[i]);
+            if (codes[i] < 0)
+            {
+                throw new ArgumentException($"Missing or unknown group '{name}' at row {i}.", nameof(values));
+            }
+        }
+
+        return codes;
+    }
+
+    /// <summary>Checks whether another membership uses this fitted key lookup, including after row selection.</summary>
+    public abstract bool SharesAxis(GroupIndex other);
+
+    /// <summary>Checks row alignment and the encoding of a predictor that also serves as this grouping.</summary>
+    public void ValidateRows(DesignMatrix design)
+    {
+        ArgumentNullException.ThrowIfNull(design);
+        if (design.RowCount != RowCount)
+        {
+            throw new ArgumentException($"Supply one group '{Name}' per design row.", nameof(design));
+        }
+
+        if (design.Schema.Inputs.FirstOrDefault(input => input.Name == Name) is not { } shared)
+        {
+            return;
+        }
+
+        // The factor may use a different key order, reference or contrast coding.
+        // Compare the fitted encoding of each key, never the raw group codes.
+        var columns = design.Schema.Term(Name).ColumnIndices;
+        for (var row = 0; row < RowCount; row++)
+        {
+            var value = shared.ReadGroupKey(this, row);
+            for (var j = 0; j < columns.Count; j++)
+            {
+                if (shared.Encode(value, j) != design[row, columns[j]])
+                {
+                    throw new ArgumentException($"Conflicting values of '{Name}' at row {row}.", nameof(design));
+                }
+            }
+        }
+    }
+
+    internal T KeyAt<T>(int row) where T : notnull, IEquatable<T> =>
+        this is GroupIndex<T> typed ? typed.Keys[_codes[row]]
+            : throw new ArgumentException($"Conflicting input types for '{Name}'.");
+
+    internal abstract GroupIndex SelectRows(ReadOnlySpan<int> rows);
+}
+
+/// <summary>Typed keys and row membership on a fitted group axis.</summary>
+public sealed class GroupIndex<T> : GroupIndex where T : notnull, IEquatable<T>
+{
+    internal GroupIndex(string name, CategoryLookup<T> levels, int[] codes) : base(name, codes) => Levels = levels;
+
+    /// <summary>Gets the fitted lookup and its equality rules.</summary>
+    public CategoryLookup<T> Levels { get; }
+    /// <summary>Gets the ordered keys, including any without observations.</summary>
+    public IReadOnlyList<T> Keys => Levels.Keys;
+    /// <inheritdoc/>
+    public override int Count => Keys.Count;
+
+    /// <summary>Maps prediction rows to this fitted axis. Unseen and missing keys are errors.</summary>
+    public GroupIndex<T> Map(ReadOnlySpan<T> values) => new(Name, Levels, Encode(Name, Levels, values));
+
+    /// <inheritdoc/>
+    public override bool SharesAxis(GroupIndex other) => other is GroupIndex<T> typed && typed.Levels == Levels;
+
+    internal override GroupIndex SelectRows(ReadOnlySpan<int> rows) =>
+        new GroupIndex<T>(Name, Levels, NumericInput.SelectRows(Codes, rows));
+}

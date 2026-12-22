@@ -1,0 +1,352 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Modelling;
+using Axiotypic.Modelling.Reference;
+using static Axiotypic.Bayesian.Functions;
+
+namespace Axiotypic.Bayesian;
+
+public sealed class GraphTests
+{
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 2)]
+    [InlineData(-1, 0.5)]
+    [InlineData(2.25, 1)]
+    public void CompiledRegressionMatchesTheIndependentGaussianTarget(double a, double b)
+    {
+        var design = Design();
+        var target = Regression(design);
+        var reference = new GaussianLinearDensity(design.AsTensorSpan(), GaussianExample.Y);
+        var expected = new double[2];
+        double[] gradient = [double.NaN, double.NaN];
+        Assert.Equal(reference.Evaluate([a, b], expected), target.Evaluate([a, b], gradient), 12);
+        Assert.Equal(expected[0], gradient[0], 12);
+        Assert.Equal(expected[1], gradient[1], 12);
+        var block = Assert.Single(target.Parameters);
+        Assert.Equal("beta", block.Name);
+        Assert.Equal(0, block.Offset);
+        Assert.Equal(2, block.Length);
+        Assert.Equal("coefficient", block.Axis?.Name);
+        Assert.Same(design.Schema, block.Schema);
+        Assert.Equal(ParameterTransform.Identity, block.Transform);
+    }
+
+    [Fact]
+    public void PositiveScaleIncludesTheJacobianExactlyOnce()
+    {
+        var model = new Model();
+        var sigma = model.HalfNormal("sigma", 2);
+        model.Observe("y", new Normal(0, sigma), [1, -2]);
+        var target = model.Compile();
+        Assert.Equal(ParameterTransform.Log, Assert.Single(target.Parameters).Transform);
+        foreach (var u in new[] { -1.0, 0, 0.7 })
+        {
+            var variance = Math.Exp(2 * u);
+            var expected = (-1.5 * Math.Log(2 * Math.PI)) - (variance / 8) - u - (2.5 / variance);
+            var gradient = new double[1];
+            Assert.Equal(expected, target.Evaluate([u], gradient), 12);
+            Assert.Equal((-variance / 4) - 1 + (5 / variance), gradient[0], 12);
+        }
+    }
+
+    [Fact]
+    public void GatherAndBroadcastAccumulateEveryContribution()
+    {
+        var model = new Model();
+        var scale = model.Parameter("scale");
+        var z = model.Parameter("z", new Axis("school", 3));
+        int[] groups = [1, 0, 1, 0, 1];
+        var effects = Gather(scale * z, groups);
+        model.AddLogDensity(Sum(effects * effects) + Sum(effects));
+        Array.Fill(groups, 2);
+        var target = model.Compile();
+        Assert.Equal(1, target.Parameters[1].Offset);
+        var gradient = new double[4];
+
+        // Two occurrences of 6 and three of -2. The third group has no observations.
+        Assert.Equal(90, target.Evaluate([2, 3, -1, 4], gradient));
+        Assert.Equal([87, 52, -18, 0], gradient);
+    }
+
+    [Fact]
+    public void NonCentredHierarchyMatchesCentralDifferences()
+    {
+        var design = Design();
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 2));
+        var sd = model.HalfNormal("sd", 1);
+        var z = model.Parameter("z", new Normal(0, 1), new Axis("group", 2));
+        var offsets = Gather(sd * z, [1, 0, 1]);
+        var x = DesignColumn(design, design.Schema.Columns[1]);
+        var eta = Dot(design, beta) + offsets + (x * offsets);
+        model.Observe("score", new Normal(eta, sd), GaussianExample.Y);
+        model.AddLogDensity(Sum(Log(Logistic(-eta)) - Exp(eta / 3)));
+        var target = model.Compile();
+        CheckGradient(target, [0.3, -0.2, -0.1, 0.5, 1]);
+        CheckGradient(target, [-0.5, 0.7, 0.1, -0.9, 0.8]);
+    }
+
+    [Fact]
+    public void TransposedMatrixAndObservedValuesAreSnapshots()
+    {
+        double[] data = [1, 1, 1, double.NaN, -1, 0, 1];
+        var observations = GaussianExample.Y.ToArray();
+        var model = new Model();
+        var beta = model.Parameter("beta", new Normal(0, 1), new Axis("coefficient", 2));
+        var predictor = Dot(new ReadOnlyTensorSpan<double>(data, [3, 2], [1, 4]), beta);
+        model.Observe("y", new Normal(predictor, 1), observations);
+        Array.Clear(data);
+        Array.Clear(observations);
+        var first = model.Compile();
+        model.AddLogDensity(Sum(beta));
+        var second = model.Compile();
+        var gradient = new double[2];
+        var value = first.Evaluate([1, 2], gradient);
+        Assert.Equal([5, -3], gradient);
+        Assert.Equal(value + 3, second.Evaluate([1, 2], gradient), 12);
+        Assert.Equal([6, -2], gradient);
+    }
+
+    [Fact]
+    public void VectorWidthsSchemasAndGraphOwnershipAreChecked()
+    {
+        var design = Design();
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+        var foreign = new Model().Parameter("other");
+        Assert.Throws<ArgumentException>(() => Dot(Design(), beta));
+        Assert.Throws<ArgumentException>(() => DesignColumn(Design(), design.Schema.Columns[1]));
+        Assert.Throws<ArgumentException>(() => model.AddLogDensity(beta.Values));
+        Assert.Throws<ArgumentException>(() => model.AddLogDensity(foreign));
+        Assert.Throws<ArgumentException>(() => beta.Values + foreign);
+        Assert.Throws<ArgumentException>(() => beta.Values + Expr.Constant([1, 2, 3]));
+        Assert.Throws<ArgumentException>(() => model.Parameter("beta"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Gather(beta.Values, [2]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Normal(0, 0));
+        Assert.Throws<ArgumentException>(() => model.Observe("y", design, beta, [1], 1));
+        Assert.Throws<ArgumentException>(() => model.Observe("y", new Normal(foreign, 1), [1]));
+        Assert.Throws<ArgumentException>("observed", () => model.Observe("y", new Normal(0, 1), []));
+        Assert.Throws<ArgumentException>("observed", () => model.Observe("y", new Normal(0, 1), [double.NaN]));
+        var missing = new DesignMatrixBuilder().Continuous("age", new[] { double.NaN }).Build();
+        var slope = model.Coefficients("slope", missing.Schema, new Normal(0, 1));
+        var exception = Assert.Throws<ArgumentException>(() => model.Observe("y", missing, slope, [1], 1));
+        Assert.Contains("'age' at row 0", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(exception.Message, Assert.Throws<ArgumentException>(() => Dot(missing, slope)).Message);
+        Assert.Equal(exception.Message, Assert.Throws<ArgumentException>(() =>
+            DesignColumn(missing, missing.Schema.Columns[0])).Message);
+        model.Parameter("unused");
+        Assert.Throws<InvalidOperationException>(() => model.Compile());
+    }
+
+    [Fact]
+    public void WorkspaceIsReusableAndMustBeDisjoint()
+    {
+        var target = Regression(Design());
+        var buffer = new double[target.WorkspaceLength + 4];
+        Array.Fill(buffer, double.NaN);
+        var gradient = new double[2];
+        target.Evaluate([1, 2], gradient, buffer);
+        Assert.Equal([5, -3], gradient);
+        target.Evaluate([2.25, 1], gradient, buffer);
+        Assert.Equal([0, 0], gradient);
+        Assert.Throws<ArgumentException>(() => target.Evaluate([0], gradient));
+        Assert.Throws<ArgumentException>(() => target.Evaluate([0, 0], new double[1]));
+        Assert.Throws<ArgumentException>(() => target.Evaluate(gradient, gradient));
+        Assert.Throws<ArgumentException>(() => target.Evaluate([0, 0], gradient, buffer.AsSpan(0, 1)));
+        Assert.Throws<ArgumentException>(() => target.Evaluate([0, 0], buffer.AsSpan(0, 2), buffer));
+        Assert.Throws<ArgumentException>(() => target.Evaluate(buffer.AsSpan(0, 2), gradient, buffer));
+    }
+
+    [Fact]
+    public void InvalidPositionsAreRejectedAndDoNotContaminateTheNextEvaluation()
+    {
+        var model = new Model();
+        var x = model.Parameter("x");
+        model.AddLogDensity(Log(x));
+        var target = model.Compile();
+        var gradient = new double[1];
+        foreach (var invalid in new[] { 0, -1, double.NaN, double.PositiveInfinity })
+        {
+            Assert.Equal(double.NegativeInfinity, target.Evaluate([invalid], gradient));
+            Assert.True(double.IsNaN(gradient[0]));
+        }
+
+        Assert.Equal(Math.Log(2), target.Evaluate([2], gradient));
+        Assert.Equal(0.5, gradient[0]);
+    }
+
+    [Fact]
+    public void SharedSubexpressionsAndDeepGraphsCompileOnceAndEvaluateConcurrently()
+    {
+        var model = new Model();
+        var x = model.Parameter("x");
+        var shared = x * x;
+        Expr sum = shared;
+        for (var i = 1; i < 10000; i++)
+        {
+            sum += shared;
+        }
+
+        model.AddLogDensity(sum);
+        var target = model.Compile();
+        Assert.Equal(2 * 10001, target.WorkspaceLength);
+        Parallel.For(0, 16, i =>
+        {
+            var gradient = new double[1];
+            Assert.Equal(10000.0 * i * i, target.Evaluate([i], gradient));
+            Assert.Equal(20000.0 * i, gradient[0]);
+        });
+    }
+
+    [Fact]
+    public void LogisticDerivativeRetainsSmallPositiveTailValues()
+    {
+        var model = new Model();
+        model.AddLogDensity(Logistic(model.Parameter("x")));
+        var target = model.Compile();
+        var gradient = new double[1];
+        Assert.Equal(1, target.Evaluate([50], gradient));
+        Assert.Equal(Math.Exp(-50), gradient[0]);
+    }
+
+    [Theory]
+    [InlineData(-710)]
+    [InlineData(-1000)]
+    [InlineData(1000)]
+    public void LogOfExpKeepsFiniteCoordinates(double point)
+    {
+        var model = new Model();
+        var x = model.Parameter("x");
+        model.AddLogDensity(Log(Exp(x)));
+        var gradient = new double[1];
+        Assert.Equal(point, model.Compile().Evaluate([point], gradient));
+        Assert.Equal(1, gradient[0]);
+    }
+
+    [Theory]
+    [InlineData(-710)]
+    [InlineData(-1000)]
+    [InlineData(0)]
+    [InlineData(37)]
+    [InlineData(1000)]
+    public void LogProbabilitiesRetainBothTails(double point)
+    {
+        var tail = Math.Exp(-Math.Abs(point));
+        var logCorrection = point == 0 ? Math.Log(2) : tail;
+        foreach (var success in new[] { true, false })
+        {
+            var model = new Model();
+            var x = model.Parameter("x");
+            var sign = success ? 1 : -1;
+            var expected = Math.Min(0, sign * point) - logCorrection;
+            var derivative = sign * (sign * point > 0 ? tail : 1) / (1 + tail);
+            var fused = success ? LogLogistic(x) : Log1mLogistic(x);
+            var composed = success ? Log(Logistic(x)) : Log(1 - Logistic(x));
+            model.AddLogDensity(fused + composed);
+            var gradient = new double[1];
+            Assert.Equal(2 * expected, model.Compile().Evaluate([point], gradient));
+            Assert.Equal(2 * derivative, gradient[0]);
+        }
+    }
+
+    [Fact]
+    public void DenominatorGradientSurvivesOverflowAndUnderflowInIntermediateRatios()
+    {
+        foreach (var x in new[] { 0d, double.Epsilon })
+        {
+            var model = new Model();
+            var y = model.Parameter("y");
+            model.AddLogDensity(Expr.Constant(x) / y);
+            var gradient = new double[1];
+            const double Denominator = 1e-309;
+            var expected = x / Denominator;
+            Assert.Equal(expected, model.Compile().Evaluate([Denominator], gradient));
+            Assert.Equal(-expected / Denominator, gradient[0]);
+        }
+
+        var scaled = new Model();
+        var denominator = scaled.Parameter("denominator");
+        scaled.AddLogDensity(1e300 * (Expr.Constant(1e-300) / denominator));
+        var partial = new double[1];
+        Assert.Equal(0, scaled.Compile().Evaluate([1e100], partial));
+        Assert.Equal(-1, partial[0] * 1e200, 12);
+    }
+
+    [Fact]
+    public void ScalarLeftOperandsAccumulateAcrossBroadcasts()
+    {
+        var model = new Model();
+        var x = model.Parameter("x");
+        var y = model.Parameter("y", new Axis("group", 2));
+        model.AddLogDensity(Sum((x / y) - (x - y)));
+        CheckGradient(model.Compile(), [2, 0.5, 3]);
+    }
+
+    [Fact]
+    public void BothGaussianTargetsRejectAnInvalidPositionAndRecover()
+    {
+        var design = Design();
+        ILogDensity[] targets = [Regression(design), new GaussianLinearDensity(design.AsTensorSpan(), GaussianExample.Y)];
+        foreach (var target in targets)
+        {
+            var gradient = new double[2];
+            foreach (var x in new[] { double.NaN, double.PositiveInfinity, double.MaxValue })
+            {
+                Assert.Equal(double.NegativeInfinity, target.Evaluate([0, x], gradient));
+                Assert.All(gradient, g => Assert.True(double.IsNaN(g)));
+                Assert.True(double.IsFinite(target.Evaluate([0, 0], gradient)));
+                Assert.All(gradient, g => Assert.True(double.IsFinite(g)));
+            }
+        }
+    }
+
+    [Fact]
+    public void ScaleErrorsIdentifyThePublicArgumentBeforeReservingAName()
+    {
+        var model = new Model();
+        foreach (var scale in new[] { 0, -1, double.PositiveInfinity, double.NaN })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>("scale", () => model.HalfNormal("sd", scale));
+        }
+
+        var design = Design();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+        var spec = new RegressionSpec(design, Response.Gaussian(GaussianExample.Y), Link.Identity);
+        Assert.Throws<ArgumentOutOfRangeException>("standardDeviation", () => model.Observe("y", spec, beta, -1));
+        Assert.Throws<ArgumentOutOfRangeException>("standardDeviation", () =>
+            model.Observe("y", design, beta, GaussianExample.Y, 0));
+        model.Observe("y", spec, beta, model.HalfNormal("sd", 1));
+    }
+
+    private static DesignMatrix Design() =>
+        new DesignMatrixBuilder().Intercept().Continuous("x", GaussianExample.X).Build();
+
+    private static CompiledModel Regression(DesignMatrix design)
+    {
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+        model.Observe("y", design, beta, GaussianExample.Y, standardDeviation: 1);
+        return model.Compile();
+    }
+
+    private static void CheckGradient(CompiledModel target, double[] point)
+    {
+        const double Step = 1e-5;
+        var expected = new double[point.Length];
+        var scratch = new double[point.Length];
+        target.Evaluate(point, expected);
+        for (var j = 0; j < point.Length; j++)
+        {
+            var x = point[j];
+            point[j] = x + Step;
+            var above = target.Evaluate(point, scratch);
+            point[j] = x - Step;
+            var below = target.Evaluate(point, scratch);
+            point[j] = x;
+            Assert.InRange(Math.Abs(((above - below) / (2 * Step)) - expected[j]), 0, 1e-7);
+        }
+    }
+}

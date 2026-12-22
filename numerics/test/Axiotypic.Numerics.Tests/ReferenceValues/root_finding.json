@@ -1,0 +1,255 @@
+{
+ "versions": {
+  "numpy": "2.5.5",
+  "scipy": "1.18.1"
+ },
+ "cases": [
+  {
+   "name": "line",
+   "lower": -3,
+   "upper": 1,
+   "brentq": -0.33333333333333326,
+   "bisect": -0.3333333333333335,
+   "coefficients": [
+    3,
+    1
+   ],
+   "numpy": -0.3333333333333333
+  },
+  {
+   "name": "square-root",
+   "lower": 1,
+   "upper": 2,
+   "brentq": 1.414213562373095,
+   "bisect": 1.414213562373094,
+   "coefficients": [
+    1,
+    0,
+    -2
+   ],
+   "numpy": 1.414213562373095
+  },
+  {
+   "name": "negative-square-root",
+   "lower": -2,
+   "upper": -1,
+   "brentq": -1.414213562373095,
+   "bisect": -1.414213562373094,
+   "coefficients": [
+    1,
+    0,
+    -2
+   ],
+   "numpy": -1.4142135623730951
+  },
+  {
+   "name": "decreasing",
+   "lower": 4,
+   "upper": 8,
+   "brentq": 4.449489742783178,
+   "bisect": 4.449489742783179,
+   "coefficients": [
+    -1,
+    4,
+    2
+   ],
+   "numpy": 4.449489742783179
+  },
+  {
+   "name": "left-root",
+   "lower": -5,
+   "upper": 0,
+   "brentq": -3.1004319858103795,
+   "bisect": -3.100431985810377,
+   "coefficients": [
+    1,
+    0,
+    -8,
+    5
+   ],
+   "numpy": -3.1004319858103853
+  },
+  {
+   "name": "central-root",
+   "lower": 0,
+   "upper": 1,
+   "brentq": 0.6611203141265044,
+   "bisect": 0.6611203141265038,
+   "coefficients": [
+    1,
+    0,
+    -8,
+    5
+   ],
+   "numpy": 0.6611203141265044
+  },
+  {
+   "name": "right-root",
+   "lower": 1,
+   "upper": 5,
+   "brentq": 2.439311671683875,
+   "bisect": 2.4393116716838747,
+   "coefficients": [
+    1,
+    0,
+    -8,
+    5
+   ],
+   "numpy": 2.4393116716838774
+  },
+  {
+   "name": "quartic",
+   "lower": -1,
+   "upper": 0,
+   "brentq": -0.5176380902050417,
+   "bisect": -0.5176380902050424,
+   "coefficients": [
+    1,
+    0,
+    -4,
+    0,
+    1
+   ],
+   "numpy": -0.5176380902050415
+  },
+  {
+   "name": "quintic",
+   "lower": 1,
+   "upper": 2,
+   "brentq": 1.1673039782614187,
+   "bisect": 1.1673039782614172,
+   "coefficients": [
+    1,
+    0,
+    0,
+    0,
+    -1,
+    -1
+   ],
+   "numpy": 1.1673039782614179
+  },
+  {
+   "name": "ninth-power",
+   "lower": 0,
+   "upper": 30,
+   "brentq": 1.7069141516401796,
+   "bisect": 1.706914151640181,
+   "coefficients": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -123
+   ],
+   "numpy": 1.7069141516401778
+  },
+  {
+   "name": "large-residuals",
+   "lower": 0,
+   "upper": 2,
+   "brentq": 1.4142135623730951,
+   "bisect": 1.414213562373094,
+   "coefficients": [
+    1e+220,
+    0,
+    -2e+220
+   ],
+   "numpy": 1.414213562373095
+  },
+  {
+   "name": "small-residuals",
+   "lower": 0,
+   "upper": 2,
+   "brentq": 1.4142135623730951,
+   "bisect": 1.414213562373094,
+   "coefficients": [
+    1e-220,
+    0,
+    -2e-220
+   ],
+   "numpy": 1.414213562373095
+  },
+  {
+   "name": "fixed-point",
+   "lower": 0,
+   "upper": 1,
+   "brentq": 0.7390851332151606,
+   "bisect": 0.73908513321516
+  },
+  {
+   "name": "oscillation",
+   "lower": 0.4,
+   "upper": 0.7,
+   "brentq": 0.5943108250755156,
+   "bisect": 0.5943108250755164
+  },
+  {
+   "name": "lambert",
+   "lower": 0,
+   "upper": 10,
+   "brentq": 0.5671432904097838,
+   "bisect": 0.5671432904097828
+  },
+  {
+   "name": "sine",
+   "lower": 3,
+   "upper": 4,
+   "brentq": 3.141592653589793,
+   "bisect": 3.141592653589793
+  },
+  {
+   "name": "log",
+   "lower": 0.001,
+   "upper": 10,
+   "brentq": 2.718281828459045,
+   "bisect": 2.7182818284590415
+  },
+  {
+   "name": "negative-log",
+   "lower": -40,
+   "upper": 0,
+   "brentq": -27.631021115928547,
+   "bisect": -27.63102111592854
+  },
+  {
+   "name": "saturated",
+   "lower": -1,
+   "upper": 1,
+   "brentq": -0.000549306144334055,
+   "bisect": -0.0005493061443340554
+  },
+  {
+   "name": "arctangent",
+   "lower": 0,
+   "upper": 100000.0,
+   "brentq": 92.62049631670416,
+   "bisect": 92.62049631670462
+  },
+  {
+   "name": "flat",
+   "lower": 0,
+   "upper": 1,
+   "brentq": 0.3333333333333334,
+   "bisect": 0.3333333333333335
+  },
+  {
+   "name": "large-position",
+   "lower": 0,
+   "upper": 2e+180,
+   "brentq": 1.4142135623730952e+180,
+   "bisect": 1.414213562373094e+180
+  },
+  {
+   "name": "small-position",
+   "lower": 0,
+   "upper": 2e-180,
+   "brentq": 1.4142135623730952e-180,
+   "bisect": 1.414213562373094e-180
+  }
+ ]
+}

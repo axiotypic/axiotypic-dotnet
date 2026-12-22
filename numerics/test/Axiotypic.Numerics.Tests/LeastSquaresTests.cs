@@ -1,0 +1,416 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Numerics;
+
+public sealed class LeastSquaresTests
+{
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CovarianceFactorReproducesEveryCovarianceAndSupportsOverlappingBuffers(bool intercept)
+    {
+        double[] data = [1, 0, 2, 1, 3, 0, 4, 1, 5, 0];
+        var design = new ReadOnlyTensorSpan<double>(data, [5, 2]);
+        var model = MultipleLinearRegression.Fit(design, new[] { 1d, 5, 5, 8, 8 }, intercept);
+        var rows = new double[model.Rank][];
+        for (var i = 0; i < rows.Length; i++)
+        {
+            rows[i] = new double[model.Rank];
+            rows[i][i] = 1;
+            model.ApplyCovarianceFactor(rows[i], rows[i]);
+            for (var j = 0; j <= i; j++)
+            {
+                Assert.Equal(model.Covariance[i * rows.Length + j],
+                    TensorPrimitives.Dot<double>(rows[i], rows[j]), 12);
+            }
+        }
+
+        Assert.Throws<NumericsArgumentException>("weights", () => model.ApplyCovarianceFactor([], rows[0]));
+        Assert.Throws<NumericsArgumentException>("destination", () => model.ApplyCovarianceFactor(rows[0], []));
+        rows[0][0] = double.PositiveInfinity;
+        Assert.Throws<NumericsArgumentException>("weights", () => model.ApplyCovarianceFactor(rows[0], rows[1]));
+    }
+
+    [Fact]
+    public void CovarianceFactorRequiresResidualDegreesOfFreedom()
+    {
+        var design = new ReadOnlyTensorSpan<double>(new[] { 0d, 1 }, [2, 1]);
+        var fit = MultipleLinearRegression.Fit(design, new[] { 2d, 4 });
+        Assert.Throws<InvalidOperationException>(() => fit.ApplyCovarianceFactor([1, 2], new double[2]));
+    }
+
+    [Fact]
+    public void FactorsAndResultsOwnTheirStorage()
+    {
+        double[] data = [1, 0, 1, 1, 1, 2, 1, 3];
+        var design = new ReadOnlyTensorSpan<double>(data, [4, 2]);
+        var solver = LeastSquares.Create(design);
+        double[] response = [1, 3, 5, 7];
+        var first = solver.Solve(response);
+        var model = MultipleLinearRegression.Fit(design, response, includeIntercept: false);
+        Assert.Equal<double[]>([1, 0, 1, 1, 1, 2, 1, 3], data);
+        Assert.Equal<double[]>([1, 3, 5, 7], response);
+        Array.Clear(data);
+        Array.Clear(response);
+        var next = solver.Solve<int>([5, 4, 3, 2]);
+        Assert.Equal<double[]>([5, -1], next.Coefficients.ToArray());
+        Assert.Equal<double[]>([1, 2], first.Coefficients.ToArray());
+        Assert.Equal<double[]>([1, 3, 5, 7], first.FittedValues.ToArray());
+        Assert.Equal(9, model.Predict([1, 4]));
+        Assert.Equal(0, model.Intercept);
+    }
+
+    [Fact]
+    public void TransposedDesignAndStridedResponseUseLogicalOrder()
+    {
+        int[] columns = [0, 1, 2, 3, 4, 0, 1, 0, 1, 0];
+        var predictors = new ReadOnlyTensorSpan<int>(columns, [5, 2], [1, 5]);
+        float[] padded = [3, float.NaN, 4, float.NaN, 7, float.NaN, 8, float.NaN, 11];
+        var response = new ReadOnlyTensorSpan<float>(padded, [5], [2]);
+        var fit = MultipleLinearRegression.Fit(predictors, response);
+        Assert.Equal<double[]>([3, 2, -1], fit.Coefficients.ToArray());
+        Assert.Equal(12, fit.Predict([5, 1]));
+        var ls = LeastSquares.Solve(predictors, response);
+        var dense = LeastSquares.Create(predictors).Solve<int>([3, 4, 7, 8, 11]);
+        Assert.Equal(dense.Coefficients.ToArray(), ls.Coefficients.ToArray());
+        Assert.Equal(dense.Residuals.ToArray(), ls.Residuals.ToArray());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SinglePredictorAgreesWithSimpleRegression(bool intercept)
+    {
+        int[] x = [-3, 0, 4, 1, 6, 8, 9];
+        double[] y = [-5, 1, 2, 5, 8, 7, 10];
+        var straight = LinearRegression.Fit(x, y, includeIntercept: intercept);
+        var fit = MultipleLinearRegression.Fit(new ReadOnlyTensorSpan<int>(x, [7, 1]), y, intercept);
+        var slope = fit.GetCoefficientTest(intercept ? 1 : 0);
+        Assert.Equal(straight.Slope, slope.Estimate, 1e-14);
+        Assert.Equal(straight.SlopeStandardError, slope.StandardError, 1e-14);
+        Assert.Equal(straight.Intercept, fit.Intercept, 1e-14);
+        Assert.Equal(straight.RSquared, fit.RSquared, 1e-14);
+        Assert.Equal(straight.ResidualStandardDeviation, fit.ResidualStandardDeviation, 1e-14);
+        Assert.Equal(straight.PValue, slope.PValue, 1e-14);
+        Assert.Equal(straight.PValue, fit.FProbability, 1e-14);
+        Assert.Equal(slope.Statistic * slope.Statistic, fit.FStatistic, 1e-12);
+    }
+
+    [Fact]
+    public void PerfectFitAndConstantResponseHaveDefinedLimits()
+    {
+        var predictors = new ReadOnlyTensorSpan<int>([0, 1, 2, 3], [4, 1]);
+        int[] y = [2, 5, 8, 11];
+        var exact = MultipleLinearRegression.Fit(predictors, y);
+        Assert.Equal(1, exact.RSquared);
+        Assert.Equal(0, exact.ResidualNorm);
+        Assert.Equal(0, exact.ResidualStandardDeviation);
+        Assert.Equal(double.PositiveInfinity, exact.FStatistic);
+        Assert.Equal(0, exact.FProbability);
+        Assert.Equal(0, exact.GetCoefficientTest(1).PValue);
+        Assert.Equal((3.0, 3.0), exact.GetCoefficientTest(1).GetConfidenceInterval());
+        Array.Fill(y, 4);
+        var constant = MultipleLinearRegression.Fit(predictors, y);
+        Assert.Equal(4, constant.Intercept);
+        Assert.Equal(0, constant.Slopes[0]);
+        Assert.True(double.IsNaN(constant.RSquared));
+        Assert.True(double.IsNaN(constant.AdjustedRSquared));
+        Assert.True(double.IsNaN(constant.FStatistic));
+        Assert.True(double.IsNaN(constant.FProbability));
+        Assert.True(double.IsNaN(constant.GetCoefficientTest(1).PValue));
+    }
+
+    [Fact]
+    public void SaturatedModelHasNoResidualDegreesOfFreedom()
+    {
+        var matrix = new ReadOnlyTensorSpan<int>([0, 0, 1, 0, 0, 1], [3, 2]);
+        var fit = MultipleLinearRegression.Fit(matrix, new[] { 2, 3, 4 });
+        Assert.Equal<double[]>([2, 1, 2], fit.Coefficients.ToArray());
+        Assert.Equal(0, fit.DegreesOfFreedom);
+        Assert.True(double.IsNaN(fit.ResidualStandardDeviation));
+        Assert.True(double.IsNaN(fit.AdjustedRSquared));
+        Assert.True(double.IsNaN(fit.FStatistic));
+        Assert.True(double.IsNaN(fit.FProbability));
+        Assert.True(double.IsNaN(fit.GetCoefficientTest(0).GetConfidenceInterval().Lower));
+        Assert.All(fit.StandardErrors.ToArray(), e => Assert.True(double.IsNaN(e)));
+        Assert.All(fit.Covariance.ToArray(), e => Assert.True(double.IsNaN(e)));
+        var square = LeastSquares.Solve(new ReadOnlyTensorSpan<int>([2, 0, 1, 2], [2, 2]), new[] { 4, 8 });
+        Assert.Equal<double[]>([2, 3], square.Coefficients.ToArray());
+    }
+
+    [Fact]
+    public void PowerOfTwoScalingProtectsPredictorsMeasuredInDifferentUnits()
+    {
+        var small = Math.ScaleB(1, -900);
+        var large = Math.ScaleB(1, 900);
+        double[] data = [0, 0, small, 0, 0, large, small, large];
+        var predictors = new ReadOnlyTensorSpan<double>(data, [4, 2]);
+        var fit = MultipleLinearRegression.Fit(predictors, new[] { 1, 3, 4, 6 });
+        Assert.Equal<double[]>([1, 2 * large, 3 * small], fit.Coefficients.ToArray());
+        Assert.Equal(11, fit.Predict([2 * small, 2 * large]));
+    }
+
+    [Fact]
+    public void SeparatelyIdentifiableResponsesCanSpanTheDoubleRange()
+    {
+        var small = Math.ScaleB(1, -900);
+        var large = Math.ScaleB(1, 900);
+        var matrix = new ReadOnlyTensorSpan<double>([small, 0, 0, large], [2, 2]);
+        var fit = LeastSquares.Solve(matrix, new[] { small, large });
+        Assert.Equal<double[]>([1, 1], fit.Coefficients.ToArray());
+        Assert.Equal<double[]>([small, large], fit.FittedValues.ToArray());
+    }
+
+    [Theory]
+    [InlineData(-800)]
+    [InlineData(800)]
+    public void InferenceRemainsFiniteWhenSumsOfSquaresUnderflowOrOverflow(int exponent)
+    {
+        double[] data = [0, 1, 2, 3, 4, 5];
+        double[] response = [1, 2, 2, 4, 6, 7];
+        var reference = MultipleLinearRegression.Fit(new ReadOnlyTensorSpan<double>(data, [6, 1]), response);
+        for (var i = 0; i < data.Length; i++)
+        {
+            data[i] = Math.ScaleB(data[i], exponent);
+            response[i] = Math.ScaleB(response[i], exponent);
+        }
+
+        var fit = MultipleLinearRegression.Fit(new ReadOnlyTensorSpan<double>(data, [6, 1]), response);
+        Assert.Equal(exponent > 0 ? double.PositiveInfinity : 0, fit.ResidualSumOfSquares);
+        Assert.Equal(reference.RSquared, fit.RSquared);
+        Assert.Equal(reference.FStatistic, fit.FStatistic);
+        Assert.Equal(reference.Slopes[0], fit.Slopes[0]);
+        Assert.Equal(reference.StandardErrors[1], fit.StandardErrors[1]);
+        Assert.Equal(reference.Covariance[3], fit.Covariance[3]);
+        Assert.Equal(reference.GetCoefficientTest(1).PValue, fit.GetCoefficientTest(1).PValue);
+    }
+
+    [Fact]
+    public void OriginTranslationPreservesSmallChangesAtLargeOffsets()
+    {
+        var offset = Math.ScaleB(1, 48);
+        double[] x = [offset, offset + 1, offset + 2, offset + 3, offset + 4];
+        double[] y = [offset + 1, offset + 3, offset + 5, offset + 7, offset + 9];
+        var fit = MultipleLinearRegression.Fit(new ReadOnlyTensorSpan<double>(x, [5, 1]), y);
+        Assert.Equal(2, fit.Slopes[0]);
+        Assert.Equal(1 - offset, fit.Intercept);
+        Assert.Equal(offset + 11, fit.Predict([offset + 5]));
+    }
+
+    [Fact]
+    public void RejectsWideOrDependentDesignsIncludingDuplicateIntercept()
+    {
+        Assert.Throws<InvalidOperationException>(() => LeastSquares.Create(
+            new ReadOnlyTensorSpan<double>([1, 2, 3, 4, 5, 6], [2, 3])));
+        Assert.Throws<InvalidOperationException>(() => LeastSquares.Create(
+            new ReadOnlyTensorSpan<double>([1, 2, 3, 6, 4, 8], [3, 2])));
+        Assert.Throws<InvalidOperationException>(() => MultipleLinearRegression.Fit(
+            new ReadOnlyTensorSpan<double>([1, 2, 1, 3, 1, 4], [3, 2]), new[] { 1, 2, 3 }));
+        Assert.Throws<InvalidOperationException>(() => MultipleLinearRegression.Fit(
+            new ReadOnlyTensorSpan<int>([1, 0, 0, 1], [2, 2]), new[] { 3, 7 }));
+        Assert.Throws<InvalidOperationException>(() => LeastSquares.Create(
+            new ReadOnlyTensorSpan<double>([1, 1, 2, 2, 3, double.BitIncrement(3)], [3, 2])));
+    }
+
+    [Fact]
+    public void RejectsInvalidShapesAndNonfiniteObservations()
+    {
+        Assert.Throws<NumericsArgumentException>(() => LeastSquares.Create(default(ReadOnlyTensorSpan<double>)));
+        Assert.Throws<NumericsArgumentException>(() => LeastSquares.Create(new ReadOnlyTensorSpan<int>([1, 2])));
+        Assert.Throws<NumericsArgumentException>(() => LeastSquares.Create(
+            new ReadOnlyTensorSpan<int>(Array.Empty<int>(), [0, 2])));
+        Assert.Throws<NumericsArgumentException>(() => LeastSquares.Create(
+            new ReadOnlyTensorSpan<double>([1, double.PositiveInfinity], [2, 1])));
+        Assert.Throws<NumericsArgumentException>(() => LeastSquares.Create(
+            new ReadOnlyTensorSpan<NaInt<int>>([1, NaInt<int>.Na], [2, 1])));
+        var design = LeastSquares.Create(new ReadOnlyTensorSpan<int>([1, 2], [2, 1]));
+        Assert.Throws<NumericsArgumentException>("response", () => design.Solve(new[] { 2 }));
+        Assert.Throws<NumericsArgumentException>("response", () => design.Solve(new[] { 1, double.NaN }));
+        Assert.Throws<NumericsArgumentException>("response", () => design.Solve(
+            new ReadOnlyTensorSpan<int>([1, 2], [1, 2])));
+        Assert.Throws<NumericsArgumentException>("response", () => MultipleLinearRegression.Fit(
+            new ReadOnlyTensorSpan<int>([1, 2, 3], [3, 1]), new NaInt<int>[] { 1, 2, NaInt<int>.Na }));
+    }
+
+    [Fact]
+    public void PredictionRemainsFiniteWhenNewValuesAreFarFromTheTrainingScale()
+    {
+        var small = Math.ScaleB(1, -800);
+        var large = Math.ScaleB(1, 800);
+        foreach (var scale in new[] { small, large })
+        {
+            double[] x = [0, scale, 2 * scale];
+            var fit = MultipleLinearRegression.Fit(new ReadOnlyTensorSpan<double>(x, [3, 1]), x);
+            Assert.Equal(1 / scale, fit.Predict([1 / scale]));
+        }
+    }
+
+    [Fact]
+    public void ScaledPredictionProductsCanOverflowWhileThePredictionIsFinite()
+    {
+        var design = new ReadOnlyTensorSpan<int>([-1, 0, 1], [3, 1]);
+        var model = MultipleLinearRegression.Fit(design, new[] { -0.75, 0, 0.75 });
+        Assert.Equal(0.75 * double.MaxValue, model.Predict([double.MaxValue]));
+    }
+
+    [Fact]
+    public void LargeResponseProjectionDoesNotEraseAnIndependentSmallComponent()
+    {
+        var large = Math.ScaleB(1.5, 1023);
+        var small = double.Epsilon;
+        double[] design = [1, 0, 1, 0, 0, small];
+        double[] y = [large, large, small];
+        var fit = LeastSquares.Solve(new ReadOnlyTensorSpan<double>(design, [3, 2]), y);
+        Assert.Equal<double[]>([large, 1], fit.Coefficients.ToArray());
+        Assert.Equal(y, fit.FittedValues.ToArray());
+        Assert.Equal(0, fit.ResidualNorm);
+    }
+
+    [Fact]
+    public void MixedResponseScalesPreserveRegressionInferenceWhenNormsOverflow()
+    {
+        var large = Math.ScaleB(1.5, 1023);
+        var design = new ReadOnlyTensorSpan<double>([1, 0, 0, 0], [4, 1]);
+        var fit = MultipleLinearRegression.Fit(design,
+            new[] { large, large, large, double.Epsilon }, includeIntercept: false);
+        Assert.Equal(double.PositiveInfinity, fit.ResidualNorm);
+        Assert.Equal(1.0 / 3, fit.RSquared, 1e-14);
+        Assert.Equal(1.5, fit.FStatistic, 1e-14);
+        Assert.Equal(Math.Sqrt(2.0 / 3), fit.ResidualStandardDeviation / large, 1e-14);
+        Assert.Equal(Math.Sqrt(2.0 / 3), fit.StandardErrors[0] / large, 1e-14);
+        Assert.Equal(Math.Sqrt(1.5), fit.GetCoefficientTest(0).Statistic, 1e-14);
+    }
+
+    [Fact]
+    public void SplitWeightsStayScaledUntilTheColumnScaleIsRemoved()
+    {
+        var b = Math.ScaleB(1, 1023);
+        var large = 1.5 * b;
+        var design = new ReadOnlyTensorSpan<double>([b, b, b, 0, 0, 0], [3, 2]);
+        double[] response = [-large, large, double.Epsilon];
+        var ls = LeastSquares.Solve(design, response);
+        Assert.Equal<double[]>([1.5, -3], ls.Coefficients.ToArray());
+        Assert.Equal<double[]>([-large, large, 0], ls.FittedValues.ToArray());
+        Assert.Equal(double.Epsilon, ls.ResidualNorm);
+        var fit = MultipleLinearRegression.Fit(design, response, includeIntercept: false);
+        Assert.Equal(-large, fit.Predict([b, b]));
+        Assert.Equal(-3, fit.Predict([0, 1]));
+    }
+
+    [Fact]
+    public void SubnormalResidualStillGivesNormalCoefficientUncertainty()
+    {
+        const double e = double.Epsilon;
+        var design = new ReadOnlyTensorSpan<double>([1, 0, 0, e, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [7, 2]);
+        double[] y = [Math.ScaleB(1, 1023), e, e, 0, 0, 0, 0];
+        var fit = MultipleLinearRegression.Fit(design, y, includeIntercept: false);
+        Assert.Equal(e, fit.Predict([0, e]));
+        Assert.Equal(1, fit.Predict([0, 1]));
+        Assert.Equal<double[]>([y[0], e, 0, 0, 0, 0, 0], fit.FittedValues.ToArray());
+        Assert.Equal(1 / Math.Sqrt(5), fit.StandardErrors[1], 1e-15);
+        Assert.Equal(0.2, fit.Covariance[3], 1e-15);
+        Assert.Equal(Math.Sqrt(5), fit.GetCoefficientTest(1).Statistic, 1e-14);
+    }
+
+    [Fact]
+    public void PredictionCombinesOriginAndOffsetBeforeRestoringUnits()
+    {
+        var h = Math.ScaleB(1, 1023);
+        var design = new ReadOnlyTensorSpan<int>([0, 1, 2], [3, 1]);
+        var fit = MultipleLinearRegression.Fit(design, new[] { h, 1.25 * h, 1.5 * h });
+        Assert.Equal(-1.5 * h, fit.Predict([-10]));
+    }
+
+    [Fact]
+    public void TrainingPredictionCanHaveAnOffsetOutsideTheDoubleRange()
+    {
+        var h = Math.ScaleB(1, 1023);
+        var x = new double[513];
+        var y = new double[513];
+        for (var i = 0; i < 512; i++)
+        {
+            x[i] = i % 2 == 0 ? -1 : 1;
+            y[i] = 1.25 + x[i] / 4;
+        }
+
+        x[^1] = -22;
+        y[^1] = 1.25;
+        var design = new ReadOnlyTensorSpan<double>(x, [x.Length, 1]);
+        var reference = MultipleLinearRegression.Fit(design, y);
+        var scaled = MultipleLinearRegression.Fit(design, y.Select(v => h * v).ToArray());
+        Assert.True(double.IsFinite(scaled.FittedValues[^1]));
+        Assert.Equal(reference.FittedValues[^1], scaled.FittedValues[^1] / h, 1e-14);
+        Assert.Equal(scaled.FittedValues[^1], scaled.Predict([-22]));
+    }
+
+    [Fact]
+    public void LargeEstimateDoesNotOverflowTheCoefficientTest()
+    {
+        var large = Math.ScaleB(1.5, 1023);
+        const double e = double.Epsilon;
+        var design = new ReadOnlyTensorSpan<int>([1, 1, 1, 0, 0, 0, 0], [7, 1]);
+        double[] y = [large, large, large, large, e, e, e];
+        var fit = MultipleLinearRegression.Fit(design, y, includeIntercept: false);
+        var test = fit.GetCoefficientTest(0);
+        Assert.Equal(Math.Sqrt(18), test.Statistic, 1e-14);
+        Assert.Equal(fit.FProbability, test.PValue, 1e-15);
+        Assert.True(test.PValue > 0);
+    }
+
+    [Fact]
+    public void CentringLargeResponsesPreservesTheExplainedFraction()
+    {
+        var m = Math.ScaleB(1.5, 1023);
+        var design = new ReadOnlyTensorSpan<int>([0, 1, 2, 3, 4], [5, 1]);
+        var fit = MultipleLinearRegression.Fit(design, new[] { -m, m, m, m, double.Epsilon });
+        Assert.Equal(0.125, fit.RSquared, 1e-14);
+        Assert.Equal(-1.0 / 6, fit.AdjustedRSquared, 1e-14);
+        Assert.Equal(3.0 / 7, fit.FStatistic, 1e-14);
+    }
+
+    [Theory]
+    [InlineData(-1000)]
+    [InlineData(-1020)]
+    public void PredictionRetainsProductsThatUnderflowInTrainingUnits(int exponent)
+    {
+        var a = Math.ScaleB(1, 1000);
+        var b = Math.ScaleB(4.0 / 3, 940);
+        var design = new ReadOnlyTensorSpan<int>([1, 0, 0, 1, 1, 1, 2, 1], [4, 2]);
+        var fit = MultipleLinearRegression.Fit(design, new[] { a, b, a + b, 2 * a + b }, includeIntercept: false);
+        var value = Math.ScaleB(1, exponent);
+        Assert.NotEqual(0, fit.Slopes[1]);
+        Assert.Equal(fit.Slopes[1] * value, fit.Predict([0, value]));
+    }
+
+    [Fact]
+    public void RejectsInvalidDesignsUsingThePublicParameterName()
+    {
+        Assert.Throws<NumericsArgumentException>("design", () => LeastSquares.Create(
+            new ReadOnlyTensorSpan<double>([1, double.NaN], [2, 1])));
+        Assert.Throws<NumericsArgumentException>("predictors", () => MultipleLinearRegression.Fit(
+            new ReadOnlyTensorSpan<int>([1, 2]), new[] { 3, 4 }));
+        Assert.Throws<NumericsArgumentException>("design", () => LeastSquares.SolveMinimumNorm(
+            new ReadOnlyTensorSpan<int>([1, 2]), new[] { 3, 4 }));
+        Assert.Throws<NumericsArgumentException>("design", () => LeastSquares.SolveMinimumNorm(
+            new ReadOnlyTensorSpan<int>(Array.Empty<int>(), [0, 2]), Array.Empty<int>()));
+        Assert.Throws<NumericsArgumentException>("design", () => LeastSquares.SolveMinimumNorm(
+            new ReadOnlyTensorSpan<double>([1, double.NaN], [2, 1]), new[] { 3, 4 }));
+    }
+
+    [Fact]
+    public void RejectsInvalidPredictionAndInferenceRequests()
+    {
+        var fit = MultipleLinearRegression.Fit(new ReadOnlyTensorSpan<int>([1, 2, 3], [3, 1]), new[] { 1, 2, 4 });
+        Assert.Throws<NumericsArgumentException>("predictors", () => fit.Predict([]));
+        Assert.Throws<NumericsArgumentException>("predictors", () => fit.Predict([double.NaN]));
+        Assert.Throws<NumericsArgumentException>("weights", () => fit.EstimateLinearCombination([1]));
+        Assert.Throws<NumericsArgumentException>("weights", () => fit.EstimateLinearCombination([double.NaN, 1]));
+        Assert.Throws<NumericsArgumentException>("weights", () => fit.EstimateLinearCombination([1, double.NaN]));
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => fit.GetCoefficientTest(-1));
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => fit.GetCoefficientTest(fit.Rank));
+        Assert.Throws<ArgumentOutOfRangeException>(() => fit.GetCoefficientTest(0).GetConfidenceInterval(1));
+    }
+}

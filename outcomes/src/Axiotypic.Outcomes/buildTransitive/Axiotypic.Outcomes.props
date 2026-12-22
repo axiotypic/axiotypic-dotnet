@@ -1,0 +1,10 @@
+<Project>
+  <!-- Pass a host's retargeting properties to the outcome union generator. Each names a type by its
+       metadata name; the defaults are Axiotypic.Outcomes.IOutcomeUnion and the SuccessfulOutcome and
+       UnsuccessfulOutcome records in the contract's namespace. -->
+  <ItemGroup>
+    <CompilerVisibleProperty Include="OutcomeUnionContract" />
+    <CompilerVisibleProperty Include="OutcomeUnionSuccessBase" />
+    <CompilerVisibleProperty Include="OutcomeUnionFailureBase" />
+  </ItemGroup>
+</Project>

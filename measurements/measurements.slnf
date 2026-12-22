@@ -1,0 +1,26 @@
+{
+  "solution": {
+    "path": "../Axiotypic.slnx",
+    "projects": [
+      "collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj",
+      "measurements/benchmarks/Axiotypic.Observations.Benchmarks/Axiotypic.Observations.Benchmarks.csproj",
+      "measurements/src/Axiotypic.Measurements/Axiotypic.Measurements.csproj",
+      "measurements/src/Axiotypic.Measurements.Numerics/Axiotypic.Measurements.Numerics.csproj",
+      "measurements/src/Axiotypic.Observations/Axiotypic.Observations.csproj",
+      "measurements/test/Axiotypic.Measurements.FSharp.Tests/Axiotypic.Measurements.FSharp.Tests.fsproj",
+      "measurements/test/Axiotypic.Measurements.Tests/Axiotypic.Measurements.Tests.csproj",
+      "measurements/test/Axiotypic.Measurements.Numerics.FSharp.Tests/Axiotypic.Measurements.Numerics.FSharp.Tests.fsproj",
+      "measurements/test/Axiotypic.Measurements.Numerics.Tests/Axiotypic.Measurements.Numerics.Tests.csproj",
+      "measurements/test/Axiotypic.Observations.FSharp.Tests/Axiotypic.Observations.FSharp.Tests.fsproj",
+      "measurements/test/Axiotypic.Observations.Tests/Axiotypic.Observations.Tests.csproj",
+      "numerics/src/Axiotypic.Numerics.FSharp/Axiotypic.Numerics.FSharp.fsproj",
+      "numerics/src/Axiotypic.Numerics.Ranges/Axiotypic.Numerics.Ranges.csproj",
+      "numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj",
+      "values/src/Axiotypic.Values.Abstractions/Axiotypic.Values.Abstractions.csproj",
+      "values/src/Axiotypic.Values.FSharp/Axiotypic.Values.FSharp.fsproj",
+      "values/src/Axiotypic.Values.Generators/Axiotypic.Values.Generators.csproj",
+      "values/src/Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj",
+      "values/src/Axiotypic.Values/Axiotypic.Values.csproj"
+    ]
+  }
+}

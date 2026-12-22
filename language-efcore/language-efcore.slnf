@@ -1,0 +1,16 @@
+{
+  "solution": {
+    "path": "../Axiotypic.slnx",
+    "projects": [
+      "collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj",
+      "values/src/Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj",
+      "values/src/Axiotypic.Values.Abstractions/Axiotypic.Values.Abstractions.csproj",
+      "values/src/Axiotypic.Values.Generators/Axiotypic.Values.Generators.csproj",
+      "values/src/Axiotypic.Values/Axiotypic.Values.csproj",
+      "globalization/src/Axiotypic.Globalization/Axiotypic.Globalization.csproj",
+      "language/src/Axiotypic.Language.Annotations/Axiotypic.Language.Annotations.csproj",
+      "language-efcore/src/Axiotypic.Language.Annotations.EntityFrameworkCore/Axiotypic.Language.Annotations.EntityFrameworkCore.csproj",
+      "language-efcore/test/Axiotypic.Language.Annotations.EntityFrameworkCore.Tests/Axiotypic.Language.Annotations.EntityFrameworkCore.Tests.csproj"
+    ]
+  }
+}

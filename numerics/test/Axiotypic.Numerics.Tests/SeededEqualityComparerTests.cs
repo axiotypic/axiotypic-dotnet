@@ -1,0 +1,195 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Reflection;
+using System.Text.Json;
+using Axiotypic.Numerics.Serialization;
+
+namespace Axiotypic.Numerics.Tests;
+
+/// <summary>
+/// Values chosen to share one public hash code must not share one in the sets and dictionaries that
+/// hold values from JSON.
+/// </summary>
+public class SeededEqualityComparerTests
+{
+    // Large enough to tell one hash from many, and small enough to build with the default comparer.
+    private const int Count = 2_000;
+
+    // A bucket count that a hash set picks. Its multiples share a bucket when a hash is the value itself.
+    private const int BucketCount = 36_353;
+
+    private static readonly long[] s_equalHalves = [.. Enumerable.Range(1, Count).Select(EqualHalves)];
+
+    [Fact]
+    public void CategoriesFromJson_ThatShareADefaultHash_AreSpread()
+    {
+        AssertSpread(s_equalHalves);
+        AssertSpread([.. s_equalHalves.Select(static bits => (ulong)bits)]);
+        AssertSpread([.. s_equalHalves.Select(NaInt<long>.FromValue)]);
+        AssertSpread([.. s_equalHalves.Select(static bits => NaInt<ulong>.FromValue((ulong)bits))]);
+
+        double[] doubles = [.. Enumerable.Range(0x4000_0000, Count).Select(static half => BitConverter.Int64BitsToDouble(EqualHalves(half)))];
+        AssertSpread(doubles);
+        AssertSpread([.. doubles.Select(NaFloat<double>.FromValue)]);
+
+        AssertSpread([.. Enumerable.Range(1, Count).Select(static half => new decimal(half, half, 0, false, 0))]);
+
+        AssertSpread([.. s_equalHalves.Select(static milliseconds => new DateTime64(milliseconds))]);
+        AssertSpread([.. s_equalHalves.Select(static milliseconds => NaInt<DateTime64>.FromValue(new DateTime64(milliseconds)))]);
+
+        DateTime[] dates = [.. s_equalHalves.Select(static ticks => new DateTime(ticks, DateTimeKind.Utc))];
+        AssertSpread(dates);
+        AssertSpread([.. dates.Select(static date => (NaValue<DateTime>)date)]);
+        AssertSpread([.. dates.Select(static date => new DateTimeOffset(date))]);
+        AssertSpread([.. dates.Select(static date => (NaValue<DateTimeOffset>)new DateTimeOffset(date))]);
+
+        static void AssertSpread<T>(T[] values)
+            where T : IEquatable<T>
+        {
+            _ = Assert.Single(values.Select(static value => value.GetHashCode()).Distinct());
+
+            foreach (var ordered in new[] { false, true })
+            {
+                var hashes = values.Select(ReadCategories(values, ordered).GetHashCode!).ToHashSet();
+
+                // Random 32-bit hashes of this many values almost never coincide.
+                Assert.InRange(hashes.Count, Count - 5, Count);
+            }
+        }
+    }
+
+    [Fact]
+    public void CategoriesFromJson_ThatShareABucketUnderTheDefaultHash_AreSpread()
+    {
+        int[] multiples = [.. Enumerable.Range(1, Count).Select(static i => i * BucketCount)];
+
+        AssertSpread(multiples);
+        AssertSpread([.. multiples.Select(static value => (uint)value)]);
+        AssertSpread([.. multiples.Select(NaInt<int>.FromValue)]);
+        AssertSpread([.. multiples.Select(static value => NaInt<uint>.FromValue((uint)value))]);
+        AssertSpread([.. multiples.Select(static bits => BitConverter.Int32BitsToSingle(bits))]);
+        AssertSpread([.. multiples.Select(static bits => NaFloat<float>.FromValue(BitConverter.Int32BitsToSingle(bits)))]);
+
+        static void AssertSpread<T>(T[] values)
+            where T : IEquatable<T>
+        {
+            var comparer = ReadCategories(values);
+            var buckets = values.Select(value => (uint)comparer.GetHashCode(value) % BucketCount).ToHashSet();
+
+            // Throwing 2,000 balls into 36,353 bins fills about 1,946 of them.
+            Assert.InRange(buckets.Count, 1_850, Count);
+        }
+    }
+
+    [Fact]
+    public void ValueLabels_ThatShareADefaultHash_AreSpread()
+    {
+        ValueLabel<long>[] labels = [.. s_equalHalves.Select(static (value, i) => new ValueLabel<long>(value, $"{i}"))];
+        var added = new ValueLabelCollection<long>();
+
+        foreach (var label in labels)
+        {
+            added.Add(label);
+        }
+
+        var json = JsonSerializer.Serialize<ValueLabelCollection>(added, NumericsJsonSharedOptions.SourceGenerated);
+
+        AssertSpread(added);
+        AssertSpread(new ValueLabelCollection<long>(labels));
+        AssertSpread(added.AsReadOnly());
+        AssertSpread(JsonSerializer.Deserialize<ValueLabelCollection>(json, NumericsJsonSharedOptions.SourceGenerated)!);
+
+        static void AssertSpread(object collection)
+        {
+            var field = collection.GetType().GetField("_valueIndexLookup", BindingFlags.Instance | BindingFlags.NonPublic);
+            var lookup = Assert.IsType<Dictionary<long, int>>(field!.GetValue(collection));
+            Assert.Equal(Count, lookup.Count);
+            Assert.InRange(lookup.Keys.Select(lookup.Comparer.GetHashCode).Distinct().Count(), Count - 5, Count);
+        }
+    }
+
+    [Fact]
+    public void EqualValues_ShareAHash()
+    {
+        AssertEqual(0.0, -0.0);
+        AssertEqual(double.NaN, BitConverter.UInt64BitsToDouble(0x7FF8_0000_0000_1234));
+        AssertEqual(0f, -0f);
+        AssertEqual(float.NaN, BitConverter.UInt32BitsToSingle(0x7FC0_1234));
+        AssertEqual(Half.Zero, Half.NegativeZero);
+        AssertEqual(Half.NaN, BitConverter.UInt16BitsToHalf(0x7E12));
+        AssertEqual(new NaFloat<double>(0.0), new NaFloat<double>(-0.0));
+        AssertEqual(NaFloat<double>.Na, new NaFloat<double>(BitConverter.UInt64BitsToDouble(0xFFF8_0000_0000_1234)));
+        AssertEqual(new NaFloat<float>(0f), new NaFloat<float>(-0f));
+        AssertEqual(new NaFloat<Half>(Half.Zero), new NaFloat<Half>(Half.NegativeZero));
+
+        AssertEqual(1m, 1.00m);
+        AssertEqual(120m, 120.0000000000000000000000000m);
+        AssertEqual(-0.5m, -0.50000m);
+        AssertEqual(0m, 0.000m);
+        AssertEqual(0m, new decimal(0, 0, 0, isNegative: true, scale: 3));
+        AssertEqual(decimal.MaxValue, decimal.Parse("79228162514264337593543950335", CultureInfo.InvariantCulture));
+        AssertEqual(0.0000000000000000000000000010m, 0.000000000000000000000000001m);
+
+        var ticks = new DateTime(2026, 11, 13, 1, 2, 3).Ticks;
+        var utc = new DateTime(ticks, DateTimeKind.Utc);
+        var unspecified = new DateTime(ticks, DateTimeKind.Unspecified);
+        AssertEqual(utc, unspecified);
+        AssertEqual((NaValue<DateTime>)utc, (NaValue<DateTime>)unspecified);
+
+        var greenwich = new DateTimeOffset(utc);
+        var ahead = greenwich.ToOffset(TimeSpan.FromHours(5.5));
+        AssertEqual(greenwich, ahead);
+        AssertEqual((NaValue<DateTimeOffset>)greenwich, (NaValue<DateTimeOffset>)ahead);
+
+        AssertEqual(NaInt<long>.Na, NaInt<long>.Na);
+        AssertEqual(NaInt<DateTime64>.Na, NaInt<DateTime64>.Na);
+        AssertEqual(NaValue<DateTime>.Na, NaValue<DateTime>.Na);
+        AssertEqual(NaValue<bool>.Na, NaValue<bool>.Na);
+
+        static void AssertEqual<T>(T x, T y)
+            where T : IEquatable<T>
+        {
+            var comparer = SeededEqualityComparer<T>.Instance;
+            Assert.NotNull(comparer);
+            Assert.True(x.Equals(y));
+            Assert.True(comparer.Equals(x, y));
+            Assert.Equal(comparer.GetHashCode(x), comparer.GetHashCode(y));
+        }
+    }
+
+    [Fact]
+    public void Strings_KeepTheDefaultComparer_WhichIsAlreadySeeded()
+    {
+        Assert.Null(SeededEqualityComparer<string>.Instance);
+        Assert.Null(SeededEqualityComparer<NaValue<string>>.Instance);
+    }
+
+    [Fact]
+    public void AnEmptyCategorySetFromJson_IsStillLeftBehindByAView()
+    {
+        var series = JsonSerializer.Deserialize<Series<long>>(
+            """{"cat":{"d":"int64","l":0,"v":[]},"vec":{"d":"int64","l":0,"v":[]}}""",
+            NumericsJsonSharedOptions.SourceGenerated)!;
+
+        series.WithName("view").Categories.Add(1);
+
+        Assert.False(series.IsCategorical);
+    }
+
+    private static long EqualHalves(int half)
+    {
+        return ((long)half << 32) | (uint)half;
+    }
+
+    private static IEqualityComparer<T> ReadCategories<T>(T[] values, bool ordered = false)
+        where T : IEquatable<T>
+    {
+        var json = JsonSerializer.Serialize<Series>(
+            Series.Create([], "series", new CategorySet<T>(values, ordered)), NumericsJsonSharedOptions.SourceGenerated);
+        var series = (Series<T>)JsonSerializer.Deserialize<Series>(json, NumericsJsonSharedOptions.SourceGenerated)!;
+
+        Assert.Equal(values.Length, series.Categories.Count);
+        return series.Categories.Comparers.Equality!;
+    }
+}

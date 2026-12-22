@@ -1,0 +1,409 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modelling;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>A named positive vector length.</summary>
+public sealed class Axis
+{
+    /// <summary>Creates a named axis.</summary>
+    public Axis(string name, int length)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
+        Name = name;
+        Length = length;
+    }
+
+    /// <summary>Creates a named axis tied to the exact lookup used by the supplied groups.</summary>
+    public static Axis ForGroups(GroupIndex groups)
+    {
+        ArgumentNullException.ThrowIfNull(groups);
+        return new Axis(groups.Name, groups.Count) { Groups = groups };
+    }
+
+    /// <summary>Gets the fitted membership for group axes.</summary>
+    public GroupIndex? Groups { get; private init; }
+
+    /// <summary>Gets the axis name.</summary>
+    public string Name { get; }
+    /// <summary>Gets the number of elements.</summary>
+    public int Length { get; }
+}
+
+/// <summary>Mapping from a parameter to its unconstrained coordinate.</summary>
+public enum ParameterTransform
+{
+    /// <summary>The coordinate is the parameter itself.</summary>
+    Identity,
+    /// <summary>The coordinate is the natural logarithm of the parameter.</summary>
+    Log,
+}
+
+/// <summary>A block in declaration order. Coefficient blocks retain their design schema and column labels.</summary>
+public sealed record ParameterBlock(string Name, int Offset, int Length, Axis? Axis,
+    ParameterTransform Transform, DesignSchema? Schema);
+
+/// <summary>Symbolic coefficients tied to one design schema.</summary>
+public sealed class CoefficientExpr
+{
+    internal CoefficientExpr(DesignSchema schema, Expr values) => (Schema, Values) = (schema, values);
+    /// <summary>Gets the originating design schema.</summary>
+    public DesignSchema Schema { get; }
+    /// <summary>Gets the graph expression in schema column order.</summary>
+    public Expr Values { get; }
+}
+
+/// <summary>Independent Gaussian values with a common or elementwise mean and standard deviation.</summary>
+public sealed class Normal
+{
+    private readonly Expr _mean;
+    private readonly Expr _sd;
+
+    /// <summary>Specifies a fixed mean and positive standard deviation.</summary>
+    public Normal(double mean, double sd) : this(Expr.Constant(mean), Expr.Constant(sd))
+    {
+    }
+
+    /// <summary>Specifies a mean and standard deviation that can depend on other parameters.</summary>
+    public Normal(Expr mean, Expr sd)
+    {
+        ArgumentNullException.ThrowIfNull(mean);
+        ArgumentNullException.ThrowIfNull(sd);
+        if (sd.Operation == Operation.Constant && Array.Exists(sd.Data!, x => x <= 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(sd));
+        }
+
+        _mean = mean;
+        _sd = sd;
+    }
+
+    internal Expr Mean => _mean;
+    internal Expr StandardDeviation => _sd;
+
+    internal void Validate(object owner, int count, Axis? axis = null)
+    {
+        // Validate the whole distribution before reserving a parameter or outcome name.
+        var groups = axis?.Groups;
+        foreach (var input in new[] { _mean, _sd })
+        {
+            if (input.Owner is not null && input.Owner != owner)
+            {
+                throw new ArgumentException("The distribution refers to another model.");
+            }
+
+            if (input.Length != 1 && input.Length != count)
+            {
+                throw new ArgumentException("The distribution must match the number of values.");
+            }
+
+            if (input.GroupAxis?.Groups is { } inputGroups)
+            {
+                groups ??= inputGroups;
+                if (!groups.SharesAxis(inputGroups))
+                {
+                    throw new ArgumentException("Use the same fitted group axis for the parameter, mean and scale.");
+                }
+            }
+        }
+    }
+
+    internal Expr LogDensity(Expr values) => Functions.Sum(LogTerms(values));
+
+    internal Expr LogTerms(Expr values)
+    {
+        var z = (values - _mean) / _sd;
+        return (-0.5 * (z * z)) - Functions.Log(_sd) - (0.5 * Math.Log(2 * Math.PI));
+    }
+}
+
+/// <summary>Builds a differentiable joint log density from independent factors.</summary>
+public sealed partial class Model
+{
+    private readonly object _owner = new();
+    private readonly HashSet<string> _names = new(StringComparer.Ordinal);
+    private readonly List<ParameterBlock> _parameters = [];
+    private readonly List<NamedOutput> _outputs = [];
+    private readonly List<ParameterPrior> _priors = [];
+    private readonly List<OutcomeSpec> _outcomes = [];
+    private bool _hasCustomDensity;
+    private int _count;
+    private Expr? _target;
+    private object _densityId = new();
+    private readonly List<ObservedFactor> _observations = [];
+
+    /// <summary>Declares unconstrained real coordinates. Supply their log density explicitly.</summary>
+    public Expr Parameter(string name, Axis? axis = null) => Declare(name, axis, ParameterTransform.Identity);
+
+    /// <summary>Declares real coordinates with independent Gaussian priors.</summary>
+    public Expr Parameter(string name, Normal prior, Axis? axis = null) =>
+        GaussianParameter(name, prior, axis, null);
+
+    private Expr GaussianParameter(string name, Normal prior, Axis? axis, DesignSchema? schema)
+    {
+        ArgumentNullException.ThrowIfNull(prior);
+        prior.Validate(_owner, axis?.Length ?? 1, axis);
+        var values = Declare(name, axis, ParameterTransform.Identity, schema, prior);
+        AddFactor(prior.LogDensity(values));
+        return values;
+    }
+
+    /// <summary>Declares a positive scalar on the log scale, including the change-of-variables term.</summary>
+    public Expr HalfNormal(string name, double scale)
+    {
+        if (!double.IsFinite(scale) || scale <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(scale));
+        }
+
+        var prior = new Normal(0, scale);
+        var logValue = Declare(name, null, ParameterTransform.Log, prior: prior);
+        var value = Functions.Exp(logValue);
+        AddFactor(prior.LogDensity(value) + Math.Log(2) + logValue);
+        return value;
+    }
+
+    /// <summary>Declares a Gaussian coefficient vector in schema order.</summary>
+    public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        var values = GaussianParameter(name, prior, new Axis("coefficient", schema.ColumnCount), schema);
+        return new CoefficientExpr(schema, values);
+    }
+
+    /// <summary>Copies observations and adds their independent Gaussian log likelihoods.</summary>
+    public void Observe(string name, Normal likelihood, ReadOnlySpan<double> observed)
+    {
+        ArgumentNullException.ThrowIfNull(likelihood);
+        likelihood.Validate(_owner, observed.Length);
+        var data = Expr.Constant(observed, nameof(observed));
+        var terms = likelihood.LogTerms(data);
+        Reserve(name);
+        _outcomes.Add(new(name, observed.Length, likelihood.Mean, likelihood.StandardDeviation, null));
+        _observations.Add(new(name, Family.Gaussian, terms, data.Data!, null));
+        AddFactor(Functions.Sum(terms));
+    }
+
+    /// <summary>Adds a binomial or Poisson likelihood with its normalising constants.</summary>
+    public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients)
+        => ObserveCounts(name, spec, coefficients, null);
+
+    /// <summary>Adds a hierarchical likelihood. Supply a residual standard deviation for Gaussian observations.</summary>
+    public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients,
+        ReadOnlySpan<GroupEffect> varying, Expr? standardDeviation = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        if (varying.IsEmpty)
+        {
+            throw new ArgumentException("Supply the declared group effects.", nameof(varying));
+        }
+
+        ObserveRegression(name, spec, coefficients, standardDeviation, null, varying);
+    }
+
+    private void ObserveCounts(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? additionalPredictor,
+        ReadOnlySpan<GroupEffect> varying = default)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(coefficients);
+        if (spec.Response is not (BinomialResponse or PoissonResponse))
+        {
+            throw new ArgumentException("Expected a binomial or Poisson response.", nameof(spec));
+        }
+
+        if (coefficients.Values.Owner != _owner)
+        {
+            throw new ArgumentException("Use coefficients from this model.", nameof(coefficients));
+        }
+
+        if (spec.Missing.Count != 0)
+        {
+            var missing = spec.Missing[0];
+            throw new ArgumentException($"Missing '{missing.Input}' at row {missing.Row}.", nameof(spec));
+        }
+
+        var eta = spec.LinearPredictor(spec.Design, coefficients, spec.Offset, additionalPredictor, varying, training: true);
+        if (spec.Response is PoissonResponse events)
+        {
+            var y = new double[events.Count];
+            var factorials = new double[events.Count];
+            for (var i = 0; i < events.Count; i++)
+            {
+                y[i] = events.Counts[i];
+                factorials[i] = events.LogFactorial(i);
+            }
+
+            var terms = Expr.Constant(y) * eta - Functions.Exp(eta) - Expr.Constant(factorials);
+            Reserve(name);
+            _outcomes.Add(new(name, events.Count, Functions.Exp(eta), null, null));
+            _observations.Add(new(name, Family.Poisson, terms, y, null));
+            AddFactor(Functions.Sum(terms));
+            return;
+        }
+
+        var counts = (BinomialResponse)spec.Response;
+        var hits = new double[counts.Count];
+        var failures = new double[counts.Count];
+        var constants = new double[counts.Count];
+        for (var i = 0; i < counts.Count; i++)
+        {
+            hits[i] = counts.Successes[i];
+            failures[i] = counts.Trials[i] - counts.Successes[i];
+            constants[i] = counts.LogCombinations(i);
+        }
+
+        var logMass = Expr.Constant(constants) + Expr.Constant(hits) * Functions.LogLogistic(eta)
+            + Expr.Constant(failures) * Functions.Log1mLogistic(eta);
+        Reserve(name);
+        var trials = counts.Trials.ToArray();
+        _outcomes.Add(new(name, counts.Count, Functions.Logistic(eta), null, trials));
+        _observations.Add(new(name, Family.Binomial, logMass, hits, trials));
+        AddFactor(Functions.Sum(logMass));
+    }
+
+    /// <summary>Adds a regression likelihood with optional hand-built deviations. Only Gaussian data use a scale.</summary>
+    public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? standardDeviation = null,
+        Expr? additionalPredictor = null) =>
+        ObserveRegression(name, spec, coefficients, standardDeviation, additionalPredictor, default);
+
+    private void ObserveRegression(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? standardDeviation,
+        Expr? additionalPredictor, ReadOnlySpan<GroupEffect> varying)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        if (spec.Response is not GaussianResponse response)
+        {
+            if (standardDeviation is not null)
+            {
+                throw new ArgumentException("Only Gaussian observations use a standard deviation.", nameof(standardDeviation));
+            }
+
+            ObserveCounts(name, spec, coefficients, additionalPredictor, varying);
+            return;
+        }
+
+        if (spec.Missing.Count != 0)
+        {
+            var missing = spec.Missing[0];
+            throw new ArgumentException($"Missing '{missing.Input}' at row {missing.Row}.", nameof(spec));
+        }
+
+        ArgumentNullException.ThrowIfNull(standardDeviation);
+        CheckStandardDeviation(standardDeviation);
+        var mean = spec.PredictMean(spec.Design, coefficients, spec.Offset, additionalPredictor, varying, training: true);
+
+        Observe(name, new Normal(mean, standardDeviation), response.Values);
+    }
+
+    /// <summary>Adds a Gaussian likelihood using a design and coefficients from the same schema.</summary>
+    public void Observe(string name, DesignMatrix design, CoefficientExpr coefficients,
+        ReadOnlySpan<double> observed, Expr standardDeviation)
+    {
+        ArgumentNullException.ThrowIfNull(design);
+        if (observed.Length != design.RowCount)
+        {
+            throw new ArgumentException("Supply one observation per design row.", nameof(observed));
+        }
+
+        CheckStandardDeviation(standardDeviation);
+        Observe(name, new Normal(Functions.Dot(design, coefficients), standardDeviation), observed);
+    }
+
+    /// <summary>Adds one scalar log factor. Use <see cref="Functions.Sum"/> for vector contributions.</summary>
+    public void AddLogDensity(Expr factor)
+    {
+        AddFactor(factor);
+        _hasCustomDensity = true;
+    }
+
+    private void AddFactor(Expr factor)
+    {
+        ArgumentNullException.ThrowIfNull(factor);
+        if (factor.Length != 1 || (factor.Owner is not null && factor.Owner != _owner))
+        {
+            throw new ArgumentException("Expected a scalar expression from this model.", nameof(factor));
+        }
+
+        _target = _target is null ? factor : _target + factor;
+        _densityId = new object();
+    }
+
+    /// <summary>Records an expression to evaluate on each retained joint draw, outside the density.</summary>
+    public Expr Deterministic(string name, Expr value, Axis? axis = null)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        if (value.Owner is not null && value.Owner != _owner)
+        {
+            throw new ArgumentException("Use an expression from this model.", nameof(value));
+        }
+
+        if (axis is not null && axis.Length != value.Length)
+        {
+            throw new ArgumentException("The output must have one element per axis entry.", nameof(axis));
+        }
+
+        if (axis?.Groups is { } groups && (value.GroupAxis is null || !groups.SharesAxis(value.GroupAxis.Groups!)))
+        {
+            throw new ArgumentException("The output belongs to a different group axis.", nameof(axis));
+        }
+
+        axis ??= value.GroupAxis;
+        Reserve(name);
+        _outputs.Add(new NamedOutput(name, value, axis));
+        return value;
+    }
+
+    /// <summary>Compiles the current graph and draws a named posterior on the declared parameter scales.</summary>
+    public Posterior Sample(NutsOptions options, IReadOnlyList<double[]>? initialPositions = null,
+        CancellationToken cancellationToken = default)
+        => Compile().Sample(options, initialPositions, cancellationToken);
+
+    /// <summary>Captures the current graph and parameter order for concurrent evaluation.</summary>
+    public CompiledModel Compile()
+    {
+        if (_target is null || _count == 0)
+        {
+            throw new InvalidOperationException("Declare parameters and a log density before compiling.");
+        }
+
+        return new CompiledModel(_target, _count, [.. _parameters], [.. _outputs],
+            _hasCustomDensity ? null : [.. _priors], [.. _outcomes], [.. _observations], _densityId);
+    }
+
+    private Expr Declare(string name, Axis? axis, ParameterTransform transform, DesignSchema? schema = null,
+        Normal? prior = null, double[]? shapes = null)
+    {
+        var length = axis?.Length ?? 1;
+        var next = checked(_count + length);
+        Reserve(name);
+        var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count, axis: axis);
+        _priors.Add(new ParameterPrior(prior, shapes));
+        _parameters.Add(new ParameterBlock(name, _count, length, axis, transform, schema));
+        _count = next;
+        return node;
+    }
+
+    private static void CheckStandardDeviation(Expr standardDeviation)
+    {
+        ArgumentNullException.ThrowIfNull(standardDeviation);
+        if (standardDeviation.Operation == Operation.Constant && Array.Exists(standardDeviation.Data!, x => x <= 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(standardDeviation));
+        }
+    }
+
+    private void Reserve(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (!_names.Add(name))
+        {
+            throw new ArgumentException($"Duplicate declaration '{name}'.", nameof(name));
+        }
+    }
+}
+
+internal readonly record struct ParameterPrior(Normal? Gaussian, double[]? PartialShapes);
+
+internal sealed record NamedOutput(string Name, Expr Expression, Axis? Axis);

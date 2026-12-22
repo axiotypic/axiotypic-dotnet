@@ -1,0 +1,31 @@
+[project]
+name = "axiotypic-dotnet-lint"
+version = "0"
+description = "Linters for Python, R and YAML. The .NET build and tests do not use this file."
+requires-python = "==3.14.*"
+
+[dependency-groups]
+dev = [
+    "jarl-linter==0.7.1",
+    "ruff==0.17.8",
+    "yamllint==1.38.0",
+]
+
+[tool.uv]
+# Tools to run, not a package to build.
+package = false
+
+[tool.ruff]
+# The limit in .editorconfig.
+line-length = 120
+
+[tool.ruff.lint]
+select = [
+    "B", # bugbear
+    "E", # pycodestyle
+    "F", # Pyflakes
+    "I", # import order
+    "NPY", # NumPy
+    "UP", # pyupgrade
+    "W", # pycodestyle warnings
+]

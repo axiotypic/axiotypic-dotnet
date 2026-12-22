@@ -1,0 +1,298 @@
+#nullable enable
+Axiotypic.Globalization.CountryCode
+Axiotypic.Globalization.CountryCode.CompareTo(Axiotypic.Globalization.CountryCode other) -> int
+Axiotypic.Globalization.CountryCode.CountryCode() -> void
+Axiotypic.Globalization.CountryCode.CountryCode(Axiotypic.Values.Primitives.AsciiChar2 value) -> void
+Axiotypic.Globalization.CountryCode.Equals(Axiotypic.Globalization.CountryCode other) -> bool
+Axiotypic.Globalization.CountryCode.Equals(string? other) -> bool
+Axiotypic.Globalization.CountryCode.Equals(System.ReadOnlyMemory<char> other) -> bool
+Axiotypic.Globalization.CountryCode.Equals(System.ReadOnlySpan<char> other) -> bool
+Axiotypic.Globalization.CountryCode.ToAsciiChar2() -> Axiotypic.Values.Primitives.AsciiChar2
+Axiotypic.Globalization.CountryCode.ToCharArray() -> char[]!
+Axiotypic.Globalization.CountryCode.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Globalization.CountryCode.ToStringInvariant() -> string!
+Axiotypic.Globalization.CountryCode.ToStringInvariant(string? format) -> string!
+Axiotypic.Globalization.CountryCode.ToStringLower() -> string!
+Axiotypic.Globalization.CountryCode.ToStringUpper() -> string!
+Axiotypic.Globalization.CountryCode.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Globalization.CountryCode.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Globalization.CountryCode.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Globalization.CountryCode.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Globalization.CountryCode.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Globalization.CountryCode.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Globalization.CountryCode3
+Axiotypic.Globalization.CountryCode3.CountryCode3() -> void
+Axiotypic.Globalization.CountryCode3.CountryCode3(Axiotypic.Values.Primitives.AsciiChar3 value) -> void
+Axiotypic.Globalization.CountryCode3.Equals(Axiotypic.Globalization.CountryCode3 other) -> bool
+Axiotypic.Globalization.CountryCode3.GetRepeatableHashCode() -> ulong
+Axiotypic.Globalization.CountryCode3.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Globalization.CountryCode3.ToStringInvariant() -> string!
+Axiotypic.Globalization.CountryCode3.ToStringInvariant(string? format) -> string!
+Axiotypic.Globalization.CountryCode3.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Globalization.CountryCode3.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Globalization.CountryCode3.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Globalization.CountryCode3.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Globalization.CountryCode3.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Globalization.CountryCode3.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Globalization.IsoCountryCodes
+Axiotypic.Globalization.IsoLanguageCodes
+Axiotypic.Globalization.LanguageCode2
+Axiotypic.Globalization.LanguageCode2.CompareTo(Axiotypic.Globalization.LanguageCode2 other) -> int
+Axiotypic.Globalization.LanguageCode2.Equals(Axiotypic.Globalization.LanguageCode2 other) -> bool
+Axiotypic.Globalization.LanguageCode2.GetRepeatableHashCode() -> ulong
+Axiotypic.Globalization.LanguageCode2.LanguageCode2() -> void
+Axiotypic.Globalization.LanguageCode2.LanguageCode2(Axiotypic.Values.Primitives.AsciiChar2 value) -> void
+Axiotypic.Globalization.LanguageCode2.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Globalization.LanguageCode2.ToStringInvariant() -> string!
+Axiotypic.Globalization.LanguageCode2.ToStringInvariant(string? format) -> string!
+Axiotypic.Globalization.LanguageCode2.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Globalization.LanguageCode2.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Globalization.LanguageCode2.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Globalization.LanguageCode2.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Globalization.LanguageCode2.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Globalization.LanguageCode2.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Globalization.LanguageTag
+Axiotypic.Globalization.LanguageTag.AsAsciiString() -> Axiotypic.Values.Primitives.AsciiString
+Axiotypic.Globalization.LanguageTag.CompareTo(Axiotypic.Globalization.LanguageTag other) -> int
+Axiotypic.Globalization.LanguageTag.Equals(Axiotypic.Globalization.LanguageTag other) -> bool
+Axiotypic.Globalization.LanguageTag.Equals(Axiotypic.Values.Primitives.AsciiString other) -> bool
+Axiotypic.Globalization.LanguageTag.Equals(string! other) -> bool
+Axiotypic.Globalization.LanguageTag.Equals(System.ReadOnlySpan<char> other) -> bool
+Axiotypic.Globalization.LanguageTag.GetCultureInfo() -> System.Globalization.CultureInfo!
+Axiotypic.Globalization.LanguageTag.GetLanguagePart() -> Axiotypic.Globalization.LanguageTag
+Axiotypic.Globalization.LanguageTag.GetLanguagePartSpan() -> System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar>
+Axiotypic.Globalization.LanguageTag.GetRepeatableHashCode() -> ulong
+Axiotypic.Globalization.LanguageTag.LanguagePartEquals(Axiotypic.Globalization.LanguageTag otherLangPart) -> bool
+Axiotypic.Globalization.LanguageTag.LanguagePartEquals(System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar> otherLangPart) -> bool
+Axiotypic.Globalization.LanguageTag.LanguageTag() -> void
+Axiotypic.Globalization.LanguageTag.Length.get -> int
+Axiotypic.Globalization.LanguageTag.ToCharArray() -> char[]!
+Axiotypic.Globalization.LanguageTag.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Globalization.LanguageTag.ToStringFormatted() -> string!
+Axiotypic.Globalization.LanguageTag.ToStringInvariant() -> string!
+Axiotypic.Globalization.LanguageTag.ToStringInvariant(string? format) -> string!
+Axiotypic.Globalization.LanguageTag.ToStringLower() -> string!
+Axiotypic.Globalization.LanguageTag.ToStringUpper() -> string!
+Axiotypic.Globalization.LanguageTag.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Globalization.LanguageTag.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Globalization.LanguageTag.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Globalization.LanguageTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Globalization.LanguageTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Globalization.LanguageTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Globalization.Text.Json.JsonStringCountryCodeConverter
+Axiotypic.Globalization.Text.Json.JsonStringCountryCodeConverter.JsonStringCountryCodeConverter() -> void
+const Axiotypic.Globalization.CountryCode.Length = 2 -> int
+const Axiotypic.Globalization.LanguageTag.MaxLength = 35 -> int
+override Axiotypic.Globalization.CountryCode.Equals(object? obj) -> bool
+override Axiotypic.Globalization.CountryCode.GetHashCode() -> int
+override Axiotypic.Globalization.CountryCode.ToString() -> string!
+override Axiotypic.Globalization.CountryCode3.Equals(object? obj) -> bool
+override Axiotypic.Globalization.CountryCode3.GetHashCode() -> int
+override Axiotypic.Globalization.CountryCode3.ToString() -> string!
+override Axiotypic.Globalization.LanguageCode2.Equals(object? obj) -> bool
+override Axiotypic.Globalization.LanguageCode2.GetHashCode() -> int
+override Axiotypic.Globalization.LanguageCode2.ToString() -> string!
+override Axiotypic.Globalization.LanguageTag.Equals(object? obj) -> bool
+override Axiotypic.Globalization.LanguageTag.GetHashCode() -> int
+override Axiotypic.Globalization.LanguageTag.ToString() -> string!
+override Axiotypic.Globalization.Text.Json.JsonStringCountryCodeConverter.GetMaxCharCountToWrite(Axiotypic.Globalization.CountryCode value) -> int
+override Axiotypic.Globalization.Text.Json.JsonStringCountryCodeConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Globalization.CountryCode
+static Axiotypic.Globalization.CountryCode.explicit operator Axiotypic.Globalization.CountryCode(Axiotypic.Values.Primitives.AsciiChar2 value) -> Axiotypic.Globalization.CountryCode
+static Axiotypic.Globalization.CountryCode.explicit operator Axiotypic.Globalization.CountryCode(string! code) -> Axiotypic.Globalization.CountryCode
+static Axiotypic.Globalization.CountryCode.explicit operator string!(Axiotypic.Globalization.CountryCode code) -> string!
+static Axiotypic.Globalization.CountryCode.FromAsciiChar2(Axiotypic.Values.Primitives.AsciiChar2 value) -> Axiotypic.Globalization.CountryCode
+static Axiotypic.Globalization.CountryCode.FromRegionInfo(System.Globalization.RegionInfo! regionInfo) -> Axiotypic.Globalization.CountryCode
+static Axiotypic.Globalization.CountryCode.FromString(string! code) -> Axiotypic.Globalization.CountryCode
+static Axiotypic.Globalization.CountryCode.FromValue(Axiotypic.Values.Primitives.AsciiChar2 value) -> Axiotypic.Globalization.CountryCode
+static Axiotypic.Globalization.CountryCode.implicit operator Axiotypic.Values.Primitives.AsciiChar2(Axiotypic.Globalization.CountryCode value) -> Axiotypic.Values.Primitives.AsciiChar2
+static Axiotypic.Globalization.CountryCode.IsValidValue(Axiotypic.Values.Primitives.AsciiChar2 value) -> bool
+static Axiotypic.Globalization.CountryCode.MaxSerializedByteLength.get -> int
+static Axiotypic.Globalization.CountryCode.MaxSerializedCharLength.get -> int
+static Axiotypic.Globalization.CountryCode.operator !=(Axiotypic.Globalization.CountryCode left, Axiotypic.Globalization.CountryCode right) -> bool
+static Axiotypic.Globalization.CountryCode.operator <(Axiotypic.Globalization.CountryCode left, Axiotypic.Globalization.CountryCode right) -> bool
+static Axiotypic.Globalization.CountryCode.operator <=(Axiotypic.Globalization.CountryCode left, Axiotypic.Globalization.CountryCode right) -> bool
+static Axiotypic.Globalization.CountryCode.operator ==(Axiotypic.Globalization.CountryCode left, Axiotypic.Globalization.CountryCode right) -> bool
+static Axiotypic.Globalization.CountryCode.operator >(Axiotypic.Globalization.CountryCode left, Axiotypic.Globalization.CountryCode right) -> bool
+static Axiotypic.Globalization.CountryCode.operator >=(Axiotypic.Globalization.CountryCode left, Axiotypic.Globalization.CountryCode right) -> bool
+static Axiotypic.Globalization.CountryCode.Parse(string! s) -> Axiotypic.Globalization.CountryCode
+static Axiotypic.Globalization.CountryCode.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Globalization.CountryCode
+static Axiotypic.Globalization.CountryCode.Parse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider) -> Axiotypic.Globalization.CountryCode
+static Axiotypic.Globalization.CountryCode.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Globalization.CountryCode
+static Axiotypic.Globalization.CountryCode.ParseInvariant(string! s) -> Axiotypic.Globalization.CountryCode
+static Axiotypic.Globalization.CountryCode.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Globalization.CountryCode
+static Axiotypic.Globalization.CountryCode.TryFromValue(Axiotypic.Values.Primitives.AsciiChar2 value, out Axiotypic.Globalization.CountryCode result) -> bool
+static Axiotypic.Globalization.CountryCode.TryParse(string? s, out Axiotypic.Globalization.CountryCode result) -> bool
+static Axiotypic.Globalization.CountryCode.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Globalization.CountryCode result) -> bool
+static Axiotypic.Globalization.CountryCode.TryParse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider, out Axiotypic.Globalization.CountryCode result) -> bool
+static Axiotypic.Globalization.CountryCode.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Globalization.CountryCode result) -> bool
+static Axiotypic.Globalization.CountryCode.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Globalization.CountryCode result) -> bool
+static Axiotypic.Globalization.CountryCode.TryParseInvariant(string? s, out Axiotypic.Globalization.CountryCode result) -> bool
+static Axiotypic.Globalization.CountryCode.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Globalization.CountryCode result) -> bool
+static Axiotypic.Globalization.CountryCode3.explicit operator Axiotypic.Globalization.CountryCode3(Axiotypic.Values.Primitives.AsciiChar3 value) -> Axiotypic.Globalization.CountryCode3
+static Axiotypic.Globalization.CountryCode3.FromValue(Axiotypic.Values.Primitives.AsciiChar3 value) -> Axiotypic.Globalization.CountryCode3
+static Axiotypic.Globalization.CountryCode3.implicit operator Axiotypic.Values.Primitives.AsciiChar3(Axiotypic.Globalization.CountryCode3 value) -> Axiotypic.Values.Primitives.AsciiChar3
+static Axiotypic.Globalization.CountryCode3.IsValidValue(Axiotypic.Values.Primitives.AsciiChar3 value) -> bool
+static Axiotypic.Globalization.CountryCode3.MaxSerializedByteLength.get -> int
+static Axiotypic.Globalization.CountryCode3.MaxSerializedCharLength.get -> int
+static Axiotypic.Globalization.CountryCode3.operator !=(Axiotypic.Globalization.CountryCode3 left, Axiotypic.Globalization.CountryCode3 right) -> bool
+static Axiotypic.Globalization.CountryCode3.operator ==(Axiotypic.Globalization.CountryCode3 left, Axiotypic.Globalization.CountryCode3 right) -> bool
+static Axiotypic.Globalization.CountryCode3.Parse(string! s) -> Axiotypic.Globalization.CountryCode3
+static Axiotypic.Globalization.CountryCode3.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Globalization.CountryCode3
+static Axiotypic.Globalization.CountryCode3.Parse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider) -> Axiotypic.Globalization.CountryCode3
+static Axiotypic.Globalization.CountryCode3.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Globalization.CountryCode3
+static Axiotypic.Globalization.CountryCode3.ParseInvariant(string! s) -> Axiotypic.Globalization.CountryCode3
+static Axiotypic.Globalization.CountryCode3.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Globalization.CountryCode3
+static Axiotypic.Globalization.CountryCode3.TryFromValue(Axiotypic.Values.Primitives.AsciiChar3 value, out Axiotypic.Globalization.CountryCode3 result) -> bool
+static Axiotypic.Globalization.CountryCode3.TryParse(string? s, out Axiotypic.Globalization.CountryCode3 result) -> bool
+static Axiotypic.Globalization.CountryCode3.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Globalization.CountryCode3 result) -> bool
+static Axiotypic.Globalization.CountryCode3.TryParse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider, out Axiotypic.Globalization.CountryCode3 result) -> bool
+static Axiotypic.Globalization.CountryCode3.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Globalization.CountryCode3 result) -> bool
+static Axiotypic.Globalization.CountryCode3.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Globalization.CountryCode3 result) -> bool
+static Axiotypic.Globalization.CountryCode3.TryParseInvariant(string? s, out Axiotypic.Globalization.CountryCode3 result) -> bool
+static Axiotypic.Globalization.CountryCode3.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Globalization.CountryCode3 result) -> bool
+static Axiotypic.Globalization.CountryCode3.ValueSet.get -> System.Collections.Generic.IEnumerable<Axiotypic.Globalization.CountryCode3>!
+static Axiotypic.Globalization.LanguageCode2.explicit operator Axiotypic.Globalization.LanguageCode2(Axiotypic.Values.Primitives.AsciiChar2 value) -> Axiotypic.Globalization.LanguageCode2
+static Axiotypic.Globalization.LanguageCode2.FromAsciiChar2(Axiotypic.Values.Primitives.AsciiChar2 value) -> Axiotypic.Globalization.LanguageCode2
+static Axiotypic.Globalization.LanguageCode2.FromValue(Axiotypic.Values.Primitives.AsciiChar2 value) -> Axiotypic.Globalization.LanguageCode2
+static Axiotypic.Globalization.LanguageCode2.implicit operator Axiotypic.Values.Primitives.AsciiChar2(Axiotypic.Globalization.LanguageCode2 value) -> Axiotypic.Values.Primitives.AsciiChar2
+static Axiotypic.Globalization.LanguageCode2.IsValidValue(Axiotypic.Values.Primitives.AsciiChar2 value) -> bool
+static Axiotypic.Globalization.LanguageCode2.MaxSerializedByteLength.get -> int
+static Axiotypic.Globalization.LanguageCode2.MaxSerializedCharLength.get -> int
+static Axiotypic.Globalization.LanguageCode2.operator !=(Axiotypic.Globalization.LanguageCode2 left, Axiotypic.Globalization.LanguageCode2 right) -> bool
+static Axiotypic.Globalization.LanguageCode2.operator <(Axiotypic.Globalization.LanguageCode2 left, Axiotypic.Globalization.LanguageCode2 right) -> bool
+static Axiotypic.Globalization.LanguageCode2.operator <=(Axiotypic.Globalization.LanguageCode2 left, Axiotypic.Globalization.LanguageCode2 right) -> bool
+static Axiotypic.Globalization.LanguageCode2.operator ==(Axiotypic.Globalization.LanguageCode2 left, Axiotypic.Globalization.LanguageCode2 right) -> bool
+static Axiotypic.Globalization.LanguageCode2.operator >(Axiotypic.Globalization.LanguageCode2 left, Axiotypic.Globalization.LanguageCode2 right) -> bool
+static Axiotypic.Globalization.LanguageCode2.operator >=(Axiotypic.Globalization.LanguageCode2 left, Axiotypic.Globalization.LanguageCode2 right) -> bool
+static Axiotypic.Globalization.LanguageCode2.Parse(string! s) -> Axiotypic.Globalization.LanguageCode2
+static Axiotypic.Globalization.LanguageCode2.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Globalization.LanguageCode2
+static Axiotypic.Globalization.LanguageCode2.Parse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider) -> Axiotypic.Globalization.LanguageCode2
+static Axiotypic.Globalization.LanguageCode2.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Globalization.LanguageCode2
+static Axiotypic.Globalization.LanguageCode2.ParseInvariant(string! s) -> Axiotypic.Globalization.LanguageCode2
+static Axiotypic.Globalization.LanguageCode2.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Globalization.LanguageCode2
+static Axiotypic.Globalization.LanguageCode2.TryFromValue(Axiotypic.Values.Primitives.AsciiChar2 value, out Axiotypic.Globalization.LanguageCode2 result) -> bool
+static Axiotypic.Globalization.LanguageCode2.TryParse(string? s, out Axiotypic.Globalization.LanguageCode2 result) -> bool
+static Axiotypic.Globalization.LanguageCode2.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Globalization.LanguageCode2 result) -> bool
+static Axiotypic.Globalization.LanguageCode2.TryParse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider, out Axiotypic.Globalization.LanguageCode2 result) -> bool
+static Axiotypic.Globalization.LanguageCode2.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Globalization.LanguageCode2 result) -> bool
+static Axiotypic.Globalization.LanguageCode2.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Globalization.LanguageCode2 result) -> bool
+static Axiotypic.Globalization.LanguageCode2.TryParseInvariant(string? s, out Axiotypic.Globalization.LanguageCode2 result) -> bool
+static Axiotypic.Globalization.LanguageCode2.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Globalization.LanguageCode2 result) -> bool
+static Axiotypic.Globalization.LanguageCode2.ValueSet.get -> System.Collections.Generic.IEnumerable<Axiotypic.Globalization.LanguageCode2>!
+static Axiotypic.Globalization.LanguageTag.CurrentCulture.get -> Axiotypic.Globalization.LanguageTag
+static Axiotypic.Globalization.LanguageTag.CurrentUICulture.get -> Axiotypic.Globalization.LanguageTag
+static Axiotypic.Globalization.LanguageTag.explicit operator Axiotypic.Globalization.LanguageTag(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Globalization.LanguageTag
+static Axiotypic.Globalization.LanguageTag.FromByteSpan(System.ReadOnlySpan<byte> languageTag) -> Axiotypic.Globalization.LanguageTag
+static Axiotypic.Globalization.LanguageTag.FromCharSpan(System.ReadOnlySpan<char> languageTag) -> Axiotypic.Globalization.LanguageTag
+static Axiotypic.Globalization.LanguageTag.FromCultureInfo(System.Globalization.CultureInfo! cultureInfo) -> Axiotypic.Globalization.LanguageTag
+static Axiotypic.Globalization.LanguageTag.FromString(string! languageTag) -> Axiotypic.Globalization.LanguageTag
+static Axiotypic.Globalization.LanguageTag.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Globalization.LanguageTag
+static Axiotypic.Globalization.LanguageTag.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Globalization.LanguageTag value) -> Axiotypic.Values.Primitives.AsciiString
+static Axiotypic.Globalization.LanguageTag.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+static Axiotypic.Globalization.LanguageTag.IsValidValue(System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar> value) -> bool
+static Axiotypic.Globalization.LanguageTag.IsValidValue(System.ReadOnlySpan<byte> value) -> bool
+static Axiotypic.Globalization.LanguageTag.MaxSerializedByteLength.get -> int
+static Axiotypic.Globalization.LanguageTag.MaxSerializedCharLength.get -> int
+static Axiotypic.Globalization.LanguageTag.operator !=(Axiotypic.Globalization.LanguageTag left, Axiotypic.Globalization.LanguageTag right) -> bool
+static Axiotypic.Globalization.LanguageTag.operator <(Axiotypic.Globalization.LanguageTag left, Axiotypic.Globalization.LanguageTag right) -> bool
+static Axiotypic.Globalization.LanguageTag.operator <=(Axiotypic.Globalization.LanguageTag left, Axiotypic.Globalization.LanguageTag right) -> bool
+static Axiotypic.Globalization.LanguageTag.operator ==(Axiotypic.Globalization.LanguageTag left, Axiotypic.Globalization.LanguageTag right) -> bool
+static Axiotypic.Globalization.LanguageTag.operator >(Axiotypic.Globalization.LanguageTag left, Axiotypic.Globalization.LanguageTag right) -> bool
+static Axiotypic.Globalization.LanguageTag.operator >=(Axiotypic.Globalization.LanguageTag left, Axiotypic.Globalization.LanguageTag right) -> bool
+static Axiotypic.Globalization.LanguageTag.Parse(string! s) -> Axiotypic.Globalization.LanguageTag
+static Axiotypic.Globalization.LanguageTag.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Globalization.LanguageTag
+static Axiotypic.Globalization.LanguageTag.Parse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider) -> Axiotypic.Globalization.LanguageTag
+static Axiotypic.Globalization.LanguageTag.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Globalization.LanguageTag
+static Axiotypic.Globalization.LanguageTag.ParseInvariant(string! s) -> Axiotypic.Globalization.LanguageTag
+static Axiotypic.Globalization.LanguageTag.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Globalization.LanguageTag
+static Axiotypic.Globalization.LanguageTag.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Globalization.LanguageTag result) -> bool
+static Axiotypic.Globalization.LanguageTag.TryParse(string? s, out Axiotypic.Globalization.LanguageTag result) -> bool
+static Axiotypic.Globalization.LanguageTag.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Globalization.LanguageTag result) -> bool
+static Axiotypic.Globalization.LanguageTag.TryParse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider, out Axiotypic.Globalization.LanguageTag result) -> bool
+static Axiotypic.Globalization.LanguageTag.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Globalization.LanguageTag result) -> bool
+static Axiotypic.Globalization.LanguageTag.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Globalization.LanguageTag result) -> bool
+static Axiotypic.Globalization.LanguageTag.TryParseInvariant(string? s, out Axiotypic.Globalization.LanguageTag result) -> bool
+static Axiotypic.Globalization.LanguageTag.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Globalization.LanguageTag result) -> bool
+static readonly Axiotypic.Globalization.CountryCode.Andorra -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Australia -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Austria -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Belgium -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Brazil -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Bulgaria -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Canada -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.China -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Croatia -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Cyprus -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.CzechRepublic -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Denmark -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Estonia -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Finland -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.France -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Germany -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Gibraltar -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Greece -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.HongKongSAR -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Hungary -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.India -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Ireland -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.IsleOfMan -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Israel -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Italy -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Japan -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Jersey -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Kosovo -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Latvia -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Liechtenstein -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Lithuania -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Luxembourg -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Malta -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Mexico -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Monaco -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Montenegro -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Netherlands -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.NewZealand -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Norway -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Poland -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Portugal -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Romania -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Russia -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.SanMarino -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.SaudiArabia -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Serbia -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Singapore -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Slovakia -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Slovenia -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.SouthAfrica -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Spain -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Sweden -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Switzerland -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Turkey -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.Ukraine -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.UnitedArabEmirates -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.UnitedKingdom -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode.UnitedStates -> Axiotypic.Globalization.CountryCode
+static readonly Axiotypic.Globalization.CountryCode3.Australia -> Axiotypic.Globalization.CountryCode3
+static readonly Axiotypic.Globalization.CountryCode3.Canada -> Axiotypic.Globalization.CountryCode3
+static readonly Axiotypic.Globalization.CountryCode3.Ireland -> Axiotypic.Globalization.CountryCode3
+static readonly Axiotypic.Globalization.CountryCode3.NewZealand -> Axiotypic.Globalization.CountryCode3
+static readonly Axiotypic.Globalization.CountryCode3.UnitedKingdom -> Axiotypic.Globalization.CountryCode3
+static readonly Axiotypic.Globalization.CountryCode3.UnitedStates -> Axiotypic.Globalization.CountryCode3
+static readonly Axiotypic.Globalization.IsoCountryCodes.AssignedAlpha2Ascii -> System.Collections.Frozen.FrozenSet<Axiotypic.Values.Primitives.AsciiChar2>!
+static readonly Axiotypic.Globalization.IsoCountryCodes.OfficiallyAssignedAlpha2 -> System.Collections.Frozen.FrozenSet<Axiotypic.Globalization.CountryCode>!
+static readonly Axiotypic.Globalization.IsoCountryCodes.OfficiallyAssignedAlpha2Ascii -> System.Collections.Frozen.FrozenSet<Axiotypic.Values.Primitives.AsciiChar2>!
+static readonly Axiotypic.Globalization.IsoCountryCodes.OfficiallyAssignedAlpha3 -> System.Collections.Frozen.FrozenSet<Axiotypic.Globalization.CountryCode3>!
+static readonly Axiotypic.Globalization.IsoCountryCodes.OfficiallyAssignedAlpha3Ascii -> System.Collections.Frozen.FrozenSet<Axiotypic.Values.Primitives.AsciiChar3>!
+static readonly Axiotypic.Globalization.IsoCountryCodes.UserAssignedAlpha2Ascii -> System.Collections.Frozen.FrozenSet<Axiotypic.Values.Primitives.AsciiChar2>!
+static readonly Axiotypic.Globalization.IsoLanguageCodes.OfficiallyAssignedAlpha2 -> System.Collections.Frozen.FrozenSet<Axiotypic.Globalization.LanguageCode2>!
+static readonly Axiotypic.Globalization.IsoLanguageCodes.OfficiallyAssignedAlpha2Ascii -> System.Collections.Frozen.FrozenSet<Axiotypic.Values.Primitives.AsciiChar2>!
+static readonly Axiotypic.Globalization.LanguageCode2.English -> Axiotypic.Globalization.LanguageCode2
+static readonly Axiotypic.Globalization.LanguageTag.English -> Axiotypic.Globalization.LanguageTag
+static readonly Axiotypic.Globalization.LanguageTag.EnglishAustralia -> Axiotypic.Globalization.LanguageTag
+static readonly Axiotypic.Globalization.LanguageTag.EnglishCanada -> Axiotypic.Globalization.LanguageTag
+static readonly Axiotypic.Globalization.LanguageTag.EnglishIndia -> Axiotypic.Globalization.LanguageTag
+static readonly Axiotypic.Globalization.LanguageTag.EnglishIreland -> Axiotypic.Globalization.LanguageTag
+static readonly Axiotypic.Globalization.LanguageTag.EnglishNewZealand -> Axiotypic.Globalization.LanguageTag
+static readonly Axiotypic.Globalization.LanguageTag.EnglishSouthAfrica -> Axiotypic.Globalization.LanguageTag
+static readonly Axiotypic.Globalization.LanguageTag.EnglishUk -> Axiotypic.Globalization.LanguageTag
+static readonly Axiotypic.Globalization.LanguageTag.EnglishUs -> Axiotypic.Globalization.LanguageTag
+static readonly Axiotypic.Globalization.Text.Json.JsonStringCountryCodeConverter.Default -> Axiotypic.Globalization.Text.Json.JsonStringCountryCodeConverter!

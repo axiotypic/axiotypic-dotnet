@@ -1,0 +1,117 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Bayesian;
+
+public sealed class ChainDiagnosticsTests
+{
+    private static double[][] Example() =>
+    [
+        [0, 1, 1, 2, 3, 4, 5, 3, 4, 5, 3, 6, 6, 8, 7, 9],
+        [4, 4, 5, 2, 3, 1, 2, 3, 7, 6, 3, 4, 3, 5, 5, 8],
+    ];
+
+    [Fact]
+    public void SplitVariancesAndAutocovariancesMatchR()
+    {
+        // R var on each half and acf(type="covariance") at lags 0..7.
+        // W=2.955357142857143, pooled variance=5.533854166666666.
+        // The final pair exceeds the previous one, so Geyer's monotone rule binds.
+        var chains = Example();
+        Assert.Equal(1.368386778888358, ChainDiagnostics.SplitRHat(chains), 12);
+        Assert.Equal(4.866180048661801, ChainDiagnostics.EffectiveSampleSize(chains), 11);
+        foreach (var chain in chains)
+        {
+            for (var start = 0; start < 16; start += 8)
+            {
+                var mean = chain.Skip(start).Take(8).Average();
+                for (var i = start; i < start + 8; i++)
+                {
+                    chain[i] -= mean;
+                }
+            }
+        }
+
+        // The centred example truncates at its second pair.
+        Assert.Equal(0.9354143466934853, ChainDiagnostics.SplitRHat(chains), 12);
+        Assert.Equal(20.926898108947217, ChainDiagnostics.EffectiveSampleSize(chains), 10);
+    }
+
+    [Fact]
+    public void StridedOddChainsKeepBothEndsAndValidateTheMiddle()
+    {
+        var data = new double[17 * 4];
+        var view = new TensorSpan<double>(data, [2, 17], [1, 4]);
+        var chains = Example();
+        for (var c = 0; c < 2; c++)
+        {
+            for (var i = 0; i < 16; i++)
+            {
+                view[c, i < 8 ? i : i + 1] = chains[c][i];
+            }
+
+            view[c, 8] = double.MaxValue;
+        }
+
+        Assert.Equal(ChainDiagnostics.SplitRHat(chains), ChainDiagnostics.SplitRHat(view), 12);
+        Assert.Equal(ChainDiagnostics.EffectiveSampleSize(chains), ChainDiagnostics.EffectiveSampleSize(view), 12);
+        view[1, 8] = double.NaN;
+        Assert.True(double.IsNaN(ChainDiagnostics.SplitRHat(view)));
+        Assert.True(double.IsNaN(ChainDiagnostics.EffectiveSampleSize(view)));
+    }
+
+    [Theory]
+    [InlineData(900)]
+    [InlineData(-900)]
+    public void DiagnosticsAreInvariantToScalingAndTranslation(int exponent)
+    {
+        var scaled = Example().Select(row => row.Select(x => Math.ScaleB(1024 + x, exponent)).ToArray()).ToArray();
+        Assert.Equal(1.368386778888358, ChainDiagnostics.SplitRHat(scaled), 12);
+        Assert.Equal(4.866180048661801, ChainDiagnostics.EffectiveSampleSize(scaled), 11);
+    }
+
+    [Fact]
+    public void ConstantShortAndInvalidChainsHaveExplicitOutcomes()
+    {
+        double[][] constant = [[3, 3, 3, 3], [3, 3, 3, 3]];
+        Assert.True(double.IsNaN(ChainDiagnostics.SplitRHat(constant)));
+        Assert.True(double.IsNaN(ChainDiagnostics.EffectiveSampleSize(constant)));
+        double[][] stuck = [[1, 1, 1, 1], [2, 2, 2, 2]];
+        Assert.True(double.IsPositiveInfinity(ChainDiagnostics.SplitRHat(stuck)));
+        double[][] tooShort = [[1, 2, 3]];
+        Assert.True(double.IsNaN(ChainDiagnostics.EffectiveSampleSize(tooShort)));
+        double[][] uneven = [[1, 2], [1, 2, 3]];
+        Assert.Throws<ArgumentException>(() => ChainDiagnostics.SplitRHat(uneven));
+        Assert.Throws<ArgumentException>(() => ChainDiagnostics.SplitRHat(new ReadOnlyTensorSpan<double>(new double[8], [8])));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChainDiagnostics.SplitRHat(Array.Empty<double[]>()));
+    }
+
+    [Fact]
+    public void WeightedEstimatesRespectScaleAndIgnoreZeroMass()
+    {
+        var x = Example();
+        var weights = x.Select(c => c.Select(_ => double.MaxValue).ToArray()).ToArray();
+        Assert.Equal(ChainDiagnostics.EffectiveSampleSize(x), ChainDiagnostics.EffectiveSampleSize(x, weights), 11);
+        var data = x.SelectMany(c => c).ToArray();
+        var matrix = new ReadOnlyTensorSpan<double>(data, [2, 16]);
+        var cells = new double[64];
+        var w = new TensorSpan<double>(cells, [2, 16], [32, 2]);
+        Assert.True(double.IsNaN(ChainDiagnostics.EffectiveSampleSize(matrix, w)));
+        w[0, 0] = 1;
+        Assert.Equal(1, ChainDiagnostics.EffectiveSampleSize(matrix, w));
+        w[1, 4] = 2;
+        w[0, 7] = 3;
+        var size = ChainDiagnostics.EffectiveSampleSize(matrix, w);
+        Assert.True(double.IsFinite(size) && size > 0);
+        data[1] = double.NaN;
+        Assert.Equal(size, ChainDiagnostics.EffectiveSampleSize(matrix, w));
+        var scaled = cells.Select(value => value * 1e200).ToArray();
+        Assert.Equal(size, ChainDiagnostics.EffectiveSampleSize(matrix,
+            new ReadOnlyTensorSpan<double>(scaled, [2, 16], [32, 2])), 12);
+        weights[0][0] = -1;
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChainDiagnostics.EffectiveSampleSize(x, weights));
+        Assert.Throws<ArgumentException>(() => ChainDiagnostics.EffectiveSampleSize(x, weights[..1]));
+    }
+}

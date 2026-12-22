@@ -1,0 +1,421 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Globalization;
+
+namespace Axiotypic.Language.Annotations;
+
+public class SentenceTests
+{
+    [Fact]
+    public void FormatSentencePreservesTokenRowsAndText()
+    {
+        var sentence = Sentence.FromConllu("# text = The cat is drinking milk.\n" + TheCatIsDrinkingMilk);
+        var formatted = sentence.ToString();
+        Assert.Contains("# text = The cat is drinking milk.\n", formatted, StringComparison.Ordinal);
+        Assert.Contains(TheCatIsDrinkingMilk, formatted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FormatSentence_WithLongText_DoesNotUseFixedBufferLimit()
+    {
+        var token = Token.ParseInvariant("1\tcat\tcat\tNOUN\tNN\tNumber=Sing\t0\troot\t_\t_");
+        var text = new string('a', 3000);
+        var sentence = new Sentence
+        {
+            Text = text,
+            Tokens = [token],
+            Comments = []
+        };
+
+        var formatted = sentence.ToString();
+
+        Assert.Contains("# text = " + text, formatted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GetRepeatableHashCode_ReturnsExpectedValue()
+    {
+        var tokens = TheCatIsDrinkingMilk
+            .Split("\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(Token.ParseInvariant);
+
+        var sentence = new Sentence
+        {
+            Text = "He ate a dog.",
+            Tokens = [.. tokens],
+            Comments = []
+        };
+
+        Assert.Equal(10576664561460501131u, sentence.GetRepeatableHashCode());
+    }
+
+    private const string TheCatIsDrinkingMilk =
+        "1\tThe\tthe\tDET\tDT\tDefinite=Def|PronType=Art\t2\tdet\t_\t_" + "\n" +
+        "2\tcat\tcat\tNOUN\tNN\tNumber=Sing\t4\tnsubj\t_\t_" + "\n" +
+        "3\tis\tbe\tAUX\tVBZ\tMood=Ind|Number=Sing|Person=3|Tense=Pres|VerbForm=Fin\t4\taux\t_\t_" + "\n" +
+        "4\tdrinking\tdrink\tVERB\tVBG\tTense=Pres|VerbForm=Part\t0\troot\t_\t_" + "\n" +
+        "5\tmilk\tmilk\tNOUN\tNN\tNumber=Sing\t4\tobj\t_\t_" + "\n" +
+        "6\t.\t.\tPUNCT\t.\t_\t4\tpunct\t_\t_" + "\n";
+
+    [Fact]
+    public void FromConllu_HeCanSwimAndMustPractiseEveryDay()
+    {
+        var sentence = Sentence.FromConllu(ExampleSentenceDefinitions.HeCanSwimAndMustPractiseEveryDay);
+        Assert.Equal("He can swim and must practise every day, but he might rest tomorrow.", sentence.Text);
+        Assert.Equal(15, sentence.Tokens.Count);
+    }
+
+    [Fact]
+    public void FromConllu_TheDogIsRunningAndTheHorseIsWalking()
+    {
+        var sentence = Sentence.FromConllu(ExampleSentenceDefinitions.TheDogIsRunningAndTheHorseIsWalking);
+        Assert.Equal("The dog is running and the horse is walking, but the snail is crawling and the duck is swimming and the bird is flying.", sentence.Text);
+        Assert.Equal(26, sentence.Tokens.Count);
+    }
+
+    [Fact]
+    public void FromConllu_TheCakeWasEatenByTheChildren()
+    {
+        var sentence = Sentence.FromConllu(ExampleSentenceDefinitions.TheCakeWasEatenByTheChildren);
+        Assert.Equal("The cake was eaten by the children, who were praised by their teacher.", sentence.Text);
+        Assert.Equal(15, sentence.Tokens.Count);
+    }
+
+    [Fact]
+    public void FromConllu_WithMultiwordToken_GroupsRangeAndWords()
+    {
+        const string conllu =
+            "# text = I can't go.\n" +
+            "1\tI\tI\tPRON\tPRP\tCase=Nom|Number=Sing|Person=1|PronType=Prs\t4\tnsubj\t_\t_\n" +
+            "2-3\tcan't\t_\t_\t_\t_\t_\t_\t_\t_\n" +
+            "2\tca\tcan\tAUX\tMD\tVerbForm=Fin\t4\taux\t_\t_\n" +
+            "3\tn't\tnot\tPART\tRB\tPolarity=Neg\t4\tadvmod\t_\t_\n" +
+            "4\tgo\tgo\tVERB\tVB\tVerbForm=Inf\t0\troot\t_\tSpaceAfter=No\n" +
+            "5\t.\t.\tPUNCT\t.\t_\t4\tpunct\t_\t_\n";
+
+        var sentence = Sentence.FromConllu(conllu);
+
+        Assert.Equal("I can't go.", sentence.Text);
+        Assert.Equal(4, sentence.Tokens.Count);
+        Assert.True(sentence.Tokens[1].IsMultiwordToken);
+        Assert.Equal(2, sentence.Tokens[1].Words.Count);
+        Assert.Equal(5, sentence.Words.Count);
+    }
+
+    [Fact]
+    public void Words_AfterReplacingTokens_ReflectsTheNewTokens()
+    {
+        // A record's copy constructor copies private fields too, so the cached word list used to
+        // survive `with { Tokens = … }` and report the previous sentence's words — silently, and
+        // only when Words had been read before the copy. Which is exactly what a validate-then-
+        // rewrite pipeline does.
+        var sentence = Sentence.FromConllu(ExampleSentenceDefinitions.TheCakeWasEatenByTheChildren);
+
+        Assert.NotEmpty(sentence.Words);
+
+        var replaced = sentence with
+        {
+            Tokens =
+            [
+                .. sentence.Tokens.Select(t => t with
+                {
+                    Words = [.. t.Words.Select(w => w with { Lemma = (TokenText)"replaced" })],
+                })
+            ],
+        };
+
+        Assert.All(replaced.Words, w => Assert.Equal("replaced", w.Lemma?.ToString()));
+    }
+
+    [Fact]
+    public void Words_ReadTwiceWithoutChange_ReturnsTheSameInstance()
+    {
+        var sentence = Sentence.FromConllu(ExampleSentenceDefinitions.TheCakeWasEatenByTheChildren);
+
+        Assert.Same(sentence.Words, sentence.Words);
+    }
+
+    [Fact]
+    public void ConcurrentReadersOfACopySeeOnlyItsOwnWords()
+    {
+        var original = Sentence.FromConllu(TheCatIsDrinkingMilk);
+        var originalWords = original.Words;
+        var copy = original with { Tokens = [original.Tokens[1]] };
+
+        Parallel.For(0, 64, _ =>
+        {
+            var words = copy.Words;
+            Assert.Same(originalWords[1], Assert.Single(words));
+            Assert.Same(words, copy.Words);
+        });
+
+        Assert.Same(originalWords, original.Words);
+    }
+
+    [Fact]
+    public void FromConllu_WithHugeMultiwordRange_ThrowsFormatExceptionWithoutOverflow()
+    {
+        const string conllu =
+            "# text = overflow\n" +
+            "1-2147483647\thuge\t_\t_\t_\t_\t_\t_\t_\t_\n" +
+            "1\thuge\thuge\tADJ\tJJ\t_\t0\troot\t_\t_\n";
+
+        _ = Assert.Throws<FormatException>(() => Sentence.FromConllu(conllu));
+    }
+
+    [Fact]
+    public void TryFormat_WhenBufferTooSmall_ZerosCharsWritten()
+    {
+        var sentence = Sentence.FromConllu(ExampleSentenceDefinitions.HeCanSwimAndMustPractiseEveryDay);
+        Span<char> buffer = stackalloc char[12];
+
+        var ok = sentence.TryFormat(buffer, out var charsWritten, default, CultureInfo.InvariantCulture);
+
+        Assert.False(ok);
+        Assert.Equal(0, charsWritten);
+    }
+
+    [Fact]
+    public void Sentence_EqualsAndGetHashCode_RemainStableAfterAccessingWords()
+    {
+        var s1 = Sentence.FromConllu(ExampleSentenceDefinitions.TheCakeWasEatenByTheChildren);
+        var s2 = Sentence.FromConllu(ExampleSentenceDefinitions.TheCakeWasEatenByTheChildren);
+
+        Assert.Equal(s1, s2);
+        var hashBefore = s1.GetHashCode();
+        _ = s1.Words;
+        var hashAfter = s1.GetHashCode();
+
+        Assert.Equal(hashBefore, hashAfter);
+        Assert.Equal(s1, s2);
+    }
+
+    [Fact]
+    public void ReadOnlyWordFeatureCollection_And_UniversalFeatureValues_RegressionChecks()
+    {
+        Assert.False(ReadOnlyWordFeatureCollection.TryParse("Number=Sing|Number=Plur", CultureInfo.InvariantCulture, out _));
+        Assert.Equal("Fin", UniversalFeatureValues.VerbFormFinite.ToString());
+        Assert.Equal("Inf", UniversalFeatureValues.VerbFormInfinitive.ToString());
+        Assert.False(Token.TryParse("1-2\tcannot\t_\t_\t_\t_\t_\t_\t_\t_\n1\tcan\tcan\tAUX\tMD\t_\t0\troot\t_\t_", CultureInfo.InvariantCulture, out _));
+    }
+
+    // Rows with only the columns that a test needs: ID, FORM and MISC.
+    private static string Row(string id, string form, string misc = "_")
+    {
+        return $"{id}\t{form}\t{form}\tNOUN\t_\t_\t_\t_\t_\t{misc}";
+    }
+
+    private static string Lines(params string[] lines)
+    {
+        return string.Join('\n', lines);
+    }
+
+    [Fact]
+    public void FromConlluSkipsEmptyNodes()
+    {
+        const string emptyNode = "\t_\t_\tPRON\t_\t_\t_\t_\t2:nsubj\t_";
+        const string range = "2-3\tcan't\t_\t_\t_\t_\t_\t_\t_\t_";
+
+        var sentence = Sentence.FromConllu(Lines(
+            "0.1" + emptyNode, Row("1", "I"), "1.1" + emptyNode, range, Row("2", "ca"), "2.1" + emptyNode, Row("3", "n't"),
+            "3.1" + emptyNode));
+
+        Assert.Equal(["I", "can't"], sentence.Tokens.Select(t => t.Text.ToString()));
+        Assert.Equal([1, 2, 3], sentence.Words.Select(w => w.Index));
+        Assert.EndsWith(
+            "\n" + Lines(Row("1", "I"), range, Row("2", "ca"), Row("3", "n't")) + "\n\n",
+            sentence.ToString(),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FromConlluRefusesAnEmptyNodeWithoutTenColumns()
+    {
+        Assert.Throws<FormatException>(() => Sentence.FromConllu(Lines(Row("1", "I"), "1.1\t_\t_")));
+    }
+
+    [Theory]
+    [InlineData("1 1")]
+    [InlineData("2")]
+    [InlineData("1 3")]
+    [InlineData("1 2 1")]
+    [InlineData("1-2 1 2 2")]
+    [InlineData("1-2 1 2 2-3 2 3")]
+    public void FromConlluRefusesWordsThatAreNotNumberedInOrderFromOne(string ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var rows = ids.Split(' ').Select(id => Row(id, "a"));
+        Assert.Throws<FormatException>(() => Sentence.FromConllu(string.Join('\n', rows)));
+    }
+
+    [Theory]
+    [InlineData("# text = Yo")]
+    [InlineData("1\tYo\tyo\tINTJ\t_\t_\t0\troot\t_\t_")]
+    [InlineData("2\tYo\tyo\tINTJ\t_\t_\t1\tconj\t_\t_")]
+    public void FromConlluRefusesASecondSentence(string next)
+    {
+        Assert.Throws<FormatException>(() => Sentence.FromConllu(Lines("# text = Hi", Row("1", "Hi"), "", next)));
+    }
+
+    [Fact]
+    public void FromConlluAllowsBlankLinesRoundASentence()
+    {
+        var sentence = Sentence.FromConllu("\r\n\r\n# text = Hi\r\n\r\n" + Row("1", "Hi") + "\r\n\r\n\r\n");
+        Assert.Equal("Hi", sentence.Text);
+        Assert.Single(sentence.Tokens);
+    }
+
+    [Fact]
+    public void CommentsAreReadAndWrittenInOrder()
+    {
+        var sentence = Sentence.FromConllu(Lines(
+            "# newdoc id = d1", "# sent_id = d1.s4", "# text = Hallo", "# lang = de", "# text_en = Hello", "#", "# checked",
+            Row("1", "Hallo")));
+
+        Assert.Equal("d1.s4", sentence.Id);
+        Assert.Equal("de", sentence.Language?.ToString());
+        Assert.Equal("Hallo", sentence.Text);
+        Assert.Equal(["# newdoc id = d1", "# text_en = Hello", "#", "# checked"], sentence.Comments);
+
+        var written = sentence.ToString();
+        Assert.Equal(
+            Lines("# sent_id = d1.s4", "# lang = de", "# text = Hallo", "# newdoc id = d1", "# text_en = Hello", "#", "# checked",
+                Row("1", "Hallo"), "", ""),
+            written);
+        Assert.Equal(sentence, Sentence.FromConllu(written));
+    }
+
+    [Fact]
+    public void ALanguageThatCannotBeReadStaysInTheComments()
+    {
+        var conllu = Lines("# sent_id = s1", "# text = a", "# lang = not a tag", Row("1", "a"), "", "");
+        var sentence = Sentence.FromConllu(conllu);
+        Assert.Null(sentence.Language);
+        Assert.Equal(["# lang = not a tag"], sentence.Comments);
+        Assert.Equal(conllu, sentence.ToString());
+    }
+
+    [Fact]
+    public void PropertiesReplaceCommentsWithTheSameName()
+    {
+        var sentence = new Sentence
+        {
+            Index = 7,
+            Text = "a",
+            Language = LanguageTag.EnglishUk,
+            Tokens = [Token.ParseInvariant(Row("1", "a"))],
+            Comments = ["# sent_id = old", "#text=old", "# LANG = fr", "# note = kept"],
+        };
+
+        Assert.Equal(
+            Lines("# sent_id = 7", "# lang = en-GB", "# text = a", "# note = kept", Row("1", "a"), "", ""),
+            sentence.ToString());
+    }
+
+    [Theory]
+    [InlineData("#text = Go now.")]
+    [InlineData("# text  =  Go now.")]
+    [InlineData("#  Text=Go now.")]
+    public void FromConlluAllowsOtherSpacingInTheTextComment(string comment)
+    {
+        var sentence = Sentence.FromConllu(Lines(comment, Row("1", "Go")));
+        Assert.Equal("Go now.", sentence.Text);
+        Assert.Empty(sentence.Comments);
+    }
+
+    [Fact]
+    public void FromConlluIgnoresAByteOrderMark()
+    {
+        Assert.Equal("Hi", Sentence.FromConllu("\uFEFF# text = Hi\n" + Row("1", "Hi")).Text);
+        Assert.Equal("Hi", Sentence.FromConllu("\uFEFF" + Row("1", "Hi")).Text);
+    }
+
+    [Fact]
+    public void WithoutATextCommentTheTokensAreJoinedAsSpaceAfterSays()
+    {
+        var sentence = Sentence.FromConllu(Lines(
+            Row("1", "I"), "2-3\tcan't\t_\t_\t_\t_\t_\t_\t_\tSpaceAfter=No", Row("2", "ca"), Row("3", "n't"), Row("4", ","),
+            Row("5", "sorry", "SpaceAfter=No"), Row("6", ".", "SpaceAfter=No")));
+
+        Assert.Equal("I can't, sorry.", sentence.Text);
+    }
+
+    // NEL, FF and the Unicode line and paragraph separators can occur inside a field.
+    [Theory]
+    [InlineData("a\u0085b")]
+    [InlineData("a\fb")]
+    [InlineData("a\u2028b")]
+    [InlineData("a\u2029b")]
+    public void OnlyCarriageReturnsAndLineFeedsEndARow(string gloss)
+    {
+        var row = Row("1", "a", "Gloss=" + gloss);
+        Assert.Equal(row, Token.ParseInvariant(row).ToString());
+
+        foreach (var newLine in new[] { "\n", "\r", "\r\n" })
+        {
+            var sentence = Sentence.FromConllu(string.Join(newLine, "# text = " + gloss, row, Row("2", "b")));
+            Assert.Equal(gloss, sentence.Text);
+            Assert.Equal(row, sentence.Tokens[0].ToString());
+            Assert.Equal(2, sentence.Tokens.Count);
+
+            var multiword = string.Join(newLine, "1-2\tab\t_\t_\t_\t_\t_\t_\t_\t_", row, Row("2", "b"));
+            Assert.Equal(2, Token.ParseInvariant(multiword).Words.Count);
+        }
+    }
+
+    [Theory]
+    [InlineData("\t")]
+    [InlineData("\r")]
+    [InlineData("\n")]
+    [InlineData("\n2\tb\tb\tNOUN\t_\t_\t_\t_\t_\t_")]
+    public void ToStringRefusesAFieldThatWouldAddAColumnOrARow(string terminator)
+    {
+        var word = Word.Parse(Row("1", "a"), CultureInfo.InvariantCulture);
+        var next = word with { Index = 2 };
+        var text = "a" + terminator;
+
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Form = (TokenText)text }] });
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Lemma = (TokenText)text }] });
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { AltPos = (PosTag)text }] });
+        AssertCannotBeWritten(new Token { Text = (TokenText)text, Words = [word, next] });
+
+        var sentence = Sentence.FromConllu(Row("1", "a"));
+        Assert.Throws<FormatException>(() => (sentence with { Id = text }).ToString());
+    }
+
+    private static void AssertCannotBeWritten(Token token)
+    {
+        Assert.Throws<FormatException>(() => token.ToString());
+        Assert.Throws<FormatException>(() => token.TryFormat(new char[1000], out _));
+        Assert.Throws<FormatException>(() => new Sentence { Text = "a", Tokens = [token], Comments = [] }.ToString());
+    }
+
+    [Theory]
+    [InlineData("# a\nb")]
+    [InlineData("# a\rb")]
+    [InlineData("1\ta\ta\tNOUN\t_\t_\t_\t_\t_\t_")]
+    [InlineData("")]
+    public void ToStringRefusesACommentThatIsNotOneCommentLine(string comment)
+    {
+        var sentence = Sentence.FromConllu(Row("1", "a")) with { Comments = [comment] };
+        Assert.Throws<FormatException>(() => sentence.ToString());
+    }
+
+    [Fact]
+    public void ACommentCanContainATab()
+    {
+        var conllu = Lines("# sent_id = s1", "# text = a", "# table = x\ty", Row("1", "a"), "", "");
+        Assert.Equal(conllu, Sentence.FromConllu(conllu).ToString());
+    }
+
+    [Theory]
+    [InlineData("Hi.\nThere.")]
+    [InlineData("Hi.\rThere.")]
+    [InlineData("Hi.\r\nThere.")]
+    public void ALineBreakInTheTextIsWrittenAsASpace(string text)
+    {
+        var sentence = Sentence.FromConllu(Row("1", "a")) with { Text = text };
+        Assert.Equal("Hi. There.", Sentence.FromConllu(sentence.ToString()).Text);
+    }
+}

@@ -1,0 +1,47 @@
+# Measurements
+
+The Measurements family defines variables, records observations and projects them into Numerics. All three
+packages target .NET 11 and, like every Axiotypic package, share [one version](../docs/versioning.md).
+
+| Task | Package references |
+| --- | --- |
+| Define variables, scales, domains, codebooks and units | [Axiotypic.Measurements](src/Axiotypic.Measurements/README.md) |
+| Record values and missing responses or exchange batches and datasets | [Axiotypic.Observations](src/Axiotypic.Observations/README.md) |
+| Analyze an existing survey column or array | [Axiotypic.Measurements.Numerics](src/Axiotypic.Measurements.Numerics/README.md) |
+| Project recorded observations into series and frames | `Axiotypic.Observations` and `Axiotypic.Measurements.Numerics` |
+
+Both recording and analysis bring in the definitions package. Recording works without Numerics.
+Analyzing existing columns works without the recording package. The same .NET APIs serve C# and F#.
+
+## Install
+
+[Add the Axiotypic feed](../docs/versioning.md#use-the-feed) on feedz.io to your NuGet configuration, alongside
+nuget.org. To record observations and project them into Numerics, run these commands from your project directory.
+
+```shell
+dotnet package add Axiotypic.Observations
+dotnet package add Axiotypic.Measurements.Numerics
+```
+
+For definitions alone, run `dotnet package add Axiotypic.Measurements`. Keep every Axiotypic package you reference,
+including Values and Numerics, at the same version. For F# units of measure, add
+[Axiotypic.Values.FSharp](../values/src/Axiotypic.Values.FSharp/README.md) for quantity bindings and
+[Axiotypic.Numerics.FSharp](../numerics/src/Axiotypic.Numerics.FSharp/README.md) for measured reductions.
+
+## Upgrade from 0.3.0
+
+Measurements 0.3.0, on GitHub Packages, was the family's last release with a version of its own. From 0.19.0 every
+Axiotypic package shares one version and comes from feedz.io.
+
+1. Change the feed from GitHub Packages to feedz.io.
+2. Update every Axiotypic package you reference to the same version, 0.19.0 or later.
+3. Read the [release notes](https://github.com/axiotypic/axiotypic-dotnet/releases) for changes since 0.3.0.
+
+Before each release, the [package checks](eng/README.md) compare the public APIs of all three packages with a
+baseline release, now 0.3.0, and read its version 1 exchange fixtures. Existing catalogs, batches and datasets
+need no migration. Package versions and variable revisions are independent. Keep the same definition ID when
+upgrading the library alone.
+
+The [catalog](test/Fixtures/catalogue-v1.json) and [dataset](test/Fixtures/observations-v1.json)
+show the exchange format. For an end-to-end example, see the [F# consumer](test/PackageConsumers/Analysis.FSharp.Tests/Program.fs)
+that records seconds, stores minutes and computes the mean of the observed durations in seconds.

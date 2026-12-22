@@ -1,0 +1,87 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modelling;
+
+namespace Axiotypic.Numerics.Regression;
+
+/// <summary>Criterion for estimating the covariance of Gaussian group effects.</summary>
+public enum MixedModelMethod
+{
+    /// <summary>Restricted maximum likelihood for Gaussian data, Laplace for counts.</summary>
+    Automatic,
+    /// <summary>Gaussian maximum likelihood with profiled residual variance.</summary>
+    MaximumLikelihood,
+    /// <summary>Gaussian restricted maximum likelihood (REML).</summary>
+    RestrictedMaximumLikelihood,
+    /// <summary>First-order Laplace approximation to the marginal count likelihood.</summary>
+    Laplace,
+}
+
+/// <summary>Fits regression specifications with one or more independent Gaussian varying blocks.</summary>
+public static class GeneralizedLinearMixedModel
+{
+    /// <summary>Estimates population coefficients, group covariance matrices and conditional group modes.</summary>
+    /// <remarks>
+    /// Uses a dense penalised system. The tolerance applies to the projected gradient of the negative
+    /// log likelihood. Check the status before reading estimates and inspect singular fits separately.
+    /// </remarks>
+    public static MixedModelFit Fit(RegressionSpec spec, MixedModelMethod method = MixedModelMethod.Automatic,
+        int maxIterations = 300, double tolerance = 1e-6)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxIterations);
+        if (!double.IsFinite(tolerance) || tolerance <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(tolerance));
+        }
+
+        if (spec.Varying.Count == 0)
+        {
+            throw new ArgumentException("Supply at least one varying block.", nameof(spec));
+        }
+
+        var gaussian = spec.Response is GaussianResponse;
+        if (method == MixedModelMethod.Automatic)
+        {
+            method = gaussian ? MixedModelMethod.RestrictedMaximumLikelihood : MixedModelMethod.Laplace;
+        }
+
+        if (gaussian ? method is not (MixedModelMethod.MaximumLikelihood or MixedModelMethod.RestrictedMaximumLikelihood)
+            : method != MixedModelMethod.Laplace)
+        {
+            throw new ArgumentException("Choose ML or REML for Gaussian data and Laplace for counts.", nameof(method));
+        }
+
+        if (spec.Missing.Count != 0)
+        {
+            return new(spec, method, FitStatus.MissingData);
+        }
+
+        // Retain the fixed solver's rank and separation checks and its starting values for count models.
+        var population = GeneralizedLinearModel.Fit(new RegressionSpec(spec.Design, spec.Response, spec.Link, spec.Offset));
+        if (population.Status != FitStatus.Success)
+        {
+            return new(spec, method, population.Status);
+        }
+
+        foreach (var block in spec.Varying)
+        {
+            try
+            {
+                LeastSquares.Create(block.Design.AsTensorSpan());
+            }
+            catch (InvalidOperationException)
+            {
+                return new(spec, method, FitStatus.RankDeficient);
+            }
+        }
+
+        if (population is GaussianFit linear && (!linear.HasResidualVariance || linear.IsExact))
+        {
+            return new(spec, method, FitStatus.NotConverged);
+        }
+
+        return new MixedModelSolver(spec, method).Fit(population.Coefficients, maxIterations, tolerance);
+    }
+}

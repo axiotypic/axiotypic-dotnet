@@ -1,0 +1,75 @@
+<Solution>
+  <Folder Name="/Bayesian/">
+    <Project Path="bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj" />
+    <Project Path="bayesian/src/Axiotypic.Bayesian.FSharp/Axiotypic.Bayesian.FSharp.fsproj" />
+    <Project Path="bayesian/test/Axiotypic.Bayesian.Tests/Axiotypic.Bayesian.Tests.csproj" />
+    <Project Path="bayesian/test/Axiotypic.Bayesian.FSharp.Tests/Axiotypic.Bayesian.FSharp.Tests.fsproj" />
+  </Folder>
+  <Folder Name="/Collections/">
+    <Project Path="collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
+    <Project Path="collections/test/Axiotypic.Collections.Tests/Axiotypic.Collections.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Globalization/">
+    <Project Path="globalization/src/Axiotypic.Globalization/Axiotypic.Globalization.csproj" />
+    <Project Path="globalization/test/Axiotypic.Globalization.Tests/Axiotypic.Globalization.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Language/">
+    <Project Path="language/src/Axiotypic.Language.Annotations/Axiotypic.Language.Annotations.csproj" />
+    <Project Path="language/test/Axiotypic.Language.Annotations.Tests/Axiotypic.Language.Annotations.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Language EF Core/">
+    <Project Path="language-efcore/src/Axiotypic.Language.Annotations.EntityFrameworkCore/Axiotypic.Language.Annotations.EntityFrameworkCore.csproj" />
+    <Project Path="language-efcore/test/Axiotypic.Language.Annotations.EntityFrameworkCore.Tests/Axiotypic.Language.Annotations.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Localization/">
+    <Project Path="localization/src/Axiotypic.Localization.Generators/Axiotypic.Localization.Generators.csproj" />
+    <Project Path="localization/src/Axiotypic.Localization.Resources/Axiotypic.Localization.Resources.csproj" />
+    <Project Path="localization/test/Axiotypic.Localization.Generators.Tests/Axiotypic.Localization.Generators.Tests.csproj" />
+    <Project Path="localization/test/Axiotypic.Localization.Functional.Tests/Axiotypic.Localization.Functional.Tests.csproj" />
+    <Project Path="localization/test/Axiotypic.Localization.Resources.Tests/Axiotypic.Localization.Resources.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Measurements/">
+    <Project Path="measurements/src/Axiotypic.Measurements/Axiotypic.Measurements.csproj" />
+    <Project Path="measurements/src/Axiotypic.Measurements.Numerics/Axiotypic.Measurements.Numerics.csproj" />
+    <Project Path="measurements/src/Axiotypic.Observations/Axiotypic.Observations.csproj" />
+    <Project Path="measurements/test/Axiotypic.Measurements.Tests/Axiotypic.Measurements.Tests.csproj" />
+    <Project Path="measurements/test/Axiotypic.Measurements.FSharp.Tests/Axiotypic.Measurements.FSharp.Tests.fsproj" />
+    <Project Path="measurements/test/Axiotypic.Measurements.Numerics.Tests/Axiotypic.Measurements.Numerics.Tests.csproj" />
+    <Project Path="measurements/test/Axiotypic.Measurements.Numerics.FSharp.Tests/Axiotypic.Measurements.Numerics.FSharp.Tests.fsproj" />
+    <Project Path="measurements/test/Axiotypic.Observations.Tests/Axiotypic.Observations.Tests.csproj" />
+    <Project Path="measurements/test/Axiotypic.Observations.FSharp.Tests/Axiotypic.Observations.FSharp.Tests.fsproj" />
+    <Project Path="measurements/benchmarks/Axiotypic.Observations.Benchmarks/Axiotypic.Observations.Benchmarks.csproj" />
+  </Folder>
+  <Folder Name="/Numerics/">
+    <Project Path="numerics/src/Axiotypic.Modelling/Axiotypic.Modelling.csproj" />
+    <Project Path="numerics/test/Axiotypic.Modelling.Tests/Axiotypic.Modelling.Tests.csproj" />
+    <Project Path="numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
+    <Project Path="numerics/test/Axiotypic.Numerics.Regression.Tests/Axiotypic.Numerics.Regression.Tests.csproj" />
+    <Project Path="numerics/src/Axiotypic.Numerics.Ranges/Axiotypic.Numerics.Ranges.csproj" />
+    <Project Path="numerics/test/Axiotypic.Numerics.Ranges.Tests/Axiotypic.Numerics.Ranges.Tests.csproj" />
+    <Project Path="numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <Project Path="numerics/src/Axiotypic.Numerics.FSharp/Axiotypic.Numerics.FSharp.fsproj" />
+    <Project Path="numerics/test/Axiotypic.Numerics.Tests/Axiotypic.Numerics.Tests.csproj" />
+    <Project Path="numerics/test/Axiotypic.Numerics.FSharp.Tests/Axiotypic.Numerics.FSharp.Tests.fsproj" />
+    <Project Path="numerics/benchmarks/Axiotypic.Numerics.Benchmarks/Axiotypic.Numerics.Benchmarks.csproj" />
+  </Folder>
+  <Folder Name="/Outcomes/">
+    <Project Path="outcomes/src/Axiotypic.Notifications/Axiotypic.Notifications.csproj" />
+    <Project Path="outcomes/src/Axiotypic.Outcomes.Generators/Axiotypic.Outcomes.Generators.csproj" />
+    <Project Path="outcomes/src/Axiotypic.Outcomes/Axiotypic.Outcomes.csproj" />
+    <Project Path="outcomes/test/Axiotypic.Notifications.Tests/Axiotypic.Notifications.Tests.csproj" />
+    <Project Path="outcomes/test/Axiotypic.Outcomes.Tests/Axiotypic.Outcomes.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Values/">
+    <Project Path="values/src/Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj" />
+    <Project Path="values/test/Axiotypic.Values.Primitives.Tests/Axiotypic.Values.Primitives.Tests.csproj" />
+    <Project Path="values/src/Axiotypic.Values.Abstractions/Axiotypic.Values.Abstractions.csproj" />
+    <Project Path="values/src/Axiotypic.Values.FSharp/Axiotypic.Values.FSharp.fsproj" />
+    <Project Path="values/src/Axiotypic.Values.Generators/Axiotypic.Values.Generators.csproj" />
+    <Project Path="values/src/Axiotypic.Values/Axiotypic.Values.csproj" />
+    <Project Path="values/test/Axiotypic.Values.Generators.Tests/Axiotypic.Values.Generators.Tests.csproj" />
+    <Project Path="values/test/Axiotypic.Values.FSharp.Tests/Axiotypic.Values.FSharp.Tests.fsproj" />
+    <Project Path="values/test/Axiotypic.Values.Tests/Axiotypic.Values.Tests.csproj" />
+    <Project Path="values/test/Axiotypic.Values.TestValues/Axiotypic.Values.TestValues.csproj" />
+  </Folder>
+</Solution>

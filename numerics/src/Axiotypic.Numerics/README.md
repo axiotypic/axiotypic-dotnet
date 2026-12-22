@@ -1,0 +1,828 @@
+# Axiotypic.Numerics
+
+`Sequence` accepts `IEnumerable<T>` inputs, `SpanPrimitives` accepts spans and tensor spans, and `SeriesPrimitives`
+accepts series.
+
+`SpanPrimitives` provides statistics, checked sums and element-wise equality by operator. It writes
+to a caller's span or returns a scalar. Median and quantiles rent scratch buffers and mode builds
+a frequency table. For element-wise math over spans, call `TensorPrimitives` directly.
+
+`SeriesPrimitives` adds the series forms of those statistics, and element-wise operations that
+allocate a new series for the result, carry the name across and drop categories and value labels.
+`Sum`, `Max` and `Min` call `TensorPrimitives`. Integer sums can wrap, and NaN propagates
+through both extrema. Use `SumChecked` to detect integer overflow. To write into an
+existing buffer or to work in place, call `TensorPrimitives` with `AsSpan()` and `AsReadOnlySpan()`.
+Choose the result type explicitly when the input's type cannot represent the calculation, such as
+`Sequence.Variance<int, double>(values)`. Input conversions use `CreateChecked`. An integer
+result truncates fractional division.
+
+## Tensor spans
+
+A series exposes its storage through `AsTensorSpan()` and `AsReadOnlyTensorSpan()`. Supply lengths and strides
+to select a view. Strides count elements. An empty series gives a rank-one view of length zero and can be
+shaped, for example, as `[0, 2]`. A null series gives the default tensor span (rank zero).
+
+```csharp
+using System.Numerics.Tensors;
+
+var data = Series.Create([1d, 10d, 3d, 20d, 5d, 30d]);
+var x = data.AsReadOnlyTensorSpan([3], [2]); // 1, 3, 5
+var mean = SpanPrimitives.Mean(x);          // 3
+var fit = LinearRegression.Fit(data.AsReadOnlyTensorSpan([3, 2]));
+var output = new double[600];
+NormalDistribution.Standard.Sample(output.AsTensorSpan([100, 6]), new Philox(42));
+```
+
+- Statistics, correlations, t-tests, goodness of fit, Shapiro–Wilk, statistical resampling and `NaNumberPrimitives`
+  take rank-one samples. Pass a `ReadOnlyTensorSpan<T>` for generic type inference. On a writable view,
+  call `view.AsReadOnlyTensorSpan()`. Contiguous samples use the span kernels directly. Strided samples
+  can use a pooled copy in logical order so that rounding, ties and missing-value rules stay the same.
+- `Quantiles` writes to a span or a rank-one tensor. A writable tensor passed to the in-place median
+  overload is sorted only at its logical positions. NA addition permits an exact input view as the destination.
+- `Series.Create` and `ReadOnlySeries.Create` copy a rank-one tensor. `Matrix.Create` copies a rank-two tensor,
+  taking its dimensions from the view. `TryAsTensorSpan` and `TryAsReadOnlyTensorSpan` expose a matrix without
+  copying when its rows are contiguous. The read-only matrix exposes only the read-only view.
+- `ChiSquaredTest.Independence` reads a rank-two table. `LinearRegression.Fit` takes two rank-one samples
+  or a single tensor with one row per pair and columns X and Y, as returned by `points.ToTensorSpan()`.
+- `Fill` and distribution `Sample` write any rank in logical row-major order, with the last index changing
+  fastest. Skipped storage consumes no draws. Writable destinations must have distinct elements.
+
+To compare contiguous and strided views with the span equivalents, run from the repository root.
+
+```shell
+dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- --filter "*TensorSpanBenchmarks*"
+```
+
+## Mode and variance
+
+Mode requires at least one value. A missing value makes the mode missing too. For example,
+the mode of 1, 2, 2 and NaN is NaN. A missing value is one that
+the element type reports as `IsNaN`, which covers floating NaN and the NA of `NaInt<T>` and `NaFloat<T>`.
+`NaValue<T>` is not a numeric type, so it has no mode here. Other values are compared with
+`EqualityComparer<T>.Default`. For tied final frequencies, the first value to reach that frequency wins.
+The result is converted only after the mode is chosen. The input is read at most once, stopping at the
+first missing value, and the count map uses memory proportional to its distinct values. The map uses the
+type's own hash codes, so many distinct values chosen to collide make mode take quadratic time.
+
+Sample variance requires at least two values and divides the sum of squared deviations by `n - 1`.
+Population variance requires at least one value and divides by `n`. Both use a supplied mean as the
+center, reuse available spans and materialize other input sequences once. Mean and
+variance use checked arithmetic, so choose an integer type wide enough for intermediate sums,
+differences and squares. IEEE NaN and infinity follow the arithmetic of the selected result type.
+
+A mean, variance or standard deviation with a `double`, `float`, `Half` or `BFloat16` result, or the NA form of one,
+is computed in `double`. The arithmetic mean of finite values stays finite in `double` even when their sum overflows.
+Variance and standard deviation preserve differences between neighboring large integers, including when you
+supply the mean for variance. The variance itself can still overflow or round to zero.
+Geometric and harmonic means with a `Half`, `BFloat16` or `float` result also accumulate in `double`.
+
+An integer or `decimal` result cannot hold NaN or NA. Mode, mean, median, variance, harmonic mean and
+checked sum then throw `OverflowException` with a message that says the input contains a missing value.
+A number outside the result type's range throws the same exception with its own overflow message. If an
+input has both faults, the message names the one reached first.
+Choose a result type such as `double` or `NaInt<T>` to get a missing result instead.
+
+## Floating-point summation
+
+The floating-point `SumChecked` overloads accept four `SummationCompensation` values.
+
+| Method | Evaluation |
+| --- | --- |
+| `None` | Tensor sum for a span of the result type, otherwise left to right |
+| `Pairwise` | Adjacent equal-sized blocks merge into a binary tree. Remaining blocks combine largest first |
+| `KahanBabushka` | A running sum with Kahan's subtraction correction |
+| `KahanBabushkaNeumaier` | A running sum and Neumaier's correction for larger addends |
+
+Compensated sums use the same order for span and sequence inputs. The streaming pairwise method retains at most
+64 partial sums. Empty inputs return zero. NaN propagates. A lone infinity keeps its sign, and
+opposite infinities produce NaN. IEEE overflow remains infinity. An unknown method is rejected
+even for empty input.
+
+## Quantiles
+
+`Quantile` takes one probability from 0 to 1. `Quantiles` takes several, or divides the data into equal
+intervals and returns the cut points. `QuantileMethod` names the nine methods of Hyndman and Fan as NumPy
+does. The default is `Linear`, which is also the default in NumPy and R.
+
+Positions outside the sample take its smallest or largest value. They are not extrapolated. A singleton
+repeats its value at each cut point. A missing value makes every quantile NaN. Name the result type for an
+integer or NA input, as in `series.Quantile<NaInt<int>, double>(0.9)`.
+
+## Skewness, kurtosis and Describe
+
+`Skewness` and `Kurtosis` are the sample forms, as `Variance` is. They need at least three and four values.
+`PopulationSkewness` and `PopulationKurtosis` are the uncorrected forms, which SciPy returns by default.
+Kurtosis is excess kurtosis, so a normal distribution has a kurtosis of zero. Data whose values are all the
+same has neither, and gives NaN.
+
+`Describe` returns the count, mean, sample standard deviation, extrema, quartiles, skewness and kurtosis. A
+statistic that needs more values than the sample has is NaN. A missing value makes every statistic except the
+count NaN.
+
+## Correlation
+
+`PearsonCorrelation` measures how close pairs lie to a straight line, and `SpearmanCorrelation` how
+consistently one value rises with the other. Equal values share the mean of their ranks. Both need at least
+two pairs. A missing value on either side, or a side whose values are all the same, gives NaN. To correlate
+two element types, name them and the result: `ages.PearsonCorrelation<int, double, double>(scores)`.
+
+## Pairwise distances and hierarchical clustering
+
+Use a rank-two `ReadOnlyTensorSpan<T>` with one observation per row and one feature per column.
+The input can have padding or strided features. Distances and merge heights use double precision.
+
+```csharp
+using Axiotypic.Numerics;
+using System.Numerics.Tensors;
+
+double[] points = [0, 0,  0, 1,  8, 8,  8, 9];
+var rows = new ReadOnlyTensorSpan<double>(points, [4, 2]);
+double[] distances = Distances.Pairwise(rows);
+var tree = HierarchicalClustering.FromDistances(distances, LinkageMethod.Average);
+int[] labels = tree.CutByCount(2);    // [0, 0, 1, 1]
+int[] nearby = tree.CutByDistance(1); // [0, 0, 1, 1]
+var ward = HierarchicalClustering.Fit(rows, LinkageMethod.Ward);
+```
+
+`Distances.Between(x, y, metric)` takes two nonempty spans of equal length. Choose Euclidean
+(the default), squared Euclidean, Manhattan, Chebyshev, cosine or correlation distance.
+Cosine and correlation return one minus the cosine similarity or Pearson correlation respectively.
+A missing value makes the affected distances NaN. So does a zero vector for cosine or a constant
+vector for correlation.
+
+`Pairwise` returns the strict upper triangle in SciPy condensed order. For four rows the pairs
+are (0,1), (0,2), (0,3), (1,2), (1,3), (2,3). To reuse a buffer, pass a span of at least
+`Distances.CondensedLength(n)` doubles as the second argument. `Distances.Cross(x, y, destination)`
+writes an m-by-n row-major matrix for m rows of x and n rows of y. `ToSquare` expands condensed
+distances into a row-major matrix with a zero diagonal. `ToCondensed` checks symmetry and the
+diagonal as it writes the upper triangle. The distance and matrix reduction APIs reject overlap
+between output and input elements before writing. Output can use padding between input rows.
+
+`Fit` takes at least two rows. `FromDistances` works on a copy of precomputed distances. All
+distances must be finite and nonnegative. Remove incomplete observations explicitly before
+clustering. Single and complete linkage use the minimum and maximum cross-cluster distance.
+Average gives equal weight to each observation, weighted gives equal weight to each child.
+Ward requires `Fit` with Euclidean distance. The nearest-neighbor chain takes quadratic time
+and stores n(n − 1)/2 distances plus linear workspace.
+
+`tree.Merges[i]` records the two child IDs, distance and observation count for node n + i.
+IDs below n identify original rows. `tree.Leaves` lists row indices from left to right.
+When distances tie, the chain prefers the previous neighbor, then the first active slot.
+The higher slot holds the merged cluster. This gives repeatable results, though another
+implementation can resolve ties differently.
+
+Cuts return zero-based cluster labels in original row order, numbered from left to right.
+`CutByDistance` includes merges exactly at the threshold. `CutByCount(k)` keeps all ties at
+the cut height together and can return fewer than k clusters. For k ≥ n every row stays separate.
+
+## Tensor reductions
+
+`TensorStatistics` reduces one dimension of a tensor of any positive rank. It provides
+`SumChecked`, `Mean` and sample and population forms of variance, standard deviation,
+skewness and excess kurtosis. Each result follows the corresponding span kernel's
+missing-value and sample-size rules.
+
+```csharp
+using Axiotypic.Numerics;
+using System.Numerics.Tensors;
+
+int[] data = [1, 10, 2, 20, 3, 30, 4, 40, 5, 50, 6, 60];
+var samples = new ReadOnlyTensorSpan<int>(data, [2, 3, 2]);
+Span<double> means = stackalloc double[4];
+TensorStatistics.Mean(samples, 1, means); // [2, 20, 5, 50]
+```
+
+Remove the selected dimension to get the output shape. Results fill a separate span of
+doubles in row-major order. For a matrix, dimension 0 gives column statistics and dimension
+1 gives row statistics. Reducing a vector writes one value.
+
+## Dense linear algebra
+
+Use Householder QR for a square system or a least-squares fit with full column rank.
+Optional column pivoting selects the largest remaining column norm at each step.
+
+```csharp
+using Axiotypic.Numerics;
+using System.Numerics.Tensors;
+
+double[] data = [1, 0, 1, 1, 1, 2, 1, 3];
+var design = new ReadOnlyTensorSpan<double>(data, [4, 2]);
+var qr = QrFactorization.Create(design, pivotColumns: true);
+double[] coefficients = qr.Solve([1, 3, 5, 7]); // approximately [1, 2] in original column order
+```
+
+`ApplyQ` multiplies a vector by Q or its transpose using the stored reflectors.
+`GetQ()` and `GetR()` return reduced factors in row-major order. Pass `full: true` for
+full factors. QR can factor wide and rank-deficient matrices, but `Solve` rejects them.
+
+For square systems use `LuFactorization.Create(matrix)` with partial row pivoting or
+`CholeskyFactorization.Create(matrix)` for symmetric positive definite input. Each
+factorization owns a double-precision copy and supports repeated `Solve(rhs, destination)`
+calls. For triangular systems, `Triangular.Solve(matrix, rhs, destination, Triangle.Lower)`
+reads only the selected triangle and supports transpose and unit-diagonal options.
+
+### Singular values and symmetric eigenproblems
+
+Use `SvdFactorization` for wide, rank-deficient or ill-conditioned systems.
+
+```csharp
+using Axiotypic.Numerics;
+using System.Numerics.Tensors;
+
+var a = new ReadOnlyTensorSpan<double>([1, 0, 1, 0, 1, 1], [2, 3]);
+var svd = SvdFactorization.Create(a);
+double[] x = svd.Solve([3, 3]); // approximately [1, 1, 2], the shortest solution
+double[] inverse = svd.GetPseudoInverse(); // 3 by 2
+var symmetric = new ReadOnlyTensorSpan<int>([2, 1, 1, 2], [2, 2]);
+var eigen = SymmetricEigenDecomposition.Create(symmetric);
+double[] q = eigen.GetEigenvectors(); // columns correspond to eigenvalues 1 and 3
+```
+
+`SingularValues` is descending. `GetU()` and `GetVT()` return thin row-major factors.
+Pass `full: true` for complete orthonormal bases. `Eigenvalues` is ascending and both
+triangles of a symmetric matrix must agree. When only values are needed, use
+`SvdFactorization.ComputeSingularValues(a)` or
+`SymmetricEigenDecomposition.ComputeEigenvalues(symmetric)`.
+
+## Interpolation and smoothing
+
+Use `Interpolation.Linear` for straight segments, `Interpolation.CubicSpline` for a
+twice continuously differentiable curve, or `Interpolation.Pchip` to preserve monotone
+intervals and plateaus. Supply at least two finite pairs with strictly increasing
+knots. Each curve owns its samples and accepts queries in any order.
+
+```csharp
+using Axiotypic.Numerics;
+
+var curve = Interpolation.Pchip([0, 1, 3, 4, 6], [1, 2, 5, 5, 7]);
+double plateau = curve.Evaluate(3.5); // 5
+double[] estimates = curve.Evaluate([3.5, 0, 7], Extrapolation.Clamp); // [5, 1, 7]
+```
+
+The default result outside the domain is NaN. Use `Extrapolation.Clamp` to hold
+the nearest endpoint or `Extrapolation.Extend` to continue the end polynomial.
+Cubic splines use not-a-knot conditions by default. Pass
+`SplineBoundaryCondition.Natural` for zero curvature at both ends.
+
+For equally spaced data, choose a moving average or fit a polynomial in a sliding window.
+
+```csharp
+double[] samples = [0, 1, 4, 9, 16, 25, 36];
+double[] means = MovingAverage.Simple(samples, 3); // five complete windows
+double[] recursive = MovingAverage.Exponential(samples, alpha: 0.25);
+double[] smooth = SavitzkyGolay.Filter(samples, windowLength: 5, polynomialOrder: 2);
+var slope = SavitzkyGolay.Create(5, 2, derivative: 1, delta: 0.5);
+double[] rates = slope.Filter(samples); // approximately [0, 4, 8, 12, 16, 20, 24]
+```
+
+`delta` is the positive spacing between samples. The Savitzky–Golay filter accepts
+finite samples and returns one result per sample. By default it fits the first and
+last complete windows to estimate the ends. Padding options include mirror,
+nearest, wrap and constant. Odd windows center on the current sample. Even windows
+center half a step to the right, with interpolated ends at the original positions.
+Reuse a filter across signals and pass a destination span to avoid allocating an
+output array. For a series, pass `series.AsReadOnlySpan()`.
+
+## Fourier transforms, convolution and correlation
+
+Use `Axiotypic.Numerics.SignalProcessing` for one-dimensional transforms, filtering
+and lag statistics. The real transform stores only the nonnegative frequency bins.
+Pass the original length when inverting so both odd and even signals round-trip.
+
+```csharp
+using Axiotypic.Numerics.SignalProcessing;
+
+double[] samples = [1, 0, -1, 0, 1, 0, -1, 0];
+var spectrum = Fourier.RealForward(samples);
+var hertz = Fourier.RealFrequencies(samples.Length, spacing: 0.125);
+// Bin 2 is 2 Hz and has magnitude 4.
+var restored = Fourier.RealInverse(spectrum, samples.Length);
+var smooth = Signal.Convolve(samples, [0.25, 0.5, 0.25], ConvolutionMode.Valid);
+var acf = Signal.Autocorrelation(samples, maxLag: 3);
+```
+
+Reuse `FourierPlan` or `RealFourierPlan` and pass destination spans for repeated
+transforms. See [transform conventions, lag alignment and examples](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Signal-processing.md).
+
+## Ordinary differential equations
+
+Use `Axiotypic.Numerics.DifferentialEquations` for scalar and coupled non-stiff initial-value
+problems. The default adaptive RK45 method estimates local error and adjusts its step size.
+RK23, fixed-step Euler, midpoint and RK4 are also available.
+
+```csharp
+using Axiotypic.Numerics.DifferentialEquations;
+
+var result = Ode.Solve((t, y) => -0.5 * y, 0, 1, 10);
+if (!result.Succeeded)
+{
+    throw new InvalidOperationException($"Integration stopped at {result.FinalTime} with {result.Status}.");
+}
+
+var halfway = result.Evaluate(5); // approximately exp(-2.5)
+```
+
+Use `DenseOutput = false` to retain only the endpoints and detected events. See
+[ordinary differential equations](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Differential-equations.md)
+for systems, error control, event detection and F# examples.
+
+## Numerical integration
+
+Use `Axiotypic.Numerics.Integration` for double-precision integrals. For samples, supply
+the observed values first and either a constant spacing or the coordinates. For a function,
+`GaussLegendre` uses a fixed number of evaluations and `GaussKronrod` refines the intervals
+with the largest estimated errors. The adaptive rule also accepts infinite limits.
+
+```csharp
+using Axiotypic.Numerics.Integration;
+
+double[] y = [0, 1, 4, 9, 16];
+var area = Integrate.Simpson(y, dx: 1);
+var running = Integrate.CumulativeTrapezoid(y);
+var fixedOrder = Integrate.GaussLegendre(Math.Sin, 0, Math.PI, order: 16);
+var result = Integrate.GaussKronrod(Math.Log, 0, 1);
+if (!result.Converged)
+{
+    throw new InvalidOperationException($"Integration stopped with {result.Status}.");
+}
+```
+
+Check `EstimatedAbsoluteError` alongside `Value`. Narrow peaks can escape sampling.
+See [integration methods, error estimates and examples](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Integration.md).
+
+## Random numbers and sampling
+
+Use `Pcg64Dxsm` for general simulation. Each sampler takes an `IRandomSource` so the caller
+controls the stream. Pass the same instance through the entire calculation.
+
+```csharp
+var rng = new Pcg64Dxsm(seed: 12345);
+var normal = new NormalDistribution(100, 15);
+double value = normal.Sample(rng);
+double[] sample = normal.Sample(1000, rng);
+double[] means = Bootstrap.Mean(sample, iterations: 10_000, rng: rng);
+```
+
+`Bootstrap.Mean` returns one mean per replicate. It draws the original sample size with
+replacement. A replicate containing a missing value produces NaN and still consumes all
+its draws. You can supply a numeric span or a series.
+
+For parallel simulations, assign a stable child index to each replicate. Workers can then
+run in any order. Each generator is mutable and should be used by one caller at a time.
+
+```csharp
+var results = new double[1000];
+Parallel.For(0, results.Length, i =>
+{
+    var child = new Philox(seed: 12345, stream: (uint)i);
+    results[i] = NormalDistribution.Standard.Sample(child);
+});
+```
+
+Both generators accept a non-negative integer seed up to 128 bits. With no arguments they
+choose a fresh 128-bit seed. Save the generator type, `Seed` and `Stream`, then replay the same
+calls on a new instance. A null stream selects the root. Child zero is a separate stream.
+For an existing `System.Random`, use `RandomSource.FromRandom(random)`. Replay then depends
+on the supplied implementation and runtime. Use these APIs for simulation only.
+
+| Operation | Result |
+| --- | --- |
+| `NextUInt64()`, `NextUInt32()` | A full unsigned word |
+| `NextBinomial(trials, probability)` | Success count in independent trials, including zero trials |
+| `NextPoisson(mean)` | Event count for a non-negative mean up to `int.MaxValue`. An unrepresentable draw throws. |
+| `NextDouble()`, `NextSingle()` | Uniform in [0, 1), with 53 or 24 random bits |
+| `NextInt32(min, max)`, `NextInt64(min, max)` | Uniform in [min, max), with min defaulting to zero |
+| `NextUInt32(max)`, `NextUInt64(max)` | Uniform in [0, max) |
+| `Fill(destination)` | Consecutive words or uniforms in a span or tensor span of `ulong`, `uint`, `double` or `float` |
+| `Shuffle(span)` | In-place Fisher–Yates shuffle |
+| `distribution.Sample(destination, rng)` | Consecutive samples in a span or tensor span of doubles |
+
+### Reproducing a stream
+
+The 0.7.0 stream convention follows NumPy's [PCG64DXSM](https://numpy.org/doc/stable/reference/random/bit_generators/pcg64dxsm.html)
+and [Philox4x64-10](https://numpy.org/doc/stable/reference/random/bit_generators/philox.html).
+For a child stream, the equivalent NumPy seed is `np.random.SeedSequence(seed, spawn_key=(stream,))`.
+The raw words, uniform draws, bounded integers and one-dimensional shuffle have exact reference
+vectors. The 32-bit stream consumes the low half first and saves the upper half across 64-bit
+calls. Bounded integers use rejection sampling, so the number of words consumed can vary.
+
+`Pcg64Dxsm.Advance(n)` skips 64-bit words. `Philox.AdvanceBlocks(n)` finishes the current
+four-word block by discarding any unused words, then skips n blocks. Both discard any saved
+32-bit half. Calling either method with zero still discards buffered values.
+
+Distribution sampling applies `Quantile` to uniform draws, redrawing zero to avoid the
+lower endpoint. Scalar, array and span calls consume the same sequence. NumPy's specialized
+distribution samplers can consume different draws. To compare in Python, apply SciPy's
+`ppf` to the same uniforms. Floating-point quantiles can differ slightly across platforms.
+
+## Bootstrap, jackknife and permutation tests
+
+Supply a statistic that accepts read-only spans and returns a `double`. Each randomized
+operation takes an explicit generator. Use the same seed and stream to replay a run.
+
+```csharp
+using Axiotypic.Numerics;
+
+double[] sample = [3, 1, -5, 3, 12, 2, 9, 17, 39];
+var interval = Bootstrap.ConfidenceInterval(sample, SpanPrimitives.Mean,
+    iterations: 1_999, rng: new Pcg64Dxsm(811),
+    method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated);
+// The mean is 9. The 95% BCa interval is approximately [3.3333, 20.8044].
+var jackknife = Jackknife.Estimate(sample, SpanPrimitives.Mean);
+```
+
+`Bootstrap.Replicates` draws with replacement. `ConfidenceInterval` returns the original
+estimate, standard error and limits. It defaults to a two-sided 95% percentile interval.
+Choose `Basic` for reflected quantiles or `BiasCorrectedAndAccelerated` (BCa) for a
+jackknife adjustment. Use `AlternativeHypothesis.Greater` for a lower bound and
+`Less` for an upper bound. BCa limits are NaN if the adjustment is undefined.
+
+With precomputed estimates, use `Bootstrap.ConfidenceIntervalFromReplicates(estimate, replicates)`.
+It keeps the input order intact and applies the same interval rules. For BCa also pass
+`jackknife` with one estimate per omitted observation. A nonfinite bootstrap replicate makes
+the standard error and limits NaN. A nonfinite jackknife estimate invalidates the BCa limits.
+
+```csharp
+double[] before = [4, 9, 1, 5];
+double[] after = [2, 2, 1, 3];
+var change = PermutationTest.Paired(before, after,
+    (x, y) => SpanPrimitives.Mean(x) - SpanPrimitives.Mean(y),
+    iterations: 999, rng: new Philox(292)); // All 16 within-pair swaps.
+var association = PermutationTest.Pairings(before, after, SpanPrimitives.PearsonCorrelation,
+    iterations: 999, rng: new Philox(292)); // All 24 matches with before held fixed.
+```
+
+Use `PermutationTest.TwoSample` for independent groups. Each permutation test enumerates
+all assignments when they fit the iteration budget and consumes no random words in that
+case. Otherwise it samples assignments with replacement and includes the observation
+in each tail count. Check `IsExact`, `Permutations` and `PValue` on the result.
+
+## Optimization and root finding
+
+Use `Axiotypic.Numerics.Optimization` for double-precision searches. `Lbfgs.Minimize` minimizes
+a smooth function of several variables. Supply a function that returns the loss and fills a
+gradient span. For lower or upper bounds on individual parameters, pass the same callback to
+`LbfgsB.Minimize`. Equal bounds fix a parameter.
+
+`LevenbergMarquardt.Minimize` fits a nonlinear model by minimizing half the sum of squared
+residuals. Supply the residuals and their row-major Jacobian, or supply just the residuals
+and let the solver estimate derivatives by finite differences.
+
+`ScalarMinimization.Brent` minimizes a unimodal function on a closed interval.
+`RootFinding.Brent` and `RootFinding.Bisection` find a zero of a continuous function.
+
+```csharp
+using Axiotypic.Numerics.Optimization;
+
+var root = RootFinding.Brent(x => Math.Cos(x) - x, 0, 1);
+var minimum = ScalarMinimization.Brent(x => x + 2 / x, 0.1, 10);
+```
+
+Check `Converged` and `Status` before using the estimate. Each result includes the iteration
+count and number of evaluations. Scalar results also report the final interval.
+See [solver examples and tolerances](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Optimization.md).
+
+## Distributions
+
+`NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution` and `FDistribution` calculate in `double`.
+Degrees of freedom can be fractions, from 0.01 to 1e15.
+
+| Method | SciPy name | Result |
+| --- | --- | --- |
+| `Density(x)` | `pdf` | The probability density at `x` |
+| `CumulativeProbability(x)` | `cdf` | The probability of a value up to `x` |
+| `UpperProbability(x)` | `sf` | The probability of a value above `x` |
+| `Quantile(p)` | `ppf` | The value with probability `p` below it |
+| `UpperQuantile(p)` | `isf` | The value with probability `p` above it |
+
+```csharp
+var t = new StudentTDistribution(degreesOfFreedom: 24);
+var pValue = 2 * t.UpperProbability(Math.Abs(statistic)); // Two-sided.
+var critical = t.UpperQuantile(0.025);                    // 2.0639 for a 95% interval.
+```
+
+For a small probability in the upper tail use the upper methods. `1 - CumulativeProbability(x)` loses digits, and
+is zero once the probability is below about 1e-16. NaN gives NaN, and a probability outside 0 to 1 throws
+`ArgumentOutOfRangeException`. A quantile too close to zero for a normal `double`, or too large for one, can be zero
+or infinite. These few exist only for very small degrees of freedom or probabilities.
+
+Compared with exact values, the normal distribution is right to within two units in the 16th digit. For the others,
+the largest relative error found is about 2e-14 for probabilities from 1e-8 and at least one degree of freedom. It
+reaches 6e-13 for a probability of 1e-300 or less than one degree of freedom. These checks go up to a million degrees
+of freedom, or 1e9 for t.
+
+## Hypothesis tests
+
+`TTest` and `ChiSquaredTest` accept spans, tensor spans and series of any number type, and calculate in `double`.
+`Independence` takes a `NumericMatrix<T>`, `ReadOnlyNumericMatrix<T>` or rank-two tensor span.
+
+| Method | SciPy name | Question |
+| --- | --- | --- |
+| `TTest.OneSample(sample, mean)` | `ttest_1samp` | Is the population's mean this value? |
+| `TTest.Paired(x, y)` | `ttest_rel` | Is the mean difference between pairs zero? |
+| `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
+| `ChiSquaredTest.GoodnessOfFit(observed, expected)` | `chisquare` | Do counts fit a distribution? |
+| `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
+
+```csharp
+double[] treated = [10.2, 11.5, 9.8, 12.1, 10.9];
+double[] control = [8.9, 9.4, 10.1, 9.0];
+
+var result = TTest.TwoSample(treated, control);
+var p = result.PValue;                                // 0.0188
+var (lower, upper) = result.GetConfidenceInterval();  // 0.353 to 2.747, for the difference of 1.55.
+```
+
+`TwoSample` is Welch's test, which does not assume that the variances are equal. SciPy assumes it by default. For the
+same result, set `equalVariances: true`. Pass an `AlternativeHypothesis` for a one-sided test, and a `difference` to
+test for one other than zero.
+
+A missing or infinite value gives a p-value of NaN. With no sample spread, a nonzero difference from the
+tested value gives an infinite statistic. The p-value is zero, or one for a one-sided test in the opposite
+direction. If the difference is zero too, both the statistic and p-value are NaN.
+
+The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` tests whether every category is equally
+likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless
+`continuityCorrection` is `false`. A row or column of zeros gives NaN, so leave it out. The p-values are
+approximations, so check `SmallestExpectedCount`. A common rule is that it should be at least five.
+
+## Simple linear regression
+
+`LinearRegression.Fit(x, y)` fits a straight line by least squares, as SciPy's `linregress` does. Supply two spans
+or two series with one response in `y` for each predictor value in `x`. The element types can differ.
+
+```csharp
+int[] x = [0, 1, 1, 3, 3, 4];
+double[] y = [1, 3, 5, 3, 4, 7];
+var fit = LinearRegression.Fit(x, y);
+var estimate = fit.Predict(3);                     // 4.75
+var (low, high) = fit.GetSlopeConfidenceInterval(); // −0.397 to 2.231
+var p = fit.PValue;                                // 0.125
+```
+
+The fit reports the slope and intercept, their standard errors, the residual standard deviation, Pearson's
+`Correlation` and `RSquared`. The t statistic and p-value test whether the slope is zero. Pass
+`AlternativeHypothesis.Greater` or `Less` for a one-sided test and slope interval. The intercept interval is
+always two-sided. Inference assumes independent normal errors of equal variance.
+
+The default fit needs at least two distinct predictor values. With only two pairs, the line is determined but
+there are no residual degrees of freedom, so the errors, test and intervals give NaN. A constant response gives
+a horizontal line and undefined correlation and slope test. Set `includeIntercept: false` to fit through zero.
+Then at least one predictor must be nonzero, the correlation and R² are uncentered, and the fixed intercept has
+no standard error or interval. Both fits require at least two pairs.
+
+For a nearly perfect fit, rounding the slope before computing the errors can turn a straight line into one
+with apparent scatter, or hide a small residual. These fits and those where scaling would lose a small value
+use exact integer sums and products before converting the results to `double`. This costs extra time and memory.
+
+## Least squares and multiple linear regression
+
+Use `LeastSquares.Solve(design, response)` for a complete design matrix. Include a column
+of ones yourself if required. To reuse the same pivoted Householder QR decomposition for
+several responses, call `LeastSquares.Create(design)` once and `Solve(response)` on it
+for each response. Results include `Coefficients`, `FittedValues`, `Residuals`, `ResidualNorm`,
+`ResidualSumOfSquares`, `Rank` and residual `DegreesOfFreedom`.
+
+`MultipleLinearRegression.Fit` takes just the predictors and adds an intercept by default.
+Each row is one observation. A response can be a span or a rank-one tensor.
+
+```csharp
+using Axiotypic.Numerics;
+using System.Numerics.Tensors;
+
+double[] data = [0, 0, 1, 1, 2, 0, 3, 1, 4, 0, 5, 1];
+double[] response = [3, 4, 7, 9, 10, 12];
+var predictors = new ReadOnlyTensorSpan<double>(data, [6, 2]);
+var model = MultipleLinearRegression.Fit(predictors, response);
+double prediction = model.Predict([6, 1]);
+var firstSlope = model.GetCoefficientTest(1);
+var interval = firstSlope.GetConfidenceInterval();
+```
+
+An estimated intercept comes first in `Coefficients`, `StandardErrors` and the row-major
+`Covariance` matrix. `Slopes` follows the predictor order. With `includeIntercept: false`,
+index zero selects the first slope, and R² uses uncentered sums of squares. The model reports
+`RSquared`, `AdjustedRSquared`, `ResidualStandardDeviation`, `FStatistic` and `FProbability`.
+The F test considers all slopes jointly. Each two-sided t test considers one coefficient.
+
+The QR solver and regression require a nonempty finite design with full numerical column rank and at least
+as many observations as coefficients. A saturated regression gives NaN for standard errors,
+tests and intervals. Inference assumes independent normal errors of equal variance.
+
+`LeastSquares.SolveMinimumNorm(design, response)` uses SVD and accepts wide and
+rank-deficient designs. It reports the rank retained after truncation. The optional
+`relativeTolerance` defaults to the larger matrix dimension times 2⁻⁵². Singular
+values at or below this fraction of the largest are discarded. The same cutoff
+applies to `svd.GetRank()`, `svd.Solve()` and `svd.GetPseudoInverse()`.
+
+## Shapiro–Wilk test
+
+`ShapiroWilkTest.Normality(sample)` tests whether independent observations could come from a normal population.
+A small p-value is evidence against normality. The input span or series stays in its original order.
+
+```csharp
+int[] sample = [0, 1, 1, 2, 0, 1, 2, 3, 1];
+var result = ShapiroWilkTest.Normality(sample);
+var w = result.Statistic; // 0.9035
+var p = result.PValue;    // 0.2729
+```
+
+At least three values are required. The p-value is exact for three values. Larger samples use Royston's
+approximation (AS R94). Above 5,000 observations the p-value can be unreliable. A constant sample gives NaN
+for both W and its probability because the sample has no spread.
+
+Both regression and Shapiro–Wilk calculate in `double`. A missing or infinite observation gives NaN for the
+estimated quantities. Remove unwanted observations before calling either method, keeping pairs together.
+
+## Resampling
+
+`Resampler.Resample` groups observations into calendar periods, with weeks starting on Sunday.
+Supply one timestamp per value in nondecreasing order. Equal times retain their input order.
+`DateTimeOffset` and `DateTime64` use UTC periods. `DateTime` uses the supplied wall-clock times.
+The result has `period` and `value` columns and skips periods that contain no observations.
+Values keep their type, and the mean of a period is the one that `SpanPrimitives.Mean` gives. An integer mean
+drops its fraction, so resample `double` values to keep it.
+
+## Missing values
+
+`NaInt<T>`, `NaFloat<T>` and `NaValue<T>` hold a value or NA. `NaFloat<T>` uses NaN for NA, and `NaValue<T>` is for
+types that are not numbers, such as `string` and `bool`.
+
+`NaInt<T>` reserves `T.MaxValue` for NA, so it cannot hold that value. The constructor and `Parse` reject it with
+`ArgumentOutOfRangeException`. Arithmetic or a checked conversion that reaches it throws `OverflowException`.
+
+`==` is false when either side is NA, but `Equals` treats two NA values as equal. `<` and `>` are also false for NA in
+`NaInt<T>` and `NaFloat<T>`, while `NaValue<T>` orders NA before every other value.
+
+## Categories
+
+A series with a nonempty category set is categorical. Each element is one of the categories or is missing. A missing
+element is NA, or NaN in a floating-point series, and the set need not list it. Any other value throws
+`NumericsArgumentException`.
+
+A set made with `CategorySet.CreateOrdered`, `ReadOnlyCategorySet.CreateOrdered` or `ordered: true` keeps the
+order in which the categories were given, from lowest to highest. `IsOrdered` is then true. The series is
+ordinal (`IsOrdinal`) when the set is nonempty. For example, the order 50, 10, 90 puts 10 in the middle.
+
+```csharp
+var stages = CategorySet.CreateOrdered("not_yet", "emerging", "achieved");
+var series = Series.Create(["emerging", "achieved", "not_yet", "emerging"], "stage", stages);
+
+series.CategoryMedian();        // "emerging"
+series.CategoryMax();           // "achieved"
+series.CategoryCounts();        // [1, 2, 1]
+series.CategoryCodes();         // [1, 2, 0, 1]
+bool comesFirst = stages.Compare("not_yet", "achieved") < 0; // true
+```
+
+Only an ordered set has positions. `IndexOf`, the indexer and `Compare` throw `InvalidOperationException` for an
+unordered set. An ordered set refuses a category listed twice, null and a missing value. `Add` makes the new
+category the highest, and removing a category moves the higher ones down. A collection expression and the other
+constructors give an unordered set, as before. A set or view made over an ordered category set, of this library or
+another, shares its order.
+
+`CategoryMin`, `CategoryMax`, `CategoryMedian` and `CategoryQuantile` need ordered categories. A quantile is the
+lowest category whose cumulative share of the elements reaches the probability, which is `QuantileMethod.InvertedCdf`
+applied to the positions. The result is always a category: the median of an even-sized sample is the lower of its two
+middle categories, where the numeric `Median` of the codes 10 and 50 would be 30. Recoding the categories in the
+same order gives the same answers. One missing element makes each of these statistics missing, and an empty series
+throws `EmptySequenceException`.
+
+`CategoryCodes` gives the position of each element's category, and NA for a missing element. `CategoryCounts` counts
+the elements in the order the set lists its categories. It skips missing elements unless an unordered set
+explicitly lists the missing value. Even if a comparer treats NaN as equal to zero, NaN has no rank
+and does not count towards zero. Counts and copies preserve the comparers of the built-in hash,
+frozen and sorted sets, including immutable sets. A sorted set's iteration order does not make it ordinal.
+`Median`, `Quantile` and the other numeric statistics ignore categories.
+
+### Custom category equality
+
+If you own a custom set, implement `ICategorySetComparerProvider<T>` and expose its
+`IEqualityComparer<T>` through `Comparer`. Otherwise, pass the comparer when wrapping the set with
+`CategorySet.Create` or `ReadOnlyCategorySet.Create`.
+
+```csharp
+var source = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "low", "high" };
+var view = new System.Collections.ObjectModel.ReadOnlySet<string>(source);
+var levels = ReadOnlyCategorySet.Create(view, source.Comparer);
+var copy = levels.ToCategorySet();
+source.Clear();
+bool added = copy.Add("LOW"); // false, because the copy already contains "low"
+```
+
+The comparer must agree with the set and work independently of its contents. Copies share the comparer
+and store their own categories. Series views and copies retain ordering and comparer rules even
+when the category set is empty. Ordered copies keep their positions. A copy fails if the supplied
+comparer would merge distinct categories. Without a supplied or recognized comparer, a copy uses
+default equality and may reject values the original set accepted.
+
+### Stable category positions
+
+Use `CategoryLookup<T>` to snapshot a key order for later observations. The supplied order must include
+each category exactly once and preserve the declared order of an ordinal set. A lookup rejects missing
+keys. An unordered set can list a missing category for counting, but a lookup rejects such a set
+with an `ArgumentException` on `categories`, even if the supplied order omits that category.
+It uses the source equality or sorted comparer and rejects sets with unknown membership rules.
+For an opaque set supply its comparer when creating the category set. The keys and comparer must
+continue to behave consistently after the snapshot.
+
+```csharp
+var keys = CategorySet.Create(new HashSet<string>(["B", "A"], StringComparer.OrdinalIgnoreCase));
+var lookup = new CategoryLookup<string>(keys, ["A", "B"]);
+keys.Clear();
+int position = lookup.IndexOf("b"); // 1
+```
+
+`IndexOf` returns −1 for missing and unknown values. Use `CategorySet.IsMissing(value)` to distinguish
+the two cases. The [Modelling builder](../Axiotypic.Modelling/README.md) uses this distinction to
+preserve missing rows and reject previously unseen levels.
+
+## Series storage
+
+A series holds one of the 39 element types that `SeriesDataType` tags. The `IEquatable<T>` constraint
+cannot name them, so generic code checks `Series<T>.IsSupported`. Every creation path throws
+`ArgumentException` for any other type before it allocates or copies.
+
+A `decimal` series stores ordinary .NET decimals, including zero and both extrema.
+It has no missing sentinel and `NaValue<decimal>` has no series tag. Typed spans and arrays
+keep the values unboxed. Reading a decimal through `SeriesValue` or a frame row boxes the
+cell. Use the typed column for repeated calculations.
+
+```csharp
+var amounts = Series.Create([1m, 1.0000000000000001m]);
+decimal total = amounts.SumChecked();   // 2.0000000000000001
+decimal average = amounts.Mean();       // 1.00000000000000005
+```
+
+The default sum, mean, extrema and median use decimal arithmetic for decimal inputs.
+Ordinary decimal rounding applies, including division in a mean. Checked accumulation can
+overflow even if the final mean would fit. General quantiles require an explicit binary
+floating-point result such as `amounts.Quantile<decimal, double>(0.25)`. Conversion can
+round distinct decimals to the same value. The same rules apply to tensor reductions.
+For F# arrays with units of measure, use `Axiotypic.Numerics.FSharp` and `Measured.meanDecimal`.
+
+Constructors, `Create` and implicit conversions wrap an array or `Memory<T>`. A span, collection
+expression, length, scalar or JSON input gives the series its own array. `AsReadOnly`, all slices
+and the `With` methods share element storage. For a slice, `copy: true` copies only categories and
+value labels. Use `ToSeries` or `ToArray` for an independent copy of the elements. Writes through
+shared storage bypass the indexer's category check and remain visible to read-only views.
+
+Equality compares the name and the elements. The hash uses only the element type and the length, so a
+series used as a key stays findable after its name or elements change.
+
+## JSON
+
+A data frame stores its columns in `col`. A collection stores its frames in `frames`. Both have an
+optional `name`. Mutable frames assign positional names to unnamed columns. Read-only frames
+preserve unnamed columns, including inside a collection.
+
+A categorical series stores its category set in `cat`, with the `d` data-type tag, the `l` length and the `v`
+values. An ordered set also has `"ord": true` and lists `v` from the lowest category to the highest. An unordered
+set omits `ord`, so its payload is unchanged, and a reader also accepts `"ord": false`. A payload that marks a set
+as ordered and lists a missing value fails with `JsonException`. Readers older than `ord` reject the property, so
+they refuse an ordinal series instead of reading it as unordered. JSON does not store custom comparers.
+For a round trip, use categories and elements that also match under default equality.
+
+The type-erased mutable and read-only value-label converters read the embedded `d` data-type tag,
+`l` length and `v` label-to-value object. The tag and length precede values. Empty collections may omit
+`v`. Each metadata property may occur only once. Both reflected and source-generated options support
+the same JSON types. Read-only label collections are snapshots.
+
+`JsonSerializer` writes a category set, or a label collection declared with its element type, as a plain
+array when it stands alone. The array has no tag and no `ord`, so an ordered set reads back unordered, and
+the read-only forms cannot be read back. To keep the order, put the set in a series or call
+`CategorySetJsonWriter` and `CategorySetJsonReader`.
+
+The `decimal` tag carries JSON numbers. Series, categories and labels accept only exact
+decimal values, including exponent notation. The reader keeps the scale after applying the
+exponent, so `12.50` and `1250e-2` both read as `12.50`. It drops trailing zeros only when
+needed to fit the 28-place scale limit or the 96-bit coefficient.
+An out-of-range coefficient, a required scale above 28, a string or a null raises
+`JsonException`. Use a decimal-aware reader when exchanging these numbers with other systems.
+
+Every reader rejects a number outside the declared type's range with `JsonException`. For a
+whole-number type it also rejects a number with a fractional part. A whole number written as `1.0` or
+`1e3` is accepted and is read from its digits, so none is rounded away. A floating-point type takes
+the nearest value it can hold, which must be finite. For example, `1e39` is out of range for `float32`, and an
+infinity is written as the string `"Infinity"`.
+Writing throws `JsonException` for a null `string` element or category, where `NaValue<string>` is the
+type for missing text. It also throws for a lone surrogate, which JSON cannot carry, in any `char`,
+text, label or name.
+
+A data point writes a coordinate that is NaN or infinite as `"NaN"`, `"Infinity"` or `"-Infinity"`,
+and reads exactly those three back, when the serializer options allow named floating-point literals.
+Under strict number handling both directions fail with `JsonException`. `NaInt<T>` and `NaFloat<T>` follow
+the same rules, as a coordinate or as a property of another type: a value is a number and NA is `"NaN"`.
+
+`NaValue<T>` is written as the plain value and `Trilean` as `true` or `false`. NA is `null` in both, so a
+nullable `NaValue<T>?` or `Trilean?` that holds NA reads back as null. A `SeriesValue` carries its data-type
+tag, as in `{"d":"int32","v":5}`, and the tag comes first. It writes a date in UTC.
+
+A series or a `SeriesValue` can hold `Int128`, `UInt128` and their `NaInt<T>` forms, but JSON excludes them.
+Writing one throws `NotSupportedException`, and a payload naming one of their tags fails with
+`JsonException`.
+
+Each series, category set and label collection can contain up to 1,048,576 entries. A declared length
+must match the number of entries. The readers reject duplicate metadata properties, duplicate categories,
+repeated label names or label values, and nested elements with `JsonException`. Series elements may repeat.
+Frame columns may share a name. Lookup by name returns the first match.

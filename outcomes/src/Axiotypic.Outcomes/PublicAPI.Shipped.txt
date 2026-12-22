@@ -1,0 +1,102 @@
+#nullable enable
+abstract Axiotypic.Outcomes.Outcome.<Clone>$() -> Axiotypic.Outcomes.Outcome!
+abstract Axiotypic.Outcomes.Outcome.IsSuccess.get -> bool
+Axiotypic.Outcomes.AccessDeniedOutcome
+Axiotypic.Outcomes.AccessDeniedOutcome.AccessDeniedOutcome() -> void
+Axiotypic.Outcomes.AccessDeniedOutcome.Equals(Axiotypic.Outcomes.AccessDeniedOutcome? other) -> bool
+Axiotypic.Outcomes.ConflictOutcome
+Axiotypic.Outcomes.ConflictOutcome.ConflictOutcome() -> void
+Axiotypic.Outcomes.ConflictOutcome.Equals(Axiotypic.Outcomes.ConflictOutcome? other) -> bool
+Axiotypic.Outcomes.IHasNotifications
+Axiotypic.Outcomes.IHasNotifications.Notifications.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Notifications.Notification!>!
+Axiotypic.Outcomes.InvalidRequestOutcome
+Axiotypic.Outcomes.InvalidRequestOutcome.Equals(Axiotypic.Outcomes.InvalidRequestOutcome? other) -> bool
+Axiotypic.Outcomes.InvalidRequestOutcome.InvalidRequestOutcome() -> void
+Axiotypic.Outcomes.IOutcomeUnion
+Axiotypic.Outcomes.IOutcomeUnion.AsOutcome.get -> Axiotypic.Outcomes.Outcome!
+Axiotypic.Outcomes.NotFoundOutcome
+Axiotypic.Outcomes.NotFoundOutcome.Equals(Axiotypic.Outcomes.NotFoundOutcome? other) -> bool
+Axiotypic.Outcomes.NotFoundOutcome.NotFoundOutcome() -> void
+Axiotypic.Outcomes.Outcome
+Axiotypic.Outcomes.Outcome.Notifications.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Notifications.Notification!>!
+Axiotypic.Outcomes.Outcome.Notifications.init -> void
+Axiotypic.Outcomes.Outcome.Outcome() -> void
+Axiotypic.Outcomes.Outcome.Outcome(Axiotypic.Outcomes.Outcome! original) -> void
+Axiotypic.Outcomes.Outcome.ResultId.get -> System.Guid
+Axiotypic.Outcomes.Outcome.ResultId.init -> void
+Axiotypic.Outcomes.ServiceUnavailableOutcome
+Axiotypic.Outcomes.ServiceUnavailableOutcome.Equals(Axiotypic.Outcomes.ServiceUnavailableOutcome? other) -> bool
+Axiotypic.Outcomes.ServiceUnavailableOutcome.ServiceUnavailableOutcome() -> void
+Axiotypic.Outcomes.SuccessfulOutcome
+Axiotypic.Outcomes.SuccessfulOutcome.SuccessfulOutcome() -> void
+Axiotypic.Outcomes.SuccessfulOutcome.SuccessfulOutcome(Axiotypic.Outcomes.SuccessfulOutcome! original) -> void
+Axiotypic.Outcomes.UnsuccessfulOutcome
+Axiotypic.Outcomes.UnsuccessfulOutcome.UnsuccessfulOutcome() -> void
+Axiotypic.Outcomes.UnsuccessfulOutcome.UnsuccessfulOutcome(Axiotypic.Outcomes.UnsuccessfulOutcome! original) -> void
+Axiotypic.Outcomes.ValidationFailedOutcome
+Axiotypic.Outcomes.ValidationFailedOutcome.Equals(Axiotypic.Outcomes.ValidationFailedOutcome? other) -> bool
+Axiotypic.Outcomes.ValidationFailedOutcome.ValidationFailedOutcome() -> void
+override abstract Axiotypic.Outcomes.SuccessfulOutcome.<Clone>$() -> Axiotypic.Outcomes.SuccessfulOutcome!
+override abstract Axiotypic.Outcomes.UnsuccessfulOutcome.<Clone>$() -> Axiotypic.Outcomes.UnsuccessfulOutcome!
+override Axiotypic.Outcomes.AccessDeniedOutcome.<Clone>$() -> Axiotypic.Outcomes.AccessDeniedOutcome!
+override Axiotypic.Outcomes.AccessDeniedOutcome.Equals(object? obj) -> bool
+override Axiotypic.Outcomes.AccessDeniedOutcome.GetHashCode() -> int
+override Axiotypic.Outcomes.ConflictOutcome.<Clone>$() -> Axiotypic.Outcomes.ConflictOutcome!
+override Axiotypic.Outcomes.ConflictOutcome.Equals(object? obj) -> bool
+override Axiotypic.Outcomes.ConflictOutcome.GetHashCode() -> int
+override Axiotypic.Outcomes.InvalidRequestOutcome.<Clone>$() -> Axiotypic.Outcomes.InvalidRequestOutcome!
+override Axiotypic.Outcomes.InvalidRequestOutcome.Equals(object? obj) -> bool
+override Axiotypic.Outcomes.InvalidRequestOutcome.GetHashCode() -> int
+override Axiotypic.Outcomes.NotFoundOutcome.<Clone>$() -> Axiotypic.Outcomes.NotFoundOutcome!
+override Axiotypic.Outcomes.NotFoundOutcome.Equals(object? obj) -> bool
+override Axiotypic.Outcomes.NotFoundOutcome.GetHashCode() -> int
+override Axiotypic.Outcomes.Outcome.Equals(object? obj) -> bool
+override Axiotypic.Outcomes.Outcome.GetHashCode() -> int
+override Axiotypic.Outcomes.ServiceUnavailableOutcome.<Clone>$() -> Axiotypic.Outcomes.ServiceUnavailableOutcome!
+override Axiotypic.Outcomes.ServiceUnavailableOutcome.Equals(object? obj) -> bool
+override Axiotypic.Outcomes.ServiceUnavailableOutcome.GetHashCode() -> int
+override Axiotypic.Outcomes.SuccessfulOutcome.EqualityContract.get -> System.Type!
+override Axiotypic.Outcomes.SuccessfulOutcome.Equals(object? obj) -> bool
+override Axiotypic.Outcomes.SuccessfulOutcome.GetHashCode() -> int
+override Axiotypic.Outcomes.SuccessfulOutcome.PrintMembers(System.Text.StringBuilder! builder) -> bool
+override Axiotypic.Outcomes.UnsuccessfulOutcome.EqualityContract.get -> System.Type!
+override Axiotypic.Outcomes.UnsuccessfulOutcome.Equals(object? obj) -> bool
+override Axiotypic.Outcomes.UnsuccessfulOutcome.GetHashCode() -> int
+override Axiotypic.Outcomes.UnsuccessfulOutcome.PrintMembers(System.Text.StringBuilder! builder) -> bool
+override Axiotypic.Outcomes.ValidationFailedOutcome.<Clone>$() -> Axiotypic.Outcomes.ValidationFailedOutcome!
+override Axiotypic.Outcomes.ValidationFailedOutcome.Equals(object? obj) -> bool
+override Axiotypic.Outcomes.ValidationFailedOutcome.GetHashCode() -> int
+override sealed Axiotypic.Outcomes.AccessDeniedOutcome.Equals(Axiotypic.Outcomes.UnsuccessfulOutcome? other) -> bool
+override sealed Axiotypic.Outcomes.ConflictOutcome.Equals(Axiotypic.Outcomes.UnsuccessfulOutcome? other) -> bool
+override sealed Axiotypic.Outcomes.InvalidRequestOutcome.Equals(Axiotypic.Outcomes.UnsuccessfulOutcome? other) -> bool
+override sealed Axiotypic.Outcomes.NotFoundOutcome.Equals(Axiotypic.Outcomes.UnsuccessfulOutcome? other) -> bool
+override sealed Axiotypic.Outcomes.Outcome.ToString() -> string!
+override sealed Axiotypic.Outcomes.ServiceUnavailableOutcome.Equals(Axiotypic.Outcomes.UnsuccessfulOutcome? other) -> bool
+override sealed Axiotypic.Outcomes.SuccessfulOutcome.Equals(Axiotypic.Outcomes.Outcome? other) -> bool
+override sealed Axiotypic.Outcomes.SuccessfulOutcome.IsSuccess.get -> bool
+override sealed Axiotypic.Outcomes.UnsuccessfulOutcome.Equals(Axiotypic.Outcomes.Outcome? other) -> bool
+override sealed Axiotypic.Outcomes.UnsuccessfulOutcome.IsSuccess.get -> bool
+override sealed Axiotypic.Outcomes.ValidationFailedOutcome.Equals(Axiotypic.Outcomes.UnsuccessfulOutcome? other) -> bool
+static Axiotypic.Outcomes.AccessDeniedOutcome.operator !=(Axiotypic.Outcomes.AccessDeniedOutcome? left, Axiotypic.Outcomes.AccessDeniedOutcome? right) -> bool
+static Axiotypic.Outcomes.AccessDeniedOutcome.operator ==(Axiotypic.Outcomes.AccessDeniedOutcome? left, Axiotypic.Outcomes.AccessDeniedOutcome? right) -> bool
+static Axiotypic.Outcomes.ConflictOutcome.operator !=(Axiotypic.Outcomes.ConflictOutcome? left, Axiotypic.Outcomes.ConflictOutcome? right) -> bool
+static Axiotypic.Outcomes.ConflictOutcome.operator ==(Axiotypic.Outcomes.ConflictOutcome? left, Axiotypic.Outcomes.ConflictOutcome? right) -> bool
+static Axiotypic.Outcomes.InvalidRequestOutcome.operator !=(Axiotypic.Outcomes.InvalidRequestOutcome? left, Axiotypic.Outcomes.InvalidRequestOutcome? right) -> bool
+static Axiotypic.Outcomes.InvalidRequestOutcome.operator ==(Axiotypic.Outcomes.InvalidRequestOutcome? left, Axiotypic.Outcomes.InvalidRequestOutcome? right) -> bool
+static Axiotypic.Outcomes.NotFoundOutcome.operator !=(Axiotypic.Outcomes.NotFoundOutcome? left, Axiotypic.Outcomes.NotFoundOutcome? right) -> bool
+static Axiotypic.Outcomes.NotFoundOutcome.operator ==(Axiotypic.Outcomes.NotFoundOutcome? left, Axiotypic.Outcomes.NotFoundOutcome? right) -> bool
+static Axiotypic.Outcomes.Outcome.operator !=(Axiotypic.Outcomes.Outcome? left, Axiotypic.Outcomes.Outcome? right) -> bool
+static Axiotypic.Outcomes.Outcome.operator ==(Axiotypic.Outcomes.Outcome? left, Axiotypic.Outcomes.Outcome? right) -> bool
+static Axiotypic.Outcomes.ServiceUnavailableOutcome.operator !=(Axiotypic.Outcomes.ServiceUnavailableOutcome? left, Axiotypic.Outcomes.ServiceUnavailableOutcome? right) -> bool
+static Axiotypic.Outcomes.ServiceUnavailableOutcome.operator ==(Axiotypic.Outcomes.ServiceUnavailableOutcome? left, Axiotypic.Outcomes.ServiceUnavailableOutcome? right) -> bool
+static Axiotypic.Outcomes.SuccessfulOutcome.operator !=(Axiotypic.Outcomes.SuccessfulOutcome? left, Axiotypic.Outcomes.SuccessfulOutcome? right) -> bool
+static Axiotypic.Outcomes.SuccessfulOutcome.operator ==(Axiotypic.Outcomes.SuccessfulOutcome? left, Axiotypic.Outcomes.SuccessfulOutcome? right) -> bool
+static Axiotypic.Outcomes.UnsuccessfulOutcome.operator !=(Axiotypic.Outcomes.UnsuccessfulOutcome? left, Axiotypic.Outcomes.UnsuccessfulOutcome? right) -> bool
+static Axiotypic.Outcomes.UnsuccessfulOutcome.operator ==(Axiotypic.Outcomes.UnsuccessfulOutcome? left, Axiotypic.Outcomes.UnsuccessfulOutcome? right) -> bool
+static Axiotypic.Outcomes.ValidationFailedOutcome.operator !=(Axiotypic.Outcomes.ValidationFailedOutcome? left, Axiotypic.Outcomes.ValidationFailedOutcome? right) -> bool
+static Axiotypic.Outcomes.ValidationFailedOutcome.operator ==(Axiotypic.Outcomes.ValidationFailedOutcome? left, Axiotypic.Outcomes.ValidationFailedOutcome? right) -> bool
+virtual Axiotypic.Outcomes.Outcome.EqualityContract.get -> System.Type!
+virtual Axiotypic.Outcomes.Outcome.Equals(Axiotypic.Outcomes.Outcome? other) -> bool
+virtual Axiotypic.Outcomes.Outcome.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Axiotypic.Outcomes.SuccessfulOutcome.Equals(Axiotypic.Outcomes.SuccessfulOutcome? other) -> bool
+virtual Axiotypic.Outcomes.UnsuccessfulOutcome.Equals(Axiotypic.Outcomes.UnsuccessfulOutcome? other) -> bool

@@ -1,0 +1,234 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modelling;
+using Axiotypic.Numerics;
+using static Axiotypic.Modelling.Formulas.SeriesFormula;
+
+namespace Axiotypic.Bayesian;
+
+public sealed class GroupEffectTests
+{
+    private static GroupIndex<string> Groups() =>
+        GroupIndex.Create(Series.Create(["B", "A", "B"], name: "school"), ["A", "B", "C"]);
+
+    [Fact]
+    public void FittedAxesDistinguishEqualLengthsAndSurviveDeterministicAndUpdate()
+    {
+        var groups = Groups();
+        var model = new Model();
+        var sd = model.HalfNormal("sd", 1);
+        var z = model.Parameter("z", new Normal(0, 1), Axis.ForGroups(groups));
+        var effect = model.Deterministic("effect", sd * z);
+        Assert.Throws<ArgumentException>(() => Functions.ByRow(Groups(), effect));
+        Assert.Throws<ArgumentException>(() => Functions.ByRow(groups, Expr.Constant([1d, 2, 3])));
+        var other = model.Parameter("other", new Normal(0, 1), Axis.ForGroups(Groups()));
+        Assert.Throws<ArgumentException>(() => Expr.Add(effect, other));
+        var token = TestContext.Current.CancellationToken;
+        var prior = model.SamplePrior(16, 143, token);
+        Assert.Same(groups, prior["effect"].Axis!.Groups);
+        var next = prior.BeginUpdate();
+        var selected = Functions.ByRow(groups.Map(["C", "A", "C"]), next.Retain("effect"));
+        next.Outcome("next", new Normal(selected, 1), 3);
+        next.Observe("extra", new Normal(selected, 1), [0d, 0, 0]);
+        var draws = next.Update(1, 14, cancellationToken: token);
+        var predicted = next.Predict(draws, token);
+        Assert.Equal(prior["effect"].Draws(2), predicted["next"].Draws(0));
+        Assert.Equal(prior["effect"].Draws(0), predicted["next"].Draws(1));
+        Assert.Equal(prior["effect"].Draws(2), predicted["next"].Draws(2));
+    }
+
+    [Fact]
+    public void GaussianFitConditionsOnReorderedSchoolsAndReplicatesRows()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var groups = Groups();
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 1]).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian([0d, 1, 2]), Link.Identity, Offset.Fixed([2d, 0, -1]))
+            .WithVarying(groups, design);
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+        var prior = GaussianGroupPrior.Correlated([new HalfNormal(1), new HalfNormal(0.5)], CorrelationPrior.Lkj(2));
+        var u = model.GroupEffects("school", spec.Varying[0], prior);
+        model.Observe("score", spec, beta, varying: [u], standardDeviation: 1);
+        ReadOnlyDataFrame frame = [ReadOnlySeries.Create([2d, 0, 2], name: "x")];
+        var rows = design.Schema.Transform(frame);
+        var remapped = u.ForRows(rows, groups.Map(["A", "B", "A"]));
+        Assert.Throws<ArgumentException>(() => spec.PredictMean(rows, beta, varying: [u], offset: Offset.Fixed([1d, 0, 1])));
+        var wrongAge = u.ForRows(design, groups.Map(["A", "B", "A"]));
+        Assert.Throws<ArgumentException>(() => spec.PredictMean(rows, beta, varying: [wrongAge], offset: Offset.Fixed([1d, 0, 1])));
+        model.Outcome("future", spec, rows, beta, varying: [remapped], offset: Offset.Fixed([1d, 0, 1]), standardDeviation: 1);
+
+        var target = model.Compile();
+        var fit = target.Sample(new NutsOptions(175) { Warmup = 150, Draws = 80, Chains = 2 }, cancellationToken: token);
+        var predicted = target.Predict(fit, token);
+        var simulated = target.Simulate(fit, 532, token);
+        var terms = target.LogLikelihood(fit, "score", token).AsTensorSpan();
+        Assert.Equal(predicted["future"].Draws(0), predicted["future"].Draws(2));
+        Assert.NotEqual(simulated["future"].Draws(0), simulated["future"].Draws(2));
+        Assert.Same(groups, fit["school.intercept.effect"].Axis!.Groups);
+        for (var c = 0; c < fit.Chains; c++)
+        {
+            for (var d = 0; d < fit.Draws; d++)
+            {
+                var draw = fit.GetDraw(c, d);
+                var b0 = draw["beta", 0];
+                var b1 = draw["beta", 1];
+                var future = 1 + b0 + draw["school.intercept.effect", 0] + 2 * (b1 + draw["school.slope.effect", 0]);
+                Assert.Equal(future, predicted.GetDraw(c, d)["future", 0], 12);
+                var mean = 2 + b0 + draw["school.intercept.effect", 1] - b1 - draw["school.slope.effect", 1];
+                Assert.Equal(mean, predicted.GetDraw(c, d)["score", 0], 12);
+                Assert.Equal(-0.5 * (Math.Log(2 * Math.PI) + mean * mean), terms[c, d, 0], 11);
+            }
+        }
+    }
+
+    [Fact]
+    public void CrossedInterceptAndSlopeAddBeforePoissonLinkIncludingSingleGroupAndExposure()
+    {
+        var x = Series.Create([-1d, 0, 1], name: "x");
+        var school = Series.Create([1, 1, 1], name: "school");
+        var site = Series.Create([2, 1, 2], name: "site");
+        var terms = Intercept + Varying(Intercept, school, levels: [1]) + Varying(Effect(x), site, levels: [1, 2]);
+        var spec = Poisson(Series.Create([1, 2, 3], name: "y")).On(terms, offset: Offset.LogExposure([1d, 2, 3]));
+        var model = new Model();
+        var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
+        var prior = GaussianGroupPrior.Diagonal(new HalfNormal(0.3));
+        var a = model.GroupEffects("a", spec.Varying[0], prior);
+        var b = model.GroupEffects("b", spec.Varying[1], prior);
+        Assert.Throws<ArgumentException>(() => model.Observe("y", spec, beta, varying: [a]));
+        Assert.Throws<ArgumentException>(() => model.Observe("y", spec, beta, varying: [b, a]));
+        Assert.Throws<ArgumentException>(() => model.Observe("y", spec, beta, varying: [a, a]));
+        model.Observe("y", spec, beta, varying: [a, b]);
+        var token = TestContext.Current.CancellationToken;
+        var draws = model.SamplePrior(50, 392, token);
+        var predictions = model.Predict(draws, token);
+        for (var d = 0; d < draws.Draws; d++)
+        {
+            var sample = draws.GetDraw(0, d);
+            var intercept = sample["beta"] + sample["a.intercept.effect"];
+            var slope = sample["b.slope.effect", 1];
+            var predicted = predictions.GetDraw(0, d);
+            Assert.Equal(Math.Exp(intercept - slope), predicted["y", 0], 11);
+            Assert.Equal(2 * Math.Exp(intercept), predicted["y", 1], 11);
+            Assert.Equal(3 * Math.Exp(intercept + slope), predicted["y", 2], 11);
+        }
+    }
+
+    [Fact]
+    public void ExplicitRebindingCanKeepTheOriginalInterceptAndMembership()
+    {
+        var groups = Groups();
+        var population = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 1]).Build();
+        var local = new DesignMatrixBuilder(3).Intercept().Build();
+        var spec = new RegressionSpec(population, Response.Gaussian([0d, 1, 2]), Link.Identity)
+            .WithVarying(groups, local);
+        var model = new Model();
+        var beta = model.Coefficients("beta", population.Schema, new Normal(0, 1));
+        var u = model.GroupEffects("school", spec.Varying[0], GaussianGroupPrior.Diagonal(new HalfNormal(1)));
+        model.Observe("y", spec, beta, varying: [u], standardDeviation: 1);
+        ReadOnlyDataFrame frame = [ReadOnlySeries.Create([1d, 1, 1], name: "x")];
+        var rows = population.Schema.Transform(frame);
+        Assert.Throws<ArgumentException>(() => spec.PredictMean(rows, beta, varying: [u]));
+        var mapped = u.ForRows(u.Block.Design, u.Block.Groups);
+        model.Deterministic("mean", spec.PredictMean(rows, beta, varying: [mapped]));
+        model.Outcome("future", spec, rows, beta, varying: [mapped], standardDeviation: 1);
+        var token = TestContext.Current.CancellationToken;
+        var draws = model.SamplePrior(10, 491, token);
+        var expected = model.Predict(draws, token);
+        Assert.Equal(draws["mean"].Draws(0), expected["future"].Draws(0));
+        Assert.Equal(expected["y"].Draws(2), expected["future"].Draws(0));
+        Assert.Throws<ArgumentException>(() => spec.PredictMean(rows, beta, varying: [u]));
+    }
+
+    [Fact]
+    public void PredictionMatchesGroupKeysAgainstSameNamedPopulationFactors()
+    {
+        var groups = Groups();
+        var population = new DesignMatrixBuilder().Intercept()
+            .Categorical<string>("school", ["B", "A", "B"], ["B", "A", "C"]).Build();
+        var local = new DesignMatrixBuilder(3).Intercept().Build();
+        var spec = new RegressionSpec(population, Response.Gaussian([0d, 1, 2]), Link.Identity)
+            .WithVarying(groups, local);
+        var model = new Model();
+        var beta = model.Coefficients("beta", population.Schema, new Normal(0, 1));
+        var u = model.GroupEffects("school", spec.Varying[0], GaussianGroupPrior.Diagonal(new HalfNormal(1)));
+        ReadOnlyDataFrame frame = [ReadOnlySeries.Create(["C", "A", "C"], name: "school")];
+        var rows = population.Schema.Transform(frame);
+        var original = u.ForRows(local, groups);
+        Assert.Throws<ArgumentException>(() => spec.PredictMean(rows, beta, varying: [original]));
+        var mapped = u.ForRows(local, groups.Map(["C", "A", "C"]));
+        Assert.Equal(3, spec.PredictMean(rows, beta, varying: [mapped]).Length);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void InvalidGaussianPriorLeavesTheGraphAndParameterNameAvailable(bool mismatchInMean)
+    {
+        var model = new Model();
+        var schools = Axis.ForGroups(Groups());
+        var sites = Axis.ForGroups(Groups());
+        var a = model.Parameter("a", new Normal(0, 1), schools);
+        var wrong = mismatchInMean ? new Normal(a, 1) : new Normal(0, Functions.Exp(a));
+        Assert.Throws<ArgumentException>(() => model.Parameter("b", wrong, sites));
+        Assert.Equal(3, model.Compile().Dimension);
+        model.Parameter("b", wrong, schools);
+        Assert.Equal(6, model.Compile().Dimension);
+    }
+
+    [Fact]
+    public void IncompatibleMeanAndScaleCannotRegisterAnOutcomeOrLikelihood()
+    {
+        var model = new Model();
+        var schools = Axis.ForGroups(Groups());
+        var a = model.Parameter("a", new Normal(0, 1), schools);
+        var b = model.Parameter("b", new Normal(0, 1), Axis.ForGroups(Groups()));
+        var wrong = new Normal(a, Functions.Exp(b));
+        Assert.Throws<ArgumentException>(() => model.Outcome("next", wrong, 3));
+        Assert.Throws<ArgumentException>(() => model.Observe("y", wrong, [1d, 2, 3]));
+        Assert.Throws<ArgumentException>(() => model.Parameter("c", wrong, new Axis("other", 3)));
+        var valid = new Normal(a, Functions.Exp(a));
+        model.Outcome("next", valid, 3);
+        model.Observe("y", valid, [1d, 2, 3]);
+        model.Parameter("c", valid, schools);
+        Assert.Equal(9, model.Compile().Dimension);
+    }
+
+    [Fact]
+    public void InvalidBlocksDoNotRegisterPartialPriorsOrLikelihoods()
+    {
+        var groups = Groups();
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 1]).Build();
+        var basic = new RegressionSpec(design, Response.Binomial([1, 2, 3], 5), Link.Logit);
+        var independent = basic.WithVarying(groups, design, Covariance.Diagonal);
+        var spec = basic.WithVarying(groups, design);
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+        HalfNormal[] scales = [new HalfNormal(1), new HalfNormal(0.5)];
+        var diagonal = GaussianGroupPrior.Diagonal(scales);
+        var correlated = GaussianGroupPrior.Correlated(scales, CorrelationPrior.Lkj(2));
+        scales[0] = new HalfNormal(3);
+        Assert.Equal(1, correlated.Scales[0].Scale);
+        Assert.Throws<ArgumentException>(() => model.GroupEffects("s", spec.Varying[0], diagonal));
+        Assert.Throws<ArgumentException>(() => model.GroupEffects("s", independent.Varying[0], correlated));
+        var shortPrior = GaussianGroupPrior.Diagonal(new HalfNormal(1));
+        Assert.Throws<ArgumentException>(() => model.GroupEffects("s", independent.Varying[0], shortPrior));
+        model.Deterministic("busy.slope.effect", beta.Values);
+        Assert.Throws<ArgumentException>(() => model.GroupEffects("busy", spec.Varying[0], correlated));
+        Assert.Equal(2, model.Compile().Dimension);
+        var u = model.GroupEffects("s", spec.Varying[0], correlated);
+        var foreign = new Model().GroupEffects("s", spec.Varying[0], correlated);
+        Assert.Throws<InvalidOperationException>(() => model.Observe("y", spec, beta));
+        Assert.Throws<InvalidOperationException>(() => model.Observe("y", spec, beta, additionalPredictor: u.Contribution));
+        Assert.Throws<InvalidOperationException>(() => spec.PredictMean(beta));
+        Assert.Throws<ArgumentException>(() => model.Observe("y", spec, beta, varying: [foreign]));
+        Assert.Throws<ArgumentException>(() => model.Observe("y", independent, beta, varying: [u]));
+        Assert.Throws<ArgumentException>(() => u.ForRows(design, Groups()));
+        var reordered = u.ForRows(design, groups.Map(["A", "B", "B"]));
+        Assert.Throws<ArgumentException>(() => model.Observe("y", spec, beta, varying: [reordered]));
+        Assert.Equal(3, spec.PredictMean(design, beta, varying: [reordered]).Length);
+        model.Observe("y", spec, beta, varying: [u]);
+        Assert.Equal(11, model.Compile().Dimension);
+    }
+}

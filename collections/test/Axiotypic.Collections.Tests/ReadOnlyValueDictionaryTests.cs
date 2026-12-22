@@ -1,0 +1,74 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Text.Json;
+
+namespace Axiotypic.Collections.Generic;
+
+public class ReadOnlyValueDictionaryTests
+{
+    [Fact]
+    public void ObjectEquals_compares_entries()
+    {
+        object dictionary = new ReadOnlyValueDictionary<int, string>(new Dictionary<int, string> { [1] = "one" });
+        object equal = new ReadOnlyValueDictionary<int, string>(new Dictionary<int, string> { [1] = "one" });
+        object different = new ReadOnlyValueDictionary<int, string>(new Dictionary<int, string> { [1] = "two" });
+
+        Assert.True(dictionary.Equals(equal));
+        Assert.True(object.Equals(dictionary, equal));
+        Assert.False(dictionary.Equals(different));
+        Assert.False(dictionary.Equals(new Dictionary<int, string> { [1] = "one" }));
+    }
+
+    [Fact]
+    public void Equal_returns_true_identical_value_dictionaries()
+    {
+        var d1 = new ReadOnlyValueDictionary<int, string>(
+            Enumerable.Range(0, 20).Select(i => new KeyValuePair<int, string>(i, i.ToString(CultureInfo.InvariantCulture))));
+
+        var d2 = new ReadOnlyValueDictionary<int, string>(
+            Enumerable.Range(0, 20).Select(i => new KeyValuePair<int, string>(i, i.ToString(CultureInfo.InvariantCulture))));
+
+        Assert.True(d1.Equals(d2));
+        Assert.True(d1 == d2);
+    }
+
+    [Fact]
+    public void Equal_returns_true_reversed_value_dictionaries()
+    {
+        var d1 = new ReadOnlyValueDictionary<int, string>(
+            Enumerable.Range(0, 20).Select(i => new KeyValuePair<int, string>(i, i.ToString(CultureInfo.InvariantCulture))).Reverse());
+
+        var d2 = new ReadOnlyValueDictionary<int, string>(
+            Enumerable.Range(0, 20).Select(i => new KeyValuePair<int, string>(i, i.ToString(CultureInfo.InvariantCulture))));
+
+        Assert.True(d1.Equals(d2));
+        Assert.True(d1 == d2);
+    }
+
+    [Fact]
+    public void Equal_returns_false_different_value_dictionaries()
+    {
+        var d1 = new ReadOnlyValueDictionary<int, string>(
+            Enumerable.Range(0, 20).Select(i => new KeyValuePair<int, string>(i, i.ToString(CultureInfo.InvariantCulture))));
+
+        var d2 = new ReadOnlyValueDictionary<int, string>(
+            Enumerable.Range(1, 20).Select(i => new KeyValuePair<int, string>(i, i.ToString(CultureInfo.InvariantCulture))));
+
+        Assert.False(d1.Equals(d2));
+        Assert.False(d1 == d2);
+    }
+
+    [Fact]
+    public void Serialize_deserialize()
+    {
+        var d1 = new ReadOnlyValueDictionary<int, string>(
+            Enumerable.Range(0, 20).Select(i => new KeyValuePair<int, string>(i, i.ToString(CultureInfo.InvariantCulture))));
+
+        var json = JsonSerializer.Serialize(d1);
+
+        var d2 = JsonSerializer.Deserialize<ReadOnlyValueDictionary<int, string>>(json);
+
+        Assert.Equal(d1, d2);
+    }
+}

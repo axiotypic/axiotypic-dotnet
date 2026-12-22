@@ -1,0 +1,171 @@
+name: Publish
+
+# Publishes every package to the Axiotypic feed on feedz.io when a release tag, v<version>, is pushed. The tag
+# must be on main and match eng/Version.props, as docs/versioning.md describes. Only the publish job can push,
+# and only the release job can write to the repository. A manual run from main rehearses the release: it checks
+# the version, builds, tests, packs and validates every package, and compares the packages with the feed, but
+# pushes nothing.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Rehearsals and releases run one at a time, in the order they start.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+  queue: max
+
+defaults:
+  run:
+    shell: pwsh
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  version:
+    name: Check the version
+    if: github.repository == 'axiotypic/axiotypic-dotnet' && !github.event.deleted
+    runs-on: ubuntu-26.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # The whole history, to check that the commit is on main and that the version advances.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Test the release rules
+        run: ./eng/packages/Test-PackageRelease.ps1
+
+      - name: Check the tag, the version and the commit
+        id: version
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: ./eng/packages/Read-ReleaseVersion.ps1 -Tag $env:TAG
+
+  build:
+    needs: version
+    uses: ./.github/workflows/build.yml
+    with:
+      runner: ubuntu-26.04-arm
+      solution: Axiotypic.slnx
+
+  pack:
+    name: Pack every package
+    needs: version
+    runs-on: ubuntu-26.04
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # Every packable project in the solution. Tests, benchmarks and unfinished libraries set IsPackable to false.
+      - name: Pack
+        run: dotnet pack Axiotypic.slnx --configuration Release --output artifacts/packages
+
+      - name: Check the packages and compare them with the feed
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: ./eng/packages/Publish-Packages.ps1 -Mode Check -Directory artifacts/packages -Version $env:VERSION
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: packages-${{ needs.version.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/packages
+          if-no-files-found: error
+          compression-level: 0
+
+  measurements:
+    name: Validate the Measurements packages
+    needs: version
+    runs-on: ubuntu-26.04
+    steps:
+      # The whole history, for the baseline release tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Check API compatibility, package contents and standalone consumers
+        run: |
+          ./eng/packages/Test-PackageChecks.ps1
+          ./measurements/eng/Validate-Packages.ps1
+
+  publish:
+    name: Push to feedz.io
+    if: github.event_name == 'push'
+    needs: [version, build, pack, measurements]
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.pack.outputs.artifact }}
+          path: artifacts/packages
+          merge-multiple: true
+          digest-mismatch: error
+
+      # The tag could have moved while the other jobs ran.
+      - name: Check the tag again
+        env:
+          TAG: ${{ github.ref_name }}
+        run: ./eng/packages/Read-ReleaseVersion.ps1 -Tag $env:TAG
+
+      # A version already on the feed must have the same contents. A rerun of failed jobs reuses the packed
+      # archives and pushes only what an earlier attempt did not.
+      - name: Push the packages in dependency order and check each one on the feed
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          FEEDZ_PUBLISH_TOKEN: ${{ secrets.FEEDZ_PUBLISH_TOKEN }}
+        run: ./eng/packages/Publish-Packages.ps1 -Mode Publish -Directory artifacts/packages -Version $env:VERSION
+
+  release:
+    name: Create the GitHub release
+    needs: [version, publish]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - name: Create the release with generated notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          gh release view $env:TAG *> $null
+          if (!$LASTEXITCODE) {
+            Write-Output "The release $env:TAG exists."
+            exit 0
+          }
+          $options = @('--verify-tag', '--generate-notes', '--title', $env:VERSION)
+          if ($env:VERSION -match '-') { $options += '--prerelease' }
+          gh release create $env:TAG @options
+          exit $LASTEXITCODE

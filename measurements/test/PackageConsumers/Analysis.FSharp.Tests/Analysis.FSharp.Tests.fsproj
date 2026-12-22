@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup Condition="'$(CheckUnitMismatch)' == 'true'">
+    <DefineConstants>$(DefineConstants);CHECK_UNIT_MISMATCH</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.fs" />
+    <PackageReference Include="FSharp.Core" />
+    <PackageReference Include="Axiotypic.Measurements" />
+    <PackageReference Include="Axiotypic.Observations" />
+    <PackageReference Include="Axiotypic.Measurements.Numerics" />
+    <PackageReference Include="Axiotypic.Values.FSharp" />
+    <PackageReference Include="Axiotypic.Numerics.FSharp" />
+  </ItemGroup>
+</Project>

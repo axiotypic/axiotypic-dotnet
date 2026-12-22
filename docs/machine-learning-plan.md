@@ -1,0 +1,183 @@
+# A plan for machine learning in Axiotypic
+
+**Proposal.** Start a `learning/` family for managed .NET training and prediction on CPUs.
+Review two small models together. A standardized ridge pipeline tests
+preprocessing, validation and deployment. Exact Gaussian process (GP) regression tests uncertainty,
+matrix solves and the connection to Bayesian modeling. Develop the two models in parallel on
+[Numerics](../numerics/src/Axiotypic.Numerics/README.md). Publish the Learning contracts with
+ridge first, then add GP regression in a [later family release](#shipping-a-family).
+
+Build neural training alongside these models, starting with a shared derivative check.
+Reserve a separate milestone for a trainable multilayer network. Making a general graph compiler a
+prerequisite for every estimator would delay the most useful early releases.
+
+| Read next | Decision |
+| --- | --- |
+| [API and model lifecycle](machine-learning-api.md) | What C# and F# callers write, how a fit owns its data and how to avoid leakage |
+| [CPU execution and integration](machine-learning-execution.md) | What to optimize, how to share derivatives and how ML.NET and ONNX fit |
+| [Gaussian processes](gaussian-processes.md) | How to go from exact regression to Bayesian curves and scalable approximations |
+| [Feature priorities](#feature-priorities) | Which parts of the reference libraries to implement first |
+| [Parallel workstreams](#parallel-workstreams) | Which changes can start now and what must be agreed first |
+
+## A check we can run today
+
+Fit `x = [−1, 0, 1]`, `y = [1, 4, 4]` and predict at 2. The [F# reference](machine-learning-reference.fsx) uses
+the existing tensor reductions, pivoted QR, Cholesky and dot products. It checks the arithmetic
+independently of any proposed learning API.
+
+| Model | Expected result | What a discrepancy would reveal |
+| --- | --- | --- |
+| Ordinary least squares with intercept | Mean 6 | Wrong feature order or intercept |
+| Standardize with population scale √(2/3), minimize sum of squared residuals plus 3 times squared standardized slope | Mean 4.5 | Sample scaling, averaging the loss or penalizing the intercept |
+| Raw predictors, unit penalty on both intercept and slope | Mean 17/4 | Wrong penalty mask or scale |
+| Zero-mean GP with `k(a,b) = 1 + ab` and unit noise variance | Mean 17/4, latent variance 19/12, new observation variance 31/12 | Wrong covariance, solve or noise handling |
+
+The last two cases also give the posterior mean under independent standard normal coefficient
+priors and unit observation variance. This makes a useful shared test for the Bayesian migration.
+Only the GP and Bayesian calculations in this comparison supply posterior variances.
+The script also checks [a two-point GP](gaussian-processes.md#a-two-point-check) with correlated predictions.
+
+```shell
+dotnet build Axiotypic.slnx --configuration Release
+dotnet fsi --warnaserror+ --exec docs/machine-learning-reference.fsx
+```
+
+The [full CI build](../.github/workflows/build.yml) runs the same script against the Release
+test output. A family build can omit Numerics, so the script runs only for the full solution.
+
+## What to build on
+
+Check the modeling APIs again before adding project references.
+
+| State | Available work | Consequence for Learning |
+| --- | --- | --- |
+| In this tree | Series, frames, ordered categories, NA values, [tensor reductions](../numerics/Tensor-reductions.md), random streams, distributions, tests, simple regression, distances and hierarchical clustering | Use frames at the boundary, tensors for computation and Philox for repeatable work. Reuse clustering results without promising prediction for new rows. |
+| In this tree | [Double precision QR, LU, Cholesky, SVD, symmetric eigenproblems and triangular solves](../numerics/Linear-algebra.md) | Use augmented QR for ridge, Cholesky for GP regression and SVD for PCA. Add reusable numerical operations in Numerics. |
+| In this tree | [Least squares and multiple linear regression](../numerics/Least-squares.md) with pivoting, rank checks, inference and [minimum-norm solutions](../numerics/Least-squares.md#minimum-norm-solutions) | Use `LeastSquares` for augmented designs and adapt `MultipleLinearRegression` for unpenalized prediction. |
+| In this tree | [L-BFGS, L-BFGS-B and Levenberg–Marquardt](../numerics/Optimization.md), [interpolation and smoothing](../numerics/Interpolation.md) and [resampling](../numerics/Statistical-resampling.md) | Use the optimizers for penalized logistic regression and GP parameters. Coordinate row selection with resampling. Use separate validation rules for splits and bootstrap replicates. |
+| Development assemblies in this tree | [Modelling](../numerics/src/Axiotypic.Modelling/README.md) builds immutable designs, training schemas, coding, offsets and contrasts. [Regression](../numerics/src/Axiotypic.Numerics.Regression/README.md) owns schema-bound fits and term tests. [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) has a differentiable scalar log density, NUTS and named posterior draws. | Fit designs inside folds. Keep the Bayesian density API and compare derivatives before sharing internals. The first dense fit requires none of these assemblies. |
+| Future numerical work | General matrix products, a log determinant and lower-factor solves for several right-hand sides, stochastic optimizers | Neural training needs the matrix products and optimizers. GP regression needs the solves and determinant. |
+
+### NetMC migration
+
+The [statistical modeling plan](statistical-modelling-plan.md#netmc-migration)
+owns the [NetMC](https://github.com/frankbuckley/netmc) compatibility cases, provenance checks,
+posterior formats and migration milestones. Learning uses independently derived reference
+calculations and has no dependency on NetMC.
+
+Bayesian owns the curve model, priors, posterior files and updates. It uses the same Numerics
+kernel and basis functions as Learning. The optional Learning bridge exposes predictive
+distributions and keeps weights aligned with joint draws. Check [curve predictions](gaussian-processes.md#bayesian-curves)
+against the shared covariance functions without requiring a Learning package for migration.
+
+## What to take from other libraries
+
+| Reference | Useful design | Axiotypic decision |
+| --- | --- | --- |
+| scikit-learn [estimators](https://scikit-learn.org/stable/developers/develop.html), [pipelines and leakage](https://scikit-learn.org/stable/common_pitfalls.html) | A small vocabulary for transformations, prediction and model selection, with conformance checks | Keep `Fit`, `Transform` and `Predict`. Return a fresh fitted value. Search over typed configurations and reuse the same plan in every fold. |
+| ML.NET [tasks](https://learn.microsoft.com/en-us/dotnet/machine-learning/resources/tasks), [transforms](https://learn.microsoft.com/en-us/dotnet/machine-learning/resources/transforms) and [estimator contracts](https://github.com/dotnet/machinelearning/blob/main/src/Microsoft.ML.Core/Data/IEstimator.cs) | Explicit input/output schema, lazy row access, estimator to transformer, interoperable scoring columns | Borrow the lifecycle. Keep cursors, column names and package dependencies in an adapter. |
+| PyTorch [modules](https://docs.pytorch.org/docs/stable/nn.html), [data loaders](https://docs.pytorch.org/tutorials/beginner/basics/data_tutorial.html), [autograd](https://docs.pytorch.org/docs/stable/notes/autograd.html) and [optimizers](https://docs.pytorch.org/docs/stable/optim.html) | Composable modules, direct training loops, parameter groups and per-operation reverse rules | Give callers a visible step and inspectable state. Start with eager numerical operations and an explicit reusable graph for gradients. Defer recording arbitrary .NET control flow. |
+| TensorFlow [functional models](https://www.tensorflow.org/guide/keras/functional_api), [training](https://www.tensorflow.org/guide/keras/training_with_built_in_methods), [datasets](https://www.tensorflow.org/guide/data) and [tracing](https://www.tensorflow.org/guide/function) | Shared layers, branches, batching, convenient fit and custom steps | Let sequential and functional composition build the same plan. Validate shapes up front and allow a variable batch length. Avoid implicit retracing. |
+| pytensor-ml [model](https://github.com/pymc-devs/pytensor-ml/blob/main/pytensor_ml/model.py), [parameters](https://github.com/pymc-devs/pytensor-ml/blob/main/pytensor_ml/params.py), [optimizers](https://github.com/pymc-devs/pytensor-ml/tree/main/pytensor_ml/optim) and [PyMC bridge](https://github.com/pymc-devs/pytensor-ml/blob/main/pytensor_ml/pymc.py) | Layers construct expressions. Optimizer and state updates belong to a training step. Inference uses a separate pass. Priors can replace weights. | Split parameters, buffers and step state. Bind priors by validated parameter identity, shape and type. Treat the pre-alpha API as inspiration. |
+| Infer.NET [ranges](https://github.com/dotnet/infer/blob/main/src/Tutorials/LearningAGaussianWithRanges.cs), [predictor](https://github.com/dotnet/infer/blob/main/src/Learners/Core/IPredictor.cs), [F# wrapper](https://github.com/dotnet/infer/tree/main/src/FSharpWrapper) and [algorithms](https://github.com/dotnet/infer/tree/main/src/Compiler/Infer/Algorithms) | Named repeated structure, observed data, point and distribution queries, inference choices | Keep dimensions and distributions explicit. Expose small capabilities. Expectation propagation and variational message passing would need factor-specific rules and scheduling, so put them on a separate research track. |
+| PTGP [models](https://github.com/pymc-devs/ptgp/tree/main/ptgp/gp), [objectives](https://github.com/pymc-devs/ptgp/blob/main/ptgp/objectives.py) and [fitting](https://github.com/pymc-devs/ptgp/blob/main/ptgp/optim/api.py) | Separate mean, covariance, likelihood, approximation, objective and prediction preparation | Make exact Gaussian regression the reference for approximations. Use direct structured solves in .NET and expose numerical diagnostics. |
+
+## Feature priorities
+
+Use the [scikit-learn catalog](https://scikit-learn.org/stable/user_guide.html) and ML.NET task coverage
+as a backlog. Read each row from left to right. The last column needs separate demand and cost estimates.
+
+| Area | First useful capability | Next additions | Longer term or integrate first |
+| --- | --- | --- | --- |
+| Data and preprocessing | Dense batches, feature selection by column, finite checks, standardization, explicit mean imputation | Learned categorical encoding, column composition, min/max and robust scaling, sparse rows, polynomial and interaction terms | Text tokenization, hashing, TF-IDF, image transforms, large streaming datasets |
+| Supervised | Constant baseline, ridge and ordinary least squares adapter | Binary then multinomial logistic, elastic net, nearest neighbors, naive Bayes, kernel ridge and linear SVM | Nonlinear SVM, discriminant analysis, multilabel and multioutput models |
+| Trees and ensembles | Deterministic regression and classification tree once the two task contracts work | Bootstrap forests, histogram boosting, out-of-bag estimates | Voting, stacking with out-of-fold features, ranking |
+| Unsupervised | Existing hierarchy and cuts, k-means++ using blocked distances | PCA, random projection, density clustering and Gaussian mixtures | Manifold methods, novelty detection, semi-supervised models |
+| Validation and selection | Holdout, K-fold, out-of-fold predictions, MAE, RMSE, R² | Stratified, group and forward splits, log loss, confusion, ROC/PR, calibration, typed grid and random search | Nested search, feature selection, permutation importance, partial dependence, resource-bounded AutoML |
+| Probabilistic | Exact GP marginals and joint predictions, HSGP migration | Optimized kernels, posterior integration, inducing points, predictive log scores | Non-Gaussian and multi-output GPs, approximate inference |
+| Neural | Dense layers, activations, logits losses, gradients, SGD and Adam, training checkpoints | Dropout, normalization, embeddings, convolutions, pooling, residual connections | Recurrent networks, attention and transformers, pretrained weights, mixed precision |
+| Special tasks | Interoperate with existing ML.NET models and ONNX predictors | Lagged features and rolling evaluation, anomaly scores | Native forecasting, survival, recommendation, vision and language models where justified |
+
+## Parallel workstreams
+
+The arrows show the first integration points. Independent prototypes can begin as soon as the
+example inputs and expected results are agreed.
+
+```mermaid
+flowchart LR
+    N["Numerics"] --> R["Ridge"]
+    N --> K["Numerics GP kernels and basis functions"]
+    K --> GP["Fixed GP"]
+    K --> C["Posterior curve checks"]
+    N --> M["Matrix kernels"]
+    P["Fitted transforms"] --> V["Validation and scoring"]
+    R --> V
+    V --> H["ML.NET and ONNX parity"]
+    GP --> O["GP optimization"]
+    D["Derivatives and optimizers"] --> O
+    D --> F["Neural training"]
+    M --> F
+    B["Bayesian migration"] --> C
+```
+
+Give each row its own tests and a small public contract. Have one integrator own solution filters,
+central versions and the shared examples. Agree on the shapes, output meanings, ownership, random
+stream IDs and test vectors in [the API review](machine-learning-api.md) before parallel implementation.
+
+| Stream | Can start independently | Needs before integration | First acceptance check |
+| --- | --- | --- | --- |
+| A. Numerics and CPU | Benchmark solvers, implement lower-factor solves, log determinant and the shared stream registry, prototype matrix multiplication | GP and neural matrix shapes, stream replay cases, stride and allocation budgets | Padded and contiguous results agree on x64 and Arm64. Bayesian replay vectors stay unchanged. |
+| B. Data and pipelines | Dense tensor plan, immutable transforms, row selection and conformance suite | Modelling only for the later named design adapter | Holding out an extreme row cannot alter a fitted scaler |
+| C. Estimators and evaluation | Augmented QR ridge, mean predictor, metrics and split indices using Numerics | B for composition and out-of-fold scoring | Reference predictions and serial/parallel fold results agree |
+| D. GP | Deliver kernels, spectral densities and Hilbert space GP (HSGP) basis functions in Numerics. Build exact conditioning in Learning. | A for efficient batching, B for pipeline use, E for optimization | Linear GP agrees with ridge and the analytic posterior. G can evaluate a curve without Learning. |
+| E. Differentiation and optimization | Develop stochastic optimizers and automatic differentiation in the [Numerics projects](machine-learning-execution.md#dependency-direction). Compare scalar and batched gradients. | Coordinate with G before extracting shared rules, A for faster products | Logistic and Gaussian gradients pass finite differences and shared-use tests |
+| F. Neural | Layer shapes, batching, hand-derived forward and backward fixtures | E for training and A for throughput | A tiny dense model learns, resumes and exports the same scores |
+| G. Bayesian | Continue the NetMC compatibility checks, HSGP curve model and sampler | D's Numerics basis and spectral functions for curves. E only after derivative parity. | Saved curve reconstruction and sequential updates work without Learning |
+| H. Interoperability | ML.NET cursor prototype and ONNX test graph from known coefficients | B and C for end-to-end fitted state | Dense and sparse cursor scores and independent ONNX execution agree |
+| I. C#, F# and packaging | Compile example consumers, build fixtures and test clean package restore | Every stream supplies examples alongside APIs | Both languages exchange a fitted model and produce identical outputs and errors |
+
+### Merge and release order
+
+1. **First changes.** Start with the shared reference cases, dense API sketches turned into compiling
+   C# and F# consumers, and a BenchmarkDotNet baseline. Create the family and tests in one change.
+   Split the next reviews into transforms and row selection, the ridge solver, GP kernels and conditioning,
+   and the two adapter feasibility tests. In parallel compare derivatives without modifying the sampler.
+2. **First usable releases.** B + C + I deliver core contracts, fit, predict, cross-validation and
+   a native scoring round trip. D + I add fixed GP regression in the next Learning release once the
+   uncertainty checks pass. H adds each tested adapter in a family release after core. None needs
+   general automatic differentiation or a GPU.
+3. **Second set.** Integrate the named schema adapter. Add classification,
+   k-means, a tree and grouped validation. E + A enable GP optimization and F's dense training step.
+   G continues on its own compatibility criteria. Share the derivative engine only after equivalence.
+4. **Expansion.** Prioritize forests and boosting, sparse input, VFE, then minibatch SVGP, larger neural
+   models and wider exchange coverage using measured accuracy, throughput and memory. Revisit GPU work
+   after profiling these jobs and specifying device transfer and precision tests.
+
+With three teams, group B/C/I, A/D and E/F/G. Start H as a short compatibility investigation with
+the first team, then separate the two adapters as capacity allows. With fewer people, finish the
+dense pipeline and exact GP before scaling up neural training. The highest-risk decisions to settle
+early are [schema reuse](machine-learning-api.md#named-data), [shared differentiation](machine-learning-execution.md#sharing-derivatives)
+and [external model persistence](machine-learning-execution.md#mlnet).
+
+### Shipping a family
+
+Follow the [family layout](../README.md#layout-of-a-family) with `learning/learning.slnf`, `src/`,
+`test/*.Tests/` and `benchmarks/*.Benchmarks/`. Add projects and dependencies to the filter and
+[solution](../Axiotypic.slnx). Put versions in [Directory.Packages.props](../Directory.Packages.props).
+
+All Learning projects, including adapters, take the [shared version](versioning.md), and each
+release [publishes every packable project](../.github/workflows/publish.yml) in the repository.
+Start with only `Axiotypic.Learning` packable. Set `IsPackable` to `false` on unfinished projects.
+Enable each package once its prerequisites have shipped and its acceptance checks pass. Each release
+republishes every package at the new version, so an adapter fix also advances core.
+
+Publish the required Numerics packages first and Bayesian before enabling its bridge. Include
+unfinished projects in build and test checks, but keep them out of the dependency graph of
+packable projects. Inspect the package IDs and versions and restore clean consumers before tagging.
+
+Run the [repository build and tests](../README.md#build-and-test) and the corresponding family checks,
+with warnings as errors. Require independently derived cases, public XML documentation, clean C# and F#
+package consumers and Release measurements for new kernels. Follow the existing
+[reference fixture process](../README.md#update-the-python-reference-values) for external comparisons.
+Pin generators with uv, `pyproject.toml` and `uv.lock` and commit small reviewed fixtures.
+Building and testing the libraries must work without Python.

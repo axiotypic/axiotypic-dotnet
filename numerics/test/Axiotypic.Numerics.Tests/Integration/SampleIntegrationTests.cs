@@ -1,0 +1,143 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics.Integration;
+
+public sealed class SampleIntegrationTests
+{
+    [Fact]
+    public void TrapezoidsAreExactForStraightLinesOnIrregularGrids()
+    {
+        double[] x = [-2, -1.5, 0, 1, 3.5, 5];
+        var y = x.Select(t => 2 * t + 3).ToArray();
+        var integrals = Integrate.CumulativeTrapezoid(y, x);
+        for (var i = 0; i < x.Length; i++)
+        {
+            Assert.Equal(x[i] * x[i] + 3 * x[i] + 2, integrals[i]);
+        }
+
+        Assert.Equal(42, Integrate.Trapezoid(y, x));
+        Array.Reverse(x);
+        Array.Reverse(y);
+        Assert.Equal(-42, Integrate.Trapezoid(y, x));
+    }
+
+    [Fact]
+    public void TrapezoidsFollowThePathIncludingVerticalSegments()
+    {
+        double[] x = [0, 0, 2, 2, 0];
+        double[] y = [0, 3, 3, 0, 0];
+        Assert.Equal(6, Integrate.Trapezoid(y, x));
+        Assert.Equal([0, 0, 6, 6, 6], Integrate.CumulativeTrapezoid(y, x));
+        Assert.Equal(0, Integrate.Trapezoid(y, 0));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void SimpsonIntegratesIrregularQuadraticsInEitherDirection(int sign)
+    {
+        double[] x = [0, 0.125, 0.5, 1.25, 2, 3.75];
+        var y = x.Select(t => t * t).ToArray();
+        if (sign < 0)
+        {
+            Array.Reverse(x);
+            Array.Reverse(y);
+        }
+
+        var integrals = Integrate.CumulativeSimpson(y, x);
+        for (var i = 0; i < x.Length; i++)
+        {
+            Assert.Equal((Math.Pow(x[i], 3) - Math.Pow(x[0], 3)) / 3, integrals[i], 5e-15);
+        }
+
+        Assert.Equal(integrals[^1], Integrate.Simpson(y, x));
+    }
+
+    [Fact]
+    public void SimpsonUsesTheAdjacentParabolaForPartialIntervals()
+    {
+        Assert.Equal(0.5, Integrate.Simpson([0, 1]));
+        Assert.Equal(1.0 / 3, Integrate.CumulativeSimpson([0, 1, 4])[1], 1e-15);
+        Assert.Equal(4, Integrate.Simpson([0, 1, 8]), 1e-15);
+        Assert.Equal(-4, Integrate.Simpson([0, 1, 8], -1), 1e-15);
+        Assert.Equal(0, Integrate.Simpson([1]));
+        Assert.Equal([0], Integrate.CumulativeTrapezoid([1]));
+    }
+
+    [Fact]
+    public void MissingValuesPropagateToEveryEstimateThatUsesThem()
+    {
+        double[] y = [1, 2, 3, 4, double.NaN, 6, 7];
+        Assert.True(double.IsNaN(Integrate.Simpson(y)));
+        Assert.True(double.IsNaN(Integrate.Trapezoid(y)));
+        var simpson = Integrate.CumulativeSimpson(y);
+        var trapezoid = Integrate.CumulativeTrapezoid(y);
+        Assert.Equal(4, simpson[2], 1e-15);
+        Assert.Equal(7.5, trapezoid[3]);
+        Assert.All(simpson[3..], value => Assert.True(double.IsNaN(value)));
+        Assert.All(trapezoid[4..], value => Assert.True(double.IsNaN(value)));
+    }
+
+    [Fact]
+    public void CompensatedAccumulationPreservesSmallAreasBetweenLargeOppositeOnes()
+    {
+        double[] y = [1e20, 1e20, 1, 1, -1e20, -1e20];
+        double[] x = [0, 1, 1, 2, 2, 3];
+        Assert.Equal(1, Integrate.Trapezoid(y, x));
+        Assert.Equal(1, Integrate.CumulativeTrapezoid(y, x)[^1]);
+    }
+
+    [Fact]
+    public void ShortIntervalsCanOffsetLargeSampleValues()
+    {
+        double[] y = [1e308, -1e308, 1e308];
+        Assert.Equal(0, Integrate.Trapezoid(y, 1e-308));
+        var result = Integrate.CumulativeSimpson(y, 1e-308);
+        Assert.Equal(-1.0 / 3, result[1], 1e-15);
+        Assert.Equal(-2.0 / 3, result[2], 1e-15);
+        Assert.Equal(2, Integrate.Trapezoid([1e-308, 1e-308], [-1e308, 1e308]), 1e-15);
+    }
+
+    [Fact]
+    public void SimpsonUsesTheFullWidthOfTwoSubnormalIntervals()
+    {
+        double[] x = [0, double.Epsilon, 3 * double.Epsilon];
+        double[] y = [1e308, 1e308, 1e308];
+        Assert.Equal(x[^1] * y[0], Integrate.Simpson(y, x), 1e-29);
+        Assert.Equal(x[^1] * y[0], Integrate.CumulativeSimpson(y, x)[^1], 1e-29);
+    }
+
+    [Fact]
+    public void IrregularSimpsonPreservesConstantsAcrossExtremeSpacings()
+    {
+        double[] x = [-1e308, 9e307, 1e308];
+        var integrals = Integrate.CumulativeSimpson([1e-308, 1e-308, 1e-308], x);
+        Assert.Equal(1.9, integrals[1], 1e-15);
+        Assert.Equal(2, integrals[2], 1e-15);
+        Assert.Equal(1, Integrate.Simpson([1, 1, 1], [0, double.Epsilon, 1]));
+        Assert.Equal(0.5, Integrate.Simpson([0, double.Epsilon, 1], [0, double.Epsilon, 1]), 1e-15);
+    }
+
+    [Fact]
+    public void InvalidGridsAndOverlappingDestinationsFailBeforeWriting()
+    {
+        double[] y = [1, 2, 3];
+        double[] buffer = [4, 5, 6];
+        Assert.Throws<ArgumentException>(() => Integrate.Trapezoid([]));
+        Assert.Throws<ArgumentException>(() => Integrate.Simpson([]));
+        Assert.Throws<ArgumentException>(() => Integrate.Trapezoid(y, [1, 2]));
+        Assert.Throws<ArgumentException>(() => Integrate.Simpson(y, [0, 1, 1]));
+        Assert.Throws<ArgumentException>(() => Integrate.Simpson(y, [1, 3, 2]));
+        Assert.Throws<ArgumentException>(() => Integrate.Trapezoid(y, [0, double.NaN, 1]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Integrate.Trapezoid(y, double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Integrate.Simpson(y, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Integrate.Simpson(y, double.PositiveInfinity));
+        Assert.Throws<ArgumentException>(() => Integrate.CumulativeSimpson(y, [0, 1, 1], buffer));
+        Assert.Throws<ArgumentException>(() => Integrate.CumulativeTrapezoid(y, 1, buffer.AsSpan(1)));
+        Assert.Throws<ArgumentException>(() => Integrate.CumulativeTrapezoid(y, buffer, buffer));
+        Assert.Throws<ArgumentException>(() => Integrate.CumulativeSimpson(y, 1, y));
+        Assert.Equal([1, 2, 3], y);
+        Assert.Equal([4, 5, 6], buffer);
+    }
+}

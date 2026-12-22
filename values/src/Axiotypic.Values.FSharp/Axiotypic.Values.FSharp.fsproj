@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>F# units of measure for decimal quantities in Axiotypic.Values.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="UnitBindings.fsi" />
+    <Compile Include="UnitBindings.fs" />
+    <None Include="README.md" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FSharp.Core" />
+    <ProjectReference Include="../Axiotypic.Values/Axiotypic.Values.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,61 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Values.Primitives;
+
+namespace Axiotypic.Values;
+
+/// <summary>
+/// Base class for attributes that mark a type as a value type for source generation,
+/// providing options that control the generated members.
+/// </summary>
+public abstract class ValueAttribute : Attribute
+{
+    /// <summary>
+    /// A positive value generates a <see cref="ISpanSerializable{TSelf}.MaxSerializedCharLength"/>
+    /// property that returns this value. Otherwise, the struct must supply the property.
+    /// </summary>
+    public int MaxSerializedCharLength { get; set; }
+
+    /// <summary>
+    /// Defines whether to emit a method for implicit conversion to the inner value type. Defaults to <see langword="true"/>.
+    /// </summary>
+    public bool ImplicitDowncast { get; set; } = true;
+
+    /// <summary>
+    /// Defines whether to emit an <c>AsAsciiString()</c> method and an implicit conversion to
+    /// <c>Axiotypic.Values.Primitives.AsciiString</c> that return the inner value. The inner value type must convert to
+    /// <c>AsciiString</c>, as <c>Axiotypic.Values.Identifier</c> does. When the inner type is already
+    /// <c>AsciiString</c>, <see cref="ImplicitDowncast"/> controls that conversion. Defaults to <see langword="false"/>.
+    /// </summary>
+    public bool AsciiStringConversion { get; set; }
+
+    /// <summary>
+    /// Defines whether generated members refuse an instance created with <see langword="default"/>.
+    /// Defaults to <see langword="false"/>.
+    /// </summary>
+    /// <remarks>
+    /// Set it on a type whose <c>IsValidValue</c> rejects the default underlying value, so that an
+    /// uninitialised instance cannot be written out. Generated conversions to the underlying value,
+    /// formatting, <c>AsAsciiString()</c> and arithmetic then throw <see cref="InvalidOperationException"/>
+    /// for an instance that holds the default underlying value when <c>IsValidValue</c> rejects it. A type
+    /// that wraps a reference type throws whenever its field is <see langword="null"/>, without calling
+    /// <c>IsValidValue</c>. Equality, hashing and comparison still work, so <c>value == default</c> tests
+    /// for it. Members you write yourself are not guarded. A type that wraps a value type whose default is
+    /// valid, such as a count of zero, never throws.
+    /// </remarks>
+    public bool RejectDefault { get; set; }
+
+    /// <summary>
+    /// Defines which JSON converter the generator attaches to the type. Defaults to
+    /// <see cref="ValueJson.None"/>, which attaches none.
+    /// </summary>
+    /// <remarks>
+    /// The generated <c>[JsonConverter]</c> names one of the converters in
+    /// <c>Axiotypic.Values.Text.Json.Serialization</c>, preserving the JSON form of the same
+    /// attribute written by hand. System.Text.Json source generation cannot see
+    /// an attribute added by another generator, so declare the attribute by hand on a type that a
+    /// <c>JsonSerializerContext</c> in the same project serializes.
+    /// </remarks>
+    public ValueJson Json { get; set; }
+}

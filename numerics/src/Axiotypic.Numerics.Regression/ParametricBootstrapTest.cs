@@ -1,0 +1,177 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modelling;
+
+namespace Axiotypic.Numerics.Regression;
+
+/// <summary>One simulated comparison, indexed in generation order. A null status means no fit was returned.</summary>
+public readonly record struct BootstrapReplicate(FitStatus? ReducedStatus, FitStatus? FullStatus, double Statistic)
+{
+    /// <summary>Whether both fits and the comparison produced a finite statistic.</summary>
+    public bool Succeeded => ReducedStatus == FitStatus.Success && FullStatus == FitStatus.Success
+        && double.IsFinite(Statistic);
+}
+
+/// <summary>Upper-tail parametric bootstrap of a nested Gaussian F or count likelihood-ratio statistic.</summary>
+public sealed class ParametricBootstrapTest
+{
+    private ParametricBootstrapTest(double statistic, ulong seed, BootstrapReplicate[] replicates)
+    {
+        Statistic = statistic;
+        Seed = seed;
+        Replicates = Array.AsReadOnly(replicates);
+        // Count numerical ties for discrete outcomes even when the solver rounds in opposite directions.
+        var tolerance = 1e-12 * Math.Max(1, statistic);
+        foreach (var replicate in replicates)
+        {
+            if (!replicate.Succeeded)
+            {
+                Failed++;
+            }
+            else if (replicate.Statistic >= statistic - tolerance)
+            {
+                Extreme++;
+            }
+        }
+    }
+
+    /// <summary>Gets the observed F statistic for Gaussian data or deviance difference for counts.</summary>
+    public double Statistic { get; }
+    /// <summary>Gets the seed for replaying the experiment.</summary>
+    public ulong Seed { get; }
+    /// <summary>Gets every requested replicate, including failures, in stream order.</summary>
+    public IReadOnlyList<BootstrapReplicate> Replicates { get; }
+    /// <summary>Gets the number of failed simulations, refits or comparisons.</summary>
+    public int Failed { get; }
+    /// <summary>Gets the number of successful statistics at least as large as the observed statistic.</summary>
+    public int Extreme { get; }
+    /// <summary>Gets the plus-one Monte Carlo p-value, or NaN if any replicate failed.</summary>
+    public double PValue => Failed == 0 ? LowerBound : double.NaN;
+    /// <summary>Gets the p-value if no failed replicate was extreme.</summary>
+    public double LowerBound => (Extreme + 1.0) / (Replicates.Count + 1.0);
+    /// <summary>Gets the p-value if every failed replicate was extreme.</summary>
+    public double UpperBound => (Extreme + Failed + 1.0) / (Replicates.Count + 1.0);
+
+    /// <summary>Simulates from the restricted fit and refits both models to each shared response.</summary>
+    /// <remarks>
+    /// Fixed designs, offsets and trial counts are retained. Gaussian noise uses the reduced residual
+    /// standard deviation. Each replicate uses its own Philox stream. Both refits use the default controls.
+    /// See Davison and Hinkley (1997), Bootstrap Methods and their Application, chapter 4.
+    /// </remarks>
+    public static ParametricBootstrapTest Compare(RegressionFit reduced, RegressionFit full, int replicates,
+        ulong seed, int maxDegreeOfParallelism = -1, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(reduced);
+        ArgumentNullException.ThrowIfNull(full);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(replicates);
+        var options = new ParallelOptions
+        {
+            MaxDegreeOfParallelism = maxDegreeOfParallelism,
+            CancellationToken = cancellationToken,
+        };
+        cancellationToken.ThrowIfCancellationRequested();
+        if (reduced.Status != FitStatus.Success || full.Status != FitStatus.Success)
+        {
+            throw new ArgumentException("Both observed fits must have succeeded.");
+        }
+
+        var observed = CompareStatistic(reduced, full);
+        if (!double.IsFinite(observed) || (reduced is GaussianFit gaussian &&
+            (!(gaussian.ResidualStandardDeviation > 0) || !double.IsFinite(gaussian.ResidualStandardDeviation))))
+        {
+            throw new InvalidOperationException("A finite statistic and a usable simulation scale are required.");
+        }
+
+        if (reduced is PoissonFit && reduced.FittedValues.ContainsAnyExceptInRange(0.0, (double)int.MaxValue))
+        {
+            throw new InvalidOperationException("The expected count exceeds the supported simulation range.");
+        }
+
+        var results = new BootstrapReplicate[replicates];
+        Parallel.For(0, replicates, options, i =>
+        {
+            // Use a separate seed domain from inference and an independent child per replicate.
+            var rng = new Philox(((UInt128)0x42535450 << 96) | seed, (uint)i);
+            results[i] = Refit(reduced, full.Specification, rng);
+        });
+        return new ParametricBootstrapTest(observed, seed, results);
+    }
+
+    private static double CompareStatistic(RegressionFit reduced, RegressionFit full) =>
+        reduced is GaussianFit small && full is GaussianFit large
+            ? large.CompareNested(small).Statistic
+            : LikelihoodRatioTest.Compare(reduced, full).Statistic;
+
+    private static BootstrapReplicate Refit(RegressionFit reduced, RegressionSpec full, IRandomSource rng)
+    {
+        FitStatus? small = null;
+        FitStatus? large = null;
+        try
+        {
+            var response = Simulate(reduced, rng);
+            var a = GeneralizedLinearModel.Fit(reduced.Specification.WithResponse(response));
+            small = a.Status;
+            var b = GeneralizedLinearModel.Fit(full.WithResponse(response));
+            large = b.Status;
+            if (small == FitStatus.Success && large == FitStatus.Success)
+            {
+                try
+                {
+                    return new(small, large, CompareStatistic(a, b));
+                }
+                catch (InvalidOperationException)
+                {
+                    // Zero residual variance or a negative deviance improvement precludes comparison.
+                }
+            }
+        }
+        catch (ArithmeticException)
+        {
+            // Keep the replicate in its original slot if the draw or refit overflowed.
+        }
+
+        return new(small, large, double.NaN);
+    }
+
+    private static Response Simulate(RegressionFit reduced, IRandomSource rng)
+    {
+        var means = reduced.FittedValues;
+        var response = reduced.Specification.Response;
+        if (reduced is GaussianFit gaussian)
+        {
+            var values = new double[means.Length];
+            for (var i = 0; i < values.Length; i++)
+            {
+                values[i] = Math.FusedMultiplyAdd(gaussian.ResidualStandardDeviation,
+                    NormalDistribution.Standard.Sample(rng), means[i]);
+                if (!double.IsFinite(values[i]))
+                {
+                    throw new OverflowException("Simulated Gaussian response overflowed.");
+                }
+            }
+
+            return Response.Gaussian(Series.Create(values, name: response.Name));
+        }
+
+        var counts = new int[means.Length];
+        if (response is BinomialResponse binomial)
+        {
+            for (var i = 0; i < counts.Length; i++)
+            {
+                counts[i] = rng.NextBinomial(binomial.Trials[i], means[i]);
+            }
+
+            var successes = Series.Create(counts, name: response.Name);
+            return binomial.TrialsName is null ? Response.Binomial(successes, binomial.Trials[0])
+                : Response.Binomial(successes, Series.Create(binomial.Trials.ToArray(), name: binomial.TrialsName));
+        }
+
+        for (var i = 0; i < counts.Length; i++)
+        {
+            counts[i] = rng.NextPoisson(means[i]);
+        }
+
+        return Response.Poisson(Series.Create(counts, name: response.Name));
+    }
+}

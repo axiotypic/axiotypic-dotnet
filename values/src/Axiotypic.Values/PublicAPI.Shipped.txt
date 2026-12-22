@@ -1,0 +1,1268 @@
+#nullable enable
+abstract Axiotypic.Values.Units.UnitOfMeasure<T>.BaseUnitOfMeasure.get -> Axiotypic.Values.Units.UnitOfMeasure<T>!
+Axiotypic.Values.AgeInMonths
+Axiotypic.Values.AgeInMonths.AddMonths(int months) -> Axiotypic.Values.AgeInMonths
+Axiotypic.Values.AgeInMonths.AddYears(int years) -> Axiotypic.Values.AgeInMonths
+Axiotypic.Values.AgeInMonths.AgeInMonths() -> void
+Axiotypic.Values.AgeInMonths.AgeInMonths(int totalMonths) -> void
+Axiotypic.Values.AgeInMonths.AgeInMonths(int years, int months) -> void
+Axiotypic.Values.AgeInMonths.CompareTo(Axiotypic.Values.AgeInMonths other) -> int
+Axiotypic.Values.AgeInMonths.Equals(Axiotypic.Values.AgeInMonths other) -> bool
+Axiotypic.Values.AgeInMonths.Months.get -> int
+Axiotypic.Values.AgeInMonths.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.AgeInMonths.TotalMonths.get -> int
+Axiotypic.Values.AgeInMonths.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.AgeInMonths.TryFormat(System.Span<char> destination, out int charsWritten, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.AgeInMonths.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.AgeInMonths.Years.get -> int
+Axiotypic.Values.AlphaCode
+Axiotypic.Values.AlphaCode.AlphaCode() -> void
+Axiotypic.Values.AlphaCode.AlphaCode(Axiotypic.Values.Primitives.AsciiString code) -> void
+Axiotypic.Values.AlphaCode.AlphaCode(string! code) -> void
+Axiotypic.Values.AlphaCode.AlphaCode(System.ReadOnlySpan<char> code) -> void
+Axiotypic.Values.AlphaCode.AsSpan() -> System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar>
+Axiotypic.Values.AlphaCode.CompareTo(Axiotypic.Values.AlphaCode other) -> int
+Axiotypic.Values.AlphaCode.CompareToIgnoreCase(Axiotypic.Values.AlphaCode other) -> int
+Axiotypic.Values.AlphaCode.Equals(Axiotypic.Values.AlphaCode other) -> bool
+Axiotypic.Values.AlphaCode.Equals(string! other) -> bool
+Axiotypic.Values.AlphaCode.Equals(System.ReadOnlySpan<char> other) -> bool
+Axiotypic.Values.AlphaCode.EqualsIgnoreCase(string! other) -> bool
+Axiotypic.Values.AlphaCode.EqualsIgnoreCase(System.ReadOnlySpan<char> other) -> bool
+Axiotypic.Values.AlphaCode.GetRepeatableHashCode() -> ulong
+Axiotypic.Values.AlphaCode.Length.get -> int
+Axiotypic.Values.AlphaCode.ToCharArray() -> char[]!
+Axiotypic.Values.AlphaCode.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.AlphaCode.ToStringInvariant() -> string!
+Axiotypic.Values.AlphaCode.ToStringInvariant(string? format) -> string!
+Axiotypic.Values.AlphaCode.ToStringLower() -> string!
+Axiotypic.Values.AlphaCode.ToStringUpper() -> string!
+Axiotypic.Values.AlphaCode.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.AlphaCode.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.AlphaCode.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.AlphaCode.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.AlphaCode.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Values.AlphaCode.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Values.AlphaNumericCode
+Axiotypic.Values.AlphaNumericCode.AlphaNumericCode() -> void
+Axiotypic.Values.AlphaNumericCode.AlphaNumericCode(Axiotypic.Values.Primitives.AsciiString code) -> void
+Axiotypic.Values.AlphaNumericCode.AlphaNumericCode(string! code) -> void
+Axiotypic.Values.AlphaNumericCode.AlphaNumericCode(System.ReadOnlySpan<char> code) -> void
+Axiotypic.Values.AlphaNumericCode.AsSpan() -> System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar>
+Axiotypic.Values.AlphaNumericCode.CompareTo(Axiotypic.Values.AlphaNumericCode other) -> int
+Axiotypic.Values.AlphaNumericCode.CompareToIgnoreCase(Axiotypic.Values.AlphaNumericCode other) -> int
+Axiotypic.Values.AlphaNumericCode.Equals(Axiotypic.Values.AlphaNumericCode other) -> bool
+Axiotypic.Values.AlphaNumericCode.Equals(string! other) -> bool
+Axiotypic.Values.AlphaNumericCode.Equals(System.ReadOnlySpan<char> other) -> bool
+Axiotypic.Values.AlphaNumericCode.GetRepeatableHashCode() -> ulong
+Axiotypic.Values.AlphaNumericCode.Length.get -> int
+Axiotypic.Values.AlphaNumericCode.ToCharArray() -> char[]!
+Axiotypic.Values.AlphaNumericCode.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.AlphaNumericCode.ToStringInvariant() -> string!
+Axiotypic.Values.AlphaNumericCode.ToStringInvariant(string? format) -> string!
+Axiotypic.Values.AlphaNumericCode.ToStringLower() -> string!
+Axiotypic.Values.AlphaNumericCode.ToStringUpper() -> string!
+Axiotypic.Values.AlphaNumericCode.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.AlphaNumericCode.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.AlphaNumericCode.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.AlphaNumericCode.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.AlphaNumericCode.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Values.AlphaNumericCode.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Values.Code
+Axiotypic.Values.Code.AsMemory() -> System.ReadOnlyMemory<char>
+Axiotypic.Values.Code.AsSpan() -> System.ReadOnlySpan<char>
+Axiotypic.Values.Code.Code() -> void
+Axiotypic.Values.Code.Code(string! code) -> void
+Axiotypic.Values.Code.CompareOrdinal(Axiotypic.Values.Code other) -> int
+Axiotypic.Values.Code.CompareOrdinalIgnoreCase(Axiotypic.Values.Code other) -> int
+Axiotypic.Values.Code.CompareTo(Axiotypic.Values.Code other) -> int
+Axiotypic.Values.Code.CompareTo(Axiotypic.Values.Code other, System.StringComparison comparison) -> int
+Axiotypic.Values.Code.Equals(Axiotypic.Values.Code other) -> bool
+Axiotypic.Values.Code.Equals(Axiotypic.Values.Code other, System.StringComparison comparison) -> bool
+Axiotypic.Values.Code.Equals(string? other) -> bool
+Axiotypic.Values.Code.Equals(string? other, System.StringComparison comparison) -> bool
+Axiotypic.Values.Code.Equals(System.ReadOnlyMemory<char> other) -> bool
+Axiotypic.Values.Code.Equals(System.ReadOnlySpan<char> other) -> bool
+Axiotypic.Values.Code.GetRepeatableHashCode() -> ulong
+Axiotypic.Values.Code.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.Code.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.DateMonthOnly
+Axiotypic.Values.DateMonthOnly.AddMonths(int months) -> Axiotypic.Values.DateMonthOnly
+Axiotypic.Values.DateMonthOnly.AddYears(int years) -> Axiotypic.Values.DateMonthOnly
+Axiotypic.Values.DateMonthOnly.CompareTo(Axiotypic.Values.DateMonthOnly other) -> int
+Axiotypic.Values.DateMonthOnly.DateMonthOnly() -> void
+Axiotypic.Values.DateMonthOnly.DateMonthOnly(System.DateOnly date) -> void
+Axiotypic.Values.DateMonthOnly.DayOfWeek.get -> System.DayOfWeek
+Axiotypic.Values.DateMonthOnly.Deconstruct(out int year, out int month) -> void
+Axiotypic.Values.DateMonthOnly.Equals(Axiotypic.Values.DateMonthOnly other) -> bool
+Axiotypic.Values.DateMonthOnly.Month.get -> int
+Axiotypic.Values.DateMonthOnly.StartOfMonth.get -> System.DateOnly
+Axiotypic.Values.DateMonthOnly.ToDateOnly() -> System.DateOnly
+Axiotypic.Values.DateMonthOnly.ToDateTime() -> System.DateTime
+Axiotypic.Values.DateMonthOnly.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.DateMonthOnly.TotalMonths.get -> int
+Axiotypic.Values.DateMonthOnly.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.DateMonthOnly.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.DateMonthOnly.Year.get -> int
+Axiotypic.Values.EmailAddress
+Axiotypic.Values.EmailAddress.AsSpan() -> System.ReadOnlySpan<char>
+Axiotypic.Values.EmailAddress.CompareTo(Axiotypic.Values.EmailAddress other) -> int
+Axiotypic.Values.EmailAddress.Contains(string! value) -> bool
+Axiotypic.Values.EmailAddress.Contains(string! value, System.StringComparison comparisonType) -> bool
+Axiotypic.Values.EmailAddress.Contains(System.ReadOnlySpan<char> value) -> bool
+Axiotypic.Values.EmailAddress.Contains(System.ReadOnlySpan<char> value, System.StringComparison comparisonType) -> bool
+Axiotypic.Values.EmailAddress.DomainPart() -> System.ReadOnlySpan<char>
+Axiotypic.Values.EmailAddress.EmailAddress() -> void
+Axiotypic.Values.EmailAddress.EmailAddress(string! email) -> void
+Axiotypic.Values.EmailAddress.EmailAddress(System.ReadOnlySpan<char> email) -> void
+Axiotypic.Values.EmailAddress.Equals(Axiotypic.Values.EmailAddress other) -> bool
+Axiotypic.Values.EmailAddress.Equals(string? other) -> bool
+Axiotypic.Values.EmailAddress.Equals(System.ReadOnlyMemory<char> other) -> bool
+Axiotypic.Values.EmailAddress.Equals(System.ReadOnlySpan<char> other) -> bool
+Axiotypic.Values.EmailAddress.GetRepeatableHashCode() -> ulong
+Axiotypic.Values.EmailAddress.Length.get -> int
+Axiotypic.Values.EmailAddress.LocalPart() -> System.ReadOnlySpan<char>
+Axiotypic.Values.EmailAddress.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.EmailAddress.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.EmailAddress.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.Identifier
+Axiotypic.Values.Identifier.AsBytes() -> System.ReadOnlySpan<byte>
+Axiotypic.Values.Identifier.EndsWith(System.ReadOnlySpan<byte> value) -> bool
+Axiotypic.Values.Identifier.EndsWith(System.ReadOnlySpan<char> value) -> bool
+Axiotypic.Values.Identifier.Equals(Axiotypic.Values.Identifier other) -> bool
+Axiotypic.Values.Identifier.Equals(string? other) -> bool
+Axiotypic.Values.Identifier.Equals(System.ReadOnlySpan<byte> other) -> bool
+Axiotypic.Values.Identifier.Equals(System.ReadOnlySpan<char> other) -> bool
+Axiotypic.Values.Identifier.GetRepeatableHashCode() -> ulong
+Axiotypic.Values.Identifier.Identifier() -> void
+Axiotypic.Values.Identifier.Length.get -> int
+Axiotypic.Values.Identifier.StartsWith(System.ReadOnlySpan<byte> value) -> bool
+Axiotypic.Values.Identifier.StartsWith(System.ReadOnlySpan<char> value) -> bool
+Axiotypic.Values.Identifier.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.Identifier.ToStringInvariant() -> string!
+Axiotypic.Values.Identifier.ToStringInvariant(string? format) -> string!
+Axiotypic.Values.Identifier.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.Identifier.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.Identifier.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.Identifier.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.Identifier.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Values.Identifier.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Values.IIdentifier<TSelf>
+Axiotypic.Values.IIdentifier<TSelf>.New() -> TSelf
+Axiotypic.Values.Label
+Axiotypic.Values.Label.AsMemory() -> System.ReadOnlyMemory<char>
+Axiotypic.Values.Label.AsSpan() -> System.ReadOnlySpan<char>
+Axiotypic.Values.Label.CompareTo(Axiotypic.Values.Label other) -> int
+Axiotypic.Values.Label.Equals(Axiotypic.Values.Label other) -> bool
+Axiotypic.Values.Label.GetPrefix() -> System.ReadOnlySpan<char>
+Axiotypic.Values.Label.GetRepeatableHashCode() -> ulong
+Axiotypic.Values.Label.HasPrefix.get -> bool
+Axiotypic.Values.Label.Label() -> void
+Axiotypic.Values.Label.Label(string! label) -> void
+Axiotypic.Values.Label.Label(System.ReadOnlySpan<char> label) -> void
+Axiotypic.Values.Label.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.Label.ToStringInvariant() -> string!
+Axiotypic.Values.Label.ToStringInvariant(string? format) -> string!
+Axiotypic.Values.Label.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.Label.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.Label.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.Label.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Values.Label.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Values.Tag
+Axiotypic.Values.Tag.AsAsciiChars() -> System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar>
+Axiotypic.Values.Tag.AsAsciiString() -> Axiotypic.Values.Primitives.AsciiString
+Axiotypic.Values.Tag.AsBytes() -> System.ReadOnlySpan<byte>
+Axiotypic.Values.Tag.CompareTo(Axiotypic.Values.Tag other) -> int
+Axiotypic.Values.Tag.Contains(Axiotypic.Values.Primitives.AsciiString value) -> bool
+Axiotypic.Values.Tag.Contains(System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar> value) -> bool
+Axiotypic.Values.Tag.Contains(System.ReadOnlySpan<byte> value) -> bool
+Axiotypic.Values.Tag.EndsWith(Axiotypic.Values.Primitives.AsciiString value) -> bool
+Axiotypic.Values.Tag.EndsWith(System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar> value) -> bool
+Axiotypic.Values.Tag.EndsWith(System.ReadOnlySpan<byte> value) -> bool
+Axiotypic.Values.Tag.EndsWith(System.ReadOnlySpan<char> value) -> bool
+Axiotypic.Values.Tag.Equals(Axiotypic.Values.Tag other) -> bool
+Axiotypic.Values.Tag.GetRepeatableHashCode() -> ulong
+Axiotypic.Values.Tag.StartsWith(Axiotypic.Values.Primitives.AsciiString value) -> bool
+Axiotypic.Values.Tag.StartsWith(System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar> value) -> bool
+Axiotypic.Values.Tag.StartsWith(System.ReadOnlySpan<byte> value) -> bool
+Axiotypic.Values.Tag.StartsWith(System.ReadOnlySpan<char> value) -> bool
+Axiotypic.Values.Tag.Tag() -> void
+Axiotypic.Values.Tag.Tag(string! tag) -> void
+Axiotypic.Values.Tag.Tag(System.ReadOnlySpan<char> tag) -> void
+Axiotypic.Values.Tag.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.Tag.ToStringInvariant() -> string!
+Axiotypic.Values.Tag.ToStringInvariant(string? format) -> string!
+Axiotypic.Values.Tag.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.Tag.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.Tag.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.Tag.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.Tag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Values.Tag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Values.Text.ContainsPattern
+Axiotypic.Values.Text.ContainsPattern.ContainsPattern() -> void
+Axiotypic.Values.Text.ContainsPattern.Equals(Axiotypic.Values.Text.ContainsPattern other) -> bool
+Axiotypic.Values.Text.ContainsPattern.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.Text.ContainsPattern.ToStringInvariant() -> string!
+Axiotypic.Values.Text.ContainsPattern.ToStringInvariant(string? format) -> string!
+Axiotypic.Values.Text.ContainsPattern.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.Text.ContainsPattern.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.Text.ContainsPattern.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.Text.ContainsPattern.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Values.Text.ContainsPattern.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Values.Text.Json.Serialization.JsonByteValueConverter<TValue>
+Axiotypic.Values.Text.Json.Serialization.JsonByteValueConverter<TValue>.JsonByteValueConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonDecimalValueConverter<TValue>
+Axiotypic.Values.Text.Json.Serialization.JsonDecimalValueConverter<TValue>.JsonDecimalValueConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonDoubleValueConverter<TValue>
+Axiotypic.Values.Text.Json.Serialization.JsonDoubleValueConverter<TValue>.JsonDoubleValueConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonInt16ValueConverter<TValue>
+Axiotypic.Values.Text.Json.Serialization.JsonInt16ValueConverter<TValue>.JsonInt16ValueConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonInt32ValueConverter<TValue>
+Axiotypic.Values.Text.Json.Serialization.JsonInt32ValueConverter<TValue>.JsonInt32ValueConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonInt64ValueConverter<TValue>
+Axiotypic.Values.Text.Json.Serialization.JsonInt64ValueConverter<TValue>.JsonInt64ValueConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonSByteValueConverter<TValue>
+Axiotypic.Values.Text.Json.Serialization.JsonSByteValueConverter<TValue>.JsonSByteValueConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonSingleValueConverter<TValue>
+Axiotypic.Values.Text.Json.Serialization.JsonSingleValueConverter<TValue>.JsonSingleValueConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonSpanSerializableValueConverter<TValue, T>
+Axiotypic.Values.Text.Json.Serialization.JsonSpanSerializableValueConverter<TValue, T>.JsonSpanSerializableValueConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonStringAgeInMonthsConverter
+Axiotypic.Values.Text.Json.Serialization.JsonStringAgeInMonthsConverter.JsonStringAgeInMonthsConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonStringCodeConverter
+Axiotypic.Values.Text.Json.Serialization.JsonStringCodeConverter.JsonStringCodeConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonStringDateMonthOnlyConverter
+Axiotypic.Values.Text.Json.Serialization.JsonStringDateMonthOnlyConverter.JsonStringDateMonthOnlyConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonStringEmailAddressConverter
+Axiotypic.Values.Text.Json.Serialization.JsonStringEmailAddressConverter.JsonStringEmailAddressConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonStringIdentifierConverter
+Axiotypic.Values.Text.Json.Serialization.JsonStringIdentifierConverter.JsonStringIdentifierConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonStringLabelConverter
+Axiotypic.Values.Text.Json.Serialization.JsonStringLabelConverter.JsonStringLabelConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonStringLengthConverter
+Axiotypic.Values.Text.Json.Serialization.JsonStringLengthConverter.JsonStringLengthConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonStringLikePatternConverter
+Axiotypic.Values.Text.Json.Serialization.JsonStringLikePatternConverter.JsonStringLikePatternConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonStringMassConverter
+Axiotypic.Values.Text.Json.Serialization.JsonStringMassConverter.JsonStringMassConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonStringTagConverter
+Axiotypic.Values.Text.Json.Serialization.JsonStringTagConverter.JsonStringTagConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonStringVolumeConverter
+Axiotypic.Values.Text.Json.Serialization.JsonStringVolumeConverter.JsonStringVolumeConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonStringYearDateConverter
+Axiotypic.Values.Text.Json.Serialization.JsonStringYearDateConverter.JsonStringYearDateConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonUInt16ValueConverter<TValue>
+Axiotypic.Values.Text.Json.Serialization.JsonUInt16ValueConverter<TValue>.JsonUInt16ValueConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonUInt32ValueConverter<TValue>
+Axiotypic.Values.Text.Json.Serialization.JsonUInt32ValueConverter<TValue>.JsonUInt32ValueConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonUInt64ValueConverter<TValue>
+Axiotypic.Values.Text.Json.Serialization.JsonUInt64ValueConverter<TValue>.JsonUInt64ValueConverter() -> void
+Axiotypic.Values.Text.Json.Serialization.JsonUtf8SpanSerializableValueConverter<TValue, T>
+Axiotypic.Values.Text.Json.Serialization.JsonUtf8SpanSerializableValueConverter<TValue, T>.JsonUtf8SpanSerializableValueConverter() -> void
+Axiotypic.Values.Text.LikePattern
+Axiotypic.Values.Text.LikePattern.Equals(Axiotypic.Values.Text.LikePattern other) -> bool
+Axiotypic.Values.Text.LikePattern.Equals(string? other) -> bool
+Axiotypic.Values.Text.LikePattern.Equals(string? other, System.StringComparison comparison) -> bool
+Axiotypic.Values.Text.LikePattern.IsMatch(string! value) -> bool
+Axiotypic.Values.Text.LikePattern.IsMatch(string! value, System.StringComparison comparison) -> bool
+Axiotypic.Values.Text.LikePattern.LikePattern() -> void
+Axiotypic.Values.Text.LikePattern.LikePattern(string! pattern) -> void
+Axiotypic.Values.Text.LikePattern.LikePattern(System.ReadOnlySpan<char> pattern) -> void
+Axiotypic.Values.Text.LikePattern.ToSqlLikePattern() -> string!
+Axiotypic.Values.Text.LikePattern.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.Text.LikePattern.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.Units.ConversionError
+Axiotypic.Values.Units.ConversionError.Inexact = 3 -> Axiotypic.Values.Units.ConversionError
+Axiotypic.Values.Units.ConversionError.None = 0 -> Axiotypic.Values.Units.ConversionError
+Axiotypic.Values.Units.ConversionError.Overflow = 4 -> Axiotypic.Values.Units.ConversionError
+Axiotypic.Values.Units.ConversionError.UnsupportedConversion = 2 -> Axiotypic.Values.Units.ConversionError
+Axiotypic.Values.Units.ConversionError.WrongKind = 1 -> Axiotypic.Values.Units.ConversionError
+Axiotypic.Values.Units.ConversionKind
+Axiotypic.Values.Units.ConversionKind.IdentityOnly = 0 -> Axiotypic.Values.Units.ConversionKind
+Axiotypic.Values.Units.ConversionKind.Linear = 1 -> Axiotypic.Values.Units.ConversionKind
+Axiotypic.Values.Units.DecimalQuantity
+Axiotypic.Values.Units.DecimalQuantity.<Clone>$() -> Axiotypic.Values.Units.DecimalQuantity!
+Axiotypic.Values.Units.DecimalQuantity.Amount.get -> decimal
+Axiotypic.Values.Units.DecimalQuantity.DecimalQuantity(decimal amount, Axiotypic.Values.Units.UnitDefinition! unit) -> void
+Axiotypic.Values.Units.DecimalQuantity.Equals(Axiotypic.Values.Units.DecimalQuantity? other) -> bool
+Axiotypic.Values.Units.DecimalQuantity.Unit.get -> Axiotypic.Values.Units.UnitDefinition!
+Axiotypic.Values.Units.KnownUnits
+Axiotypic.Values.Units.Length
+Axiotypic.Values.Units.Length.Amount.get -> double
+Axiotypic.Values.Units.Length.Centimetres.get -> double
+Axiotypic.Values.Units.Length.CompareTo(Axiotypic.Values.Units.Length other) -> int
+Axiotypic.Values.Units.Length.ConvertValueTo(Axiotypic.Values.Units.UnitOfLength! unitOfLength) -> double
+Axiotypic.Values.Units.Length.Equals(Axiotypic.Values.Units.Length other) -> bool
+Axiotypic.Values.Units.Length.GetRepeatableHashCode() -> ulong
+Axiotypic.Values.Units.Length.Kilometres.get -> double
+Axiotypic.Values.Units.Length.Length() -> void
+Axiotypic.Values.Units.Length.Metres.get -> double
+Axiotypic.Values.Units.Length.Millimetres.get -> double
+Axiotypic.Values.Units.Length.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.Units.Length.ToString(string? format, System.IFormatProvider? formatProvider, Axiotypic.Values.Units.UnitOfLength! unitOfLength) -> string!
+Axiotypic.Values.Units.Length.Units.get -> Axiotypic.Values.Units.UnitOfLength!
+Axiotypic.Values.Units.Mass
+Axiotypic.Values.Units.Mass.Amount.get -> double
+Axiotypic.Values.Units.Mass.CompareTo(Axiotypic.Values.Units.Mass other) -> int
+Axiotypic.Values.Units.Mass.ConvertValueTo(Axiotypic.Values.Units.UnitOfMass! unitOfMass) -> double
+Axiotypic.Values.Units.Mass.Equals(Axiotypic.Values.Units.Mass other) -> bool
+Axiotypic.Values.Units.Mass.GetRepeatableHashCode() -> ulong
+Axiotypic.Values.Units.Mass.Grams.get -> double
+Axiotypic.Values.Units.Mass.Kilograms.get -> double
+Axiotypic.Values.Units.Mass.Mass() -> void
+Axiotypic.Values.Units.Mass.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.Units.Mass.ToString(string? format, System.IFormatProvider? formatProvider, Axiotypic.Values.Units.UnitOfMass! unitOfMass) -> string!
+Axiotypic.Values.Units.Mass.Units.get -> Axiotypic.Values.Units.UnitOfMass!
+Axiotypic.Values.Units.QuantityKind
+Axiotypic.Values.Units.QuantityKind.Count = 4 -> Axiotypic.Values.Units.QuantityKind
+Axiotypic.Values.Units.QuantityKind.Duration = 1 -> Axiotypic.Values.Units.QuantityKind
+Axiotypic.Values.Units.QuantityKind.Fraction = 5 -> Axiotypic.Values.Units.QuantityKind
+Axiotypic.Values.Units.QuantityKind.Length = 2 -> Axiotypic.Values.Units.QuantityKind
+Axiotypic.Values.Units.QuantityKind.Mass = 3 -> Axiotypic.Values.Units.QuantityKind
+Axiotypic.Values.Units.QuantityKind.Temperature = 6 -> Axiotypic.Values.Units.QuantityKind
+Axiotypic.Values.Units.QuantityKind.Unspecified = 0 -> Axiotypic.Values.Units.QuantityKind
+Axiotypic.Values.Units.UnitCatalogue
+Axiotypic.Values.Units.UnitCatalogue.Resolve(Axiotypic.Values.Units.QuantityKind kind, Axiotypic.Values.Units.UnitCode code) -> Axiotypic.Values.Units.UnitDefinition!
+Axiotypic.Values.Units.UnitCatalogue.TryResolve(Axiotypic.Values.Units.QuantityKind kind, Axiotypic.Values.Units.UnitCode code, out Axiotypic.Values.Units.UnitDefinition? definition, out Axiotypic.Values.Units.UnitResolutionError error) -> bool
+Axiotypic.Values.Units.UnitCode
+Axiotypic.Values.Units.UnitCode.Equals(Axiotypic.Values.Units.UnitCode other) -> bool
+Axiotypic.Values.Units.UnitCode.Text.get -> string!
+Axiotypic.Values.Units.UnitCode.UnitCode() -> void
+Axiotypic.Values.Units.UnitConverter
+Axiotypic.Values.Units.UnitDefinition
+Axiotypic.Values.Units.UnitDefinition.<Clone>$() -> Axiotypic.Values.Units.UnitDefinition!
+Axiotypic.Values.Units.UnitDefinition.Code.get -> Axiotypic.Values.Units.UnitCode
+Axiotypic.Values.Units.UnitDefinition.ConversionKind.get -> Axiotypic.Values.Units.ConversionKind
+Axiotypic.Values.Units.UnitDefinition.Equals(Axiotypic.Values.Units.UnitDefinition? other) -> bool
+Axiotypic.Values.Units.UnitDefinition.Kind.get -> Axiotypic.Values.Units.QuantityKind
+Axiotypic.Values.Units.UnitDefinition.Symbol.get -> string!
+Axiotypic.Values.Units.UnitOfLength
+Axiotypic.Values.Units.UnitOfLength.GetRepeatableHashCode() -> ulong
+Axiotypic.Values.Units.UnitOfMass
+Axiotypic.Values.Units.UnitOfMass.GetRepeatableHashCode() -> ulong
+Axiotypic.Values.Units.UnitOfMass.UnitOfMass(double units, string! name, string! abbreviation) -> void
+Axiotypic.Values.Units.UnitOfMeasure<T>
+Axiotypic.Values.Units.UnitOfMeasure<T>.Abbreviation.get -> string!
+Axiotypic.Values.Units.UnitOfMeasure<T>.BaseUnits.get -> T
+Axiotypic.Values.Units.UnitOfMeasure<T>.CompareTo(Axiotypic.Values.Units.UnitOfMeasure<T>? other) -> int
+Axiotypic.Values.Units.UnitOfMeasure<T>.Equals(Axiotypic.Values.Units.UnitOfMeasure<T>? other) -> bool
+Axiotypic.Values.Units.UnitOfMeasure<T>.Name.get -> string!
+Axiotypic.Values.Units.UnitOfMeasure<T>.UnitOfMeasure(T units, string! name, string! abbreviation) -> void
+Axiotypic.Values.Units.UnitOfMeasureMismatchException
+Axiotypic.Values.Units.UnitOfMeasureMismatchException.UnitOfMeasureMismatchException() -> void
+Axiotypic.Values.Units.UnitOfMeasureMismatchException.UnitOfMeasureMismatchException(string! message) -> void
+Axiotypic.Values.Units.UnitOfMeasureMismatchException.UnitOfMeasureMismatchException(string! message, string! dataSource, System.Exception! innerException) -> void
+Axiotypic.Values.Units.UnitOfMeasureMismatchException.UnitOfMeasureMismatchException(string! message, System.Exception! innerException) -> void
+Axiotypic.Values.Units.UnitOfVolume
+Axiotypic.Values.Units.UnitOfVolume.GetRepeatableHashCode() -> ulong
+Axiotypic.Values.Units.UnitOfVolume.UnitOfVolume(double units, string! name, string! abbreviation) -> void
+Axiotypic.Values.Units.UnitResolutionError
+Axiotypic.Values.Units.UnitResolutionError.None = 0 -> Axiotypic.Values.Units.UnitResolutionError
+Axiotypic.Values.Units.UnitResolutionError.UnsupportedCode = 1 -> Axiotypic.Values.Units.UnitResolutionError
+Axiotypic.Values.Units.UnitResolutionError.WrongKind = 2 -> Axiotypic.Values.Units.UnitResolutionError
+Axiotypic.Values.Units.Volume
+Axiotypic.Values.Units.Volume.Amount.get -> double
+Axiotypic.Values.Units.Volume.CompareTo(Axiotypic.Values.Units.Volume other) -> int
+Axiotypic.Values.Units.Volume.ConvertValueTo(Axiotypic.Values.Units.UnitOfVolume! unitOfVolume) -> double
+Axiotypic.Values.Units.Volume.Equals(Axiotypic.Values.Units.Volume other) -> bool
+Axiotypic.Values.Units.Volume.GetRepeatableHashCode() -> ulong
+Axiotypic.Values.Units.Volume.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.Units.Volume.ToString(string? format, System.IFormatProvider? formatProvider, Axiotypic.Values.Units.UnitOfVolume! unitOfVolume) -> string!
+Axiotypic.Values.Units.Volume.Units.get -> Axiotypic.Values.Units.UnitOfVolume!
+Axiotypic.Values.Units.Volume.Volume() -> void
+Axiotypic.Values.UriAsciiPath
+Axiotypic.Values.UriAsciiPath.Append(Axiotypic.Values.UriAsciiPath path) -> Axiotypic.Values.UriAsciiPath
+Axiotypic.Values.UriAsciiPath.Append(Axiotypic.Values.UriAsciiPath path1, Axiotypic.Values.UriAsciiPath path2) -> Axiotypic.Values.UriAsciiPath
+Axiotypic.Values.UriAsciiPath.Append(Axiotypic.Values.UriAsciiPath path1, Axiotypic.Values.UriAsciiPath path2, Axiotypic.Values.UriAsciiPath path3) -> Axiotypic.Values.UriAsciiPath
+Axiotypic.Values.UriAsciiPath.AppendSegment(string! path) -> Axiotypic.Values.UriAsciiPath
+Axiotypic.Values.UriAsciiPath.CompareTo(Axiotypic.Values.UriAsciiPath other) -> int
+Axiotypic.Values.UriAsciiPath.EndsWith(Axiotypic.Values.Primitives.AsciiChar value) -> bool
+Axiotypic.Values.UriAsciiPath.EndsWith(Axiotypic.Values.Primitives.AsciiString value) -> bool
+Axiotypic.Values.UriAsciiPath.EndsWith(Axiotypic.Values.UriAsciiPath value) -> bool
+Axiotypic.Values.UriAsciiPath.EndsWith(string! value) -> bool
+Axiotypic.Values.UriAsciiPath.EndsWith(System.ReadOnlySpan<byte> value) -> bool
+Axiotypic.Values.UriAsciiPath.EndsWith(System.ReadOnlySpan<char> value) -> bool
+Axiotypic.Values.UriAsciiPath.Equals(Axiotypic.Values.UriAsciiPath other) -> bool
+Axiotypic.Values.UriAsciiPath.Equals(string? value) -> bool
+Axiotypic.Values.UriAsciiPath.Equals(System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar> value) -> bool
+Axiotypic.Values.UriAsciiPath.Equals(System.ReadOnlySpan<char> value) -> bool
+Axiotypic.Values.UriAsciiPath.EqualsIgnoreCase(Axiotypic.Values.UriAsciiPath other) -> bool
+Axiotypic.Values.UriAsciiPath.GetParent() -> Axiotypic.Values.UriAsciiPath?
+Axiotypic.Values.UriAsciiPath.GetSegmentCount() -> int
+Axiotypic.Values.UriAsciiPath.IndexOf(Axiotypic.Values.Primitives.AsciiChar c) -> int
+Axiotypic.Values.UriAsciiPath.IsEmpty.get -> bool
+Axiotypic.Values.UriAsciiPath.LastIndexOf(Axiotypic.Values.Primitives.AsciiChar c) -> int
+Axiotypic.Values.UriAsciiPath.Length.get -> int
+Axiotypic.Values.UriAsciiPath.Slice(int start, int length) -> Axiotypic.Values.Primitives.AsciiString
+Axiotypic.Values.UriAsciiPath.Span.get -> System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar>
+Axiotypic.Values.UriAsciiPath.StartsWith(Axiotypic.Values.Primitives.AsciiChar value) -> bool
+Axiotypic.Values.UriAsciiPath.StartsWith(Axiotypic.Values.Primitives.AsciiString value) -> bool
+Axiotypic.Values.UriAsciiPath.StartsWith(Axiotypic.Values.UriAsciiPath value) -> bool
+Axiotypic.Values.UriAsciiPath.StartsWith(string! value) -> bool
+Axiotypic.Values.UriAsciiPath.StartsWith(System.ReadOnlySpan<byte> value) -> bool
+Axiotypic.Values.UriAsciiPath.StartsWith(System.ReadOnlySpan<char> value) -> bool
+Axiotypic.Values.UriAsciiPath.Subpath(int startIndex) -> Axiotypic.Values.UriAsciiPath
+Axiotypic.Values.UriAsciiPath.Substring(int startIndex) -> string!
+Axiotypic.Values.UriAsciiPath.this[int index].get -> Axiotypic.Values.Primitives.AsciiChar
+Axiotypic.Values.UriAsciiPath.ToAbsolutePath() -> string!
+Axiotypic.Values.UriAsciiPath.ToLower() -> Axiotypic.Values.UriAsciiPath
+Axiotypic.Values.UriAsciiPath.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.UriAsciiPath.ToStringInvariant() -> string!
+Axiotypic.Values.UriAsciiPath.ToStringInvariant(string? format) -> string!
+Axiotypic.Values.UriAsciiPath.ToStringLower() -> string!
+Axiotypic.Values.UriAsciiPath.ToStringUpper() -> string!
+Axiotypic.Values.UriAsciiPath.ToUpper() -> Axiotypic.Values.UriAsciiPath
+Axiotypic.Values.UriAsciiPath.ToUriPath() -> Axiotypic.Values.UriPath
+Axiotypic.Values.UriAsciiPath.ToUriSlug() -> Axiotypic.Values.UriSlug
+Axiotypic.Values.UriAsciiPath.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.UriAsciiPath.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.UriAsciiPath.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.UriAsciiPath.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.UriAsciiPath.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Values.UriAsciiPath.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Values.UriAsciiPath.UriAsciiPath() -> void
+Axiotypic.Values.UriAsciiPath.UriAsciiPath(Axiotypic.Values.Primitives.AsciiString path) -> void
+Axiotypic.Values.UriAsciiPath.UriAsciiPath(string! path) -> void
+Axiotypic.Values.UriAsciiPath.UriAsciiPath(System.ReadOnlyMemory<Axiotypic.Values.Primitives.AsciiChar> path) -> void
+Axiotypic.Values.UriPath
+Axiotypic.Values.UriPath.Append(Axiotypic.Values.UriPath path) -> Axiotypic.Values.UriPath
+Axiotypic.Values.UriPath.Append(Axiotypic.Values.UriPath path1, Axiotypic.Values.UriPath path2) -> Axiotypic.Values.UriPath
+Axiotypic.Values.UriPath.Append(Axiotypic.Values.UriPath path1, Axiotypic.Values.UriPath path2, Axiotypic.Values.UriPath path3) -> Axiotypic.Values.UriPath
+Axiotypic.Values.UriPath.AppendSegment(string! path) -> Axiotypic.Values.UriPath
+Axiotypic.Values.UriPath.CompareTo(Axiotypic.Values.UriPath other) -> int
+Axiotypic.Values.UriPath.EndsWith(Axiotypic.Values.Primitives.CharSequence value) -> bool
+Axiotypic.Values.UriPath.EndsWith(Axiotypic.Values.UriPath value) -> bool
+Axiotypic.Values.UriPath.EndsWith(char value) -> bool
+Axiotypic.Values.UriPath.EndsWith(System.ReadOnlySpan<char> value) -> bool
+Axiotypic.Values.UriPath.Equals(Axiotypic.Values.UriPath other) -> bool
+Axiotypic.Values.UriPath.Equals(string? value) -> bool
+Axiotypic.Values.UriPath.Equals(System.ReadOnlySpan<char> value) -> bool
+Axiotypic.Values.UriPath.GetParent() -> Axiotypic.Values.UriPath?
+Axiotypic.Values.UriPath.GetSegmentCount() -> int
+Axiotypic.Values.UriPath.IndexOf(char c) -> int
+Axiotypic.Values.UriPath.IsEmpty.get -> bool
+Axiotypic.Values.UriPath.LastIndexOf(char c) -> int
+Axiotypic.Values.UriPath.Length.get -> int
+Axiotypic.Values.UriPath.Slice(int start, int length) -> Axiotypic.Values.Primitives.CharSequence
+Axiotypic.Values.UriPath.Span.get -> System.ReadOnlySpan<char>
+Axiotypic.Values.UriPath.StartsWith(Axiotypic.Values.Primitives.CharSequence value) -> bool
+Axiotypic.Values.UriPath.StartsWith(Axiotypic.Values.UriPath value) -> bool
+Axiotypic.Values.UriPath.StartsWith(char value) -> bool
+Axiotypic.Values.UriPath.StartsWith(System.ReadOnlySpan<char> value) -> bool
+Axiotypic.Values.UriPath.Subpath(int startIndex) -> Axiotypic.Values.UriPath
+Axiotypic.Values.UriPath.Substring(int startIndex) -> string!
+Axiotypic.Values.UriPath.this[int index].get -> char
+Axiotypic.Values.UriPath.ToAbsolutePath() -> string!
+Axiotypic.Values.UriPath.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.UriPath.ToStringInvariant() -> string!
+Axiotypic.Values.UriPath.ToStringInvariant(string? format) -> string!
+Axiotypic.Values.UriPath.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.UriPath.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.UriPath.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.UriPath.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Values.UriPath.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Values.UriPath.UriPath() -> void
+Axiotypic.Values.UriPath.UriPath(Axiotypic.Values.Primitives.CharSequence path) -> void
+Axiotypic.Values.UriPath.UriPath(string! path) -> void
+Axiotypic.Values.UriPath.UriPath(System.ReadOnlyMemory<char> path) -> void
+Axiotypic.Values.UriSlug
+Axiotypic.Values.UriSlug.Append(Axiotypic.Values.UriSlug path) -> Axiotypic.Values.UriSlug
+Axiotypic.Values.UriSlug.Append(Axiotypic.Values.UriSlug path1, Axiotypic.Values.UriSlug path2) -> Axiotypic.Values.UriSlug
+Axiotypic.Values.UriSlug.Append(Axiotypic.Values.UriSlug path1, Axiotypic.Values.UriSlug path2, Axiotypic.Values.UriSlug path3) -> Axiotypic.Values.UriSlug
+Axiotypic.Values.UriSlug.AppendSegment(string! path) -> Axiotypic.Values.UriSlug
+Axiotypic.Values.UriSlug.CompareTo(Axiotypic.Values.UriSlug other) -> int
+Axiotypic.Values.UriSlug.EndsWith(Axiotypic.Values.Primitives.AsciiChar value) -> bool
+Axiotypic.Values.UriSlug.EndsWith(Axiotypic.Values.Primitives.AsciiString value) -> bool
+Axiotypic.Values.UriSlug.EndsWith(Axiotypic.Values.UriSlug value) -> bool
+Axiotypic.Values.UriSlug.EndsWith(string! value) -> bool
+Axiotypic.Values.UriSlug.EndsWith(System.ReadOnlySpan<byte> value) -> bool
+Axiotypic.Values.UriSlug.EndsWith(System.ReadOnlySpan<char> value) -> bool
+Axiotypic.Values.UriSlug.Equals(Axiotypic.Values.UriSlug other) -> bool
+Axiotypic.Values.UriSlug.Equals(string? value) -> bool
+Axiotypic.Values.UriSlug.Equals(System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar> value) -> bool
+Axiotypic.Values.UriSlug.Equals(System.ReadOnlySpan<char> value) -> bool
+Axiotypic.Values.UriSlug.GetParent() -> Axiotypic.Values.UriSlug?
+Axiotypic.Values.UriSlug.GetSegmentCount() -> int
+Axiotypic.Values.UriSlug.IndexOf(Axiotypic.Values.Primitives.AsciiChar c) -> int
+Axiotypic.Values.UriSlug.IsEmpty.get -> bool
+Axiotypic.Values.UriSlug.LastIndexOf(Axiotypic.Values.Primitives.AsciiChar c) -> int
+Axiotypic.Values.UriSlug.Length.get -> int
+Axiotypic.Values.UriSlug.Slice(int start, int length) -> Axiotypic.Values.Primitives.AsciiString
+Axiotypic.Values.UriSlug.Span.get -> System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar>
+Axiotypic.Values.UriSlug.StartsWith(Axiotypic.Values.Primitives.AsciiChar value) -> bool
+Axiotypic.Values.UriSlug.StartsWith(Axiotypic.Values.Primitives.AsciiString value) -> bool
+Axiotypic.Values.UriSlug.StartsWith(Axiotypic.Values.UriSlug value) -> bool
+Axiotypic.Values.UriSlug.StartsWith(string! value) -> bool
+Axiotypic.Values.UriSlug.StartsWith(System.ReadOnlySpan<byte> value) -> bool
+Axiotypic.Values.UriSlug.StartsWith(System.ReadOnlySpan<char> value) -> bool
+Axiotypic.Values.UriSlug.Subpath(int startIndex) -> Axiotypic.Values.UriSlug
+Axiotypic.Values.UriSlug.Substring(int startIndex) -> string!
+Axiotypic.Values.UriSlug.this[int index].get -> Axiotypic.Values.Primitives.AsciiChar
+Axiotypic.Values.UriSlug.ToAbsolutePath() -> string!
+Axiotypic.Values.UriSlug.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.UriSlug.ToStringInvariant() -> string!
+Axiotypic.Values.UriSlug.ToStringInvariant(string? format) -> string!
+Axiotypic.Values.UriSlug.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.UriSlug.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.UriSlug.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.UriSlug.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.UriSlug.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Values.UriSlug.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Values.UriSlug.UriSlug() -> void
+Axiotypic.Values.UriSlug.UriSlug(Axiotypic.Values.Primitives.AsciiString path) -> void
+Axiotypic.Values.UriSlug.UriSlug(string! path) -> void
+Axiotypic.Values.UriSlug.UriSlug(System.ReadOnlyMemory<Axiotypic.Values.Primitives.AsciiChar> path) -> void
+Axiotypic.Values.ValueCollection<TValue, T>
+Axiotypic.Values.ValueCollection<TValue, T>.ValueCollection() -> void
+Axiotypic.Values.ValueCollection<TValue, T>.ValueCollection(System.Collections.Generic.IEnumerable<TValue>! collection) -> void
+Axiotypic.Values.ValueCollectionExtensions
+Axiotypic.Values.ValueExtensions
+Axiotypic.Values.ValueFormatter
+Axiotypic.Values.ValueParser
+Axiotypic.Values.ValueSet<TValue, T>
+Axiotypic.Values.ValueSet<TValue, T>.ValueSet() -> void
+Axiotypic.Values.ValueSet<TValue, T>.ValueSet(int capacity) -> void
+Axiotypic.Values.ValueSet<TValue, T>.ValueSet(int capacity, System.Collections.Generic.IEqualityComparer<TValue>? comparer) -> void
+Axiotypic.Values.ValueSet<TValue, T>.ValueSet(System.Collections.Generic.IEnumerable<TValue>! collection) -> void
+Axiotypic.Values.ValueSet<TValue, T>.ValueSet(System.Collections.Generic.IEnumerable<TValue>! collection, System.Collections.Generic.IEqualityComparer<TValue>? comparer) -> void
+Axiotypic.Values.ValueSet<TValue, T>.ValueSet(System.Collections.Generic.IEqualityComparer<TValue>? comparer) -> void
+Axiotypic.Values.ValueTypeConverter<TValue, T>
+Axiotypic.Values.ValueTypeConverter<TValue, T>.ValueTypeConverter() -> void
+Axiotypic.Values.Web.Etag
+Axiotypic.Values.Web.Etag.AsSpan() -> System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar>
+Axiotypic.Values.Web.Etag.CompareTo(Axiotypic.Values.Web.Etag other) -> int
+Axiotypic.Values.Web.Etag.Equals(Axiotypic.Values.Web.Etag other) -> bool
+Axiotypic.Values.Web.Etag.Equals(string! other) -> bool
+Axiotypic.Values.Web.Etag.Equals(System.ReadOnlySpan<char> other) -> bool
+Axiotypic.Values.Web.Etag.EqualsIgnoreCase(System.ReadOnlySpan<char> other) -> bool
+Axiotypic.Values.Web.Etag.Etag() -> void
+Axiotypic.Values.Web.Etag.Etag(Axiotypic.Values.Primitives.AsciiString code) -> void
+Axiotypic.Values.Web.Etag.Etag(string! code) -> void
+Axiotypic.Values.Web.Etag.Etag(System.ReadOnlySpan<char> code) -> void
+Axiotypic.Values.Web.Etag.GetRepeatableHashCode() -> ulong
+Axiotypic.Values.Web.Etag.Length.get -> int
+Axiotypic.Values.Web.Etag.ToCharArray() -> char[]!
+Axiotypic.Values.Web.Etag.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.Web.Etag.ToStringInvariant() -> string!
+Axiotypic.Values.Web.Etag.ToStringInvariant(string? format) -> string!
+Axiotypic.Values.Web.Etag.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.Web.Etag.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.Web.Etag.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.Web.Etag.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.Web.Etag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Values.Web.Etag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Values.YearDate
+Axiotypic.Values.YearDate.CompareTo(Axiotypic.Values.YearDate other) -> int
+Axiotypic.Values.YearDate.Day.get -> int?
+Axiotypic.Values.YearDate.DayNumber.get -> int?
+Axiotypic.Values.YearDate.DayOfWeek.get -> System.DayOfWeek?
+Axiotypic.Values.YearDate.DayOfYear.get -> int?
+Axiotypic.Values.YearDate.Equals(Axiotypic.Values.YearDate other) -> bool
+Axiotypic.Values.YearDate.HasDayAndMonth.get -> bool
+Axiotypic.Values.YearDate.HasYearOnly.get -> bool
+Axiotypic.Values.YearDate.IsEmpty.get -> bool
+Axiotypic.Values.YearDate.Month.get -> int?
+Axiotypic.Values.YearDate.ToDateOnly() -> System.DateOnly
+Axiotypic.Values.YearDate.ToDateTime() -> System.DateTime
+Axiotypic.Values.YearDate.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.YearDate.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.YearDate.Year.get -> int
+Axiotypic.Values.YearDate.YearDate() -> void
+Axiotypic.Values.YearDate.YearDate(int year) -> void
+Axiotypic.Values.YearDate.YearDate(int year, int month, int day) -> void
+Axiotypic.Values.YearDate.YearDate(System.DateOnly date) -> void
+Axiotypic.Values.YearDate.YearDate(System.DateTime date) -> void
+const Axiotypic.Values.AlphaCode.MaxLength = 32 -> int
+const Axiotypic.Values.AlphaNumericCode.MaxLength = 32 -> int
+const Axiotypic.Values.Code.MaxLength = 32 -> int
+const Axiotypic.Values.EmailAddress.AtChar = '@' -> char
+const Axiotypic.Values.EmailAddress.MaxDomainPartLength = 189 -> int
+const Axiotypic.Values.EmailAddress.MaxLength = 254 -> int
+const Axiotypic.Values.EmailAddress.MaxLocalPartLength = 64 -> int
+const Axiotypic.Values.Identifier.DefaultLength = 48 -> int
+const Axiotypic.Values.Identifier.MaxIdLength = 256 -> int
+const Axiotypic.Values.Identifier.MaxLength = 280 -> int
+const Axiotypic.Values.Identifier.MaxPrefixLength = 23 -> int
+const Axiotypic.Values.Identifier.MinIdLength = 12 -> int
+const Axiotypic.Values.Identifier.MinPrefixLength = 2 -> int
+const Axiotypic.Values.Identifier.PrefixDelimiter = '_' -> char
+const Axiotypic.Values.Identifier.UuidIdLength = 22 -> int
+const Axiotypic.Values.Label.MaxLength = 120 -> int
+const Axiotypic.Values.Label.MinLength = 2 -> int
+const Axiotypic.Values.Tag.MaxLength = 120 -> int
+const Axiotypic.Values.Tag.MinLength = 2 -> int
+const Axiotypic.Values.Text.LikePattern.MaxLength = 256 -> int
+const Axiotypic.Values.UriAsciiPath.MaxLength = 1024 -> int
+const Axiotypic.Values.UriPath.Dash = '-' -> char
+const Axiotypic.Values.UriPath.MaxLength = 512 -> int
+const Axiotypic.Values.UriPath.Separator = '/' -> char
+const Axiotypic.Values.UriSlug.MaxLength = 512 -> int
+const Axiotypic.Values.Web.Etag.MaxLength = 4096 -> int
+override Axiotypic.Values.AgeInMonths.GetHashCode() -> int
+override Axiotypic.Values.AgeInMonths.ToString() -> string!
+override Axiotypic.Values.AlphaCode.Equals(object? obj) -> bool
+override Axiotypic.Values.AlphaCode.GetHashCode() -> int
+override Axiotypic.Values.AlphaCode.ToString() -> string!
+override Axiotypic.Values.AlphaNumericCode.Equals(object? obj) -> bool
+override Axiotypic.Values.AlphaNumericCode.GetHashCode() -> int
+override Axiotypic.Values.AlphaNumericCode.ToString() -> string!
+override Axiotypic.Values.Code.GetHashCode() -> int
+override Axiotypic.Values.Code.ToString() -> string!
+override Axiotypic.Values.DateMonthOnly.GetHashCode() -> int
+override Axiotypic.Values.DateMonthOnly.ToString() -> string!
+override Axiotypic.Values.EmailAddress.GetHashCode() -> int
+override Axiotypic.Values.EmailAddress.ToString() -> string!
+override Axiotypic.Values.Identifier.Equals(object? obj) -> bool
+override Axiotypic.Values.Identifier.GetHashCode() -> int
+override Axiotypic.Values.Identifier.ToString() -> string!
+override Axiotypic.Values.Label.Equals(object? obj) -> bool
+override Axiotypic.Values.Label.GetHashCode() -> int
+override Axiotypic.Values.Label.ToString() -> string!
+override Axiotypic.Values.Tag.Equals(object? obj) -> bool
+override Axiotypic.Values.Tag.GetHashCode() -> int
+override Axiotypic.Values.Tag.ToString() -> string!
+override Axiotypic.Values.Text.ContainsPattern.Equals(object? obj) -> bool
+override Axiotypic.Values.Text.ContainsPattern.GetHashCode() -> int
+override Axiotypic.Values.Text.ContainsPattern.ToString() -> string!
+override Axiotypic.Values.Text.Json.Serialization.JsonByteValueConverter<TValue>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonByteValueConverter<TValue>.Write(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonDecimalValueConverter<TValue>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonDecimalValueConverter<TValue>.Write(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonDoubleValueConverter<TValue>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonDoubleValueConverter<TValue>.Write(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonInt16ValueConverter<TValue>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonInt16ValueConverter<TValue>.Write(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonInt32ValueConverter<TValue>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonInt32ValueConverter<TValue>.Write(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonInt64ValueConverter<TValue>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonInt64ValueConverter<TValue>.Write(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonSByteValueConverter<TValue>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonSByteValueConverter<TValue>.Write(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonSingleValueConverter<TValue>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonSingleValueConverter<TValue>.Write(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonSpanSerializableValueConverter<TValue, T>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonSpanSerializableValueConverter<TValue, T>.Write(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonStringAgeInMonthsConverter.GetMaxCharCountToWrite(Axiotypic.Values.AgeInMonths value) -> int
+override Axiotypic.Values.Text.Json.Serialization.JsonStringAgeInMonthsConverter.MaxCharCountToRead.get -> int
+override Axiotypic.Values.Text.Json.Serialization.JsonStringCodeConverter.GetMaxCharCountToWrite(Axiotypic.Values.Code value) -> int
+override Axiotypic.Values.Text.Json.Serialization.JsonStringCodeConverter.MaxCharCountToRead.get -> int
+override Axiotypic.Values.Text.Json.Serialization.JsonStringDateMonthOnlyConverter.GetMaxCharCountToWrite(Axiotypic.Values.DateMonthOnly value) -> int
+override Axiotypic.Values.Text.Json.Serialization.JsonStringDateMonthOnlyConverter.MaxCharCountToRead.get -> int
+override Axiotypic.Values.Text.Json.Serialization.JsonStringEmailAddressConverter.GetMaxCharCountToWrite(Axiotypic.Values.EmailAddress value) -> int
+override Axiotypic.Values.Text.Json.Serialization.JsonStringEmailAddressConverter.MaxCharCountToRead.get -> int
+override Axiotypic.Values.Text.Json.Serialization.JsonStringIdentifierConverter.GetMaxCharCountToWrite(Axiotypic.Values.Identifier value) -> int
+override Axiotypic.Values.Text.Json.Serialization.JsonStringIdentifierConverter.MaxCharCountToRead.get -> int
+override Axiotypic.Values.Text.Json.Serialization.JsonStringLabelConverter.GetMaxCharCountToWrite(Axiotypic.Values.Label value) -> int
+override Axiotypic.Values.Text.Json.Serialization.JsonStringLabelConverter.MaxCharCountToRead.get -> int
+override Axiotypic.Values.Text.Json.Serialization.JsonStringLengthConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Values.Units.Length
+override Axiotypic.Values.Text.Json.Serialization.JsonStringLengthConverter.Write(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Values.Units.Length value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonStringLikePatternConverter.GetMaxCharCountToWrite(Axiotypic.Values.Text.LikePattern value) -> int
+override Axiotypic.Values.Text.Json.Serialization.JsonStringLikePatternConverter.MaxCharCountToRead.get -> int
+override Axiotypic.Values.Text.Json.Serialization.JsonStringMassConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Values.Units.Mass
+override Axiotypic.Values.Text.Json.Serialization.JsonStringMassConverter.Write(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Values.Units.Mass value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonStringTagConverter.GetMaxCharCountToWrite(Axiotypic.Values.Tag value) -> int
+override Axiotypic.Values.Text.Json.Serialization.JsonStringTagConverter.MaxCharCountToRead.get -> int
+override Axiotypic.Values.Text.Json.Serialization.JsonStringVolumeConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Values.Units.Volume
+override Axiotypic.Values.Text.Json.Serialization.JsonStringVolumeConverter.Write(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Values.Units.Volume value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonStringYearDateConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Values.YearDate
+override Axiotypic.Values.Text.Json.Serialization.JsonStringYearDateConverter.Write(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Values.YearDate value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonUInt16ValueConverter<TValue>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonUInt16ValueConverter<TValue>.Write(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonUInt32ValueConverter<TValue>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonUInt32ValueConverter<TValue>.Write(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonUInt64ValueConverter<TValue>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonUInt64ValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonUInt64ValueConverter<TValue>.Write(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonUInt64ValueConverter<TValue>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonUtf8SpanSerializableValueConverter<TValue, T>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonUtf8SpanSerializableValueConverter<TValue, T>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonUtf8SpanSerializableValueConverter<TValue, T>.Write(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonUtf8SpanSerializableValueConverter<TValue, T>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.LikePattern.GetHashCode() -> int
+override Axiotypic.Values.Text.LikePattern.ToString() -> string!
+override Axiotypic.Values.Units.DecimalQuantity.Equals(object? obj) -> bool
+override Axiotypic.Values.Units.DecimalQuantity.GetHashCode() -> int
+override Axiotypic.Values.Units.DecimalQuantity.ToString() -> string!
+override Axiotypic.Values.Units.Length.GetHashCode() -> int
+override Axiotypic.Values.Units.Length.ToString() -> string!
+override Axiotypic.Values.Units.Mass.GetHashCode() -> int
+override Axiotypic.Values.Units.Mass.ToString() -> string!
+override Axiotypic.Values.Units.UnitCode.GetHashCode() -> int
+override Axiotypic.Values.Units.UnitCode.ToString() -> string!
+override Axiotypic.Values.Units.UnitDefinition.Equals(object? obj) -> bool
+override Axiotypic.Values.Units.UnitDefinition.GetHashCode() -> int
+override Axiotypic.Values.Units.UnitDefinition.ToString() -> string!
+override Axiotypic.Values.Units.UnitOfLength.BaseUnitOfMeasure.get -> Axiotypic.Values.Units.UnitOfMeasure<double>!
+override Axiotypic.Values.Units.UnitOfMass.BaseUnitOfMeasure.get -> Axiotypic.Values.Units.UnitOfMeasure<double>!
+override Axiotypic.Values.Units.UnitOfMeasure<T>.Equals(object? obj) -> bool
+override Axiotypic.Values.Units.UnitOfMeasure<T>.GetHashCode() -> int
+override Axiotypic.Values.Units.UnitOfMeasure<T>.ToString() -> string!
+override Axiotypic.Values.Units.UnitOfVolume.BaseUnitOfMeasure.get -> Axiotypic.Values.Units.UnitOfMeasure<double>!
+override Axiotypic.Values.Units.Volume.GetHashCode() -> int
+override Axiotypic.Values.Units.Volume.ToString() -> string!
+override Axiotypic.Values.UriAsciiPath.Equals(object? obj) -> bool
+override Axiotypic.Values.UriAsciiPath.GetHashCode() -> int
+override Axiotypic.Values.UriAsciiPath.ToString() -> string!
+override Axiotypic.Values.UriPath.Equals(object? obj) -> bool
+override Axiotypic.Values.UriPath.GetHashCode() -> int
+override Axiotypic.Values.UriPath.ToString() -> string!
+override Axiotypic.Values.UriSlug.Equals(object? obj) -> bool
+override Axiotypic.Values.UriSlug.GetHashCode() -> int
+override Axiotypic.Values.UriSlug.ToString() -> string!
+override Axiotypic.Values.ValueTypeConverter<TValue, T>.CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type! sourceType) -> bool
+override Axiotypic.Values.ValueTypeConverter<TValue, T>.CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) -> bool
+override Axiotypic.Values.ValueTypeConverter<TValue, T>.ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object! value) -> object?
+override Axiotypic.Values.ValueTypeConverter<TValue, T>.ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type! destinationType) -> object?
+override Axiotypic.Values.Web.Etag.Equals(object? obj) -> bool
+override Axiotypic.Values.Web.Etag.GetHashCode() -> int
+override Axiotypic.Values.Web.Etag.ToString() -> string!
+override Axiotypic.Values.YearDate.GetHashCode() -> int
+override Axiotypic.Values.YearDate.ToString() -> string!
+static Axiotypic.Values.AgeInMonths.operator !=(Axiotypic.Values.AgeInMonths left, Axiotypic.Values.AgeInMonths right) -> bool
+static Axiotypic.Values.AgeInMonths.operator <(Axiotypic.Values.AgeInMonths left, Axiotypic.Values.AgeInMonths right) -> bool
+static Axiotypic.Values.AgeInMonths.operator <=(Axiotypic.Values.AgeInMonths left, Axiotypic.Values.AgeInMonths right) -> bool
+static Axiotypic.Values.AgeInMonths.operator ==(Axiotypic.Values.AgeInMonths left, Axiotypic.Values.AgeInMonths right) -> bool
+static Axiotypic.Values.AgeInMonths.operator >(Axiotypic.Values.AgeInMonths left, Axiotypic.Values.AgeInMonths right) -> bool
+static Axiotypic.Values.AgeInMonths.operator >=(Axiotypic.Values.AgeInMonths left, Axiotypic.Values.AgeInMonths right) -> bool
+static Axiotypic.Values.AgeInMonths.Parse(string! s) -> Axiotypic.Values.AgeInMonths
+static Axiotypic.Values.AgeInMonths.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.AgeInMonths
+static Axiotypic.Values.AgeInMonths.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.AgeInMonths
+static Axiotypic.Values.AgeInMonths.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.AgeInMonths
+static Axiotypic.Values.AgeInMonths.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.AgeInMonths result) -> bool
+static Axiotypic.Values.AgeInMonths.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.AgeInMonths result) -> bool
+static Axiotypic.Values.AgeInMonths.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.AgeInMonths result) -> bool
+static Axiotypic.Values.AlphaCode.explicit operator Axiotypic.Values.AlphaCode(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Values.AlphaCode
+static Axiotypic.Values.AlphaCode.explicit operator Axiotypic.Values.AlphaCode(string! value) -> Axiotypic.Values.AlphaCode
+static Axiotypic.Values.AlphaCode.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Values.AlphaCode
+static Axiotypic.Values.AlphaCode.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Values.AlphaCode value) -> Axiotypic.Values.Primitives.AsciiString
+static Axiotypic.Values.AlphaCode.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+static Axiotypic.Values.AlphaCode.MaxSerializedByteLength.get -> int
+static Axiotypic.Values.AlphaCode.MaxSerializedCharLength.get -> int
+static Axiotypic.Values.AlphaCode.operator !=(Axiotypic.Values.AlphaCode left, Axiotypic.Values.AlphaCode right) -> bool
+static Axiotypic.Values.AlphaCode.operator <(Axiotypic.Values.AlphaCode left, Axiotypic.Values.AlphaCode right) -> bool
+static Axiotypic.Values.AlphaCode.operator <=(Axiotypic.Values.AlphaCode left, Axiotypic.Values.AlphaCode right) -> bool
+static Axiotypic.Values.AlphaCode.operator ==(Axiotypic.Values.AlphaCode left, Axiotypic.Values.AlphaCode right) -> bool
+static Axiotypic.Values.AlphaCode.operator >(Axiotypic.Values.AlphaCode left, Axiotypic.Values.AlphaCode right) -> bool
+static Axiotypic.Values.AlphaCode.operator >=(Axiotypic.Values.AlphaCode left, Axiotypic.Values.AlphaCode right) -> bool
+static Axiotypic.Values.AlphaCode.Parse(string! s) -> Axiotypic.Values.AlphaCode
+static Axiotypic.Values.AlphaCode.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.AlphaCode
+static Axiotypic.Values.AlphaCode.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Axiotypic.Values.AlphaCode
+static Axiotypic.Values.AlphaCode.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.AlphaCode
+static Axiotypic.Values.AlphaCode.ParseInvariant(string! s) -> Axiotypic.Values.AlphaCode
+static Axiotypic.Values.AlphaCode.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Values.AlphaCode
+static Axiotypic.Values.AlphaCode.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Values.AlphaCode result) -> bool
+static Axiotypic.Values.AlphaCode.TryParse(string? s, out Axiotypic.Values.AlphaCode result) -> bool
+static Axiotypic.Values.AlphaCode.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.AlphaCode result) -> bool
+static Axiotypic.Values.AlphaCode.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Axiotypic.Values.AlphaCode result) -> bool
+static Axiotypic.Values.AlphaCode.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.AlphaCode result) -> bool
+static Axiotypic.Values.AlphaCode.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.AlphaCode result) -> bool
+static Axiotypic.Values.AlphaCode.TryParseInvariant(string? s, out Axiotypic.Values.AlphaCode result) -> bool
+static Axiotypic.Values.AlphaCode.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Values.AlphaCode result) -> bool
+static Axiotypic.Values.AlphaNumericCode.explicit operator Axiotypic.Values.AlphaNumericCode(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Values.AlphaNumericCode
+static Axiotypic.Values.AlphaNumericCode.explicit operator Axiotypic.Values.AlphaNumericCode(string! value) -> Axiotypic.Values.AlphaNumericCode
+static Axiotypic.Values.AlphaNumericCode.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Values.AlphaNumericCode
+static Axiotypic.Values.AlphaNumericCode.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Values.AlphaNumericCode value) -> Axiotypic.Values.Primitives.AsciiString
+static Axiotypic.Values.AlphaNumericCode.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+static Axiotypic.Values.AlphaNumericCode.MaxSerializedByteLength.get -> int
+static Axiotypic.Values.AlphaNumericCode.MaxSerializedCharLength.get -> int
+static Axiotypic.Values.AlphaNumericCode.operator !=(Axiotypic.Values.AlphaNumericCode left, Axiotypic.Values.AlphaNumericCode right) -> bool
+static Axiotypic.Values.AlphaNumericCode.operator <(Axiotypic.Values.AlphaNumericCode left, Axiotypic.Values.AlphaNumericCode right) -> bool
+static Axiotypic.Values.AlphaNumericCode.operator <=(Axiotypic.Values.AlphaNumericCode left, Axiotypic.Values.AlphaNumericCode right) -> bool
+static Axiotypic.Values.AlphaNumericCode.operator ==(Axiotypic.Values.AlphaNumericCode left, Axiotypic.Values.AlphaNumericCode right) -> bool
+static Axiotypic.Values.AlphaNumericCode.operator >(Axiotypic.Values.AlphaNumericCode left, Axiotypic.Values.AlphaNumericCode right) -> bool
+static Axiotypic.Values.AlphaNumericCode.operator >=(Axiotypic.Values.AlphaNumericCode left, Axiotypic.Values.AlphaNumericCode right) -> bool
+static Axiotypic.Values.AlphaNumericCode.Parse(string! s) -> Axiotypic.Values.AlphaNumericCode
+static Axiotypic.Values.AlphaNumericCode.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.AlphaNumericCode
+static Axiotypic.Values.AlphaNumericCode.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Axiotypic.Values.AlphaNumericCode
+static Axiotypic.Values.AlphaNumericCode.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.AlphaNumericCode
+static Axiotypic.Values.AlphaNumericCode.ParseInvariant(string! s) -> Axiotypic.Values.AlphaNumericCode
+static Axiotypic.Values.AlphaNumericCode.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Values.AlphaNumericCode
+static Axiotypic.Values.AlphaNumericCode.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Values.AlphaNumericCode result) -> bool
+static Axiotypic.Values.AlphaNumericCode.TryParse(string? s, out Axiotypic.Values.AlphaNumericCode result) -> bool
+static Axiotypic.Values.AlphaNumericCode.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.AlphaNumericCode result) -> bool
+static Axiotypic.Values.AlphaNumericCode.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Axiotypic.Values.AlphaNumericCode result) -> bool
+static Axiotypic.Values.AlphaNumericCode.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.AlphaNumericCode result) -> bool
+static Axiotypic.Values.AlphaNumericCode.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.AlphaNumericCode result) -> bool
+static Axiotypic.Values.AlphaNumericCode.TryParseInvariant(string? s, out Axiotypic.Values.AlphaNumericCode result) -> bool
+static Axiotypic.Values.AlphaNumericCode.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Values.AlphaNumericCode result) -> bool
+static Axiotypic.Values.Code.explicit operator Axiotypic.Values.Code(int code) -> Axiotypic.Values.Code
+static Axiotypic.Values.Code.explicit operator Axiotypic.Values.Code(long code) -> Axiotypic.Values.Code
+static Axiotypic.Values.Code.explicit operator Axiotypic.Values.Code(short code) -> Axiotypic.Values.Code
+static Axiotypic.Values.Code.explicit operator Axiotypic.Values.Code(string! code) -> Axiotypic.Values.Code
+static Axiotypic.Values.Code.explicit operator Axiotypic.Values.Code(uint code) -> Axiotypic.Values.Code
+static Axiotypic.Values.Code.explicit operator Axiotypic.Values.Code(ulong code) -> Axiotypic.Values.Code
+static Axiotypic.Values.Code.explicit operator Axiotypic.Values.Code(ushort code) -> Axiotypic.Values.Code
+static Axiotypic.Values.Code.explicit operator string!(Axiotypic.Values.Code code) -> string!
+static Axiotypic.Values.Code.explicit operator System.ReadOnlyMemory<char>(Axiotypic.Values.Code code) -> System.ReadOnlyMemory<char>
+static Axiotypic.Values.Code.explicit operator System.ReadOnlySpan<char>(Axiotypic.Values.Code code) -> System.ReadOnlySpan<char>
+static Axiotypic.Values.Code.FromString(string! code) -> Axiotypic.Values.Code
+static Axiotypic.Values.Code.operator !=(Axiotypic.Values.Code left, Axiotypic.Values.Code right) -> bool
+static Axiotypic.Values.Code.operator <(Axiotypic.Values.Code left, Axiotypic.Values.Code right) -> bool
+static Axiotypic.Values.Code.operator <=(Axiotypic.Values.Code left, Axiotypic.Values.Code right) -> bool
+static Axiotypic.Values.Code.operator ==(Axiotypic.Values.Code left, Axiotypic.Values.Code right) -> bool
+static Axiotypic.Values.Code.operator >(Axiotypic.Values.Code left, Axiotypic.Values.Code right) -> bool
+static Axiotypic.Values.Code.operator >=(Axiotypic.Values.Code left, Axiotypic.Values.Code right) -> bool
+static Axiotypic.Values.Code.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.Code
+static Axiotypic.Values.Code.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.Code
+static Axiotypic.Values.Code.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.Code result) -> bool
+static Axiotypic.Values.Code.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.Code result) -> bool
+static Axiotypic.Values.DateMonthOnly.explicit operator Axiotypic.Values.DateMonthOnly(System.DateOnly date) -> Axiotypic.Values.DateMonthOnly
+static Axiotypic.Values.DateMonthOnly.explicit operator System.DateOnly(Axiotypic.Values.DateMonthOnly dateMonthOnly) -> System.DateOnly
+static Axiotypic.Values.DateMonthOnly.FromDateOnly(System.DateOnly date) -> Axiotypic.Values.DateMonthOnly
+static Axiotypic.Values.DateMonthOnly.FromDateTime(System.DateTime date) -> Axiotypic.Values.DateMonthOnly
+static Axiotypic.Values.DateMonthOnly.FromDateTimeOffset(System.DateTimeOffset date) -> Axiotypic.Values.DateMonthOnly
+static Axiotypic.Values.DateMonthOnly.operator !=(Axiotypic.Values.DateMonthOnly left, Axiotypic.Values.DateMonthOnly right) -> bool
+static Axiotypic.Values.DateMonthOnly.operator -(Axiotypic.Values.DateMonthOnly a, Axiotypic.Values.DateMonthOnly b) -> Axiotypic.Values.AgeInMonths
+static Axiotypic.Values.DateMonthOnly.operator <(Axiotypic.Values.DateMonthOnly left, Axiotypic.Values.DateMonthOnly right) -> bool
+static Axiotypic.Values.DateMonthOnly.operator <=(Axiotypic.Values.DateMonthOnly left, Axiotypic.Values.DateMonthOnly right) -> bool
+static Axiotypic.Values.DateMonthOnly.operator ==(Axiotypic.Values.DateMonthOnly left, Axiotypic.Values.DateMonthOnly right) -> bool
+static Axiotypic.Values.DateMonthOnly.operator >(Axiotypic.Values.DateMonthOnly left, Axiotypic.Values.DateMonthOnly right) -> bool
+static Axiotypic.Values.DateMonthOnly.operator >=(Axiotypic.Values.DateMonthOnly left, Axiotypic.Values.DateMonthOnly right) -> bool
+static Axiotypic.Values.DateMonthOnly.Parse(string! s) -> Axiotypic.Values.DateMonthOnly
+static Axiotypic.Values.DateMonthOnly.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.DateMonthOnly
+static Axiotypic.Values.DateMonthOnly.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.DateMonthOnly
+static Axiotypic.Values.DateMonthOnly.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.DateMonthOnly
+static Axiotypic.Values.DateMonthOnly.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.DateMonthOnly result) -> bool
+static Axiotypic.Values.DateMonthOnly.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.DateMonthOnly result) -> bool
+static Axiotypic.Values.EmailAddress.explicit operator Axiotypic.Values.EmailAddress(string! value) -> Axiotypic.Values.EmailAddress
+static Axiotypic.Values.EmailAddress.explicit operator string!(Axiotypic.Values.EmailAddress value) -> string!
+static Axiotypic.Values.EmailAddress.explicit operator System.ReadOnlyMemory<char>(Axiotypic.Values.EmailAddress value) -> System.ReadOnlyMemory<char>
+static Axiotypic.Values.EmailAddress.explicit operator System.ReadOnlySpan<char>(Axiotypic.Values.EmailAddress value) -> System.ReadOnlySpan<char>
+static Axiotypic.Values.EmailAddress.IsValid(System.ReadOnlySpan<char> email) -> bool
+static Axiotypic.Values.EmailAddress.IsValid(System.ReadOnlySpan<char> email, out int splitIndex) -> bool
+static Axiotypic.Values.EmailAddress.operator !=(Axiotypic.Values.EmailAddress left, Axiotypic.Values.EmailAddress right) -> bool
+static Axiotypic.Values.EmailAddress.operator <(Axiotypic.Values.EmailAddress left, Axiotypic.Values.EmailAddress right) -> bool
+static Axiotypic.Values.EmailAddress.operator <=(Axiotypic.Values.EmailAddress left, Axiotypic.Values.EmailAddress right) -> bool
+static Axiotypic.Values.EmailAddress.operator ==(Axiotypic.Values.EmailAddress left, Axiotypic.Values.EmailAddress right) -> bool
+static Axiotypic.Values.EmailAddress.operator >(Axiotypic.Values.EmailAddress left, Axiotypic.Values.EmailAddress right) -> bool
+static Axiotypic.Values.EmailAddress.operator >=(Axiotypic.Values.EmailAddress left, Axiotypic.Values.EmailAddress right) -> bool
+static Axiotypic.Values.EmailAddress.Parse(string! s) -> Axiotypic.Values.EmailAddress
+static Axiotypic.Values.EmailAddress.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.EmailAddress
+static Axiotypic.Values.EmailAddress.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.EmailAddress
+static Axiotypic.Values.EmailAddress.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.EmailAddress
+static Axiotypic.Values.EmailAddress.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Values.EmailAddress
+static Axiotypic.Values.EmailAddress.TryParse(string? s, out Axiotypic.Values.EmailAddress result) -> bool
+static Axiotypic.Values.EmailAddress.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.EmailAddress result) -> bool
+static Axiotypic.Values.EmailAddress.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.EmailAddress result) -> bool
+static Axiotypic.Values.EmailAddress.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.EmailAddress result) -> bool
+static Axiotypic.Values.Identifier.explicit operator Axiotypic.Values.Identifier(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Values.Identifier
+static Axiotypic.Values.Identifier.FromUuid(System.Guid value) -> Axiotypic.Values.Identifier
+static Axiotypic.Values.Identifier.FromUuid(System.ReadOnlySpan<byte> utf8Prefix, System.Guid value) -> Axiotypic.Values.Identifier
+static Axiotypic.Values.Identifier.FromUuid(System.ReadOnlySpan<char> prefix, System.Guid value) -> Axiotypic.Values.Identifier
+static Axiotypic.Values.Identifier.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Values.Identifier
+static Axiotypic.Values.Identifier.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Values.Identifier value) -> Axiotypic.Values.Primitives.AsciiString
+static Axiotypic.Values.Identifier.IsValid(System.ReadOnlySpan<char> id) -> bool
+static Axiotypic.Values.Identifier.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+static Axiotypic.Values.Identifier.MaxSerializedByteLength.get -> int
+static Axiotypic.Values.Identifier.MaxSerializedCharLength.get -> int
+static Axiotypic.Values.Identifier.New() -> Axiotypic.Values.Identifier
+static Axiotypic.Values.Identifier.New(int idLength, System.ReadOnlySpan<byte> utf8Prefix) -> Axiotypic.Values.Identifier
+static Axiotypic.Values.Identifier.New(int idLength, System.ReadOnlySpan<char> prefix) -> Axiotypic.Values.Identifier
+static Axiotypic.Values.Identifier.New(int length) -> Axiotypic.Values.Identifier
+static Axiotypic.Values.Identifier.New(System.ReadOnlySpan<char> prefix) -> Axiotypic.Values.Identifier
+static Axiotypic.Values.Identifier.operator !=(Axiotypic.Values.Identifier left, Axiotypic.Values.Identifier right) -> bool
+static Axiotypic.Values.Identifier.operator ==(Axiotypic.Values.Identifier left, Axiotypic.Values.Identifier right) -> bool
+static Axiotypic.Values.Identifier.Parse(string! s) -> Axiotypic.Values.Identifier
+static Axiotypic.Values.Identifier.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.Identifier
+static Axiotypic.Values.Identifier.Parse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider) -> Axiotypic.Values.Identifier
+static Axiotypic.Values.Identifier.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.Identifier
+static Axiotypic.Values.Identifier.ParseInvariant(string! s) -> Axiotypic.Values.Identifier
+static Axiotypic.Values.Identifier.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Identifier
+static Axiotypic.Values.Identifier.Split(System.ReadOnlyMemory<char> uid) -> (System.ReadOnlyMemory<char> prefix, System.ReadOnlyMemory<char> id)
+static Axiotypic.Values.Identifier.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Values.Identifier result) -> bool
+static Axiotypic.Values.Identifier.TryParse(string? s, out Axiotypic.Values.Identifier result) -> bool
+static Axiotypic.Values.Identifier.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.Identifier result) -> bool
+static Axiotypic.Values.Identifier.TryParse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider, out Axiotypic.Values.Identifier result) -> bool
+static Axiotypic.Values.Identifier.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.Identifier result) -> bool
+static Axiotypic.Values.Identifier.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.Identifier result) -> bool
+static Axiotypic.Values.Identifier.TryParseInvariant(string? s, out Axiotypic.Values.Identifier result) -> bool
+static Axiotypic.Values.Identifier.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Values.Identifier result) -> bool
+static Axiotypic.Values.Label.explicit operator Axiotypic.Values.Label(Axiotypic.Values.Primitives.CharSequence value) -> Axiotypic.Values.Label
+static Axiotypic.Values.Label.explicit operator Axiotypic.Values.Label(string! label) -> Axiotypic.Values.Label
+static Axiotypic.Values.Label.explicit operator string!(Axiotypic.Values.Label label) -> string!
+static Axiotypic.Values.Label.explicit operator System.ReadOnlyMemory<char>(Axiotypic.Values.Label label) -> System.ReadOnlyMemory<char>
+static Axiotypic.Values.Label.explicit operator System.ReadOnlySpan<char>(Axiotypic.Values.Label label) -> System.ReadOnlySpan<char>
+static Axiotypic.Values.Label.FromString(string! label) -> Axiotypic.Values.Label
+static Axiotypic.Values.Label.FromValue(Axiotypic.Values.Primitives.CharSequence value) -> Axiotypic.Values.Label
+static Axiotypic.Values.Label.GetString(System.ReadOnlySpan<char> value) -> string!
+static Axiotypic.Values.Label.implicit operator Axiotypic.Values.Primitives.CharSequence(Axiotypic.Values.Label value) -> Axiotypic.Values.Primitives.CharSequence
+static Axiotypic.Values.Label.IsValidLabel(System.ReadOnlySpan<char> label) -> bool
+static Axiotypic.Values.Label.IsValidValue(Axiotypic.Values.Primitives.CharSequence value) -> bool
+static Axiotypic.Values.Label.MaxSerializedCharLength.get -> int
+static Axiotypic.Values.Label.operator !=(Axiotypic.Values.Label left, Axiotypic.Values.Label right) -> bool
+static Axiotypic.Values.Label.operator <(Axiotypic.Values.Label left, Axiotypic.Values.Label right) -> bool
+static Axiotypic.Values.Label.operator <=(Axiotypic.Values.Label left, Axiotypic.Values.Label right) -> bool
+static Axiotypic.Values.Label.operator ==(Axiotypic.Values.Label left, Axiotypic.Values.Label right) -> bool
+static Axiotypic.Values.Label.operator >(Axiotypic.Values.Label left, Axiotypic.Values.Label right) -> bool
+static Axiotypic.Values.Label.operator >=(Axiotypic.Values.Label left, Axiotypic.Values.Label right) -> bool
+static Axiotypic.Values.Label.Parse(string! s) -> Axiotypic.Values.Label
+static Axiotypic.Values.Label.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.Label
+static Axiotypic.Values.Label.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.Label
+static Axiotypic.Values.Label.ParseInvariant(string! s) -> Axiotypic.Values.Label
+static Axiotypic.Values.Label.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Label
+static Axiotypic.Values.Label.TryFromValue(Axiotypic.Values.Primitives.CharSequence value, out Axiotypic.Values.Label result) -> bool
+static Axiotypic.Values.Label.TryParse(string? s, out Axiotypic.Values.Label result) -> bool
+static Axiotypic.Values.Label.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.Label result) -> bool
+static Axiotypic.Values.Label.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.Label result) -> bool
+static Axiotypic.Values.Label.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.Label result) -> bool
+static Axiotypic.Values.Label.TryParseInvariant(string? s, out Axiotypic.Values.Label result) -> bool
+static Axiotypic.Values.Label.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Values.Label result) -> bool
+static Axiotypic.Values.Tag.explicit operator Axiotypic.Values.Tag(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Values.Tag
+static Axiotypic.Values.Tag.explicit operator Axiotypic.Values.Tag(string! tag) -> Axiotypic.Values.Tag
+static Axiotypic.Values.Tag.explicit operator string!(Axiotypic.Values.Tag tag) -> string!
+static Axiotypic.Values.Tag.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Values.Tag
+static Axiotypic.Values.Tag.GetString(System.ReadOnlySpan<char> chars) -> string!
+static Axiotypic.Values.Tag.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Values.Tag value) -> Axiotypic.Values.Primitives.AsciiString
+static Axiotypic.Values.Tag.IsValidTag(System.ReadOnlySpan<char> tag) -> bool
+static Axiotypic.Values.Tag.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+static Axiotypic.Values.Tag.MaxSerializedByteLength.get -> int
+static Axiotypic.Values.Tag.MaxSerializedCharLength.get -> int
+static Axiotypic.Values.Tag.operator !=(Axiotypic.Values.Tag left, Axiotypic.Values.Tag right) -> bool
+static Axiotypic.Values.Tag.operator <(Axiotypic.Values.Tag left, Axiotypic.Values.Tag right) -> bool
+static Axiotypic.Values.Tag.operator <=(Axiotypic.Values.Tag left, Axiotypic.Values.Tag right) -> bool
+static Axiotypic.Values.Tag.operator ==(Axiotypic.Values.Tag left, Axiotypic.Values.Tag right) -> bool
+static Axiotypic.Values.Tag.operator >(Axiotypic.Values.Tag left, Axiotypic.Values.Tag right) -> bool
+static Axiotypic.Values.Tag.operator >=(Axiotypic.Values.Tag left, Axiotypic.Values.Tag right) -> bool
+static Axiotypic.Values.Tag.Parse(string! s) -> Axiotypic.Values.Tag
+static Axiotypic.Values.Tag.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.Tag
+static Axiotypic.Values.Tag.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Axiotypic.Values.Tag
+static Axiotypic.Values.Tag.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.Tag
+static Axiotypic.Values.Tag.ParseInvariant(string! s) -> Axiotypic.Values.Tag
+static Axiotypic.Values.Tag.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Tag
+static Axiotypic.Values.Tag.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Values.Tag result) -> bool
+static Axiotypic.Values.Tag.TryParse(string? s, out Axiotypic.Values.Tag result) -> bool
+static Axiotypic.Values.Tag.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.Tag result) -> bool
+static Axiotypic.Values.Tag.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Axiotypic.Values.Tag result) -> bool
+static Axiotypic.Values.Tag.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.Tag result) -> bool
+static Axiotypic.Values.Tag.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.Tag result) -> bool
+static Axiotypic.Values.Tag.TryParseInvariant(string? s, out Axiotypic.Values.Tag result) -> bool
+static Axiotypic.Values.Tag.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Values.Tag result) -> bool
+static Axiotypic.Values.Text.ContainsPattern.explicit operator Axiotypic.Values.Text.ContainsPattern(Axiotypic.Values.Primitives.CharSequence value) -> Axiotypic.Values.Text.ContainsPattern
+static Axiotypic.Values.Text.ContainsPattern.FromValue(Axiotypic.Values.Primitives.CharSequence value) -> Axiotypic.Values.Text.ContainsPattern
+static Axiotypic.Values.Text.ContainsPattern.implicit operator Axiotypic.Values.Primitives.CharSequence(Axiotypic.Values.Text.ContainsPattern value) -> Axiotypic.Values.Primitives.CharSequence
+static Axiotypic.Values.Text.ContainsPattern.IsValidValue(Axiotypic.Values.Primitives.CharSequence value) -> bool
+static Axiotypic.Values.Text.ContainsPattern.MaxSerializedCharLength.get -> int
+static Axiotypic.Values.Text.ContainsPattern.operator !=(Axiotypic.Values.Text.ContainsPattern left, Axiotypic.Values.Text.ContainsPattern right) -> bool
+static Axiotypic.Values.Text.ContainsPattern.operator ==(Axiotypic.Values.Text.ContainsPattern left, Axiotypic.Values.Text.ContainsPattern right) -> bool
+static Axiotypic.Values.Text.ContainsPattern.Parse(string! s) -> Axiotypic.Values.Text.ContainsPattern
+static Axiotypic.Values.Text.ContainsPattern.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.Text.ContainsPattern
+static Axiotypic.Values.Text.ContainsPattern.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.Text.ContainsPattern
+static Axiotypic.Values.Text.ContainsPattern.ParseInvariant(string! s) -> Axiotypic.Values.Text.ContainsPattern
+static Axiotypic.Values.Text.ContainsPattern.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Text.ContainsPattern
+static Axiotypic.Values.Text.ContainsPattern.TryFromValue(Axiotypic.Values.Primitives.CharSequence value, out Axiotypic.Values.Text.ContainsPattern result) -> bool
+static Axiotypic.Values.Text.ContainsPattern.TryParse(string? s, out Axiotypic.Values.Text.ContainsPattern result) -> bool
+static Axiotypic.Values.Text.ContainsPattern.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.Text.ContainsPattern result) -> bool
+static Axiotypic.Values.Text.ContainsPattern.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.Text.ContainsPattern result) -> bool
+static Axiotypic.Values.Text.ContainsPattern.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.Text.ContainsPattern result) -> bool
+static Axiotypic.Values.Text.ContainsPattern.TryParseInvariant(string? s, out Axiotypic.Values.Text.ContainsPattern result) -> bool
+static Axiotypic.Values.Text.ContainsPattern.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Values.Text.ContainsPattern result) -> bool
+static Axiotypic.Values.Text.Json.Serialization.JsonStringLikePatternConverter.Instance.get -> Axiotypic.Values.Text.Json.Serialization.JsonStringLikePatternConverter!
+static Axiotypic.Values.Text.LikePattern.EnsureIsValid(System.ReadOnlySpan<char> pattern) -> void
+static Axiotypic.Values.Text.LikePattern.explicit operator string!(Axiotypic.Values.Text.LikePattern pattern) -> string!
+static Axiotypic.Values.Text.LikePattern.IsValid(System.ReadOnlySpan<char> pattern) -> bool
+static Axiotypic.Values.Text.LikePattern.operator !=(Axiotypic.Values.Text.LikePattern left, Axiotypic.Values.Text.LikePattern right) -> bool
+static Axiotypic.Values.Text.LikePattern.operator ==(Axiotypic.Values.Text.LikePattern left, Axiotypic.Values.Text.LikePattern right) -> bool
+static Axiotypic.Values.Text.LikePattern.Parse(string! s) -> Axiotypic.Values.Text.LikePattern
+static Axiotypic.Values.Text.LikePattern.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.Text.LikePattern
+static Axiotypic.Values.Text.LikePattern.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Text.LikePattern
+static Axiotypic.Values.Text.LikePattern.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.Text.LikePattern
+static Axiotypic.Values.Text.LikePattern.TryParse(string? s, out Axiotypic.Values.Text.LikePattern result) -> bool
+static Axiotypic.Values.Text.LikePattern.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.Text.LikePattern result) -> bool
+static Axiotypic.Values.Text.LikePattern.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.Text.LikePattern result) -> bool
+static Axiotypic.Values.Text.LikePattern.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.Text.LikePattern result) -> bool
+static Axiotypic.Values.Units.DecimalQuantity.operator !=(Axiotypic.Values.Units.DecimalQuantity? left, Axiotypic.Values.Units.DecimalQuantity? right) -> bool
+static Axiotypic.Values.Units.DecimalQuantity.operator ==(Axiotypic.Values.Units.DecimalQuantity? left, Axiotypic.Values.Units.DecimalQuantity? right) -> bool
+static Axiotypic.Values.Units.KnownUnits.Celsius.get -> Axiotypic.Values.Units.UnitDefinition!
+static Axiotypic.Values.Units.KnownUnits.Centimetre.get -> Axiotypic.Values.Units.UnitDefinition!
+static Axiotypic.Values.Units.KnownUnits.Fraction.get -> Axiotypic.Values.Units.UnitDefinition!
+static Axiotypic.Values.Units.KnownUnits.Gram.get -> Axiotypic.Values.Units.UnitDefinition!
+static Axiotypic.Values.Units.KnownUnits.Hour.get -> Axiotypic.Values.Units.UnitDefinition!
+static Axiotypic.Values.Units.KnownUnits.Kilogram.get -> Axiotypic.Values.Units.UnitDefinition!
+static Axiotypic.Values.Units.KnownUnits.Kilometre.get -> Axiotypic.Values.Units.UnitDefinition!
+static Axiotypic.Values.Units.KnownUnits.Metre.get -> Axiotypic.Values.Units.UnitDefinition!
+static Axiotypic.Values.Units.KnownUnits.Millimetre.get -> Axiotypic.Values.Units.UnitDefinition!
+static Axiotypic.Values.Units.KnownUnits.Minute.get -> Axiotypic.Values.Units.UnitDefinition!
+static Axiotypic.Values.Units.KnownUnits.One.get -> Axiotypic.Values.Units.UnitDefinition!
+static Axiotypic.Values.Units.KnownUnits.Percent.get -> Axiotypic.Values.Units.UnitDefinition!
+static Axiotypic.Values.Units.KnownUnits.Second.get -> Axiotypic.Values.Units.UnitDefinition!
+static Axiotypic.Values.Units.Length.FromCentimetres(double cm) -> Axiotypic.Values.Units.Length
+static Axiotypic.Values.Units.Length.FromMetres(double m) -> Axiotypic.Values.Units.Length
+static Axiotypic.Values.Units.Length.FromMillimetres(double mm) -> Axiotypic.Values.Units.Length
+static Axiotypic.Values.Units.Length.operator !=(Axiotypic.Values.Units.Length left, Axiotypic.Values.Units.Length right) -> bool
+static Axiotypic.Values.Units.Length.operator <(Axiotypic.Values.Units.Length left, Axiotypic.Values.Units.Length right) -> bool
+static Axiotypic.Values.Units.Length.operator <=(Axiotypic.Values.Units.Length left, Axiotypic.Values.Units.Length right) -> bool
+static Axiotypic.Values.Units.Length.operator ==(Axiotypic.Values.Units.Length left, Axiotypic.Values.Units.Length right) -> bool
+static Axiotypic.Values.Units.Length.operator >(Axiotypic.Values.Units.Length left, Axiotypic.Values.Units.Length right) -> bool
+static Axiotypic.Values.Units.Length.operator >=(Axiotypic.Values.Units.Length left, Axiotypic.Values.Units.Length right) -> bool
+static Axiotypic.Values.Units.Length.TryParse(string? value, out Axiotypic.Values.Units.Length length) -> bool
+static Axiotypic.Values.Units.Length.TryParse(string? value, System.IFormatProvider? formatProvider, out Axiotypic.Values.Units.Length length) -> bool
+static Axiotypic.Values.Units.Mass.FromGrams(double g) -> Axiotypic.Values.Units.Mass
+static Axiotypic.Values.Units.Mass.FromKilograms(double kg) -> Axiotypic.Values.Units.Mass
+static Axiotypic.Values.Units.Mass.operator !=(Axiotypic.Values.Units.Mass left, Axiotypic.Values.Units.Mass right) -> bool
+static Axiotypic.Values.Units.Mass.operator <(Axiotypic.Values.Units.Mass left, Axiotypic.Values.Units.Mass right) -> bool
+static Axiotypic.Values.Units.Mass.operator <=(Axiotypic.Values.Units.Mass left, Axiotypic.Values.Units.Mass right) -> bool
+static Axiotypic.Values.Units.Mass.operator ==(Axiotypic.Values.Units.Mass left, Axiotypic.Values.Units.Mass right) -> bool
+static Axiotypic.Values.Units.Mass.operator >(Axiotypic.Values.Units.Mass left, Axiotypic.Values.Units.Mass right) -> bool
+static Axiotypic.Values.Units.Mass.operator >=(Axiotypic.Values.Units.Mass left, Axiotypic.Values.Units.Mass right) -> bool
+static Axiotypic.Values.Units.Mass.Parse(string? value) -> Axiotypic.Values.Units.Mass
+static Axiotypic.Values.Units.Mass.TryParse(string? value, out Axiotypic.Values.Units.Mass mass) -> bool
+static Axiotypic.Values.Units.Mass.TryParse(string? value, System.Globalization.NumberStyles style, System.IFormatProvider? formatProvider, out Axiotypic.Values.Units.Mass mass) -> bool
+static Axiotypic.Values.Units.UnitCatalogue.Default.get -> Axiotypic.Values.Units.UnitCatalogue!
+static Axiotypic.Values.Units.UnitCode.operator !=(Axiotypic.Values.Units.UnitCode left, Axiotypic.Values.Units.UnitCode right) -> bool
+static Axiotypic.Values.Units.UnitCode.operator ==(Axiotypic.Values.Units.UnitCode left, Axiotypic.Values.Units.UnitCode right) -> bool
+static Axiotypic.Values.Units.UnitCode.Parse(string! text) -> Axiotypic.Values.Units.UnitCode
+static Axiotypic.Values.Units.UnitCode.TryParse(string? text, out Axiotypic.Values.Units.UnitCode code) -> bool
+static Axiotypic.Values.Units.UnitConverter.ConvertExact(Axiotypic.Values.Units.DecimalQuantity! input, Axiotypic.Values.Units.UnitDefinition! target) -> Axiotypic.Values.Units.DecimalQuantity!
+static Axiotypic.Values.Units.UnitConverter.ConvertRounded(Axiotypic.Values.Units.DecimalQuantity! input, Axiotypic.Values.Units.UnitDefinition! target, int decimalPlaces, System.MidpointRounding rounding) -> Axiotypic.Values.Units.DecimalQuantity!
+static Axiotypic.Values.Units.UnitConverter.TryConvertExact(Axiotypic.Values.Units.DecimalQuantity! input, Axiotypic.Values.Units.UnitDefinition! target, out Axiotypic.Values.Units.DecimalQuantity? result, out Axiotypic.Values.Units.ConversionError error) -> bool
+static Axiotypic.Values.Units.UnitDefinition.operator !=(Axiotypic.Values.Units.UnitDefinition? left, Axiotypic.Values.Units.UnitDefinition? right) -> bool
+static Axiotypic.Values.Units.UnitDefinition.operator ==(Axiotypic.Values.Units.UnitDefinition? left, Axiotypic.Values.Units.UnitDefinition? right) -> bool
+static Axiotypic.Values.Units.UnitOfLength.Parse(string! abbreviation) -> Axiotypic.Values.Units.UnitOfLength!
+static Axiotypic.Values.Units.UnitOfLength.Parse(System.ReadOnlySpan<char> abbreviation) -> Axiotypic.Values.Units.UnitOfLength!
+static Axiotypic.Values.Units.UnitOfLength.TryParse(string? abbreviation, out Axiotypic.Values.Units.UnitOfLength? unitOfLength) -> bool
+static Axiotypic.Values.Units.UnitOfLength.TryParse(System.ReadOnlySpan<char> abbreviation, out Axiotypic.Values.Units.UnitOfLength? unitOfLength) -> bool
+static Axiotypic.Values.Units.UnitOfMass.Parse(string! abbreviation) -> Axiotypic.Values.Units.UnitOfMass!
+static Axiotypic.Values.Units.UnitOfMass.Parse(System.ReadOnlySpan<char> abbreviation) -> Axiotypic.Values.Units.UnitOfMass!
+static Axiotypic.Values.Units.UnitOfMass.TryParse(string? abbreviation, out Axiotypic.Values.Units.UnitOfMass? unitOfMass) -> bool
+static Axiotypic.Values.Units.UnitOfMass.TryParse(System.ReadOnlySpan<char> abbreviation, out Axiotypic.Values.Units.UnitOfMass? unitOfMass) -> bool
+static Axiotypic.Values.Units.UnitOfMeasure<T>.operator !=(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
+static Axiotypic.Values.Units.UnitOfMeasure<T>.operator <(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
+static Axiotypic.Values.Units.UnitOfMeasure<T>.operator <=(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
+static Axiotypic.Values.Units.UnitOfMeasure<T>.operator ==(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
+static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
+static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >=(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
+static Axiotypic.Values.Units.UnitOfVolume.Parse(string! nameOrAbbreviation) -> Axiotypic.Values.Units.UnitOfVolume!
+static Axiotypic.Values.Units.UnitOfVolume.TryParse(string? nameOrAbbreviation, out Axiotypic.Values.Units.UnitOfVolume? unitOfVolume) -> bool
+static Axiotypic.Values.Units.UnitOfVolume.TryParse(System.ReadOnlySpan<char> nameOrAbbreviation, out Axiotypic.Values.Units.UnitOfVolume? unitOfVolume) -> bool
+static Axiotypic.Values.Units.Volume.CubicCentimetre(double amount) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.CubicMetre(double amount) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.Litre(double amount) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.Millilitre(double amount) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.operator !=(Axiotypic.Values.Units.Volume left, Axiotypic.Values.Units.Volume right) -> bool
+static Axiotypic.Values.Units.Volume.operator <(Axiotypic.Values.Units.Volume left, Axiotypic.Values.Units.Volume right) -> bool
+static Axiotypic.Values.Units.Volume.operator <=(Axiotypic.Values.Units.Volume left, Axiotypic.Values.Units.Volume right) -> bool
+static Axiotypic.Values.Units.Volume.operator ==(Axiotypic.Values.Units.Volume left, Axiotypic.Values.Units.Volume right) -> bool
+static Axiotypic.Values.Units.Volume.operator >(Axiotypic.Values.Units.Volume left, Axiotypic.Values.Units.Volume right) -> bool
+static Axiotypic.Values.Units.Volume.operator >=(Axiotypic.Values.Units.Volume left, Axiotypic.Values.Units.Volume right) -> bool
+static Axiotypic.Values.Units.Volume.Parse(string? value, System.IFormatProvider? formatProvider) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.TryParse(string? value, out Axiotypic.Values.Units.Volume volume) -> bool
+static Axiotypic.Values.Units.Volume.TryParse(string? value, System.IFormatProvider? formatProvider, out Axiotypic.Values.Units.Volume volume) -> bool
+static Axiotypic.Values.UriAsciiPath.explicit operator Axiotypic.Values.UriAsciiPath(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Values.UriAsciiPath
+static Axiotypic.Values.UriAsciiPath.explicit operator Axiotypic.Values.UriAsciiPath(string! value) -> Axiotypic.Values.UriAsciiPath
+static Axiotypic.Values.UriAsciiPath.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Values.UriAsciiPath
+static Axiotypic.Values.UriAsciiPath.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Values.UriAsciiPath value) -> Axiotypic.Values.Primitives.AsciiString
+static Axiotypic.Values.UriAsciiPath.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+static Axiotypic.Values.UriAsciiPath.IsValidValue(string! value) -> bool
+static Axiotypic.Values.UriAsciiPath.IsValidValue(System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar> value) -> bool
+static Axiotypic.Values.UriAsciiPath.IsValidValue(System.ReadOnlySpan<char> value) -> bool
+static Axiotypic.Values.UriAsciiPath.MaxSerializedByteLength.get -> int
+static Axiotypic.Values.UriAsciiPath.MaxSerializedCharLength.get -> int
+static Axiotypic.Values.UriAsciiPath.operator !=(Axiotypic.Values.UriAsciiPath left, Axiotypic.Values.UriAsciiPath right) -> bool
+static Axiotypic.Values.UriAsciiPath.operator <(Axiotypic.Values.UriAsciiPath left, Axiotypic.Values.UriAsciiPath right) -> bool
+static Axiotypic.Values.UriAsciiPath.operator <=(Axiotypic.Values.UriAsciiPath left, Axiotypic.Values.UriAsciiPath right) -> bool
+static Axiotypic.Values.UriAsciiPath.operator ==(Axiotypic.Values.UriAsciiPath left, Axiotypic.Values.UriAsciiPath right) -> bool
+static Axiotypic.Values.UriAsciiPath.operator >(Axiotypic.Values.UriAsciiPath left, Axiotypic.Values.UriAsciiPath right) -> bool
+static Axiotypic.Values.UriAsciiPath.operator >=(Axiotypic.Values.UriAsciiPath left, Axiotypic.Values.UriAsciiPath right) -> bool
+static Axiotypic.Values.UriAsciiPath.Parse(string! s) -> Axiotypic.Values.UriAsciiPath
+static Axiotypic.Values.UriAsciiPath.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.UriAsciiPath
+static Axiotypic.Values.UriAsciiPath.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Axiotypic.Values.UriAsciiPath
+static Axiotypic.Values.UriAsciiPath.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.UriAsciiPath
+static Axiotypic.Values.UriAsciiPath.ParseInvariant(string! s) -> Axiotypic.Values.UriAsciiPath
+static Axiotypic.Values.UriAsciiPath.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Values.UriAsciiPath
+static Axiotypic.Values.UriAsciiPath.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Values.UriAsciiPath result) -> bool
+static Axiotypic.Values.UriAsciiPath.TryParse(string? s, out Axiotypic.Values.UriAsciiPath result) -> bool
+static Axiotypic.Values.UriAsciiPath.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.UriAsciiPath result) -> bool
+static Axiotypic.Values.UriAsciiPath.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Axiotypic.Values.UriAsciiPath result) -> bool
+static Axiotypic.Values.UriAsciiPath.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.UriAsciiPath result) -> bool
+static Axiotypic.Values.UriAsciiPath.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.UriAsciiPath result) -> bool
+static Axiotypic.Values.UriAsciiPath.TryParseInvariant(string? s, out Axiotypic.Values.UriAsciiPath result) -> bool
+static Axiotypic.Values.UriAsciiPath.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Values.UriAsciiPath result) -> bool
+static Axiotypic.Values.UriAsciiPath.TryParseSanitised(string? s, out Axiotypic.Values.UriAsciiPath value) -> bool
+static Axiotypic.Values.UriAsciiPath.TryParseSanitised(System.ReadOnlySpan<char> s, out Axiotypic.Values.UriAsciiPath value) -> bool
+static Axiotypic.Values.UriPath.explicit operator Axiotypic.Values.UriPath(Axiotypic.Values.Primitives.CharSequence value) -> Axiotypic.Values.UriPath
+static Axiotypic.Values.UriPath.explicit operator Axiotypic.Values.UriPath(string! value) -> Axiotypic.Values.UriPath
+static Axiotypic.Values.UriPath.FromUriAsciiPath(Axiotypic.Values.UriAsciiPath uriAsciiPath) -> Axiotypic.Values.UriPath
+static Axiotypic.Values.UriPath.FromValue(Axiotypic.Values.Primitives.CharSequence value) -> Axiotypic.Values.UriPath
+static Axiotypic.Values.UriPath.implicit operator Axiotypic.Values.Primitives.CharSequence(Axiotypic.Values.UriPath value) -> Axiotypic.Values.Primitives.CharSequence
+static Axiotypic.Values.UriPath.IsValidValue(Axiotypic.Values.Primitives.CharSequence value) -> bool
+static Axiotypic.Values.UriPath.IsValidValue(Axiotypic.Values.Primitives.CharSequence value, bool ignoreLeadingTrailingSlashes) -> bool
+static Axiotypic.Values.UriPath.IsValidValue(string! value) -> bool
+static Axiotypic.Values.UriPath.IsValidValue(System.ReadOnlySpan<char> value) -> bool
+static Axiotypic.Values.UriPath.IsValidValue(System.ReadOnlySpan<char> value, bool ignoreLeadingTrailingSlashes) -> bool
+static Axiotypic.Values.UriPath.MaxSerializedCharLength.get -> int
+static Axiotypic.Values.UriPath.operator !=(Axiotypic.Values.UriPath left, Axiotypic.Values.UriPath right) -> bool
+static Axiotypic.Values.UriPath.operator <(Axiotypic.Values.UriPath left, Axiotypic.Values.UriPath right) -> bool
+static Axiotypic.Values.UriPath.operator <=(Axiotypic.Values.UriPath left, Axiotypic.Values.UriPath right) -> bool
+static Axiotypic.Values.UriPath.operator ==(Axiotypic.Values.UriPath left, Axiotypic.Values.UriPath right) -> bool
+static Axiotypic.Values.UriPath.operator >(Axiotypic.Values.UriPath left, Axiotypic.Values.UriPath right) -> bool
+static Axiotypic.Values.UriPath.operator >=(Axiotypic.Values.UriPath left, Axiotypic.Values.UriPath right) -> bool
+static Axiotypic.Values.UriPath.Parse(string! s) -> Axiotypic.Values.UriPath
+static Axiotypic.Values.UriPath.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.UriPath
+static Axiotypic.Values.UriPath.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.UriPath
+static Axiotypic.Values.UriPath.ParseInvariant(string! s) -> Axiotypic.Values.UriPath
+static Axiotypic.Values.UriPath.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Values.UriPath
+static Axiotypic.Values.UriPath.TryFromValue(Axiotypic.Values.Primitives.CharSequence value, out Axiotypic.Values.UriPath result) -> bool
+static Axiotypic.Values.UriPath.TryParse(string? s, out Axiotypic.Values.UriPath result) -> bool
+static Axiotypic.Values.UriPath.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.UriPath result) -> bool
+static Axiotypic.Values.UriPath.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.UriPath result) -> bool
+static Axiotypic.Values.UriPath.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.UriPath result) -> bool
+static Axiotypic.Values.UriPath.TryParseInvariant(string? s, out Axiotypic.Values.UriPath result) -> bool
+static Axiotypic.Values.UriPath.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Values.UriPath result) -> bool
+static Axiotypic.Values.UriPath.TryParseSanitised(string? s, out Axiotypic.Values.UriPath value) -> bool
+static Axiotypic.Values.UriPath.TryParseSanitised(System.ReadOnlySpan<char> s, out Axiotypic.Values.UriPath value) -> bool
+static Axiotypic.Values.UriSlug.explicit operator Axiotypic.Values.UriSlug(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Values.UriSlug
+static Axiotypic.Values.UriSlug.explicit operator Axiotypic.Values.UriSlug(string! value) -> Axiotypic.Values.UriSlug
+static Axiotypic.Values.UriSlug.FromUriAsciiPath(Axiotypic.Values.UriAsciiPath uriAsciiPath) -> Axiotypic.Values.UriSlug
+static Axiotypic.Values.UriSlug.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Values.UriSlug
+static Axiotypic.Values.UriSlug.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Values.UriSlug value) -> Axiotypic.Values.Primitives.AsciiString
+static Axiotypic.Values.UriSlug.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+static Axiotypic.Values.UriSlug.IsValidValue(string! value) -> bool
+static Axiotypic.Values.UriSlug.IsValidValue(System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar> value) -> bool
+static Axiotypic.Values.UriSlug.IsValidValue(System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar> value, bool ignoreLeadingTrailingSlashes) -> bool
+static Axiotypic.Values.UriSlug.IsValidValue(System.ReadOnlySpan<char> value) -> bool
+static Axiotypic.Values.UriSlug.IsValidValue(System.ReadOnlySpan<char> value, bool ignoreLeadingTrailingSlashes) -> bool
+static Axiotypic.Values.UriSlug.MaxSerializedByteLength.get -> int
+static Axiotypic.Values.UriSlug.MaxSerializedCharLength.get -> int
+static Axiotypic.Values.UriSlug.operator !=(Axiotypic.Values.UriSlug left, Axiotypic.Values.UriSlug right) -> bool
+static Axiotypic.Values.UriSlug.operator <(Axiotypic.Values.UriSlug left, Axiotypic.Values.UriSlug right) -> bool
+static Axiotypic.Values.UriSlug.operator <=(Axiotypic.Values.UriSlug left, Axiotypic.Values.UriSlug right) -> bool
+static Axiotypic.Values.UriSlug.operator ==(Axiotypic.Values.UriSlug left, Axiotypic.Values.UriSlug right) -> bool
+static Axiotypic.Values.UriSlug.operator >(Axiotypic.Values.UriSlug left, Axiotypic.Values.UriSlug right) -> bool
+static Axiotypic.Values.UriSlug.operator >=(Axiotypic.Values.UriSlug left, Axiotypic.Values.UriSlug right) -> bool
+static Axiotypic.Values.UriSlug.Parse(string! s) -> Axiotypic.Values.UriSlug
+static Axiotypic.Values.UriSlug.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.UriSlug
+static Axiotypic.Values.UriSlug.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Axiotypic.Values.UriSlug
+static Axiotypic.Values.UriSlug.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.UriSlug
+static Axiotypic.Values.UriSlug.ParseInvariant(string! s) -> Axiotypic.Values.UriSlug
+static Axiotypic.Values.UriSlug.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Values.UriSlug
+static Axiotypic.Values.UriSlug.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Values.UriSlug result) -> bool
+static Axiotypic.Values.UriSlug.TryParse(string? s, out Axiotypic.Values.UriSlug result) -> bool
+static Axiotypic.Values.UriSlug.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.UriSlug result) -> bool
+static Axiotypic.Values.UriSlug.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Axiotypic.Values.UriSlug result) -> bool
+static Axiotypic.Values.UriSlug.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.UriSlug result) -> bool
+static Axiotypic.Values.UriSlug.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.UriSlug result) -> bool
+static Axiotypic.Values.UriSlug.TryParseInvariant(string? s, out Axiotypic.Values.UriSlug result) -> bool
+static Axiotypic.Values.UriSlug.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Values.UriSlug result) -> bool
+static Axiotypic.Values.UriSlug.TryParseSanitised(string? s, out Axiotypic.Values.UriSlug value) -> bool
+static Axiotypic.Values.UriSlug.TryParseSanitised(System.ReadOnlySpan<char> s, out Axiotypic.Values.UriSlug value) -> bool
+static Axiotypic.Values.ValueCollectionExtensions.AveragePrimitives<TValue, T, TAccumulator>(System.ReadOnlySpan<TValue> span) -> T
+static Axiotypic.Values.ValueCollectionExtensions.AveragePrimitives<TValue, T, TAccumulator>(this System.Collections.Generic.IEnumerable<TValue>! source) -> T
+static Axiotypic.Values.ValueCollectionExtensions.AveragePrimitives<TValue, T>(System.ReadOnlySpan<TValue> span) -> T
+static Axiotypic.Values.ValueCollectionExtensions.Count<TValue, T>(this System.Collections.Generic.IEnumerable<TValue>! collection) -> int
+static Axiotypic.Values.ValueCollectionExtensions.Sum<TValue, T>(System.ReadOnlySpan<TValue> span) -> TValue
+static Axiotypic.Values.ValueCollectionExtensions.Sum<TValue, T>(this System.Collections.Generic.IEnumerable<TValue>! source) -> TValue
+static Axiotypic.Values.ValueCollectionExtensions.SumPrimitives<TValue, T>(System.ReadOnlySpan<TValue> span) -> T
+static Axiotypic.Values.ValueCollectionExtensions.SumPrimitives<TValue, T>(this System.Collections.Generic.IEnumerable<TValue>! source) -> T
+static Axiotypic.Values.ValueCollectionExtensions.ToPrimitiveArray<TValue, T>(this System.Collections.Generic.IEnumerable<TValue>! collection) -> T[]!
+static Axiotypic.Values.ValueCollectionExtensions.ToPrimitiveList<TValue, T>(this System.Collections.Generic.IEnumerable<TValue>! collection) -> System.Collections.Generic.List<T>!
+static Axiotypic.Values.ValueExtensions.CastToValue<TValue, T>(this T value) -> TValue
+static Axiotypic.Values.ValueFormatter.Format<TValue, T>(TValue value, string? format, System.IFormatProvider? formatProvider) -> string!
+static Axiotypic.Values.ValueFormatter.TryFormat<TValue, T>(TValue value, System.Span<byte> utf8Destination, out int bytesWritten) -> bool
+static Axiotypic.Values.ValueFormatter.TryFormat<TValue, T>(TValue value, System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+static Axiotypic.Values.ValueFormatter.TryFormat<TValue, T>(TValue value, System.Span<char> destination, out int charsWritten) -> bool
+static Axiotypic.Values.ValueFormatter.TryFormat<TValue, T>(TValue value, System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+static Axiotypic.Values.ValueParser.Parse<TValue, T>(string! s, System.IFormatProvider? provider) -> TValue
+static Axiotypic.Values.ValueParser.Parse<TValue, T>(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> TValue
+static Axiotypic.Values.ValueParser.Parse<TValue, T>(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> TValue
+static Axiotypic.Values.ValueParser.Parse<TValue>(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> TValue
+static Axiotypic.Values.ValueParser.TryParse<TValue, T>(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out TValue result) -> bool
+static Axiotypic.Values.ValueParser.TryParse<TValue, T>(System.ReadOnlySpan<char> s, out TValue result) -> bool
+static Axiotypic.Values.ValueParser.TryParse<TValue, T>(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out TValue result) -> bool
+static Axiotypic.Values.Web.Etag.explicit operator Axiotypic.Values.Web.Etag(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Values.Web.Etag
+static Axiotypic.Values.Web.Etag.explicit operator Axiotypic.Values.Web.Etag(string! value) -> Axiotypic.Values.Web.Etag
+static Axiotypic.Values.Web.Etag.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Values.Web.Etag
+static Axiotypic.Values.Web.Etag.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Values.Web.Etag value) -> Axiotypic.Values.Primitives.AsciiString
+static Axiotypic.Values.Web.Etag.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+static Axiotypic.Values.Web.Etag.MaxSerializedByteLength.get -> int
+static Axiotypic.Values.Web.Etag.MaxSerializedCharLength.get -> int
+static Axiotypic.Values.Web.Etag.operator !=(Axiotypic.Values.Web.Etag left, Axiotypic.Values.Web.Etag right) -> bool
+static Axiotypic.Values.Web.Etag.operator <(Axiotypic.Values.Web.Etag left, Axiotypic.Values.Web.Etag right) -> bool
+static Axiotypic.Values.Web.Etag.operator <=(Axiotypic.Values.Web.Etag left, Axiotypic.Values.Web.Etag right) -> bool
+static Axiotypic.Values.Web.Etag.operator ==(Axiotypic.Values.Web.Etag left, Axiotypic.Values.Web.Etag right) -> bool
+static Axiotypic.Values.Web.Etag.operator >(Axiotypic.Values.Web.Etag left, Axiotypic.Values.Web.Etag right) -> bool
+static Axiotypic.Values.Web.Etag.operator >=(Axiotypic.Values.Web.Etag left, Axiotypic.Values.Web.Etag right) -> bool
+static Axiotypic.Values.Web.Etag.Parse(string! s) -> Axiotypic.Values.Web.Etag
+static Axiotypic.Values.Web.Etag.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.Web.Etag
+static Axiotypic.Values.Web.Etag.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Axiotypic.Values.Web.Etag
+static Axiotypic.Values.Web.Etag.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.Web.Etag
+static Axiotypic.Values.Web.Etag.ParseInvariant(string! s) -> Axiotypic.Values.Web.Etag
+static Axiotypic.Values.Web.Etag.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Web.Etag
+static Axiotypic.Values.Web.Etag.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Values.Web.Etag result) -> bool
+static Axiotypic.Values.Web.Etag.TryParse(string? s, out Axiotypic.Values.Web.Etag result) -> bool
+static Axiotypic.Values.Web.Etag.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.Web.Etag result) -> bool
+static Axiotypic.Values.Web.Etag.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Axiotypic.Values.Web.Etag result) -> bool
+static Axiotypic.Values.Web.Etag.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.Web.Etag result) -> bool
+static Axiotypic.Values.Web.Etag.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.Web.Etag result) -> bool
+static Axiotypic.Values.Web.Etag.TryParseInvariant(string? s, out Axiotypic.Values.Web.Etag result) -> bool
+static Axiotypic.Values.Web.Etag.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Values.Web.Etag result) -> bool
+static Axiotypic.Values.YearDate.operator !=(Axiotypic.Values.YearDate left, Axiotypic.Values.YearDate right) -> bool
+static Axiotypic.Values.YearDate.operator <(Axiotypic.Values.YearDate left, Axiotypic.Values.YearDate right) -> bool
+static Axiotypic.Values.YearDate.operator <=(Axiotypic.Values.YearDate left, Axiotypic.Values.YearDate right) -> bool
+static Axiotypic.Values.YearDate.operator ==(Axiotypic.Values.YearDate left, Axiotypic.Values.YearDate right) -> bool
+static Axiotypic.Values.YearDate.operator >(Axiotypic.Values.YearDate left, Axiotypic.Values.YearDate right) -> bool
+static Axiotypic.Values.YearDate.operator >=(Axiotypic.Values.YearDate left, Axiotypic.Values.YearDate right) -> bool
+static Axiotypic.Values.YearDate.Parse(string! s) -> Axiotypic.Values.YearDate
+static Axiotypic.Values.YearDate.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.YearDate
+static Axiotypic.Values.YearDate.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.YearDate
+static Axiotypic.Values.YearDate.TryParse(string? s, out Axiotypic.Values.YearDate result) -> bool
+static Axiotypic.Values.YearDate.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.YearDate result) -> bool
+static Axiotypic.Values.YearDate.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.YearDate result) -> bool
+static readonly Axiotypic.Values.AgeInMonths.Zero -> Axiotypic.Values.AgeInMonths
+static readonly Axiotypic.Values.Code.Empty -> Axiotypic.Values.Code
+static readonly Axiotypic.Values.DateMonthOnly.MaxValue -> Axiotypic.Values.DateMonthOnly
+static readonly Axiotypic.Values.DateMonthOnly.MinValue -> Axiotypic.Values.DateMonthOnly
+static readonly Axiotypic.Values.EmailAddress.Empty -> Axiotypic.Values.EmailAddress
+static readonly Axiotypic.Values.Identifier.Empty -> Axiotypic.Values.Identifier
+static readonly Axiotypic.Values.Label.Empty -> Axiotypic.Values.Label
+static readonly Axiotypic.Values.Tag.Empty -> Axiotypic.Values.Tag
+static readonly Axiotypic.Values.Text.Json.Serialization.JsonSpanSerializableValueConverter<TValue, T>.Default -> Axiotypic.Values.Text.Json.Serialization.JsonSpanSerializableValueConverter<TValue, T>!
+static readonly Axiotypic.Values.Text.Json.Serialization.JsonStringAgeInMonthsConverter.Default -> Axiotypic.Values.Text.Json.Serialization.JsonStringAgeInMonthsConverter!
+static readonly Axiotypic.Values.Text.Json.Serialization.JsonStringCodeConverter.Default -> Axiotypic.Values.Text.Json.Serialization.JsonStringCodeConverter!
+static readonly Axiotypic.Values.Text.Json.Serialization.JsonStringDateMonthOnlyConverter.Default -> Axiotypic.Values.Text.Json.Serialization.JsonStringDateMonthOnlyConverter!
+static readonly Axiotypic.Values.Text.Json.Serialization.JsonStringEmailAddressConverter.Default -> Axiotypic.Values.Text.Json.Serialization.JsonStringEmailAddressConverter!
+static readonly Axiotypic.Values.Text.Json.Serialization.JsonStringIdentifierConverter.Default -> Axiotypic.Values.Text.Json.Serialization.JsonStringIdentifierConverter!
+static readonly Axiotypic.Values.Text.Json.Serialization.JsonStringLabelConverter.Default -> Axiotypic.Values.Text.Json.Serialization.JsonStringLabelConverter!
+static readonly Axiotypic.Values.Text.Json.Serialization.JsonStringLengthConverter.Default -> Axiotypic.Values.Text.Json.Serialization.JsonStringLengthConverter!
+static readonly Axiotypic.Values.Text.Json.Serialization.JsonStringLikePatternConverter.Default -> Axiotypic.Values.Text.Json.Serialization.JsonStringLabelConverter!
+static readonly Axiotypic.Values.Text.Json.Serialization.JsonStringMassConverter.Default -> Axiotypic.Values.Text.Json.Serialization.JsonStringMassConverter!
+static readonly Axiotypic.Values.Text.Json.Serialization.JsonStringTagConverter.Default -> Axiotypic.Values.Text.Json.Serialization.JsonStringTagConverter!
+static readonly Axiotypic.Values.Text.Json.Serialization.JsonStringVolumeConverter.Default -> Axiotypic.Values.Text.Json.Serialization.JsonStringVolumeConverter!
+static readonly Axiotypic.Values.Text.Json.Serialization.JsonStringYearDateConverter.Default -> Axiotypic.Values.Text.Json.Serialization.JsonStringYearDateConverter!
+static readonly Axiotypic.Values.Text.LikePattern.Empty -> Axiotypic.Values.Text.LikePattern
+static readonly Axiotypic.Values.Units.Length.Zero -> Axiotypic.Values.Units.Length
+static readonly Axiotypic.Values.Units.Mass.Zero -> Axiotypic.Values.Units.Mass
+static readonly Axiotypic.Values.Units.UnitOfLength.Centimetre -> Axiotypic.Values.Units.UnitOfLength!
+static readonly Axiotypic.Values.Units.UnitOfLength.Kilometre -> Axiotypic.Values.Units.UnitOfLength!
+static readonly Axiotypic.Values.Units.UnitOfLength.Metre -> Axiotypic.Values.Units.UnitOfLength!
+static readonly Axiotypic.Values.Units.UnitOfLength.Millimetre -> Axiotypic.Values.Units.UnitOfLength!
+static readonly Axiotypic.Values.Units.UnitOfMass.Gram -> Axiotypic.Values.Units.UnitOfMass!
+static readonly Axiotypic.Values.Units.UnitOfMass.Kilogram -> Axiotypic.Values.Units.UnitOfMass!
+static readonly Axiotypic.Values.Units.UnitOfMass.Milligram -> Axiotypic.Values.Units.UnitOfMass!
+static readonly Axiotypic.Values.Units.UnitOfMass.Ounce -> Axiotypic.Values.Units.UnitOfMass!
+static readonly Axiotypic.Values.Units.UnitOfMass.Pound -> Axiotypic.Values.Units.UnitOfMass!
+static readonly Axiotypic.Values.Units.UnitOfVolume.CubicCentimetre -> Axiotypic.Values.Units.UnitOfVolume!
+static readonly Axiotypic.Values.Units.UnitOfVolume.CubicMetre -> Axiotypic.Values.Units.UnitOfVolume!
+static readonly Axiotypic.Values.Units.UnitOfVolume.CubicMillimetre -> Axiotypic.Values.Units.UnitOfVolume!
+static readonly Axiotypic.Values.Units.UnitOfVolume.Litre -> Axiotypic.Values.Units.UnitOfVolume!
+static readonly Axiotypic.Values.Units.UnitOfVolume.Microlitre -> Axiotypic.Values.Units.UnitOfVolume!
+static readonly Axiotypic.Values.Units.UnitOfVolume.Millilitre -> Axiotypic.Values.Units.UnitOfVolume!
+static readonly Axiotypic.Values.UriAsciiPath.Dash -> Axiotypic.Values.Primitives.AsciiChar
+static readonly Axiotypic.Values.UriAsciiPath.Empty -> Axiotypic.Values.UriAsciiPath
+static readonly Axiotypic.Values.UriAsciiPath.Separator -> Axiotypic.Values.Primitives.AsciiChar
+static readonly Axiotypic.Values.UriAsciiPath.Stop -> Axiotypic.Values.Primitives.AsciiChar
+static readonly Axiotypic.Values.UriAsciiPath.Tilde -> Axiotypic.Values.Primitives.AsciiChar
+static readonly Axiotypic.Values.UriAsciiPath.Underscore -> Axiotypic.Values.Primitives.AsciiChar
+static readonly Axiotypic.Values.UriPath.Empty -> Axiotypic.Values.UriPath
+static readonly Axiotypic.Values.UriSlug.Dash -> Axiotypic.Values.Primitives.AsciiChar
+static readonly Axiotypic.Values.UriSlug.Empty -> Axiotypic.Values.UriSlug
+static readonly Axiotypic.Values.UriSlug.Separator -> Axiotypic.Values.Primitives.AsciiChar
+static readonly Axiotypic.Values.YearDate.Empty -> Axiotypic.Values.YearDate
+~override Axiotypic.Values.AgeInMonths.Equals(object obj) -> bool
+~override Axiotypic.Values.Code.Equals(object obj) -> bool
+~override Axiotypic.Values.DateMonthOnly.Equals(object obj) -> bool
+~override Axiotypic.Values.EmailAddress.Equals(object obj) -> bool
+~override Axiotypic.Values.Text.LikePattern.Equals(object obj) -> bool
+~override Axiotypic.Values.Units.Length.Equals(object obj) -> bool
+~override Axiotypic.Values.Units.Mass.Equals(object obj) -> bool
+~override Axiotypic.Values.Units.UnitCode.Equals(object obj) -> bool
+~override Axiotypic.Values.Units.Volume.Equals(object obj) -> bool
+~override Axiotypic.Values.YearDate.Equals(object obj) -> bool

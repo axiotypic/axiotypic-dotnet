@@ -1,0 +1,19 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)../../../Directory.Packages.props" />
+  <Import Project="$(MSBuildThisFileDirectory)../../../eng/Version.props" />
+  <PropertyGroup>
+    <!-- Resolve transitive dependencies from the packages themselves. -->
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <!-- Every Axiotypic package shares the repository's version. -->
+  <ItemGroup>
+    <PackageVersion Include="Axiotypic.Measurements" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.Observations" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.Measurements.Numerics" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.Collections" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.Values" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.Values.FSharp" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.Numerics" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.Numerics.FSharp" Version="$(AxiotypicVersion)" />
+  </ItemGroup>
+</Project>

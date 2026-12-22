@@ -1,0 +1,20 @@
+#nullable enable
+abstract Axiotypic.Localization.Resources.PackagedLocalizedResourceProvider.ResourceManager.get -> System.Resources.ResourceManager!
+Axiotypic.Localization.Resources.ILocalizedResourceProvider
+Axiotypic.Localization.Resources.ILocalizedResourceProvider.GetStream(string! name, System.Globalization.CultureInfo? cultureInfo = null) -> System.IO.Stream!
+Axiotypic.Localization.Resources.ILocalizedResourceProvider.GetString(string! name, System.Globalization.CultureInfo? cultureInfo = null) -> string!
+Axiotypic.Localization.Resources.ILocalizedResourceProvider.LookupCulture.get -> System.Globalization.CultureInfo!
+Axiotypic.Localization.Resources.PackagedLocalizedResourceProvider
+Axiotypic.Localization.Resources.PackagedLocalizedResourceProvider.GetFormattedString(string! name, params System.ReadOnlySpan<object?> args) -> string!
+Axiotypic.Localization.Resources.PackagedLocalizedResourceProvider.GetFormattedString(string! name, System.Globalization.CultureInfo? cultureInfo, params System.ReadOnlySpan<object?> args) -> string!
+Axiotypic.Localization.Resources.PackagedLocalizedResourceProvider.GetStream(string! name, System.Globalization.CultureInfo? cultureInfo = null) -> System.IO.Stream!
+Axiotypic.Localization.Resources.PackagedLocalizedResourceProvider.GetString(string! name, System.Globalization.CultureInfo? cultureInfo = null) -> string!
+Axiotypic.Localization.Resources.PackagedLocalizedResourceProvider.PackagedLocalizedResourceProvider() -> void
+Axiotypic.Localization.Resources.ResourceNotFoundException
+Axiotypic.Localization.Resources.ResourceProviderAttribute
+Axiotypic.Localization.Resources.ResourceProviderAttribute.Resource.get -> System.Type!
+Axiotypic.Localization.Resources.ResourceProviderAttribute.ResourceProviderAttribute(System.Type! resource) -> void
+virtual Axiotypic.Localization.Resources.PackagedLocalizedResourceProvider.LookupCulture.get -> System.Globalization.CultureInfo!
+virtual Axiotypic.Localization.Resources.PackagedLocalizedResourceProvider.LookupCulture.set -> void
+virtual Axiotypic.Localization.Resources.PackagedLocalizedResourceProvider.PresentationCulture.get -> System.Globalization.CultureInfo!
+virtual Axiotypic.Localization.Resources.PackagedLocalizedResourceProvider.PresentationCulture.set -> void

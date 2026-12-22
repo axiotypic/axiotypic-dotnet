@@ -1,0 +1,81 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Measurements;
+
+/// <summary>Compares variable representations without guessing equivalence between different identifiers.</summary>
+public static class DefinitionCompatibility
+{
+    /// <summary>Compares semantics, storage and domains. Translations and nominal display order may differ.</summary>
+    public static CompatibilityReport Compare(IVariableDefinition left, IVariableDefinition right)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+        var differences = new List<ValidationIssue>();
+        bool sameId = left.Id == right.Id;
+
+        if (left is not ICatalogueEntry entry || right is not ICatalogueEntry)
+        {
+            differences.Add(new ValidationIssue("UnsupportedDomain", "domain", "Unrecognised definition implementation."));
+            return new CompatibilityReport(sameId, differences);
+        }
+
+        if (ReferenceEquals(left, right))
+        {
+            return new CompatibilityReport(true, differences);
+        }
+
+        Check(left.ValueType == right.ValueType, "valueType");
+        Check(left.Scale == right.Scale, "scale");
+        Check(left.StorageUnit?.Kind == right.StorageUnit?.Kind, "quantityKind");
+        Check(left.StorageUnit?.Code == right.StorageUnit?.Code, "unit");
+        Check(left.Metadata.PropertyKey == right.Metadata.PropertyKey, "metadata.propertyKey");
+        Check(left.Metadata.PopulationKey == right.Metadata.PopulationKey, "metadata.populationKey");
+        Check(left.DomainKind == right.DomainKind, "domain.kind");
+
+        var a = left.DescribeDomain();
+        var b = right.DescribeDomain();
+        if (a.Kind == DomainKind.Custom || b.Kind == DomainKind.Custom)
+        {
+            differences.Add(new ValidationIssue("UnsupportedDomain", "domain",
+                "Custom domains do not have a portable representation.", left.Id));
+        }
+        else if (a.Kind == b.Kind && left.ValueType == right.ValueType)
+        {
+            if (a.Kind == DomainKind.Numeric)
+            {
+                Check(Equals(a.Minimum, b.Minimum), "domain.minimum");
+                Check(Equals(a.Maximum, b.Maximum), "domain.maximum");
+            }
+            else
+            {
+                Check(a.Categories.Count == b.Categories.Count, "domain.categories");
+                var byKey = left.Scale == MeasurementScale.Nominal && right.Scale == MeasurementScale.Nominal
+                    ? b.Categories.ToDictionary(c => c.Key, StringComparer.Ordinal)
+                    : null;
+
+                for (int i = 0; i < a.Categories.Count; i++)
+                {
+                    var category = a.Categories[i];
+                    var other = byKey is null ? b.Categories.ElementAtOrDefault(i) : byKey.GetValueOrDefault(category.Key);
+                    string path = FormattableString.Invariant($"domain.categories[{i}]");
+                    Check(category.Key == other?.Key, path + ".key");
+                    if (other is not null)
+                    {
+                        Check(entry.CodesEqual(category.Code, other.Code), path + ".code");
+                    }
+                }
+            }
+        }
+
+        return new CompatibilityReport(sameId, differences);
+
+        void Check(bool matches, string path)
+        {
+            if (!matches)
+            {
+                differences.Add(new ValidationIssue("DefinitionConflict", path, "Variable representations differ.", left.Id));
+            }
+        }
+    }
+}

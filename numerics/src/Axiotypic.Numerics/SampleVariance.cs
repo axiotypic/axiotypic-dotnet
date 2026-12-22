@@ -1,0 +1,159 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+
+namespace Axiotypic.Numerics;
+
+/// <summary>
+/// The variance of a sample divided by an even power of two. The variance of values near 1e200 does not fit in a
+/// <see cref="double"/>, and their standard deviation does.
+/// </summary>
+internal readonly struct SampleVariance
+{
+    private readonly double _scaled;
+    private readonly int _exponent;
+
+    private SampleVariance(double scaled, int exponent)
+    {
+        _scaled = scaled;
+        _exponent = exponent;
+    }
+
+    /// <summary>Divides the sum of the squared deviations of a non-empty sample by <paramref name="divisor"/>.</summary>
+    public static SampleVariance Create<T>(ReadOnlySpan<T> span, double divisor, T? centre = null)
+        where T : struct, INumberBase<T>
+    {
+        return FloatingReduction.Apply<T, SampleVariance, Variance<T>>(span, new(divisor, centre));
+    }
+
+    private readonly struct Variance<TSource>(double divisor, TSource? centre) : FloatingReduction.IOperation<SampleVariance>
+        where TSource : struct, INumberBase<TSource>
+    {
+        public SampleVariance Missing => new(double.NaN, 0);
+
+        public SampleVariance Invoke<T>(ReadOnlySpan<T> values) where T : struct, INumberBase<T>
+        {
+            if (centre is not { } value)
+            {
+                return CreateCore(values, divisor);
+            }
+
+            return TSource.IsNaN(value) ? Missing : CreateCore(values, divisor, T.CreateChecked(value));
+        }
+    }
+
+    private static SampleVariance CreateCore<T>(ReadOnlySpan<T> span, double divisor)
+        where T : struct, INumberBase<T>
+    {
+        var mean = SpanPrimitives.Mean<T, double>(span);
+
+        if (!double.IsFinite(mean))
+        {
+            // The mean of finite values is finite, so a value is missing or infinite.
+            return new(double.NaN, 0);
+        }
+
+        var squares = 0.0;
+        var sum = 0.0;
+
+        foreach (var item in span)
+        {
+            var deviation = NumericsNumberHelper.ConvertInputChecked<T, double>(item) - mean;
+            squares += deviation * deviation;
+            sum += deviation;
+        }
+
+        // The deviations add up to zero, except for the rounding of the mean.
+        squares -= sum * sum / span.Length;
+
+        if (IsAccurate<T>(squares, mean, span.Length))
+        {
+            return new(squares / divisor, 0);
+        }
+
+        // This takes several more passes, so it serves only the samples that need it.
+        var centre = new SampleCentre<T, double>(span);
+        squares = 0.0;
+
+        foreach (var item in span)
+        {
+            var deviation = centre.GetDeviation(item);
+            squares += deviation * deviation;
+        }
+
+        return new(squares / divisor, centre.Exponent);
+    }
+
+    /// <summary>Uses the supplied centre, so the deviations need not add up to zero.</summary>
+    private static SampleVariance CreateCore<T>(ReadOnlySpan<T> span, double divisor, T centre)
+        where T : struct, INumberBase<T>
+    {
+        var squares = SumSquares(span, centre, 1.0);
+
+        // A factor of 2³² in the squares covers every possible span length. At the other end, 2⁶⁴
+        // brings any square that can affect the result out of the subnormal range.
+        if (double.IsPositiveInfinity(squares))
+        {
+            return new(SumSquares(span, centre, 1.0 / (1 << 16)) / divisor, 16);
+        }
+
+        return squares < 1e-280
+            ? new(SumSquares(span, centre, 1L << 32) / divisor, -32)
+            : new(squares / divisor, 0);
+    }
+
+    private static double SumSquares<T>(ReadOnlySpan<T> span, T centre, double scale)
+        where T : struct, INumberBase<T>
+    {
+        var mean = NumericsNumberHelper.ConvertInputChecked<T, double>(centre);
+        if (double.IsNaN(mean))
+        {
+            // Subtracting a non-real centre before conversion could cancel its imaginary part.
+            return double.NaN;
+        }
+
+        var squares = 0.0;
+        foreach (var item in span)
+        {
+            var difference = !NumericsNumberHelper.ConvertsExactlyToDouble<T>()
+                && T.IsNegative(item) == T.IsNegative(centre)
+                ? NumericsNumberHelper.SubtractSameSign(item, centre)
+                : NumericsNumberHelper.ConvertInputChecked<T, double>(item) - mean;
+            var deviation = difference * scale;
+            squares += deviation * deviation;
+        }
+
+        return squares;
+    }
+
+    public double GetVariance()
+    {
+        return double.ScaleB(_scaled, 2 * _exponent);
+    }
+
+    /// <summary>Gets the standard deviation, divided by two to the power of <paramref name="exponent"/>.</summary>
+    public double GetStandardDeviation(int exponent = 0)
+    {
+        return double.ScaleB(Math.Sqrt(_scaled), _exponent - exponent);
+    }
+
+    private static bool IsAccurate<T>(double squares, double mean, int count)
+    {
+        // No square has overflowed, and any that vanished are too small to matter. The pattern also refuses NaN,
+        // which the correction gives when the sum overflowed.
+        if (squares is not (>= 1e-280 and <= 1e300))
+        {
+            return false;
+        }
+
+        // The mean rounds, and so do large integers and decimals when they are converted. Compare that with the
+        // size of the deviations. The rounding of the mean is already allowed for, so values that convert exactly can
+        // be much closer together.
+        var smallestRatio = NumericsNumberHelper.ConvertsExactlyToDouble<T>()
+            ? 1.0 / (1L << 30)
+            : 1.0 / (1L << 10);
+
+        return Math.Sqrt(squares / count) >= Math.Abs(mean) * smallestRatio;
+    }
+}

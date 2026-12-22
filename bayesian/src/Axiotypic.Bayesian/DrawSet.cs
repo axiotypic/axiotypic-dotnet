@@ -1,0 +1,153 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>Named variables with a common set of joint chain and draw indices.</summary>
+public abstract class DrawSet
+{
+    private readonly Dictionary<string, PosteriorVariable> _lookup;
+
+    internal ImportanceWeights? Importance { get; }
+
+    internal bool ParticleRows { get; }
+
+    private protected DrawSet(PosteriorVariable[] variables, ImportanceWeights? importance = null, bool particleRows = false)
+    {
+        Importance = importance;
+        ParticleRows = particleRows;
+        if (importance is not null || particleRows)
+        {
+            variables = Array.ConvertAll(variables, v => v.WithEstimation(importance?.Normalised, particleRows));
+        }
+
+        Variables = Array.AsReadOnly(variables);
+        _lookup = variables.ToDictionary(v => v.Name, StringComparer.Ordinal);
+    }
+
+    /// <summary>Gets the number of chains, one for independent prior draws.</summary>
+    public int Chains => Variables[0].Chains;
+    /// <summary>Gets the number of draws per chain.</summary>
+    public int Draws => Variables[0].DrawsPerChain;
+    /// <summary>Gets the variables in declaration order within each kind.</summary>
+    public IReadOnlyList<PosteriorVariable> Variables { get; }
+    /// <summary>Gets a named variable using ordinal matching.</summary>
+    public PosteriorVariable this[string name] => _lookup[name];
+
+    /// <summary>Gets the paired values at one retained chain and draw index.</summary>
+    public PosteriorDraw GetDraw(int chain, int draw)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(chain);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(chain, Chains);
+        ArgumentOutOfRangeException.ThrowIfNegative(draw);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(draw, Draws);
+        return new PosteriorDraw(this, chain, draw);
+    }
+
+    /// <summary>Estimates the probability of a joint event without losing within-draw dependence.</summary>
+    public double Probability(Func<PosteriorDraw, bool> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        var count = 0.0;
+        for (var c = 0; c < Chains; c++)
+        {
+            for (var d = 0; d < Draws; d++)
+            {
+                var weight = Importance?.Normalised[c * Draws + d] ?? 1;
+                if (weight > 0 && predicate(new PosteriorDraw(this, c, d)))
+                {
+                    count += weight;
+                }
+            }
+        }
+
+        return Importance is null ? count / ((double)Chains * Draws) : Math.Clamp(count, 0, 1);
+    }
+
+    /// <summary>Summarises all elements with equal-tailed intervals and diagnostics for the current weights.</summary>
+    public IReadOnlyList<ElementSummary> Summary(double level = 0.9) =>
+        Variables.SelectMany(v => v.Summaries(level)).ToArray();
+
+    /// <summary>Exports normalised weights in chain-major order.</summary>
+    public double[] Weights()
+    {
+        if (Importance is not null)
+        {
+            return Importance.Normalised.ToArray();
+        }
+
+        var weights = new double[checked(Chains * Draws)];
+        Array.Fill(weights, 1.0 / weights.Length);
+        return weights;
+    }
+
+    /// <summary>Writes normalised weights to a [chain, draw] tensor.</summary>
+    public void CopyWeightsTo(TensorSpan<double> destination)
+    {
+        PosteriorVariable.ValidateDestination(destination, [Chains, Draws]);
+        var weight = 1.0 / ((double)Chains * Draws);
+        for (var i = 0; i < Chains; i++)
+        {
+            for (var j = 0; j < Draws; j++)
+            {
+                destination[i, j] = Importance?.Normalised[i * Draws + j] ?? weight;
+            }
+        }
+    }
+}
+
+/// <summary>Joint parameter draws accepted as a source for prediction.</summary>
+public abstract partial class ParameterDraws : DrawSet
+{
+    private protected ParameterDraws(ulong seed, PosteriorVariable[] variables, IReadOnlyList<ParameterBlock> parameters,
+        ImportanceWeights? importance = null, ParameterDraws? source = null, bool resampled = false, int moves = 0)
+        : base(variables, importance, resampled || source?.ParticleRows == true)
+    {
+        Seed = seed;
+        Parameters = parameters;
+        MoveCount = checked((source?.MoveCount ?? 0) + moves);
+        Lineage = source?.Lineage;
+        // A new conditional parameter makes a new joint proposal. An ordinary reweight
+        // or a variable selection keeps the identity of each existing row.
+        RowIds = source?.Parameters.Count == parameters.Count ? source.RowIds : null;
+    }
+
+    internal ParticleLineage? Lineage { get; private protected init; }
+    internal int[]? RowIds { get; private protected init; }
+    internal int RowId(int index) => RowIds?[index] ?? index;
+
+    // Expansion repeats each original particle consecutively within its chain.
+    internal int SourceId(int index)
+    {
+        var particle = Importance is null ? index : index / (Draws / Importance.OriginalDraws);
+        return Lineage?.Groups[particle] ?? particle;
+    }
+
+    /// <summary>Gets the cumulative number of MCMC sweeps per particle across updates.</summary>
+    public int MoveCount { get; }
+
+    /// <summary>Gets the user seed for the original draws.</summary>
+    public ulong Seed { get; }
+    internal IReadOnlyList<ParameterBlock> Parameters { get; }
+}
+
+/// <summary>Independent draws from the declared priors and derived quantities, before conditioning on data.</summary>
+public sealed class PriorDraws : ParameterDraws
+{
+    internal PriorDraws(ulong seed, PosteriorVariable[] variables, IReadOnlyList<ParameterBlock> parameters)
+        : base(seed, variables, parameters) { }
+}
+
+/// <summary>Conditional means or replicated observations in their source's joint draw order.</summary>
+public sealed class Predictions : DrawSet
+{
+    internal Predictions(ParameterDraws source, ulong? seed, PosteriorVariable[] variables)
+        : base(variables, source.Importance, source.ParticleRows) => (Source, Seed) = (source, seed);
+
+    /// <summary>Gets the parameter draws used for this prediction.</summary>
+    public ParameterDraws Source { get; }
+    /// <summary>Gets the simulation seed, or null for deterministic predictions.</summary>
+    public ulong? Seed { get; }
+}

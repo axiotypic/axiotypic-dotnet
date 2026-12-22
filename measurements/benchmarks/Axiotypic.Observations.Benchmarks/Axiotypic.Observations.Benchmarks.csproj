@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+    <ProjectReference Include="../../src/Axiotypic.Measurements.Numerics/Axiotypic.Measurements.Numerics.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Observations/Axiotypic.Observations.csproj" />
+  </ItemGroup>
+</Project>

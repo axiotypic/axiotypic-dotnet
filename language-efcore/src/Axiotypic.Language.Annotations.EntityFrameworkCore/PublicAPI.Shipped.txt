@@ -1,0 +1,52 @@
+#nullable enable
+Axiotypic.Language.Annotations.EntityFrameworkCore.PosTagToStringConverter
+Axiotypic.Language.Annotations.EntityFrameworkCore.PosTagToStringConverter.PosTagToStringConverter() -> void
+Axiotypic.Language.Annotations.EntityFrameworkCore.ReadOnlyAttributeValueCollectionToStringConverter
+Axiotypic.Language.Annotations.EntityFrameworkCore.ReadOnlyAttributeValueCollectionToStringConverter.ReadOnlyAttributeValueCollectionToStringConverter() -> void
+Axiotypic.Language.Annotations.EntityFrameworkCore.ReadOnlyWordFeatureValueCollectionToStringConverter
+Axiotypic.Language.Annotations.EntityFrameworkCore.ReadOnlyWordFeatureValueCollectionToStringConverter.ReadOnlyWordFeatureValueCollectionToStringConverter() -> void
+Axiotypic.Language.Annotations.EntityFrameworkCore.SentenceToJsonStringConverter
+Axiotypic.Language.Annotations.EntityFrameworkCore.SentenceToJsonStringConverter.SentenceToJsonStringConverter() -> void
+Axiotypic.Language.Annotations.EntityFrameworkCore.TokenIndexToStringConverter
+Axiotypic.Language.Annotations.EntityFrameworkCore.TokenIndexToStringConverter.TokenIndexToStringConverter() -> void
+Axiotypic.Language.Annotations.EntityFrameworkCore.TokenTextToStringConverter
+Axiotypic.Language.Annotations.EntityFrameworkCore.TokenTextToStringConverter.TokenTextToStringConverter() -> void
+Axiotypic.Language.Annotations.EntityFrameworkCore.TreebankPosTagToStringConverter
+Axiotypic.Language.Annotations.EntityFrameworkCore.TreebankPosTagToStringConverter.TreebankPosTagToStringConverter() -> void
+Axiotypic.Language.Annotations.EntityFrameworkCore.UniversalPosTagToStringConverter
+Axiotypic.Language.Annotations.EntityFrameworkCore.UniversalPosTagToStringConverter.UniversalPosTagToStringConverter() -> void
+Axiotypic.Language.Annotations.EntityFrameworkCore.UniversalRelationTagToStringConverter
+Axiotypic.Language.Annotations.EntityFrameworkCore.UniversalRelationTagToStringConverter.UniversalRelationTagToStringConverter() -> void
+static Axiotypic.Language.Annotations.EntityFrameworkCore.PosTagToStringConverter.ConvertFrom(string! value) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.EntityFrameworkCore.PosTagToStringConverter.ConvertTo(Axiotypic.Language.Annotations.PosTag value) -> string!
+static Axiotypic.Language.Annotations.EntityFrameworkCore.ReadOnlyAttributeValueCollectionToStringConverter.Comparer.get -> Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection!>!
+static Axiotypic.Language.Annotations.EntityFrameworkCore.ReadOnlyAttributeValueCollectionToStringConverter.ConvertFrom(string! value) -> Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection!
+static Axiotypic.Language.Annotations.EntityFrameworkCore.ReadOnlyAttributeValueCollectionToStringConverter.ConvertTo(Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection! value) -> string!
+static Axiotypic.Language.Annotations.EntityFrameworkCore.ReadOnlyAttributeValueCollectionToStringConverter.Snapshot(Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection! value) -> Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection!
+static Axiotypic.Language.Annotations.EntityFrameworkCore.ReadOnlyWordFeatureValueCollectionToStringConverter.Comparer.get -> Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection!>!
+static Axiotypic.Language.Annotations.EntityFrameworkCore.ReadOnlyWordFeatureValueCollectionToStringConverter.ConvertFrom(string! value) -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection!
+static Axiotypic.Language.Annotations.EntityFrameworkCore.ReadOnlyWordFeatureValueCollectionToStringConverter.ConvertTo(Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection! value) -> string!
+static Axiotypic.Language.Annotations.EntityFrameworkCore.ReadOnlyWordFeatureValueCollectionToStringConverter.Snapshot(Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection! value) -> Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection!
+static Axiotypic.Language.Annotations.EntityFrameworkCore.SentenceToJsonStringConverter.Comparer.get -> Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<Axiotypic.Language.Annotations.Sentence!>!
+static Axiotypic.Language.Annotations.EntityFrameworkCore.SentenceToJsonStringConverter.ConvertFrom(string! value) -> Axiotypic.Language.Annotations.Sentence!
+static Axiotypic.Language.Annotations.EntityFrameworkCore.SentenceToJsonStringConverter.ConvertTo(Axiotypic.Language.Annotations.Sentence! value) -> string!
+static Axiotypic.Language.Annotations.EntityFrameworkCore.SentenceToJsonStringConverter.Snapshot(Axiotypic.Language.Annotations.Sentence! value) -> Axiotypic.Language.Annotations.Sentence!
+static Axiotypic.Language.Annotations.EntityFrameworkCore.TokenIndexToStringConverter.ConvertFrom(string! value) -> Axiotypic.Language.Annotations.TokenIndex
+static Axiotypic.Language.Annotations.EntityFrameworkCore.TokenIndexToStringConverter.ConvertTo(Axiotypic.Language.Annotations.TokenIndex value) -> string!
+static Axiotypic.Language.Annotations.EntityFrameworkCore.TokenTextToStringConverter.ConvertFrom(string! value) -> Axiotypic.Language.Annotations.TokenText
+static Axiotypic.Language.Annotations.EntityFrameworkCore.TokenTextToStringConverter.ConvertTo(Axiotypic.Language.Annotations.TokenText value) -> string!
+static Axiotypic.Language.Annotations.EntityFrameworkCore.TreebankPosTagToStringConverter.ConvertFrom(string! value) -> Axiotypic.Language.Annotations.TreebankPosTag
+static Axiotypic.Language.Annotations.EntityFrameworkCore.TreebankPosTagToStringConverter.ConvertTo(Axiotypic.Language.Annotations.TreebankPosTag value) -> string!
+static Axiotypic.Language.Annotations.EntityFrameworkCore.UniversalPosTagToStringConverter.ConvertFrom(string! value) -> Axiotypic.Language.Annotations.UniversalPosTag
+static Axiotypic.Language.Annotations.EntityFrameworkCore.UniversalPosTagToStringConverter.ConvertTo(Axiotypic.Language.Annotations.UniversalPosTag value) -> string!
+static Axiotypic.Language.Annotations.EntityFrameworkCore.UniversalRelationTagToStringConverter.ConvertFrom(string! value) -> Axiotypic.Language.Annotations.UniversalRelationTag
+static Axiotypic.Language.Annotations.EntityFrameworkCore.UniversalRelationTagToStringConverter.ConvertTo(Axiotypic.Language.Annotations.UniversalRelationTag value) -> string!
+static readonly Axiotypic.Language.Annotations.EntityFrameworkCore.PosTagToStringConverter.Default -> Axiotypic.Language.Annotations.EntityFrameworkCore.PosTagToStringConverter!
+static readonly Axiotypic.Language.Annotations.EntityFrameworkCore.ReadOnlyAttributeValueCollectionToStringConverter.Default -> Axiotypic.Language.Annotations.EntityFrameworkCore.ReadOnlyAttributeValueCollectionToStringConverter!
+static readonly Axiotypic.Language.Annotations.EntityFrameworkCore.ReadOnlyWordFeatureValueCollectionToStringConverter.Default -> Axiotypic.Language.Annotations.EntityFrameworkCore.ReadOnlyWordFeatureValueCollectionToStringConverter!
+static readonly Axiotypic.Language.Annotations.EntityFrameworkCore.SentenceToJsonStringConverter.Default -> Axiotypic.Language.Annotations.EntityFrameworkCore.SentenceToJsonStringConverter!
+static readonly Axiotypic.Language.Annotations.EntityFrameworkCore.TokenIndexToStringConverter.Default -> Axiotypic.Language.Annotations.EntityFrameworkCore.TokenIndexToStringConverter!
+static readonly Axiotypic.Language.Annotations.EntityFrameworkCore.TokenTextToStringConverter.Default -> Axiotypic.Language.Annotations.EntityFrameworkCore.TokenTextToStringConverter!
+static readonly Axiotypic.Language.Annotations.EntityFrameworkCore.TreebankPosTagToStringConverter.Default -> Axiotypic.Language.Annotations.EntityFrameworkCore.TreebankPosTagToStringConverter!
+static readonly Axiotypic.Language.Annotations.EntityFrameworkCore.UniversalPosTagToStringConverter.Default -> Axiotypic.Language.Annotations.EntityFrameworkCore.UniversalPosTagToStringConverter!
+static readonly Axiotypic.Language.Annotations.EntityFrameworkCore.UniversalRelationTagToStringConverter.Default -> Axiotypic.Language.Annotations.EntityFrameworkCore.UniversalRelationTagToStringConverter!

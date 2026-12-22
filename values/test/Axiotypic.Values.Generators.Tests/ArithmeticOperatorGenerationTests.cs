@@ -1,0 +1,188 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+
+namespace Axiotypic.Values.Generators.Tests;
+
+public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
+{
+    // Steps by ten. The public product saturates, while generic multiplication does not.
+    private const string StepSource = """
+        public readonly record struct Step(int Amount) :
+            IAdditionOperators<Step, Step, Step>, IDecrementOperators<Step>, IComparable<Step>,
+            IComparisonOperators<Step, Step, bool>, IIncrementOperators<Step>, ISpanFormattable, ISpanParsable<Step>,
+            ISubtractionOperators<Step, Step, Step>, IUnaryPlusOperators<Step, Step>, IUnaryNegationOperators<Step, Step>,
+            IMultiplyOperators<Step, Step, Step>, IDivisionOperators<Step, Step, Step>
+        {
+            static Step IAdditionOperators<Step, Step, Step>.operator +(Step left, Step right) => new(left.Amount + right.Amount);
+            static Step ISubtractionOperators<Step, Step, Step>.operator -(Step left, Step right) => new(left.Amount - right.Amount);
+            static Step IMultiplyOperators<Step, Step, Step>.operator *(Step left, Step right) => new(left.Amount * right.Amount);
+            public static Step operator *(Step left, Step right) => new(Math.Min(100, left.Amount * right.Amount));
+            static Step IDivisionOperators<Step, Step, Step>.operator /(Step left, Step right) => new(left.Amount / right.Amount);
+            public static Step operator %(Step left, Step right) => new(left.Amount % right.Amount);
+            static Step IUnaryPlusOperators<Step, Step>.operator +(Step value) => value;
+            static Step IUnaryNegationOperators<Step, Step>.operator -(Step value) => new(-value.Amount);
+            static Step IDecrementOperators<Step>.operator --(Step value) => new(value.Amount - 10);
+            static Step IIncrementOperators<Step>.operator ++(Step value) => new(value.Amount + 10);
+            public static bool operator <(Step left, Step right) => left.Amount < right.Amount;
+            public static bool operator >(Step left, Step right) => left.Amount > right.Amount;
+            public static bool operator <=(Step left, Step right) => left.Amount <= right.Amount;
+            public static bool operator >=(Step left, Step right) => left.Amount >= right.Amount;
+            int IComparable<Step>.CompareTo(Step other) => Amount.CompareTo(other.Amount);
+            public override string ToString() => Amount.ToString();
+            public string ToString(string? format, IFormatProvider? provider) => Amount.ToString(format, provider);
+            public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+                => Amount.TryFormat(destination, out charsWritten, format, provider);
+            public static Step Parse(string s, IFormatProvider? provider) => new(int.Parse(s, provider));
+            public static Step Parse(ReadOnlySpan<char> s, IFormatProvider? provider) => new(int.Parse(s, provider));
+            public static bool TryParse(string? s, IFormatProvider? provider, out Step result)
+            {
+                var parsed = int.TryParse(s, provider, out var amount);
+                result = new(amount);
+                return parsed;
+            }
+            public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out Step result)
+            {
+                var parsed = int.TryParse(s, provider, out var amount);
+                result = new(amount);
+                return parsed;
+            }
+        }
+        """;
+
+    public ArithmeticOperatorGenerationTests(ITestOutputHelper testOutput) : base(testOutput)
+    {
+    }
+
+    [Theory]
+    [InlineData("Step", "5", "15", "-5", "-5")]
+    [InlineData("BigInteger", "5", "6", "4", "-5")]
+    [InlineData("sbyte", "5", "6", "4", "-5")]
+    [InlineData("short", "5", "6", "4", "-5")]
+    [InlineData("nint", "5", "6", "4", "-5")]
+    [InlineData("Int128", "5", "6", "4", "-5")]
+    [InlineData("Half", "5", "6", "4", "-5")]
+    [InlineData("decimal", "5", "6", "4", "-5")]
+    public void Unary_operators_use_the_underlying_type(
+        string underlyingType, string value, string incremented, string decremented, string negated)
+    {
+        var type = GenerateAndLoad(underlyingType, "true");
+        var sample = Parse(type, value);
+
+        Assert.Equal(value, Apply(type, "op_UnaryPlus", sample));
+        Assert.Equal(incremented, Apply(type, "op_Increment", sample));
+        Assert.Equal(decremented, Apply(type, "op_Decrement", sample));
+        Assert.Equal(negated, Apply(type, "op_UnaryNegation", sample));
+    }
+
+    [Fact]
+    public void Uses_explicit_arithmetic_and_comparison_on_the_underlying_value()
+    {
+        var type = GenerateAndLoad("Step", "true");
+        var five = Parse(type, "5");
+        var two = Parse(type, "2");
+
+        Assert.Equal(Parse(type, "7"), type.GetMethod("op_Addition")!.Invoke(null, [five, two]));
+        Assert.Equal(Parse(type, "3"), type.GetMethod("op_Subtraction")!.Invoke(null, [five, two]));
+        Assert.True((bool)type.GetMethod("op_GreaterThan")!.Invoke(null, [five, two])!);
+    }
+
+    [Fact]
+    public void Divisible_operators_preserve_an_existing_public_operator_over_an_explicit_implementation()
+    {
+        var type = GenerateAndLoad("Step", "true", divisible: true);
+        var left = Parse(type, "15");
+        var right = Parse(type, "10");
+
+        Assert.Equal(Parse(type, "100"), type.GetMethod("op_Multiply")!.Invoke(null, [left, right]));
+    }
+
+    [Fact]
+    public void Divisible_operators_support_explicit_interfaces_and_standalone_operators()
+    {
+        var type = GenerateAndLoad("Step", "value.Amount >= 0", divisible: true);
+        var five = Parse(type, "5");
+        var two = Parse(type, "2");
+
+        Assert.Equal(Parse(type, "10"), type.GetMethod("op_Multiply")!.Invoke(null, [five, two]));
+        Assert.Equal(Parse(type, "2"), type.GetMethod("op_Division")!.Invoke(null, [five, two]));
+        Assert.Equal(Parse(type, "1"), type.GetMethod("op_Modulus")!.Invoke(null, [five, two]));
+    }
+
+    [Theory]
+    [InlineData("op_Increment", "10")]
+    [InlineData("op_Decrement", "0")]
+    [InlineData("op_UnaryNegation", "5")]
+    public void Unary_operators_validate_their_result(string operatorName, string value)
+    {
+        var type = GenerateAndLoad("int", "value is >= 0 and <= 10");
+
+        var exception = Assert.Throws<TargetInvocationException>(() => Apply(type, operatorName, Parse(type, value)));
+
+        _ = Assert.IsType<ArgumentOutOfRangeException>(exception.InnerException);
+    }
+
+    [Theory]
+    [InlineData("byte")]
+    [InlineData("ushort")]
+    [InlineData("uint")]
+    [InlineData("ulong")]
+    [InlineData("nuint")]
+    [InlineData("UInt128")]
+    public void Negation_is_not_supported_for_unsigned_types(string underlyingType)
+    {
+        var type = GenerateAndLoad(underlyingType, "true");
+
+        var exception = Assert.Throws<TargetInvocationException>(() => Apply(type, "op_UnaryNegation", Parse(type, "5")));
+
+        _ = Assert.IsType<NotImplementedException>(exception.InnerException);
+    }
+
+    private Type GenerateAndLoad(string underlyingType, string isValid, bool divisible = false)
+    {
+        var kind = divisible ? "Divisible" : "Addable";
+        var compilation = CompilationHelper.CreateCompilation(
+            $$"""
+            using System;
+            using System.Numerics;
+            using Axiotypic.Values;
+
+            namespace Arithmetic;
+
+            #nullable enable annotations
+
+            [{{kind}}Value(MaxSerializedCharLength = 64)]
+            public readonly partial struct Sample : I{{kind}}Value<Sample, {{underlyingType}}>
+            {
+                public static Sample Zero => default;
+                public static bool IsValidValue({{underlyingType}} value) => {{isValid}};
+            }
+
+            {{StepSource}}
+            """,
+            [MetadataReference.CreateFromFile(typeof(BigInteger).Assembly.Location)],
+            "Arithmetic" + Guid.NewGuid().ToString("N"));
+        var result = CompilationHelper.RunValuesSourceGenerator(compilation);
+
+        Assert.Empty(result.Diagnostics);
+        WriteSyntax(result.NewCompilation.SyntaxTrees.Last());
+        Assert.Empty(result.NewCompilation.GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+
+        return CompilationHelper.EmitAndLoad(result.NewCompilation).GetType("Arithmetic.Sample", throwOnError: true)!;
+    }
+
+    private static object Parse(Type type, string value)
+    {
+        return type.GetMethod("ParseInvariant", [typeof(string)])!.Invoke(null, [value])!;
+    }
+
+    private static string Apply(Type type, string operatorName, object value)
+    {
+        var result = type.GetMethod(operatorName, [type])!.Invoke(null, [value])!;
+        return ((IFormattable)result).ToString(null, CultureInfo.InvariantCulture);
+    }
+}

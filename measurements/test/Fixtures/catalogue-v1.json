@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "definitions": [
+    {
+      "key": "training.practice", "revision": 1,
+      "scale": "ratio", "valueType": "decimal",
+      "domain": { "kind": "numeric", "minimum": 0, "maximum": 240 },
+      "quantityKind": "duration", "unit": "min"
+    },
+    {
+      "key": "survey.frequency", "revision": 1,
+      "scale": "ordinal", "valueType": "byte",
+      "domain": {
+        "kind": "categorical",
+        "categories": [
+          { "key": "never", "code": 40, "label": "Never" },
+          { "key": "sometimes", "code": 10, "label": "Sometimes" },
+          { "key": "often", "code": 70, "label": "Often" }
+        ]
+      },
+      "metadata": { "propertyKey": "frequency", "populationKey": "survey", "label": "How often?" }
+    }
+  ]
+}

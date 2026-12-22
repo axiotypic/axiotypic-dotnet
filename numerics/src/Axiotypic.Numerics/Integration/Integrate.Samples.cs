@@ -1,0 +1,224 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics.Integration;
+
+public static partial class Integrate
+{
+    /// <summary>Integrates equally spaced samples using the composite trapezoidal rule.</summary>
+    public static double Trapezoid(ReadOnlySpan<double> y, double dx = 1) =>
+        Samples(y, default, dx, default, uniform: true, simpson: false);
+
+    /// <summary>Integrates y against x along the supplied path, including decreasing or repeated coordinates.</summary>
+    public static double Trapezoid(ReadOnlySpan<double> y, ReadOnlySpan<double> x) =>
+        Samples(y, x, 0, default, uniform: false, simpson: false);
+
+    /// <summary>Integrates equally spaced samples by Simpson's rule with a quadratic final interval if necessary.</summary>
+    public static double Simpson(ReadOnlySpan<double> y, double dx = 1) =>
+        Samples(y, default, dx, default, uniform: true, simpson: true);
+
+    /// <summary>Integrates y over strictly monotone x using successive parabolas through three points.</summary>
+    /// <remarks>Two points use the trapezoid. A leftover interval uses the final three points.</remarks>
+    public static double Simpson(ReadOnlySpan<double> y, ReadOnlySpan<double> x) =>
+        Samples(y, x, 0, default, uniform: false, simpson: true);
+
+    /// <summary>Returns one cumulative trapezoidal integral per sample, starting with zero.</summary>
+    public static double[] CumulativeTrapezoid(ReadOnlySpan<double> y, double dx = 1) =>
+        Cumulative(y, default, dx, uniform: true, simpson: false);
+
+    /// <summary>Returns cumulative trapezoidal integrals along the supplied path, starting with zero.</summary>
+    public static double[] CumulativeTrapezoid(ReadOnlySpan<double> y, ReadOnlySpan<double> x) =>
+        Cumulative(y, x, 0, uniform: false, simpson: false);
+
+    /// <summary>Writes cumulative trapezoidal integrals including an initial zero. The output must not overlap the input.</summary>
+    public static void CumulativeTrapezoid(ReadOnlySpan<double> y, double dx, Span<double> destination) =>
+        Write(y, default, dx, destination, uniform: true, simpson: false);
+
+    /// <summary>Writes cumulative trapezoidal integrals along x, including an initial zero. Use disjoint output storage.</summary>
+    public static void CumulativeTrapezoid(ReadOnlySpan<double> y, ReadOnlySpan<double> x, Span<double> destination) =>
+        Write(y, x, 0, destination, uniform: false, simpson: false);
+
+    /// <summary>Returns cumulative integrals of successive quadratic interpolants, starting with zero.</summary>
+    public static double[] CumulativeSimpson(ReadOnlySpan<double> y, double dx = 1) =>
+        Cumulative(y, default, dx, uniform: true, simpson: true);
+
+    /// <summary>Returns cumulative Simpson integrals over strictly monotone x, starting with zero.</summary>
+    public static double[] CumulativeSimpson(ReadOnlySpan<double> y, ReadOnlySpan<double> x) =>
+        Cumulative(y, x, 0, uniform: false, simpson: true);
+
+    /// <summary>Writes cumulative Simpson integrals including an initial zero. The output must not overlap the input.</summary>
+    public static void CumulativeSimpson(ReadOnlySpan<double> y, double dx, Span<double> destination) =>
+        Write(y, default, dx, destination, uniform: true, simpson: true);
+
+    /// <summary>Writes cumulative Simpson integrals over strictly monotone x. Use disjoint output storage.</summary>
+    public static void CumulativeSimpson(ReadOnlySpan<double> y, ReadOnlySpan<double> x, Span<double> destination) =>
+        Write(y, x, 0, destination, uniform: false, simpson: true);
+
+    private static double[] Cumulative(ReadOnlySpan<double> y, ReadOnlySpan<double> x, double dx,
+        bool uniform, bool simpson)
+    {
+        var result = new double[y.Length];
+        Samples(y, x, dx, result, uniform, simpson);
+        return result;
+    }
+
+    private static void Write(ReadOnlySpan<double> y, ReadOnlySpan<double> x, double dx, Span<double> destination,
+        bool uniform, bool simpson)
+    {
+        if (destination.Length < y.Length || destination.Overlaps(y) || destination.Overlaps(x))
+        {
+            throw new ArgumentException("Supply disjoint storage for one output per sample.", nameof(destination));
+        }
+
+        Samples(y, x, dx, destination, uniform, simpson);
+    }
+
+    private static double Samples(ReadOnlySpan<double> y, ReadOnlySpan<double> x, double dx,
+        Span<double> destination, bool uniform, bool simpson)
+    {
+        if (y.IsEmpty)
+        {
+            throw new ArgumentException("Supply at least one sample.", nameof(y));
+        }
+
+        if (uniform)
+        {
+            if (!double.IsFinite(dx) || (simpson && dx == 0))
+            {
+                throw new ArgumentOutOfRangeException(nameof(dx));
+            }
+        }
+        else
+        {
+            if (x.Length != y.Length)
+            {
+                throw new ArgumentException("Supply one coordinate per sample.", nameof(x));
+            }
+
+            var increasing = x[^1] > x[0];
+            for (var i = 0; i < x.Length; i++)
+            {
+                if (!double.IsFinite(x[i]))
+                {
+                    throw new ArgumentException("Coordinates must be finite.", nameof(x));
+                }
+
+                if (simpson && i > 0 && (increasing ? x[i] <= x[i - 1] : x[i] >= x[i - 1]))
+                {
+                    throw new ArgumentException("Simpson integration needs strictly monotone coordinates.", nameof(x));
+                }
+            }
+        }
+
+        if (!destination.IsEmpty)
+        {
+            destination[0] = 0;
+        }
+
+        var sum = NewSum();
+        if (!simpson || y.Length <= 2)
+        {
+            for (var i = 1; i < y.Length; i++)
+            {
+                var pair = y[i - 1] + y[i];
+                var mean = double.IsInfinity(pair) ? 0.5 * y[i - 1] + 0.5 * y[i] : 0.5 * pair;
+                if (double.IsSubnormal(pair))
+                {
+                    sum.Add((uniform ? 0.5 * dx : HalfWidth(x[i - 1], x[i])) * pair);
+                }
+                else
+                {
+                    sum.Add(uniform ? dx * mean : Area(x[i - 1], x[i], mean));
+                }
+                if (!destination.IsEmpty)
+                {
+                    destination[i] = sum.GetSum();
+                }
+            }
+
+            return sum.GetSum();
+        }
+
+        for (var i = 2; i < y.Length; i += 2)
+        {
+            var a = y[i - 2];
+            var b = y[i - 1];
+            var c = y[i];
+            var (h, k, shift) = uniform ? (dx, dx, 0) : Widths(x[i - 2], x[i - 1], x[i]);
+            var exponent = NormalizeTriple(ref a, ref b, ref c);
+            if (!destination.IsEmpty)
+            {
+                var partial = sum;
+                partial.Add(FirstInterval(a, b, c, h, k, exponent + shift));
+                destination[i - 1] = partial.GetSum();
+            }
+
+            // Integrate the quadratic interpolant over both intervals in one
+            // operation. Differences from the middle value preserve constants.
+            var mean = h == k ? ((a + c) + 4 * b) / 6
+                : b + (WeightedDifference(a - b, k, h) + WeightedDifference(c - b, h, k)) / 6;
+            sum.Add(uniform ? RescaleProduct(dx, 2 * mean, exponent)
+                : ScaleByHalfWidth(x[i - 2], x[i], 2 * mean, exponent));
+            if (!destination.IsEmpty)
+            {
+                destination[i] = sum.GetSum();
+            }
+        }
+
+        if ((y.Length & 1) == 0)
+        {
+            var (k, h, shift) = uniform ? (dx, dx, 0) : Widths(x[^3], x[^2], x[^1]);
+            var a = y[^1];
+            var b = y[^2];
+            var c = y[^3];
+            var exponent = NormalizeTriple(ref a, ref b, ref c);
+            sum.Add(FirstInterval(a, b, c, h, k, exponent + shift));
+            if (!destination.IsEmpty)
+            {
+                destination[y.Length - 1] = sum.GetSum();
+            }
+        }
+
+        return sum.GetSum();
+    }
+
+    private static (double First, double Second, int Shift) Widths(double a, double b, double c)
+    {
+        var h = b - a;
+        var k = c - b;
+        return double.IsFinite(h) && double.IsFinite(k) ? (h, k, 0) : (HalfWidth(a, b), HalfWidth(b, c), 1);
+    }
+
+    // Form (2 - k/h) * delta without losing a small sample difference
+    // when the spacing ratio alone overflows.
+    private static double WeightedDifference(double delta, double k, double h)
+    {
+        var ratio = k / h;
+        return double.IsFinite(ratio) ? (2 - ratio) * delta : 2 * delta - (delta / h) * k;
+    }
+
+    // Integral on just the first interval of a three-point quadratic.
+    // The correction to the trapezoid is -h³/6 times the second divided difference.
+    private static double FirstInterval(double a, double b, double c, double h, double k, int exponent)
+    {
+        var ratio = h / k;
+        var change = double.IsFinite(ratio) ? ratio * (c - b) : ((c - b) / k) * h;
+        var mean = (a + b) * 0.5 + ((b - a) - change) / (6 * (1 + k / h));
+        return RescaleProduct(h, mean, exponent);
+    }
+
+    // Scale before differencing. Opposite large samples can overflow even
+    // when a narrow interval makes their integral small.
+    private static int NormalizeTriple(ref double a, ref double b, ref double c)
+    {
+        var exponent = NormalizationExponent(Math.Max(Math.Abs(a), Math.Max(Math.Abs(b), Math.Abs(c))));
+        if (exponent != 0)
+        {
+            a = Math.ScaleB(a, -exponent);
+            b = Math.ScaleB(b, -exponent);
+            c = Math.ScaleB(c, -exponent);
+        }
+
+        return exponent;
+    }
+}

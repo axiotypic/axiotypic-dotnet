@@ -1,0 +1,113 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics;
+
+/// <summary>The upper tail of the standard normal distribution and its inverse.</summary>
+internal static class NormalFunctions
+{
+    /// <summary>The square root of 2π.</summary>
+    public const double SqrtTwoPi = 2.5066282746310005;
+
+    // The smallest subnormal number is about exp(-38.6² / 2).
+    private const double LargestArgument = 40.0;
+
+    /// <summary>
+    /// Gets the probability that a standard normal value is greater than <paramref name="y"/>, which is not negative.
+    /// </summary>
+    public static double Tail(double y)
+    {
+        return y > LargestArgument ? 0.0 : Gaussian(y) * ScaledTail(y);
+    }
+
+    /// <summary>
+    /// Gets <c>exp(y² / 2)</c> times the upper tail, for a <paramref name="y"/> that is not negative.
+    /// </summary>
+    public static double ScaledTail(double y)
+    {
+        return Chebyshev(DistributionCoefficients.ScaledUpperNormal, (y - 5.0) / (y + 5.0)) / (y + 5.0);
+    }
+
+    /// <summary>
+    /// Gets <c>exp(-y² / 2) / √(2π)</c> over a scale, which can be small enough to bring a result back into range.
+    /// </summary>
+    public static double Density(double y, double scale)
+    {
+        // Beyond this even the smallest scale leaves nothing.
+        if (Math.Abs(y) > 60.0)
+        {
+            return 0.0;
+        }
+
+        var square = y * y;
+        var rounding = Math.FusedMultiplyAdd(y, y, -square);
+        return GammaFunctions.ScaledExp(-0.5 * square, (1.0 - (0.5 * rounding)) / SqrtTwoPi, scale);
+    }
+
+    /// <summary>Gets <c>exp(-y² / 2)</c>, without magnifying the rounding of the square.</summary>
+    public static double Gaussian(double y)
+    {
+        if (Math.Abs(y) > LargestArgument)
+        {
+            return 0.0;
+        }
+
+        var square = y * y;
+        var rounding = Math.FusedMultiplyAdd(y, y, -square);
+        return Math.Exp(-0.5 * square) * (1.0 - (0.5 * rounding));
+    }
+
+    /// <summary>
+    /// Gets the value that a standard normal value exceeds with <paramref name="probability"/>, between 0 and 1.
+    /// </summary>
+    public static double UpperQuantile(double probability)
+    {
+        var fromCentre = 0.5 - probability;
+
+        if (Math.Abs(fromCentre) <= 0.375)
+        {
+            var scaled = ((fromCentre * fromCentre) - 0.0703125) / 0.0703125;
+            return fromCentre * Chebyshev(DistributionCoefficients.CentralNormalQuantile, scaled);
+        }
+
+        // One less a probability over 0.5 is exact.
+        return fromCentre < 0.0 ? -TailQuantile(1.0 - probability) : TailQuantile(probability);
+    }
+
+    private static double TailQuantile(double probability)
+    {
+        if (probability == 0.0)
+        {
+            return double.PositiveInfinity;
+        }
+
+        const double SqrtLogEight = 1.4420268866008828;
+        var r = Math.Sqrt(-Math.Log(probability));
+
+        return r switch
+        {
+            <= 4.0 => Chebyshev(DistributionCoefficients.NearNormalQuantile, Scale(r, SqrtLogEight, 4.0)),
+            <= 10.0 => Chebyshev(DistributionCoefficients.MiddleNormalQuantile, Scale(r, 4.0, 10.0)),
+            _ => Chebyshev(DistributionCoefficients.FarNormalQuantile, Scale(r, 10.0, 27.5)),
+        };
+
+        static double Scale(double value, double low, double high)
+        {
+            return ((value - low) - (high - value)) / (high - low);
+        }
+    }
+
+    /// <summary>Sums a Chebyshev series by Clenshaw's recurrence.</summary>
+    private static double Chebyshev(ReadOnlySpan<double> series, double x)
+    {
+        var next = 0.0;
+        var afterNext = 0.0;
+
+        for (var i = series.Length - 1; i > 0; i--)
+        {
+            (next, afterNext) = (Math.FusedMultiplyAdd(2.0 * x, next, series[i] - afterNext), next);
+        }
+
+        return Math.FusedMultiplyAdd(x, next, series[0] - afterNext);
+    }
+}

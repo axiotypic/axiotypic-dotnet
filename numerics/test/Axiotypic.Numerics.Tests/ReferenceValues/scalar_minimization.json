@@ -1,0 +1,129 @@
+{
+ "versions": {
+  "numpy": "2.5.5",
+  "scipy": "1.18.1"
+ },
+ "cases": [
+  {
+   "name": "cubic",
+   "bounds": [
+    0,
+    10
+   ],
+   "scipyX": 1.0000000000643199,
+   "scipyValue": 0.0,
+   "numpyX": 1.0000000000000002,
+   "numpyValue": 0.0
+  },
+  {
+   "name": "quartic",
+   "bounds": [
+    -25,
+    9
+   ],
+   "scipyX": 0.2000000001035821,
+   "scipyValue": 1.1511678024499041e-40,
+   "numpyX": 0.2,
+   "numpyValue": 0.0
+  },
+  {
+   "name": "exponential",
+   "bounds": [
+    -12,
+    5
+   ],
+   "scipyX": 0.23104906366824246,
+   "scipyValue": 1.8898815748423097,
+   "numpyX": 0.23104906018664842,
+   "numpyValue": 1.8898815748423097
+  },
+  {
+   "name": "rational",
+   "bounds": [
+    1e-08,
+    1000
+   ],
+   "scipyX": 0.3535533923158977,
+   "scipyValue": 0.7071067811865475,
+   "numpyX": 0.3535533905932738,
+   "numpyValue": 0.7071067811865475
+  },
+  {
+   "name": "cusp",
+   "bounds": [
+    -7,
+    40
+   ],
+   "scipyX": -1.4142135535067764,
+   "scipyValue": 8.866318790268224e-09,
+   "numpyX": -1.4142135623730951,
+   "numpyValue": 0.0
+  },
+  {
+   "name": "sine",
+   "bounds": [
+    3.141592653589793,
+    6.283185307179586
+   ],
+   "scipyX": 4.71238898038469,
+   "scipyValue": -1.0,
+   "numpyX": 4.71238898038469,
+   "numpyValue": -1.0
+  },
+  {
+   "name": "logarithm",
+   "bounds": [
+    0.25,
+    70
+   ],
+   "scipyX": 0.25,
+   "scipyValue": -1.3862943611198906,
+   "numpyX": 0.25,
+   "numpyValue": -1.3862943611198906
+  },
+  {
+   "name": "decreasing",
+   "bounds": [
+    -18,
+    3
+   ],
+   "scipyX": 3.0,
+   "scipyValue": 0.049787068367863944,
+   "numpyX": 3.0,
+   "numpyValue": 0.049787068367863944
+  },
+  {
+   "name": "small",
+   "bounds": [
+    -1e-05,
+    3e-05
+   ],
+   "scipyX": 8e-06,
+   "scipyValue": 0.0,
+   "numpyX": 8e-06,
+   "numpyValue": 0.0
+  },
+  {
+   "name": "large",
+   "bounds": [
+    100000000000.0,
+    100000000000000.0
+   ],
+   "scipyX": 3000000000000.0137,
+   "scipyValue": 1.8952383247934809e-28,
+   "numpyX": 3000000000000.0,
+   "numpyValue": 0.0
+  },
+  {
+   "name": "least-squares",
+   "bounds": [
+    -10,
+    12
+   ],
+   "scipyX": 1.333333333333333,
+   "scipyValue": 50.0,
+   "numpyX": 1.3333333333333337,
+   "numpyValue": 49.99999999999999
+  }
+ ]
+}

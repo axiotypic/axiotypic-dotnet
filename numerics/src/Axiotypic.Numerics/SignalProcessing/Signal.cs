@@ -1,0 +1,291 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Buffers;
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Numerics.SignalProcessing;
+
+/// <summary>Which part of the full linear convolution or correlation to return.</summary>
+public enum ConvolutionMode
+{
+    /// <summary>All n + m − 1 samples, with zero extension at the boundaries.</summary>
+    Full,
+
+    /// <summary>Return n samples, dropping floor((m − 1)/2) from the start of the full result.</summary>
+    Same,
+
+    /// <summary>Only samples where the shorter input lies entirely inside the longer one.</summary>
+    Valid,
+}
+
+/// <summary>How to evaluate a linear convolution or correlation.</summary>
+public enum ConvolutionMethod
+{
+    /// <summary>Choose a method based on the number of products and padded transform length.</summary>
+    Auto,
+
+    /// <summary>Compute the overlapping dot products directly.</summary>
+    Direct,
+
+    /// <summary>Multiply zero-padded Fourier transforms and apply the inverse transform.</summary>
+    Fft,
+}
+
+/// <summary>Linear convolution and correlation of non-empty real signals.</summary>
+/// <remarks>
+/// A non-finite input makes every output NaN. Destination buffers must be disjoint from the inputs.
+/// Any extra elements at the end of a destination are left unchanged.
+/// </remarks>
+public static partial class Signal
+{
+    /// <summary>Returns the linear convolution of x and y. Full sample k sums x[i] times y[k − i].</summary>
+    public static double[] Convolve(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
+        ConvolutionMode mode = ConvolutionMode.Full, ConvolutionMethod method = ConvolutionMethod.Auto)
+    {
+        var result = new double[Window(x.Length, y.Length, mode).Length];
+        Convolve(x, y, result, mode, method);
+        return result;
+    }
+
+    /// <summary>Writes the linear convolution of x and y into a separate destination.</summary>
+    public static void Convolve(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination,
+        ConvolutionMode mode = ConvolutionMode.Full, ConvolutionMethod method = ConvolutionMethod.Auto) =>
+        Combine(x, y, destination, mode, method, correlate: false);
+
+    /// <summary>Returns the uncentred cross-correlation of x and y. Lag k sums x[i + k] times y[i].</summary>
+    public static double[] Correlate(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
+        ConvolutionMode mode = ConvolutionMode.Full, ConvolutionMethod method = ConvolutionMethod.Auto)
+    {
+        var result = new double[Window(x.Length, y.Length, mode).Length];
+        Correlate(x, y, result, mode, method);
+        return result;
+    }
+
+    /// <summary>Writes the uncentred cross-correlation of x and y into a separate destination.</summary>
+    public static void Correlate(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination,
+        ConvolutionMode mode = ConvolutionMode.Full, ConvolutionMethod method = ConvolutionMethod.Auto) =>
+        Combine(x, y, destination, mode, method, correlate: true);
+
+    /// <summary>Returns the lags of the cross-correlation in output order. Full lags run from 1 − m to n − 1.</summary>
+    public static int[] CorrelationLags(int xLength, int yLength, ConvolutionMode mode = ConvolutionMode.Full)
+    {
+        var (offset, length) = Window(xLength, yLength, mode);
+        var first = offset - (yLength - 1);
+        var lags = new int[length];
+        for (var i = 0; i < length; i++)
+        {
+            lags[i] = first + i;
+        }
+
+        return lags;
+    }
+
+    /// <summary>Returns the autocovariances about the sample mean for lags zero through maxLag inclusive.</summary>
+    /// <remarks>By default all n lags are returned. Divide by n, or by n − lag when adjusted.</remarks>
+    public static double[] Autocovariance(ReadOnlySpan<double> x, int? maxLag = null,
+        bool adjusted = false, ConvolutionMethod method = ConvolutionMethod.Auto)
+    {
+        var result = new double[LagCount(x.Length, maxLag)];
+        Autocovariance(x, result, maxLag, adjusted, method);
+        return result;
+    }
+
+    /// <summary>Writes autocovariances at nonnegative lags into a separate destination.</summary>
+    public static void Autocovariance(ReadOnlySpan<double> x, Span<double> destination, int? maxLag = null,
+        bool adjusted = false, ConvolutionMethod method = ConvolutionMethod.Auto) =>
+        AutoProducts(x, destination, maxLag, adjusted, method, normalize: false);
+
+    /// <summary>Returns autocovariances divided by the lag-zero covariance. A constant signal gives NaN.</summary>
+    /// <remarks>Return lags zero through maxLag (default n − 1). Adjusting divides by n − lag before normalising.</remarks>
+    public static double[] Autocorrelation(ReadOnlySpan<double> x, int? maxLag = null,
+        bool adjusted = false, ConvolutionMethod method = ConvolutionMethod.Auto)
+    {
+        var result = new double[LagCount(x.Length, maxLag)];
+        Autocorrelation(x, result, maxLag, adjusted, method);
+        return result;
+    }
+
+    /// <summary>Writes normalised autocovariances at nonnegative lags into a separate destination.</summary>
+    public static void Autocorrelation(ReadOnlySpan<double> x, Span<double> destination, int? maxLag = null,
+        bool adjusted = false, ConvolutionMethod method = ConvolutionMethod.Auto) =>
+        AutoProducts(x, destination, maxLag, adjusted, method, normalize: true);
+
+    private static (int Offset, int Length) Window(int xLength, int yLength, ConvolutionMode mode)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(xLength);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(yLength);
+        var (offset, count) = mode switch
+        {
+            ConvolutionMode.Full => (0, (long)xLength + yLength - 1),
+            ConvolutionMode.Same => ((yLength - 1) / 2, xLength),
+            ConvolutionMode.Valid => (Math.Min(xLength, yLength) - 1, Math.Abs(xLength - yLength) + 1),
+            _ => throw new ArgumentOutOfRangeException(nameof(mode)),
+        };
+        if (count > Array.MaxLength)
+        {
+            throw new ArgumentOutOfRangeException(nameof(xLength), "The requested result exceeds the array limit.");
+        }
+
+        return (offset, (int)count);
+    }
+
+    private static int LagCount(int length, int? maxLag)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
+        var last = maxLag ?? (length - 1);
+        if ((uint)last >= (uint)length)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxLag));
+        }
+
+        return last + 1;
+    }
+
+    private static void Combine(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination,
+        ConvolutionMode mode, ConvolutionMethod method, bool correlate)
+    {
+        var (offset, length) = Window(x.Length, y.Length, mode);
+        ValidateDestination(x, y, destination, length);
+        destination = destination[..length];
+
+        var products = Math.Min((long)x.Length * y.Length, (long)length * Math.Min(x.Length, y.Length));
+        var padded = TransformLength(method, (long)x.Length + y.Length - 1, products, autocorrelation: false);
+        var xMax = Math.Abs(TensorPrimitives.MaxMagnitude(x));
+        var yMax = Math.Abs(TensorPrimitives.MaxMagnitude(y));
+        if (!double.IsFinite(xMax) || !double.IsFinite(yMax))
+        {
+            destination.Fill(double.NaN);
+            return;
+        }
+
+        if (xMax == 0 || yMax == 0)
+        {
+            destination.Clear();
+            return;
+        }
+
+        var xScale = Exponent(xMax);
+        var yScale = Exponent(yMax);
+        if (padded > 0)
+        {
+            TransformProducts(x, y, destination, padded, offset, correlate, xScale, yScale);
+            return;
+        }
+
+        var extreme = xScale != 0 || yScale != 0;
+        if (correlate)
+        {
+            Direct(x, y, destination, offset - (y.Length - 1), extreme);
+        }
+        else if (x.Length < y.Length)
+        {
+            DirectConvolution(y, x, destination, offset, extreme);
+        }
+        else
+        {
+            DirectConvolution(x, y, destination, offset, extreme);
+        }
+    }
+
+    private static void ValidateDestination(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination,
+        int length)
+    {
+        if (destination.Length < length || destination.Overlaps(x) || destination.Overlaps(y))
+        {
+            throw new ArgumentException("Supply disjoint storage for the requested result.", nameof(destination));
+        }
+    }
+
+    private static void DirectConvolution(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination,
+        int offset, bool extreme)
+    {
+        // Reverse the shorter operand once so every overlap becomes a contiguous dot product.
+        double[]? buffer = null;
+        Span<double> reversed = y.Length <= 256 ? stackalloc double[y.Length]
+            : (buffer = ArrayPool<double>.Shared.Rent(y.Length)).AsSpan(0, y.Length);
+        try
+        {
+            y.CopyTo(reversed);
+            reversed.Reverse();
+            Direct(x, reversed, destination, offset - (y.Length - 1), extreme);
+        }
+        finally
+        {
+            if (buffer is not null)
+            {
+                ArrayPool<double>.Shared.Return(buffer);
+            }
+        }
+    }
+
+    private static void Direct(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination, int firstLag,
+        bool extreme)
+    {
+        for (var i = 0; i < destination.Length; i++)
+        {
+            var lag = firstLag + i;
+            var left = x[Math.Max(0, lag)..];
+            var right = y[Math.Max(0, -lag)..];
+            var overlap = Math.Min(left.Length, right.Length);
+            destination[i] = extreme
+                ? SpectralProduct.Dot(left[..overlap], right[..overlap]).Restore()
+                : TensorPrimitives.Dot(left[..overlap], right[..overlap]);
+        }
+    }
+
+    private static void AutoProducts(ReadOnlySpan<double> x, Span<double> destination, int? maxLag, bool adjusted,
+        ConvolutionMethod method, bool normalize)
+    {
+        var count = LagCount(x.Length, maxLag);
+        ValidateDestination(x, default, destination, count);
+        destination = destination[..count];
+
+        // Padding by the last requested lag suffices to prevent circular wraparound.
+        var products = (long)count * (2L * x.Length - count + 1) / 2;
+        var padded = TransformLength(method, (long)x.Length + count - 1, products, autocorrelation: true);
+        if (!double.IsFinite(TensorPrimitives.MaxMagnitude(x)))
+        {
+            destination.Fill(double.NaN);
+            return;
+        }
+
+        var centre = new SampleCentre<double, double>(x);
+        if (centre.IsConstant)
+        {
+            destination.Fill(normalize ? double.NaN : 0);
+            return;
+        }
+
+        var buffer = ArrayPool<double>.Shared.Rent(x.Length);
+        try
+        {
+            var values = buffer.AsSpan(0, x.Length);
+            for (var i = 0; i < x.Length; i++)
+            {
+                values[i] = centre.GetDeviation(x[i]);
+            }
+
+            if (padded > 0)
+            {
+                TransformProducts(values, default, destination, padded, 0, true, 0, 0);
+            }
+            else
+            {
+                Direct(values, values, destination, 0, extreme: false);
+            }
+        }
+        finally
+        {
+            ArrayPool<double>.Shared.Return(buffer);
+        }
+
+        // Cancel the scale before restoring units, so even subnormal signals have a usable ACF.
+        var variance = destination[0] / x.Length;
+        for (var lag = 0; lag < count; lag++)
+        {
+            var covariance = destination[lag] / (adjusted ? x.Length - lag : x.Length);
+            destination[lag] = normalize ? covariance / variance : Math.ScaleB(covariance, 2 * centre.Exponent);
+        }
+    }
+}

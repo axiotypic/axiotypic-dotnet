@@ -1,0 +1,182 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+
+using Axiotypic.Modelling;
+
+namespace Axiotypic.Numerics.Regression;
+
+public sealed class RegressionPermutationTests
+{
+    [Fact]
+    public void ExactGaussianTestEnumeratesAllRowOrdersWithTies()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var design = new DesignMatrixBuilder().Intercept().Continuous("group", [0d, 0, 1, 1]).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian([1, 2, 4, 6]), Link.Identity);
+        var small = GeneralizedLinearModel.FitGaussian(spec.Without(design.Schema.Term("group")));
+        var large = GeneralizedLinearModel.FitGaussian(spec);
+        var test = RegressionPermutationTest.Compare(small, large, 100, 17, cancellationToken: token);
+        Assert.True(test.IsExact);
+        Assert.Equal(24, test.Permutations);
+        Assert.Equal(large.CompareNested(small).Statistic, test.Statistic);
+        // The two most extreme partitions each have 2! x 2! arrangements.
+        Assert.Equal(8, test.Extreme);
+        Assert.Equal(1.0 / 3, test.PValue);
+        Assert.Equal(0, test.Failed);
+        var residuals = RegressionPermutationTest.Compare(small, spec, 24, 42,
+            scheme: PermutationScheme.FreedmanLane, cancellationToken: token);
+        Assert.Equal(test.PValue, residuals.PValue);
+    }
+
+    [Fact]
+    public void PoissonScoreRetainsTiesForLargeTimeOrigins()
+    {
+        var token = TestContext.Current.CancellationToken;
+        // Enumerating the absolute integer cross-products |n sum(xy) - sum(x) sum(y)|
+        // gives these tail counts, independent of the origin of x.
+        Check(1_700_000_000, [0, 1, 2, 3, 4, 5], [1, 0, 2, 2, 4, 3], 44);
+        Check(20_000, [4, 4, 5, 0, 0, 0], [4, 3, 4, 0, 1, 1], 36);
+
+        void Check(double origin, double[] x, int[] y, int expected)
+        {
+            var design = new DesignMatrixBuilder().Intercept().Continuous("x", x.Select(v => origin + v).ToArray()).Build();
+            var spec = new RegressionSpec(design, Response.Poisson(y), Link.Log);
+            var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x")));
+            var test = RegressionPermutationTest.Compare(small, spec, 720, 17, cancellationToken: token);
+            Assert.Equal(expected, test.Extreme);
+            Assert.Equal(expected / 720.0, test.PValue);
+        }
+    }
+
+    [Fact]
+    public void PerfectDecimalLineAndItsReversalTieAtInfinity()
+    {
+        var token = TestContext.Current.CancellationToken;
+        double[] x = [0, 1, 2, 3, 4, 5];
+        var y = x.Select(v => 0.3 + 0.7 * v).ToArray();
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", x).Build();
+        var test = Compare();
+        Assert.Equal(double.PositiveInfinity, test.Statistic);
+        Assert.Equal(2, test.Extreme);
+        Assert.Equal(2.0 / 720, test.PValue);
+
+        y[1] += 1e-10;
+        Assert.True(double.IsFinite(Compare().Statistic));
+
+        RegressionPermutationTest Compare()
+        {
+            var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity);
+            var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x")));
+            return RegressionPermutationTest.Compare(small, spec, 720, 17, cancellationToken: token);
+        }
+    }
+
+    [Fact]
+    public void UndefinedResidualPermutationKeepsItsPositionAndBoundsTheTail()
+    {
+        var design = new DesignMatrixBuilder().Continuous("x", [1d, 0, 0, 0])
+            .Continuous("z", [0d, 1, 1, 0]).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian([0, 1, 0, 0]), Link.Identity);
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("z")));
+        // The swap makes y identical to x. Both models then have zero residual variance.
+        var test = RegressionPermutationTest.Compare(small, spec, 2, 17, [0, 0, 1, 2],
+            PermutationScheme.FreedmanLane, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(test.Statistic, test.Statistics[0]);
+        Assert.True(double.IsNaN(test.Statistics[1]));
+        Assert.Equal(1, test.Failed);
+        Assert.Equal(1, test.Extreme);
+        Assert.Equal(0.5, test.LowerBound);
+        Assert.Equal(1, test.UpperBound);
+        Assert.True(double.IsNaN(test.PValue));
+    }
+
+    [Fact]
+    public void RestrictedFreedmanLaneMatchesRWithNuisanceAndOffsets()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [0d, 1, 2, 3, 4, 5])
+            .Continuous("z", [1d, 0, 0, 0, 1, 1]).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian([3, 1, 4, 2, 7, 8]), Link.Identity,
+            Offset.Fixed([1d, 0, 1, 0, 2, -1]));
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("z")));
+        int[] blocks = [10, 11, 12, 10, 11, 12];
+        Assert.Throws<ArgumentException>("blocks", () =>
+            RegressionPermutationTest.Compare(small, spec, 8, 7, blocks, cancellationToken: token));
+        var test = RegressionPermutationTest.Compare(small, spec, 8, 7, blocks,
+            PermutationScheme.FreedmanLane, cancellationToken: token);
+        // R 4.6.2, v = fitted(small) + resid(small)[order], anova(lm(v~x+offset(off)), lm(v~x+z+offset(off)))[2, "F"].
+        double[] expected = [3.126901669758817, 3.3904580941307003, 2.9549032107046029, 3.3869313360430495,
+            0.5302705366887858, 10.1870845535169448, 0.5023685804791329, 10.8893326430685722];
+        Assert.True(test.IsExact);
+        Assert.Equal(8, test.Permutations);
+        Assert.Equal(5.0 / 8, test.PValue);
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i], test.Statistics[i], 10);
+        }
+    }
+
+    [Fact]
+    public void SeparatedLogisticAlternativeStillGivesTheExactScoreTail()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var design = new DesignMatrixBuilder().Intercept().Continuous("g", [0d, 0, 0, 1, 1, 1]).Build();
+        var spec = new RegressionSpec(design, Response.Bernoulli([0, 0, 0, 1, 1, 1]), Link.Logit);
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("g")));
+        Assert.Equal(FitStatus.Separated, GeneralizedLinearModel.Fit(spec).Status);
+        var test = RegressionPermutationTest.Compare(small, spec, 720, 89, cancellationToken: token);
+        Assert.Equal(6, test.Statistic, 11);
+        Assert.Equal(72, test.Extreme);
+        Assert.Equal(0.1, test.PValue);
+        Assert.Throws<ArgumentException>("scheme", () => RegressionPermutationTest.Compare(small, spec, 5, 1,
+            scheme: PermutationScheme.FreedmanLane, cancellationToken: token));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CountBlocksRequireMatchingTrialsAndExposures(bool binomial)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var design = new DesignMatrixBuilder().Intercept().Continuous("g", [0d, 0, 1, 1]).Build();
+        int[] counts = [1, 2, 3, 6];
+        var spec = binomial
+            ? new RegressionSpec(design, Response.Binomial(counts, [4, 8, 4, 8]), Link.Logit)
+            : new RegressionSpec(design, Response.Poisson(counts), Link.Log, Offset.LogExposure([1d, 2, 1, 2]));
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("g")));
+        Assert.Throws<ArgumentException>("blocks", () =>
+            RegressionPermutationTest.Compare(small, spec, 4, 1, cancellationToken: token));
+        var test = RegressionPermutationTest.Compare(small, spec, 4, 1, [1, 2, 1, 2], cancellationToken: token);
+        Assert.Equal(ScoreTest.Compare(small, spec).Statistic, test.Statistic);
+        Assert.Equal(0.5, test.PValue);
+        Assert.Equal(4, test.Permutations);
+        Assert.Equal(test.Statistic / 9, test.Statistics[1], 10);
+    }
+
+    [Fact]
+    public void MonteCarloUsesPlusOneAndReplaysEachStreamInParallel()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [0d, 1, 2, 3, 4, 5, 6, 7]).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian([3, 1, 4, 2, 7, 8, 6, 5]), Link.Identity);
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x")));
+        var a = RegressionPermutationTest.Compare(small, spec, 199, 8, maxDegreeOfParallelism: 1, cancellationToken: token);
+        var b = RegressionPermutationTest.Compare(small, spec, 199, 8, maxDegreeOfParallelism: 3, cancellationToken: token);
+        Assert.False(a.IsExact);
+        Assert.Equal(199, a.Permutations);
+        Assert.Equal(0, a.Failed);
+        Assert.InRange(a.Extreme, 1, 198);
+        Assert.Equal(a.Statistics.Count(s => s >= a.Statistic - 1e-12 * Math.Max(1, a.Statistic)), a.Extreme);
+        Assert.Equal((a.Extreme + 1.0) / 200, a.PValue);
+        Assert.Equal(a.Statistics.ToArray(), b.Statistics.ToArray());
+        Assert.Throws<ArgumentException>(() => RegressionPermutationTest.Compare(small, spec, 10, 1, [0], cancellationToken: token));
+        Assert.Throws<ArgumentException>("blocks", () => RegressionPermutationTest.Compare(small, spec, 10, 1,
+            [0, 1, 2, 3, 4, 5, 6, 7], cancellationToken: token));
+        Assert.Throws<ArgumentException>(() => RegressionPermutationTest.Compare(small, small, 10, 1, cancellationToken: token));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            RegressionPermutationTest.Compare(small, spec, 0, 1, cancellationToken: token));
+        Assert.Throws<OperationCanceledException>(() =>
+            RegressionPermutationTest.Compare(small, spec, 10, 1, cancellationToken: new CancellationToken(true)));
+    }
+}

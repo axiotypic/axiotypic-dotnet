@@ -1,0 +1,85 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+
+namespace Axiotypic.Numerics;
+
+public static partial class SpanPrimitives
+{
+    /// <summary>
+    /// Gets the sample variance of a sequence of at least two numbers.
+    /// </summary>
+    /// <typeparam name="T">The type of the elements in the sequence.</typeparam>
+    /// <param name="span">The sequence of elements to use for the calculation.</param>
+    /// <param name="mean">An optional precomputed arithmetic mean. When supplied, the
+    /// first pass over <paramref name="span"/> is skipped and the supplied value is
+    /// used as the centre of the squared deviations.</param>
+    public static T Variance<T>(ReadOnlySpan<T> span, T? mean = default)
+        where T : struct, INumberBase<T>
+    {
+        return Variance<T, T>(span, mean);
+    }
+
+    /// <summary>
+    /// Gets the sample variance of a sequence of at least two numbers, accumulating
+    /// into <typeparamref name="TResult"/>.
+    /// </summary>
+    /// <typeparam name="T">The type of the elements in the sequence.</typeparam>
+    /// <typeparam name="TResult">The type used for accumulation and the returned result.</typeparam>
+    /// <param name="span">The sequence of elements to use for the calculation.</param>
+    /// <param name="mean">An optional precomputed arithmetic mean. When supplied, the
+    /// first pass over <paramref name="span"/> is skipped and the supplied value is
+    /// used as the centre of the squared deviations.</param>
+    /// <remarks>
+    /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/> or <see cref="BFloat16"/> result, with or
+    /// without NA, is computed in <see cref="double"/>. Small differences between large values are kept even with a
+    /// supplied mean.
+    /// </remarks>
+    /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
+    /// or the result type cannot represent a missing input.</exception>
+    public static TResult Variance<T, TResult>(ReadOnlySpan<T> span, T? mean = default)
+        where T : struct, INumberBase<T>
+        where TResult : struct, INumberBase<TResult>
+    {
+        if (span.Length < 2)
+        {
+            NumericsArgumentException.Throw();
+        }
+
+        return GetVariance<T, TResult>(span, mean, span.Length - 1);
+    }
+
+    private static TResult GetVariance<T, TResult>(ReadOnlySpan<T> span, T? mean, int divisor)
+        where T : struct, INumberBase<T>
+        where TResult : struct, INumberBase<TResult>
+    {
+        if (NumericsNumberHelper.IsComputedInDouble<TResult>())
+        {
+            var variance = SampleVariance.Create(span, divisor, mean);
+            return TResult.CreateChecked(variance.GetVariance());
+        }
+
+        var centre = mean.HasValue
+            ? NumericsNumberHelper.ConvertInputChecked<T, TResult>(mean.Value)
+            : Mean<T, TResult>(span);
+
+        // Unsigned types saturate -1 to zero. Subtract the smaller value from
+        // the larger for these types so a negative deviation can still be squared.
+        var unsigned = TResult.CreateSaturating(-1) == TResult.Zero;
+        var sumSquaredDeviations = TResult.AdditiveIdentity;
+        foreach (var item in span)
+        {
+            var value = NumericsNumberHelper.ConvertInputChecked<T, TResult>(item);
+            checked
+            {
+                var diff = unsigned && TResult.MaxMagnitude(value, centre) == centre
+                    ? centre - value
+                    : value - centre;
+                sumSquaredDeviations += diff * diff;
+            }
+        }
+
+        return sumSquaredDeviations / TResult.CreateChecked(divisor);
+    }
+}

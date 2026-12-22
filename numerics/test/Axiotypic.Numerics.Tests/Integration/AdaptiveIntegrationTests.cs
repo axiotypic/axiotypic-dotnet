@@ -1,0 +1,243 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics.Integration;
+
+public sealed class AdaptiveIntegrationTests
+{
+    [Fact]
+    public void OneKronrodPanelIsExactThroughDegreeTwentyThree()
+    {
+        for (var degree = 0; degree <= 23; degree++)
+        {
+            var result = Integrate.GaussKronrod(x => Math.Pow(x, degree), 0, 1,
+                new() { AbsoluteTolerance = 1, MaxIntervals = 1 });
+            Assert.Equal(1.0 / (degree + 1), result.Value, 1e-15);
+            Assert.Equal(15, result.Evaluations);
+            Assert.Equal(1, result.Subintervals);
+            Assert.True(result.Converged);
+        }
+    }
+
+    [Fact]
+    public void TighterToleranceRefinesTheLargestErrorAndReducesTheEstimate()
+    {
+        var loose = Integrate.GaussKronrod(Math.Sqrt, 0, 1,
+            new() { AbsoluteTolerance = 1e-4, RelativeTolerance = 0 });
+        var tight = Integrate.GaussKronrod(Math.Sqrt, 0, 1,
+            new() { AbsoluteTolerance = 0, RelativeTolerance = 1e-12 });
+        Assert.True(loose.Converged);
+        Assert.True(tight.Converged);
+        Assert.InRange(loose.EstimatedAbsoluteError, 0, 1e-4);
+        Assert.InRange(tight.EstimatedAbsoluteError, 0, 1e-12 * tight.Value);
+        Assert.True(tight.Evaluations > loose.Evaluations);
+        Assert.True(tight.EstimatedAbsoluteError < loose.EstimatedAbsoluteError);
+        Assert.True(Math.Abs(tight.Value - 2.0 / 3) < Math.Abs(loose.Value - 2.0 / 3));
+        Assert.InRange(tight.Subintervals, 2, 50);
+    }
+
+    [Theory]
+    [InlineData(1, 1000, 1, IntegrationStatus.IntervalLimit)]
+    [InlineData(2, 1000, 2, IntegrationStatus.IntervalLimit)]
+    [InlineData(100, 15, 1, IntegrationStatus.EvaluationLimit)]
+    [InlineData(100, 44, 1, IntegrationStatus.EvaluationLimit)]
+    [InlineData(100, 45, 2, IntegrationStatus.EvaluationLimit)]
+    [InlineData(100, 74, 2, IntegrationStatus.EvaluationLimit)]
+    public void WorkLimitsReturnTheLastCompleteEstimate(int intervals, int budget, int panels, IntegrationStatus status)
+    {
+        var calls = 0;
+        var result = Integrate.GaussKronrod(x =>
+        {
+            calls++;
+            return Math.Sqrt(x);
+        }, 0, 1, new() { MaxIntervals = intervals, MaxEvaluations = budget });
+
+        Assert.Equal(status, result.Status);
+        Assert.False(result.Converged);
+        Assert.Equal(panels, result.Subintervals);
+        Assert.Equal(15 * (2 * panels - 1), result.Evaluations);
+        Assert.Equal(calls, result.Evaluations);
+        Assert.InRange(result.Value, 0.666, 0.667);
+        Assert.True(result.EstimatedAbsoluteError > 1e-10);
+    }
+
+    [Fact]
+    public void InsufficientInitialBudgetAvoidsPartialEstimates()
+    {
+        static double Never(double _) => throw new InvalidOperationException();
+
+        var finite = Integrate.GaussKronrod(Never, 0, 1, new() { MaxEvaluations = 14 });
+        var tails = Integrate.GaussKronrod(Never, double.NegativeInfinity, double.PositiveInfinity,
+            new() { MaxEvaluations = 29 });
+        foreach (var result in new[] { finite, tails })
+        {
+            Assert.Equal(IntegrationStatus.EvaluationLimit, result.Status);
+            Assert.Equal(0, result.Evaluations);
+            Assert.True(double.IsNaN(result.Value));
+            Assert.True(double.IsNaN(result.EstimatedAbsoluteError));
+        }
+
+        var limited = Integrate.GaussKronrod(Never, double.NegativeInfinity, double.PositiveInfinity,
+            new() { MaxIntervals = 1 });
+        Assert.Equal(IntegrationStatus.IntervalLimit, limited.Status);
+    }
+
+    [Fact]
+    public void DivergentOddFunctionCannotCancelAcrossTails()
+    {
+        var result = Integrate.GaussKronrod(x => x, double.NegativeInfinity, double.PositiveInfinity,
+            new() { MaxIntervals = 6 });
+        Assert.Equal(IntegrationStatus.IntervalLimit, result.Status);
+        Assert.True(result.EstimatedAbsoluteError > 1);
+    }
+
+    [Fact]
+    public void SlowNegativeTailConvergesAtDefaultTolerance()
+    {
+        var result = Integrate.GaussKronrod(x => Math.Pow(-x, -1.1), double.NegativeInfinity, -1);
+        Assert.True(result.Converged, result.ToString());
+        Assert.Equal(10, result.Value, 1e-9);
+        Assert.InRange(result.EstimatedAbsoluteError, 0, 1e-9);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SmallOscillationsOnASmoothBackgroundAreResolvedBeforeTestingRoundoff(bool quadratic)
+    {
+        var result = Integrate.GaussKronrod(x => (quadratic ? x * x : 1) + 1e-6 * Math.Sin(1000 * x), 0, 1);
+        var expected = (quadratic ? 1.0 / 3 : 1) + 1e-9 * (1 - Math.Cos(1000));
+        Assert.True(result.Converged, result.ToString());
+        Assert.Equal(expected, result.Value, 1e-10);
+        Assert.InRange(result.EstimatedAbsoluteError, 0, 1e-10);
+    }
+
+    [Fact]
+    public void ReportsRoundoffForUnrealisticTolerance()
+    {
+        var result = Integrate.GaussKronrod(_ => 1, 0, 1,
+            new() { AbsoluteTolerance = 1e-30, RelativeTolerance = 0 });
+        Assert.Equal(IntegrationStatus.RoundoffLimit, result.Status);
+        Assert.InRange(result.EstimatedAbsoluteError, 1e-15, 1e-13);
+        Assert.Equal(1, result.Value, 1e-15);
+    }
+
+    [Fact]
+    public void CannotFitAnInteriorRuleBetweenAdjacentNumbers()
+    {
+        var result = Integrate.GaussKronrod(_ => throw new InvalidOperationException(), 1, Math.BitIncrement(1));
+        Assert.Equal(IntegrationStatus.RoundoffLimit, result.Status);
+        Assert.Equal(0, result.Evaluations);
+        Assert.True(double.IsNaN(result.Value));
+    }
+
+    [Fact]
+    public void TransformedTailsNeverEvaluateARoundedEndpoint()
+    {
+        var result = Integrate.GaussKronrod(x =>
+        {
+            Assert.True(x > 1e16);
+            return 0;
+        }, 1e16, double.PositiveInfinity);
+        Assert.Equal(IntegrationStatus.RoundoffLimit, result.Status);
+        Assert.Equal(0, result.Evaluations);
+    }
+
+    [Fact]
+    public void DivergentTailStopsBeforePassingInfinityToTheIntegrand()
+    {
+        var result = Integrate.GaussKronrod(x =>
+        {
+            Assert.True(double.IsFinite(x) && x > 1);
+            return 1 / x;
+        }, 1, double.PositiveInfinity, new() { MaxIntervals = 2048 });
+        Assert.Equal(IntegrationStatus.RoundoffLimit, result.Status);
+        Assert.True(double.IsFinite(result.Value));
+        Assert.True(result.EstimatedAbsoluteError > 1e-10);
+    }
+
+    [Fact]
+    public void SubnormalWidthKeepsTheLastBitWhenTheHalfWidthRounds()
+    {
+        const double width = 513 * double.Epsilon;
+        var result = Integrate.GaussKronrod(_ => 1e308, 0, width);
+        Assert.True(result.Converged);
+        Assert.Equal(width * 1e308, result.Value, 1e-27);
+    }
+
+    [Fact]
+    public void NeverSamplesTheEndpointsOfAFiniteInterval()
+    {
+        var result = Integrate.GaussKronrod(x =>
+        {
+            Assert.True(x > 0 && x < 1);
+            return Math.Log(x);
+        }, 0, 1);
+        Assert.True(result.Converged);
+        Assert.Equal(-1, result.Value, 1e-10);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(31)]
+    public void StopsImmediatelyOnInvalidValuesIncludingDuringRefinement(int invalidCall)
+    {
+        var calls = 0;
+        var result = Integrate.GaussKronrod(x => ++calls == invalidCall ? double.NaN : Math.Sqrt(x), 0, 1);
+        Assert.Equal(IntegrationStatus.NonFiniteValue, result.Status);
+        Assert.Equal(invalidCall, result.Evaluations);
+        Assert.Equal(calls, result.Evaluations);
+        Assert.False(result.Converged);
+        Assert.True(double.IsNaN(result.Value));
+    }
+
+    [Fact]
+    public void CallbackExceptionsPropagate()
+    {
+        var error = new ArithmeticException();
+        Assert.Same(error, Assert.Throws<ArithmeticException>(() =>
+            Integrate.GaussKronrod(_ => throw error, 0, 1)));
+    }
+
+    [Theory]
+    [InlineData(-1e308, 1e308, 1e-308, 2)]
+    [InlineData(0, 1e-300, 1.5e308, 1.5e8)]
+    [InlineData(0, 1e308, 1e-310, 0.01)]
+    public void AvoidsSpuriousOverflowAndUnderflow(double a, double b, double y, double expected)
+    {
+        var result = Integrate.GaussKronrod(_ => y, a, b);
+        Assert.True(result.Converged);
+        Assert.Equal(expected, result.Value, 1e-13 * expected);
+        Assert.Equal(expected, Integrate.GaussLegendre(_ => y, a, b), 1e-13 * expected);
+        Assert.Equal(expected, Integrate.Simpson(_ => y, a, b).Value, 1e-13 * expected);
+        Assert.Equal(expected, Integrate.Trapezoid(_ => y, a, b).Value, 1e-13 * expected);
+    }
+
+    [Fact]
+    public void RejectsInvalidInputsBeforeEvaluation()
+    {
+        static double Never(double _) => throw new InvalidOperationException();
+
+        Assert.Throws<ArgumentNullException>(() => Integrate.GaussKronrod(null!, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Integrate.GaussKronrod(Never, double.NaN, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Integrate.GaussKronrod(Never, 0, double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            Integrate.GaussKronrod(Never, double.PositiveInfinity, double.PositiveInfinity));
+        IntegrationOptions[] invalid =
+        [
+            new() { AbsoluteTolerance = -1 },
+            new() { RelativeTolerance = -1 },
+            new() { RelativeTolerance = double.PositiveInfinity },
+            new() { AbsoluteTolerance = double.NaN },
+            new() { AbsoluteTolerance = 0, RelativeTolerance = 0 },
+            new() { MaxIntervals = 0 },
+            new() { MaxEvaluations = -1 },
+        ];
+        foreach (var option in invalid)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => Integrate.GaussKronrod(Never, 0, 1, option));
+        }
+    }
+}

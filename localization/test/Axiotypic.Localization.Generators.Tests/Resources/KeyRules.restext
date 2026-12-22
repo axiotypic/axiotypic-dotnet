@@ -1,0 +1,16 @@
+# The build compiles this file, so its .resources show which keys and values the build reads.
+
+Plain = Hello, {name}!
+NoSpaces=Hello, {name}!
+TwoSpaces  = {name}
+TabBefore	= {name}
+  IndentedBySpaces = {name}
+	IndentedByTab = {name}
+  # An indented comment
+; An INF comment
+
+# Each of the next three values holds a character that ends a line in C#: U+0085, U+2028 and U+2029.
+NextLine = before{name}
+LineSeparator = before {name}
+ParagraphSeparator = before {name}
+Last = {name}

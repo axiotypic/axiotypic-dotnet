@@ -1,0 +1,439 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Modelling;
+
+namespace Axiotypic.Numerics.Regression;
+
+// Derivatives are with respect to the linear predictor including its fixed offset.
+internal readonly record struct CountRow(double Score, double RootWeight, double Deviance, double LogKernel)
+{
+    internal static CountRow Evaluate(Response response, int index, double eta)
+    {
+        if (response is PoissonResponse poisson)
+        {
+            var count = poisson.Counts[index];
+            var mean = Math.Exp(eta);
+            var loss = UnitDeviance(count, 1, mean, eta);
+            return new(count - mean, Math.Sqrt(mean), 2 * loss, -loss);
+        }
+
+        var binomial = (BinomialResponse)response;
+        var tail = Math.Exp(-Math.Abs(eta));
+        var sum = 1 + tail;
+        var correction = sum == 1 ? tail : Math.Log(sum) * (tail / (sum - 1));
+        var logP = Math.Min(eta, 0) - correction;
+        var logQ = Math.Min(-eta, 0) - correction;
+        var p = (eta < 0 ? tail : 1) / sum;
+        var q = (eta < 0 ? 1 : tail) / sum;
+        var n = binomial.Trials[index];
+        var y = binomial.Successes[index];
+        var failures = n - y;
+        var deviance = UnitDeviance(y, n, p, logP) + UnitDeviance(failures, n, q, logQ);
+        return new(y * q - failures * p, Math.Sqrt(n * p * q), 2 * deviance, y * logP + failures * logQ);
+    }
+
+    // Sum y log(y/mu) + mu - y for successes and failures. Use the series around
+    // equality to resolve small deviances and log probabilities for underflowed tails.
+    private static double UnitDeviance(int y, int n, double probability, double logProbability)
+    {
+        var mean = n * probability;
+        if (y == 0)
+        {
+            return mean;
+        }
+
+        var delta = mean - y;
+        if (Math.Abs(delta) > 0.1 * y)
+        {
+            return y * (Math.Log((double)y / n) - logProbability) + delta;
+        }
+
+        var ratio = delta / y;
+        var term = delta * ratio;
+        var result = term / 2;
+        for (var k = 3; k <= 20; k++)
+        {
+            term *= -ratio;
+            result += term / k;
+        }
+
+        return result;
+    }
+}
+
+internal sealed record CountSolution(FitStatus Status, int Iterations = 0)
+{
+    internal double[] Coefficients { get; init; } = [];
+    internal double[] Factor { get; init; } = [];
+    internal double[] Leverage { get; init; } = [];
+    internal CountRow[] Rows { get; init; } = [];
+    internal double Deviance { get; init; }
+    internal double LogLikelihood { get; init; }
+}
+
+// Fisher scoring for canonical count models. See Nelder and Wedderburn (1972),
+// Generalized Linear Models, https://doi.org/10.2307/2344614.
+internal sealed class CountSolver
+{
+    private readonly RegressionSpec _spec;
+    private readonly CountRow[] _rows;
+    private readonly int _n;
+    private readonly int _p;
+    private readonly double[] _scale;
+    private readonly double[] _design;
+    private readonly double[] _weighted;
+    private readonly double[] _working;
+    private readonly double[] _tailScore;
+    private readonly double[] _change;
+
+    private CountSolver(RegressionSpec spec)
+    {
+        _spec = spec;
+        _n = spec.Response.Count;
+        _rows = new CountRow[_n];
+        _p = spec.Design.ColumnCount;
+        _scale = new double[_p];
+        _design = new double[checked(_n * _p)];
+        _weighted = new double[_design.Length];
+        _working = new double[_n];
+        _tailScore = new double[_p];
+        _change = new double[_n];
+        for (var j = 0; j < _p; j++)
+        {
+            for (var i = 0; i < _n; i++)
+            {
+                _scale[j] = Math.Max(_scale[j], Math.Abs(spec.Design[i, j]));
+            }
+
+            if (_scale[j] > 0)
+            {
+                for (var i = 0; i < _n; i++)
+                {
+                    _design[i * _p + j] = spec.Design[i, j] / _scale[j];
+                }
+            }
+        }
+    }
+
+    internal static CountSolution Fit(RegressionSpec spec, int maxIterations, double tolerance)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxIterations);
+        if (tolerance is not (> 0 and < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(tolerance));
+        }
+
+        if (spec.Missing.Count != 0)
+        {
+            return new(FitStatus.MissingData);
+        }
+
+        return spec.Design.ColumnCount > spec.Response.Count ? new(FitStatus.RankDeficient)
+            : new CountSolver(spec).Run(maxIterations, tolerance);
+    }
+
+    private CountSolution Run(int maxIterations, double tolerance)
+    {
+        var design = TryFactor(_design);
+        if (design is null)
+        {
+            return new(FitStatus.NotConverged);
+        }
+
+        if (design.Rank < _p)
+        {
+            return new(FitStatus.RankDeficient);
+        }
+
+        // Work with coefficients of the orthonormal left factor U. Predictors far from zero or strongly
+        // correlated would otherwise cancel in Xβ and hide the final decreases in deviance.
+        design.GetU().CopyTo(_design);
+        var beta = Initial();
+        var next = new double[_p];
+        var direction = new double[_p];
+        var deviance = Evaluate(beta, update: true, out _);
+        for (var iteration = 1; iteration <= maxIterations; iteration++)
+        {
+            if (!double.IsFinite(deviance) || !NewtonStep(direction))
+            {
+                return new(FitStatus.NotConverged, iteration);
+            }
+
+            var largest = 0.0;
+            for (var i = 0; i < _n; i++)
+            {
+                _change[i] = TensorPrimitives.Dot<double>(Row(i), direction);
+                largest = Math.Max(largest, Math.Abs(_change[i]));
+            }
+
+            if (!double.IsFinite(largest))
+            {
+                return new(FitStatus.NotConverged, iteration);
+            }
+
+            if (largest > 0 && Separates(direction))
+            {
+                return new(FitStatus.Separated, iteration);
+            }
+
+            // Backtrack on the deviance. A shortened step cannot establish convergence.
+            var step = 1.0;
+            while (true)
+            {
+                for (var j = 0; j < _p; j++)
+                {
+                    next[j] = Math.FusedMultiplyAdd(step, direction[j], beta[j]);
+                }
+
+                var candidate = Evaluate(next, update: false, out _);
+                // A step within the tolerance can change the deviance by less than its rounding error.
+                if (double.IsFinite(candidate) &&
+                    (largest <= tolerance || candidate <= deviance + 1e-13 * Math.Max(1, deviance)))
+                {
+                    break;
+                }
+
+                step *= 0.5;
+                if (step < 1e-12)
+                {
+                    return new(FitStatus.NotConverged, iteration);
+                }
+            }
+
+            (beta, next) = (next, beta);
+            deviance = Evaluate(beta, update: true, out var logMass);
+            if (step == 1 && largest <= tolerance)
+            {
+                return Finish(design, beta, iteration, deviance, logMass);
+            }
+        }
+
+        return new(FitStatus.NotConverged, maxIterations);
+    }
+
+    private double[] Initial()
+    {
+        if (_spec.Response is PoissonResponse events)
+        {
+            if (_spec.Design.Schema.Terms[0].Kind != TermKind.Intercept)
+            {
+                var empirical = new double[_n];
+                for (var i = 0; i < _n; i++)
+                {
+                    empirical[i] = Math.Log(events.Counts[i] + 0.5) - OffsetAt(i);
+                }
+
+                return Project(empirical);
+            }
+
+            // Start at the constant-rate fit. Sum exposures relative to the
+            // largest log offset to handle rates on very different scales.
+            var largest = _spec.Offset is null ? 0 : TensorPrimitives.Max(_spec.Offset.Values);
+            var exposure = 0.0;
+            var total = 0.0;
+            for (var i = 0; i < _n; i++)
+            {
+                exposure += Math.Exp(OffsetAt(i) - largest);
+                total += events.Counts[i];
+            }
+
+            var constant = new double[_n];
+            Array.Fill(constant, Math.Log(Math.Max(0.5, total) / exposure) - largest);
+            return Project(constant);
+        }
+
+        // A finite empirical logit for every row, including zeros and all-success rows.
+        var counts = (BinomialResponse)_spec.Response;
+        var initial = new double[_n];
+        for (var i = 0; i < _n; i++)
+        {
+            var y = counts.Successes[i];
+            initial[i] = Math.Log((y + 0.5) / (counts.Trials[i] - y + 0.5)) - OffsetAt(i);
+        }
+
+        return Project(initial);
+    }
+
+    // Uᵀη gives the coefficients of the closest predictor in the column space.
+    private double[] Project(ReadOnlySpan<double> predictor)
+    {
+        var beta = new double[_p];
+        for (var i = 0; i < _n; i++)
+        {
+            TensorPrimitives.MultiplyAdd(Row(i), predictor[i], beta, beta);
+        }
+
+        return beta;
+    }
+
+    private double OffsetAt(int i) => _spec.Offset is { } offset ? offset.Values[i] : 0;
+    private ReadOnlySpan<double> Row(int i) => _design.AsSpan(i * _p, _p);
+
+    private double Evaluate(ReadOnlySpan<double> beta, bool update, out double logMass)
+    {
+        logMass = 0;
+        var deviance = 0.0;
+        if (update)
+        {
+            Array.Clear(_tailScore);
+        }
+
+        for (var i = 0; i < _n; i++)
+        {
+            var x = Row(i);
+            var eta = TensorPrimitives.Dot(x, beta) + OffsetAt(i);
+            if (!double.IsFinite(eta))
+            {
+                return double.PositiveInfinity;
+            }
+
+            var row = CountRow.Evaluate(_spec.Response, i, eta);
+            deviance += row.Deviance;
+            if (update)
+            {
+                _rows[i] = row;
+                logMass += row.LogKernel;
+                var rootWeight = row.RootWeight;
+                var residual = row.Score;
+                // A vanishing weight can coexist with a nonzero score for a badly
+                // misclassified observation. Keep its contribution out of the division.
+                var tailRow = rootWeight < 1e-10 && Math.Abs(residual) > rootWeight;
+                _working[i] = tailRow || rootWeight == 0 ? 0 : residual / rootWeight;
+                for (var j = 0; j < _p; j++)
+                {
+                    _weighted[i * _p + j] = x[j] * rootWeight;
+                    if (tailRow)
+                    {
+                        _tailScore[j] = Math.FusedMultiplyAdd(x[j], residual, _tailScore[j]);
+                    }
+                }
+            }
+        }
+
+        return deviance;
+    }
+
+    private SvdFactorization? TryFactor(double[] matrix)
+    {
+        try
+        {
+            return SvdFactorization.Create(new ReadOnlyTensorSpan<double>(matrix, [_n, _p]));
+        }
+        catch (InvalidOperationException)
+        {
+            // Jacobi iteration exhausted its sweeps. Report a failed fit so other refits can continue.
+            return null;
+        }
+    }
+
+    private bool NewtonStep(Span<double> direction)
+    {
+        var svd = TryFactor(_weighted);
+        if (svd is null || svd.Rank < _p)
+        {
+            return false;
+        }
+
+        // Solve for an increment, keeping the offset out of the working response.
+        svd.Solve(_working, direction);
+        if (_tailScore.AsSpan().IndexOfAnyExcept(0d) < 0)
+        {
+            return true;
+        }
+
+        // sqrt(W) X = U S Vᵀ. Add V S⁻² Vᵀ times the remaining score.
+        var vt = svd.GetVT();
+        for (var j = 0; j < _p; j++)
+        {
+            var vector = vt.AsSpan(j * _p, _p);
+            var s = svd.SingularValues[j];
+            var step = TensorPrimitives.Dot<double>(vector, _tailScore) / s / s;
+            for (var k = 0; k < _p; k++)
+            {
+                direction[k] = Math.FusedMultiplyAdd(step, vector[k], direction[k]);
+            }
+        }
+
+        return true;
+    }
+
+    // For Poisson data a separating direction lowers at least one zero-count
+    // mean while preserving every positive-count mean. In a binomial model
+    // pure rows can improve, while rows with both outcomes must stay fixed.
+    private bool Separates(ReadOnlySpan<double> direction)
+    {
+        var tolerance = 32 * _p * (double.BitIncrement(1) - 1) * Math.Abs(TensorPrimitives.MaxMagnitude(direction));
+        for (var i = 0; i < _n; i++)
+        {
+            // Do not discard opposing evidence just because a row is small.
+            var slack = tolerance * Math.Abs(TensorPrimitives.MaxMagnitude(Row(i)));
+            var binomial = _spec.Response as BinomialResponse;
+            var y = binomial is null ? ((PoissonResponse)_spec.Response).Counts[i] : binomial.Successes[i];
+            if ((y > 0 && _change[i] < -slack) ||
+                ((binomial is null || y < binomial.Trials[i]) && _change[i] > slack))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private CountSolution Finish(SvdFactorization design, double[] rotated, int iterations,
+        double deviance, double logMass)
+    {
+        var svd = TryFactor(_weighted);
+        if (svd is null || svd.Rank < _p)
+        {
+            return new(FitStatus.NotConverged, iterations);
+        }
+
+        // The scaled design is U S Vᵀ, so V S⁻¹ maps the coefficients and their covariance factor back.
+        var vt = svd.GetVT();
+        var basis = design.GetVT();
+        var beta = new double[_p];
+        var factor = new double[vt.Length];
+        for (var j = 0; j < _p; j++)
+        {
+            for (var m = 0; m < _p; m++)
+            {
+                var weight = basis[m * _p + j] / design.SingularValues[m];
+                beta[j] = Math.FusedMultiplyAdd(weight, rotated[m], beta[j]);
+                for (var k = 0; k < _p; k++)
+                {
+                    factor[j * _p + k] += weight * (vt[k * _p + m] / svd.SingularValues[k]);
+                }
+            }
+
+            beta[j] /= _scale[j];
+            TensorPrimitives.Divide(factor.AsSpan(j * _p, _p), _scale[j], factor.AsSpan(j * _p, _p));
+        }
+
+        if (beta.Any(v => !double.IsFinite(v)) || factor.Any(v => !double.IsFinite(v)))
+        {
+            return new(FitStatus.NotConverged, iterations);
+        }
+
+        var u = svd.GetU();
+        var leverage = new double[_n];
+        for (var i = 0; i < _n; i++)
+        {
+            var row = u.AsSpan(i * _p, _p);
+            leverage[i] = TensorPrimitives.Dot<double>(row, row);
+            logMass += _spec.Response is PoissonResponse events
+                ? events.SaturatedLogLikelihood(i) : ((BinomialResponse)_spec.Response).LogCombinations(i);
+        }
+
+        return new CountSolution(FitStatus.Success, iterations)
+        {
+            Coefficients = beta,
+            Factor = factor,
+            Leverage = leverage,
+            Rows = _rows,
+            Deviance = deviance,
+            LogLikelihood = logMass,
+        };
+    }
+}

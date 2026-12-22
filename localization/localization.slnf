@@ -1,0 +1,12 @@
+{
+  "solution": {
+    "path": "../Axiotypic.slnx",
+    "projects": [
+      "localization/src/Axiotypic.Localization.Generators/Axiotypic.Localization.Generators.csproj",
+      "localization/src/Axiotypic.Localization.Resources/Axiotypic.Localization.Resources.csproj",
+      "localization/test/Axiotypic.Localization.Generators.Tests/Axiotypic.Localization.Generators.Tests.csproj",
+      "localization/test/Axiotypic.Localization.Functional.Tests/Axiotypic.Localization.Functional.Tests.csproj",
+      "localization/test/Axiotypic.Localization.Resources.Tests/Axiotypic.Localization.Resources.Tests.csproj"
+    ]
+  }
+}

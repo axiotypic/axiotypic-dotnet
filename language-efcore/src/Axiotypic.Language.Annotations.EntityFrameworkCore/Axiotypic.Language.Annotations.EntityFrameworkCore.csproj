@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Entity Framework Core value converters for linguistic annotations, grammatical tags, tokens and sentence JSON.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <ProjectReference Include="../../../language/src/Axiotypic.Language.Annotations/Axiotypic.Language.Annotations.csproj" />
+  </ItemGroup>
+</Project>

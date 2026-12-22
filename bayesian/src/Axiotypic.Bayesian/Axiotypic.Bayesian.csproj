@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Bayesian models and inference over Axiotypic numerical data.</Description>
+    <!-- Keep the development assembly out of packages until the Gaussian preview is ready. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Modelling/Axiotypic.Modelling.csproj" />
+    <InternalsVisibleTo Include="Axiotypic.Bayesian.Tests" />
+  </ItemGroup>
+</Project>

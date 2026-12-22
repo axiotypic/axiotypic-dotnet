@@ -1,0 +1,16 @@
+{
+  "solution": {
+    "path": "../Axiotypic.slnx",
+    "projects": [
+      "collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj",
+      "values/src/Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj",
+      "numerics/src/Axiotypic.Numerics.Ranges/Axiotypic.Numerics.Ranges.csproj",
+      "numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj",
+      "numerics/src/Axiotypic.Modelling/Axiotypic.Modelling.csproj",
+      "bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj",
+      "bayesian/src/Axiotypic.Bayesian.FSharp/Axiotypic.Bayesian.FSharp.fsproj",
+      "bayesian/test/Axiotypic.Bayesian.Tests/Axiotypic.Bayesian.Tests.csproj",
+      "bayesian/test/Axiotypic.Bayesian.FSharp.Tests/Axiotypic.Bayesian.FSharp.Tests.fsproj"
+    ]
+  }
+}

@@ -1,0 +1,76 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modelling;
+
+namespace Axiotypic.Bayesian;
+
+public sealed partial class Model
+{
+    /// <summary>Gets a construction scope over this graph with no name prefix.</summary>
+    public ModelScope Root => new(this, string.Empty);
+
+    /// <summary>Starts a named component on this graph.</summary>
+    public ModelScope Scope(string segment) => Root.Scope(segment);
+}
+
+/// <summary>An immutable name prefix for composing declarations on one model in call order.</summary>
+/// <remarks>All scopes share the model's name registry. Creating a child never changes its parent.</remarks>
+public sealed class ModelScope
+{
+    private readonly Model _model;
+    private readonly string _prefix;
+
+    internal ModelScope(Model model, string prefix) => (_model, _prefix) = (model, prefix);
+
+    /// <summary>Creates a child scope without registering any parameters.</summary>
+    public ModelScope Scope(string segment) => new(_model, Qualify(segment) + ".");
+
+    /// <summary>Declares a Gaussian parameter in this scope.</summary>
+    public Expr Parameter(string name, Normal prior, Axis? axis = null) =>
+        _model.Parameter(Qualify(name), prior, axis);
+
+    /// <summary>Declares a positive scalar in this scope.</summary>
+    public Expr HalfNormal(string name, double scale) => _model.HalfNormal(Qualify(name), scale);
+
+    /// <summary>Declares population coefficients in this scope.</summary>
+    public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior) =>
+        _model.Coefficients(Qualify(name), schema, prior);
+
+    /// <summary>Records an expression in this scope.</summary>
+    public Expr Deterministic(string name, Expr value, Axis? axis = null) =>
+        _model.Deterministic(Qualify(name), value, axis);
+
+    /// <summary>Declares a shared correlation matrix in this scope.</summary>
+    public CorrelationExpr CorrelationMatrix(string name, int order, CorrelationPrior prior) =>
+        _model.CorrelationMatrix(Qualify(name), order, prior);
+
+    /// <summary>Declares a block of non-centred deviations in this scope.</summary>
+    public GroupEffect GroupEffects(string name, VaryingBlock block, GaussianGroupPrior prior) =>
+        _model.GroupEffects(Qualify(name), block, prior);
+
+    /// <summary>Adds independent Gaussian observations in this scope.</summary>
+    public void Observe(string name, Normal likelihood, ReadOnlySpan<double> observed) =>
+        _model.Observe(Qualify(name), likelihood, observed);
+
+    /// <summary>Adds a regression likelihood with optional hand-built deviations.</summary>
+    public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? standardDeviation = null,
+        Expr? additionalPredictor = null) =>
+        _model.Observe(Qualify(name), spec, coefficients, standardDeviation, additionalPredictor);
+
+    /// <summary>Adds a likelihood for a specification with varying blocks.</summary>
+    public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients,
+        ReadOnlySpan<GroupEffect> varying, Expr? standardDeviation = null) =>
+        _model.Observe(Qualify(name), spec, coefficients, varying, standardDeviation);
+
+    private string Qualify(string segment)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(segment);
+        if (segment.Contains('.', StringComparison.Ordinal) || segment.Any(char.IsControl))
+        {
+            throw new ArgumentException("Use a single name without dots or control characters.", nameof(segment));
+        }
+
+        return _prefix + segment;
+    }
+}

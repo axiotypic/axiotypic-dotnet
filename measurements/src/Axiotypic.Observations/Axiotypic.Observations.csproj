@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Record typed observations and missing results in context, validate batches and exchange them as JSON.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Each package compiles its own strict JSON primitives. Only public catalog APIs cross assemblies. -->
+    <Compile Include="../Axiotypic.Measurements/JsonField.cs" Link="JsonField.cs" />
+    <Compile Include="../Axiotypic.Measurements/ExactDecimal.cs" Link="ExactDecimal.cs" />
+    <ProjectReference Include="../Axiotypic.Measurements/Axiotypic.Measurements.csproj" />
+    <ProjectReference Include="../../../values/src/Axiotypic.Values/Axiotypic.Values.csproj" />
+  </ItemGroup>
+</Project>

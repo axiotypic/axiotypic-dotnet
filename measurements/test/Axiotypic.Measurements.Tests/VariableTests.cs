@@ -1,0 +1,170 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Values.Units;
+
+namespace Axiotypic.Measurements.Tests;
+
+public class VariableTests
+{
+    private static readonly DefinitionId Id = new("survey.frequency", 1);
+
+    [Fact]
+    public void IdRetainsCaseWhitespaceAndRevision()
+    {
+        Assert.Equal(Id, new DefinitionId("survey.frequency", 1));
+        Assert.NotEqual(Id, new DefinitionId("Survey.frequency", 1));
+        Assert.NotEqual(Id, new DefinitionId(" survey.frequency ", 1));
+        Assert.NotEqual(Id, new DefinitionId("survey.frequency", 2));
+        Assert.Throws<ArgumentException>(() => new DefinitionId(" ", 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DefinitionId("k", 0));
+        Assert.Throws<ArgumentException>(() => Variable.Numeric(default, MeasurementScale.Interval, new NumericDomain<int>(1, 1)));
+        Assert.Throws<ArgumentException>(() => VariableCatalogue.Create().Resolve<int>(default));
+    }
+
+    [Fact]
+    public void ScaleCapabilitiesAgreeForEveryPair()
+    {
+        MeasurementScale[] levels = [MeasurementScale.Nominal, MeasurementScale.Ordinal,
+            MeasurementScale.Interval, MeasurementScale.Ratio, MeasurementScale.Absolute];
+        for (int i = 0; i < levels.Length; i++)
+        {
+            var scale = levels[i];
+            for (int j = 0; j < levels.Length; j++)
+            {
+                Assert.Equal(j <= i, ScaleRules.CanAnalyseAs(scale, levels[j]));
+            }
+
+            Assert.Equal(i >= 1, ScaleRules.SupportsOrder(scale));
+            Assert.Equal(i >= 2, ScaleRules.SupportsDifferences(scale));
+            Assert.Equal(i >= 3, ScaleRules.SupportsRatios(scale));
+            Assert.Equal(i == 4, ScaleRules.HasFixedReference(scale));
+            Assert.Equal(scale, Variable.Numeric(Id, scale, new NumericDomain<int>(0, 5)).Scale);
+        }
+    }
+
+    [Theory]
+    [InlineData(MeasurementScale.Unspecified)]
+    [InlineData((MeasurementScale)99)]
+    public void UnsupportedScalesFailExplicitly(MeasurementScale scale)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => ScaleRules.CanAnalyseAs(scale, MeasurementScale.Nominal));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ScaleRules.CanAnalyseAs(MeasurementScale.Absolute, scale));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Variable.Numeric(Id, scale, new NumericDomain<int>(0, 1)));
+    }
+
+    [Fact]
+    public void NumericBoundsAreFiniteInclusiveAndNeverProjectedToDouble()
+    {
+        var singleton = new NumericDomain<decimal>(1.0000000000000001m, 1.0000000000000001m);
+        Assert.True(singleton.Contains(1.0000000000000001m));
+        Assert.False(singleton.Contains(1m));
+        var definition = Variable.Numeric(Id, MeasurementScale.Ordinal, new NumericDomain<ulong>(1, ulong.MaxValue));
+        Assert.True(definition.Domain.Contains(1));
+        Assert.True(definition.Domain.Contains(ulong.MaxValue));
+        Assert.Equal(ulong.MaxValue, definition.DescribeDomain().Maximum);
+        Assert.Empty(definition.DescribeDomain().Categories);
+        Assert.Null(definition.StorageUnit);
+        Assert.Equal(new VariableMetadata(), definition.Metadata);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new NumericDomain<int>(2, 1));
+        var domain = new NumericDomain<double>(-1, 1);
+        foreach (double invalid in new[] { double.NaN, double.NegativeInfinity, double.PositiveInfinity })
+        {
+            Assert.False(domain.Contains(invalid));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new NumericDomain<double>(invalid, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new NumericDomain<double>(0, invalid));
+        }
+    }
+
+    [Fact]
+    public void CodebookSnapshotsOrderAndProvidesTypedAndUntypedAccess()
+    {
+        Category<byte>[] choices = [new("never", 40, "Never"), new("sometimes", 10, "Sometimes"), new("often", 70, "Often")];
+        var survey = Variable.Categorical(Id, MeasurementScale.Ordinal, choices);
+        choices[1] = new("other", 30, "Other");
+        var domain = Assert.IsType<CategoryDomain<byte>>(survey.Domain);
+        Assert.True(domain.IsOrdered);
+        Assert.True(domain.TryGetRank(10, out int rank));
+        Assert.Equal(1, rank);
+        Assert.False(domain.TryGetRank(30, out _));
+        Assert.True(domain.TryGetCategory(40, out var category));
+        Assert.Equal("never", category.Key);
+        Assert.False(domain.TryGetCategory(30, out _));
+        Assert.Equal("sometimes", domain.Categories[1].Key);
+        var untyped = Assert.Single(VariableCatalogue.Create(survey).Definitions);
+        Assert.Equal(typeof(byte), untyped.ValueType);
+        Assert.Equal(new CategoryDescription("sometimes", (byte)10, "Sometimes"), untyped.DescribeDomain().Categories[1]);
+        Assert.True(survey.TryValidate(10, out var issue));
+        Assert.Null(issue);
+        Assert.False(survey.TryValidate(30, out issue));
+        Assert.Equal("OutOfDomain", issue.Code);
+        Assert.Equal("value", issue.Path);
+        Assert.Equal(Id, issue.DefinitionId);
+        Assert.DoesNotContain("30", issue.Message, StringComparison.Ordinal);
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => survey.Validate(30));
+        Assert.Null(ex.ActualValue);
+    }
+
+    [Fact]
+    public void NominalKeysAndCodesAreOrdinalAndLabelsNeedNotBeUnique()
+    {
+        var a = new Category<string>("yes", "y", "Same");
+        var b = new Category<string>("YES", "Y", "Same");
+        var definition = Variable.Categorical(Id, MeasurementScale.Nominal, a, b);
+        var domain = Assert.IsType<CategoryDomain<string>>(definition.Domain);
+        Assert.False(domain.IsOrdered);
+        Assert.True(domain.Contains("y"));
+        Assert.False(domain.TryGetRank("y", out _));
+        Assert.False(definition.TryValidate(null!, out _));
+        Assert.Throws<ArgumentException>(() => Variable.Categorical<string>(Id, MeasurementScale.Nominal));
+        Assert.Throws<ArgumentException>(() => Variable.Categorical(Id, MeasurementScale.Nominal, a, null!));
+        Assert.Throws<ArgumentException>(() => Variable.Categorical(Id, MeasurementScale.Nominal, a, new Category<string>("no", "y", "N")));
+        Assert.Throws<ArgumentException>(() => Variable.Categorical(Id, MeasurementScale.Nominal, b, new Category<string>("YES", "n", "N")));
+        Assert.Throws<ArgumentNullException>(() => new Category<string>("key", null!, "Label"));
+        Assert.Throws<ArgumentException>(() => new Category<int>(" ", 0, "Label"));
+        Assert.Throws<ArgumentException>(() => new Category<int>("key", 0, ""));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Variable.Categorical(Id, MeasurementScale.Interval, a));
+    }
+
+    [Fact]
+    public void QuantityValidatesInStorageUnitsAndChecksTheDeclaredScale()
+    {
+        var bounds = new NumericDomain<decimal>(0, 240);
+        var timer = Variable.Quantity(Id, MeasurementScale.Ratio, KnownUnits.Minute, bounds);
+        timer.Validate(UnitConverter.ConvertExact(new DecimalQuantity(300m, KnownUnits.Second), timer.StorageUnit!).Amount);
+        Assert.False(timer.TryValidate(300m, out _));
+        Assert.Same(KnownUnits.Minute, timer.StorageUnit);
+        var cold = Variable.Quantity(Id, MeasurementScale.Interval, KnownUnits.Celsius, new NumericDomain<decimal>(-80, 25));
+        cold.Validate(-5.2m);
+        Assert.Throws<ArgumentException>(() => Variable.Quantity(Id, MeasurementScale.Ratio, KnownUnits.Celsius, bounds));
+        Assert.Throws<ArgumentException>(() => Variable.Quantity(Id, MeasurementScale.Ordinal, KnownUnits.Second, bounds));
+        Assert.Throws<ArgumentException>(() => Variable.Quantity(Id, MeasurementScale.Absolute, KnownUnits.Second, bounds));
+        Assert.Throws<ArgumentException>(() => Variable.Quantity(Id, MeasurementScale.Absolute, KnownUnits.Percent, bounds));
+        Variable.Quantity(Id, MeasurementScale.Absolute, KnownUnits.One, bounds).Validate(0m);
+        var share = Variable.Quantity(Id, MeasurementScale.Absolute, KnownUnits.Fraction, new NumericDomain<decimal>(0, 1));
+        share.Validate(UnitConverter.ConvertExact(new DecimalQuantity(75, KnownUnits.Percent), share.StorageUnit!).Amount);
+    }
+
+    [Fact]
+    public void CustomDomainsAreInProcessOnly()
+    {
+        var a = Variable.Custom(Id, MeasurementScale.Nominal, new Nonempty());
+        var b = Variable.Custom(Id, MeasurementScale.Nominal, new Nonempty());
+        a.Validate(Guid.NewGuid());
+        Assert.False(a.TryValidate(Guid.Empty, out _));
+        Assert.Equal(DomainKind.Custom, a.DescribeDomain().Kind);
+        Assert.Same(a, VariableCatalogue.Create(a, a).Resolve<Guid>(Id));
+        using var output = new MemoryStream();
+        Assert.Throws<NotSupportedException>(() => CatalogueJson.Write(output, VariableCatalogue.Create(a)));
+        var report = DefinitionCompatibility.Compare(a, b);
+        Assert.False(report.HasSameRepresentation);
+        Assert.Equal("UnsupportedDomain", Assert.Single(report.Differences).Code);
+        Assert.Throws<ArgumentException>(() => Variable.Custom(Id, MeasurementScale.Interval, new NumericDomain<int>(1, 2)));
+    }
+
+    private sealed class Nonempty : IValueDomain<Guid>
+    {
+        public DomainKind Kind => DomainKind.Custom;
+        public bool Contains(Guid value) => value != Guid.Empty;
+    }
+}

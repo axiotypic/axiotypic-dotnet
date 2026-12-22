@@ -1,0 +1,153 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modelling;
+
+namespace Axiotypic.Numerics.Regression;
+
+/// <summary>An upper-tail F test, with the restriction and residual degrees of freedom.</summary>
+public readonly record struct FTestResult(double Statistic, int NumeratorDegreesOfFreedom,
+    int DenominatorDegreesOfFreedom, double PValue);
+
+/// <summary>A fitted mean and pointwise bounds for a mean or a future observation.</summary>
+public readonly record struct PredictionInterval(double Mean, double Lower, double Upper);
+
+public sealed partial class GaussianFit
+{
+    internal override double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor)
+    {
+        ApplyFactor(weights, factor);
+        var estimate = Solution is MultipleLinearRegressionResult model
+            ? model.EstimateLinearCombination(weights) : weights[0] * Coefficients[0];
+        return double.IsFinite(estimate) ? estimate : throw new OverflowException("Contrast estimate overflowed.");
+    }
+
+    private void ApplyFactor(ReadOnlySpan<double> weights, Span<double> factor)
+    {
+        if (Solution is MultipleLinearRegressionResult model)
+        {
+            model.ApplyCovarianceFactor(weights, factor);
+        }
+        else
+        {
+            factor[0] = weights[0] * InterceptStandardError;
+        }
+    }
+
+    /// <summary>Tests one coefficient against zero in the fitted schema's column order.</summary>
+    public TTestResult GetCoefficientTest(int index)
+    {
+        RequireInference();
+        return Solution is MultipleLinearRegressionResult model ? model.GetCoefficientTest(index)
+            : TTest(Contrast.ForColumn(Schema.Columns[index]).EqualTo());
+    }
+
+    /// <summary>Tests one linear restriction against its specified value.</summary>
+    public TTestResult TTest(LinearHypothesis hypothesis)
+    {
+        ArgumentNullException.ThrowIfNull(hypothesis);
+        if (hypothesis.Contrast.RowCount != 1 || hypothesis.Contrast.RowSpan(0).IndexOfAnyExcept(0d) < 0)
+        {
+            throw new ArgumentException("Supply one nonzero contrast row.", nameof(hypothesis));
+        }
+
+        var test = Estimate(hypothesis.Contrast).Test(0, hypothesis.Target[0]);
+        return new TTestResult
+        {
+            Estimate = test.Estimate,
+            StandardError = test.StandardError,
+            Statistic = test.Statistic,
+            DegreesOfFreedom = DegreesOfFreedom,
+            Alternative = AlternativeHypothesis.TwoSided,
+            PValue = test.PValue,
+        };
+    }
+
+    /// <summary>Tests independent linear restrictions jointly with the Gaussian finite-sample F distribution.</summary>
+    public override WaldTestResult WaldTest(LinearHypothesis hypothesis)
+    {
+        ArgumentNullException.ThrowIfNull(hypothesis);
+        RequireFTest();
+        var count = hypothesis.Contrast.RowCount;
+        var test = FTest(WaldStatistic(hypothesis) / count, count);
+        return new(test.Statistic, count, DegreesOfFreedom, test.PValue);
+    }
+
+    /// <summary>Tests the additional columns in this fit against a nested reduction with the same observations.</summary>
+    /// <remarks>Pass a fit of a specification derived with Without. Rows, offsets and retained columns must match.</remarks>
+    public FTestResult CompareNested(GaussianFit reduced)
+    {
+        ArgumentNullException.ThrowIfNull(reduced);
+        RequireFTest();
+        var omitted = CheckNested(reduced);
+
+        // Orthogonal projections give RSS(reduced) - RSS(full) = ||e(reduced) - e(full)||².
+        // Accumulate the norm directly to avoid subtracting nearly equal sums of squares.
+        var ratio = Solution.RelativeResidualDifference(reduced.Solution);
+        var scaled = ratio * Math.Sqrt((double)DegreesOfFreedom / omitted);
+        return FTest(scaled * scaled, omitted);
+    }
+
+    /// <summary>Calculates pointwise t intervals for the conditional means of new rows.</summary>
+    public PredictionInterval[] GetConfidenceIntervals(DesignMatrix rows, Offset? offset = null, double level = 0.95)
+        => Intervals(rows, offset, level, observation: false);
+
+    /// <summary>Calculates pointwise t intervals for independent future observations, including residual variance.</summary>
+    public PredictionInterval[] GetPredictionIntervals(DesignMatrix rows, Offset? offset = null, double level = 0.95)
+        => Intervals(rows, offset, level, observation: true);
+
+    private PredictionInterval[] Intervals(DesignMatrix rows, Offset? offset, double level, bool observation)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        RequireInference();
+        if (level is not (> 0 and < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(level));
+        }
+
+        var means = PredictMean(rows, offset);
+        var critical = new StudentTDistribution(DegreesOfFreedom).UpperQuantile((1 - level) / 2);
+        var result = new PredictionInterval[means.Length];
+        var factor = new double[Rank];
+        for (var i = 0; i < means.Length; i++)
+        {
+            if (double.IsNaN(means[i]))
+            {
+                result[i] = new(double.NaN, double.NaN, double.NaN);
+                continue;
+            }
+
+            ApplyFactor(rows.RowSpan(i), factor);
+            var error = observation ? ResidualStandardDeviation : 0;
+            foreach (var component in factor)
+            {
+                error = double.Hypot(error, component);
+            }
+
+            result[i] = new(means[i], Math.FusedMultiplyAdd(-critical, error, means[i]),
+                Math.FusedMultiplyAdd(critical, error, means[i]));
+        }
+
+        return result;
+    }
+
+    private FTestResult FTest(double statistic, int restrictions) => new(statistic, restrictions, DegreesOfFreedom,
+        new FDistribution(restrictions, DegreesOfFreedom).UpperProbability(statistic));
+
+    private void RequireFTest()
+    {
+        RequireInference();
+        if (IsExact)
+        {
+            throw new InvalidOperationException("An F test requires positive residual variance.");
+        }
+    }
+
+    private protected override void RequireInference()
+    {
+        if (DegreesOfFreedom == 0)
+        {
+            throw new InvalidOperationException("Variance-based inference requires residual degrees of freedom.");
+        }
+    }
+}

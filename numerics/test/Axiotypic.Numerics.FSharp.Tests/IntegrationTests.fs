@@ -1,0 +1,30 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+module Axiotypic.Numerics.FSharp.Tests.IntegrationTests
+
+open System
+open Axiotypic.Numerics.Integration
+open Xunit
+
+[<Fact>]
+let ``sample integrals accept spans and a caller supplied destination`` () =
+    let x = ReadOnlySpan<float>([| 0.0; 0.5; 2.0 |])
+    let y = ReadOnlySpan<float>([| 0.0; 0.25; 4.0 |])
+    let areas = Array.zeroCreate<float> 3
+    Integrate.CumulativeSimpson(y, x, Span<float>(areas))
+    Assert.Equal(1.0 / 24.0, areas[1], 1e-14)
+    Assert.Equal(8.0 / 3.0, Integrate.Simpson(y, x), 1e-14)
+    Assert.Equal(Integrate.Simpson(y, x), areas[2])
+
+[<Fact>]
+let ``fixed and adaptive integration accept a function and report estimates`` () =
+    let density = Func<float, float>(fun x -> exp (-x))
+    let options = IntegrationOptions(AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12)
+    let tail = Integrate.GaussKronrod(density, 0.0, infinity, options)
+    Assert.True(tail.Converged)
+    Assert.Equal(1.0, tail.Value, 1e-12)
+    Assert.InRange(tail.EstimatedAbsoluteError, 0.0, 1.01e-12)
+    let finite = Integrate.EstimateGaussLegendre(density, 0.0, 1.0)
+    Assert.Equal(1.0 - exp -1.0, finite.Value, 1e-14)
+    Assert.Equal(24, finite.Evaluations)

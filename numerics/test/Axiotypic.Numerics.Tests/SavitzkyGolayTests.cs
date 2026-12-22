@@ -1,0 +1,250 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics;
+
+public sealed class SavitzkyGolayTests
+{
+    [Fact]
+    public void FivePointQuadraticHasTheClassicalCentredWeights()
+    {
+        var filter = SavitzkyGolay.Create(5, 2);
+        Assert.Equal(5, filter.WindowLength);
+        Assert.Equal(2, filter.PolynomialOrder);
+        Assert.Equal(0, filter.Derivative);
+        Assert.Equal(1, filter.Delta);
+        double[] numerator = [-3, 12, 17, 12, -3];
+        for (var i = 0; i < numerator.Length; i++)
+        {
+            Assert.Equal(numerator[i] / 35, filter.Coefficients[i], 1e-15);
+        }
+
+        var copy = filter.GetCoefficients(2);
+        Array.Clear(copy);
+        Assert.Equal(17.0 / 35, filter.Coefficients[2], 1e-15);
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(17)]
+    public void PolynomialMomentsAndReflectionParityHoldAtArbitraryPositions(int window)
+    {
+        const double delta = 0.25;
+        for (var derivative = 0; derivative <= 4; derivative++)
+        {
+            var filter = SavitzkyGolay.Create(window, 4, derivative, delta);
+            Assert.Equal(derivative, filter.Derivative);
+            Assert.Equal(delta, filter.Delta);
+            var sign = derivative % 2 == 0 ? 1 : -1;
+            for (var j = 0; j < window; j++)
+            {
+                Assert.Equal(sign * filter.Coefficients[j], filter.Coefficients[window - 1 - j]);
+            }
+
+            foreach (var position in new[] { 0, 0.375, (window - 1) * 0.5, window - 1 })
+            {
+                var weights = filter.GetCoefficients(position);
+                var factorial = 1.0;
+                for (var power = 0; power <= 4; power++)
+                {
+                    if (power > 0)
+                    {
+                        factorial *= power;
+                    }
+
+                    var moment = 0.0;
+                    for (var j = 0; j < window; j++)
+                    {
+                        moment += weights[j] * Math.Pow((j - position) * delta, power);
+                    }
+
+                    Assert.Equal(power == derivative ? factorial : 0, moment, 2e-10);
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(301)]
+    public void InterpolatedEdgesAndInteriorReproduceCubicAndDerivatives(int window)
+    {
+        const double delta = 0.03125;
+        static double Cubic(double x) => 1 + x * (3 + x * (2 - x));
+        var samples = Enumerable.Range(0, window + 19).Select(i => Cubic(delta * i)).ToArray();
+        var smooth = SavitzkyGolay.Filter(samples, window, 3);
+        var first = SavitzkyGolay.Filter(samples, window, 3, derivative: 1, delta: delta);
+        var second = SavitzkyGolay.Filter(samples, window, 3, derivative: 2, delta: delta);
+        var third = SavitzkyGolay.Create(window, 3, derivative: 3, delta: delta);
+        var inPlace = samples.ToArray();
+        third.Filter(inPlace, inPlace);
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var halfStep = window % 2 == 0 && i >= window / 2 && i < samples.Length - window / 2;
+            var x = (i + (halfStep ? 0.5 : 0)) * delta;
+            Assert.Equal(Cubic(x), smooth[i], 5e-12);
+            Assert.Equal(3 + x * (4 - 3 * x), first[i], 2e-11);
+            Assert.Equal(4 - 6 * x, second[i], 1e-10);
+            Assert.Equal(-6, inPlace[i], 2e-9);
+        }
+    }
+
+    [Fact]
+    public void ConstantsArePreservedAcrossExtremeScales()
+    {
+        var smooth = SavitzkyGolay.Create(9, 4);
+        var derivative = SavitzkyGolay.Create(9, 4, derivative: 2);
+        foreach (var value in new[] { 0, -42.125, double.Epsilon, double.MaxValue, double.MinValue })
+        {
+            var constant = Enumerable.Repeat(value, 23).ToArray();
+            foreach (var mode in Enum.GetValues<SavitzkyGolayMode>())
+            {
+                Assert.Equal(constant, smooth.Filter(constant, mode, value));
+                Assert.Equal(new double[constant.Length], derivative.Filter(constant, mode, value));
+            }
+        }
+    }
+
+    [Fact]
+    public void AConstantOffsetDoesNotDominateSmallDerivatives()
+    {
+        var signal = Enumerable.Range(0, 40).Select(i => 1e15 + 0.25 * i).ToArray();
+        var slopes = SavitzkyGolay.Filter(signal, 11, 3, derivative: 1, delta: 0.25);
+        Assert.All(slopes, slope => Assert.Equal(1, slope, 1e-13));
+    }
+
+    [Theory]
+    [InlineData(-900)]
+    [InlineData(900)]
+    public void JointlyScalingValuesAndSpacingPreservesTheSlope(int exponent)
+    {
+        var scale = Math.ScaleB(1, exponent);
+        var signal = Enumerable.Range(-10, 21).Select(i => i * scale).ToArray();
+        var slopes = SavitzkyGolay.Filter(signal, 7, 3, derivative: 1, delta: scale);
+        Assert.All(slopes, slope => Assert.Equal(1, slope, 1e-13));
+    }
+
+    [Fact]
+    public void OddDerivativesIgnoreTheUnpairedCentreAtExtremeScales()
+    {
+        double[] samples = [0, 1e300, 1];
+        var slope = SavitzkyGolay.Create(3, 1, derivative: 1);
+        Assert.All(slope.Filter(samples), value => Assert.Equal(0.5, value, 1e-14));
+        Assert.Equal(0.5, SavitzkyGolay.Filter(samples, 3, 2, derivative: 1)[1], 1e-14);
+        Assert.Equal(0, slope.Filter([2, 1e300, 2], SavitzkyGolayMode.Mirror)[1]);
+    }
+
+    [Fact]
+    public void SecondDerivativesPreserveSmallSamplesBetweenOpposingValues()
+    {
+        var filter = SavitzkyGolay.Create(3, 2, derivative: 2);
+        foreach (var magnitude in new[] { 1e100, 1e300, double.MaxValue })
+        {
+            double[] samples = [magnitude, 1, -magnitude];
+            Assert.All(filter.Filter(samples), value => Assert.Equal(-2, value, 1e-14));
+            Assert.Equal(-2, filter.Filter(samples, SavitzkyGolayMode.Mirror)[1], 1e-14);
+            Assert.Equal(-0.5, SavitzkyGolay.Filter(samples, 3, 2, derivative: 2, delta: 2)[1], 1e-14);
+        }
+    }
+
+    [Fact]
+    public void SmoothingPreservesSmallSamplesBetweenOpposingValues()
+    {
+        var filter = SavitzkyGolay.Create(5, 2);
+        foreach (var magnitude in new[] { 1e100, 1e300, double.MaxValue })
+        {
+            double[] samples = [magnitude, magnitude, 1, -magnitude, -magnitude];
+            Assert.Equal(17.0 / 35, filter.Filter(samples)[2], 1e-14);
+            Assert.Equal(17.0 / 35, filter.Filter([1, -magnitude, -magnitude, magnitude, magnitude],
+                SavitzkyGolayMode.Wrap)[0], 1e-14);
+        }
+    }
+
+    [Fact]
+    public void DegreeZeroPreservesTheMeanAfterCancellation()
+    {
+        var filter = SavitzkyGolay.Create(3, 0);
+        double[] samples = [1e100, 1, -1e100];
+        Assert.All(filter.Filter(samples), mean => Assert.Equal(1.0 / 3, mean));
+        Assert.All(filter.Filter(samples, SavitzkyGolayMode.Wrap), mean => Assert.Equal(1.0 / 3, mean));
+    }
+
+    [Fact]
+    public void DegreeZeroMatchesCompleteWindowAverages()
+    {
+        double[] values = [0, 4, 9, -2, 7, 5, 3, 0, -6, 1];
+        var averages = MovingAverage.Simple(values, 5);
+        var result = SavitzkyGolay.Filter(values, 5, 0);
+        for (var i = 0; i < values.Length; i++)
+        {
+            Assert.Equal(averages[Math.Clamp(i - 2, 0, averages.Length - 1)], result[i], 1e-14);
+        }
+    }
+
+    [Fact]
+    public void FullDegreeAtIntegerSamplesIsIdentityAndExcessDerivativesVanish()
+    {
+        double[] values = [double.MaxValue, 0, 1, 2, -12, double.Epsilon, double.MinValue];
+        Assert.Equal(values, SavitzkyGolay.Filter(values, 1, 0));
+        Assert.Equal(values, SavitzkyGolay.Filter(values, 5, 4));
+        var zero = SavitzkyGolay.Create(5, 3, derivative: 4);
+        Assert.Equal(new double[5], zero.Coefficients.ToArray());
+        Assert.Equal(new double[values.Length], zero.Filter(values));
+    }
+
+    [Fact]
+    public void ReusingTheFilterDoesNotShareMutableSignalStorage()
+    {
+        var filter = SavitzkyGolay.Create(13, 2);
+        var signal = Enumerable.Range(0, 100).Select(i => Math.Sin(i)).ToArray();
+        var expected = filter.Filter(signal);
+        var outputs = new double[16][];
+        Parallel.For(0, outputs.Length, i => outputs[i] = filter.Filter(signal));
+        Array.Clear(signal);
+        foreach (var output in outputs)
+        {
+            Assert.Equal(expected, output);
+        }
+    }
+
+    [Fact]
+    public void InvalidArgumentsAreRejectedBeforeWriting()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("windowLength", () => SavitzkyGolay.Create(0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>("polynomialOrder", () => SavitzkyGolay.Create(3, 3));
+        Assert.Throws<ArgumentOutOfRangeException>("polynomialOrder", () => SavitzkyGolay.Create(3, -1));
+        Assert.Throws<ArgumentOutOfRangeException>("derivative", () => SavitzkyGolay.Create(3, 1, -1));
+        var filter = SavitzkyGolay.Create(3, 1);
+        double[] values = [1, 2, 3, 4];
+        Assert.Throws<NumericsArgumentException>(() => filter.Filter([1, 2], values));
+        Assert.Throws<NumericsArgumentException>(() => filter.Filter(values, values.AsSpan(0, 3)));
+        Assert.Throws<NumericsArgumentException>(() => filter.Filter(values.AsSpan(1), values));
+        Assert.Throws<NumericsArgumentException>(() => filter.Filter(values.AsSpan(0, 3), values.AsSpan(1)));
+        Assert.Throws<ArgumentOutOfRangeException>("mode", () => filter.Filter(values, (SavitzkyGolayMode)42));
+        Assert.Throws<ArgumentOutOfRangeException>("position", () => filter.GetCoefficients(-0.01));
+        Assert.Throws<ArgumentOutOfRangeException>("position", () => filter.GetCoefficients(2.01));
+        Assert.Throws<ArgumentOutOfRangeException>("delta", () => SavitzkyGolay.Create(5, 2, delta: 0));
+        Assert.Throws<ArgumentOutOfRangeException>("delta", () => SavitzkyGolay.Create(5, 2, delta: -1));
+        Assert.Throws<NumericsArgumentException>(() => filter.Filter([]));
+        Assert.Empty(filter.Filter([], SavitzkyGolayMode.Wrap));
+        Assert.Equal<double[]>([1, 2, 3, 4], values);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void RejectsNonfiniteSamplesAndParameters(double bad)
+    {
+        var filter = SavitzkyGolay.Create(3, 1);
+        double[] buffer = [1, 2, 3];
+        Assert.Throws<ArgumentOutOfRangeException>("delta", () => SavitzkyGolay.Create(3, 1, delta: bad));
+        Assert.Throws<ArgumentOutOfRangeException>("position", () => filter.GetCoefficients(bad));
+        Assert.Throws<ArgumentOutOfRangeException>("constantValue", () =>
+            filter.Filter(buffer, buffer, SavitzkyGolayMode.Constant, bad));
+        Assert.Throws<NumericsArgumentException>("values", () => filter.Filter([1, 2, bad], buffer));
+        Assert.Equal<double[]>([1, 2, 3], buffer);
+    }
+}

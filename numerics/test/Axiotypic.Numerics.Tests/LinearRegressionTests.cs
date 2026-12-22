@@ -1,0 +1,371 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+
+namespace Axiotypic.Numerics;
+
+public sealed class LinearRegressionTests
+{
+    [Fact]
+    public void IntegerFits_MatchExactSumsAndProducts()
+    {
+        for (var seed = 0; seed < 100; seed++)
+        {
+            var x = GeneratedSamples.CreateIntegers(seed);
+            var y = GeneratedSamples.CreateIntegers(seed + 101);
+            var n = Math.Min(x.Length, y.Length);
+            var fit = LinearRegression.Fit(x.AsSpan(0, n), y.AsSpan(0, n));
+
+            // Compute the textbook formula with unbounded integers. Subtracting the two terms in xx
+            // would lose all the digits for neighbouring large predictors in double precision.
+            BigInteger sumX = 0, sumY = 0, sumXX = 0, sumYY = 0, sumXY = 0;
+            for (var i = 0; i < n; i++)
+            {
+                sumX += x[i];
+                sumY += y[i];
+                sumXX += (BigInteger)x[i] * x[i];
+                sumYY += (BigInteger)y[i] * y[i];
+                sumXY += (BigInteger)x[i] * y[i];
+            }
+
+            var xx = (n * sumXX) - (sumX * sumX);
+            var yy = (n * sumYY) - (sumY * sumY);
+            var xy = (n * sumXY) - (sumX * sumY);
+            var slope = new ExactFraction(xy, xx);
+            var intercept = new ExactFraction((sumY * xx) - (sumX * xy), n * xx);
+            var variance = new ExactFraction((xx * yy) - (xy * xy), n * xx * (n - 2));
+            var slopeVariance = variance * new ExactFraction(n, xx);
+            var interceptVariance = variance * new ExactFraction(sumXX, xx);
+            var scale = ExactFraction.Sqrt(new(yy, xx)).ToDouble();
+            var interceptScale = (Math.Abs((double)sumY) + (scale * Math.Abs((double)sumX))) / n;
+            Assert.Equal(slope.ToDouble(), fit.Slope, 1e-14 * scale);
+            Assert.Equal(intercept.ToDouble(), fit.Intercept, 1e-14 * interceptScale);
+            AssertRelative(ExactFraction.Sqrt(variance), fit.ResidualStandardDeviation);
+            AssertRelative(ExactFraction.Sqrt(slopeVariance), fit.SlopeStandardError);
+            AssertRelative(ExactFraction.Sqrt(interceptVariance), fit.InterceptStandardError);
+        }
+
+        static void AssertRelative(ExactFraction expected, double actual)
+        {
+            var value = expected.ToDouble();
+            Assert.Equal(value, actual, 1e-14 * value);
+        }
+    }
+
+    [Fact]
+    public void PerfectIntegerLines_KeepTheirExactCoefficients()
+    {
+        for (var seed = 1; seed <= 100; seed++)
+        {
+            var x = GeneratedSamples.CreateChoices(seed, 3 + (seed % 17), 1000);
+            var y = Array.ConvertAll(x, v => (seed * v) - 17);
+            var fit = LinearRegression.Fit(x, y);
+
+            Assert.Equal(seed, fit.Slope);
+            Assert.Equal(-17.0, fit.Intercept);
+            Assert.Equal(1.0, fit.RSquared);
+            Assert.Equal(0.0, fit.ResidualStandardDeviation);
+            Assert.Equal(0.0, fit.PValue);
+        }
+    }
+
+    [Theory]
+    [InlineData(3, 7)]
+    [InlineData(-2, 1)]
+    [InlineData(1, -5)]
+    public void PerfectLine_HasNoResidualError(int slope, int intercept)
+    {
+        int[] x = [-3, 0, 1, 2, 6, 7, 10];
+        var y = Array.ConvertAll(x, v => (double)((v * slope) + intercept));
+        var fit = LinearRegression.Fit(x, y);
+
+        Assert.Equal(slope, fit.Slope);
+        Assert.Equal(intercept, fit.Intercept);
+        Assert.Equal(Math.Sign(slope), fit.Correlation);
+        Assert.Equal(1.0, fit.RSquared);
+        Assert.Equal(0.0, fit.ResidualStandardDeviation);
+        Assert.Equal(0.0, fit.SlopeStandardError);
+        Assert.Equal(0.0, fit.InterceptStandardError);
+        Assert.Equal((fit.Slope, fit.Slope), fit.GetSlopeConfidenceInterval());
+        Assert.Equal((fit.Intercept, fit.Intercept), fit.GetInterceptConfidenceInterval());
+        Assert.Equal(Math.CopySign(double.PositiveInfinity, slope), fit.Statistic);
+        Assert.Equal(0.0, fit.PValue);
+        Assert.Equal(1.0, LinearRegression.Fit(x, y,
+            slope > 0 ? AlternativeHypothesis.Less : AlternativeHypothesis.Greater).PValue);
+    }
+
+    [Fact]
+    public void TwoPoints_FitALineWithoutInference()
+    {
+        double[] x = [1, 5];
+        int[] y = [-1, 7];
+        var fit = LinearRegression.Fit(x, y);
+
+        Assert.Equal(0, fit.DegreesOfFreedom);
+        Assert.Equal(2.0, fit.Slope);
+        Assert.Equal(-3.0, fit.Intercept);
+        Assert.Equal(1.0, fit.Predict(2));
+        Assert.Equal(1.0, fit.Correlation);
+        Assert.True(double.IsNaN(fit.ResidualStandardDeviation));
+        Assert.True(double.IsNaN(fit.SlopeStandardError));
+        Assert.True(double.IsNaN(fit.InterceptStandardError));
+        Assert.True(double.IsNaN(fit.PValue));
+        Assert.True(double.IsNaN(fit.Statistic));
+        Assert.Equal((double.NaN, double.NaN), fit.GetSlopeConfidenceInterval());
+        Assert.Equal((double.NaN, double.NaN), fit.GetInterceptConfidenceInterval());
+    }
+
+    [Fact]
+    public void TwoPoints_HaveUnitCorrelationInEitherDirection()
+    {
+        double[] x = [10.126645355544353, 64.24555553321053];
+        double[] y = [2.8636812711431094, 24.802914552764463];
+        var increasing = LinearRegression.Fit(x, y);
+        var decreasing = LinearRegression.Fit(x, new[] { y[1], y[0] });
+
+        Assert.Equal(1.0, increasing.Correlation);
+        Assert.Equal(-1.0, decreasing.Correlation);
+        Assert.Equal(1.0, increasing.RSquared);
+        Assert.Equal(1.0, decreasing.RSquared);
+        Assert.True(double.IsNaN(increasing.PValue));
+        Assert.True(double.IsNaN(LinearRegression.Fit(x, new[] { 7, 7 }).Correlation));
+        Assert.True(double.IsNaN(LinearRegression.Fit(x, new[] { 7, double.NaN }).Correlation));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FractionalSlope_LeavesNoResidualForAnExactLine(bool includeIntercept)
+    {
+        double[] x = [0, 3, 6];
+        double[] y = [0, 1, 2];
+        var fit = LinearRegression.Fit(x, y, includeIntercept: includeIntercept);
+
+        Assert.Equal(1.0 / 3, fit.Slope);
+        Assert.Equal(0.0, fit.Intercept);
+        Assert.Equal(0.0, fit.ResidualStandardDeviation);
+        Assert.Equal(0.0, fit.SlopeStandardError);
+        Assert.Equal(double.PositiveInfinity, fit.Statistic);
+        Assert.Equal(0.0, fit.PValue);
+    }
+
+    [Fact]
+    public void FractionalSlope_CancelsALargeOriginBeforeRounding()
+    {
+        const long M = 1_000_000_000_000_000_000;
+        long[] x = [M, M + 10, M + 20];
+        long[] y = [M / 10, (M / 10) + 1, (M / 10) + 2];
+        var fit = LinearRegression.Fit(x, y);
+
+        Assert.Equal(0.1, fit.Slope);
+        Assert.Equal(0.0, fit.Intercept);
+        Assert.Equal(0.0, fit.InterceptStandardError);
+        Assert.Equal(0.0, fit.SlopeStandardError);
+        Assert.Equal(0.0, fit.ResidualStandardDeviation);
+    }
+
+    [Fact]
+    public void NeighbouringIntegers_FarFromZeroKeepTheirResidual()
+    {
+        const long M = 1L << 60;
+        long[] x = [0, M, M + 1];
+        long[] y = [0, M, M + 2];
+        var fit = LinearRegression.Fit(x, y);
+
+        Assert.Equal(1.0, fit.Slope);
+        Assert.Equal(-0.5 / M, fit.Intercept, 1e-33);
+        Assert.Equal(Math.Sqrt(0.5), fit.ResidualStandardDeviation, 1e-15);
+        Assert.Equal(Math.Sqrt(0.75) / M, fit.SlopeStandardError, 1e-33);
+        Assert.True(double.IsFinite(fit.Statistic));
+        Assert.InRange(fit.PValue, 4e-19, 5e-19);
+    }
+
+    [Fact]
+    public void TinyResponse_BetweenHugeValuesSurvivesScaling()
+    {
+        double[] x = [-1e200, 0, 1e200];
+        double[] y = [-1e200, 1e-200, 1e200];
+        var fit = LinearRegression.Fit(x, y);
+
+        Assert.Equal(1.0, fit.Slope);
+        Assert.Equal(1e-200 / 3, fit.Intercept, 1e-215);
+        Assert.Equal(Math.Sqrt(2.0 / 3) * 1e-200, fit.ResidualStandardDeviation, 1e-215);
+        Assert.Equal(Math.Sqrt(2.0) / 3 * 1e-200, fit.InterceptStandardError, 1e-215);
+    }
+
+    [Fact]
+    public void TinyResponse_ContributesToTheInterceptEvenWithoutCorrelation()
+    {
+        int[] x = [-1, 1, -1, 1, 0];
+        double[] y = [-1e200, -1e200, 1e200, 1e200, 1e-200];
+        var fit = LinearRegression.Fit(x, y);
+
+        Assert.Equal(0.0, fit.Slope);
+        Assert.Equal(2e-201, fit.Intercept, 1e-216);
+        Assert.Equal(0.0, fit.Statistic);
+        Assert.Equal(1.0, fit.PValue);
+    }
+
+    [Fact]
+    public void FractionalIntercept_PreservesDecimalAndNullableIntegerInputs()
+    {
+        const long M = 1L << 60;
+        NaInt<long>[] x = [M, M + 1, M + 2];
+        decimal[] y = [M + 0.1m, M + 1.1m, M + 2.1m];
+        var fit = LinearRegression.Fit(x, y);
+
+        Assert.Equal(1.0, fit.Slope);
+        Assert.Equal(0.1, fit.Intercept);
+        Assert.Equal(0.0, fit.ResidualStandardDeviation);
+    }
+
+    [Fact]
+    public void ConstantResponse_HasZeroSlopeAndUndefinedCorrelation()
+    {
+        double[] x = [1, 2, 3];
+        double[] y = [double.MaxValue, double.MaxValue, double.MaxValue];
+        var fit = LinearRegression.Fit(x, y);
+
+        Assert.Equal(0.0, fit.Slope);
+        Assert.Equal(double.MaxValue, fit.Intercept);
+        Assert.Equal(0.0, fit.ResidualStandardDeviation);
+        Assert.True(double.IsNaN(fit.Correlation));
+        Assert.True(double.IsNaN(fit.RSquared));
+        Assert.True(double.IsNaN(fit.Statistic));
+        Assert.True(double.IsNaN(fit.PValue));
+    }
+
+    [Fact]
+    public void FixedIntercept_AllowsANonzeroConstantPredictor()
+    {
+        int[] x = [2, 2, 2];
+        int[] y = [2, 4, 6];
+        var fit = LinearRegression.Fit(Series.Create(x), Series.Create(y), includeIntercept: false);
+
+        Assert.False(fit.HasIntercept);
+        Assert.Equal(2, fit.DegreesOfFreedom);
+        Assert.Equal(2.0, fit.Slope);
+        Assert.Equal(0.0, fit.Intercept);
+        Assert.Equal(2.0, fit.ResidualStandardDeviation);
+        Assert.Equal(1 / Math.Sqrt(3), fit.SlopeStandardError, 1e-15);
+        Assert.Equal(6.0 / 7.0, fit.RSquared, 1e-15);
+    }
+
+    [Fact]
+    public void NearlyPerfectLine_HasMeasurableErrorEvenWhenCorrelationRoundsToOne()
+    {
+        double[] x = [-2, -1, 0, 1, 2];
+        var step = Math.ScaleB(1.0, -40);
+        double[] y = [-2, -1, step, 1, 2];
+        var fit = LinearRegression.Fit(x, y);
+
+        Assert.Equal(1.0, fit.Correlation);
+        Assert.Equal(1.0, fit.Slope);
+        Assert.Equal(step / 5, fit.Intercept);
+        Assert.Equal(step * Math.Sqrt(4.0 / 15), fit.ResidualStandardDeviation, 1e-27);
+        Assert.True(double.IsFinite(fit.Statistic));
+        Assert.InRange(fit.PValue, double.Epsilon, 1e-34);
+    }
+
+    [Fact]
+    public void Residuals_CanBeFarSmallerThanTheResponses()
+    {
+        double[] x = [-1e200, 0.0, 1e200];
+        double[] y = [-1e200, 1.0, 1e200];
+        var fit = LinearRegression.Fit(x, y);
+
+        Assert.Equal(1.0, fit.Slope);
+        Assert.Equal(1.0 / 3, fit.Intercept);
+        Assert.Equal(Math.Sqrt(2.0 / 3), fit.ResidualStandardDeviation, 1e-15);
+        Assert.Equal(1e-200 / Math.Sqrt(3), fit.SlopeStandardError, 1e-215);
+        Assert.True(double.IsFinite(fit.Statistic));
+    }
+
+    [Fact]
+    public void LargeIntegerOrigins_CancelBeforeRounding()
+    {
+        const long Start = long.MaxValue - 100;
+        long[] x = [Start, Start + 1, Start + 2, Start + 3];
+        ulong[] y = [.. x.Select(value => (2UL * (ulong)value) + 9)];
+        var fit = LinearRegression.Fit(x, y);
+        Assert.Equal(2.0, fit.Slope);
+        Assert.Equal(9.0, fit.Intercept);
+        Assert.Equal(0.0, fit.SlopeStandardError);
+    }
+
+    [Theory]
+    [InlineData(1020, 1020)]
+    [InlineData(-1074, -1074)]
+    [InlineData(-700, 700)]
+    [InlineData(700, -700)]
+    public void IndependentChangesOfScale_KeepTheInference(int powerX, int powerY)
+    {
+        double[] x = [-4, -1, 2, 5, 8];
+        double[] y = [0, -2, 1, -4, -6];
+        var reference = LinearRegression.Fit(x, y);
+        var fit = LinearRegression.Fit(
+            Array.ConvertAll(x, v => Math.ScaleB(v, powerX)),
+            Array.ConvertAll(y, v => Math.ScaleB(v, powerY)));
+
+        Assert.Equal(reference.Correlation, fit.Correlation);
+        Assert.Equal(reference.PValue, fit.PValue);
+        Assert.Equal(reference.Statistic, fit.Statistic);
+        Assert.Equal(Math.ScaleB(reference.Slope, powerY - powerX), fit.Slope);
+        Assert.Equal(Math.ScaleB(reference.Intercept, powerY), fit.Intercept);
+        Assert.Equal(Math.ScaleB(reference.SlopeStandardError, powerY - powerX), fit.SlopeStandardError);
+        Assert.Equal(Math.ScaleB(reference.InterceptStandardError, powerY), fit.InterceptStandardError);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void NonFiniteValues_PropagateOnEitherSide(bool includeIntercept)
+    {
+        NaInt<int>[] missing = [1, NaInt<int>.Na, 3];
+        int[] sample = [1, 2, 3];
+        Check(LinearRegression.Fit(sample, missing, includeIntercept: includeIntercept));
+        Check(LinearRegression.Fit(missing, sample, includeIntercept: includeIntercept));
+        foreach (var value in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity })
+        {
+            double[] invalid = [1, 2, value];
+            Check(LinearRegression.Fit(invalid, sample, includeIntercept: includeIntercept));
+            Check(LinearRegression.Fit(sample, invalid, includeIntercept: includeIntercept));
+        }
+
+        void Check(LinearRegressionResult result)
+        {
+            Assert.True(double.IsNaN(result.Slope));
+            Assert.Equal(includeIntercept ? double.NaN : 0.0, result.Intercept);
+            Assert.True(double.IsNaN(result.PValue));
+            Assert.True(double.IsNaN(result.Statistic));
+            Assert.True(double.IsNaN(result.Correlation));
+            Assert.True(double.IsNaN(result.SlopeStandardError));
+            Assert.True(double.IsNaN(result.InterceptStandardError));
+            Assert.True(double.IsNaN(result.ResidualStandardDeviation));
+            Assert.True(double.IsNaN(result.Predict(0)));
+        }
+    }
+
+    [Fact]
+    public void InvalidInputs_AreRejected()
+    {
+        int[] x = [3, 2, 1];
+        int[] equal = [1, 1, 1];
+        var series = Series.Create(x);
+        Assert.Throws<ArgumentNullException>(() => LinearRegression.Fit(series, (IReadOnlySeries<int>)null!));
+        Assert.Throws<ArgumentNullException>(() => LinearRegression.Fit((IReadOnlySeries<int>)null!, series));
+        Assert.Throws<NumericsArgumentException>(() => LinearRegression.Fit(x, x.AsSpan(0, 2)));
+        Assert.Throws<NumericsArgumentException>(() => LinearRegression.Fit(x.AsSpan(0, 1), x.AsSpan(0, 1)));
+        Assert.Throws<NumericsArgumentException>(() => LinearRegression.Fit(equal, x));
+        Assert.Throws<NumericsArgumentException>(() => LinearRegression.Fit(new int[3], x, includeIntercept: false));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LinearRegression.Fit(x, x, (AlternativeHypothesis)7));
+
+        var fit = LinearRegression.Fit(x, x);
+        foreach (var level in new[] { 0.0, 1.0, -0.5, double.NaN })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => fit.GetSlopeConfidenceInterval(level));
+            Assert.Throws<ArgumentOutOfRangeException>(() => fit.GetInterceptConfidenceInterval(level));
+        }
+    }
+}

@@ -1,0 +1,57 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+
+namespace Axiotypic.Numerics;
+
+/// <summary>
+/// LINQ-friendly numeric reductions over <see cref="IEnumerable{T}"/> sequences.
+/// The corresponding span-based primitives live on <see cref="SpanPrimitives"/>.
+/// </summary>
+public static partial class Sequence
+{
+    /// <summary>Returns the geometric mean of a non-empty sequence using logarithmic accumulation.</summary>
+    public static T GeometricMean<T>(IEnumerable<T> sequence)
+        where T : struct, ILogarithmicFunctions<T>, IExponentialFunctions<T>
+    {
+        return GeometricMean<T, T>(sequence);
+    }
+
+    /// <summary>Returns <c>exp(mean(log(x)))</c>, converted to <typeparamref name="TResult"/>.</summary>
+    /// <remarks>
+    /// A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in
+    /// <see cref="double"/>. For IEEE 754 types, finite nonnegative inputs that include zero produce zero. A negative
+    /// input produces NaN, which propagates to the result.
+    /// </remarks>
+    public static TResult GeometricMean<T, TResult>(IEnumerable<T> sequence)
+        where T : struct, INumberBase<T>
+        where TResult : struct, ILogarithmicFunctions<TResult>, IExponentialFunctions<TResult>
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        if (sequence.TryGetSpan(out var span))
+        {
+            return SpanPrimitives.GeometricMean<T, TResult>(span);
+        }
+
+        if (NumericsNumberHelper.IsNarrowerThanDouble<TResult>())
+        {
+            return TResult.CreateChecked(GeometricMean<T, double>(sequence));
+        }
+
+        var accumulator = new GeometricMeanAccumulator<TResult>();
+        var count = 0L;
+        foreach (var value in sequence)
+        {
+            accumulator.Add(TResult.CreateChecked(value));
+            count = checked(count + 1);
+        }
+
+        if (count == 0)
+        {
+            EmptySequenceException.Throw();
+        }
+
+        return accumulator.GetMean(count);
+    }
+}

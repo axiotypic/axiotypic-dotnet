@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../Fixtures/observations-v1.json" Link="observations-v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../src/Axiotypic.Measurements.Numerics/Axiotypic.Measurements.Numerics.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Observations/Axiotypic.Observations.csproj" />
+  </ItemGroup>
+</Project>

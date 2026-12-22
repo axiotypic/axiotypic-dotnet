@@ -1,0 +1,121 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modelling;
+
+namespace Axiotypic.Numerics.Regression;
+
+public sealed class ParametricBootstrapTests
+{
+    private static RegressionSpec Example(Response response, Offset? offset = null)
+    {
+        var design = new DesignMatrixBuilder().Intercept()
+            .Continuous("group", new double[] { 0, 0, 0, 1, 1, 1 }).Build();
+        var link = response is GaussianResponse ? Link.Identity : response is BinomialResponse ? Link.Logit : Link.Log;
+        return new RegressionSpec(design, response, link, offset);
+    }
+
+    [Fact]
+    public void GaussianBootstrapMatchesTheExactNullFDistributionAndReplaysInParallel()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var spec = Example(Response.Gaussian([1, 2, 3, 4, 5, 6]), Offset.Fixed([0, 0, 0, 2, 2, 2]));
+        var full = GeneralizedLinearModel.FitGaussian(spec);
+        var small = GeneralizedLinearModel.FitGaussian(spec.Without(full.Schema.Term("group")));
+        var serial = ParametricBootstrapTest.Compare(small, full, 2048, 213, 1, token);
+        var parallel = ParametricBootstrapTest.Compare(small, full, 2048, 213, 4, token);
+        Assert.Equal(1.5, serial.Statistic, 12);
+        Assert.Equal(0, serial.Failed);
+        Assert.Equal(serial.Replicates.ToArray(), parallel.Replicates.ToArray());
+        Assert.Equal((serial.Extreme + 1.0) / 2049, serial.PValue);
+        var p = full.CompareNested(small).PValue;
+        Assert.InRange(Math.Abs(serial.PValue - p), 0, 5 * Math.Sqrt(p * (1 - p) / 2048));
+    }
+
+    [Fact]
+    public void NonTerminalReductionRetainsOriginalColumnsAndRespectsExposure()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var design = new DesignMatrixBuilder().Intercept()
+            .Continuous("group", new double[] { 0, 0, 0, 1, 1, 1 })
+            .Continuous("x", new double[] { 1, 2, 3, 1, 2, 3 }).Build();
+        var spec = new RegressionSpec(design, Response.Poisson([11, 22, 12, 17, 27, 16]), Link.Log,
+            Offset.LogExposure([1d, 2, 1, 1, 2, 1]));
+        var reduced = spec.Without(design.Schema.Term("group"));
+        var small = GeneralizedLinearModel.Fit(reduced);
+        var full = GeneralizedLinearModel.Fit(spec);
+        var test = ParametricBootstrapTest.Compare(small, full, 100, 318, cancellationToken: token);
+        Assert.Equal(LikelihoodRatioTest.Compare(small, full).Statistic, test.Statistic);
+        Assert.Equal(0, test.Failed);
+        Assert.InRange(test.PValue, 1.0 / 101, 1);
+        var replacement = reduced.WithResponse(spec.Response);
+        Assert.Equal([0, 2], replacement.FullColumnIndices);
+        Assert.Same(spec.Offset, replacement.Offset);
+        Assert.Same(reduced.Design, replacement.Design);
+        // Reconstruct the first replicate from its child stream, including the log exposure.
+        var rng = new Philox(((UInt128)0x42535450 << 96) | 318, 0);
+        var copy = Response.Poisson(small.FittedValues.ToArray().Select(rng.NextPoisson).ToArray());
+        var a = GeneralizedLinearModel.Fit(reduced.WithResponse(copy));
+        var b = GeneralizedLinearModel.Fit(spec.WithResponse(copy));
+        Assert.Equal(LikelihoodRatioTest.Compare(a, b).Statistic, test.Replicates[0].Statistic);
+    }
+
+    [Fact]
+    public void SeparationLeavesFailuresInPlaceAndBoundsTheTailProbability()
+    {
+        var spec = Example(Response.Bernoulli([0, 1, 0, 1, 0, 1]));
+        var full = GeneralizedLinearModel.Fit(spec);
+        var small = GeneralizedLinearModel.Fit(spec.Without(full.Schema.Term("group")));
+        var result = ParametricBootstrapTest.Compare(small, full, 512, 14,
+            cancellationToken: TestContext.Current.CancellationToken);
+        // Each three-trial group is constant with probability 1/4. Both must vary for a finite fit.
+        Assert.InRange(result.Failed, 170, 280);
+        Assert.Equal(512, result.Replicates.Count);
+        Assert.Contains(result.Replicates, r => r.FullStatus == FitStatus.Separated && !r.Succeeded);
+        Assert.Equal(result.Replicates.Count(r => !r.Succeeded), result.Failed);
+        Assert.True(double.IsNaN(result.PValue));
+        Assert.Equal((result.Extreme + 1.0) / 513, result.LowerBound);
+        Assert.Equal((result.Extreme + result.Failed + 1.0) / 513, result.UpperBound);
+    }
+
+    [Fact]
+    public void GroupedTrialsAndTiesAreRetained()
+    {
+        var spec = Example(Response.Binomial([8, 9, 10, 9, 10, 8], [16, 18, 20, 18, 20, 16]));
+        var full = GeneralizedLinearModel.Fit(spec);
+        var small = GeneralizedLinearModel.Fit(spec.Without(full.Schema.Term("group")));
+        var result = ParametricBootstrapTest.Compare(small, full, 64, 114,
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(1, result.PValue);
+        Assert.Equal(64, result.Extreme);
+
+        // The first bootstrap data set has fixed, unequal trial counts and null p = 0.5.
+        var rng = new Philox(((UInt128)0x42535450 << 96) | 114, 0);
+        int[] trials = [16, 18, 20, 18, 20, 16];
+        var successes = trials.Select(n => rng.NextBinomial(n, 0.5)).ToArray();
+        var left = successes.Take(3).Sum();
+        var right = successes.Skip(3).Sum();
+        var common = (left + right) / 108.0;
+        static double Gain(int hits, double p) =>
+            hits * Math.Log(hits / (54 * p)) + (54 - hits) * Math.Log((54 - hits) / (54 * (1 - p)));
+        var expected = 2 * (Gain(left, common) + Gain(right, common));
+        Assert.Equal(expected, result.Replicates[0].Statistic, 10);
+    }
+
+    [Fact]
+    public void InvalidComparisonsAndCancellationReturnNoResult()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var spec = Example(Response.Poisson([2, 1, 0, 1, 3, 1]));
+        var full = GeneralizedLinearModel.Fit(spec);
+        var small = GeneralizedLinearModel.Fit(spec.Without(full.Schema.Term("group")));
+        Assert.Throws<ArgumentException>(() => ParametricBootstrapTest.Compare(full, small, 10, 1, cancellationToken: token));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ParametricBootstrapTest.Compare(small, full, 0, 1, cancellationToken: token));
+        Assert.Throws<OperationCanceledException>(() => ParametricBootstrapTest.Compare(small, full, 10, 1,
+            cancellationToken: new CancellationToken(true)));
+        var invalid = spec.WithResponse(Response.Poisson([0, 0, 0, 0, 0, 0]));
+        var failed = GeneralizedLinearModel.Fit(invalid);
+        Assert.Throws<ArgumentException>(() => ParametricBootstrapTest.Compare(small, failed, 10, 1, cancellationToken: token));
+        Assert.Throws<ArgumentException>(() => spec.WithResponse(Response.Gaussian([1, 2, 3, 4, 5, 6])));
+    }
+}

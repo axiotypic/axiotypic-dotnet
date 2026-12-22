@@ -1,0 +1,175 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using Axiotypic.Numerics;
+using Axiotypic.Values.Units;
+
+namespace Axiotypic.Measurements.Numerics.Tests;
+
+public class MeasuredColumnTests
+{
+    private static readonly DefinitionId Id = new("frequency", 1);
+    private static readonly VariableDefinition<int> Counts =
+        Variable.Numeric(new DefinitionId("counts", 1), MeasurementScale.Absolute, new NumericDomain<int>(0, 100));
+
+    private static VariableDefinition<byte> Frequency(byte first, byte second, byte third) =>
+        Variable.Categorical(Id, MeasurementScale.Ordinal,
+            new Category<byte>("never", first, "Never"),
+            new Category<byte>("sometimes", second, "Sometimes"),
+            new Category<byte>("often", third, "Often"));
+
+    [Theory]
+    [InlineData(40, 10, 70)]
+    [InlineData(1, 2, 100)]
+    public void OrderedCodebookSurvivesRecodingAndUnusedLevels(byte first, byte second, byte third)
+    {
+        var definition = Frequency(first, second, third);
+        byte[] codes = [first, third];
+        var column = MeasuredColumn.Bind(definition, codes, "answer");
+        codes[0] = second;
+
+        Assert.Same(definition, column.Definition);
+        Assert.Same(definition, column.SourceDefinition);
+        Assert.True(column.Series.IsOrdinal);
+        Assert.Equal<int>([1, 0, 1], column.Series.CategoryCounts());
+        Assert.Equal("Sometimes", column.Series.ValueLabels[second]);
+        Assert.True(column.TryQuantile(0.5, out var median));
+        Assert.Equal(first, median);
+        Assert.Equal(median, column.Series.CategoryMedian());
+        var domain = Assert.IsType<CategoryDomain<byte>>(definition.Domain);
+        Assert.True(domain.TryGetCategory(median, out var category));
+        Assert.Equal("never", category.Key);
+    }
+
+    [Fact]
+    public void NominalLabelsMayRepeatWithoutInventingAnOrder()
+    {
+        var definition = Variable.Categorical(Id, MeasurementScale.Nominal,
+            new Category<string>("a", "A", "Same"), new Category<string>("b", "B", "Same"),
+            new Category<string>("c", "C", "Third"));
+        string[] values = ["C", "A", "A"];
+        var column = MeasuredColumn.Bind(definition, values.AsSpan(0, 2), "answer");
+        values[0] = "B";
+        Assert.Equal("C", column.Series[0]);
+        Assert.True(column.Series.IsCategorical);
+        Assert.False(column.Series.IsOrdinal);
+        Assert.Equal<int>([1, 0, 1], column.CategoryCounts());
+        Assert.Empty(column.Series.ValueLabels);
+        Assert.Equal("Same", column.Definition.DescribeDomain().Categories[1].Label);
+        Assert.Throws<InvalidOperationException>(() => column.TryQuantile(0.5, out _));
+    }
+
+    [Fact]
+    public void EveryPresentCodeIsCheckedAndInvalidRowsReportTheirOriginalIndex()
+    {
+        var definition = Frequency(40, 10, 70);
+        Assert.Equal(1, Assert.Throws<ProjectionException>(() =>
+            MeasuredColumn.Bind<byte>(definition, [40, 55], "rating")).SourceIndex);
+        Assert.Equal(2, Assert.Throws<ProjectionException>(() =>
+            MeasuredColumn.Project(Counts, [999, 0, -1], [false, true, true], "count", MissingPolicy.Omit)).SourceIndex);
+        Assert.Equal(0, Assert.Throws<ProjectionException>(() =>
+            MeasuredColumn.Project(Counts, [999, -1], [false, true], "count", MissingPolicy.Reject)).SourceIndex);
+        Assert.Throws<ArgumentException>(() => MeasuredColumn.Bind(Counts, [1], " "));
+        Assert.Throws<ArgumentException>(() => MeasuredColumn.Project(Counts, [1], [], "x", MissingPolicy.Omit));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MeasuredColumn.Project(Counts, [], [], "x", (MissingPolicy)255));
+        var unsupported = Variable.Numeric(Id, MeasurementScale.Absolute, new NumericDomain<BigInteger>(0, 100));
+        Assert.Throws<NotSupportedException>(() => MeasuredColumn.Bind(unsupported, [], "counts"));
+    }
+
+    [Fact]
+    public void PreservedValidityDistinguishesZeroAndCountsOnlyPresentCategories()
+    {
+        var definition = Frequency(0, 10, 70);
+        byte[] values = [0, 255, 70, 255];
+        bool[] present = [true, false, true, false];
+        var result = MeasuredColumn.Project(definition, values, present, "rating", MissingPolicy.Preserve);
+        values[0] = 70;
+        present[1] = true;
+        Assert.Equal<byte>([0, 0, 70, 0], result.Values);
+        Assert.Equal<bool>([true, false, true, false], result.Present);
+        Assert.Equal(2, result.MissingCount);
+        Assert.Empty(result.Exclusions);
+        Assert.Equal<int>([1, 0, 1], result.CategoryCounts());
+        Assert.False(result.TryQuantile(0.5, out _));
+        Assert.Equal("rating.present", result.Present!.Name);
+        var frame = MeasuredFrame.Create(result);
+        Assert.Equal(2, frame.Data.Count);
+        Assert.Same(result.Present, frame.Data[1]);
+    }
+
+    [Fact]
+    public void MissingPlaceholdersCannotViolateTheDomain()
+    {
+        var definition = Frequency(40, 10, 70);
+        Assert.Equal(1, Assert.Throws<ProjectionException>(() =>
+            MeasuredColumn.Project<byte>(definition, [40, 0], [true, false], "x", MissingPolicy.Preserve)).SourceIndex);
+        var valid = MeasuredColumn.Project<byte>(definition, [40], [true], "x", MissingPolicy.Preserve);
+        Assert.True(Assert.Single(valid.Present!));
+        var omitted = MeasuredColumn.Project<byte>(definition, [0], [false], "x", MissingPolicy.Omit);
+        Assert.Empty(omitted.Values);
+        Assert.Null(omitted.Present);
+        Assert.Equal<int>([0, 0, 0], omitted.CategoryCounts());
+        Assert.False(omitted.TryQuantile(0.5, out _));
+        Assert.Equal(new ProjectionExclusion(0, ExclusionReason.Missing), Assert.Single(omitted.Exclusions));
+    }
+
+    [Fact]
+    public void DecimalPrecisionAndOriginalUnitRemainExplicit()
+    {
+        var definition = Variable.Quantity(Id, MeasurementScale.Ratio, KnownUnits.Minute, new NumericDomain<decimal>(0, 2));
+        decimal[] data = [1m, 1.0000000000000001m];
+        bool[] present = [true, true];
+        var exact = MeasuredColumn.Project(definition, data, present, "duration", MissingPolicy.Reject);
+        var rounded = MeasuredColumn.ProjectDouble(definition, data, present, "estimate", MissingPolicy.Reject);
+        Assert.Equal(2.0000000000000001m, exact.Values.SumChecked());
+        Assert.Equal(1.00000000000000005m, exact.Values.Mean());
+        Assert.Equal(ProjectionPrecision.Exact, exact.Precision);
+        Assert.Equal(ProjectionPrecision.Approximate, rounded.Precision);
+        Assert.Equal(rounded.Values[0], rounded.Values[1]);
+        Assert.Equal(typeof(double), rounded.Values.ItemType);
+        Assert.Equal(typeof(decimal), rounded.SourceDefinition.ValueType);
+        Assert.Same(KnownUnits.Minute, rounded.SourceDefinition.StorageUnit);
+        Assert.Equal(exact.SourceIndices, rounded.SourceIndices);
+        Assert.Equal(1.0000000000000001m, data[1]);
+        var categories = Variable.Categorical(Id, MeasurementScale.Ordinal,
+            new Category<decimal>("a", data[0], "First"), new Category<decimal>("b", data[1], "Second"));
+        Assert.Throws<NotSupportedException>(() => MeasuredColumn.ProjectDouble(categories, data, present, "x", MissingPolicy.Reject));
+    }
+
+    [Fact]
+    public void ApproximateProjectionKeepsExactlyTheSelectedPrefixAndChecksBeforeRounding()
+    {
+        var definition = Variable.Numeric(Id, MeasurementScale.Ratio, new NumericDomain<decimal>(0, 1));
+        decimal[] data = [0.25m, 1.0000000000000001m, 0.5m, 1m];
+        bool[] present = [true, false, true, true];
+        var dense = MeasuredColumn.ProjectDouble(definition, data, present, "x", MissingPolicy.Omit);
+        Assert.Equal<double>([0.25, 0.5, 1.0], dense.Values);
+        Assert.Equal<int>([0, 2, 3], dense.SourceIndices);
+        var masked = MeasuredColumn.ProjectDouble(definition, data, present, "x", MissingPolicy.Preserve);
+        Assert.Equal<double>([0.25, 0, 0.5, 1.0], masked.Values);
+        Assert.Equal(present, masked.Present);
+
+        present[1] = true;
+        Assert.Equal(1, Assert.Throws<ProjectionException>(() =>
+            MeasuredColumn.ProjectDouble(definition, data, present, "x", MissingPolicy.Omit)).SourceIndex);
+        Assert.False(masked.Present![1]);
+        var sparse = MeasuredColumn.ProjectDouble(definition, data, [false, false, true, false], "x", MissingPolicy.Omit);
+        Assert.Equal(0.5, Assert.Single(sparse.Values));
+        Assert.Equal(2, Assert.Single(sparse.SourceIndices));
+    }
+
+    [Fact]
+    public void NumericOrdinalQuantilesUseObservedRanksWithoutInterpolation()
+    {
+        var definition = Variable.Numeric(Id, MeasurementScale.Ordinal, new NumericDomain<ulong>(0, ulong.MaxValue));
+        var column = MeasuredColumn.Bind(definition, [ulong.MaxValue, ulong.MaxValue - 1], "rank");
+        Assert.False(column.Series.IsCategorical);
+        Assert.True(column.TryQuantile(0.5, out var median));
+        Assert.Equal(ulong.MaxValue - 1, median);
+        Assert.True(column.TryQuantile(1, out var maximum));
+        Assert.Equal(ulong.MaxValue, maximum);
+        Assert.Equal(ulong.MaxValue, column.Values[0]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => column.TryQuantile(double.NaN, out _));
+    }
+}

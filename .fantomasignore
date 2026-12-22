@@ -1,0 +1,8 @@
+# Files that Fantomas skips. Run `dotnet fantomas .` to format the rest.
+
+# Build output, which can hold copies of the scripts below.
+[Bb]in/
+[Oo]bj/
+
+# Scripts that must fail to compile. Their tests expect each error at a fixed line and column.
+**/Invalid/*.fsx

@@ -1,0 +1,65 @@
+# Axiotypic.Bayesian.FSharp
+
+Use `bayes` to compose reusable F# model fragments over the
+[Bayesian graph](../Axiotypic.Bayesian/README.md). Reference this project from source.
+Packaging remains disabled. The core has no dependency on F#.
+
+```fsharp
+open Axiotypic.Bayesian
+open Axiotypic.Bayesian.FSharp
+
+let location name =
+    bayes {
+        let! mu = parameter "mu" (Normal(0., 2.))
+        let! sd = halfNormal "sd" 1.
+        return Normal(mu, sd)
+    }
+    |> scope name
+
+let program =
+    bayes {
+        let! distribution = location "sensor"
+        do! observeValues "readings" distribution [| 0.1; -0.2; 0.4 |]
+    }
+
+let model = build program
+let posterior = model.Sample(NutsOptions(42UL))
+let means = posterior["sensor.mu"].Draws()
+```
+
+A `Step<'T>` runs in a `ModelScope`. Each `build` creates a fresh model. Bind once with
+`let!` to share a parameter. Run the same step under different scopes to declare
+independent parameters with qualified names. Use `return!` to delegate to another
+component and `do!` to register a likelihood. A construction-time `if` can control an
+optional declaration. Symbolic expressions belong to one graph.
+
+`observeValues` copies the input array when the step is created. Inside a delayed
+`bayes` body this happens at build time. Copy mutable data before creating the program
+if subsequent builds should see the same values. Sampling is always explicit.
+
+## Varying intercepts and slopes
+
+Given a binomial or Poisson specification with one correlated intercept and slope,
+use one scale prior per local column and a joint correlation prior.
+
+```fsharp
+open Axiotypic.Modelling
+
+let schools (spec: RegressionSpec) =
+    bayes {
+        let! beta = coefficients "beta" spec.Design.Schema (Normal(0., 1.))
+        let scales = [| HalfNormal(1.); HalfNormal(0.5) |]
+        let prior = GaussianGroupPrior.Correlated(scales, CorrelationPrior.Lkj(2.))
+        let! school = groupEffects "school" spec.Varying[0] prior
+        do! observeMixed "y" spec beta [| school |]
+    }
+```
+
+For Gaussian responses bind an observation scale with `halfNormal` and call
+`observeGaussianMixed "y" spec beta sd [| school |]`. For a hand-built contribution,
+use a population-only specification and `observeWithEffects` or
+`observeGaussianWithEffects`. The core adds any fixed offset once.
+
+See the [full school example](../../../docs/bayesian-fsharp-api.md),
+[public signatures](Bayes.fsi) and [executable checks](../../test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs).
+Use `Step.ofFunc` and `Step.toFunc` to share components with C# as `Func<ModelScope, 'T>`.

@@ -1,0 +1,275 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>Why a No-U-Turn trajectory stopped expanding.</summary>
+public enum NutsTermination
+{
+    /// <summary>A balanced subtree or the full trajectory turned back.</summary>
+    Turning,
+    /// <summary>A leapfrog step failed or the Hamiltonian increased beyond the threshold.</summary>
+    Divergence,
+    /// <summary>The configured number of doublings completed without another stopping condition.</summary>
+    MaximumDepth,
+}
+
+/// <summary>A selected endpoint and diagnostics for one trajectory.</summary>
+/// <param name="State">An independent state with a cached density and gradient at the selected position.</param>
+/// <param name="Termination">The reason expansion stopped.</param>
+/// <param name="Depth">Number of complete doublings admitted, including one that turns the full trajectory.</param>
+/// <param name="LeapfrogSteps">All attempted steps, including those in discarded subtrees.</param>
+/// <param name="MeanAcceptance">Mean of min(1, exp(H₀ − H)) over attempts. Invalid steps contribute zero.</param>
+/// <param name="MaximumEnergyIncrease">Largest positive H − H₀, zero if none, or infinity for a failed step.</param>
+public sealed record NutsTransition(LeapfrogState State, NutsTermination Termination, int Depth,
+    int LeapfrogSteps, double MeanAcceptance, double MaximumEnergyIncrease);
+
+/// <summary>Builds one multinomial No-U-Turn trajectory with a fixed step size and diagonal mass.</summary>
+/// <remarks>
+/// Doubling and recursive stopping follow Hoffman and Gelman (2014), Algorithm 3,
+/// https://jmlr.org/papers/v15/hoffman14a.html. As in Stan, every join is also checked from each end
+/// to the nearest state across the join. Progressive multinomial selection follows
+/// Betancourt (2017), Appendix A.3–A.4, https://arxiv.org/abs/1701.02434.
+/// </remarks>
+public sealed class NutsTrajectory
+{
+    /// <summary>Configures a trajectory with at most 2^maxDepth − 1 leapfrog steps.</summary>
+    public NutsTrajectory(LeapfrogIntegrator integrator, double stepSize, int maxDepth = 10,
+        double maxEnergyIncrease = 1000)
+    {
+        ArgumentNullException.ThrowIfNull(integrator);
+        if (!double.IsFinite(stepSize) || 0.5 * stepSize <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(stepSize), stepSize, "The step size must be positive and finite.");
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxDepth, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxDepth, 30);
+        if (!double.IsFinite(maxEnergyIncrease) || maxEnergyIncrease <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxEnergyIncrease), maxEnergyIncrease,
+                "The energy threshold must be positive and finite.");
+        }
+
+        Integrator = integrator;
+        StepSize = stepSize;
+        MaxDepth = maxDepth;
+        MaxEnergyIncrease = maxEnergyIncrease;
+    }
+
+    /// <summary>Gets the integrator that owns the input and returned states.</summary>
+    public LeapfrogIntegrator Integrator { get; }
+    /// <summary>Gets the positive step magnitude used throughout each trajectory.</summary>
+    public double StepSize { get; }
+    /// <summary>Gets the doubling limit, from one through thirty.</summary>
+    public int MaxDepth { get; }
+    /// <summary>Gets the largest permitted increase relative to the starting Hamiltonian.</summary>
+    public double MaxEnergyIncrease { get; }
+
+    /// <summary>Draws independent momentum with covariance equal to the mass and builds a new trajectory.</summary>
+    /// <remarks>Use this method for successive transitions. The previous evaluation is reused.</remarks>
+    public NutsTransition Transition(LeapfrogState previous, IRandomSource rng)
+        => Transition(previous, rng, CancellationToken.None);
+
+    /// <summary>Refreshes momentum and checks for cancellation before each attempted leapfrog step.</summary>
+    public NutsTransition Transition(LeapfrogState previous, IRandomSource rng, CancellationToken cancellationToken)
+    {
+        Validate(previous, rng);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new Expansion(this, rng, RefreshMomentum(previous, rng), cancellationToken).Run();
+    }
+
+    internal LeapfrogState RefreshMomentum(LeapfrogState previous, IRandomSource rng)
+    {
+        var momentum = new double[Integrator.Dimension];
+        for (var i = 0; i < momentum.Length; i++)
+        {
+            momentum[i] = NormalDistribution.Standard.Sample(rng) / Math.Sqrt(Integrator.InverseMass[i]);
+        }
+
+        return previous.Copy(momentum);
+    }
+
+    /// <summary>Builds from an already refreshed state, preserving the supplied momentum and input buffers.</summary>
+    public NutsTransition Build(LeapfrogState start, IRandomSource rng)
+    {
+        Validate(start, rng);
+        return new Expansion(this, rng, start.Copy(), CancellationToken.None).Run();
+    }
+
+    private void Validate(LeapfrogState state, IRandomSource rng)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(rng);
+        if (state.Integrator != Integrator)
+        {
+            throw new ArgumentException("The state belongs to another integrator.", nameof(state));
+        }
+    }
+
+    // Keep only the time-ordered ends, the selected point and the log of the total relative weight.
+    private readonly record struct Tree(LeapfrogState Left, LeapfrogState Right, LeapfrogState Selected, double LogWeight)
+    {
+        internal LeapfrogState Edge(bool forward) => forward ? Right : Left;
+
+        // Children are disjoint, but a leaf uses one object for both ends and its selected point.
+        // Return each distinct endpoint that the joined tree no longer needs exactly once.
+        internal void RecycleExcept(Tree retained, Stack<LeapfrogState> available)
+        {
+            if (!retained.Contains(Left))
+            {
+                available.Push(Left);
+            }
+
+            if (Right != Left && !retained.Contains(Right))
+            {
+                available.Push(Right);
+            }
+
+            if (Selected != Left && Selected != Right && !retained.Contains(Selected))
+            {
+                available.Push(Selected);
+            }
+        }
+
+        private bool Contains(LeapfrogState state) => state == Left || state == Right || state == Selected;
+    }
+
+    // Scratch and counters belong to one transition. No state is shared between calls.
+    private sealed class Expansion(NutsTrajectory settings, IRandomSource rng, LeapfrogState start, CancellationToken cancellationToken)
+    {
+        private readonly Stack<LeapfrogState> _available = new();
+        private readonly double _initialEnergy = start.Hamiltonian;
+        private int _steps;
+        private double _acceptance;
+        private double _increase;
+        private NutsTermination _termination = NutsTermination.MaximumDepth;
+
+        internal NutsTransition Run()
+        {
+            var tree = new Tree(start, start, start, 0);
+            var depth = 0;
+            while (depth < settings.MaxDepth)
+            {
+                var forward = rng.NextDouble() < 0.5;
+                if (Grow(tree.Edge(forward), depth, forward) is not { } extension)
+                {
+                    // A stop within the proposed half invalidates that entire half.
+                    break;
+                }
+
+                var turned = Turns(tree, extension, forward);
+                tree = Join(tree, extension, forward, doubling: true);
+                depth++;
+                if (turned)
+                {
+                    // This complete doubling is eligible even though the next one is forbidden.
+                    _termination = NutsTermination.Turning;
+                    break;
+                }
+            }
+
+            return new NutsTransition(tree.Selected, _termination, depth, _steps, _acceptance / _steps, _increase);
+        }
+
+        private Tree? Grow(LeapfrogState edge, int depth, bool forward)
+        {
+            if (depth == 0)
+            {
+                return Step(edge, forward);
+            }
+
+            if (Grow(edge, depth - 1, forward) is not { } first ||
+                Grow(first.Edge(forward), depth - 1, forward) is not { } second)
+            {
+                return null;
+            }
+
+            // A turn discards the pair, so there is nothing to select.
+            if (Turns(first, second, forward))
+            {
+                _termination = NutsTermination.Turning;
+                return null;
+            }
+
+            return Join(first, second, forward, doubling: false);
+        }
+
+        // Two halves can each stop just short of a turn. Their join can then span a whole period, with ends
+        // that move apart again. The checks from each end to the nearest state of the other half catch this.
+        // Call this before Join, which recycles the inner ends.
+        private static bool Turns(Tree first, Tree second, bool forward)
+        {
+            var (left, right) = forward ? (first, second) : (second, first);
+            return Turns(left.Left, right.Right) || Turns(left.Left, right.Left) || Turns(left.Right, right.Right);
+        }
+
+        private static bool Turns(LeapfrogState left, LeapfrogState right)
+        {
+            // In mass-whitened coordinates the displacement is M^(1/2) Δq and the momentum
+            // is M^(-1/2) p. The two factors cancel in each endpoint dot product.
+            var start = 0.0;
+            var end = 0.0;
+            for (var i = 0; i < left.Position.Length; i++)
+            {
+                var distance = right.Position[i] - left.Position[i];
+                start += distance * left.Momentum[i];
+                end += distance * right.Momentum[i];
+            }
+
+            return !(start > 0 && end > 0);
+        }
+
+        private Tree? Step(LeapfrogState edge, bool forward)
+        {
+            _steps++;
+            if (_available.TryPop(out var next))
+            {
+                edge.CopyTo(next);
+            }
+            else
+            {
+                next = edge.Copy();
+            }
+
+            var size = forward ? settings.StepSize : -settings.StepSize;
+            cancellationToken.ThrowIfCancellationRequested();
+            var error = settings.Integrator.TryStep(next, size)
+                ? next.Hamiltonian - _initialEnergy : double.PositiveInfinity;
+            if (!double.IsFinite(error))
+            {
+                _increase = double.PositiveInfinity;
+                _termination = NutsTermination.Divergence;
+                return null;
+            }
+
+            _acceptance += Math.Exp(Math.Min(0, -error));
+            _increase = Math.Max(_increase, error);
+            if (error > settings.MaxEnergyIncrease)
+            {
+                _termination = NutsTermination.Divergence;
+                return null;
+            }
+
+            return new Tree(next, next, next, -error);
+        }
+
+        private Tree Join(Tree first, Tree second, bool forward, bool doubling)
+        {
+            // Inside a fresh subtree sample in proportion to the two weights. When doubling
+            // the trajectory, bias towards the new half with min(1, new / old).
+            var peak = Math.Max(first.LogWeight, second.LogWeight);
+            var a = Math.Exp(first.LogWeight - peak);
+            var b = Math.Exp(second.LogWeight - peak);
+            var probability = doubling ? Math.Exp(Math.Min(0, second.LogWeight - first.LogWeight)) : b / (a + b);
+            var selected = rng.NextDouble() < probability ? second.Selected : first.Selected;
+            var combined = new Tree(forward ? first.Left : second.Left, forward ? second.Right : first.Right,
+                selected, peak + Math.Log(a + b));
+            first.RecycleExcept(combined, _available);
+            second.RecycleExcept(combined, _available);
+            return combined;
+        }
+    }
+}

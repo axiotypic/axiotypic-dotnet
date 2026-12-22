@@ -1,0 +1,105 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Values.Units;
+
+namespace Axiotypic.Measurements.Tests;
+
+public class CatalogueTests
+{
+    private static readonly DefinitionId Id = new("question", 1);
+    private static readonly DefinitionId Next = new("question", 2);
+    private static readonly string[] ChangedPaths = ["scale", "quantityKind", "unit", "metadata.propertyKey",
+        "metadata.populationKey", "domain.minimum", "domain.maximum"];
+
+    [Fact]
+    public void SnapshotsRetainExactRevisionsAndReportTypeAndIdentityErrors()
+    {
+        var old = Variable.Numeric(Id, MeasurementScale.Ordinal, new NumericDomain<int>(1, 5));
+        var replacement = Variable.Numeric(Next, MeasurementScale.Ordinal, new NumericDomain<int>(1, 6));
+        IVariableDefinition[] source = [old];
+        var first = VariableCatalogue.Create(source);
+        source[0] = replacement;
+        var both = first.WithDefinitions(replacement);
+        Assert.False(first.TryResolve<int>(Next, out var missing, out var failure));
+        Assert.Null(missing);
+        Assert.Equal("UnknownDefinition", failure.Code);
+        Assert.Equal(Next, failure.DefinitionId);
+        Assert.Throws<KeyNotFoundException>(() => both.Resolve<int>(new DefinitionId("Question", 1)));
+        Assert.Throws<InvalidOperationException>(() => both.Resolve<decimal>(Id));
+        Assert.False(both.TryResolve<decimal>(Id, out _, out var wrongType));
+        Assert.Equal("ValueTypeMismatch", wrongType.Code);
+        Assert.True(both.TryResolve<int>(Id, out var resolved, out var success));
+        Assert.Null(success);
+        Assert.Same(old, resolved);
+        Assert.Equal(new[] { Id, Next }, both.Definitions.Select(d => d.Id));
+        Parallel.For(0, 500, i => Assert.Same(i % 2 == 0 ? old : replacement, both.Resolve<int>(i % 2 == 0 ? Id : Next)));
+    }
+
+    [Fact]
+    public void InvalidDefinitionsNameTheParameterOfTheCalledMethod()
+    {
+        Assert.Throws<ArgumentNullException>("definitions", () => VariableCatalogue.Create(null!));
+        Assert.Throws<ArgumentException>("definitions", () => VariableCatalogue.Create([null!]));
+        var empty = VariableCatalogue.Create();
+        Assert.Throws<ArgumentNullException>("additions", () => empty.WithDefinitions(null!));
+        Assert.Throws<ArgumentException>("additions", () => empty.WithDefinitions([null!]));
+    }
+
+    [Fact]
+    public void TranslationAndNominalDisplayOrderPreserveTheFirstPresentation()
+    {
+        var first = Variable.Categorical(Id, MeasurementScale.Nominal,
+            new Category<byte>("no", 0, "No"), new Category<byte>("yes", 1, "Yes"));
+        var translated = Variable.Categorical(Id, MeasurementScale.Nominal,
+            [new Category<byte>("yes", 1, "Oui"), new Category<byte>("no", 0, "Non")],
+            new VariableMetadata(Label: "Réponse"));
+        var comparison = DefinitionCompatibility.Compare(first, translated);
+        Assert.True(comparison.HasSameId);
+        Assert.True(comparison.HasSameRepresentation);
+        Assert.Empty(comparison.Differences);
+        Assert.Same(first, Assert.Single(VariableCatalogue.Create(first, translated).Definitions));
+        var changed = Variable.Categorical(Id, MeasurementScale.Nominal,
+            new Category<byte>("yes", 2, "Yes"), new Category<byte>("no", 0, "No"));
+        Assert.Equal("domain.categories[1].code", Assert.Single(DefinitionCompatibility.Compare(first, changed).Differences).Path);
+    }
+
+    [Fact]
+    public void OrdinalReorderingRejectsTheWholeAddition()
+    {
+        var a = new Category<int>("low", 40, "Low");
+        var b = new Category<int>("high", 10, "High");
+        var first = Variable.Categorical(Id, MeasurementScale.Ordinal, a, b);
+        var second = Variable.Categorical(Next, MeasurementScale.Ordinal, a, b);
+        var other = Variable.Categorical(Id, MeasurementScale.Ordinal, b, a);
+        var comparison = DefinitionCompatibility.Compare(first, second);
+        Assert.False(comparison.HasSameId);
+        Assert.True(comparison.HasSameRepresentation);
+        var catalogue = VariableCatalogue.Create(first);
+        var failure = Assert.Throws<DefinitionConflictException>(() => catalogue.WithDefinitions(second, other));
+        Assert.Equal(Id, failure.Id);
+        Assert.Equal(1, failure.Index);
+        Assert.Contains(failure.Report.Differences, d => d.Path == "domain.categories[0].key" && d.Code == "DefinitionConflict");
+        Assert.Same(first, Assert.Single(catalogue.Definitions));
+        Assert.False(catalogue.TryResolve<int>(Next, out _, out _));
+    }
+
+    [Fact]
+    public void CompatibilityReportsSemanticAndRepresentationDifferences()
+    {
+        var duration = Variable.Quantity(Id, MeasurementScale.Ratio, KnownUnits.Minute, new NumericDomain<decimal>(0, 10),
+            new VariableMetadata("practice", "students"));
+        var length = Variable.Quantity(Id, MeasurementScale.Interval, KnownUnits.Metre, new NumericDomain<decimal>(1, 11));
+        var report = DefinitionCompatibility.Compare(duration, length);
+        Assert.False(report.HasSameRepresentation);
+        Assert.Equal(ChangedPaths, report.Differences.Select(d => d.Path));
+        var seconds = Variable.Quantity(Id, MeasurementScale.Ratio, KnownUnits.Second, new NumericDomain<decimal>(0, 10),
+            duration.Metadata);
+        Assert.Equal("unit", Assert.Single(Assert.Throws<DefinitionConflictException>(() =>
+            VariableCatalogue.Create(duration, seconds)).Report.Differences).Path);
+        var category = Variable.Categorical(Id, MeasurementScale.Nominal, new Category<bool>("yes", true, "Yes"));
+        var differences = DefinitionCompatibility.Compare(duration, category).Differences;
+        Assert.Contains(differences, d => d.Path == "domain.kind");
+        Assert.Contains(differences, d => d.Path == "valueType");
+    }
+}

@@ -1,0 +1,261 @@
+# Managed execution and integration
+
+[Plan and workstreams](machine-learning-plan.md) · [API](machine-learning-api.md) · [Gaussian processes](gaussian-processes.md)
+
+## Dependency direction
+
+Keep CPU training, scoring and model loading usable in a .NET process without a Python installation,
+native BLAS, a device runtime or an ML.NET context. Use the [pinned SDK](../global.json),
+[net11.0 and AOT checks](../Directory.Build.props) and
+[central tensor package](../Directory.Packages.props). Treat these as proposed boundaries.
+Create an assembly when it has a tested consumer or isolates an optional dependency.
+
+| Proposed component | Direct dependencies and responsibility |
+| --- | --- |
+| `Axiotypic.Numerics` | Existing numerical primitives and [optimizers](../numerics/Optimization.md), reusable matrix operations, solver diagnostics and the [shared stream registry](#random-streams). Stream E adds parameter blocks, SGD and Adam to the `Axiotypic.Numerics.Optimization` namespace. |
+| `Axiotypic.Numerics.GaussianProcesses` | Numerics. Stream D owns kernels, spectral densities, basis evaluation and spectral scaling for both Bayesian and Learning. |
+| `Axiotypic.Numerics.AutomaticDifferentiation` | Numerics. Stream E owns operation plans and reverse-mode rules after the [comparison](#sharing-derivatives). |
+| `Axiotypic.Learning` | Numerics. Plans, fitted transforms, estimators, evaluation, CPU options and native model state. Use L-BFGS for penalized logistic regression. |
+| `Axiotypic.Learning.GaussianProcesses` | Learning, Numerics and Numerics.GaussianProcesses. Conditioning, approximation algorithms, diagnostics and probabilistic predictions. Use L-BFGS and L-BFGS-B for hyperparameter fitting. |
+| `Axiotypic.Learning.Neural` | Learning, Numerics and Numerics.AutomaticDifferentiation. Layers, batches, training steps, inference snapshots and checkpoints. |
+| `Axiotypic.Learning.Modelling` | Learning and Modelling. Bind named feature recipes. Adapt schema-aware fits from `Axiotypic.Numerics.Regression`. |
+| `Axiotypic.Learning.Bayesian` | Learning, Bayesian and the requisite model packages. Map priors, posterior predictions and compatible parameters. |
+| `Axiotypic.Learning.FSharp` | Learning and FSharp.Core. Optional functional helpers. Keep direct F# access to all extensions. |
+| `Axiotypic.Learning.MLNet`, `.Onnx`, `.OnnxRuntime` | Separate adapters for ML.NET, ONNX graph interchange and optional runtime execution. Only the last needs ONNX Runtime. |
+
+Place the two numerical extensions in `numerics/src/`. Each references the base library.
+Keep all Numerics projects free of Learning and Bayesian dependencies. Bayesian calls the
+numerical GP operations directly for curves and can use the optimizers for MAP estimation.
+Only the optional Learning bridge needs both model families.
+
+The optimizers request a scalar objective and a gradient in a buffer that they supply. The caller
+can provide analytic gradients, a compiled Bayesian target or an automatic differentiation plan.
+This lets GP and logistic fitting use L-BFGS before the derivative engine is shared. The caller
+owns the likelihood, penalty, parameter transforms and sign of the objective.
+
+## Tensor and precision policy
+
+* Use [`Tensor<T>`](https://learn.microsoft.com/en-us/dotnet/api/system.numerics.tensors.tensor-1?view=net-11.0-pp)
+  or array-backed memory to retain a batch. Pass `ReadOnlyTensorSpan<T>` and `TensorSpan<T>` to
+  synchronous kernels. Specialize contiguous paths, preserve logical order on strided views and
+  pack once when a reused tile merits it. Check products, lengths, strides and overlap before writing.
+* Use [generic math](https://learn.microsoft.com/en-us/dotnet/standard/generics/math) with the narrowest
+  operation constraints. Use `INumberBase<T>` and checked conversion at numeric input boundaries,
+  `IFloatingPointIeee754<T>` for kernels needing IEEE floating-point operations and narrower
+  interfaces for simple arithmetic. Checked conversion can still round. Document the tested types
+  separately from the generic constraint.
+* Start with `double` for statistical fits, GP factors, log densities and metrics. Test `float` and
+  `double` for dense products and neural models. Accumulate sensitive loss statistics in `double`.
+  Require explicit narrowing for export. Keep class IDs integral. Defer half precision and quantization
+  until accuracy, accumulation and overflow policies are specified.
+* The installed `System.Numerics.Tensors` 11.0.1 supplies
+  [`TensorPrimitives`](https://learn.microsoft.com/en-us/dotnet/api/system.numerics.tensors.tensorprimitives)
+  for dot products, multiply-add, norms, elementary functions and activations. Use the span operations
+  for contiguous rows. A flattened softmax mixes samples, so normalize on the class axis. Use a
+  max-shifted log-sum-exp and a direct loss from logits. Check logits ±1000 and tied maxima.
+* The package's `Dot` and elementwise `Multiply` do not provide a general matrix product.
+  Benchmark a blocked `C = α op(A) op(B) + β C` in Numerics. Cover transpose flags for gradients,
+  matrix-vector and skinny matrices, tail handling, symmetric updates and multiple right-hand sides.
+  First compare scalar, row-dot and row multiply-add kernels. Add packing, vector intrinsics or
+  specialized shapes only with measured benefits and a portable fallback.
+* Add compressed sparse rows once high-dimensional inputs justify them. Require sorted column
+  indices and explicit duplicate and zero rules. Centering can destroy sparsity. Offer scale-only
+  transforms, report conversion costs and refuse implicit unbounded densification.
+
+## Parallel execution
+
+Pass an immutable execution policy and cancellation token per call. Use one worker and memory budget
+for the entire operation. Prefer independent folds, candidates, trees or chains. For a single large fit,
+assign disjoint matrix or kernel tiles to workers. Give each child a share of the budget or run it
+serially. Do not enable nested unrestricted `Parallel.For` calls. Benchmark the serial crossover for
+each kernel. Stop on cancellation between batches, blocks or iterations and reclaim rented buffers.
+
+A [ref struct](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/ref-struct)
+cannot safely be kept in a task closure. Partition owned arrays, memory or tensors. Construct spans
+inside each worker. Run borrowed span calls synchronously, or copy to owned scratch under an explicit
+policy. Keep prediction scratch private. Offer workspace sizing and caller-provided buffers where
+profiling warrants it. Bound prefetch, return rentals in `finally` and never expose a pool buffer
+through a fitted object.
+
+Keep fixed logical blocks and a fixed merge order in deterministic mode. Repeatable draws and
+splits do not guarantee bitwise floating-point agreement across hardware or runtime versions.
+
+### Random streams
+
+Use `FitOptions.Seed` as the single seed for a Learning run. Validation passes the same options
+to splitting and training. Standalone fits and neural training take the same options. When the
+seed is omitted, generate it once at the outer call and record it with the results.
+
+Stream A adds one versioned operation registry and checked Philox factory in `Axiotypic.Numerics`.
+Move the [Bayesian operation values](../bayesian/src/Axiotypic.Bayesian/InferenceStreams.cs)
+there before allocating Learning IDs. Replace the internal enum with calls to the shared factory.
+Keep Bayesian replay vectors unchanged. Assign each operation a permanent ID and reject unknown
+or reused IDs.
+
+| Field | Bayesian | Learning |
+| --- | --- | --- |
+| Seed bits 0–63 | User seed | `FitOptions.Seed` |
+| Bits 64–95 | Update number | Run index, zero for the initial run |
+| Bits 96–127 | Fit 1, update 2, move 3, prior 4, predict 5, resample 6, update prediction 7 | Proposed split 256, initialization 257, shuffle 258, bootstrap 259, dropout 260 |
+| Philox child index | Chain | Stable logical job index within the operation |
+
+Assign child indices by a checked enumeration of the relevant dimensions, such as fold,
+candidate, tree, epoch and batch. Exclude candidate and fold from the initial split operation so
+all candidates use the same partitions. Record the scheme, dimensions and index order. Reject
+overflow. Test distinct operations, worker counts, scheduling permutations and resumed runs.
+
+### Performance checks
+
+Start from the [existing factorization measurements](../numerics/benchmarks/Linear-algebra-performance.md).
+Measure Release builds on Windows and Linux, x64 and Arm64, at one worker and a bounded parallel
+setting. Record CPU, ISA, runtime, precision, layout, elapsed time, allocations, peak workspace,
+throughput and error against the serial result. Separate setup, fit, first prediction and warm reuse.
+
+| Job | Representative experiment | Decision |
+| --- | --- | --- |
+| Dense kernels | 32×32, 256×256, 4096×32 times 32×64, padded and transposed, both precisions | Choose layout, packing and worker thresholds per shape |
+| Regression | 10,000×16 and 1,000×256, repeated folds and batch sizes 1 and 512 | Compare transform cost with solver cost. Target no per-row allocations in warm dense scoring. |
+| GP | 128, 512, 2,048 training rows, 1 and 256 queries, marginal vs joint | Separate covariance construction, factorization, solves and retained memory |
+| Training | Fixed batches for a two-layer network and repeated log-density evaluations | Track samples per second, gradient error, peak saved activations and optimization progress |
+
+Publish results before enabling a fast path by default. Avoid wall-clock pass/fail tests on shared CI.
+Add allocation and correctness tests for steady-state hot paths. Run trimmed and
+[Native AOT](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/) smoke consumers
+for the managed core. The root build sets `IsAotCompatible` on libraries. Test each adapter in a
+trimmed and AOT-published consumer before claiming support. If a dependency prevents support,
+set `IsAotCompatible` to `false` only in the affected adapter project, document the specific blocker
+there and publish the tested deployment modes. Keep the core checks enabled.
+
+For future GPUs keep operation semantics, shape and dtype independent of CPU scheduling. Revisit
+buffer placement, transfers, asynchronous completion and precision together once real workloads
+justify it.
+
+## Sharing derivatives
+
+The Bayesian graph evaluates a scalar log density over double positions.
+It handles scalar/vector operations, broadcasting, gathers and products with fixed matrices.
+Neural training needs two variable operands, multidimensional shapes, reusable batch inputs and mutable
+optimizer state. Exact GP conditioning at fixed parameters needs no graph.
+
+1. Keep `ILogDensity.Evaluate(position, gradient)` and its rejection behavior stable. Compare
+   a shared Gaussian design and binary logistic loss in direct Numerics code and graph code.
+   A minimizer consumes negative log density and the negated gradient. Keep parameter order,
+   transforms and any density Jacobians explicit.
+2. Prototype a shape-checked list of operations with stable input, parameter and buffer slots,
+   forward kernels and reverse vector–Jacobian products. Capture concrete graphs by explicit
+   construction. Interpret the plan with precomputed workspace offsets so AOT needs no runtime
+   code emission. Keep only activations needed on the reverse pass. Record shared parameters once.
+3. Require parity on fixed values, central differences, repeated gathers, scalar and row broadcasting,
+   tied weights, invalid positions, parallel evaluation and allocations. Check `dX = dY Wᵀ`,
+   `dW = Xᵀ dY` and a row sum for `db` when `Y = XW + b`. Validate directional derivatives for
+   large inputs. Use analytic GP gradients before adding general solve and Cholesky reverse rules.
+4. If parity and performance hold, move common operations and reverse rules to
+   `Axiotypic.Numerics.AutomaticDifferentiation`.
+   If the general plan penalizes small densities, retain the specialized evaluator and share the rules.
+   The probabilistic frontend owns priors, constraints and sampling. Training owns optimizer state.
+   Neither frontend should depend on the other's execution loop.
+
+### First neural training step
+
+Proposed C# and F# calls below use the same types. `batches` supplies owned features `[B,4]` and
+integer class labels `[B]`. The network infers input widths once. The last layer returns two logits.
+
+```csharp
+var network = Networks.Sequential<float>(4, Layers.Dense(8), Layers.Relu(), Layers.Dense(2));
+var options = new FitOptions(seed: 7);
+var training = network.Train(Losses.CrossEntropyFromLogits(), Optimizers.Adam(0.001), options);
+foreach (var batch in batches)
+    training.Step(batch);
+var predictor = training.Snapshot();
+```
+
+```fsharp
+let layers = [| Layers.Dense(8); Layers.Relu(); Layers.Dense(2) |]
+let network = Networks.Sequential<float32>(4, layers)
+let options = FitOptions(seed = 7)
+let training = network.Train(Losses.CrossEntropyFromLogits(), Optimizers.Adam(0.001), options)
+for batch in batches do
+    training.Step(batch) |> ignore
+let predictor = training.Snapshot()
+```
+
+* Start with a deterministic shuffled batch source, explicit final short batch, dense, bias,
+  ReLU, stable squared and cross-entropy losses, SGD and Adam. Expose loss reduction and metric counts.
+  A higher-level `Fit` should use the same step with validation, early stopping and progress callbacks.
+* A step computes gradients, checks finiteness, clips if requested and applies scheduled updates
+  once per parameter. Advance running statistics, random state and step counter consistently.
+  Keep full-batch line search separate from stochastic update rules. Share parameter blocks, freezing
+  and convergence diagnostics with GP optimization.
+* Add branches, shared layers and multiple heads through explicit inputs and outputs. Require
+  train/evaluation tests for dropout and normalization. Scoring snapshots freeze buffers and omit
+  training-only operations. Compare one update to hand calculations and overfit a tiny fixed dataset.
+  Check an interrupted and resumed run against an uninterrupted one, including the next batch.
+* For a Bayesian network, bind selected parameter slots to priors in the optional bridge and
+  evaluate the same forward expression for a specified weight draw. Reject incompatible stochastic
+  training operations. Test a single linear layer against the analytic Gaussian case first.
+
+## Persistence
+
+Version a data-only native format. Store schema, transform order, learned constants, class order,
+dtype, shapes and model state. Start with an explicit manifest and named tensor payloads. Reject
+unsupported versions, unknown steps, inconsistent dimensions, excessive lengths and arbitrary
+type activation. Load only registered implementations. Test truncation and forward incompatibility.
+
+Separate scoring snapshots, resumable training checkpoints and posterior archives. Checkpoints add
+optimizer moments, scheduler and step state, RNG state, data ordering and batch position. Score-only
+files exclude them. A GP or nearest-neighbor predictor may retain observations or information derived
+from them. Describe retained data before saving. Test a clean-process reload and prediction in both
+languages. Require an explicit export capability check for each target format.
+
+## ML.NET
+
+1. Implement two-way [`IDataView`](https://github.com/dotnet/machinelearning/blob/main/src/Microsoft.ML.DataView/IDataView.cs)
+   conversion first. Project only active columns and read typed getters into bounded batches.
+   Reused cursor buffers must be consumed or copied before advancing. Handle unknown row counts,
+   disposal, cancellation and the single-cursor case. Start serially. Preserve row identity when
+   adding cursor sets. Declare whether fitting needs replay, caching or full materialization.
+2. Map fixed-length [`VBuffer<T>`](https://github.com/dotnet/machinelearning/blob/main/src/Microsoft.ML.DataView/VBuffer.cs)
+   vectors using logical length and sparse indices. Implicit numeric entries are zeros. Reject
+   variable widths until a padding policy exists. Preserve slot names and key metadata.
+   [Key zero](https://github.com/dotnet/machinelearning/blob/main/src/Microsoft.ML.DataView/KeyDataViewType.cs)
+   denotes missing. Map positive keys to explicit labels and reverse that mapping on output.
+   Check duplicate columns, unknown keys and narrowing before scoring.
+3. Demonstrate an ML.NET transform feeding ridge and an Axiotypic predictor producing a view
+   consumable by an ML.NET evaluator. Map regression to `Score`, binary classification to
+   `Score`, `PredictedLabel` and, when available, `Probability`. Specify score orientation and
+   label types. Keep the original rows and expose scores lazily when the predictor allows it.
+4. Prototype a pipeline stage using **public APIs only**. Check `IEstimator<T>`, `ITransformer`,
+   schema propagation, row mapping and save/load in a fresh process. The reviewed
+   [schema column constructor](https://github.com/dotnet/machinelearning/blob/23a589d6c1da47674ab398c74198c150ee5c6f7e/src/Microsoft.ML.Core/Data/IEstimator.cs#L62)
+   and [model writer](https://github.com/dotnet/machinelearning/blob/23a589d6c1da47674ab398c74198c150ee5c6f7e/src/Microsoft.ML.Core/Data/ModelSaveContext.cs#L41)
+   are internal. Implementing the interfaces alone does not establish arbitrary model persistence.
+   Where appropriate use a [registered mapping factory](https://github.com/dotnet/machinelearning/blob/main/docs/samples/Microsoft.ML.Samples/Dynamic/Transforms/CustomMappingSaveAndLoad.cs)
+   for a fixed mapping. For learned state prefer a native file with an explicit adapter or a supported
+   [ONNX stage](https://learn.microsoft.com/en-us/dotnet/api/microsoft.ml.onnxcatalog.applyonnxmodel?view=ml-dotnet).
+   Publish exactly which compositions round-trip.
+
+## ONNX
+
+Treat [graph interchange](https://onnx.ai/onnx/repo-docs/IR.html) and
+[ONNX Runtime execution](https://onnxruntime.ai/docs/get-started/with-csharp.html) as separate features.
+
+| Direction | Initial scope | Boundary test |
+| --- | --- | --- |
+| Export | Lower a fitted numeric scaler and ridge to standard-domain `Sub`, `Div`, [`MatMul`](https://onnx.ai/onnx/operators/onnx__MatMul.html) and `Add`. Next add `Sigmoid` for logistic probabilities and `Relu` for dense networks. | Run the exported file in an independent CPU runtime. Test one row, many rows, constant columns and extreme values. |
+| Score external files | Optional ONNX Runtime adapter with a reusable session, explicit input and output names and owned [`OrtValue` lifetimes](https://onnxruntime.ai/docs/tutorials/csharp/basic_csharp.html) | Take an independently produced model, validate names, types and dimensions, dispose outputs and compare with recorded scores. This path adds native binaries. |
+| Import for managed scoring | Later recognize the documented subset of graphs and lower it to the existing kernels | Test an independently authored graph and a round trip. Reject unsupported domains, opsets, external data, control flow and dynamic features before execution. |
+
+Start interoperability tests with IR 8 and default-domain opset 13 as a candidate profile.
+Confirm [version compatibility](https://onnxruntime.ai/docs/reference/compatibility.html) for the
+selected packages and record the actual tested versions, CPU architectures and operators.
+Use input `[N,P]`, center and scale `[P]`, weights `[P,1]`, bias `[1]` and output `[N,1]`.
+Flatten the final axis explicitly in the adapter. Support a variable batch size with fixed feature
+order. Check binary64 first, then an explicit binary32 profile for consumers requiring it.
+For the small well-conditioned fixtures start with absolute plus relative tolerances of `1e-12`
+and `1e-5` respectively and test threshold decisions separately.
+
+Run the same rows through native prediction, reloaded prediction, ML.NET conversion and ONNX
+Runtime. Check individual intermediates before folding transforms into weights. If an encoder, GP
+uncertainty query, custom operator or preprocessing step is unsupported, identify it and stop export.
+An explicitly requested numeric-only submodel must describe the encoded input it requires.
+Keep training graphs, posterior draws and arbitrary ONNX execution outside this interchange subset.

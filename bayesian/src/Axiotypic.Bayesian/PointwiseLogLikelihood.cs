@@ -1,0 +1,147 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Modelling;
+
+namespace Axiotypic.Bayesian;
+
+internal sealed record ObservedFactor(string Name, Family Family, Expr Terms, double[] Data, int[]? Trials);
+
+public sealed partial class Model
+{
+    /// <summary>Evaluates one named observation factor at every posterior draw, including normalising constants.</summary>
+    public PointwiseLogLikelihood LogLikelihood(Posterior source, string name,
+        CancellationToken cancellationToken = default) => Compile().LogLikelihood(source, name, cancellationToken);
+}
+
+public sealed partial class CompiledModel
+{
+    private readonly ObservedFactor[] _observations;
+    internal object DensityId { get; }
+
+    /// <summary>Evaluates only the selected likelihood in [chain, draw, observation] order.</summary>
+    /// <remarks>Use the fitted density and retain its parameters. One grouped binomial count is one observation.</remarks>
+    public PointwiseLogLikelihood LogLikelihood(Posterior source, string name,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (source.DensityId != DensityId)
+        {
+            throw new ArgumentException("Use posterior draws from this fitted density.", nameof(source));
+        }
+
+        var observed = _observations.FirstOrDefault(o => o.Name == name)
+            ?? throw new ArgumentException($"No observed likelihood named '{name}'.", nameof(name));
+        var inputs = Bind(source);
+        var plan = CompileSteps([observed.Terms], out var size, out _, out var offsets);
+        var width = observed.Terms.Length;
+        var values = new double[checked(source.Chains * source.Draws * width)];
+        var position = new double[Dimension];
+        var workspace = new double[size];
+        var index = 0;
+        for (var c = 0; c < source.Chains; c++)
+        {
+            for (var d = 0; d < source.Draws; d++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                RestorePosition(inputs, position, c, d);
+                foreach (var step in plan)
+                {
+                    step.Forward(position, workspace, workspace.AsSpan(step.Start, step.Node.Length));
+                }
+
+                for (var row = 0; row < width; row++)
+                {
+                    var term = workspace[offsets[0] + row];
+                    if (!double.IsFinite(term))
+                    {
+                        throw new ArithmeticException($"Invalid '{name}' at chain {c}, draw {d}, observation {row}.");
+                    }
+
+                    values[index++] = term;
+                }
+            }
+        }
+
+        return new PointwiseLogLikelihood(source, observed, values);
+    }
+}
+
+/// <summary>Log probability masses or densities for one named response, with posterior weights kept separate.</summary>
+public sealed partial class PointwiseLogLikelihood
+{
+    private readonly double[] _values;
+    private readonly ObservedFactor _observed;
+    private readonly int[]? _groups;
+
+    internal PointwiseLogLikelihood(Posterior source, ObservedFactor observed, double[] values, int[]? groups = null,
+        int[]? keys = null)
+    {
+        Source = source;
+        _observed = observed;
+        _values = values;
+        _groups = groups;
+        Units = Array.AsReadOnly(keys ?? Enumerable.Range(0, observed.Data.Length).ToArray());
+    }
+
+    /// <summary>Gets the posterior, including its separate draw weights.</summary>
+    public Posterior Source { get; }
+    /// <summary>Gets the name supplied to Observe.</summary>
+    public string Name => _observed.Name;
+    /// <summary>Gets the observation family.</summary>
+    public Family Family => _observed.Family;
+    /// <summary>Gets zero-based row numbers, or group keys in first-appearance order after grouping.</summary>
+    public IReadOnlyList<int> Units { get; }
+    /// <summary>Borrows the dense [chain, draw, unit] tensor, retaining a singleton unit axis.</summary>
+    public ReadOnlyTensorSpan<double> AsTensorSpan() => new(_values, [Source.Chains, Source.Draws, Units.Count]);
+
+    /// <summary>Copies the log likelihood into caller-owned storage, including strided views.</summary>
+    public void CopyTo(TensorSpan<double> destination)
+    {
+        PosteriorVariable.ValidateDestination(destination, [Source.Chains, Source.Draws, Units.Count]);
+        AsTensorSpan().CopyTo(destination);
+    }
+
+    /// <summary>Sums rows within each group for joint deletion, for example all visits of a participant.</summary>
+    public PointwiseLogLikelihood ByGroup(ReadOnlySpan<int> groups)
+    {
+        if (_groups is not null || groups.Length != Units.Count)
+        {
+            throw new ArgumentException("Supply one group per original observation.", nameof(groups));
+        }
+
+        var lookup = new Dictionary<int, int>();
+        var keys = new List<int>();
+        var map = new int[groups.Length];
+        for (var i = 0; i < groups.Length; i++)
+        {
+            if (lookup.TryAdd(groups[i], keys.Count))
+            {
+                keys.Add(groups[i]);
+            }
+
+            map[i] = lookup[groups[i]];
+        }
+
+        var draws = Source.Chains * Source.Draws;
+        var result = new double[draws * keys.Count];
+        for (var d = 0; d < draws; d++)
+        {
+            for (var i = 0; i < map.Length; i++)
+            {
+                ref var value = ref result[d * keys.Count + map[i]];
+                value += _values[d * map.Length + i];
+                if (!double.IsFinite(value))
+                {
+                    throw new OverflowException("The joint log likelihood overflowed.");
+                }
+            }
+        }
+
+        // Compare the partition in first-appearance order and retain the original keys for display.
+        return new PointwiseLogLikelihood(Source, _observed, result, map, keys.ToArray());
+    }
+}
