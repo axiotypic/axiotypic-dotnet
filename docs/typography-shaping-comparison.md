@@ -222,6 +222,44 @@ code-page tables. Find which reference keeps those during the trial.
 **Keep OpenFontSharp** behind its adapter if composites, limits or diagnostics need more than
 that. Record the result here either way.
 
+### Result of the reader trial
+
+**Own the reader.** The trial meets both conditions above. The prototype reaches parity on every
+test face, and we estimate the remaining work at 2 to 3 weeks, the lower half of the 2 to 4. The
+pages that describe OpenFontSharp will be updated separately.
+
+The trial ran on 22 December 2026 on Linux x64, with the five pinned faces and Inter. The prototype
+is one file with 284 lines of code. It uses no package and no unsafe code, and its source is in the
+description of pull request [5](https://github.com/axiotypic/axiotypic-dotnet/pull/5).
+
+| Check | Result |
+| --- | --- |
+| Character mapping | Every Unicode scalar gave the same glyph as OpenFontSharp in all six faces. HarfBuzz was not compared. |
+| Advances | All 15,690 match both OpenFontSharp and HarfBuzz. |
+| Outlines | All 15,690 match HarfBuzz exactly, including 7,636 composites. OpenFontSharp differs by one font unit for five DejaVu Sans glyphs. It ignores their left side bearing, which HarfBuzz applies. |
+| Rare composites | The faces use only plain offsets, and scale four of 15,238 components. A constructed font with 109 composites covers the other forms. Its outlines match HarfBuzz to 0.0001 units. |
+| Shaping | The [shaping prototype](typography-hybrid/README.md) gives the same 50 of 50 reference runs on our reader. |
+| Damaged files | We cut short or altered 15,000 copies of five fonts. Each one loaded or failed with a named error. The slowest took 0.12 seconds. OpenFontSharp read 10,000 of them and threw `NullReferenceException` for 110, which an adapter would have to catch. |
+| Limits | File size and point count each pass at the limit and fail one past it. DejaVu Sans nests components four deep. |
+| Trimmed client | Our reader adds 13,312 bytes. OpenFontSharp adds 1,059,328, of which 724,992 are the framework's code-page tables. |
+| Load DejaVu Sans | 0.11 ms, or 6.4 ms with every outline. OpenFontSharp takes 12.1 ms to load it. |
+
+OpenFontSharp is the reference that keeps the code-page tables. The same client without it does
+not contain them.
+
+The prototype has no open defects against these checks. T5 settles two choices.
+
+* **Scaled component offsets.** Engines disagree about a component whose offset is scaled with it.
+  The trial follows HarfBuzz. FreeType and OpenFontSharp both give other positions. None of the
+  six faces uses this form.
+* **Damaged glyphs.** The trial checks the tables on load and each outline when it is requested. A
+  font with one damaged glyph therefore loads, and only that glyph fails.
+
+Before the reader can ship, it needs a public API with documentation, an engineering review, a test
+suite with the constructed font and damaged files, and runs on every supported platform. The
+estimate covers that work and is not a measurement. Owning the reader also means maintaining it,
+including any later support for variable, CFF or color fonts.
+
 The narrow prototype is small because it delegates lookups and leaves hard cases visible. A
 general-purpose implementation entails several independently testable workstreams.
 
