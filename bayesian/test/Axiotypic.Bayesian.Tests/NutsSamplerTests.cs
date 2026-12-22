@@ -41,6 +41,8 @@ public sealed class NutsSamplerTests
     [InlineData(20, 1)]
     [InlineData(149, 1)]
     [InlineData(150, 1)]
+    [InlineData(151, 1)]
+    [InlineData(199, 1)]
     [InlineData(200, 2)]
     [InlineData(500, 4)]
     public void AdaptiveWarmupPreservesInputsAndFreezesTheLastMetric(int iterations, int updates)

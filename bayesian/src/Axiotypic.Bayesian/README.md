@@ -465,7 +465,8 @@ larger entry. The schedule follows the [Stan warm-up description](https://mc-sta
 
 - At 150 or more iterations, reserve 75 initial and 50 final transitions for step-size adaptation
   alone. Start with a 25-transition window, double its length and combine the remainder into the
-  last window when another doubling would overrun the final buffer.
+  last window when another doubling would overrun the final buffer. From 151 to 199 iterations this
+  gives one window. Stan ends the first after 25 transitions and uses the few that remain as a second.
 - From 20 to 149 transitions, reserve 15% initially and 10% at the end, rounding down. Use one
   window in between. Shorter runs keep the initial mass. Use `AdaptMass = false` for fixed unit
   mass throughout the chain driver, or `NutsWarmup.Run` to keep a supplied diagonal mass.
