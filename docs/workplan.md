@@ -74,7 +74,7 @@ Its contract change C2 belongs to the owner of P. Its release changes R1 to R4 b
 
 | Task | Pull request | Next step |
 | --- | --- | --- |
-| None | | Move a task here when its pull request opens |
+| **V1** | [Calibrate the Gaussian hierarchical model](https://github.com/axiotypic/axiotypic-dotnet/pull/18) | Review the size and threshold of the check. Then add the binomial and Poisson likelihoods in a second pull request. |
 
 ## Tasks ready to assign
 
@@ -90,7 +90,6 @@ None of these waits for another task. V and W need only the first [decision](#de
 | **N2** | Add the spectral density and basis functions for [Bayesian curves](gaussian-processes.md#bayesian-curves) to Numerics | M | The implied covariance matches the exact kernel over a stated range of length scales |
 | **N3** | Add the priors and likelihoods that the NetMC examples need: log-normal, beta and beta-binomial | M | Densities and gradients match independent scalar calculations, in C# and F# |
 | **L1** | Check the exact Gaussian process against scikit-learn | S | Recorded fixtures cover means, both variances, joint covariance and log marginal likelihood |
-| **V1** | Commit the [calibration check](numerical-validation.md#1-simulation-based-calibration) | M | A deliberate error in a Jacobian fails it, and the correct model passes |
 | **V2** | Compare with six [published posteriors](numerical-validation.md#2-published-posteriors) | M | All six pass with fixed seeds and thresholds chosen in advance |
 | **V3** | Add the [remaining NIST datasets](numerical-validation.md#3-the-remaining-nist-datasets) | M | All 26 have a test |
 | **V4** | Write [R and ArviZ reference values](numerical-validation.md#4-reproducible-r-and-arviz-fixtures) to JSON from locked scripts | M | No expected value from either exists only as a constant in a test |
