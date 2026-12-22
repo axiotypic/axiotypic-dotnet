@@ -26,7 +26,7 @@ public abstract class SeriesBase
         DataType = dataType;
         ItemType = itemType;
         Length = length;
-        IsNumeric = NumericsNumberHelper.IsKnownNumberType(itemType);
+        IsNumeric = Series.IsNumericType(dataType);
         IsNullable = Series.IsNullableType(dataType);
     }
 
