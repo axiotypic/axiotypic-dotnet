@@ -115,7 +115,7 @@ vocalized Arabic, which the preview declines.
 
 | ID | Change | Needs | Done when |
 | --- | --- | --- | --- |
-| D1 | `feat(drawing): add geometry, transforms and paths`. Add `PointD`, `SizeD`, `RectD`, `Affine2D`, `Path2D` and bounds. | C1 | Translate then scale differs from scale then translate as specified. Curve bounds include the extremes between end points. Non-finite inputs and negative sizes are rejected. |
+| D1 | `feat(drawing): add geometry, transforms and paths`. Add `PointD`, `VectorD`, `SizeD`, `RectD`, `Affine2D`, `Path2D` and bounds, with the five [accepted choices](#contract-points-to-settle-in-c2). | C1 | Translate then scale differs from scale then translate as specified. Curve bounds include the extremes between end points. Non-finite inputs and negative sizes are rejected. A translation leaves a vector unchanged. An empty path has no bounds. `RectD.FromCorners` gives the same rectangle for either order of corners. |
 | D2 | `feat(drawing): record pictures`. Add `PictureBuilder`, paint, pens, clips, nested pictures and repeated symbols. | C2, D1 | A frozen picture is unchanged after its builder changes. |
 | D3 | `feat(drawing): write SVG`. | D2 | An icon with a hole, a nested clip and a rotated copy parses as XML, with stable identifiers and escaped text. The bytes are the same on a second run and under a culture that writes a decimal comma. |
 | D4 | `test(drawing): replay pictures as pixels`. Add the raster prototype inside the test project. | D2 | The same picture at 1× and 2× puts every mark in the same logical place. Nothing in `src` references it. |
@@ -273,8 +273,9 @@ The sketches leave these open. Each needs an answer before another family depend
 | Named colors | The [Drawing example](drawing.md#a-standalone-drawing) uses `Colors.White` and `Colors.Gray`, which no page defines. | A short `Colors` class with the CSS values, which SVG also uses. |
 | Heat maps and images | The [feature table](plotting-plan.md#feature-priorities) puts heat maps in the next increments. The [Drawing page](drawing.md#delivery-and-verification) leaves placing a bitmap until later. | This can wait until that increment is planned. Small heat maps can use rectangles. Large ones probably need an image. |
 
-D1 needs only C1, so it could merge before this review. The rows on displacements, bounds with no ink, corners, unset
-transforms and circles shape the types that D1 adds. Settle those five before D1 merges.
+D1 needs only C1, so it can merge before this review. The rows on displacements, bounds with no ink, corners, unset
+transforms and circles shape the types that D1 adds. Their starting choices were accepted on 22 December 2026, so D1
+can build on them. The other rows are still open.
 
 ## Decisions and owners
 
