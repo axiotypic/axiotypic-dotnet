@@ -251,8 +251,8 @@ order, the scope or a check edits this page in the same pull request and says wh
 
 The sketches left these open. All nineteen choices below were accepted on 22 December 2026. The design pages now follow
 them, and this table keeps the reasons. The [contract signatures](plotting-contracts/README.md) write the shared types as
-code. They propose [nine smaller choices](plotting-contracts/README.md#choices-made-while-writing-the-signatures) that
-no page had settled, for the owner of each family to approve with the types.
+code. The types were approved on the same day, with
+[nine smaller choices](plotting-contracts/README.md#choices-made-while-writing-the-signatures) that no page had settled.
 
 | Point | Why it matters | Accepted choice |
 | --- | --- | --- |
@@ -264,7 +264,7 @@ no page had settled, for the owner of each family to approve with the types.
 | Numbers in SVG | Tests compare bytes across platforms, and Windows and Linux differ in the last digit of some functions. .NET also writes a tiny negative number as `-0.000`. Rotation factors need more digits than positions: with three decimals, the far corner of a rotated 1200 × 800 group moves by up to 1 unit. | A fixed culture. Three decimals for positions and nine for rotation and scale factors. A shape drawn enlarged gets more decimals, so that enlarging it does not enlarge the rounding error on the page. Zero never has a minus sign. Quarter turns use exact values in place of sine and cosine. A value on a rounding boundary can still differ, so P5 keeps its byte comparison. |
 | A frame example for the first release | The [facet example](plotting-api.md#grouping-and-small-multiples) uses a frame, but dates and facets come later. | The API page now has [one with two numeric columns](plotting-api.md#two-columns-from-a-frame). F# gets `Plot.pointsColumns`, to match `Mark.lineColumns`. |
 | Axis limits that are not numbers | `Range<T>` accepts only number types, so it cannot hold dates. | Keep `Range<T>` for `Axis.Linear`. Give date axes their own factory later, so nothing has to change. |
-| Diagnostics | Typography, Plot and Drawing each report typed errors. A `Notification` names one field, but a plot error needs the panel, layer, channel and row. | Separate types that carry the inner one. Each has a code, so a caller never matches message text. Do not take a dependency on Notifications for this. |
+| Diagnostics | Typography, Plot and Drawing each report typed errors. A `Notification` names one field, but a plot error needs the panel, layer, channel and row. | Separate types that carry the inner one. Each has a code, so a caller never matches message text. Drawing adds its type with the first failure that is not an argument error. Do not take a dependency on Notifications for this. |
 | Displacements in Drawing | The [Drawing page](drawing.md#a-small-recording-api) separates points, displacements and sizes, but names no type for a displacement. Subtracting two points must return something, and changing that type later would break callers. | Add `VectorD`. `PointD - PointD` returns it. A translation moves a point and leaves a vector unchanged. |
 | Bounds with no ink | A line of spaces has no ink. A zero rectangle at the origin would be wrong, because combining it with other bounds stretches them to the page corner. | Return `RectD?` and `TextBounds?`, with no value when there is no ink. |
 | Corners in any order | `RectD` rejects negative sizes. A bar below zero, or on a reversed axis, can give its corners in the opposite order. | Add `RectD.FromCorners`, which takes two opposite corners in any order. |

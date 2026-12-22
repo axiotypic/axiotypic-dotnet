@@ -1,7 +1,7 @@
 # Contracts between Typography, Drawing and Plot
 
 These signatures are what the three families need from each other, written as C# and F# that compiles. They are
-the review copy for C2 in the [implementation plan](../plotting-implementation-plan.md#stage-1-contracts-1-to-2-weeks).
+the agreed copy for C2 in the [implementation plan](../plotting-implementation-plan.md#stage-1-contracts-1-to-2-weeks).
 Most members throw. The text bridge in [Drawing.cs](CSharp/Drawing.cs) and the F# functions in [Plot.fs](FSharp/Plot.fs)
 have bodies, because they show that one family can use another through its public types.
 
@@ -24,9 +24,10 @@ The check shows that names, types and overloads fit together in both languages. 
 about behavior. It leaves out the two C# blocks on the [rendering page](../plotting-rendering.md). One sketches types
 that stay internal, and the other needs the Windows App SDK.
 
-## Types to approve
+## Shared types
 
-The owner of each family approves the types that leave it.
+The owner of the three families approved these types on 22 December 2026. The owner of a family also approves any
+later change to the types that leave it.
 
 | From | To | Types |
 | --- | --- | --- |
@@ -42,14 +43,14 @@ Numerics. The check uses the real library for those.
 ## Choices made while writing the signatures
 
 The plan records [nineteen accepted choices](../plotting-implementation-plan.md#contract-points-to-settle-in-c2).
-Writing the signatures raised the points below, which no page had settled. Each one is a proposal until the owners
-approve this page.
+Writing the signatures raised the points below, which no page had settled. All nine choices were accepted on
+22 December 2026.
 
 The geometry, transform and path types follow D1, in pull request
 [11](https://github.com/axiotypic/axiotypic-dotnet/pull/11). Review them there. D1 chose `first.Then(second)`, angles
 in degrees and a fill rule given to the `PathBuilder` constructor, and the examples here use all three.
 
-| Point | Proposal | Reason |
+| Point | Accepted choice | Reason |
 | --- | --- | --- |
 | Where the bridge finds the font size | `GlyphRun` holds the face and the em size. | The bridge receives only the line. It cannot scale an outline without the size, and no page listed one. |
 | How a glyph outline is read | `GlyphOutline.Segments` is one flat list. Each segment has a kind, an end point and up to two control points, as `double`. | Typography cannot return a Drawing path. A scaled part of a glyph can have coordinates that are not whole numbers. |

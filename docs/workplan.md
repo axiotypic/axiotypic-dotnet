@@ -11,7 +11,7 @@ design, the plan wins.
 | --- | --- |
 | Released in 0.20.0 | Collections, Globalization, Language, Localization, Measurements, Observations, Numerics, Ranges, Outcomes, Notifications and Values, with their F# companions and generators |
 | Built and tested, no package | Modelling, Regression, Bayesian and its F# companion, Learning, Learning Gaussian processes, and the Numerics libraries for Gaussian processes and automatic differentiation |
-| Accepted, just started | [Typography, Drawing and Plot](plotting-implementation-plan.md), 35 pull requests in six stages. C1 and T1 are merged, and the [choices for C2](plotting-implementation-plan.md#contract-points-to-settle-in-c2) are accepted |
+| Accepted, just started | [Typography, Drawing and Plot](plotting-implementation-plan.md), 35 pull requests in six stages. C1 and T1 are merged, and the [choices for C2](plotting-implementation-plan.md#contract-points-to-settle-in-c2) and the types that the families share are accepted |
 | Proposed, not accepted | [Validation](numerical-validation.md) in five parts, and the [documentation site](documentation-site.md) in five steps |
 
 At 0.20.0 the solution builds with no warnings and all 18,236 tests pass on Windows x64.
@@ -74,7 +74,7 @@ Its contract change C2 belongs to the owner of P. Its release changes R1 to R4 b
 
 | Task | Pull request | Next step |
 | --- | --- | --- |
-| **C2** | [Settle the shared contracts](https://github.com/axiotypic/axiotypic-dotnet/pull/14) | The owners approve the [types and choices](plotting-contracts/README.md#types-to-approve). T4, T5, T6, D2 and P1 wait for this. |
+| **C2** | [Settle the shared contracts](https://github.com/axiotypic/axiotypic-dotnet/pull/14) | Merge it. The [shared types](plotting-contracts/README.md#shared-types) are approved. T4, T5, T6, D2 and P1 wait for this. |
 
 ## Tasks ready to assign
 
@@ -101,7 +101,7 @@ None of these waits for another task. V and W need only the first [decision](#de
 | **D1** | Add [geometry, transforms and paths](plotting-implementation-plan.md#stage-3-pictures-and-svg-3-to-5-weeks) to Drawing, with the five accepted choices that shape them | S | Transform order and curve bounds are tested, and invalid sizes are rejected |
 | **W1** | Build the [site prototype](documentation-site.md#work-plan) locally | M | The prototype meets its four success criteria |
 
-If there are too few people for all of them, start with F3, F4, S1 and V1, and review C2. Those hold up the most later work.
+If there are too few people for all of them, start with F3, F4, S1 and V1, and merge C2. Those hold up the most later work.
 
 ## Tasks that follow
 
