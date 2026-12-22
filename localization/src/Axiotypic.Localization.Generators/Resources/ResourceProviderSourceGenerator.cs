@@ -154,7 +154,7 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
 
         Location? unsupported = null;
         if (declaration is not ClassDeclarationSyntax || !declaration.Modifiers.Any(SyntaxKind.PartialKeyword)
-            || provider.Arity != 0 || provider.IsAbstract || provider.IsStatic || provider.IsFileLocal)
+            || provider.Arity != 0 || provider.IsAbstract || provider.IsStatic || IsFileLocal(provider))
         {
             // Keep the position without retaining the syntax tree in the incremental model.
             var identifier = declaration.Identifier;
@@ -179,6 +179,22 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
                     .Where(static name => name.StartsWith("__AxiotypicResource", StringComparison.Ordinal))
                     .ToImmutableArray()),
         };
+    }
+
+    /// <summary>
+    /// Reports whether the type or a type that contains it is file-local. The generated file cannot extend such a type.
+    /// </summary>
+    private static bool IsFileLocal(INamedTypeSymbol type)
+    {
+        for (var current = type; current is not null; current = current.ContainingType)
+        {
+            if (current.IsFileLocal)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static EquatableArray<ResourceProviderInformation> SelectProviders(

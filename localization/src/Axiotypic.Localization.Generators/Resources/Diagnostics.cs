@@ -332,7 +332,7 @@ internal sealed class Diagnostics(string prefix)
         var descriptor = new DiagnosticDescriptor(
             UnsupportedProviderDiagnosticId,
             "Unsupported resource provider declaration",
-            "Declare '{0}' as a non-generic partial class. Providers cannot be records, abstract, static or file-local.",
+            "Declare '{0}' as a non-generic partial class. Providers cannot be records, abstract, static, file-local or inside a file-local type.",
             Category,
             DiagnosticSeverity.Error,
             isEnabledByDefault: true);

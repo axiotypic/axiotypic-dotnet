@@ -63,8 +63,9 @@ var score = Messages.Default.Score("Ada", 12, french);
 ## Provider and key names
 
 Use a non-generic partial class that can be instantiated with `new()`. Records, abstract classes,
-static classes and file-local classes cannot serve as providers. You can escape a keyword in C#
-with `@`. For example, the resource type `@string` reads `string.restext`.
+static classes, file-local classes and classes inside a file-local type cannot serve as providers.
+You can escape a keyword in C# with `@`. For example, the resource type `@string` reads
+`string.restext`.
 
 Each key becomes a method. Choose a valid C# identifier distinct from the provider's name. Keys that
 differ only by case are duplicates. Start the key at the beginning of the line and put at most one
