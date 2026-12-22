@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
 
@@ -16,7 +15,7 @@ public static partial class SeriesPrimitives
         ArgumentNullException.ThrowIfNull(y);
         NumericsArgumentException.ThrowIfNot(x.Length == y.Length);
         var result = new T[x.Length];
-        TensorPrimitives.Multiply(x.AsReadOnlySpan(), y.AsReadOnlySpan(), result);
+        ElementwiseKernels.Binary<T, ElementwiseKernels.Multiply>(x.AsReadOnlySpan(), y.AsReadOnlySpan(), result);
         return WrapBinary(result, x, y);
     }
 
@@ -26,7 +25,7 @@ public static partial class SeriesPrimitives
     {
         ArgumentNullException.ThrowIfNull(x);
         var result = new T[x.Length];
-        TensorPrimitives.Multiply(x.AsReadOnlySpan(), y, result);
+        ElementwiseKernels.Binary<T, ElementwiseKernels.Multiply>(x.AsReadOnlySpan(), y, result);
         return WrapUnary(result, x);
     }
 }

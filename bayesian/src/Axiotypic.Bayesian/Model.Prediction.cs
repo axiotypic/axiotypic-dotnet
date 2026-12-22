@@ -5,7 +5,8 @@ using Axiotypic.Modelling;
 
 namespace Axiotypic.Bayesian;
 
-internal sealed record OutcomeSpec(string Name, int Length, Expr Mean, Expr? StandardDeviation, int[]? Trials);
+internal sealed record OutcomeSpec(string Name, int Length, Expr Mean, Expr? StandardDeviation, int[]? Trials,
+    bool UseDrawStream = false, Expr? ProcessTerms = null);
 
 public sealed partial class Model
 {
@@ -23,12 +24,15 @@ public sealed partial class Model
 
     /// <summary>Declares Gaussian prediction rows without adding evidence to the model.</summary>
     public void Outcome(string name, Normal distribution, int count)
+        => GaussianOutcome(name, distribution, count, useDrawStream: false);
+
+    private void GaussianOutcome(string name, Normal distribution, int count, bool useDrawStream)
     {
         ArgumentNullException.ThrowIfNull(distribution);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
         distribution.Validate(_owner, count);
         Reserve(name);
-        _outcomes.Add(new(name, count, distribution.Mean, distribution.StandardDeviation, null));
+        _outcomes.Add(new(name, count, distribution.Mean, distribution.StandardDeviation, null, useDrawStream));
     }
 
     /// <summary>Declares prediction rows using a training specification and new inputs, without adding evidence.</summary>
@@ -48,7 +52,7 @@ public sealed partial class Model
 
     internal void RegressionOutcome(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
         Offset? offset, ReadOnlySpan<int> trials, Expr? standardDeviation, Expr? additionalPredictor,
-        ReadOnlySpan<GroupEffect> varying = default)
+        ReadOnlySpan<GroupEffect> varying = default, bool useDrawStream = false)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(rows);
@@ -74,7 +78,7 @@ public sealed partial class Model
         if (spec.Response is GaussianResponse)
         {
             ArgumentNullException.ThrowIfNull(standardDeviation);
-            Outcome(name, new Normal(mean, standardDeviation), rows.RowCount);
+            GaussianOutcome(name, new Normal(mean, standardDeviation), rows.RowCount, useDrawStream);
             return;
         }
 
@@ -84,6 +88,6 @@ public sealed partial class Model
         }
 
         Reserve(name);
-        _outcomes.Add(new(name, rows.RowCount, mean, null, trials.IsEmpty ? null : trials.ToArray()));
+        _outcomes.Add(new(name, rows.RowCount, mean, null, trials.IsEmpty ? null : trials.ToArray(), useDrawStream));
     }
 }

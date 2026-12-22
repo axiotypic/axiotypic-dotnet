@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Dense regression, fitted transforms and model evaluation on .NET tensors.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+  </ItemGroup>
+</Project>

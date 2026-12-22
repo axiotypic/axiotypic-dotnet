@@ -21,7 +21,7 @@ public static partial class SeriesPrimitives
     {
         ArgumentNullException.ThrowIfNull(x);
         var result = new T[x.Length];
-        TensorPrimitives.Abs(x.AsReadOnlySpan(), result);
+        ElementwiseKernels.Unary<T, ElementwiseKernels.Abs>(x.AsReadOnlySpan(), result);
         return WrapUnary(result, x);
     }
 }

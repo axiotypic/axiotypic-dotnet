@@ -190,6 +190,25 @@ public sealed class LinearAlgebraReferenceTests
     }
 
     [Theory]
+    [MemberData(nameof(PositiveDefinite))]
+    public void PivotedCholeskyRestoresTheReferenceSolutionInOriginalOrder(string name)
+    {
+        var test = ReferenceFile.Find(s_reference.GetProperty("cholesky"), name);
+        var n = test.GetProperty("n").GetInt32();
+        var matrix = new ReadOnlyTensorSpan<double>(Read(test, "a"), [n, n]);
+        var (factor, permutation) = CholeskyFactorization.CreatePivoted(matrix, Math.ScaleB(n, -52));
+        var b = Read(test, "b");
+        var permuted = factor.Solve(Array.ConvertAll(permutation, i => b[i]));
+        var solution = new double[n];
+        for (var i = 0; i < n; i++)
+        {
+            solution[permutation[i]] = permuted[i];
+        }
+
+        Close(Read(test, "solution"), solution);
+    }
+
+    [Theory]
     [MemberData(nameof(Triangles))]
     public void TriangularSolvesMatchSciPyAndNumPy(string name)
     {

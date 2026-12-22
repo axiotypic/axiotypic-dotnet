@@ -92,6 +92,10 @@ public abstract partial class ParameterDraws
     // A finite log weight can recover even if its normalised weight rounded to zero.
     internal bool IsExcluded(int chain, int draw) => Importance?.Raw[chain * Draws + draw] == double.NegativeInfinity;
 
+    // Recoverable rows still have conditional means, but cannot contribute to a simulation.
+    internal bool SkipPrediction(int chain, int draw, bool simulate) =>
+        IsExcluded(chain, draw) || simulate && Importance?.Normalised[chain * Draws + draw] == 0;
+
     internal double Accumulate(int chain, int draw, double increment)
     {
         var previous = Importance?.Raw[chain * Draws + draw] ?? 0;

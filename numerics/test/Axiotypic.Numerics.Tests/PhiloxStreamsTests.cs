@@ -1,0 +1,33 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics;
+
+public sealed class PhiloxStreamsTests
+{
+    [Fact]
+    public void LearningSplitReplaysThePublishedFieldLayout()
+    {
+        Assert.Equal("philox4x64-10-v1", PhiloxStreams.Scheme);
+        const ulong seed = 0xFF12_3456_789A_BCDE;
+        var expected = new Philox(((UInt128)0x0000_0100_ABCD_1234 << 64) | seed, 19);
+        var actual = PhiloxStreams.Create(seed, RandomStreamOperation.LearningSplit, run: 0xABCD_1234, job: 19);
+        for (var i = 0; i < 8; i++)
+        {
+            Assert.Equal(expected.NextUInt64(), actual.NextUInt64());
+        }
+    }
+
+    [Fact]
+    public void RejectsUnknownOperationsAndOutOfRangeIndices()
+    {
+        const RandomStreamOperation Split = RandomStreamOperation.LearningSplit;
+        const long Overflow = 1L + uint.MaxValue;
+        Assert.Throws<ArgumentOutOfRangeException>(() => PhiloxStreams.Create(42, RandomStreamOperation.None));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PhiloxStreams.Create(42, (RandomStreamOperation)255));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PhiloxStreams.Create(42, Split, run: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PhiloxStreams.Create(42, Split, run: Overflow));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PhiloxStreams.Create(42, Split, job: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PhiloxStreams.Create(42, Split, job: Overflow));
+    }
+}

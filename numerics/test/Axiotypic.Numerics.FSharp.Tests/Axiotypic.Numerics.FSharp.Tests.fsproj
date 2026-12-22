@@ -5,6 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="MeasuredTests.fs" />
+    <Compile Include="DenseOperationsTests.fs" />
+    <Compile Include="DifferentiationTests.fs" />
     <Compile Include="IntegrationTests.fs" />
     <Compile Include="OdeTests.fs" />
     <Compile Include="OptimizationTests.fs" />
@@ -14,5 +16,6 @@
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />
     <ProjectReference Include="../../src/Axiotypic.Numerics.FSharp/Axiotypic.Numerics.FSharp.fsproj" />
+    <ProjectReference Include="../../src/Axiotypic.Numerics.AutomaticDifferentiation/Axiotypic.Numerics.AutomaticDifferentiation.csproj" />
   </ItemGroup>
 </Project>

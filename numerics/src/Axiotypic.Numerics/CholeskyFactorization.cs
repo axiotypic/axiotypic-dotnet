@@ -10,10 +10,16 @@ namespace Axiotypic.Numerics;
 /// Real Cholesky factorization A = L Lᵀ of a symmetric positive definite matrix.
 /// The factorization owns its storage.
 /// </summary>
-public sealed class CholeskyFactorization
+public sealed partial class CholeskyFactorization
 {
     // L with its mirror image above the diagonal, so that both triangular solves read along rows.
     private readonly double[] _factor;
+
+    private CholeskyFactorization(int order)
+    {
+        Order = order;
+        _factor = new double[checked(order * order)];
+    }
 
     private CholeskyFactorization(double[] matrix, int order)
     {
@@ -30,7 +36,7 @@ public sealed class CholeskyFactorization
                     throw new NumericsArgumentException("The matrix must be symmetric.", nameof(matrix));
                 }
 
-                // A vectorised product has a fixed cost that short rows do not repay.
+                // A vectorized product has a fixed cost that short rows do not repay.
                 if (j < 32)
                 {
                     for (var k = 0; k < j; k++)
@@ -73,6 +79,112 @@ public sealed class CholeskyFactorization
         return new CholeskyFactorization(DenseMatrix.Copy(matrix, order, order), order);
     }
 
+    /// <summary>Factors a symmetric positive definite matrix with scaled diagonal pivoting.</summary>
+    /// <remarks>
+    /// At each step choose the largest remaining Schur complement diagonal divided by its original
+    /// diagonal, taking the first remaining entry on ties. The factor represents A[p, p] where
+    /// p is the returned zero-based permutation. All solves take and return vectors in this order.
+    /// The caller owns the permutation. Changing it does not change the factor.
+    /// </remarks>
+    /// <param name="matrix">A nonempty finite square matrix whose triangles agree exactly after conversion.</param>
+    /// <param name="relativeTolerance">A finite threshold in [0, 1). Each selected ratio must exceed it.</param>
+    /// <exception cref="NumericsArgumentException">The matrix is invalid or fails the pivot test.</exception>
+    public static (CholeskyFactorization Factor, int[] Permutation) CreatePivoted<T>(
+        in ReadOnlyTensorSpan<T> matrix, double relativeTolerance) where T : struct, INumberBase<T>
+    {
+        if (!double.IsFinite(relativeTolerance) || relativeTolerance < 0 || relativeTolerance >= 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(relativeTolerance));
+        }
+
+        var (n, _) = DenseMatrix.Shape(matrix, square: true);
+        var factor = new CholeskyFactorization(n);
+        var lower = factor._factor;
+        var permutation = DenseMatrix.IdentityPermutation(n);
+        for (var i = 0; i < n; i++)
+        {
+            var diagonal = DenseMatrix.Read(matrix[i, i], nameof(matrix));
+            if (diagonal <= 0)
+            {
+                throw new NumericsArgumentException("The diagonal must be positive.", nameof(matrix));
+            }
+
+            lower[i * n + i] = diagonal;
+        }
+
+        // Unfinished rows hold the computed prefix of L and their current residual diagonal.
+        // Read off-diagonal entries through the permutation as each new column is needed.
+        for (var i = 0; i < n; i++)
+        {
+            factor.Pivot(matrix, permutation, i, relativeTolerance);
+            // Row i is now in its final position. Mirror its prefix for the upper solve.
+            for (var k = 0; k < i; k++)
+            {
+                lower[k * n + i] = lower[i * n + k];
+            }
+
+            var column = permutation[i];
+            var pivot = Math.Sqrt(lower[i * n + i]);
+            lower[i * n + i] = pivot;
+            for (var j = i + 1; j < n; j++)
+            {
+                var row = permutation[j];
+                var sum = DenseMatrix.Read(matrix[row, column], nameof(matrix));
+                if (sum != DenseMatrix.Read(matrix[column, row], nameof(matrix)))
+                {
+                    throw new NumericsArgumentException("The matrix must be symmetric.", nameof(matrix));
+                }
+
+                for (var k = 0; k < i; k++)
+                {
+                    sum = Math.FusedMultiplyAdd(-lower[j * n + k], lower[i * n + k], sum);
+                }
+
+                var entry = DenseMatrix.CheckResult(sum / pivot);
+                lower[j * n + i] = entry;
+                lower[j * n + j] = Math.FusedMultiplyAdd(-entry, entry, lower[j * n + j]);
+            }
+        }
+
+        return (factor, permutation);
+    }
+
+    private void Pivot<T>(in ReadOnlyTensorSpan<T> matrix, int[] permutation, int start, double relativeTolerance)
+        where T : struct, INumberBase<T>
+    {
+        var best = relativeTolerance;
+        var pivot = -1;
+        for (var i = start; i < Order; i++)
+        {
+            var row = permutation[i];
+            var ratio = _factor[i * Order + i] / DenseMatrix.Read(matrix[row, row], nameof(matrix));
+            if (ratio > best)
+            {
+                best = ratio;
+                pivot = i;
+            }
+        }
+
+        if (pivot < 0)
+        {
+            throw new NumericsArgumentException(
+                $"No remaining diagonal exceeds the relative tolerance at pivot {start}.", nameof(matrix));
+        }
+
+        if (pivot != start)
+        {
+            (permutation[start], permutation[pivot]) = (permutation[pivot], permutation[start]);
+            var first = start * Order;
+            var second = pivot * Order;
+            for (var k = 0; k < start; k++)
+            {
+                (_factor[first + k], _factor[second + k]) = (_factor[second + k], _factor[first + k]);
+            }
+
+            (_factor[first + start], _factor[second + pivot]) = (_factor[second + pivot], _factor[first + start]);
+        }
+    }
+
     /// <summary>Returns a row-major copy of the lower triangular factor.</summary>
     public double[] GetL()
     {
@@ -85,12 +197,45 @@ public sealed class CholeskyFactorization
         return result;
     }
 
+    /// <summary>Returns a zero-based diagonal entry of the lower factor without copying the factor.</summary>
+    public double GetLDiagonal(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Order);
+        return _factor[index * Order + index];
+    }
+
+    // A projection may need to be recomputed at a wider scale even when
+    // the input was normal and every rounded output is finite.
+    internal void SolveLower(ReadOnlySpan<double> rightHandSide, Span<double> destination, out bool underflowed)
+    {
+        DenseMatrix.CheckVectors(rightHandSide, Order, destination, Order);
+        var solution = destination[..Order];
+        rightHandSide.CopyTo(solution);
+        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
+        Triangular.SubstituteLower(factor, solution, out underflowed);
+    }
+
     /// <summary>Solves a system with one right-hand side.</summary>
     public double[] Solve(ReadOnlySpan<double> rightHandSide)
     {
         var result = new double[Order];
         Solve(rightHandSide, result);
         return result;
+    }
+
+    /// <summary>
+    /// Solves a system for subsequent dot products, retaining separate binary exponents when
+    /// intermediate values or solution entries exceed the normal range of double precision.
+    /// </summary>
+    public ScaledLinearSolution SolveScaled(ReadOnlySpan<double> rightHandSide)
+    {
+        var values = new double[Order];
+        DenseMatrix.CheckVectors(rightHandSide, Order, values, Order);
+        rightHandSide.CopyTo(values);
+        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
+        var exponents = Triangular.SubstituteScaled(factor, values);
+        return new ScaledLinearSolution(values, exponents);
     }
 
     /// <summary>Writes the solution. The destination may overlap the right-hand side.</summary>
@@ -102,5 +247,42 @@ public sealed class CholeskyFactorization
         var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
         Triangular.Substitute(factor, solution, Triangle.Lower);
         Triangular.Substitute(factor, solution, Triangle.Upper);
+    }
+
+    /// <summary>Solves A X = B with one right-hand side per column, reusing both triangular factors.</summary>
+    /// <remarks>Both matrices must have Order rows and the same column count. They may coincide exactly
+    /// for an in-place solve. Otherwise their elements must not overlap.</remarks>
+    public void SolveMany(in ReadOnlyTensorSpan<double> rightHandSide, in TensorSpan<double> destination)
+    {
+        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
+        Triangular.SolveBatch(factor, rightHandSide, destination, Triangle.Lower, solveUpper: true);
+    }
+
+    /// <summary>Solves L x = b, or Lᵀ x = b when transposed, directly from the stored factor.</summary>
+    /// <remarks>The destination may overlap the right-hand side.</remarks>
+    public void SolveLower(ReadOnlySpan<double> rightHandSide, Span<double> destination, bool transpose = false)
+    {
+        DenseMatrix.CheckVectors(rightHandSide, Order, destination, Order);
+        var solution = destination[..Order];
+        rightHandSide.CopyTo(solution);
+        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
+        Triangular.Substitute(factor, solution, transpose ? Triangle.Upper : Triangle.Lower);
+    }
+
+    /// <summary>Solves L X = B, or Lᵀ X = B when transposed, with one right-hand side per column.</summary>
+    /// <remarks>Both matrices must have Order rows and the same column count. They may coincide exactly
+    /// for an in-place solve. Otherwise their elements must not overlap.</remarks>
+    public void SolveLowerMany(in ReadOnlyTensorSpan<double> rightHandSide, in TensorSpan<double> destination,
+        bool transpose = false)
+    {
+        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
+        Triangular.SolveBatch(factor, rightHandSide, destination, transpose ? Triangle.Upper : Triangle.Lower);
+    }
+
+    // Retain an independent range-loss flag for each in-place projection.
+    internal void SolveLowerMany(in TensorSpan<double> columns, Span<bool> underflowed)
+    {
+        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
+        Triangular.SolveBatch(factor, columns, columns, Triangle.Lower, underflowed: underflowed);
     }
 }

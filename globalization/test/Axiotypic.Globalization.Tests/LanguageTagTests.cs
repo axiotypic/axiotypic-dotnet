@@ -4,6 +4,7 @@
 using System.Text;
 using System.Text.Json;
 using Axiotypic.Values.Primitives;
+using Axiotypic.Values.Primitives.Hashing;
 
 namespace Axiotypic.Globalization.Tests;
 
@@ -611,6 +612,11 @@ public class LanguageTagTests
     [InlineData("en-gb", "", "en-gb")]
     [InlineData("en-gb", "U", "EN-GB")]
     [InlineData("en-GB", "L", "en-gb")]
+    [InlineData("EN-A-BB-X-ZZZZ", "N", "en-a-bb-x-zzzz")]
+    [InlineData("AAA-BBBB-CC-1234-X-YY", "N", "aaa-Bbbb-CC-1234-x-yy")]
+    [InlineData("I-KLINGON", "N", "i-klingon")]
+    [InlineData("SR-LATN-RS", "n", "sr-Latn-RS")]
+    [InlineData("EN-X-ABCDEFGH-ABCDEFGH-ABCDEFGH-ABC", "N", "en-x-abcdefgh-abcdefgh-abcdefgh-abc")]
     public void FormatsCharactersAndUtf8Identically(string input, string format, string expected)
     {
         var tag = LanguageTag.ParseInvariant(input);
@@ -709,6 +715,23 @@ public class LanguageTagTests
         var t2 = LanguageTag.ParseInvariant("en-gb");
         Assert.True(t1 == t2);
         Assert.Equal(t1.GetRepeatableHashCode(), t2.GetRepeatableHashCode());
+    }
+
+    [Theory]
+    [InlineData("EN-GB")]
+    [InlineData("zh-Hant-TW")]
+    [InlineData("EN-X-ABCDEFGH-ABCDEFGH-ABCDEFGH-ABC")]
+    public void GetRepeatableHashCode_HashesTheLowerCaseBytes(string tag)
+    {
+        ArgumentNullException.ThrowIfNull(tag);
+        var lower = Encoding.ASCII.GetBytes(tag.ToLowerInvariant());
+
+        Assert.Equal(
+            RepeatableHash64Provider.Default.GetRepeatableHashCode(lower),
+            LanguageTag.ParseInvariant(tag).GetRepeatableHashCode());
+        Assert.Equal(
+            RepeatableHash64Provider.Default.GetRepeatableHashCode(ReadOnlySpan<byte>.Empty),
+            default(LanguageTag).GetRepeatableHashCode());
     }
 
     [Fact]

@@ -11,9 +11,10 @@ General-purpose .NET libraries.
 | `globalization/` | [Language tags and ISO language and country codes](globalization/src/Axiotypic.Globalization/README.md) |
 | `language/` | [Linguistic annotations, Universal Dependencies, CoNLL-U and JSON](language/src/Axiotypic.Language.Annotations/README.md) |
 | `language-efcore/` | [EF Core value converters for linguistic annotations](language-efcore/src/Axiotypic.Language.Annotations.EntityFrameworkCore/README.md) |
+| `learning/` | [Dense regression, standardization and cross-validation](learning/src/Axiotypic.Learning/README.md) and [exact Gaussian processes](docs/gaussian-processes.md) (in development) |
 | `localization/` | [Typed methods for .restext files](localization/src/Axiotypic.Localization.Generators/README.md) and [resource lookup by culture](localization/src/Axiotypic.Localization.Resources/README.md) |
 | [`measurements/`](measurements/README.md) | [Variable definitions, measurement scales, domains and catalogs](measurements/src/Axiotypic.Measurements/README.md), [observations, missing results and batches](measurements/src/Axiotypic.Observations/README.md) and [projections to Numerics](measurements/src/Axiotypic.Measurements.Numerics/README.md) |
-| `numerics/` | [Ranges](numerics/src/Axiotypic.Numerics.Ranges/README.md), [labeled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md), [F# measured reductions](numerics/src/Axiotypic.Numerics.FSharp/README.md), [tensor reductions](numerics/Tensor-reductions.md), [dense linear algebra](numerics/Linear-algebra.md), [least squares](numerics/Least-squares.md), [interpolation](numerics/Interpolation.md), [integration](numerics/Integration.md), [Fourier transforms and signal processing](numerics/Signal-processing.md), [resampling](numerics/Statistical-resampling.md) and [optimization](numerics/Optimization.md); [design matrices and formulas](numerics/src/Axiotypic.Modelling/README.md) and [regression models](numerics/src/Axiotypic.Numerics.Regression/README.md) (in development, no packages yet) |
+| `numerics/` | [Ranges](numerics/src/Axiotypic.Numerics.Ranges/README.md), [labeled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md), [F# measured reductions](numerics/src/Axiotypic.Numerics.FSharp/README.md), [tensor reductions](numerics/Tensor-reductions.md), [dense linear algebra](numerics/Linear-algebra.md), [least squares](numerics/Least-squares.md), [interpolation](numerics/Interpolation.md), [integration](numerics/Integration.md), [Fourier transforms and signal processing](numerics/Signal-processing.md), [resampling](numerics/Statistical-resampling.md) and [optimization](numerics/Optimization.md). [Reverse-mode differentiation](numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md), [design matrices and formulas](numerics/src/Axiotypic.Modelling/README.md) and [regression models](numerics/src/Axiotypic.Numerics.Regression/README.md) (in development, no packages yet) |
 | `outcomes/` | [Operation outcomes as C# unions](outcomes/src/Axiotypic.Outcomes/README.md), [notifications and diagnostic codes](outcomes/src/Axiotypic.Notifications/README.md) |
 | `values/` | [Primitives](values/src/Axiotypic.Values.Primitives/README.md), [value types and quantities](values/src/Axiotypic.Values/README.md), [F# units of measure](values/src/Axiotypic.Values.FSharp/README.md), [abstractions](values/src/Axiotypic.Values.Abstractions/README.md) and [source generators](values/src/Axiotypic.Values.Generators/README.md) |
 
@@ -54,6 +55,31 @@ The [implementation plan](docs/statistical-modelling-plan.md) sets out the remai
 
 The [machine learning plan](docs/machine-learning-plan.md) builds on this work. It covers C# and F# APIs,
 CPU execution, Gaussian processes, neural training and integration with ML.NET and ONNX.
+
+The [validation proposal](docs/numerical-validation.md) names the datasets and reference software that would
+extend the tests of Numerics, Regression and Bayesian, in priority order.
+
+The [managed drawing and typography plan](docs/drawing-typography-plan.md) proposes independent
+libraries for [2D drawing, SVG and bitmaps](docs/drawing.md) and [font reading and text layout](docs/typography.md).
+The [typography evaluation](docs/typography-evaluation.md) compares managed readers, Unicode
+algorithms and text shapers against published test data and recorded glyph runs.
+The [OpenType shaping comparison](docs/typography-shaping-comparison.md) measures deployment costs.
+The [typography production plan](docs/typography-production-plan.md) proposes OpenFontSharp,
+a one-time fork of a SharpAstro shaping subset and one Unicode provider. It covers
+[owning that fork](docs/typography-upstream.md), [shaping work](docs/typography-shaping-work.md)
+and a [runnable hybrid experiment](docs/typography-hybrid/README.md).
+The [Skia and HarfBuzz review](docs/typography-skia-review.md) measures native shaping and
+rendering on the desktop and in the browser. The plans stay fully managed, with
+[checkpoints](docs/drawing-typography-plan.md#when-to-reconsider-native-libraries) that reopen
+the question.
+
+The [plotting plan](docs/plotting-plan.md) builds on Numerics as the first consumer of both libraries.
+It covers [C# and F# APIs](docs/plotting-api.md), [rendering and WinUI integration](docs/plotting-rendering.md)
+and parallel workstreams for an SVG-first release. The [implementation plan](docs/plotting-implementation-plan.md)
+lists the pull requests for all three families in order.
+
+The [documentation site proposal](docs/documentation-site.md) sets out a public site built with Quarto and docfx,
+with citations to original sources and a preview for each documentation pull request.
 
 ## Build and test
 
@@ -155,11 +181,16 @@ a quick check that the selected cases run. BenchmarkDotNet writes reports to `Be
 See the measurements for [distances and clustering](numerics/benchmarks/Clustering-performance.md),
 [tensor reductions](numerics/benchmarks/Tensor-reductions-performance.md),
 [dense linear algebra](numerics/benchmarks/Linear-algebra-performance.md),
+[matrix products and batched solves](numerics/benchmarks/Dense-operations-performance.md),
 [least squares and regression](numerics/benchmarks/Least-squares-performance.md),
+[Learning pipelines and Gaussian processes](learning/benchmarks/Learning-performance.md),
 [SVD, symmetric eigenproblems and minimum-norm solves](numerics/benchmarks/Spectral-performance.md),
 [interpolation and smoothing](numerics/benchmarks/Interpolation-performance.md),
 [statistical resampling](numerics/benchmarks/Statistical-resampling-performance.md),
 [optimization and root finding](numerics/benchmarks/Optimization-performance.md),
+[batch losses and gradients](numerics/benchmarks/Losses-performance.md),
+[reverse-mode differentiation](numerics/benchmarks/Differentiation-performance.md),
+[SGD and Adam updates](numerics/benchmarks/Stochastic-optimizers-performance.md),
 [numerical integration](numerics/benchmarks/Integration-performance.md) and
 [Fourier transforms and signal processing](numerics/benchmarks/Signal-processing-performance.md).
 

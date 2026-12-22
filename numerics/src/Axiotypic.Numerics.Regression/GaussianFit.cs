@@ -37,7 +37,7 @@ public sealed partial class GaussianFit : RegressionFit
         }
     }
 
-    private LeastSquaresResult Solution => _solution ?? throw Unavailable();
+    internal LeastSquaresResult Solution => _solution ?? throw Unavailable();
 
     /// <summary>Whether residual degrees of freedom are available to estimate the variance.</summary>
     public bool HasResidualVariance => Status == FitStatus.Success && DegreesOfFreedom > 0;

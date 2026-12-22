@@ -53,7 +53,7 @@ public sealed class LeapfrogIntegrator
     /// <summary>Copies the initial coordinates, evaluates the target once and caches the gradient.</summary>
     public LeapfrogState CreateState(ReadOnlySpan<double> position, ReadOnlySpan<double> momentum)
     {
-        if (position.Length != Dimension || !Finite(position))
+        if (position.Length != Dimension || !VectorKernels.AllFinite(position))
         {
             throw new ArgumentException("Supply a finite position for each coordinate.", nameof(position));
         }
@@ -63,7 +63,9 @@ public sealed class LeapfrogIntegrator
         var state = new LeapfrogState(this);
         position.CopyTo(state.TrialPosition);
         momentum.CopyTo(state.TrialMomentum);
-        var logDensity = EvaluateTrial(state);
+        var logDensity = _target is CompiledModel model
+            ? model.EvaluatePooled(state.TrialPosition, state.TrialGradient, initializing: true)
+            : EvaluateTrial(state);
         if (!CommitIfFinite(state, logDensity))
         {
             throw new ArgumentException("The initial log density, gradient and Hamiltonian must all be finite.");
@@ -89,7 +91,7 @@ public sealed class LeapfrogIntegrator
 
     private void ValidateMomentum(ReadOnlySpan<double> momentum)
     {
-        if (momentum.Length != Dimension || !Finite(momentum))
+        if (momentum.Length != Dimension || !VectorKernels.AllFinite(momentum))
         {
             throw new ArgumentException("Supply a finite momentum for each coordinate.", nameof(momentum));
         }
@@ -146,7 +148,7 @@ public sealed class LeapfrogIntegrator
 
     private bool CommitIfFinite(LeapfrogState state, double logDensity)
     {
-        if (!double.IsFinite(logDensity) || !Finite(state.TrialGradient))
+        if (!double.IsFinite(logDensity) || !VectorKernels.AllFinite(state.TrialGradient))
         {
             return false;
         }
@@ -165,19 +167,6 @@ public sealed class LeapfrogIntegrator
         }
 
         state.Commit(logDensity, kinetic, energy);
-        return true;
-    }
-
-    private static bool Finite(ReadOnlySpan<double> values)
-    {
-        foreach (var value in values)
-        {
-            if (!double.IsFinite(value))
-            {
-                return false;
-            }
-        }
-
         return true;
     }
 }

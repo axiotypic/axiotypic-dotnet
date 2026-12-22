@@ -1,0 +1,144 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>Elementwise functions built on the TensorPrimitives exponential and logarithm.</summary>
+/// <remarks>
+/// Each kernel applies the same formula as the scalar code it replaces. Only the exponential and logarithm
+/// differ: their vector approximations are within a few units in the last place of <see cref="Math"/>.
+/// </remarks>
+internal static class VectorFunctions
+{
+    // Scratch for intermediate results, small enough for the stack.
+    private const int Chunk = 256;
+
+    /// <summary>Writes the inverse logit, choosing the form that stays accurate in each tail.</summary>
+    public static void Logistic(ReadOnlySpan<double> x, Span<double> destination)
+    {
+        Span<double> scratch = stackalloc double[Math.Min(Chunk, x.Length)];
+        for (var start = 0; start < x.Length; start += Chunk)
+        {
+            var length = Math.Min(Chunk, x.Length - start);
+            var logits = x.Slice(start, length);
+            var output = destination.Slice(start, length);
+            var denominator = scratch[..length];
+            Tail(logits, output);
+            TensorPrimitives.Add(output, 1.0, denominator);
+            for (var i = 0; i < length; i++)
+            {
+                output[i] = logits[i] < 0 ? output[i] : 1;
+            }
+
+            TensorPrimitives.Divide(output, denominator, output);
+        }
+    }
+
+    /// <summary>Writes min(x, 0) − log(1 + exp(−|x|)), the log probability of success.</summary>
+    public static void LogLogistic(ReadOnlySpan<double> x, Span<double> destination)
+    {
+        Span<double> scratch = stackalloc double[2 * Math.Min(Chunk, x.Length)];
+        for (var start = 0; start < x.Length; start += Chunk)
+        {
+            var length = Math.Min(Chunk, x.Length - start);
+            var logits = x.Slice(start, length);
+            var output = destination.Slice(start, length);
+            var sum = scratch[..length];
+            Tail(logits, output);
+            LogOnePlus(output, sum, sum, scratch.Slice(length, length));
+            TensorPrimitives.Min(logits, 0.0, output);
+            TensorPrimitives.Subtract(output, sum, output);
+        }
+    }
+
+    /// <summary>Writes log(1 + x). The destination may be the input.</summary>
+    public static void LogOnePlus(ReadOnlySpan<double> x, Span<double> destination)
+    {
+        Span<double> scratch = stackalloc double[2 * Math.Min(Chunk, x.Length)];
+        for (var start = 0; start < x.Length; start += Chunk)
+        {
+            var length = Math.Min(Chunk, x.Length - start);
+            LogOnePlus(x.Slice(start, length), destination.Slice(start, length), scratch[..length], scratch.Slice(length, length));
+        }
+    }
+
+    /// <summary>Returns the sum of exp(shift − x) over the values, or zero for none.</summary>
+    public static double SumOfExponentials(double shift, ReadOnlySpan<double> x)
+    {
+        Span<double> scratch = stackalloc double[Math.Min(Chunk, x.Length)];
+        var total = 0.0;
+        for (var start = 0; start < x.Length; start += Chunk)
+        {
+            var terms = scratch[..Math.Min(Chunk, x.Length - start)];
+            TensorPrimitives.Subtract(shift, x.Slice(start, terms.Length), terms);
+            TensorPrimitives.Exp(terms, terms);
+            total += TensorPrimitives.Sum(terms);
+        }
+
+        return total;
+    }
+
+    /// <summary>Adds upstream × σ′(x) to the target, keeping small derivatives in the positive tail.</summary>
+    public static void AccumulateLogisticDerivative(Span<double> target, ReadOnlySpan<double> upstream,
+        ReadOnlySpan<double> x)
+    {
+        Span<double> scratch = stackalloc double[2 * Math.Min(Chunk, x.Length)];
+        for (var start = 0; start < x.Length; start += Chunk)
+        {
+            var length = Math.Min(Chunk, x.Length - start);
+            var tail = scratch[..length];
+            var denominator = scratch.Slice(length, length);
+            Tail(x.Slice(start, length), tail);
+            TensorPrimitives.Add(tail, 1.0, denominator);
+            TensorPrimitives.Multiply(denominator, denominator, denominator);
+            TensorPrimitives.Divide(tail, denominator, tail);
+            TensorPrimitives.MultiplyAdd(upstream.Slice(start, length), tail, target.Slice(start, length),
+                target.Slice(start, length));
+        }
+    }
+
+    /// <summary>Adds upstream × σ(−x), the derivative of the log probability of success, to the target.</summary>
+    public static void AccumulateLogLogisticDerivative(Span<double> target, ReadOnlySpan<double> upstream,
+        ReadOnlySpan<double> x)
+    {
+        Span<double> scratch = stackalloc double[2 * Math.Min(Chunk, x.Length)];
+        for (var start = 0; start < x.Length; start += Chunk)
+        {
+            var length = Math.Min(Chunk, x.Length - start);
+            var logits = x.Slice(start, length);
+            var probability = scratch[..length];
+            var denominator = scratch.Slice(length, length);
+            Tail(logits, probability);
+            TensorPrimitives.Add(probability, 1.0, denominator);
+            for (var i = 0; i < length; i++)
+            {
+                probability[i] = logits[i] > 0 ? probability[i] : 1;
+            }
+
+            TensorPrimitives.Divide(probability, denominator, probability);
+            TensorPrimitives.MultiplyAdd(upstream.Slice(start, length), probability, target.Slice(start, length),
+                target.Slice(start, length));
+        }
+    }
+
+    // log(1 + x), correcting the rounding error in 1 + x as CompiledModel.LogOnePlus does. The
+    // destination may be the input or the sum, which is scratch like the correction.
+    private static void LogOnePlus(ReadOnlySpan<double> x, Span<double> destination, Span<double> sum, Span<double> correction)
+    {
+        TensorPrimitives.Add(x, 1.0, sum);
+        TensorPrimitives.Subtract(sum, 1.0, correction);
+        TensorPrimitives.Subtract(correction, x, correction);
+        TensorPrimitives.Divide(correction, sum, correction);
+        TensorPrimitives.Log(sum, sum);
+        TensorPrimitives.Subtract(sum, correction, destination);
+    }
+
+    // Writes exp(−|x|), which never overflows.
+    private static void Tail(ReadOnlySpan<double> x, Span<double> destination)
+    {
+        TensorPrimitives.CopySign(x, -1.0, destination);
+        TensorPrimitives.Exp(destination, destination);
+    }
+}

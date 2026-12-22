@@ -232,6 +232,24 @@ public sealed class ComplexFourierTests
         static void BothNaN(Complex z) => Assert.True(double.IsNaN(z.Real) && double.IsNaN(z.Imaginary));
     }
 
+    [Theory]
+    [InlineData(37)]
+    [InlineData(64)]
+    public void NonFiniteInputAtAnyPositionPropagatesToEveryOutput(int length)
+    {
+        var plan = FourierPlan.Create(length);
+        var output = new Complex[length];
+        for (var position = 0; position < length; position++)
+        {
+            var data = Signal(length);
+            data[position] = position % 2 == 0
+                ? new Complex(double.NaN, 0)
+                : new Complex(0, double.NegativeInfinity);
+            plan.Forward(data, output);
+            Assert.All(output, z => Assert.True(double.IsNaN(z.Real) && double.IsNaN(z.Imaginary)));
+        }
+    }
+
     [Fact]
     public void InvalidLengthsAndWorkspaceOverflowAreRejected()
     {

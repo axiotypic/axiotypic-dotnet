@@ -25,6 +25,13 @@ public sealed class CategoryLookupTests
         Assert.Equal(1, lookup.IndexOf("a"));
         Assert.Equal(-1, lookup.IndexOf("C"));
         Assert.Equal(-1, lookup.IndexOf(null!));
+
+        var extended = lookup.Extend(["c", "B", "C", "d"]);
+        Assert.Equal(["B", "A", "c", "d"], extended.Keys);
+        Assert.Equal(2, extended.IndexOf("C"));
+        Assert.Equal(-1, lookup.IndexOf("c"));
+        Assert.Same(extended, extended.Extend(["D", "C"]));
+        Assert.Throws<ArgumentException>(() => extended.Extend(["e", null!]));
     }
 
     [Fact]

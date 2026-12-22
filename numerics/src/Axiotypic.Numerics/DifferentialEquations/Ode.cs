@@ -2,6 +2,10 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics.Arm;
+using System.Runtime.Intrinsics.X86;
 
 namespace Axiotypic.Numerics.DifferentialEquations;
 
@@ -41,7 +45,7 @@ public static partial class Ode
             throw new ArgumentOutOfRangeException(nameof(finalTime), "The time and interval length must be finite.");
         }
 
-        if (initialState.IsEmpty || !IsFinite(initialState))
+        if (initialState.IsEmpty || !VectorKernels.AllFinite(initialState))
         {
             throw new ArgumentException("Supply at least one component and only finite values.", nameof(initialState));
         }
@@ -125,23 +129,12 @@ public static partial class Ode
     private static double AbsoluteTolerance(OdeOptions options, int i) =>
         options.AbsoluteTolerances.IsEmpty ? options.AbsoluteTolerance : options.AbsoluteTolerances.Span[i];
 
-    internal static bool IsFinite(ReadOnlySpan<double> values)
-    {
-        foreach (var value in values)
-        {
-            if (!double.IsFinite(value))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     // A weighted slope can be smaller than the least subnormal even when
     // multiplying it by the time interval gives a normal increment. Shift
     // tiny rows up by an exact power of two and compensate on the time side.
     // Inspect only the stages already written, independently for each component.
+    // The long stage methods would otherwise exhaust the JIT's inlining budget before their last rows.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static (double Up, double Down) SlopeFactors(ReadOnlySpan<double> stages, int n, int i, int count) =>
         Math.Abs(stages[i]) >= s_tinySlope ? (1, 1) : CheckRemainingSlopes(stages, n, i, count);
 
@@ -160,10 +153,90 @@ public static partial class Ode
         return (s_slopeBoost, 1 / s_slopeBoost);
     }
 
+    // Combines stages for whole vectors of components from the first and returns the first component left
+    // for the scalar row. Each lane repeats the scalar row with the same operations in the same order, so
+    // it gives the same bits. Without fused multiply-add instructions, the vectors would emulate each one in
+    // software. Small systems skip the call, and the loop stays out of line, so that the scalar rows keep
+    // their inlined helpers.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int CombineVectors<TRow>(ReadOnlySpan<double> stages, ReadOnlySpan<double> y, double h,
+        Span<double> output) where TRow : IStageRow =>
+        y.Length >= VectorKernels.MinimumLength && Vector.IsHardwareAccelerated
+            && (Fma.IsSupported || AdvSimd.Arm64.IsSupported)
+            ? CombineVectorRows<TRow>(stages, y, h, output) : 0;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int CombineVectorRows<TRow>(ReadOnlySpan<double> stages, ReadOnlySpan<double> y, double h,
+        Span<double> output) where TRow : IStageRow
+    {
+        var n = y.Length;
+        var i = 0;
+        for (; i <= n - Vector<double>.Count; i += Vector<double>.Count)
+        {
+            var (up, step) = SlopeFactors(stages, n, i, TRow.Stages, h);
+            TRow.Combine(stages, n, i, up, step, new Vector<double>(y[i..])).CopyTo(output[i..]);
+        }
+
+        return i;
+    }
+
+    // SlopeFactors for the components from i to i + Vector<double>.Count - 1, with the step multiplied by
+    // Down. Multiplying by one changes nothing.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static (Vector<double> Up, Vector<double> Step) SlopeFactors(ReadOnlySpan<double> stages, int n, int i,
+        int count, double h)
+    {
+        var tiny = new Vector<double>(s_tinySlope);
+        var step = new Vector<double>(h);
+        var steep = Vector.GreaterThanOrEqual(Vector.Abs(Stage(stages, n, 0, i)), tiny);
+        if (Vector.EqualsAll(steep, Vector<long>.AllBitsSet))
+        {
+            return (Vector<double>.One, step);
+        }
+
+        return SlopeFactors(stages, n, i, count, step, steep);
+    }
+
+    private static (Vector<double> Up, Vector<double> Step) SlopeFactors(ReadOnlySpan<double> stages, int n, int i,
+        int count, Vector<double> step, Vector<long> steep)
+    {
+        var tiny = new Vector<double>(s_tinySlope);
+        for (var j = 1; j < count; j++)
+        {
+            steep |= Vector.GreaterThanOrEqual(Vector.Abs(Stage(stages, n, j, i)), tiny);
+        }
+
+        var up = Vector.ConditionalSelect(steep, Vector<double>.One, new Vector<double>(s_slopeBoost));
+        var down = Vector.ConditionalSelect(steep, Vector<double>.One, new Vector<double>(1 / s_slopeBoost));
+        return (up, step * down);
+    }
+
+    // Stage index, zero for k1, of the components from i.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector<double> Stage(ReadOnlySpan<double> stages, int n, int index, int i) =>
+        new(stages[(index * n + i)..]);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector<double> Slope(ReadOnlySpan<double> stages, int n, int index, int i, Vector<double> up) =>
+        Stage(stages, n, index, i) * up;
+
+    // One row of a Runge–Kutta step for a vector of components.
+    private interface IStageRow
+    {
+        // The number of stages that SlopeFactors inspects for the row.
+        static abstract int Stages { get; }
+
+        // The step is already multiplied by the down factor of each lane.
+        static abstract Vector<double> Combine(ReadOnlySpan<double> stages, int n, int i, Vector<double> up,
+            Vector<double> step, Vector<double> y);
+    }
+
+    // Inlined for the same reason as SlopeFactors.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool EvaluateDerivative(OdeFunction function, double time, ReadOnlySpan<double> y,
         Span<double> derivative, ref int evaluations)
     {
-        if (!IsFinite(y))
+        if (!VectorKernels.AllFinite(y))
         {
             return false;
         }
@@ -172,7 +245,7 @@ public static partial class Ode
         derivative.Fill(double.NaN);
         evaluations++;
         function(time, y, derivative);
-        return IsFinite(derivative);
+        return VectorKernels.AllFinite(derivative);
     }
 
     private sealed class Solver(OdeFunction function, double start, double[] initial, double target, OdeOptions options)
@@ -297,7 +370,7 @@ public static partial class Ode
                     ? AdaptiveStep(options.Method, function, t, end, y, next, stages, scratch, options,
                         ref _evaluations, out error)
                     : FixedStep(options.Method, function, t, end, y, next, stages, scratch, ref _evaluations);
-                if (status != OdeStatus.Converged || !IsFinite(next) || double.IsNaN(error))
+                if (status != OdeStatus.Converged || !VectorKernels.AllFinite(next) || double.IsNaN(error))
                 {
                     return Finish(t, y, OdeStatus.NonFiniteDerivative);
                 }

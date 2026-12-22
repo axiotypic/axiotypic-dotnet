@@ -1,0 +1,257 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Numerics;
+
+public sealed class MatrixProductTests
+{
+    [Theory]
+    [InlineData(1, 1, 1)]
+    [InlineData(3, 2, 17)]
+    [InlineData(4, 7, 32)]
+    [InlineData(5, 8, 16)]
+    [InlineData(6, 11, 37)]
+    [InlineData(7, 2, 18)]
+    [InlineData(9, 13, 19)]
+    public void DenseProductsHandleAllTransposesAndTileRemainders(int rows, int inner, int columns)
+    {
+        foreach (var transposeLeft in new[] { false, true })
+        {
+            foreach (var transposeRight in new[] { false, true })
+            {
+                CheckDenseProduct<double>(rows, inner, columns, transposeLeft, transposeRight);
+                CheckDenseProduct<float>(rows, inner, columns, transposeLeft, transposeRight);
+            }
+        }
+    }
+
+    private static void CheckDenseProduct<T>(int rows, int inner, int columns, bool transposeLeft, bool transposeRight)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        var a = new T[rows * inner];
+        var b = new T[inner * columns];
+        for (var k = 0; k < inner; k++)
+        {
+            for (var i = 0; i < rows; i++)
+            {
+                a[transposeLeft ? k * rows + i : i * inner + k] = T.CreateChecked(i - k);
+            }
+
+            for (var j = 0; j < columns; j++)
+            {
+                b[transposeRight ? j * inner + k : k * columns + j] = T.CreateChecked(j + 2 * k);
+            }
+        }
+
+        var left = new ReadOnlyTensorSpan<T>(a, transposeLeft ? [inner, rows] : [rows, inner]);
+        var right = new ReadOnlyTensorSpan<T>(b, transposeRight ? [columns, inner] : [inner, columns]);
+        var output = new T[rows * (columns + 2)];
+        Array.Fill(output, T.NaN);
+        var result = new TensorSpan<T>(output, [rows, columns], [rows == 1 ? 0 : columns + 2, columns == 1 ? 0 : 1]);
+
+        Matrix.Multiply(left, right, result, T.One, T.Zero, transposeLeft, transposeRight);
+        // The unscaled product P is now the initial destination for 3P - 2P.
+        Matrix.Multiply(left, right, result, T.CreateChecked(3), T.CreateChecked(-2), transposeLeft, transposeRight);
+        var sumK = inner * (inner - 1) / 2;
+        var sumSquares = inner * (inner - 1) * (2 * inner - 1) / 6;
+        for (var i = 0; i < rows; i++)
+        {
+            for (var j = 0; j < columns; j++)
+            {
+                // Sum of (i - k)(j + 2k) for k = 0, ..., inner - 1.
+                var expected = inner * i * j + (2 * i - j) * sumK - 2 * sumSquares;
+                Assert.Equal(T.CreateChecked(expected), result[i, j]);
+            }
+
+            Assert.True(T.IsNaN(output[i * (columns + 2) + columns]));
+            Assert.True(T.IsNaN(output[i * (columns + 2) + columns + 1]));
+        }
+    }
+
+    [Fact]
+    public void PaddedTilesAndTransposedViewsIgnorePoisonedPadding()
+    {
+        const int Rows = 7;
+        const int Columns = 35;
+        const int Pitch = Columns + 3;
+        var a = new double[Rows * 5];
+        var b = new double[Pitch * 2];
+        var c = new double[Pitch * Rows];
+        Array.Fill(a, double.NaN);
+        Array.Fill(b, double.NaN);
+        Array.Fill(c, double.NaN);
+        for (var i = 0; i < Rows; i++)
+        {
+            a[i * 5] = 2 * i;
+            a[i * 5 + 2] = -3;
+        }
+
+        for (var j = 0; j < Columns; j++)
+        {
+            b[j] = j;
+            b[Pitch + j] = 1;
+        }
+
+        var left = new ReadOnlyTensorSpan<double>(a, [Rows, 2], [5, 2]);
+        var right = new ReadOnlyTensorSpan<double>(b, [2, Columns], [Pitch, 1]);
+        var transposed = new ReadOnlyTensorSpan<double>(b, [Columns, 2], [1, Pitch]);
+        var output = new TensorSpan<double>(c, [Rows, Columns], [Pitch, 1]);
+        Matrix.Multiply(left, right, output);
+        Matrix.Multiply(left, transposed, output, 2, -1, transposeRight: true);
+        for (var i = 0; i < Rows; i++)
+        {
+            for (var j = 0; j < Columns; j++)
+            {
+                Assert.Equal(2 * i * j - 3, output[i, j]);
+            }
+
+            Assert.True(double.IsNaN(c[i * Pitch + Columns]));
+        }
+    }
+
+    [Fact]
+    public void StridedAndBroadcastViewsUseOnlyTheLogicalEntries()
+    {
+        var left = new ReadOnlyTensorSpan<double>([1, 99, 2, 99, 99, 3, 99, 4], [2, 2], [5, 2]);
+        var right = new ReadOnlyTensorSpan<double>([1, 2, 3], [2, 3], [0, 1]);
+        double[] data = [2, 2, 99, 2, 2, 99, 2, 2];
+        var result = new TensorSpan<double>(data, [2, 3], [1, 3]);
+        Matrix.Multiply(left, right, result, 2, -1, transposeLeft: true);
+        Assert.Equal([6, 10, 99, 14, 22, 99, 22, 34], data);
+    }
+
+    [Fact]
+    public void VectorProductsRespectTransposeAndUnusedDestinationSuffix()
+    {
+        var matrix = new ReadOnlyTensorSpan<float>([1, 2, 3, 99, 4, 5, 6], [2, 3], [4, 1]);
+        float[] output = [float.NaN, float.NaN, 7, 13];
+        Matrix.MultiplyVector(matrix, [1, -2, 3], output);
+        Assert.Equal([6, 12, 7, 13], output);
+        Matrix.MultiplyVector(matrix, [2, 1], output, 2, -1, transpose: true);
+        Assert.Equal([6, 6, 17, 13], output);
+        var strided = new ReadOnlyTensorSpan<float>([1, 4, 2, 5, 3, 6], [2, 3], [1, 2]);
+        Matrix.MultiplyVector(strided, [1, -2, 3], output);
+        Assert.Equal([6, 12, 17, 13], output);
+    }
+
+    [Fact]
+    public void ZeroCoefficientsSkipNonfiniteValues()
+    {
+        var matrix = new ReadOnlyTensorSpan<double>([double.PositiveInfinity, double.NaN], [2, 1]);
+        var right = new ReadOnlyTensorSpan<double>([1], [1, 1]);
+        double[] data = [double.NaN, double.NaN];
+        var result = new TensorSpan<double>(data, [2, 1]);
+        Matrix.Multiply(matrix, right, result, 0, 0);
+        Assert.Equal([0, 0], data);
+        data[0] = 3;
+        Matrix.Multiply(matrix, right, result, 0, -2);
+        Assert.Equal([-6, 0], data);
+        Matrix.MultiplyVector(matrix, [double.NaN], data, 0, 3);
+        Assert.Equal([-18, 0], data);
+        Matrix.MultiplyVector(matrix, [double.NaN], data, 0, 0);
+        Assert.Equal([0, 0], data);
+        Matrix.Multiply(matrix, right, result);
+        Assert.Equal(double.PositiveInfinity, data[0]);
+        Assert.True(double.IsNaN(data[1]));
+    }
+
+    [Fact]
+    public void ScaleIsAppliedAfterTheDotProduct()
+    {
+        var tiny = Math.ScaleB(1, -1000);
+        var huge = Math.ScaleB(1, 1000);
+        var left = new ReadOnlyTensorSpan<double>([tiny, huge], [2, 1]);
+        var right = new ReadOnlyTensorSpan<double>([huge, tiny], [1, 2]);
+        var data = new double[4];
+        var result = new TensorSpan<double>(data, [2, 2]);
+        Matrix.Multiply(left, right, result, tiny, 0);
+        Assert.Equal(tiny, data[0]);
+        Matrix.MultiplyVector(left, [tiny], data, huge, 0);
+        Assert.Equal(huge, data[1]);
+    }
+
+    [Fact]
+    public void GenericScalarFallbackHandlesHalfPrecision()
+    {
+        var left = new ReadOnlyTensorSpan<Half>([(Half)1, (Half)2], [1, 2]);
+        var right = new ReadOnlyTensorSpan<Half>([(Half)3, (Half)4], [2, 1]);
+        var data = new Half[1];
+        Matrix.Multiply(left, right, new TensorSpan<Half>(data, [1, 1]));
+        Assert.Equal((Half)11, data[0]);
+        Matrix.MultiplyVector(left, [(Half)1, (Half)3], data);
+        Assert.Equal((Half)7, data[0]);
+    }
+
+    [Fact]
+    public void EmptyInnerDimensionOnlyScalesTheDestination()
+    {
+        var left = new ReadOnlyTensorSpan<double>(Array.Empty<double>(), [2, 0]);
+        var right = new ReadOnlyTensorSpan<double>(Array.Empty<double>(), [0, 2]);
+        double[] data = [1, 2, 3, 4];
+        var result = new TensorSpan<double>(data, [2, 2]);
+        Matrix.Multiply(left, right, result, double.NaN, -2);
+        Assert.Equal([-2, -4, -6, -8], data);
+        Matrix.MultiplyVector(left, [], data, double.PositiveInfinity, 0);
+        Assert.Equal([0, 0, -6, -8], data);
+        Matrix.Multiply(left, right, result);
+        Assert.Equal([0, 0, 0, 0], data);
+        Matrix.Multiply(right, left, new TensorSpan<double>(Array.Empty<double>(), [0, 0]));
+        Matrix.MultiplyVector(right, [1, 2], []);
+    }
+
+    [Fact]
+    public void DisjointViewsCanShareAnArray()
+    {
+        double[] data = [1, 2, 0, 0, 3, 4, 0, 0];
+        var matrix = new ReadOnlyTensorSpan<double>(data, [2, 2], [4, 1]);
+        var result = new TensorSpan<double>(data.AsSpan(2), [2, 2], [4, 1]);
+        Matrix.Multiply(matrix, matrix, result);
+        Assert.Equal([1, 2, 7, 10, 3, 4, 15, 22], data);
+        Matrix.MultiplyVector(matrix, [2, 3], data.AsSpan(2, 2));
+        Assert.Equal([1, 2, 8, 18, 3, 4, 15, 22], data);
+    }
+
+    [Fact]
+    public void RejectsOverlappingProductsBeforeWriting()
+    {
+        double[] data = [1, 2, 3, 4, 5, 6];
+        var rhs = new double[4];
+        Assert.Throws<NumericsArgumentException>("destination", () => Matrix.Multiply(
+            new ReadOnlyTensorSpan<double>(data, [2, 2]), new ReadOnlyTensorSpan<double>(rhs, [2, 2]),
+            new TensorSpan<double>(data.AsSpan(2), [2, 2])));
+        Assert.Throws<NumericsArgumentException>("destination", () => Matrix.Multiply(
+            new ReadOnlyTensorSpan<double>(rhs, [2, 2]), new ReadOnlyTensorSpan<double>(data, [2, 2]),
+            new TensorSpan<double>(data, [2, 2]), 0, 0));
+        Assert.Throws<NumericsArgumentException>("destination", () => Matrix.MultiplyVector(
+            new ReadOnlyTensorSpan<double>(data, [2, 2]), [1, 2], data.AsSpan(3)));
+        Assert.Throws<NumericsArgumentException>("destination", () => Matrix.MultiplyVector(
+            new ReadOnlyTensorSpan<double>(rhs, [2, 2]), data.AsSpan(0, 2), data.AsSpan(1, 2)));
+        Assert.Equal([1, 2, 3, 4, 5, 6], data);
+    }
+
+    [Fact]
+    public void InvalidRanksShapesLengthsAndBroadcastOutputsFailBeforeWriting()
+    {
+        double[] data = [1, 2, 3, 4];
+        Assert.Throws<NumericsArgumentException>("left", () => Matrix.Multiply(
+            new ReadOnlyTensorSpan<double>([1, 2]), new ReadOnlyTensorSpan<double>([1, 2], [2, 1]),
+            new TensorSpan<double>(data, [1, 1])));
+        Assert.Throws<NumericsArgumentException>("right", () => Matrix.Multiply(
+            new ReadOnlyTensorSpan<double>([1, 2], [1, 2]), new ReadOnlyTensorSpan<double>([1, 2], [1, 2]),
+            new TensorSpan<double>(data, [1, 2])));
+        Assert.Throws<NumericsArgumentException>("destination", () => Matrix.Multiply(
+            new ReadOnlyTensorSpan<double>([1, 2], [2, 1]), new ReadOnlyTensorSpan<double>([1, 2], [1, 2]),
+            new TensorSpan<double>(data, [4])));
+        Assert.Throws<NumericsArgumentException>("destination", () => Matrix.Multiply(
+            new ReadOnlyTensorSpan<double>([1, 2], [2, 1]), new ReadOnlyTensorSpan<double>([1, 2], [1, 2]),
+            new TensorSpan<double>(data, [2, 2], [0, 1])));
+        Assert.Throws<NumericsArgumentException>("vector", () => Matrix.MultiplyVector(
+            new ReadOnlyTensorSpan<double>([1, 2], [2, 1]), [1, 2], data));
+        Assert.Throws<NumericsArgumentException>("destination", () => Matrix.MultiplyVector(
+            new ReadOnlyTensorSpan<double>([1, 2], [2, 1]), [1], data.AsSpan(0, 1)));
+        Assert.Equal([1, 2, 3, 4], data);
+    }
+}

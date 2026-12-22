@@ -1,0 +1,258 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections.Concurrent;
+using System.Numerics.Tensors;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Learning;
+
+public sealed class ValidationTests
+{
+    [Fact]
+    public void ScoresUseTheTargetMeanAndAllowNegativeRSquared()
+    {
+        double[] targets = [1, 2, 3];
+        double[] predictions = [2, 2, 1];
+        Assert.Equal(1, Metrics.MeanAbsoluteError(targets, predictions));
+        Assert.Equal(Math.Sqrt(5.0 / 3), Metrics.RootMeanSquaredError(targets, predictions), 14);
+        Assert.Equal(-1.5, Metrics.RSquared(targets, predictions), 14);
+        Assert.Equal(1, Metrics.RSquared(targets, targets));
+        Assert.Equal(-1, Metrics.RSquared([0, double.Epsilon], [0, 0]), 14);
+        Assert.True(double.IsNaN(Metrics.RSquared([1], [0])));
+        Assert.True(double.IsNaN(Metrics.RSquared([3, 3], [3, 3])));
+    }
+
+    [Theory]
+    [InlineData(1e-200)]
+    [InlineData(1e200)]
+    [InlineData(double.MaxValue)]
+    public void ScoresAvoidIntermediateOverflowAndUnderflow(double magnitude)
+    {
+        double[] targets = [-magnitude, magnitude];
+        Assert.Equal(magnitude, Metrics.MeanAbsoluteError(targets, [0, 0]));
+        Assert.Equal(magnitude, Metrics.RootMeanSquaredError(targets, [0, 0]));
+        Assert.Equal(-3, Metrics.RSquared(targets, [magnitude, -magnitude]), 12);
+    }
+
+    [Fact]
+    public void UnequalFoldsReportBothThePooledErrorAndTheUnweightedMean()
+    {
+        var features = Column([1, 2, 3, 4, 5]);
+        double[] targets = [0, 0, 6, 6, 12];
+        var split = Splits.KFold(folds: 3, shuffle: false);
+        var token = TestContext.Current.CancellationToken;
+        var report = Validation.CrossValidate(Regressors.Mean(), features, targets, split, cancellationToken: token);
+
+        Assert.Equal([0, 0, 1, 1, 2], report.FoldAssignments);
+        Assert.Equal<double>([8, 8, 4, 4, 3], report.Predictions);
+        Assert.Equal<double>([8, 2, 9], report.FoldScores);
+        Assert.Equal(19.0 / 3, report.MeanFoldScore, 14);
+        Assert.Equal(Math.Sqrt(217.0 / 5), report.PooledScore, 14);
+
+        var r2 = Validation.CrossValidate(Regressors.Mean(), features, targets, split, Metrics.RSquared,
+            cancellationToken: token);
+        Assert.All(r2.FoldScores, score => Assert.True(double.IsNaN(score)));
+        Assert.True(double.IsNaN(r2.MeanFoldScore));
+        Assert.Equal(1 - 217.0 / 100.8, r2.PooledScore, 12);
+    }
+
+    [Theory]
+    [InlineData(1e40, 1e20)]
+    [InlineData(1e308, 1e308)]
+    public void MeanFoldScorePreservesTheSmallScoreBetweenOpposingPairs(double outer, double inner)
+    {
+        static double MeanSignedError(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions)
+        {
+            var sum = 0.0;
+            for (var i = 0; i < targets.Length; i++)
+            {
+                sum += (targets[i] - predictions[i]) / targets.Length;
+            }
+
+            return sum;
+        }
+
+        // Each test fold contains one row. The middle score survives both
+        // cancellation inside the compensation and an overflowing partial sum.
+        var report = Validation.CrossValidate(Regressors.Mean(), Column([0, 1, 2, 3, 4]),
+            [outer, inner, 1, -inner, -outer], Splits.KFold(5, shuffle: false), MeanSignedError,
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal<double>([1.25 * outer, 1.25 * inner, 1, -1.25 * inner, -1.25 * outer], report.FoldScores);
+        Assert.Equal(0.2, report.MeanFoldScore);
+    }
+
+    [Theory]
+    [InlineData(double.NaN, 1, double.NaN)]
+    [InlineData(1, double.PositiveInfinity, double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity, 1, double.NegativeInfinity)]
+    [InlineData(double.NegativeInfinity, double.PositiveInfinity, double.NaN)]
+    public void NonfiniteFoldScoresPropagateThroughTheMean(double first, double second, double expected)
+    {
+        var report = Validation.CrossValidate(Regressors.Mean(), Column([0, 1]), [0, 1],
+            Splits.KFold(2, shuffle: false), (targets, _) => targets[0] == 0 ? first : second,
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(expected, report.MeanFoldScore);
+    }
+
+    [Theory]
+    [InlineData(1000, 50000)]
+    [InlineData(-1000, -50000)]
+    public void StandardizationAndRidgeSeeOnlyTheTrainingRows(double outlier, double target)
+    {
+        var pipeline = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(3));
+        var plan = new RecordingRegressor<FittedPipeline<RidgeRegressionModel>>(pipeline);
+        var report = Validation.CrossValidate(plan, Column([0, 2, outlier]), [0, 2, target],
+            Splits.KFold(3, shuffle: false), Metrics.MeanAbsoluteError,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        // The last fold trains on [0, 2], independently of the held-out feature and target.
+        var fitted = plan.Fits.Last().Model;
+        Assert.Equal(1, fitted.Standardizer.Means[0]);
+        Assert.Equal(1, fitted.Standardizer.Scales[0]);
+        Assert.Equal(1, fitted.Model.Intercept, 1e-12);
+        Assert.Equal(0.4, fitted.Model.Slopes[0], 1e-12);
+        var expected = 1 + 0.4 * (outlier - 1);
+        Assert.Equal(expected, report.Predictions[2], 10);
+        Assert.Equal(Math.Abs(target - expected), report.FoldScores[2], 9);
+    }
+
+    [Fact]
+    public void ShuffledStridedRowsRemainAlignedWithTargets()
+    {
+        // The two columns are x and x² with a padding element between them. The target is 5 + 2x − x².
+        double[] values = [1, 2, 3, 4, 5, 6, 7, double.NaN, 1, 4, 9, 16, 25, 36, 49];
+        var features = Tensor.Create(values, [7, 2], [1, 8]);
+        double[] targets = [6, 5, 2, -3, -10, -19, -30];
+        var report = Validation.CrossValidate(Regressors.OrdinaryLeastSquares(), features, targets, Splits.KFold(3),
+            new FitOptions(seed: 12), TestContext.Current.CancellationToken);
+        for (var row = 0; row < targets.Length; row++)
+        {
+            Assert.Equal(targets[row], report.Predictions[row], 1e-10);
+        }
+    }
+
+    [Fact]
+    public void ShuffledRowsAndScoresAreIndependentOfWorkerCount()
+    {
+        double[] targets = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5];
+        var features = Column([1, 3, 7, -1, 5, 2, 8, 4, 10, 9, 6]);
+        var split = Splits.KFold(4);
+        var plan = Regressors.Ridge(0.75);
+        var options = new FitOptions(seed: 42);
+        var token = TestContext.Current.CancellationToken;
+        var serial = Validation.CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, options, token);
+        var parallel = Validation.CrossValidate(plan, features, targets, split,
+            options with { MaxDegreeOfParallelism = 3 }, token);
+
+        var order = Enumerable.Range(0, targets.Length).ToArray();
+        PhiloxStreams.Create(42, RandomStreamOperation.LearningSplit).Shuffle<int>(order.AsSpan());
+        Assert.Equal([0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3], order.Select(i => serial.FoldAssignments[i]));
+        Assert.Equal(serial.FoldAssignments, parallel.FoldAssignments);
+        Assert.Equal(serial.Predictions, parallel.Predictions);
+        Assert.Equal(serial.FoldScores, parallel.FoldScores);
+        Assert.Equal(serial.PooledScore, parallel.PooledScore);
+        Assert.Equal(serial.MeanFoldScore, parallel.MeanFoldScore);
+        Assert.Equal(42UL, serial.Seed);
+    }
+
+    [Fact]
+    public void GeneratedSeedReplaysAssignmentsAndEveryFitUsesOneWorker()
+    {
+        var features = Column([1, 2, 3, 4, 5, 6, 7]);
+        double[] targets = [10, 20, 30, 40, 50, 60, 70];
+        var token = TestContext.Current.CancellationToken;
+        var split = Splits.KFold(3);
+        var plan = new RecordingRegressor<MeanRegressionModel>(Regressors.Mean());
+        var report = Validation.CrossValidate(plan, features, targets, split,
+            new FitOptions(maxDegreeOfParallelism: 2), token);
+        var replay = Validation.CrossValidate(Regressors.Mean(), features, targets, split,
+            new FitOptions(report.Seed), token);
+
+        Assert.Equal(report.FoldAssignments, replay.FoldAssignments);
+        Assert.Equal(report.Predictions, replay.Predictions);
+        Assert.Equal(split.Folds, plan.Fits.Count);
+        Assert.All(plan.Fits, fit =>
+        {
+            Assert.Equal(report.Seed, fit.Options?.Seed);
+            Assert.Equal(1, fit.Options?.MaxDegreeOfParallelism);
+            Assert.Equal(token, fit.Token);
+        });
+        for (var row = 0; row < targets.Length; row++)
+        {
+            var fold = report.FoldAssignments[row];
+            var expected = targets.Where((_, i) => report.FoldAssignments[i] != fold).Average();
+            Assert.Equal(expected, report.Predictions[row]);
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void CancellationDuringScoringStopsTheRun(int workers)
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        double Cancel(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions)
+        {
+            cancellation.Cancel();
+            return Metrics.MeanAbsoluteError(targets, predictions);
+        }
+
+        var exception = Assert.ThrowsAny<OperationCanceledException>(() => Validation.CrossValidate(Regressors.Mean(),
+            Column([1, 2, 3, 4]), [1, 2, 3, 4], Splits.KFold(4), Cancel,
+            new FitOptions(maxDegreeOfParallelism: workers), cancellation.Token));
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
+    }
+
+    [Fact]
+    public void AFailedFitAbortsTheRun()
+    {
+        // The second training partition has a constant predictor and cannot identify a slope.
+        _ = Assert.Throws<InvalidOperationException>(() => Validation.CrossValidate(Regressors.OrdinaryLeastSquares(),
+            Column([0, 0, 1, 2]), [1, 2, 3, 4], Splits.KFold(2, shuffle: false),
+            cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void InvalidSplitsAndDataFailBeforeFitting()
+    {
+        var features = Column([1, 2]);
+        var plan = new RecordingRegressor<MeanRegressionModel>(Regressors.Mean());
+        var token = TestContext.Current.CancellationToken;
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Splits.KFold(1));
+        _ = Assert.Throws<ArgumentException>(() =>
+            Validation.CrossValidate(plan, features, [1, 2], Splits.KFold(3), cancellationToken: token));
+        _ = Assert.Throws<ArgumentException>(() =>
+            Validation.CrossValidate(plan, features, [1], Splits.KFold(2), cancellationToken: token));
+        _ = Assert.Throws<ArgumentException>(() =>
+            Validation.CrossValidate(plan, features, [1, double.NaN], Splits.KFold(2), cancellationToken: token));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            Validation.CrossValidate(plan, features, [1, 2], Splits.KFold(2), new FitOptions(maxDegreeOfParallelism: 0), token));
+        Assert.Empty(plan.Fits);
+    }
+
+    [Fact]
+    public void ScoresRequireOneFinitePredictionPerTarget()
+    {
+        _ = Assert.Throws<ArgumentException>(() => Metrics.MeanAbsoluteError([], []));
+        _ = Assert.Throws<ArgumentException>(() => Metrics.RootMeanSquaredError([1, 2], [1]));
+        _ = Assert.Throws<ArgumentException>(() => Metrics.RSquared([double.NaN], [1]));
+        _ = Assert.Throws<ArgumentException>(() => Metrics.MeanAbsoluteError([1], [double.PositiveInfinity]));
+    }
+
+    private static Tensor<double> Column(double[] values) => Tensor.Create(values, [values.Length, 1]);
+
+    private sealed class RecordingRegressor<TModel>(IRegressor<TModel> plan) : IRegressor<TModel>
+        where TModel : IRegressionModel
+    {
+        public ConcurrentQueue<(TModel Model, FitOptions? Options, CancellationToken Token)> Fits { get; } = new();
+
+        public TModel Fit(Tensor<double> features, double[] targets, FitOptions? options = null,
+            CancellationToken cancellationToken = default)
+        {
+            var model = plan.Fit(features, targets, options, cancellationToken);
+            Fits.Enqueue((model, options, cancellationToken));
+            return model;
+        }
+    }
+}

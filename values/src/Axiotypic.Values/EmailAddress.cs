@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
@@ -30,8 +31,14 @@ public readonly record struct EmailAddress
       IEquatable<ReadOnlyMemory<char>>,
       IRepeatableHash64
 {
-    // https://datatracker.ietf.org/doc/html/rfc5322#section-3.2.3
-    private const string ATextSymbolChars = "!#$%&'*+-/=?^_`{|}~";
+    private const string AsciiLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    private const string AsciiDigits = "0123456789";
+
+    // The atext characters of https://datatracker.ietf.org/doc/html/rfc5322#section-3.2.3, and the dot of a dot-atom.
+    private static readonly SearchValues<char> s_dotAtomChars =
+        SearchValues.Create(AsciiLetters + AsciiDigits + "!#$%&'*+-/=?^_`{|}~.");
+
+    private static readonly SearchValues<char> s_domainChars = SearchValues.Create(AsciiLetters + AsciiDigits + "-.");
 
     /// <summary>
     /// The maximum local-part length, in characters, accepted by this type.
@@ -156,27 +163,40 @@ public readonly record struct EmailAddress
     // See https://datatracker.ietf.org/doc/html/rfc3696#section-3
     private static bool IsValidLocalPart(ReadOnlySpan<char> localPart)
     {
-        if (localPart[0] == '.' || localPart[^1] == '.')
+        // A dot-atom: atext characters and dots, with no dot at either end and no two dots together.
+        if (localPart[0] == '.' || localPart[^1] == '.' || localPart.ContainsAnyExcept(s_dotAtomChars))
         {
             return false;
         }
 
-        if (!AllAreValidDotAtomChars(localPart))
+        var remaining = localPart;
+        int dotIndex;
+
+        while ((dotIndex = remaining.IndexOf('.')) >= 0)
         {
-            return false;
+            // The last character is not a dot, so a character follows every dot.
+            if (remaining[dotIndex + 1] == '.')
+            {
+                return false;
+            }
+
+            remaining = remaining[(dotIndex + 2)..];
         }
 
-        return !AnyConsecutiveDots(localPart);
+        return true;
     }
 
     private static bool IsValidDomainPart(ReadOnlySpan<char> domain)
     {
-        if (domain.Length > MaxDomainPartLength)
+        // Every label holds only letters, digits and hyphens, so the whole domain holds only those and dots. Of
+        // those characters, only the letters lie outside the range from '-' to '9'.
+        if (domain.Length > MaxDomainPartLength
+            || domain.ContainsAnyExcept(s_domainChars)
+            || !domain.ContainsAnyExceptInRange('-', '9'))
         {
             return false;
         }
 
-        var anyAsciiLetters = false;
         var labelCount = 0;
         var remaining = domain;
 
@@ -185,7 +205,7 @@ public readonly record struct EmailAddress
             var dotIndex = remaining.IndexOf('.');
             var label = dotIndex < 0 ? remaining : remaining[..dotIndex];
 
-            if (!IsValidDomainLabel(label, ref anyAsciiLetters))
+            if (label.Length is < 1 or > 63 || label[0] == '-' || label[^1] == '-')
             {
                 return false;
             }
@@ -201,74 +221,7 @@ public readonly record struct EmailAddress
         }
 
         // We don't support domains with less than two labels (e.g. `fred@example`).
-        return labelCount >= 2 && anyAsciiLetters;
-    }
-
-    private static bool IsValidDomainLabel(ReadOnlySpan<char> label, ref bool anyAsciiLetters)
-    {
-        if (label.Length is < 1 or > 63)
-        {
-            return false;
-        }
-
-        if (label[0] == '-' || label[^1] == '-')
-        {
-            return false;
-        }
-
-        foreach (var @char in label)
-        {
-            if (char.IsAsciiLetter(@char))
-            {
-                anyAsciiLetters = true;
-                continue;
-            }
-
-            if (char.IsAsciiDigit(@char) || @char == '-')
-            {
-                continue;
-            }
-
-            return false;
-        }
-
-        return true;
-    }
-
-    private static bool AnyConsecutiveDots(ReadOnlySpan<char> localPart)
-    {
-        var previous = localPart[0];
-
-        for (var i = 1; i < localPart.Length; i++)
-        {
-            var current = localPart[i];
-
-            if (previous == '.' && current == '.')
-            {
-                return true;
-            }
-
-            previous = current;
-        }
-
-        return false;
-    }
-
-    // https://datatracker.ietf.org/doc/html/rfc5322#section-3.2.3
-
-    private static bool AllAreValidDotAtomChars(ReadOnlySpan<char> value)
-    {
-        foreach (var @char in value)
-        {
-            if (!(char.IsAsciiLetterOrDigit(@char)
-                  || @char == '.'
-                  || ATextSymbolChars.IndexOf(@char, StringComparison.Ordinal) > -1))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return labelCount >= 2;
     }
 
     /// <summary>

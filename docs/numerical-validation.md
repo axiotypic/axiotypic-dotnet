@@ -1,0 +1,202 @@
+# Validating numerics and statistical models
+
+This proposal adds independent evidence that Numerics, Regression and Bayesian give correct results.
+It names the datasets and reference software to use, puts them in order and says when each part is done.
+Nothing here is implemented yet.
+
+## What the tests cover today
+
+| Area | Independent evidence | Gap |
+| --- | --- | --- |
+| Distributions, linear algebra, least squares | mpmath to 50 digits, NumPy, SciPy, all 11 NIST linear datasets | Ill-conditioned matrices with known factors |
+| Nonlinear least squares | All 27 NIST datasets | None that needs work now |
+| Descriptive statistics and tests | NumPy, SciPy, pandas | NIST univariate and analysis of variance datasets |
+| Root finding, optimizers, differential equations | SciPy on a few standard problems | Published collections of hard problems |
+| Logistic and Poisson regression | R's `glm` on small synthetic examples | Real datasets |
+| Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, and closed-form balanced designs | Real datasets, and an engine other than `lme4`, which the other two packages use |
+| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics | Published posteriors, and calibration of the hierarchical model |
+
+The [reference values guide](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) lists every
+Python generator. The largest gaps are in the models, so the work starts there.
+
+## Results of a trial
+
+A throwaway program ran the main candidates against the source in this repository. It is not part of the test suite.
+The first step of each part below is to reproduce its result from committed scripts.
+
+| Check | Result |
+| --- | --- |
+| Six logistic and Poisson fits to data from R's `datasets` and `MASS`, against `glm` | Coefficients agree to a relative 2e-14 |
+| Rail, Orthodont, Machines, Oats and ergoStool by ML and REML, against `nlme` | Coefficients agree to 4e-14, variances to 8e-6 |
+| Random-intercept logistic fit to `MASS::bacteria`, against a Laplace likelihood written directly in R | Coefficients and variance agree to 5e-8 |
+| Eight Schools with 40,000 draws, against posteriordb | All ten posterior means within 0.9 combined Monte Carlo standard errors |
+| Calibration of correlated varying intercepts and slopes | No systematic error found in 12,000 datasets, [with one parameter to watch](#calibration-of-the-slope-scale) |
+
+`nlme` prints rounded variances, which limits that comparison.
+
+### Calibration of the slope scale
+
+Two smaller runs of 2,000 datasets and two larger runs of 4,000 ranked seven quantities: both population coefficients,
+the residual scale, both group scales, the correlation and one group effect. Repeating the smaller runs with new
+sampler seeds gave p = 0.001 for the slope scale in one of them. The first larger run gave p = 0.65 for that scale
+using every tenth draw, and 0.014 using every thirtieth draw of the same chains.
+
+The second larger run therefore fixed its rule in advance: new datasets, the slope scale, every thirtieth draw and a
+threshold of 0.01. It gave p = 0.32. The ranks show no consistent shape across runs, so chance is the likely
+explanation for the low values. Include this parameter in the first committed check. About 2 in 100,000 transitions
+diverged.
+
+### The mean loses digits at large offsets
+
+The trial also fitted a normal mean and standard deviation to 11 values near a large constant, as NIST's MCMC
+datasets do. The posterior standard deviation is 0.034. Each chain started near the data, and the draws were correct at
+every offset up to 1e13. The mean that `Summary()` reports was not, because `SpanPrimitives.Mean` adds values without
+compensation, as its documentation says.
+
+| Offset | Draws | Largest error seen in the reported mean |
+| --- | ---: | ---: |
+| 1e8 | 20,000 | 8e-8 |
+| 1e12 | 20,000 | 0.007 |
+| 1e12 | 40,000 | 0.08 |
+| 1e13 | 20,000 | 0.18 |
+
+The relative error is below 1e-13, so the current tolerance of 1e-12 passes. `StandardDeviation` stays accurate
+because a second pass corrects for the rounding of the mean. Adding the average deviation from that pass to the mean
+would correct the mean too. Decide whether posterior summaries should do so before setting tolerances for the harder
+NIST datasets.
+
+The starting points matter. By default every chain starts at zero, which is too far away at these offsets. With the
+default, the posterior standard deviation came out as 0.45 at 1e8 and 47,000 at 1e12. R-hat stayed near 1 in both runs,
+so it did not reveal the failure.
+
+## Work in priority order
+
+### 1. Simulation-based calibration
+
+Draw parameters from the prior, simulate data, fit the model and rank each true value among the posterior draws.
+Correct code gives uniform ranks ([Talts et al.](https://arxiv.org/abs/1804.06788),
+[Modrák et al.](https://doi.org/10.1214/23-BA1404)). One check exercises the priors, Jacobians, gradients and
+sampler together and needs no external data.
+
+- Start with varying intercepts and slopes under an LKJ prior and unknown residual scale. Add the binomial and
+  Poisson likelihoods next.
+- Simulate parameters and data in the test, not with `SamplePrior`. Otherwise an error shared by the prior and the
+  density would cancel.
+- Give each dataset its own [Philox](../numerics/src/Axiotypic.Numerics/Philox.cs) stream. In the trial,
+  `System.Random` with consecutive seeds failed the check for the population slope for both seed ranges tried.
+  Philox streams with the same model and sampler seeds passed.
+- Thin the draws before ranking, because uniform ranks assume independent draws. The slope scale had a median of 0.36
+  effective draws per draw in the trial.
+- Run a small fixed-seed version on pull requests and a larger one on a schedule. Two thousand datasets took about a
+  minute on a desktop with 32 logical processors. Time the check on the CI runner before choosing its size.
+- Fix the number of datasets, the seeds and the threshold in advance, and allow for the number of parameters tested.
+
+**Done when** a deliberate error, such as an omitted Jacobian term, fails the check and the correct model passes.
+
+### 2. Published posteriors
+
+[posteriordb](https://github.com/stan-dev/posteriordb) stores data, Stan models and 10,000 reference draws for each
+of its checked posteriors. Its summaries include Monte Carlo standard errors.
+
+| Posterior | What it exercises |
+| --- | --- |
+| `eight_schools-eight_schools_noncentered` | A hierarchical scale with a half-Cauchy prior |
+| `sblrc-blr` | Correlated regression coefficients |
+| `kidiq-kidscore_momiq` | Gaussian regression on real data |
+| `radon_mn-radon_pooled` | Gaussian regression with normal priors |
+| `wells_data-wells_dist100_model`, `nes_logit_data-nes_logit_model` | Logistic regression with flat priors |
+
+`Model.AddLogDensity` can express the priors that the library does not declare. Compare means and squared means using
+the combined standard error of both runs.
+
+**Done when** the six posteriors pass with fixed seeds, no divergences and thresholds chosen in advance.
+
+### 3. The remaining NIST datasets
+
+| Group | Datasets | Certified values | Compare with |
+| --- | --- | --- | --- |
+| [Univariate](https://www.itl.nist.gov/div898/strd/univ/homepage.html) | 9 | Mean, standard deviation, lag-1 autocorrelation | Descriptive statistics and `Signal.Autocorrelation` |
+| [Analysis of variance](https://www.itl.nist.gov/div898/strd/anova/anova.html) | 11 | Sums of squares, F, R² and residual standard deviation | The overall F test of a Gaussian fit |
+| [MCMC](https://www.itl.nist.gov/div898/strd/mcmc/mcmc.html) | 6 | Posterior means, standard deviations and quantiles | NUTS draws |
+
+The harder sets share up to 14 leading digits, so rounding the data to `double` limits the digits any program can
+recover. Report the number of correct digits and set the threshold for each dataset from that limit.
+Start the chains for the MCMC datasets at the sample mean,
+[not at the default of zero](#the-mean-loses-digits-at-large-offsets).
+Confirm the certified quantities on each dataset's own page. This proposal checked one page in each of the last
+two groups.
+
+**Done when** `least_squares.py` or a sibling script writes the certified values, and all 26 datasets have a test.
+
+### 4. Reproducible R and ArviZ fixtures
+
+Several expected values are constants in C# files. The R scripts print values for someone to copy, and the ArviZ
+values have only a comment naming the call. Follow the Python pattern instead:
+
+- Write JSON from committed scripts and record package versions in it.
+- Lock R packages with [renv](https://rstudio.github.io/renv/). Add ArviZ to a uv project.
+- Keep the .NET build and tests free of R and Python.
+
+Do this before part 5, which adds the most R output.
+
+**Done when** no expected value from R or ArviZ exists only as a constant in a test.
+
+### 5. Real data for regression and mixed models
+
+For regression without group effects, add the six logistic and Poisson fits from the trial, with R's `glm` as the
+reference.
+
+For mixed models, fit the same data with two engines. Agreement between separate implementations is stronger evidence
+than another `lme4` fixture.
+
+| Response | Engines |
+| --- | --- |
+| Gaussian, nested or single groups | [`nlme`](https://cran.r-project.org/package=nlme) and [MixedModels.jl](https://juliastats.org/MixedModels.jl/stable/) |
+| Gaussian, crossed groups or a variance of zero | `lme4` and MixedModels.jl |
+| Binary and counts | [`glmmTMB`](https://glmmtmb.github.io/glmmTMB/) and MixedModels.jl |
+
+`nlme` has no direct syntax for crossed groups. It estimates variances on a log scale, so it cannot return exactly zero.
+
+Cover nested and crossed groups, unbalanced data, a variance of zero and binary responses with few rows per group.
+For the last case also record an accurate integral, to show the size of the Laplace error that the
+[Regression README](../numerics/src/Axiotypic.Numerics.Regression/README.md#estimation-and-limits) warns about.
+
+**Done when** the six regression fits agree with `glm`, and each mixed-model response family has at least two real
+datasets whose fits agree with two engines.
+
+### Later additions
+
+| Area | Source |
+| --- | --- |
+| Root finding | The problems of [Alefeld, Potra and Shi](https://doi.org/10.1145/210089.210111) and Chandrupatla in [SciPy's test utilities](https://github.com/scipy/scipy/blob/main/scipy/optimize/_tstutils.py) |
+| Optimizers | [Moré, Garbow and Hillstrom](https://doi.org/10.1145/355934.355936), and [Hock and Schittkowski](https://doi.org/10.1007/978-3-642-48320-2) problems with bounds only |
+| Differential equations | The nonstiff problems of [Enright and Pryce](https://people.math.sc.edu/Burkardt/f77_src/toms648_nsd/toms648_nsd.html) |
+| Linear algebra | Hilbert and graded matrices from mpmath, and small [SuiteSparse](https://sparse.tamu.edu/about) matrices |
+| Random streams | [Random123 known-answer vectors](https://github.com/DEShawResearch/random123/blob/main/tests/kat_vectors) for Philox |
+| Invariance | Generated cases with [CsCheck](https://github.com/AnthonyLloyd/CsCheck) or [FsCheck](https://github.com/fscheck/FsCheck): row order, units, category coding and offsets |
+
+More distribution tables and comparisons with Math.NET Numerics would add little to what the tests already cover.
+
+## Rules for every reference
+
+- Prefer certified or exact values, then two independent programs, then one program.
+- Set the tolerance from the precision of the reference, before looking at our result.
+- Record the source, version, retrieval date and license of each dataset beside it.
+- Investigate a mismatch before changing a tolerance. Check the test and the reference as well as the library.
+- Keep long statistical checks out of the default test run. Report the seed so that a failure can be repeated.
+
+## Licensing
+
+This repository uses the MIT License, so settle the terms of each dataset before committing it.
+
+| Source | Terms found | Proposal |
+| --- | --- | --- |
+| posteriordb | BSD 3-Clause for the repository. Some datasets can have other licenses. The entries above state none | Commit summaries and data with the notice, after checking each source |
+| SuiteSparse matrices | CC BY 4.0 | Commit with attribution |
+| Random123 | BSD-style, three clauses | Commit the vectors with the notice |
+| NIST | No reuse statement on the pages checked | Continue the current practice of recording source URLs |
+| `lme4`, `nlme`, `MASS` and `glmmTMB` | GPL or AGPL | Run them to make reference values. Do not copy their code or data files |
+
+**Decision needed.** For classic regression and mixed-model data, either transcribe the values from the original
+publications and cite them, or have the scripts load the data from an installed R package and commit only the fitted
+results. The second option leaves the .NET tests without inputs, so this proposal recommends the first.

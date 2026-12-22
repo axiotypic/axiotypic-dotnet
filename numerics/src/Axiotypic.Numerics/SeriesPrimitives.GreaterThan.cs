@@ -16,7 +16,12 @@ public static partial class SeriesPrimitives
         ArgumentNullException.ThrowIfNull(y);
         NumericsArgumentException.ThrowIfNot(x.Length == y.Length);
         var result = new bool[x.Length];
-        _ = Tensor.GreaterThan(x.AsReadOnlyTensorSpan(), y.AsReadOnlyTensorSpan(), new TensorSpan<bool>(result));
+        if (!ComparisonKernels.TryCompare<T, ComparisonKernels.GreaterThan>(
+                x.AsReadOnlySpan(), y.AsReadOnlySpan(), result))
+        {
+            _ = Tensor.GreaterThan(x.AsReadOnlyTensorSpan(), y.AsReadOnlyTensorSpan(), new TensorSpan<bool>(result));
+        }
+
         return WrapTypeChange(result, x);
     }
 
@@ -26,7 +31,11 @@ public static partial class SeriesPrimitives
     {
         ArgumentNullException.ThrowIfNull(x);
         var result = new bool[x.Length];
-        _ = Tensor.GreaterThan(x.AsReadOnlyTensorSpan(), y, new TensorSpan<bool>(result));
+        if (!ComparisonKernels.TryCompare<T, ComparisonKernels.GreaterThan>(x.AsReadOnlySpan(), y, result))
+        {
+            _ = Tensor.GreaterThan(x.AsReadOnlyTensorSpan(), y, new TensorSpan<bool>(result));
+        }
+
         return WrapTypeChange(result, x);
     }
 
@@ -36,7 +45,12 @@ public static partial class SeriesPrimitives
     {
         ArgumentNullException.ThrowIfNull(y);
         var result = new bool[y.Length];
-        _ = Tensor.GreaterThan(x, y.AsReadOnlyTensorSpan(), new TensorSpan<bool>(result));
+        // For every type the kernel accepts, x > y[i] is y[i] < x.
+        if (!ComparisonKernels.TryCompare<T, ComparisonKernels.LessThan>(y.AsReadOnlySpan(), x, result))
+        {
+            _ = Tensor.GreaterThan(x, y.AsReadOnlyTensorSpan(), new TensorSpan<bool>(result));
+        }
+
         return WrapTypeChange(result, y);
     }
 }

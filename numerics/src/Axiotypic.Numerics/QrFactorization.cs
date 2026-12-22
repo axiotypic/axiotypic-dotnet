@@ -112,7 +112,7 @@ public sealed class QrFactorization
     }
 
     /// <summary>
-    /// Multiplies a vector of length m by the full Q or its transpose without materialising Q.
+    /// Multiplies a vector of length m by the full Q or its transpose without materializing Q.
     /// The destination may overlap the input.
     /// </summary>
     public void ApplyQ(ReadOnlySpan<double> vector, Span<double> destination, bool transpose = false)
@@ -123,7 +123,7 @@ public sealed class QrFactorization
     }
 
     /// <summary>
-    /// Solves a square system or minimises the residual for a tall full-column-rank system.
+    /// Solves a square system or minimizes the residual for a tall full-column-rank system.
     /// Returns n coefficients in the original column order for a right-hand side of length m.
     /// </summary>
     public double[] Solve(ReadOnlySpan<double> rightHandSide)
@@ -155,6 +155,30 @@ public sealed class QrFactorization
         }
     }
 
+    // For a scaled design that passed the rank check, estimate the 1-norm condition
+    // number in one pass over R. Solve Rᵀx = s, choosing each sign sᵢ to maximize
+    // |xᵢ|. Then ‖x‖∞ ≤ ‖R⁻¹‖₁, and |xᵢ| is at least 1/|Rᵢᵢ| even without growth.
+    internal double EstimateRCondition()
+    {
+        Span<double> x = ColumnCount <= 128 ? stackalloc double[ColumnCount] : new double[ColumnCount];
+        double norm = 0, inverseNorm = 0;
+        for (var i = 0; i < ColumnCount; i++)
+        {
+            var column = Column(i);
+            norm = Math.Max(norm, TensorPrimitives.SumOfMagnitudes<double>(column[..(i + 1)]));
+            var sum = TensorPrimitives.Dot<double>(column[..i], x[..i]);
+            x[i] = (-Math.CopySign(1, sum) - sum) / column[i];
+            if (!double.IsFinite(x[i]))
+            {
+                return double.PositiveInfinity;
+            }
+
+            inverseNorm = Math.Max(inverseNorm, Math.Abs(x[i]));
+        }
+
+        return norm * inverseNorm;
+    }
+
     /// <summary>
     /// Writes the solution in original column order. The destination may overlap the right-hand side.
     /// A diagonal of R within max(m,n) times machine precision of the largest diagonal is treated as zero.
@@ -174,6 +198,55 @@ public sealed class QrFactorization
             for (var i = 0; i < ColumnCount; i++)
             {
                 destination[_permutation[i]] = work[i];
+            }
+        }
+        finally
+        {
+            ArrayPool<double>.Shared.Return(buffer);
+        }
+    }
+
+    /// <summary>Solves a square system or minimizes each column's residual for a tall full-rank system.</summary>
+    /// <remarks>
+    /// For an m by n factorization supply m by k right-hand sides and an n by k destination.
+    /// Solution rows are in original column order. The matrices must be disjoint, except that
+    /// a square solve may overwrite the identical right-hand side view.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The system is wide or numerically rank deficient.</exception>
+    public void SolveMany(in ReadOnlyTensorSpan<double> rightHandSide, in TensorSpan<double> destination)
+    {
+        var count = SolvePanels.Validate(rightHandSide, destination, RowCount, ColumnCount);
+        EnsureSolvable();
+        if (count == 0)
+        {
+            return;
+        }
+
+        // Reflect one complete column at a time using the same scaling as the vector solve.
+        // Keep only the leading n entries of each result for the batched substitution.
+        var factors = new ReadOnlyTensorSpan<double>(_packed, [ColumnCount, RowCount]);
+        var size = checked(RowCount + ColumnCount * Math.Min(count, SolvePanels.MaxWidth));
+        var buffer = ArrayPool<double>.Shared.Rent(size);
+        try
+        {
+            var work = buffer.AsSpan(0, RowCount);
+            for (var first = 0; first < count;)
+            {
+                var width = Math.Min(count - first, SolvePanels.MaxWidth);
+                var panel = buffer.AsSpan(RowCount, ColumnCount * width);
+                for (var j = 0; j < width; j++)
+                {
+                    TensorViews.ReadLane(rightHandSide, [0, first + j], 0, work).CopyTo(work);
+                    Transform(work, transpose: true);
+                    for (var i = 0; i < ColumnCount; i++)
+                    {
+                        panel[i * width + j] = work[i];
+                    }
+                }
+
+                Triangular.SubstitutePanel(factors, panel, width, Triangle.Lower, transpose: true);
+                SolvePanels.Write(panel, destination, first, width, _permutation);
+                first += width;
             }
         }
         finally
@@ -209,7 +282,7 @@ public sealed class QrFactorization
         double largest = 0;
         for (var j = k; j < ColumnCount; j++)
         {
-            // Recompute instead of downdating nearly cancelling squared column norms.
+            // Recompute instead of downdating nearly canceling squared column norms.
             var norm = DenseMatrix.Norm(Column(j)[k..]);
             if (norm > largest)
             {

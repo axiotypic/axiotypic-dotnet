@@ -181,19 +181,16 @@ public sealed partial class PointwiseLogLikelihood
         for (var i = 0; i < Units.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var largest = double.NegativeInfinity;
             for (var d = 0; d < size; d++)
             {
                 column[d] = _values[d * Units.Count + i];
-                largest = Math.Max(largest, column[d]);
             }
 
-            for (var d = 0; d < size; d++)
-            {
-                likelihood[d] = Math.Exp(column[d] - largest);
-            }
-
-            var lppd = largest + Math.Log(SpanPrimitives.Mean<double>(likelihood));
+            // Scale by the largest likelihood so that no exponential overflows.
+            var largest = TensorPrimitives.Max(column);
+            TensorPrimitives.Subtract(column, largest, likelihood);
+            TensorPrimitives.Exp(likelihood, likelihood);
+            var lppd = largest + Math.Log(TensorPrimitives.Sum(likelihood) / size);
             if (criterion == PredictiveCriterion.Waic)
             {
                 var penalty = SpanPrimitives.Variance<double>(column);

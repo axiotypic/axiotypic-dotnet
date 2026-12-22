@@ -63,6 +63,12 @@ public sealed class ModelScope
         ReadOnlySpan<GroupEffect> varying, Expr? standardDeviation = null) =>
         _model.Observe(Qualify(name), spec, coefficients, varying, standardDeviation);
 
+    /// <summary>Declares a scoped prediction that can simulate deviations for previously unseen groups.</summary>
+    public void OutcomeWithNewGroups(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
+        ReadOnlySpan<PredictiveGroup> varying, Offset? offset = null, ReadOnlySpan<int> trials = default,
+        Expr? standardDeviation = null) =>
+        _model.OutcomeWithNewGroups(Qualify(name), spec, rows, coefficients, varying, offset, trials, standardDeviation);
+
     private string Qualify(string segment)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);

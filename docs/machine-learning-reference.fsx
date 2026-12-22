@@ -86,23 +86,27 @@ let squaredExponentialGaussianProcess () =
     let factor = CholeskyFactorization.Create(&matrix)
     let y = [| 1.; -1. |]
     let alpha = factor.Solve(ReadOnlySpan<double>(y))
-    let lower = factor.GetL()
-    let logLikelihood = -0.5 * dot y alpha - log lower[0] - log lower[3] - log (2. * Math.PI)
+    let logLikelihood = -0.5 * (dot y alpha + factor.LogDeterminant()) - log (2. * Math.PI)
     check "Log marginal likelihood" (-1. - log 2. / 2. - log (2. * Math.PI)) logLikelihood
 
-    let project (column: double[]) =
-        let l = ReadOnlyTensorSpan<double>(lower, ReadOnlySpan<nativeint>(shape))
-        let v = Array.zeroCreate<double> 2
-        Triangular.Solve(&l, ReadOnlySpan<double>(column), Span<double>(v), Triangle.Lower)
-        v
-
-    let left, right = [| 1.; covariance |], [| covariance; 1. |]
-    check "First mean" 0.5 (dot left alpha)
-    check "Second mean" -0.5 (dot right alpha)
-    let u, v = project left, project right
-    check "First latent variance" (5. / 16.) (1. - dot u u)
-    check "Second latent variance" (5. / 16.) (1. - dot v v)
-    check "Latent cross-covariance" (1. / 16.) (covariance - dot u v)
-    check "New observation variance" (13. / 16.) (1. - dot u u + noiseVariance)
+    // Compute both predictions together. V = L⁻¹ B and the latent covariance is K − VᵀV.
+    let cross = [| 1.; covariance; covariance; 1. |]
+    let b = ReadOnlyTensorSpan<double>(cross, ReadOnlySpan<nativeint>(shape))
+    let means = Array.zeroCreate<double> 2
+    Matrix.MultiplyVector(&b, ReadOnlySpan<double>(alpha), Span<double>(means), 1., 0., true)
+    check "First mean" 0.5 means[0]
+    check "Second mean" -0.5 means[1]
+    let projection = Array.zeroCreate<double> 4
+    let output = TensorSpan<double>(projection, ReadOnlySpan<nativeint>(shape))
+    factor.SolveLowerMany(&b, &output)
+    let v = ReadOnlyTensorSpan<double>(projection, ReadOnlySpan<nativeint>(shape))
+    let latent = Array.copy cross
+    let c = TensorSpan<double>(latent, ReadOnlySpan<nativeint>(shape))
+    Matrix.SymmetricRankK(&v, &c, -1., 1., Triangle.Lower, false)
+    check "First latent variance" (5. / 16.) latent[0]
+    check "Second latent variance" (5. / 16.) latent[3]
+    check "Latent cross-covariance" (1. / 16.) latent[1]
+    check "Symmetry" latent[1] latent[2]
+    check "New observation variance" (13. / 16.) (latent[0] + noiseVariance)
 
 squaredExponentialGaussianProcess ()

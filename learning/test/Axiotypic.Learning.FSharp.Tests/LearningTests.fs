@@ -1,0 +1,79 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+module Axiotypic.Learning.FSharp.Tests.LearningTests
+
+open System
+open System.Numerics.Tensors
+open Axiotypic.Learning
+open Axiotypic.Learning.GaussianProcesses
+open Axiotypic.Numerics.GaussianProcesses
+open Xunit
+
+let private column (data: double[]) = Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
+
+let private plan = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(penalty = 3.0))
+
+[<Fact>]
+let ``the fitted pipeline owns its scaling and has a typed final model`` () =
+    let data = [| -1.; 0.; 1. |]
+    let y = [| 1.; 4.; 4. |]
+    let model = plan.Fit(column data, y)
+    Array.Clear(data)
+    Array.Clear(y)
+    let predictions = model.Predict(column [| 2. |])
+    Assert.Equal(4.5, predictions[0], 12)
+    Assert.Equal(3., model.Model.Intercept, 12)
+    Assert.Equal(sqrt (2. / 3.), model.Standardizer.Scales[0], 12)
+
+[<Fact>]
+let ``cross validation accepts the plan and a seed`` () =
+    let options = FitOptions(seed = Nullable 42UL, maxDegreeOfParallelism = 2)
+    let report =
+        Validation.CrossValidate(plan, column [| -1.; 0.; 1. |], [| 1.; 4.; 4. |], Splits.KFold(folds = 3), options)
+    Assert.Equal(42UL, report.Seed)
+    Assert.Equal(3, report.Predictions.Count)
+    Assert.True(Double.IsFinite(report.PooledScore))
+
+[<Fact>]
+let ``a standardized constant feature contributes no signal to a linear GP`` () =
+    let x = column (Array.create 95 1e20)
+    let y = Array.create 95 1.
+    let estimator = GaussianProcess.Exact(Kernels.Linear(1.), noiseVariance = 1.)
+    let fitted = Pipeline.Start(Transforms.Standardize()).Then(estimator).Fit(x, y)
+    let query = column [| 1e20 |]
+    let transformed = fitted.Standardizer.Transform(query)
+    // The latent function at the origin is zero. Only the observation noise remains.
+    Assert.Equal(0., fitted.Predict(query)[0])
+    Assert.Equal(0., fitted.Model.PredictLatent(transformed).Variance[0])
+    Assert.Equal(1., fitted.Model.PredictObservations(transformed).Variance[0])
+
+[<Fact>]
+let ``ridge and a linear GP use the same center between adjacent inputs`` () =
+    let origin = Math.ScaleB(1., 53)
+    let x = column [| origin; origin + 2. |]
+    let y = [| -1.; 1. |]
+    let start = Pipeline.Start(Transforms.Standardize())
+    let ridge = start.Then(Regressors.Ridge(2., penalizeIntercept = true)).Fit(x, y)
+    let kernel = Kernels.Sum(Kernels.Constant(1.), Kernels.Linear(1.))
+    let gp = start.Then(GaussianProcess.Exact(kernel, noiseVariance = 2.)).Fit(x, y)
+    // The exact center is origin + 1, so this query is three standard deviations above it.
+    let query = column [| origin + 4. |]
+    Assert.Equal(1.5, ridge.Predict(query)[0], 12)
+    Assert.Equal(1.5, gp.Predict(query)[0], 12)
+    let latent = gp.Model.PredictLatent(gp.Standardizer.Transform(query))
+    Assert.Equal(5., latent.Variance[0], 12)
+
+[<Fact>]
+let ``the linear GP and penalized ridge agree on the predictive mean`` () =
+    let x = column [| -1.; 0.; 1. |]
+    let y = [| 1.; 4.; 4. |]
+    let query = column [| 2. |]
+    let kernel = Kernels.Sum(Kernels.Constant(1.), Kernels.Linear(1.))
+    let gp = GaussianProcess.Exact(kernel, noiseVariance = 1.).Fit(x, y)
+    let ridge = Regressors.Ridge(1., penalizeIntercept = true).Fit(x, y)
+    let latent = gp.PredictLatent(query)
+    Assert.Equal(4.25, latent.Mean[0], 12)
+    Assert.Equal(ridge.Predict(query)[0], latent.Mean[0], 12)
+    Assert.Equal(19. / 12., latent.Variance[0], 12)
+    Assert.Equal(31. / 12., gp.PredictObservations(query).Variance[0], 12)

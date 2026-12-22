@@ -30,3 +30,12 @@ jobs:
     with:
       runner: ${{ matrix.runner }}
       solution: Axiotypic.slnx
+
+  # The vector kernels fall back to scalar code on hardware without SIMD. The Arm64 runners cover the
+  # 128-bit paths; this job covers the scalar ones.
+  scalar:
+    uses: ./.github/workflows/build.yml
+    with:
+      runner: ubuntu-26.04
+      solution: Axiotypic.slnx
+      hardware-intrinsics: false

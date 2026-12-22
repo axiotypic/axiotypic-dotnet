@@ -13,24 +13,17 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     private readonly double[] _statistics;
     private readonly double[] _covariance;
     private readonly double[]? _factor;
-    private readonly LeastSquares.Scaled _sigma;
-    private readonly double[] _weights;
-    private readonly double[]? _smallWeights;
+    private readonly Scaled _sigma;
     private readonly double[] _origins;
     private readonly int[] _exponents;
-    private readonly int _responseExponent;
-    private readonly double _responseOrigin;
+    private readonly MultipleLinearRegressionPredictor _predictor;
 
     internal MultipleLinearRegressionResult(LeastSquares.Solution fit, bool intercept,
         double[] origins, int[] exponents, QrFactorization qr) : base(fit)
     {
-        HasIntercept = intercept;
+        _predictor = new MultipleLinearRegressionPredictor(fit.Estimates, intercept, origins, exponents);
         _origins = origins;
         _exponents = exponents;
-        _weights = fit.ScaledCoefficients;
-        _smallWeights = fit.SmallCoefficients;
-        _responseExponent = fit.ResponseExponent;
-        _responseOrigin = fit.ResponseOrigin;
         _standardErrors = new double[Rank];
         _statistics = new double[Rank];
         _covariance = new double[checked(Rank * Rank)];
@@ -59,18 +52,18 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
             Math.Sqrt((double)DegreesOfFreedom / ModelDegreesOfFreedom));
         FProbability = double.IsNaN(FStatistic) ? double.NaN
             : new FDistribution(ModelDegreesOfFreedom, DegreesOfFreedom).UpperProbability(FStatistic);
-        _sigma = new LeastSquares.Scaled(sigma, norm.Exponent);
-        _factor = CalculateCovariance(qr, sigma, norm.Exponent);
+        _sigma = new Scaled(sigma, norm.Exponent);
+        _factor = CalculateCovariance(qr, fit.Estimates);
     }
 
     /// <summary>Whether the first coefficient is a fitted intercept.</summary>
-    public bool HasIntercept { get; }
+    public bool HasIntercept => _predictor.HasIntercept;
 
     /// <summary>Estimated intercept, or zero for a fit through the origin.</summary>
-    public double Intercept => HasIntercept ? Coefficients[0] : 0;
+    public double Intercept => _predictor.Intercept;
 
     /// <summary>Slopes in the original predictor order.</summary>
-    public ReadOnlySpan<double> Slopes => Coefficients[(HasIntercept ? 1 : 0)..];
+    public ReadOnlySpan<double> Slopes => _predictor.Slopes;
 
     /// <summary>Standard errors in coefficient order, including any intercept.</summary>
     public ReadOnlySpan<double> StandardErrors => _standardErrors;
@@ -84,7 +77,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     /// <summary>Sum of squared fitted responses about the response mean, or about zero without an intercept.</summary>
     public double RegressionSumOfSquares { get; }
 
-    /// <summary>Coefficient of determination, uncentred without an intercept. NaN for zero total variation.</summary>
+    /// <summary>Coefficient of determination, uncentered without an intercept. NaN for zero total variation.</summary>
     public double RSquared { get; }
 
     /// <summary>Coefficient of determination adjusted for residual and total degrees of freedom.</summary>
@@ -116,15 +109,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     }
 
     /// <summary>Predicts one response given one finite value per predictor, excluding any intercept.</summary>
-    public double Predict(ReadOnlySpan<double> predictors)
-    {
-        if (predictors.Length != Slopes.Length)
-        {
-            throw new NumericsArgumentException("Expected one value per predictor.", nameof(predictors));
-        }
-
-        return Evaluate(predictors, HasIntercept ? 1 : 0);
-    }
+    public double Predict(ReadOnlySpan<double> predictors) => _predictor.Predict(predictors);
 
     /// <summary>Evaluates a linear combination in fitted coordinates, including any intercept weight.</summary>
     public double EstimateLinearCombination(ReadOnlySpan<double> weights)
@@ -139,62 +124,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
             throw new NumericsArgumentException("Weights must be finite.", nameof(weights));
         }
 
-        return HasIntercept ? Evaluate(weights[1..], weights[0]) : Evaluate(weights, 0);
-    }
-
-    private double Evaluate(ReadOnlySpan<double> predictors, double interceptWeight)
-    {
-        var prediction = PredictPart(predictors, interceptWeight, _weights, _responseOrigin);
-        var extra = _smallWeights is null ? 0 : PredictPart(predictors, interceptWeight, _smallWeights, 0);
-        if (double.IsFinite(prediction) && double.IsFinite(extra))
-        {
-            return new LeastSquares.Scaled(prediction, _responseExponent).AddSmall(extra).Restore();
-        }
-
-        return -LeastSquares.Difference(-interceptWeight * Intercept, predictors, Slopes);
-    }
-
-    private double PredictPart(ReadOnlySpan<double> predictors, double interceptWeight,
-        ReadOnlySpan<double> weights, double origin)
-    {
-        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
-        var first = HasIntercept ? 1 : 0;
-        if (HasIntercept)
-        {
-            var constant = interceptWeight * weights[0];
-            sum.Add(constant);
-            sum.Add(Math.FusedMultiplyAdd(interceptWeight, weights[0], -constant));
-        }
-
-        // Transform and accumulate together so the product is computed only once.
-        // Finish validating the row even when a term needs a retry in original units.
-        var retry = false;
-        for (var i = 0; i < predictors.Length; i++)
-        {
-            var value = predictors[i];
-            if (!double.IsFinite(value))
-            {
-                throw new NumericsArgumentException("Predictors must be finite.", nameof(predictors));
-            }
-
-            var j = i + first;
-            var scaled = Math.ScaleB(value, -_exponents[j]);
-            var offset = Math.FusedMultiplyAdd(-interceptWeight, _origins[j], scaled);
-            var product = offset * weights[j];
-            if ((!double.IsNormal(scaled) && value != 0)
-                || (!double.IsNormal(product) && offset != 0 && weights[j] != 0))
-            {
-                retry = true;
-            }
-
-            sum.Add(product);
-            sum.Add(Math.FusedMultiplyAdd(offset, weights[j], -product));
-        }
-
-        var shift = interceptWeight * origin;
-        sum.Add(shift);
-        sum.Add(Math.FusedMultiplyAdd(interceptWeight, origin, -shift));
-        return retry ? double.NaN : sum.GetSum();
+        return HasIntercept ? _predictor.Evaluate(weights[1..], weights[0]) : _predictor.Evaluate(weights, 0);
     }
 
     /// <summary>Applies a row of coefficient weights to a square root of the estimated covariance.</summary>
@@ -255,10 +185,10 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
         }
     }
 
-    private double[] CalculateCovariance(QrFactorization qr, double sigma, int sigmaExponent)
+    private double[] CalculateCovariance(QrFactorization qr, in LeastSquares.Estimates estimates)
     {
         // For the scaled design A P = Q R, the covariance factor is P R^-1.
-        // Solve for its columns. Never form the normal equations or materialise Q.
+        // Solve for its columns. Never form the normal equations or materialize Q.
         var factor = new double[_covariance.Length];
         var column = new double[Rank];
         var intercept = HasIntercept ? new double[Rank] : null;
@@ -286,13 +216,15 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
 
         // Combine the exponents after the products so the variance can be finite
         // even when the square of the scaled residual deviation is not representable.
+        var (sigma, sigmaExponent) = _sigma;
         for (var i = 0; i < Rank; i++)
         {
             var row = i == 0 && intercept is not null ? intercept.AsSpan() : factor.AsSpan(i * Rank, Rank);
-            var error = new LeastSquares.Scaled(sigma * Math.Sqrt(TensorPrimitives.Dot<double>(row, row)), sigmaExponent);
+            var error = new Scaled(sigma * Math.Sqrt(TensorPrimitives.Dot<double>(row, row)), sigmaExponent);
             _standardErrors[i] = error.Restore(-_exponents[i]);
-            var estimate = HasIntercept && i == 0 ? new LeastSquares.Scaled(Intercept, 0)
-                : new LeastSquares.Scaled(_weights[i], _responseExponent).AddSmall(_smallWeights?[i] ?? 0);
+            var estimate = HasIntercept && i == 0 ? new Scaled(Intercept, 0)
+                : new Scaled(estimates.Weights[i], estimates.ResponseExponent)
+                    .AddSmall(estimates.SmallWeights?[i] ?? 0);
             _statistics[i] = estimate.Ratio(error);
             for (var j = 0; j <= i; j++)
             {

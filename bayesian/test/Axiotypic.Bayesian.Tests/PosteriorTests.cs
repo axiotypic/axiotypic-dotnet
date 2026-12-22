@@ -111,6 +111,10 @@ public sealed class PosteriorTests
         var summary = v.Summary(1);
         Assert.Equal(ChainDiagnostics.SplitRHat(single), summary.RHat, 12);
         Assert.Equal(ChainDiagnostics.EffectiveSampleSize(single), summary.EffectiveSampleSize, 12);
+        var ranks = ChainDiagnostics.EvaluateRanks(single);
+        Assert.Equal(ranks.RankNormalizedRHat, summary.RankNormalizedRHat);
+        Assert.Equal(ranks.BulkEffectiveSampleSize, summary.BulkEffectiveSampleSize);
+        Assert.Equal(ranks.TailEffectiveSampleSize, summary.TailEffectiveSampleSize);
         Assert.Equal(flat.Average(), summary.Mean, 12);
         var sd = Math.Sqrt(flat.Sum(x => Math.Pow(x - flat.Average(), 2)) / 199);
         Assert.Equal(sd, summary.StandardDeviation, 12);
@@ -148,6 +152,9 @@ public sealed class PosteriorTests
         Assert.InRange(slopes.Summary().Mean, 2.15, 2.35);
         Assert.InRange(slopes.Summary(1).Mean, 0.9, 1.1);
         Assert.InRange(slopes.Summary(1).RHat, 0.95, 1.05);
+        Assert.InRange(slopes.Summary(1).RankNormalizedRHat, 0.95, 1.05);
+        Assert.True(slopes.Summary(1).BulkEffectiveSampleSize > 0);
+        Assert.True(slopes.Summary(1).TailEffectiveSampleSize > 0);
         Assert.Equal(1, posterior.Probability(draw =>
             Math.Abs(draw["mu", 2] - draw["mu", 0] - draw["change"]) < 1e-12));
     }

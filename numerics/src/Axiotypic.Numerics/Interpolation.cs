@@ -87,12 +87,9 @@ public sealed partial class Interpolation
                 FitSpline(_x, _y, _coefficients, boundary);
             }
 
-            foreach (var coefficient in _coefficients)
+            if (!VectorKernels.AllFinite(_coefficients))
             {
-                if (!double.IsFinite(coefficient))
-                {
-                    throw new ArithmeticException("A cubic coefficient is outside the supported numeric range.");
-                }
+                throw new ArithmeticException("A cubic coefficient is outside the supported numeric range.");
             }
         }
     }

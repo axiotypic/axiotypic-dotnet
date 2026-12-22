@@ -141,7 +141,11 @@ public sealed class ResampleMoveTests
         Assert.Equal(resampled.Weights(), next.Weights());
         Assert.Same(fit, next.OriginalFit);
         Assert.True(double.IsNaN(next["s"].Summary().EffectiveSampleSize));
-        Assert.True(double.IsNaN(resampled["s"].Summary().RHat));
+        var summary = resampled["s"].Summary();
+        Assert.True(double.IsNaN(summary.RHat));
+        Assert.True(double.IsNaN(summary.RankNormalizedRHat));
+        Assert.True(double.IsNaN(summary.BulkEffectiveSampleSize));
+        Assert.True(double.IsNaN(summary.TailEffectiveSampleSize));
         Assert.Equal(double.NegativeInfinity, weighted.RawLogWeights()[0, 0]);
     }
 

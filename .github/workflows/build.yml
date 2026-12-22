@@ -13,6 +13,11 @@ on:
         description: The solution or solution filter to build and test.
         required: true
         type: string
+      hardware-intrinsics:
+        description: Whether .NET may use SIMD instructions. False runs every vector kernel on its scalar path.
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -41,6 +46,11 @@ jobs:
 
       - name: Build
         run: dotnet build "$SOLUTION" --no-restore --configuration Release
+
+      # Applies to every later step, so the tests and the F# checks all run without SIMD.
+      - name: Turn off SIMD instructions
+        if: ${{ !inputs.hardware-intrinsics }}
+        run: echo "DOTNET_EnableHWIntrinsic=0" >> "$GITHUB_ENV"
 
       - name: Test
         run: dotnet test --solution "$SOLUTION" --no-build --configuration Release

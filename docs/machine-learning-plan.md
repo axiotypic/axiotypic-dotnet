@@ -1,13 +1,14 @@
 # A plan for machine learning in Axiotypic
 
-**Proposal.** Start a `learning/` family for managed .NET training and prediction on CPUs.
-Review two small models together. A standardized ridge pipeline tests
-preprocessing, validation and deployment. Exact Gaussian process (GP) regression tests uncertainty,
-matrix solves and the connection to Bayesian modeling. Develop the two models in parallel on
-[Numerics](../numerics/src/Axiotypic.Numerics/README.md). Publish the Learning contracts with
-ridge first, then add GP regression in a [later family release](#shipping-a-family).
+The [Learning family](../learning/src/Axiotypic.Learning/README.md) provides managed .NET training
+and prediction on CPUs. The first implementation covers standardization, mean, ordinary least
+squares and ridge regression, K-fold validation and fixed-parameter exact Gaussian process (GP)
+regression. The [C#](../learning/test/Axiotypic.Learning.Tests) and
+[F#](../learning/test/Axiotypic.Learning.FSharp.Tests/LearningTests.fs) tests exercise the APIs.
+Only core Learning is packable. Native scoring persistence, adapters and trainable GP parameters
+are future work. Publish ridge first, then GP regression in a [later release](#shipping-a-family).
 
-Build neural training alongside these models, starting with a shared derivative check.
+Build neural training on the [shared derivative checks](machine-learning-execution.md#sharing-derivatives).
 Reserve a separate milestone for a trainable multilayer network. Making a general graph compiler a
 prerequisite for every estimator would delay the most useful early releases.
 
@@ -23,7 +24,7 @@ prerequisite for every estimator would delay the most useful early releases.
 
 Fit `x = [−1, 0, 1]`, `y = [1, 4, 4]` and predict at 2. The [F# reference](machine-learning-reference.fsx) uses
 the existing tensor reductions, pivoted QR, Cholesky and dot products. It checks the arithmetic
-independently of any proposed learning API.
+independently of the Learning API.
 
 | Model | Expected result | What a discrepancy would reveal |
 | --- | --- | --- |
@@ -56,7 +57,10 @@ Check the modeling APIs again before adding project references.
 | In this tree | [Least squares and multiple linear regression](../numerics/Least-squares.md) with pivoting, rank checks, inference and [minimum-norm solutions](../numerics/Least-squares.md#minimum-norm-solutions) | Use `LeastSquares` for augmented designs and adapt `MultipleLinearRegression` for unpenalized prediction. |
 | In this tree | [L-BFGS, L-BFGS-B and Levenberg–Marquardt](../numerics/Optimization.md), [interpolation and smoothing](../numerics/Interpolation.md) and [resampling](../numerics/Statistical-resampling.md) | Use the optimizers for penalized logistic regression and GP parameters. Coordinate row selection with resampling. Use separate validation rules for splits and bootstrap replicates. |
 | Development assemblies in this tree | [Modelling](../numerics/src/Axiotypic.Modelling/README.md) builds immutable designs, training schemas, coding, offsets and contrasts. [Regression](../numerics/src/Axiotypic.Numerics.Regression/README.md) owns schema-bound fits and term tests. [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) has a differentiable scalar log density, NUTS and named posterior draws. | Fit designs inside folds. Keep the Bayesian density API and compare derivatives before sharing internals. The first dense fit requires none of these assemblies. |
-| Future numerical work | General matrix products, a log determinant and lower-factor solves for several right-hand sides, stochastic optimizers | Neural training needs the matrix products and optimizers. GP regression needs the solves and determinant. |
+| In this tree | [Matrix products, symmetric updates, batched solves and log determinants](../numerics/Linear-algebra.md#matrix-products) | Reuse the same Cholesky factor for log likelihood and batched GP predictions. |
+| In this tree | [SGD and Adam](../numerics/Optimization.md#stochastic-gradient-updates) | Accumulate one gradient per parameter, then apply one update per mini-batch. |
+| In this tree | [Half-squared error and binary and multiclass cross-entropy](../numerics/Optimization.md#batch-losses) | Propagate the score gradients through the design or layer. Use the actual batch size for the mean. |
+| Development assembly | [Reverse-mode differentiation](../numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) | Compile fixed-shape matrix operations and feed the resulting parameter derivatives to SGD or Adam. |
 
 ### NetMC migration
 
@@ -124,13 +128,13 @@ Give each row its own tests and a small public contract. Have one integrator own
 central versions and the shared examples. Agree on the shapes, output meanings, ownership, random
 stream IDs and test vectors in [the API review](machine-learning-api.md) before parallel implementation.
 
-| Stream | Can start independently | Needs before integration | First acceptance check |
+| Stream | Responsibility | Needs before integration | First acceptance check |
 | --- | --- | --- | --- |
-| A. Numerics and CPU | Benchmark solvers, implement lower-factor solves, log determinant and the shared stream registry, prototype matrix multiplication | GP and neural matrix shapes, stream replay cases, stride and allocation budgets | Padded and contiguous results agree on x64 and Arm64. Bayesian replay vectors stay unchanged. |
+| A. Numerics and CPU | Refresh the [benchmarks](../learning/benchmarks/Learning-performance.md) after vectorization and batched GP projection. Measure the cost of numerical retries. | GP and neural matrix shapes, stream replay cases, stride and allocation budgets | Padded and contiguous results agree on x64 and Arm64. Bayesian replay vectors stay unchanged. |
 | B. Data and pipelines | Dense tensor plan, immutable transforms, row selection and conformance suite | Modelling only for the later named design adapter | Holding out an extreme row cannot alter a fitted scaler |
 | C. Estimators and evaluation | Augmented QR ridge, mean predictor, metrics and split indices using Numerics | B for composition and out-of-fold scoring | Reference predictions and serial/parallel fold results agree |
-| D. GP | Deliver kernels, spectral densities and Hilbert space GP (HSGP) basis functions in Numerics. Build exact conditioning in Learning. | A for efficient batching, B for pipeline use, E for optimization | Linear GP agrees with ridge and the analytic posterior. G can evaluate a curve without Learning. |
-| E. Differentiation and optimization | Develop stochastic optimizers and automatic differentiation in the [Numerics projects](machine-learning-execution.md#dependency-direction). Compare scalar and batched gradients. | Coordinate with G before extracting shared rules, A for faster products | Logistic and Gaussian gradients pass finite differences and shared-use tests |
+| D. GP | Maintain exact conditioning in Learning. Extend the Numerics kernels with spectral densities and Hilbert space GP (HSGP) basis functions. | A for efficient batching, B for pipeline use, E for optimization | Linear GP agrees with ridge and the analytic posterior. G can evaluate a curve without Learning. |
+| E. Differentiation and optimization | Compare scalar and batched gradients before adding automatic differentiation in the [Numerics projects](machine-learning-execution.md#dependency-direction). Supply those gradients to the existing optimizers. | Coordinate with G before extracting shared rules, A for faster products | Logistic and Gaussian gradients pass finite differences and shared-use tests |
 | F. Neural | Layer shapes, batching, hand-derived forward and backward fixtures | E for training and A for throughput | A tiny dense model learns, resumes and exports the same scores |
 | G. Bayesian | Continue the NetMC compatibility checks, HSGP curve model and sampler | D's Numerics basis and spectral functions for curves. E only after derivative parity. | Saved curve reconstruction and sequential updates work without Learning |
 | H. Interoperability | ML.NET cursor prototype and ONNX test graph from known coefficients | B and C for end-to-end fitted state | Dense and sparse cursor scores and independent ONNX execution agree |
@@ -138,16 +142,18 @@ stream IDs and test vectors in [the API review](machine-learning-api.md) before 
 
 ### Merge and release order
 
-1. **First changes.** Start with the shared reference cases, dense API sketches turned into compiling
-   C# and F# consumers, and a BenchmarkDotNet baseline. Create the family and tests in one change.
-   Split the next reviews into transforms and row selection, the ridge solver, GP kernels and conditioning,
-   and the two adapter feasibility tests. In parallel compare derivatives without modifying the sampler.
-2. **First usable releases.** B + C + I deliver core contracts, fit, predict, cross-validation and
-   a native scoring round trip. D + I add fixed GP regression in the next Learning release once the
-   uncertainty checks pass. H adds each tested adapter in a family release after core. None needs
-   general automatic differentiation or a GPU.
+1. **Before the first core release.** B + C + I need a versioned [native scoring format](machine-learning-execution.md#persistence).
+   Save a fitted standardized ridge pipeline in C# and reload it in a fresh F# process, then reverse
+   the languages. Check predictions, feature order and rejection of malformed files. Verify clean
+   package restores and refresh the CPU measurements in A.
+2. **Parallel follow-ups.** D + I can check fixed GP means, latent and observation variances,
+   joint covariances and log marginal likelihoods against independent fixtures before enabling
+   the GP packages. H can test [ML.NET](machine-learning-execution.md#mlnet) cursor scoring and
+   [ONNX](machine-learning-execution.md#onnx) export against the same fitted ridge pipeline.
+   E + F can use the existing batch losses, SGD and Adam to train and resume a small dense model.
+   G can continue the [Bayesian curve checks](gaussian-processes.md#bayesian-curves) independently.
 3. **Second set.** Integrate the named schema adapter. Add classification,
-   k-means, a tree and grouped validation. E + A enable GP optimization and F's dense training step.
+   k-means, a tree and grouped validation. D + E add [GP parameter fitting](gaussian-processes.md#learning-parameters).
    G continues on its own compatibility criteria. Share the derivative engine only after equivalence.
 4. **Expansion.** Prioritize forests and boosting, sparse input, VFE, then minibatch SVGP, larger neural
    models and wider exchange coverage using measured accuracy, throughput and memory. Revisit GPU work

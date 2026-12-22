@@ -21,7 +21,7 @@ public sealed class FittedGroupEffects
     public ReadOnlyTensorSpan<double> Covariance => new(_covariance, [Block.Design.ColumnCount, Block.Design.ColumnCount]);
     /// <summary>Gets deviations indexed by fitted group and local column. Unobserved levels have zero mode.</summary>
     public ReadOnlyTensorSpan<double> Modes => new(_modes, [Block.Groups.Count, Block.Design.ColumnCount]);
-    /// <summary>Whether a diagonal of the fitted covariance factor is close to zero.</summary>
+    /// <summary>Whether a fitted factor diagonal is near zero after scaling by the local column magnitude.</summary>
     public bool IsSingular { get; }
 
     /// <summary>Maps the fitted group modes to a new local design using the original key lookup.</summary>
@@ -76,10 +76,10 @@ public sealed class GroupPredictionRows
 }
 
 internal sealed record MixedEstimates(CoefficientVector Beta, double[] Covariance, double Dispersion,
-    double LogLikelihood, IReadOnlyList<FittedGroupEffects> Varying);
+    double LogLikelihood, IReadOnlyList<FittedGroupEffects> Varying, double[] Factors, MixedModelFactorization Factorization);
 
 /// <summary>Population estimates and conditional modes from a mixed-effects fit.</summary>
-public sealed class MixedModelFit
+public sealed partial class MixedModelFit
 {
     private readonly MixedEstimates? _estimates;
     private readonly double[]? _fitted;
@@ -99,6 +99,16 @@ public sealed class MixedModelFit
             return;
         }
 
+        if (method != MixedModelMethod.Laplace)
+        {
+            _inference = new(() => new SatterthwaiteInference(this, estimates.Factors));
+        }
+
+        if (method == MixedModelMethod.RestrictedMaximumLikelihood)
+        {
+            _kenwardRoger = new(() => new KenwardRogerInference(this));
+        }
+
         var training = Varying.Select(e => e.ForRows(e.Block.Design, e.Block.Groups)).ToArray();
         _fitted = Predict(spec.Design, training, spec.Offset);
         _residuals = new double[ObservationCount];
@@ -115,6 +125,7 @@ public sealed class MixedModelFit
     }
 
     private InvalidOperationException Unavailable() => new($"Estimates are unavailable because the fit returned {Status}.");
+    internal ReadOnlySpan<double> Factors => Estimates.Factors;
     private MixedEstimates Estimates => _estimates ?? throw Unavailable();
 
     /// <summary>Gets the fitted specification, including the original group lookups.</summary>
@@ -123,13 +134,15 @@ public sealed class MixedModelFit
     public DesignSchema Schema => Specification.Design.Schema;
     /// <summary>Gets the estimation method after resolving the family default.</summary>
     public MixedModelMethod Method { get; }
+    /// <summary>Gets the factorization used for a successful fit after resolving automatic selection.</summary>
+    public MixedModelFactorization Factorization => Estimates.Factorization;
     /// <summary>Gets the fitting outcome.</summary>
     public FitStatus Status { get; }
     /// <summary>Gets the number of training rows.</summary>
     public int ObservationCount => Specification.Design.RowCount;
-    /// <summary>Gets the number of accepted outer optimisation steps.</summary>
+    /// <summary>Gets the number of accepted outer optimization steps.</summary>
     public int Iterations { get; }
-    /// <summary>Gets the final projected gradient norm, or NaN if optimisation could not start.</summary>
+    /// <summary>Gets the projected gradient infinity norm in predictor-scaled coordinates, or NaN if optimization could not start.</summary>
     public double ProjectedGradientNorm { get; }
     /// <summary>Gets the fitted population coefficients in schema order.</summary>
     public CoefficientVector Coefficients => Estimates.Beta;

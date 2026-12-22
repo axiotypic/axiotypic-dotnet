@@ -261,8 +261,9 @@ stand in for a missing block.
 axis. Specify whether to condition on an existing school, set deviations to zero or integrate over the
 group distribution. Reject a plain `PredictMean` call on a mixed model until the caller makes this
 choice explicit. With a logit link, a probability at zero deviations can differ from the average
-probability across schools. Reject unknown keys by default. Follow the
-[new-school prediction rules](bayesian-fsharp-api.md#prediction-and-persistence) when simulating new groups.
+probability across schools. Reject unknown keys by default. For Bayesian models use
+[seeded prediction](../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups)
+to draw one vector of deviations per new key, block and joint draw.
 
 ## Acceptance checks and delivery
 

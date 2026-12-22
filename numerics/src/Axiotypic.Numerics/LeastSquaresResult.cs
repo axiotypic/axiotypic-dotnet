@@ -12,8 +12,8 @@ public class LeastSquaresResult
     private readonly LeastSquares.Scaled _norm;
 
     internal LeastSquaresResult(LeastSquares.Solution solution)
-        : this(solution.Coefficients, solution.Fitted, solution.Residuals,
-            solution.Coefficients.Length, solution.ResidualNorm)
+        : this(solution.Estimates.Coefficients, solution.Fitted, solution.Residuals,
+            solution.Estimates.Coefficients.Length, solution.ResidualNorm)
     {
     }
 

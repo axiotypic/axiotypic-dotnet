@@ -4,6 +4,7 @@
 module Axiotypic.Numerics.FSharp.Tests.OptimizationTests
 
 open System
+open System.Numerics.Tensors
 open Axiotypic.Numerics.Optimization
 open Xunit
 
@@ -81,3 +82,49 @@ let ``nonlinear least squares accepts analytic and numerical derivatives`` () =
         Assert.Equal(2.0, fit.Point.Span[0], 1e-8)
         Assert.Equal(0.5, fit.Point.Span[1], 1e-8)
         Assert.InRange(fit.ResidualNorm, 0.0, 1e-8)
+
+[<Fact>]
+let ``Adam can resume with a frozen intercept and a per-step rate`` () =
+    let rule = Optimizers.Adam(0.01)
+    let blocks = [| ParameterBlock(1, true); ParameterBlock(2, false) |]
+    let initial = [| 2.f; 0.f; 0.f |]
+    let state = rule.Start(ReadOnlySpan<single>(initial), ReadOnlySpan<ParameterBlock>(blocks))
+    let gradient = [| 99.f; 3.f; -4.f |]
+    let norm = state.Step(ReadOnlySpan<single>(gradient), Nullable 0.25, Nullable 1.0)
+    Assert.Equal(5.0, norm)
+    Assert.Equal<single>([| 2.f; -0.25f; 0.25f |], state.Parameters.ToArray())
+    let saved = state.Copy()
+    state.Step(ReadOnlySpan<single>(gradient)) |> ignore
+    Assert.Equal(1L, saved.StepCount)
+    saved.Step(ReadOnlySpan<single>(gradient)) |> ignore
+    Assert.Equal<single>(state.Parameters.ToArray(), saved.Parameters.ToArray())
+
+[<Fact>]
+let ``SGD accepts one implicit trainable block`` () =
+    let state = Optimizers.Sgd(0.5).Start(ReadOnlySpan<double>([| 1.0; 3.0 |]))
+    state.Step(ReadOnlySpan<double>([| -1.0; 2.0 |])) |> ignore
+    Assert.Equal<double>([| 1.5; 2.0 |], state.Parameters.ToArray())
+
+[<Fact>]
+let ``binary loss replaces scores with a gradient for SGD`` () =
+    let state = Optimizers.Sgd(1.0).Start(ReadOnlySpan<double>([| 0.0; 0.0 |]))
+    let scores = state.Parameters.ToArray()
+    let labels = ReadOnlySpan<int>([| 1; 0 |])
+    let loss = Losses.BinaryCrossEntropyFromLogits(ReadOnlySpan<double>(scores), labels, scores.AsSpan())
+    Assert.Equal(log 2.0, loss)
+    state.Step(ReadOnlySpan<double>(scores)) |> ignore
+    Assert.Equal<double>([| 0.25; -0.25 |], state.Parameters.ToArray())
+    let targets = ReadOnlySpan<double>([| 1.0; -1.0 |])
+    let error = Losses.HalfSquaredError(state.Parameters, targets, scores.AsSpan(), LossReduction.Sum)
+    Assert.Equal(0.5625, error)
+    Assert.Equal<double>([| -0.75; 0.75 |], scores)
+
+[<Fact>]
+let ``cross entropy reduces over rows of single precision logits`` () =
+    let shape = [| 2n; 2n |]
+    let logits = ReadOnlyTensorSpan<single>(Array.zeroCreate<single> 4, ReadOnlySpan<nativeint>(shape))
+    let output = Array.zeroCreate<single> 4
+    let gradient = TensorSpan<single>(output, ReadOnlySpan<nativeint>(shape))
+    let loss = Losses.CrossEntropyFromLogits(&logits, ReadOnlySpan<int>([| 0; 1 |]), &gradient)
+    Assert.Equal(log 2.0, loss)
+    Assert.Equal<single>([| -0.25f; 0.25f; 0.25f; -0.25f |], output)

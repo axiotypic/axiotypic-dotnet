@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Numerics.GaussianProcesses</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Axiotypic.Numerics.GaussianProcesses/Axiotypic.Numerics.GaussianProcesses.csproj" />
+  </ItemGroup>
+</Project>

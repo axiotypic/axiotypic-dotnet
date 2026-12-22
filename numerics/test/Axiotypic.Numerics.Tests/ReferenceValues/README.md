@@ -29,6 +29,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `clustering.py` | `clustering.json` | NumPy distances checked against SciPy, NumPy means and variances, and SciPy linkages, leaf orders and flat clusters. |
 | `tensor_reductions.py` | `tensor_reductions.json` | NumPy and SciPy [statistics along each dimension](../../../Tensor-reductions.md) of a tensor. |
 | `linear_algebra.py` | `linear_algebra.json` | NumPy and SciPy factors and solutions for [QR, LU, Cholesky and triangular systems](../../../Linear-algebra.md). |
+| `dense_operations.py` | `dense_operations.json` | NumPy and SciPy BLAS and LAPACK references for [matrix products, symmetric updates and batched solves](../../../Linear-algebra.md#matrix-products), including scaled systems and log determinants. |
 | `spectral.py` | `svd.json`, `symmetric_eigen.json` | [Singular values](../../../Linear-algebra.md#singular-value-decomposition) and [symmetric eigenproblems](../../../Linear-algebra.md#symmetric-eigenproblems) from NumPy, checked against SciPy, with rank, pseudoinverses and minimum-norm solutions. |
 | `least_squares.py` | `least_squares.json`, `nist_least_squares.json` | NumPy and SciPy [regression fits](../../../Least-squares.md), and NIST's certified results for its 11 linear datasets. |
 | `interpolation.py` | `interpolation.json` | [Linear, cubic and PCHIP interpolation and moving averages](../../../Interpolation.md) from NumPy and SciPy. |
@@ -38,6 +39,9 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `signal_processing.py` | `signal_processing.json` | [Fourier transforms, convolution and correlation](../../../Signal-processing.md) from NumPy and SciPy, checked against each other and direct lag products. |
 | `lbfgs.py` | `lbfgs.json` | SciPy's [unconstrained minima](../../../Optimization.md) of Rosenbrock functions and linear least squares, which NumPy also solves. |
 | `lbfgsb.py` | `lbfgsb.json` | The same two kinds of problem with bounds. |
+| `losses.py` | `losses.json` | NumPy and SciPy [losses and score gradients](../../../Optimization.md#batch-losses) for regression and binary and multiclass classification. |
+| `reverse_mode.py` | `reverse_mode.json` | NumPy and SciPy [forward values and reverse derivatives](../../../src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) for networks with repeated rows and shared weights. |
+| `stochastic_optimizers.py` | `stochastic_optimizers.json` | NumPy [SGD and Adam steps](../../../Optimization.md#stochastic-gradient-updates) with Gaussian and logistic gradients checked by SciPy. |
 | `levenberg_marquardt.py` | `levenberg_marquardt.json` | SciPy's nonlinear least-squares fits. NumPy checks the linear cases. |
 | `nist_nonlinear.py` | `nist_nonlinear.json` | The observations, starting points and certified results of NIST's 27 nonlinear regression datasets. |
 | `optimization_models.py` | `optimization_models.json` | Gaussian fits from NumPy and logistic fits from SciPy, with their likelihoods. |

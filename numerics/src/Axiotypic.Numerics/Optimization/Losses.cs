@@ -1,0 +1,283 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Numerics.Optimization;
+
+/// <summary>How to combine per-observation losses and scale their derivatives.</summary>
+public enum LossReduction
+{
+    /// <summary>Divide the loss and every derivative by the number of observations.</summary>
+    Mean,
+
+    /// <summary>Sum the losses without scaling the derivatives.</summary>
+    Sum,
+}
+
+/// <summary>Batch losses and their gradients with respect to predictions or logits.</summary>
+/// <remarks>
+/// Use finite float or double inputs. Each call accumulates the loss in double precision.
+/// The gradient must have the exact input shape and may replace the predictions or logits in place.
+/// All other overlap with the output is invalid. An out-of-range loss returns positive infinity.
+/// </remarks>
+public static class Losses
+{
+    /// <summary>Returns half the squared error and writes the scaled residuals, prediction minus target.</summary>
+    /// <exception cref="OverflowException">A gradient is outside the range of the output type.</exception>
+    public static double HalfSquaredError<T>(ReadOnlySpan<T> predictions, ReadOnlySpan<T> targets,
+        Span<T> gradient, LossReduction reduction = LossReduction.Mean) where T : struct, IFloatingPointIeee754<T>
+    {
+        var divisor = Divisor<T>(predictions.Length, reduction);
+        ValidateOutput(predictions, gradient);
+        if (targets.Length != predictions.Length || targets.Overlaps(gradient))
+        {
+            throw new ArgumentException("Supply one disjoint target per prediction.", nameof(targets));
+        }
+
+        double maximum = 0;
+        for (var i = 0; i < predictions.Length; i++)
+        {
+            RequireFinite(predictions[i], nameof(predictions));
+            RequireFinite(targets[i], nameof(targets));
+            maximum = Math.Max(maximum, Math.Abs(double.CreateChecked(predictions[i]) - double.CreateChecked(targets[i])));
+        }
+
+        if (divisor == 1 && !T.IsFinite(T.CreateTruncating(maximum)))
+        {
+            throw new OverflowException("A residual exceeds the gradient range.");
+        }
+
+        // Normalize extreme residuals before squaring. A difference beyond double range still
+        // has a representable mean derivative for a batch of at least two observations.
+        var scale = maximum > 0 && double.IsFinite(maximum) ? Math.ScaleB(1, Math.ILogB(maximum)) : 1;
+        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        for (var i = 0; i < predictions.Length; i++)
+        {
+            var prediction = double.CreateChecked(predictions[i]);
+            var target = double.CreateChecked(targets[i]);
+            var residual = prediction - target;
+            var normalized = residual / scale;
+            sum.Add(normalized * normalized);
+            gradient[i] = T.CreateChecked(double.IsFinite(residual)
+                ? residual / divisor
+                : prediction / divisor - target / divisor);
+        }
+
+        return scale * (scale * (0.5 * sum.GetSum() / divisor));
+    }
+
+    /// <summary>Returns binary cross-entropy for labels 0 or 1 and writes the scaled sigmoid residuals.</summary>
+    public static double BinaryCrossEntropyFromLogits<T>(ReadOnlySpan<T> logits, ReadOnlySpan<int> labels,
+        Span<T> gradient, LossReduction reduction = LossReduction.Mean) where T : struct, IFloatingPointIeee754<T>
+    {
+        var divisor = Divisor<T>(logits.Length, reduction);
+        ValidateOutput(logits, gradient);
+        ValidateLabels(labels, logits.Length, 2);
+        MatrixOutput.Disjoint(new ReadOnlyTensorSpan<int>(labels, [labels.Length, 1]), gradient);
+        foreach (var logit in logits)
+        {
+            RequireFinite(logit, nameof(logits));
+        }
+
+        var loss = new CrossEntropySum();
+        for (var i = 0; i < logits.Length; i++)
+        {
+            var x = double.CreateChecked(logits[i]);
+            var margin = labels[i] == 1 ? x : -x;
+            var tail = ScaledExp(-Math.Abs(margin));
+            if (margin < 0)
+            {
+                loss.AddGap(-margin);
+            }
+
+            loss.AddLogOnePlus(tail);
+            // Computing sigmoid(x) - 1 directly loses the tail of a confident prediction.
+            var error = (margin >= 0 ? tail : TailScale) / divisor / (TailScale + tail);
+            gradient[i] = T.CreateChecked(labels[i] == 1 ? -error : error);
+        }
+
+        return loss.Reduce(divisor);
+    }
+
+    /// <summary>Returns cross-entropy for [observations, classes] logits and writes scaled softmax residuals.</summary>
+    /// <remarks>Supply one zero-based label per row. At least two classes are required.</remarks>
+    public static double CrossEntropyFromLogits<T>(in ReadOnlyTensorSpan<T> logits, ReadOnlySpan<int> labels,
+        in TensorSpan<T> gradient, LossReduction reduction = LossReduction.Mean) where T : struct, IFloatingPointIeee754<T>
+    {
+        var (rows, classes) = TensorViews.Dimensions(logits);
+        var divisor = Divisor<T>(rows, reduction);
+        if (classes < 2)
+        {
+            throw new ArgumentException("Supply at least two classes.", nameof(logits));
+        }
+
+        MatrixOutput.Validate(gradient, rows, classes);
+        if (!MatrixOutput.Identical(logits, gradient))
+        {
+            MatrixOutput.Disjoint(logits, gradient);
+        }
+
+        ValidateLabels(labels, rows, classes);
+        MatrixOutput.Disjoint(new ReadOnlyTensorSpan<int>(labels, [rows, 1]), gradient);
+        for (var i = 0; i < rows; i++)
+        {
+            for (var j = 0; j < classes; j++)
+            {
+                RequireFinite(logits[i, j], nameof(logits));
+            }
+        }
+
+        var loss = new CrossEntropySum();
+        for (var i = 0; i < rows; i++)
+        {
+            var label = labels[i];
+            var pivot = 0;
+            for (var j = 1; j < classes; j++)
+            {
+                if (logits[i, j] > logits[i, pivot])
+                {
+                    pivot = j;
+                }
+            }
+
+            // Keep the leading 1 separate so both log(1 + tail) and the winning class
+            // derivative retain small nonzero contributions even when 1 + tail rounds to 1.
+            var maximum = double.CreateChecked(logits[i, pivot]);
+            var others = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+            for (var j = 0; j < classes; j++)
+            {
+                if (j != pivot)
+                {
+                    others.Add(ScaledExp(double.CreateChecked(logits[i, j]) - maximum));
+                }
+            }
+
+            var tail = others.GetSum();
+            var target = double.CreateChecked(logits[i, label]);
+            var gap = maximum - target;
+            if (double.IsFinite(gap))
+            {
+                loss.AddGap(gap);
+            }
+            else
+            {
+                // The gap can overflow before the batch mean brings it back into range.
+                loss.AddGap(maximum);
+                loss.AddGap(-target);
+            }
+
+            loss.AddLogOnePlus(tail);
+            var denominator = TailScale + tail;
+            for (var j = 0; j < classes; j++)
+            {
+                var numerator = j == pivot ? TailScale : ScaledExp(double.CreateChecked(logits[i, j]) - maximum);
+                var error = j == label ? (j == pivot ? -tail : numerator - denominator) : numerator;
+                gradient[i, j] = T.CreateChecked(error / divisor / denominator);
+            }
+        }
+
+        return loss.Reduce(divisor);
+    }
+
+    private static int Divisor<T>(int count, LossReduction reduction)
+    {
+        if (typeof(T) != typeof(double) && typeof(T) != typeof(float))
+        {
+            throw new NotSupportedException("Use float or double scores.");
+        }
+
+        if (count == 0)
+        {
+            throw new ArgumentException("Supply at least one observation.");
+        }
+
+        return reduction switch
+        {
+            LossReduction.Mean => count,
+            LossReduction.Sum => 1,
+            _ => throw new ArgumentOutOfRangeException(nameof(reduction)),
+        };
+    }
+
+    private static void RequireFinite<T>(T value, string name) where T : IFloatingPointIeee754<T>
+    {
+        if (!T.IsFinite(value))
+        {
+            throw new ArgumentException("Every input must be finite.", name);
+        }
+    }
+
+    private static void ValidateOutput<T>(ReadOnlySpan<T> input, Span<T> gradient)
+    {
+        if (input.Length != gradient.Length || (input.Overlaps(gradient, out var offset) && offset != 0))
+        {
+            throw new ArgumentException("Supply one derivative per score, disjoint or exactly in place.", nameof(gradient));
+        }
+    }
+
+    private static void ValidateLabels(ReadOnlySpan<int> labels, int count, int classes)
+    {
+        if (labels.Length != count)
+        {
+            throw new ArgumentException("Supply one label per observation.", nameof(labels));
+        }
+
+        foreach (var label in labels)
+        {
+            if (label < 0 || label >= classes)
+            {
+                throw new ArgumentOutOfRangeException(nameof(labels), "A label is outside the class range.");
+            }
+        }
+    }
+
+    // Keep the smallest double probabilities in the normal range through summation and
+    // mean reduction. Inputs are nonpositive, so the scaled exponentials cannot overflow.
+    private const double TailScale = 1L << 60;
+
+    private static double ScaledExp(double x)
+    {
+        if (x >= -700)
+        {
+            return TailScale * Math.Exp(x);
+        }
+
+        // Applying the scale after exp(x) would already have lost subnormal precision.
+        var root = Math.Exp(0.5 * x);
+        return (TailScale * root) * root;
+    }
+
+    private struct CrossEntropySum()
+    {
+        private FloatingPointSummation<double> _sum = new(SummationCompensation.KahanBabushkaNeumaier);
+        private double _scale = TailScale;
+
+        internal void AddLogOnePlus(double scaledTail)
+        {
+            // Below 2^-60, log(1 + t) rounds to t. Keep the scale through the batch sum.
+            _sum.Add(scaledTail < 1 && _scale == TailScale
+                ? scaledTail
+                : GammaFunctions.LogOnePlus(scaledTail / TailScale) * _scale);
+        }
+
+        internal void AddGap(double value)
+        {
+            // A finite mean need not have a finite sum. For a huge gap, switch scales
+            // once to reserve room for two finite logits per row and up to int.MaxValue rows.
+            const double headroom = 1L << 32;
+            if (value > double.MaxValue / headroom / TailScale && _scale == TailScale)
+            {
+                _scale = 1 / headroom;
+                var previous = _sum.GetSum() / TailScale;
+                _sum = new(SummationCompensation.KahanBabushkaNeumaier);
+                _sum.Add(previous * _scale);
+            }
+
+            _sum.Add(value * _scale);
+        }
+
+        internal readonly double Reduce(int divisor) => _sum.GetSum() / divisor / _scale;
+    }
+}

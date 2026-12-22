@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 
@@ -62,6 +63,19 @@ internal static class FloatingReduction
             {
                 return MemoryMarshal.Cast<T, TValue>(source);
             }
+        }
+    }
+
+    /// <summary>Views a span of <see cref="double"/> values, typed by a generic caller, as doubles.</summary>
+    internal static ReadOnlySpan<double> AsDoubles<T>(ReadOnlySpan<T> values) where T : struct
+    {
+        Debug.Assert(typeof(T) == typeof(double));
+
+        // SAFETY: The caller has checked that T is double, so the view has the same elements,
+        // bounds and lifetime.
+        unsafe
+        {
+            return MemoryMarshal.Cast<T, double>(values);
         }
     }
 }

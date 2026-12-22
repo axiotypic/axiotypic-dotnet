@@ -1,0 +1,93 @@
+# Dense regression and Gaussian process benchmarks
+
+These are short, single-worker measurements on Windows 11 x64, Intel Core Ultra 9 285H,
+.NET SDK 11.0.101 and .NET 11.0.1. Each case used one launch, three warmup iterations and
+three measurement iterations targeting 200 ms each. These baseline measurements predate the
+vectorized least-squares refinement and batched GP projection. Timing varied between iterations.
+Use longer runs on the target hardware before deciding when to parallelize.
+
+## Standardized ridge
+
+[RegressionBenchmarks](Axiotypic.Learning.Benchmarks/RegressionBenchmarks.cs) generates eight
+contiguous double-precision features per row using Philox seed 42. FitRidge uses the raw features.
+FitPipeline learns the column means and population scales, transforms the matrix and fits ridge.
+Both use penalty 3. Prediction reuses the fitted pipeline and scores the full input batch.
+The scaler uses compensated summation. Ridge scores the intercept and features together
+with a tensor dot product and a single scratch row reused across the batch.
+
+| Method | Training rows | Mean (µs) | StdDev (µs) | Allocated (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| FitStandardizer | 32 | 1.776 | 0.3511 | 248 |
+| FitRidge | 32 | 40.123 | 0.3528 | 16056 |
+| FitPipeline | 32 | 33.169 | 0.0976 | 18960 |
+| Predict | 32 | 1.533 | 0.0218 | 280 |
+| PredictInto | 32 | 1.615 | 0.2102 | 0 |
+| FitStandardizer | 1024 | 55.496 | 1.5858 | 248 |
+| FitRidge | 1024 | 704.473 | 29.5203 | 175112 |
+| FitPipeline | 1024 | 906.021 | 33.6736 | 241296 |
+| Predict | 1024 | 49.618 | 5.6203 | 8216 |
+| PredictInto | 1024 | 52.446 | 2.3791 | 0 |
+
+At 1,024 rows, `PredictInto` took about 52 µs and allocated no managed memory
+after warmup. All eight columns here vary and are distinct, and the intercept is
+unpenalized. The fit writes the observation and penalty rows into the scaled
+QR design. It checks the provisional coefficients and fitted training rows for
+cancellation. These timings are indicative only. Other .NET processes were
+active during part of the run.
+
+For `n` rows and `p` varying groups, the fit gathers the representative columns
+in a rented buffer of `np` doubles. Computing exact products adds O(np²) work.
+A model with unrefined slopes retains O(p²) sums and products for predictions
+that need higher precision. It caches the refined coefficients and releases
+the products once every block is solved exactly. This benchmark does not
+exercise the first retry or the exact fallback for a wide block.
+
+For a block of `k` connected effects, including any large ones, the fit can form
+O(k²) exact entries and perform O(k³) elimination steps. The size of the integers
+can also grow with `k`. [The wider block solver](../../docs/machine-learning-api.md#numerical-choices-that-change-the-answer)
+tries iterative refinement first to limit this cost.
+
+The fitted standardizer stores an optional reference for columns with subnormal spreads,
+which adds eight bytes on x64. Only those fits need the additional scaling arrays.
+
+## Exact Gaussian process
+
+[GaussianProcessBenchmarks](Axiotypic.Learning.Benchmarks/GaussianProcessBenchmarks.cs) fits a
+sine curve on a one-dimensional grid with squared exponential variance 1, length scale 0.2 and
+noise variance 0.01. Fitting uses scaled diagonal pivoting. Prediction reuses the training
+factor and evaluates 64 queries. PredictInto computes only the mean. PredictLatent
+also solves for the marginal variances.
+
+| Method | Training rows | Mean (µs) | StdDev (µs) | Allocated (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| Fit | 32 | 16.16 | 0.129 | 17616 |
+| PredictInto | 32 | 25.62 | 0.573 | 0 |
+| PredictLatent | 32 | 105.44 | 3.651 | 1112 |
+| Fit | 256 | 2,784.91 | 21.968 | 1056283 |
+| PredictInto | 256 | 188.17 | 2.328 | 0 |
+| PredictLatent | 256 | 4,495.74 | 264.816 | 1112 |
+
+In both experiments, warmed-up `PredictInto` reused a caller-supplied output buffer and rented
+scratch storage. These measurements exclude the first rental. Extreme scales and severe
+cancellation can require temporary integer storage. The squared exponential benchmark
+does not exercise the additional solves used to refine a nearly canceled mean or
+posterior covariance, including cases where a projection underflows during the
+triangular solve. For a small mean, an extra triangular solve can distinguish a
+distant query from a prediction that needs higher precision. The GP fit retains
+the ordered responses for those mean retries,
+adding one double per training row. It holds two dense square matrices and one permutation
+of the row indices during factorization. In these cases the noise variance establishes
+the required lower bound on correlation eigenvalues. Fits with little or no noise can
+require additional checks of the correlation matrix using the same storage. For small
+pivots or eigenvalues, the higher precision likelihood calculation also uses three
+temporary doubles per training row.
+`GaussianProcess.EstimateExactFitBytes` includes space for optional weight exponents
+and excludes object headers and arithmetic temporaries.
+
+## Reproduce
+
+Run from the repository root, changing the filter to `"*GaussianProcessBenchmarks*"` for the GP cases.
+
+```shell
+dotnet run -c Release --project learning/benchmarks/Axiotypic.Learning.Benchmarks -- --filter "*RegressionBenchmarks*" --iterationCount 3 --warmupCount 3 --launchCount 1 --iterationTime 200
+```

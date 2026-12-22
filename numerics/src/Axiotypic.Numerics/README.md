@@ -72,6 +72,11 @@ differences and squares. IEEE NaN and infinity follow the arithmetic of the sele
 
 A mean, variance or standard deviation with a `double`, `float`, `Half` or `BFloat16` result, or the NA form of one,
 is computed in `double`. The arithmetic mean of finite values stays finite in `double` even when their sum overflows.
+For `double` values, with or without NA, the mean adds value i to running sum i mod 8. The eight sums
+combine in a fixed order, and the values after the last whole block of eight follow from left to right.
+Variance and standard deviation add the squared deviations in the same way. The results have the same bits on
+every processor and for a span, series, tensor or sequence of the same values. Fewer than eight values, and
+other element types, add from left to right.
 Variance and standard deviation preserve differences between neighboring large integers, including when you
 supply the mean for variance. The variance itself can still overflow or round to zero.
 Geometric and harmonic means with a `Half`, `BFloat16` or `float` result also accumulate in `double`.
@@ -198,6 +203,10 @@ doubles in row-major order. For a matrix, dimension 0 gives column statistics an
 
 ## Dense linear algebra
 
+Use `Matrix.Multiply` and `Matrix.MultiplyVector` for matrix products with optional
+scaling and transposition. `Matrix.Gram` and `Matrix.SymmetricRankK` compute a symmetric
+product once per pair and mirror the result. Supply a destination for each operation.
+
 Use Householder QR for a square system or a least-squares fit with full column rank.
 Optional column pivoting selects the largest remaining column norm at each step.
 
@@ -218,8 +227,20 @@ full factors. QR can factor wide and rank-deficient matrices, but `Solve` reject
 For square systems use `LuFactorization.Create(matrix)` with partial row pivoting or
 `CholeskyFactorization.Create(matrix)` for symmetric positive definite input. Each
 factorization owns a double-precision copy and supports repeated `Solve(rhs, destination)`
-calls. For triangular systems, `Triangular.Solve(matrix, rhs, destination, Triangle.Lower)`
+calls. On a Cholesky factor, `GetLDiagonal(i)` reads one diagonal entry directly.
+Use `factor.SolveScaled(rhs).Dot(vector)` when a solution entry can underflow or
+overflow before multiplication by the corresponding vector entry.
+`CholeskyFactorization.CreatePivoted(matrix, relativeTolerance)` uses scaled diagonal
+pivoting. It returns a factor and a permutation. Its solves expect the right-hand side
+and produce the solution in permutation order.
+For triangular systems, `Triangular.Solve(matrix, rhs, destination, Triangle.Lower)`
 reads only the selected triangle and supports transpose and unit-diagonal options.
+
+Use `SolveMany` to solve several columns at once with QR, LU, Cholesky or a
+triangular matrix. Cholesky also provides `SolveLower`, `SolveLowerMany` and
+`LogDeterminant()` without copying the lower factor. See
+[matrix products and batched solves](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#matrix-products)
+for the scaling, shape and overlap rules.
 
 ### Singular values and symmetric eigenproblems
 
@@ -355,6 +376,10 @@ See [integration methods, error estimates and examples](https://github.com/axiot
 Use `Pcg64Dxsm` for general simulation. Each sampler takes an `IRandomSource` so the caller
 controls the stream. Pass the same instance through the entire calculation.
 
+`PhiloxStreams.Create(seed, operation, run, job)` constructs a replayable generator for
+one indexed job. Bayesian inference and Learning use separate `RandomStreamOperation` values.
+Record `PhiloxStreams.Scheme` and the four arguments to repeat a draw sequence.
+
 ```csharp
 var rng = new Pcg64Dxsm(seed: 12345);
 var normal = new NormalDistribution(100, 15);
@@ -482,6 +507,14 @@ Check `Converged` and `Status` before using the estimate. Each result includes t
 count and number of evaluations. Scalar results also report the final interval.
 See [solver examples and tolerances](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Optimization.md).
 
+[Batch losses](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Optimization.md#batch-losses)
+compute half-squared error or binary and multiclass cross-entropy from logits. They return
+the mean or sum and write derivatives with respect to scores into a reusable buffer.
+For [mini-batch training](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Optimization.md#stochastic-gradient-updates),
+create a rule with `Optimizers.Sgd` or `Optimizers.Adam`. Call `Start` with the initial
+`float` or `double` parameters, then pass each gradient to `Step`. The state supports
+frozen blocks, global norm clipping, per-step learning rates and independent copies for replay.
+
 ## Distributions
 
 `NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution` and `FDistribution` calculate in `double`.
@@ -585,6 +618,8 @@ for each response. Results include `Coefficients`, `FittedValues`, `Residuals`, 
 
 `MultipleLinearRegression.Fit` takes just the predictors and adds an intercept by default.
 Each row is one observation. A response can be a span or a rank-one tensor.
+Use `MultipleLinearRegression.FitPredictor` for prediction alone. It keeps the coefficients
+and scaling information and skips the per-observation diagnostics and coefficient covariance.
 
 ```csharp
 using Axiotypic.Numerics;

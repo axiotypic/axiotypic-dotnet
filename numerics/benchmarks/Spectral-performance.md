@@ -16,47 +16,48 @@ matrix uses independent draws in the lower triangle mirrored into the upper tria
 
 ## Measurements
 
-On the 128 by 32 design, a full QR fit took 174 µs and allocated 71,640 bytes. The
-minimum-norm fit took 360 µs and allocated 44,616 bytes. For a new response,
-computing just the coefficients from the existing SVD took 7.8 µs and had no
-measured managed allocations. Forming the pseudoinverse separately took 404 µs
-before applying it to any response.
+On the 128 by 32 design, a full QR fit took 115 µs and allocated 70,336 bytes. The
+minimum-norm fit took 352 µs and allocated 44,616 bytes. For a new response,
+computing just the coefficients from the existing SVD took 7.1 µs and had no
+measured managed allocations. Forming the pseudoinverse separately took 75 µs
+before applying it to any response. It rents its workspace, so the 32 by 128
+result was its only allocation.
 
-For a symmetric matrix of order 32, computing eigenvalues took 146 µs and
-computing eigenpairs took 163 µs. The values-only path used about half the
+For a symmetric matrix of order 32, computing eigenvalues took 144 µs and
+computing eigenpairs took 159 µs. The values-only path used about half the
 managed memory. Treat small timing differences cautiously given the variation
 between iterations in these short runs.
 
 | Method | Order | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: |
-| SingularValues | 8 | 6,343.7 ns | 6.67 ns | 2312 B |
-| TallSvd | 8 | 6,763.5 ns | 50.39 ns | 2904 B |
-| WideSvd | 8 | 7,813.9 ns | 217.59 ns | 2904 B |
-| Eigenvalues | 8 | 4,234.6 ns | 12.17 ns | 624 B |
-| Eigenpairs | 8 | 4,379.1 ns | 5.16 ns | 1192 B |
-| QrFit | 8 | 8,340.8 ns | 102.01 ns | 5976 B |
-| SvdFit | 8 | 10,161.3 ns | 151.56 ns | 3720 B |
-| DeficientFit | 8 | 10,139.5 ns | 43.71 ns | 3720 B |
-| ReuseQr | 8 | 329.9 ns | 0.35 ns | 0 B |
-| ReuseSvd | 8 | 548.4 ns | 4.45 ns | 0 B |
-| PseudoInverse | 8 | 4,866.9 ns | 17.71 ns | 2224 B |
-| SingularValues | 32 | 279,066.3 ns | 997.42 ns | 33608 B |
-| TallSvd | 32 | 305,938.3 ns | 267.79 ns | 41880 B |
-| WideSvd | 32 | 319,933.9 ns | 310.62 ns | 41880 B |
-| Eigenvalues | 32 | 145,808.1 ns | 1,057.23 ns | 8496 B |
-| Eigenpairs | 32 | 163,079.0 ns | 134.48 ns | 16744 B |
-| QrFit | 32 | 173,910.2 ns | 484.33 ns | 71640 B |
-| SvdFit | 32 | 359,662.1 ns | 1,288.93 ns | 44616 B |
-| DeficientFit | 32 | 359,364.0 ns | 1,115.55 ns | 44616 B |
-| ReuseQr | 32 | 4,329.2 ns | 7.67 ns | 0 B |
-| ReuseSvd | 32 | 7,840.0 ns | 18.16 ns | 0 B |
-| PseudoInverse | 32 | 403,739.0 ns | 1,324.47 ns | 33328 B |
+| SingularValues | 8 | 6,796.4 ns | 110.59 ns | 2312 B |
+| TallSvd | 8 | 7,103.1 ns | 65.95 ns | 2904 B |
+| WideSvd | 8 | 8,011.4 ns | 78.78 ns | 2904 B |
+| Eigenvalues | 8 | 4,174.2 ns | 50.63 ns | 624 B |
+| Eigenpairs | 8 | 4,411.0 ns | 27.45 ns | 1192 B |
+| QrFit | 8 | 5,801.9 ns | 44.38 ns | 5632 B |
+| SvdFit | 8 | 10,668.5 ns | 151.22 ns | 3720 B |
+| DeficientFit | 8 | 10,739.7 ns | 50.82 ns | 3720 B |
+| ReuseQr | 8 | 343.2 ns | 0.74 ns | 0 B |
+| ReuseSvd | 8 | 512.6 ns | 1.94 ns | 0 B |
+| PseudoInverse | 8 | 2,019.0 ns | 6.09 ns | 2072 B |
+| SingularValues | 32 | 280,056.6 ns | 883.66 ns | 33608 B |
+| TallSvd | 32 | 293,574.5 ns | 2,212.87 ns | 41880 B |
+| WideSvd | 32 | 310,941.6 ns | 1,085.05 ns | 41880 B |
+| Eigenvalues | 32 | 143,784.6 ns | 819.16 ns | 8496 B |
+| Eigenpairs | 32 | 158,554.9 ns | 655.91 ns | 16744 B |
+| QrFit | 32 | 114,884.0 ns | 1,822.78 ns | 70336 B |
+| SvdFit | 32 | 352,347.6 ns | 7,143.52 ns | 44616 B |
+| DeficientFit | 32 | 359,584.5 ns | 9,714.88 ns | 44616 B |
+| ReuseQr | 32 | 3,930.9 ns | 66.08 ns | 0 B |
+| ReuseSvd | 32 | 7,120.4 ns | 38.61 ns | 0 B |
+| PseudoInverse | 32 | 74,931.3 ns | 116.85 ns | 32792 B |
 
 ## Reproduce
 
-These short local measurements used an Intel Core i9-14900K on Windows 11, .NET
+These short local measurements used an Intel Core Ultra 9 285H on Windows 11, .NET
 11.0.1 x64, SDK 11.0.101 and BenchmarkDotNet 0.16.0-preview.2. The run used one
-process on two performance cores, which `--affinity 1280` selects on that
+process on two performance cores, which `--affinity 12288` selects on that
 processor. Leave that option out on another. Means, standard deviations and
 managed allocations are per call after warmup. The seeded inputs exercise ordinary
 finite arithmetic. Exceptional projections or sums can allocate additional storage
@@ -67,6 +68,6 @@ Run from the repository root.
 ```powershell
 dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- `
     --filter "*SpectralBenchmarks*" --job Short --warmupCount 3 --iterationCount 5 `
-    --iterationTime 150 --unrollFactor 1 --inProcess --affinity 1280 `
+    --iterationTime 150 --unrollFactor 1 --inProcess --affinity 12288 `
     --artifacts BenchmarkDotNet.Artifacts/SpectralBenchmarks
 ```

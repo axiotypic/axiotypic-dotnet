@@ -6,13 +6,13 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
-/// <summary>Raw split-chain diagnostics for one scalar quantity, indexed by [chain, draw].</summary>
+/// <summary>Split-chain diagnostics for one scalar quantity, indexed by [chain, draw].</summary>
 /// <remarks>
 /// See Gelman et al. (2013), Bayesian Data Analysis, section 11.4, and Geyer (1992),
-/// Practical Markov Chain Monte Carlo. These estimates use the original scale.
+/// Practical Markov Chain Monte Carlo. SplitRHat and EffectiveSampleSize use the original scale.
 /// https://mc-stan.org/docs/2_31/reference-manual/effective-sample-size.html
 /// </remarks>
-public static class ChainDiagnostics
+public static partial class ChainDiagnostics
 {
     /// <summary>Compares between- and within-chain variation after splitting each chain in half.</summary>
     public static double SplitRHat(ReadOnlyTensorSpan<double> chains) => Calculate(chains, false).RHat;
@@ -59,7 +59,7 @@ public static class ChainDiagnostics
         return (checked((int)chains.Lengths[0]), checked((int)chains.Lengths[1]));
     }
 
-    private static (double RHat, double EffectiveSampleSize) Calculate(ReadOnlyTensorSpan<double> chains, bool includeSize)
+    private static (double RHat, double EffectiveSampleSize) Calculate(ReadOnlyTensorSpan<double> chains, bool includeSize, bool rankEstimate = false)
     {
         var (count, draws) = Shape(chains);
         var n = draws / 2;
@@ -118,10 +118,10 @@ public static class ChainDiagnostics
         var w = sumSquares / halves / (n - 1);
         var variance = sumSquares / data.Length + SpanPrimitives.Variance<double>(means);
         var rHat = Math.Sqrt(variance / w);
-        return (rHat, includeSize && variance > 0 ? Size(data, n, w, variance) : double.NaN);
+        return (rHat, includeSize && variance > 0 ? Size(data, n, w, variance, rankEstimate) : double.NaN);
     }
 
-    private static double Size(double[] data, int n, double within, double variance)
+    private static double Size(double[] data, int n, double within, double variance, bool rankEstimate)
     {
         // Truncate at the first non-positive pair and monotonise the retained
         // sequence. Keep one positive even lag at the truncation boundary.
@@ -141,12 +141,26 @@ public static class ChainDiagnostics
             return 1 - (within - products / data.Length) / variance;
         }
 
+        if (rankEstimate && n < 3)
+        {
+            return double.NaN;
+        }
+
         var tau = -1.0;
         var bound = double.PositiveInfinity;
         for (var lag = 0; lag < n - 1; lag += 2)
         {
             var rho = Rho(lag);
             var pair = rho + Rho(lag + 1);
+            // Match posterior's finite-sample truncation for bulk and tail ESS.
+            // Leave the last pair out of the monotone sequence and count its
+            // even lag once. With no complete pairs the estimate uses tau = 2.
+            if (rankEstimate && (lag >= n - 5 || pair <= 0))
+            {
+                tau = lag == 0 ? 2 : tau + (pair >= 0 ? rho : Math.Max(0, rho));
+                break;
+            }
+
             if (pair <= 0)
             {
                 tau += Math.Max(0, rho);

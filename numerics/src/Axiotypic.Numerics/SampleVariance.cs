@@ -57,11 +57,18 @@ internal readonly struct SampleVariance
         var squares = 0.0;
         var sum = 0.0;
 
-        foreach (var item in span)
+        if (typeof(T) == typeof(double))
         {
-            var deviation = NumericsNumberHelper.ConvertInputChecked<T, double>(item) - mean;
-            squares += deviation * deviation;
-            sum += deviation;
+            (sum, squares) = InterleavedSums.Deviations(FloatingReduction.AsDoubles(span), mean, 1.0);
+        }
+        else
+        {
+            foreach (var item in span)
+            {
+                var deviation = NumericsNumberHelper.ConvertInputChecked<T, double>(item) - mean;
+                squares += deviation * deviation;
+                sum += deviation;
+            }
         }
 
         // The deviations add up to zero, except for the rounding of the mean.
@@ -111,6 +118,11 @@ internal readonly struct SampleVariance
         {
             // Subtracting a non-real centre before conversion could cancel its imaginary part.
             return double.NaN;
+        }
+
+        if (typeof(T) == typeof(double))
+        {
+            return InterleavedSums.Deviations(FloatingReduction.AsDoubles(span), mean, scale).Squares;
         }
 
         var squares = 0.0;

@@ -1,0 +1,207 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Buffers;
+using System.Numerics;
+using System.Numerics.Tensors;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Learning;
+
+// Coefficients in input order with the intercept first. Keep each group's
+// fraction for scoring if rounding the slopes would lose information.
+internal sealed class RidgeCoefficients
+{
+    private readonly (ExactProductSum Numerator, ExactProductSum Denominator)[]? _fractions;
+    private readonly double[] _coefficients;
+    private readonly ScaledLinearSolution? _fast;
+    private readonly Lazy<RidgeCoefficients>? _retry;
+    private readonly Lazy<RidgeCoefficients>? _exactRetry;
+    private readonly bool _interceptResolved;
+
+    private RidgeCoefficients(double[] coefficients, RidgeStatistics statistics)
+    {
+        _coefficients = coefficients;
+        _fast = new ScaledLinearSolution(coefficients, exponents: null);
+        _retry = DeferredSolve(statistics);
+    }
+
+    private RidgeCoefficients((ExactProductSum Numerator, ExactProductSum Denominator)[] fractions,
+        RidgeStatistics? retry, bool interceptResolved, RidgeStatistics? exactRetry)
+    {
+        _interceptResolved = interceptResolved;
+        if (retry is null)
+        {
+            _fractions = fractions;
+            if (exactRetry is not null)
+            {
+                _exactRetry = DeferredSolve(exactRetry, requireExact: true);
+            }
+        }
+        else
+        {
+            _retry = DeferredSolve(retry);
+        }
+
+        _coefficients = new double[fractions.Length];
+        var fullPrecision = true;
+        for (var j = 0; j < fractions.Length; j++)
+        {
+            var (numerator, denominator) = fractions[j];
+            var value = DenseMatrix.CheckResult(numerator.GetSum(denominator));
+            _coefficients[j] = value;
+            fullPrecision &= double.IsNormal(value) || numerator.MagnitudeExponent == int.MinValue;
+        }
+
+        if (fullPrecision)
+        {
+            _fast = new ScaledLinearSolution(_coefficients, exponents: null);
+        }
+    }
+
+    // Concurrent queries share each solve. Lazy releases its factory once
+    // the result is available, so only unresolved fits keep the statistics.
+    private static Lazy<RidgeCoefficients> DeferredSolve(RidgeStatistics statistics, bool requireExact = false) =>
+        new(() => RidgeRefinement.RefineAll(statistics, CancellationToken.None, requireExact));
+
+    internal double Intercept => _coefficients[0];
+    internal ReadOnlySpan<double> Slopes => _coefficients.AsSpan(1);
+
+    internal static RidgeCoefficients FromConstant(RidgeColumns groups, ExactProductSum interceptNumerator,
+        ExactProductSum denominator) =>
+        FromGroupSlopes(groups, interceptNumerator, denominator, [], null, interceptResolved: true);
+
+    internal static RidgeCoefficients FromGroupSlopes(RidgeColumns groups, ExactProductSum interceptNumerator,
+        ExactProductSum interceptDenominator, (ExactProductSum Numerator, ExactProductSum Denominator)[] groupSlopes,
+        RidgeStatistics? retry, bool interceptResolved, RidgeStatistics? exactRetry = null)
+    {
+        var fractions = new (ExactProductSum Numerator, ExactProductSum Denominator)[groups.FeatureCount + 1];
+        fractions[0] = (interceptNumerator, interceptDenominator);
+        for (var j = 0; j < groups.FeatureCount; j++)
+        {
+            var group = groups.Group(j);
+            ref var fraction = ref fractions[j + 1];
+            if (group < 0 || groupSlopes.Length == 0)
+            {
+                fraction = fractions[0];
+                fraction.Numerator.Multiply(groups.Constant(j));
+            }
+            else
+            {
+                fraction = groupSlopes[group];
+                groups.ExpandSlope(j, ref fraction.Numerator);
+            }
+        }
+
+        return new RidgeCoefficients(fractions, retry, interceptResolved, exactRetry);
+    }
+
+    internal static RidgeCoefficients Expand(MultipleLinearRegressionPredictor predictor, RidgeStatistics statistics)
+    {
+        var groups = statistics.Groups;
+        if (groups.Representatives is null)
+        {
+            // For a penalized intercept, the first predictor slope is the intercept.
+            var coefficients = new double[groups.Count + 1];
+            coefficients[0] = predictor.Intercept;
+            predictor.Slopes.CopyTo(coefficients.AsSpan(predictor.HasIntercept ? 1 : 0));
+            return new RidgeCoefficients(coefficients, statistics);
+        }
+
+        return FromGroupSlopes(predictor, groups, PredictorSlopes(predictor, groups), statistics);
+    }
+
+    internal static RidgeCoefficients FromGroupSlopes(MultipleLinearRegressionPredictor predictor, RidgeColumns groups,
+        (ExactProductSum Numerator, ExactProductSum Denominator)[] groupSlopes, RidgeStatistics? retry)
+    {
+        // Recover the intercept with the same origins and both response parts as
+        // the solver. Rounding it here can destroy predictions near a large origin.
+        var intercept = predictor.HasIntercept
+            ? predictor.ExactPrediction(new double[groups.Count])
+            : predictor.ExactSlope(0);
+        intercept.Multiply(1, groups.InterceptShift);
+        return FromGroupSlopes(groups, intercept, groups.ConstantNormSquared, groupSlopes, retry,
+            interceptResolved: false);
+    }
+
+    internal static (ExactProductSum Numerator, ExactProductSum Denominator)[] PredictorSlopes(
+        MultipleLinearRegressionPredictor predictor, RidgeColumns groups)
+    {
+        var slopes = new (ExactProductSum, ExactProductSum)[groups.Count];
+        for (var group = 0; group < groups.Count; group++)
+        {
+            var total = predictor.ExactSlope(group + (predictor.HasIntercept ? 0 : 1));
+            // Store w/Q to match the fractions supplied by exact refinement.
+            slopes[group] = (total, groups.GroupNormSquared(group));
+        }
+
+        return slopes;
+    }
+
+    internal void Predict(in ReadOnlyTensorSpan<double> features, Span<double> destination)
+    {
+        var columns = _coefficients.Length;
+        var workspace = ArrayPool<double>.Shared.Rent(columns);
+        try
+        {
+            var row = workspace.AsSpan(0, columns);
+            row[0] = 1;
+            for (var i = 0; i < destination.Length; i++)
+            {
+                DenseData.CopyRow(features, i, row[1..]);
+                destination[i] = PredictExpanded(row);
+            }
+        }
+        finally
+        {
+            ArrayPool<double>.Shared.Return(workspace);
+        }
+    }
+
+    private double PredictExpanded(ReadOnlySpan<double> row)
+    {
+        if (_fast is not null && _fast.TryDotFast(row, 1, out var result))
+        {
+            return result;
+        }
+
+        // At the origin no slope contributes. Check the inputs themselves
+        // because nonzero contributions can also produce a rounded zero.
+        if (_interceptResolved && TensorPrimitives.MaxMagnitude(row[1..]) == 0)
+        {
+            return Intercept;
+        }
+
+        // A query can be the first place two estimates cancel. Recompute
+        // from the exact statistics before forming the dot product.
+        return (_retry?.Value ?? this).PredictRefined(row);
+    }
+
+    private double PredictRefined(ReadOnlySpan<double> row)
+    {
+        if (_exactRetry?.IsValueCreated == true)
+        {
+            return _exactRetry.Value.PredictRefined(row);
+        }
+
+        // A slope can round to zero or opposing products can erase the intercept.
+        // Form a common denominator only for terms contributing to this row.
+        var sum = new ExactProductSum();
+        var divisor = BigInteger.One;
+        for (var j = 0; j < row.Length; j++)
+        {
+            var (term, denominator) = _fractions![j];
+            term.Multiply(row[j]);
+            sum.AddQuotient(term, denominator, ref divisor);
+        }
+
+        var divisorSum = ExactProductSum.FromFixedPoint(divisor, 0);
+        if (_exactRetry is null)
+        {
+            return sum.GetSum(divisorSum);
+        }
+
+        return RidgeNormalEquations.TryRoundPrediction(sum, divisorSum, out var result)
+            ? result : _exactRetry.Value.PredictRefined(row);
+    }
+}

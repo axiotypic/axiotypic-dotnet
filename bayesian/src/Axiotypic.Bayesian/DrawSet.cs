@@ -148,6 +148,6 @@ public sealed class Predictions : DrawSet
 
     /// <summary>Gets the parameter draws used for this prediction.</summary>
     public ParameterDraws Source { get; }
-    /// <summary>Gets the simulation seed, or null for deterministic predictions.</summary>
+    /// <summary>Gets the seed for group or observation simulation, or null for deterministic predictions.</summary>
     public ulong? Seed { get; }
 }

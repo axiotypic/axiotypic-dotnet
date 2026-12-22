@@ -52,7 +52,12 @@ public sealed partial class CompiledModel
     public Predictions Predict(ParameterDraws source, CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken);
 
-    /// <summary>Simulates one independent observation per outcome element conditional on each joint draw.</summary>
+    /// <summary>Returns expected responses conditional on seeded draws of previously unseen group effects.</summary>
+    /// <remarks>Use the same seed as Simulate to reuse the group draws without adding observation noise.</remarks>
+    public Predictions PredictWithNewGroups(ParameterDraws source, ulong seed, CancellationToken cancellationToken = default)
+        => Generate(source, null, cancellationToken, groupSeed: seed);
+
+    /// <summary>Simulates each outcome conditional on a joint draw, preserving within-process covariance.</summary>
     public Predictions Simulate(ParameterDraws source, ulong seed, CancellationToken cancellationToken = default)
         => Generate(source, seed, cancellationToken);
 
@@ -72,7 +77,7 @@ public sealed partial class CompiledModel
     }
 
     private Predictions Generate(ParameterDraws source, ulong? seed, CancellationToken cancellationToken,
-        UpdatePlan? update = null, uint batch = 0)
+        UpdatePlan? update = null, uint batch = 0, ulong? groupSeed = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         cancellationToken.ThrowIfCancellationRequested();
@@ -101,6 +106,16 @@ public sealed partial class CompiledModel
                 outcome.Length, new Axis("observation", outcome.Length), null, !seed.HasValue);
         }
 
+        var groupCount = laws.Length == 0 ? 0 : laws.Max(law => law.GroupSlots);
+        groupSeed ??= seed;
+        if (groupCount != 0 && groupSeed is null)
+        {
+            throw new InvalidOperationException("Use PredictWithNewGroups or Simulate with a seed for unseen groups.");
+        }
+
+        // Stream selection belongs to the declaration even if all its keys happen to be fitted.
+        var drawNoise = seed.HasValue && _outcomes.Any(outcome => outcome.UseDrawStream);
+        var innovations = new double[groupCount];
         var inputs = update is null ? Bind(source) : null;
         var bindings = update is null ? [] : BindUpdate(source, update, laws, !seed.HasValue);
         var position = new double[Dimension];
@@ -116,8 +131,7 @@ public sealed partial class CompiledModel
                 cancellationToken.ThrowIfCancellationRequested();
                 // Keep finite conditional means for recoverable draws. Simulating a zero-mass
                 // row cannot affect the estimate and may exceed a count generator's domain.
-                if (source.IsExcluded(chain, draw) ||
-                    seed.HasValue && source.Importance?.Normalised[chain * source.Draws + draw] == 0)
+                if (source.SkipPrediction(chain, draw, seed.HasValue))
                 {
                     foreach (var variable in variables)
                     {
@@ -125,6 +139,21 @@ public sealed partial class CompiledModel
                     }
 
                     continue;
+                }
+
+                // Each joint draw has its own streams. Appending an outcome or skipping a
+                // zero-weight draw cannot shift other rows or the existing observation stream.
+                var index = (long)chain * source.Draws + draw;
+                var future = drawNoise
+                    ? InferenceStreams.Create(seed!.Value, InferenceOperation.NewGroupObservation, source.UpdateCount, index)
+                    : null;
+                if (groupCount != 0)
+                {
+                    var groupRng = InferenceStreams.Create(groupSeed!.Value, InferenceOperation.NewGroup, source.UpdateCount, index);
+                    for (var j = 0; j < innovations.Length; j++)
+                    {
+                        innovations[j] = NormalDistribution.Standard.Sample(groupRng);
+                    }
                 }
 
                 if (inputs is not null)
@@ -156,13 +185,14 @@ public sealed partial class CompiledModel
                 {
                     var variable = variables[outputCount + i];
                     var values = buffer.AsSpan(0, variable.Length);
-                    laws[i].Generate(position, workspace, values, rng, chain, draw);
+                    var noise = _outcomes[i].UseDrawStream ? future : rng;
+                    laws[i].Generate(position, workspace, values, noise, chain, draw, innovations);
                     variable.Store(chain, draw, values, ParameterTransform.Identity);
                 }
             }
         }
 
-        return new Predictions(source, seed, variables);
+        return new Predictions(source, groupSeed, variables);
     }
 
     // A prior can depend on an omitted population variable even when the sampled effect
@@ -287,30 +317,77 @@ public sealed partial class CompiledModel
         internal Law(OutcomeSpec spec)
         {
             _spec = spec;
-            Expr[] inputs = spec.StandardDeviation is { } sd ? [spec.Mean, sd] : [spec.Mean];
+            // Only compile the process hyperparameters, never its observed residuals.
+            var parameters = spec.ProcessTerms?.Right ?? spec.StandardDeviation;
+            Expr[] inputs = parameters is null ? [spec.Mean] : [spec.Mean, parameters];
             _plan = CompileSteps(inputs, out var size, out _, out _offsets);
-            Size = size;
+            Size = checked(size + (spec.ProcessTerms?.Process?.WorkspaceLength ?? 0));
+            foreach (var step in _plan)
+            {
+                if (step.Node.Operation == Operation.PredictiveNormal)
+                {
+                    GroupSlots = Math.Max(GroupSlots, step.Node.Indices!.Max() + 1);
+                }
+            }
         }
 
+        internal int GroupSlots { get; }
         internal int Size { get; }
 
         internal IEnumerable<int> InputOffsets =>
             _plan.Where(s => s.Node.Operation is Operation.Parameter or Operation.Fitted).Select(s => s.Node.Offset);
 
         internal void Generate(ReadOnlySpan<double> position, Span<double> workspace, Span<double> values,
-            IRandomSource? rng, int chain, int draw)
+            IRandomSource? rng, int chain, int draw, ReadOnlySpan<double> innovations = default)
         {
             foreach (var step in _plan)
             {
                 var output = workspace.Slice(step.Start, step.Node.Length);
-                step.Forward(position, workspace, output);
+                if (step.Node.Operation == Operation.PredictiveNormal)
+                {
+                    for (var j = 0; j < output.Length; j++)
+                    {
+                        output[j] = innovations[step.Node.Indices![j]];
+                    }
+                }
+                else
+                {
+                    step.Forward(position, workspace, output);
+                }
+
                 foreach (var value in output)
                 {
                     if (!double.IsFinite(value))
                     {
+                        if (step.Node.Process is { } processNode)
+                        {
+                            throw new ArithmeticException($"{processNode.FailureMessage} Failed at chain {chain}, draw {draw}.");
+                        }
+
                         throw new ArithmeticException($"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.");
                     }
                 }
+            }
+
+            if (_spec.ProcessTerms?.Process is { } process)
+            {
+                var mean = workspace.Slice(_offsets[0], _spec.Mean.Length);
+                if (mean.Length == 1)
+                {
+                    values.Fill(mean[0]);
+                }
+                else
+                {
+                    mean.CopyTo(values);
+                }
+
+                if (rng is not null)
+                {
+                    process.Generate(workspace.Slice(_offsets[1], 3), workspace[(Size - process.WorkspaceLength)..Size],
+                        values, rng, chain, draw);
+                }
+
+                return;
             }
 
             for (var i = 0; i < values.Length; i++)

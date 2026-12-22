@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
+
 namespace Axiotypic.Bayesian;
 
 // Vehtari et al. (2024), Algorithm 1 and Appendix G, https://jmlr.org/papers/v25/19-556.html.
@@ -8,6 +10,9 @@ namespace Axiotypic.Bayesian;
 // puts the largest ratios first and lets us integrate without storing a second set of draws.
 internal static class ParetoLeaveOneOut
 {
+    // Scratch for the profile likelihood, small enough for the stack.
+    private const int Chunk = 256;
+
     internal static (double Elpd, double ParetoK) Estimate(Span<double> logLikelihood, double efficiency)
     {
         logLikelihood.Sort();
@@ -20,11 +25,7 @@ internal static class ParetoLeaveOneOut
         }
 
         var count = tail.Length;
-        var denominator = 0.0;
-        for (var i = count; i < n; i++)
-        {
-            denominator += Math.Exp(minimum - logLikelihood[i]);
-        }
+        var denominator = VectorFunctions.SumOfExponentials(minimum, logLikelihood[count..]);
 
         // Each unchanged weight times its likelihood equals exp(minimum). Accumulate
         // the smoothed terms in log space so even very small likelihoods are usable.
@@ -103,12 +104,7 @@ internal static class ParetoLeaveOneOut
 
     private static (double, double) Unsmoothed(ReadOnlySpan<double> sorted)
     {
-        var sum = 0.0;
-        foreach (var value in sorted)
-        {
-            sum += Math.Exp(sorted[0] - value);
-        }
-
+        var sum = VectorFunctions.SumOfExponentials(sorted[0], sorted);
         return (sorted[0] + Math.Log(sorted.Length / sum), double.PositiveInfinity);
     }
 
@@ -160,10 +156,15 @@ internal static class ParetoLeaveOneOut
             return (0, Axiotypic.Numerics.SpanPrimitives.Mean<double>(excess));
         }
 
+        // The mean of log(1 − θx) over the excesses.
+        Span<double> terms = stackalloc double[Math.Min(Chunk, excess.Length)];
         var sum = 0.0;
-        foreach (var x in excess)
+        for (var start = 0; start < excess.Length; start += Chunk)
         {
-            sum += CompiledModel.LogOnePlus(-theta * x);
+            var chunk = terms[..Math.Min(Chunk, excess.Length - start)];
+            TensorPrimitives.Multiply(excess.Slice(start, chunk.Length), -theta, chunk);
+            VectorFunctions.LogOnePlus(chunk, chunk);
+            sum += TensorPrimitives.Sum(chunk);
         }
 
         var shape = sum / excess.Length;

@@ -233,4 +233,62 @@ public class LikePatternTests
         var pattern = new LikePattern(rawPattern);
         Assert.Equal(expected, pattern.IsMatch(candidate, StringComparison.OrdinalIgnoreCase));
     }
+
+    // Each segment between two `*`s matches at its first possible position, even where its literals occur earlier
+    // without the rest of the segment, and the last segment must still fit after it.
+    [Theory]
+    [InlineData("*a?c*", "abdabc", true)]
+    [InlineData("*a?c*", "abdabd", false)]
+    [InlineData("*?bc*", "xbxbc!", true)]
+    [InlineData("*b[cd]e*", "bcxbdbde", true)]
+    [InlineData("*b[cd]e*", "bcxbdbdf", false)]
+    [InlineData(@"*\*[ab]*", "x*by", true)]
+    [InlineData(@"*\*[ab]*", "x*cy", false)]
+    [InlineData("*ab*b", "ab", false)]
+    [InlineData("*ab*b", "abb", true)]
+    [InlineData("a*b*c", "abc", true)]
+    [InlineData("a*b*c", "acb", false)]
+    [InlineData("ab*ba", "aba", false)]
+    [InlineData("ab*ba", "abba", true)]
+    [InlineData("*Editors", "Editors Editors", true)]
+    [InlineData("**a**", "a", true)]
+    [InlineData("*?*?*", "a", false)]
+    [InlineData("*?*?*", "ab", true)]
+    public void IsMatch_MatchesEachSegmentBetweenStarsAtItsFirstPosition(string pattern, string value, bool expected)
+    {
+        var likePattern = new LikePattern(pattern);
+
+        Assert.Equal(expected, likePattern.IsMatch(value, StringComparison.Ordinal));
+        Assert.Equal(expected, likePattern.IsMatch(value, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(expected, likePattern.IsMatch(value, StringComparison.InvariantCulture));
+    }
+
+    // Patterns that made a backtracking matcher try every split of a long run of one character.
+    [Theory]
+    [InlineData("*a*a*a*a*b", "", false)]
+    [InlineData("*a*a*a*a*b", "b", true)]
+    [InlineData("*a*a*a*a*a", "", true)]
+    [InlineData("*a*a*a*a*", "c", true)]
+    [InlineData("*aaaaaaaaaaaaaaaaaaaaaaaaaaaaab", "", false)]
+    [InlineData("*aaaaaaaaaaaaaaaaaaaaaaaaaaaaab", "b", true)]
+    [InlineData("*aaaaaaaaaaaaaaaaaaaaaaaaaaaaab*", "", false)]
+    [InlineData("*aaaaaaaaaaaaaaaaaaaaaaaaaaaaab*", "ba", true)]
+    [InlineData("*a?a?a?a?b*", "", false)]
+    [InlineData("*a?a?a?a?b*", "b", true)]
+    [InlineData("*[ab][ab][ab]c*", "", false)]
+    [InlineData("*[ab][ab][ab]c*", "c", true)]
+    [InlineData("a*a*a*a*a", "", true)]
+    [InlineData("?*?*?*?*?", "", true)]
+    public void IsMatch_WithManyStarsOrALongSegmentAgainstARunOfOneCharacter_IsCorrect(
+        string pattern,
+        string suffix,
+        bool expected)
+    {
+        var likePattern = new LikePattern(pattern);
+        var value = new string('a', 100_000) + suffix;
+
+        Assert.Equal(expected, likePattern.IsMatch(value, StringComparison.Ordinal));
+        Assert.Equal(expected, likePattern.IsMatch(value, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(expected, likePattern.IsMatch(value.ToUpperInvariant(), StringComparison.OrdinalIgnoreCase));
+    }
 }

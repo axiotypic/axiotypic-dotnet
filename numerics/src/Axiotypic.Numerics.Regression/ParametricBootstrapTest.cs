@@ -13,8 +13,8 @@ public readonly record struct BootstrapReplicate(FitStatus? ReducedStatus, FitSt
         && double.IsFinite(Statistic);
 }
 
-/// <summary>Upper-tail parametric bootstrap of a nested Gaussian F or count likelihood-ratio statistic.</summary>
-public sealed class ParametricBootstrapTest
+/// <summary>Upper-tail parametric bootstrap of a nested F or likelihood-ratio statistic for fixed or mixed models.</summary>
+public sealed partial class ParametricBootstrapTest
 {
     private ParametricBootstrapTest(double statistic, ulong seed, BootstrapReplicate[] replicates)
     {
@@ -36,7 +36,7 @@ public sealed class ParametricBootstrapTest
         }
     }
 
-    /// <summary>Gets the observed F statistic for Gaussian data or deviance difference for counts.</summary>
+    /// <summary>Gets the observed fixed Gaussian F statistic or the count or mixed-model likelihood ratio.</summary>
     public double Statistic { get; }
     /// <summary>Gets the seed for replaying the experiment.</summary>
     public ulong Seed { get; }
@@ -136,14 +136,18 @@ public sealed class ParametricBootstrapTest
 
     private static Response Simulate(RegressionFit reduced, IRandomSource rng)
     {
-        var means = reduced.FittedValues;
-        var response = reduced.Specification.Response;
-        if (reduced is GaussianFit gaussian)
+        return Simulate(reduced.Specification.Response, reduced.FittedValues,
+            reduced is GaussianFit gaussian ? gaussian.ResidualStandardDeviation : 1, rng);
+    }
+
+    private static Response Simulate(Response response, ReadOnlySpan<double> means, double scale, IRandomSource rng)
+    {
+        if (response is GaussianResponse)
         {
             var values = new double[means.Length];
             for (var i = 0; i < values.Length; i++)
             {
-                values[i] = Math.FusedMultiplyAdd(gaussian.ResidualStandardDeviation,
+                values[i] = Math.FusedMultiplyAdd(scale,
                     NormalDistribution.Standard.Sample(rng), means[i]);
                 if (!double.IsFinite(values[i]))
                 {

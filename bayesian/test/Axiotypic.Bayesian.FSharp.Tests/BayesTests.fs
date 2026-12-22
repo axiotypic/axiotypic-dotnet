@@ -236,3 +236,32 @@ let ``Fixed likelihoods honour the response family and coefficient schema`` () =
             do! observe "y" countSpec b
         }
     Assert.Throws<ArgumentException>(fun () -> build invalid |> ignore) |> ignore
+
+[<Fact>]
+let ``A scoped prediction draws one deviation per new school in the same graph`` () =
+    let spec = counts.On(line + Varying(line, school, Covariance.Diagonal))
+    let future = spec.SelectRows(ReadOnlySpan<int>([| 0; 0; 1 |]))
+    let program =
+        bayes {
+            let! beta = coefficients "beta" spec.Design.Schema prior
+            let! schoolLine = groupEffects "school" spec.Varying[0] (GaussianGroupPrior.Diagonal(scales))
+            do! observeMixed "y" spec beta [| schoolLine |]
+            let keys = [| "D"; "D"; "A" |]
+            let mapped = schoolLine.ForPrediction(future.Varying[0].Design, ReadOnlySpan<string>(keys))
+            let outcome =
+                Func<ModelScope, unit>(fun context ->
+                    context.OutcomeWithNewGroups(
+                        "counts",
+                        spec,
+                        future.Design,
+                        beta,
+                        ReadOnlySpan<PredictiveGroup>([| mapped |]),
+                        trials = ReadOnlySpan<int>([| 10; 10; 10 |])
+                    ))
+            do! scope "future" (Step.ofFunc outcome)
+        }
+    let model = build program
+    let draws = model.SamplePrior(20, 12UL)
+    let means = model.PredictWithNewGroups(draws, 42UL)
+    Assert.Equal<float>(means["future.counts"].Draws(0), means["future.counts"].Draws(1))
+    Assert.Equal<float>(means["y"].Draws(1), means["future.counts"].Draws(2))

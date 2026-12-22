@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Numerics.AutomaticDifferentiation</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Axiotypic.Numerics.AutomaticDifferentiation/Axiotypic.Numerics.AutomaticDifferentiation.csproj" />
+    <Compile Include="../Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
+    <Content Include="../Axiotypic.Numerics.Tests/ReferenceValues/reverse_mode.json"
+             Link="ReferenceValues/reverse_mode.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -42,6 +42,8 @@ overrides:
       - /`[^`\n]+`/g
       - /\]\([^)\s]+\)/g
 words:
+  - alef
+  - Alefeld
   - allclose
   - analyzer
   - anova
@@ -51,11 +53,14 @@ words:
   - autocovariance
   - autocovariances
   - axiotypic
+  - backpressure
   - baydin
   - betancourt
   - bfgs
+  - bidi
   - bitgen
   - blas
+  - blazor
   - bluestein
   - bobyqa
   - bogacki
@@ -63,26 +68,35 @@ words:
   - bvls
   - byref
   - cdist
+  - Chandrupatla
   - chisquare
   - chwirut
   - cityblock
   - cnotin
   - codebook
   - codebooks
+  - codepoint
+  - codepoints
   - coeffs
   - configfile
   - corrcoef
   - creplace
+  - crossref
   - cutoff
   - cval
   - davison
   - ddof
+  - dendrogram
+  - dendrograms
   - densification
   - derivs
   - diag
+  - docfx
   - dormand
   - doublings
+  - drit
   - dxsm
+  - ecdf
   - eckerle
   - efron
   - eigenpairs
@@ -92,6 +106,7 @@ words:
   - eigvals
   - elementwise
   - elpd
+  - Enright
   - enso
   - epsabs
   - epsrel
@@ -112,11 +127,16 @@ words:
   - filip
   - finfo
   - fixef
+  - fontconfig
   - frequentist
   - ftol
+  - funcs
+  - Garbow
+  - gdef
   - gelman
   - gelss
   - gelsy
+  - gemv
   - geomspace
   - gesvd
   - geyer
@@ -124,12 +144,23 @@ words:
   - glmer
   - gmean
   - golay
+  - gpos
+  - gsub
   - gtol
+  - halekoh
+  - harfbuzz
+  - harfbuzzjs
   - hazen
+  - hbopen
+  - Hillstrom
   - hinkley
   - hmean
+  - højsgaard
   - hsgp
   - hyndman
+  - icudt
+  - idat
+  - iend
   - ifft
   - ifftshift
   - indelvi
@@ -137,6 +168,7 @@ words:
   - interp
   - interpolants
   - interpolators
+  - interquartile
   - irank
   - irfft
   - isneginf
@@ -145,6 +177,8 @@ words:
   - jacobians
   - kahan
   - keepdims
+  - kenward
+  - krmodcomp
   - kronrod
   - lanczos
   - lapack
@@ -154,6 +188,7 @@ words:
   - leggauss
   - levenberg
   - lfilter
+  - liga
   - linalg
   - linearization
   - linearizations
@@ -162,6 +197,7 @@ words:
   - lmer
   - loadtxt
   - logaddexp
+  - logdet
   - lognormal
   - logpdf
   - longley
@@ -173,10 +209,14 @@ words:
   - maxiter
   - maxls
   - mcmc
+  - meziantou
   - minibatch
   - minibatches
+  - misalign
   - misra
+  - Modrák
   - monic
+  - Moré
   - msbuild
   - multiclass
   - multilabel
@@ -184,8 +224,11 @@ words:
   - multioutput
   - multiword
   - mvvm
+  - nedev
+  - netstandard
   - neumaier
   - nfev
+  - nfkc
   - nologo
   - nonblank
   - nonconstant
@@ -198,8 +241,11 @@ words:
   - nonnegative
   - nonpositive
   - nonstationary
+  - nonstiff
   - nonterminal
   - nonuniform
+  - nonzeros
+  - noto
   - nrank
   - nstr
   - nullability
@@ -207,11 +253,13 @@ words:
   - opset
   - opsets
   - optout
+  - Orthodont
   - orthogonalizes
   - overfit
   - parameterization
   - parameterizations
   - parseval
+  - pbkrtest
   - pchip
   - pdist
   - pearsonr
@@ -222,7 +270,11 @@ words:
   - pointwise
   - polyroots
   - polyval
+  - posteriordb
   - posteriori
+  - Potra
+  - precomposed
+  - Pryce
   - pscustomobject
   - pseudoinverse
   - pseudoinverses
@@ -235,10 +287,17 @@ words:
   - pᵀaᵀr
   - quadpack
   - ranef
+  - rasterizer
+  - rasterizes
+  - rasterizing
   - rcond
   - recentering
+  - refreshable
+  - relinks
   - rels
   - reml
+  - renv
+  - replayable
   - resampler
   - restext
   - resumable
@@ -247,6 +306,7 @@ words:
   - reweightings
   - rfft
   - rfftfreq
+  - rgba
   - rhoend
   - rosen
   - rosenbrock
@@ -256,24 +316,41 @@ words:
   - rtol
   - rvalue
   - samp
+  - satterthwaite
   - savgol
   - savitzky
+  - scanline
+  - Schittkowski
+  - sdcb
   - semidefinite
+  - sfnt
+  - shadda
   - shampine
   - shopt
+  - skia
   - slnf
   - slnx
+  - slogdet
   - smyth
   - snupkg
   - spearmanr
   - speedup
   - sqeuclidean
   - squareform
+  - standardizer
   - subinterval
   - subintervals
   - submodel
+  - subpaths
+  - subpicture
+  - subpictures
+  - subsetted
+  - subtable
   - subtags
+  - supersampled
   - svgp
+  - syrk
+  - Talts
   - temme
   - tibshirani
   - tobytes
@@ -283,10 +360,13 @@ words:
   - tril
   - triu
   - ttest
+  - tukey
+  - uharfbuzz
   - uncentered
   - underflowed
   - underflows
   - unestimable
+  - unhinted
   - unimodal
   - unitless
   - unlist
@@ -294,7 +374,9 @@ words:
   - unpenalized
   - unpivoted
   - unsmoothed
+  - upem
   - vander
+  - vehtari
   - volterra
   - wampler
   - warmups
@@ -303,8 +385,12 @@ words:
   - wilk
   - winkler
   - workdps
+  - workstream
   - workstreams
+  - wwwroot
   - xatol
   - xoshiro
   - xtol
+  - zenodo
+  - zotero
   - πijk

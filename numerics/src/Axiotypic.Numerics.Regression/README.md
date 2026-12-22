@@ -354,7 +354,9 @@ Choose the permutation scheme from the study design.
   approximate even after enumerating every permutation. See
   [Winkler et al. (2014)](https://doi.org/10.1016/j.neuroimage.2014.01.060).
 
-Gaussian comparisons use the partial F statistic. A perfect full fit with positive residual
+Gaussian comparisons use the partial F statistic. Both schemes permute only the response, so
+the reduced and full designs are factored once and each permuted response is solved against
+them. The residuals match those of a fresh fit. A perfect full fit with positive residual
 variation under the null gives positive infinity. We treat a full residual norm within eight
 machine epsilons of zero relative to the reduced norm as perfect. If the reduced residual
 norm is zero, the comparison is undefined.
@@ -433,8 +435,102 @@ specifications built with `WithVarying` or a named formula.
 different fixed effects. REML integrates out the population coefficients and depends on the
 population design. `Dispersion` is the fitted Gaussian residual variance and is one for counts.
 `Covariance` estimates population coefficient uncertainty conditional on the fitted variance
-parameters. It uses the final working information for counts. It omits uncertainty in covariance
-parameters and does not supply small-sample degrees of freedom or fixed-effect hypothesis tests.
+parameters. It uses the final working information for counts.
+
+### Small-sample inference
+
+For a successful Gaussian ML or REML fit with an interior covariance estimate, use a
+Satterthwaite t test for a population coefficient or a linear combination. In the balanced
+example above the four schools give three degrees of freedom for the REML intercept test.
+
+```csharp
+var intercept = fit.GetCoefficientTest(0);
+var interval = intercept.GetConfidenceInterval(); // two-sided 95% interval
+var mean = Contrast.ForColumn(fit.Schema.Columns[0]);
+var test = fit.TTest(mean.EqualTo([3.0]));         // test a nonzero value
+```
+
+For several rows, `fit.Estimate(contrast)` returns their estimates and joint covariance.
+Index the result to test a row against zero. For example, with an intercept and age as the
+first two population coefficients, test both together with the following code.
+
+```csharp
+var both = Contrast.Stack(Contrast.ForColumn(fit.Schema.Columns[0]),
+                          Contrast.ForColumn(fit.Schema.Columns[1]));
+var joint = fit.WaldTest(both.EqualTo([0.0, 0.0]));
+var df = joint.DenominatorDegreesOfFreedom;
+```
+
+Degrees of freedom are approximate and can differ by contrast. The calculation uses the
+observed information for the variance parameters, including residual scale uncertainty.
+It leaves `fit.Covariance` unchanged. The first request computes and caches the derivatives.
+Singular fits and poorly identified covariance parameters cannot supply these tests.
+A joint F test requires independent restrictions. A single restriction gives the squared
+t statistic. For multiple restrictions, each row and target are divided by the largest
+absolute coefficient in the row before the covariance is decomposed. Changing the units of a
+restriction therefore preserves both the F statistic and the denominator degrees of freedom.
+For comparison with other implementations, use the same normalized rows. Component degrees
+of freedom that agree within a relative `1e-4` share their mean, including values below two.
+
+#### Kenward-Roger adjustment
+
+For a Gaussian REML fit, use `fit.KenwardRoger` to account for the uncertainty of the
+variance components in both the population covariance and the reference distribution.
+
+```csharp
+var kr = fit.KenwardRoger;
+var adjusted = kr.Covariance;
+var interceptTest = kr.GetCoefficientTest(0);
+var interval95 = interceptTest.GetConfidenceInterval();
+var contrastTest = kr.TTest(mean.EqualTo([3.0]));
+var jointTest = kr.WaldTest(both.EqualTo([0.0, 0.0]));
+var scaledF = jointTest.Statistic;
+var multiplier = jointTest.Scaling;
+```
+
+The first request computes and caches the adjustment. The original `fit.Covariance`
+and Satterthwaite tests remain available. The t test uses the adjusted standard error.
+A single restriction gives its squared t statistic with scaling one. For independent
+joint restrictions the reported F statistic includes the moment-matched multiplier.
+Degrees of freedom depend on the restrictions. ML and count models require a different
+method. A failed fit, a singular covariance or unidentifiable variance components
+cannot supply the adjustment.
+
+The implementation uses the linear covariance components of the Gaussian model and
+expected REML information. It projects the group design using the joint penalized
+system, avoiding an observation-by-observation covariance matrix. It supports diagonal
+and unstructured blocks and crossed groups. See
+[Kenward and Roger (1997)](https://doi.org/10.2307/2533558) and
+[Halekoh and Højsgaard (2014)](https://doi.org/10.18637/jss.v059.i09).
+
+The [reference script](../../test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R)
+checks both approximations against [lmerTest](https://doi.org/10.18637/jss.v082.i13) and
+[pbkrtest](https://hojsgaard.github.io/pbkrtest/reference/kr-modcomp.html).
+
+#### Bootstrap comparisons of mixed models
+
+For a nested comparison of population terms, use a parametric bootstrap of the likelihood
+ratio. Start with a full specification containing a population term named `x`. Fit both
+Gaussian models by ML. For binomial or Poisson models, use `MixedModelMethod.Laplace`.
+
+```csharp
+var reduced = spec.Without(spec.Design.Schema.Term("x"));
+var small = GeneralizedLinearMixedModel.Fit(reduced, MixedModelMethod.MaximumLikelihood);
+var large = GeneralizedLinearMixedModel.Fit(spec, MixedModelMethod.MaximumLikelihood);
+var comparison = ParametricBootstrapTest.Compare(small, large, replicates: 999, seed: 123);
+```
+
+Keep the grouping, local designs and covariance structure fixed. Each replicate samples
+fresh deviations under the reduced fit, simulates one response with the original offsets and
+trial counts, and refits both models. Results are reproducible across worker counts. Inspect
+`Failed` before reporting `PValue`. Any failed replicate makes it `NaN`. Use `LowerBound`
+and `UpperBound` to see how much the failures could affect the result.
+
+For replay, replicate i uses Philox child i with the seed in the low 64 bits and
+0x4D495842 in the high 32 bits. Both refits use the default solver controls. In observed
+and simulated comparisons, likelihood ratios within `1e-12 × (1 + |reduced log likelihood|)`
+of zero count as ties. For Laplace fits the tie tolerance is at least `1e-8` to allow for
+the inner and outer optimizations. A larger negative difference invalidates the comparison.
 
 ### Predict for fitted groups
 
@@ -465,17 +561,49 @@ criterion includes the log determinant of the conditional curvature. Its analyti
 accounts for changes in the mode. This approximation can be inaccurate with few observations
 per group, especially for binary data.
 
-Both paths use L-BFGS-B with nonnegative factor diagonals. The design stores only the active
-group entries per row. The joint Cholesky factor is dense, requiring quadratic storage in
-the number of observed group coordinates plus fixed coefficients. Use it for modest group counts.
-Scale continuous predictors sensibly because the solver forms cross products.
+Both paths use L-BFGS-B with nonnegative factor diagonals. For each local predictor column,
+the optimizer multiplies the corresponding row of the covariance factor by the column's
+largest absolute value. For count models it scales each population coefficient by its own
+predictor's maximum absolute value as well. This keeps a change of measurement units from
+shrinking the gradient enough to trigger early convergence. `ProjectedGradientNorm` and
+`tolerance` use these scaled coordinates. Estimates, covariance matrices and group modes
+use the original units.
+
+### Sparse mixed-model factorization
+
+`GeneralizedLinearMixedModel.Fit` selects a sparse Cholesky factor when there are at least 128
+observed group coordinates and more group coordinates than population coefficients. Smaller
+systems use the dense factor. A group with an intercept and a slope contributes two coordinates.
+Override this choice to compare fits or account for the structure of a crossed design.
+
+```csharp
+var sparse = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFactorization.Sparse);
+var dense = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFactorization.Dense);
+```
+
+On success `fit.Factorization` reports the resolved choice. Both strategies support Gaussian ML
+and REML, binomial and Poisson Laplace fits, and preserve the fitted group order. Bootstrap
+refits use each original fit's strategy.
+
+The sparse path orders group coordinates by minimum degree, breaking ties by fitted coordinate,
+and eliminates population coefficients last. It reuses the symbolic pattern throughout optimization.
+The [selected inverse](SparseMixedSystem.cs) supplies the entries needed for each active row's
+gradient and leverage. Storage follows the nonzeros in the factor, including fill introduced
+by elimination. A single random intercept with a fixed population width uses linear storage
+in the number of groups. Densely crossed designs can still require quadratic storage.
+The optional Kenward-Roger adjustment separately forms dense group projections.
+
+Extremely large or small values can still overflow or underflow
+when forming cross products or expressing variances in the original units. If a group mode or
+covariance overflows, the fit returns `NotConverged` and withholds the estimates.
 
 - Inspect `Status` before accessing estimates. Missing rows, rank failures, separation and
   non-convergence withhold estimates. The solver requires at least two observed groups per block.
 - Check `Iterations` and `ProjectedGradientNorm` against the chosen work limit and tolerance.
   Convergence is a local criterion. It cannot establish that all variance components are identifiable.
-- `IsSingular` flags a fitted factor diagonal below `1e-4` in optimization units, relative to
-  residual scale for Gaussian models. Zero variance is a valid boundary estimate.
+- `IsSingular` flags a factor diagonal whose product with the largest absolute local
+  predictor value is below `1e-4`, relative to residual scale for Gaussian models.
+  Zero variance is a valid boundary estimate.
 - The [tests](../../test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs) include closed-form
   balanced designs and independent [R fixtures](../../test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R)
   from [lmer](https://lme4.github.io/lme4/reference/lmer.html) and

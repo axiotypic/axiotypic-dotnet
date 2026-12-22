@@ -3,6 +3,7 @@
 #r "System.Numerics.Tensors.dll"
 #r "Axiotypic.Collections.dll"
 #r "Axiotypic.Numerics.dll"
+#r "Axiotypic.Numerics.GaussianProcesses.dll"
 #r "Axiotypic.Modelling.dll"
 #r "Axiotypic.Bayesian.dll"
 
@@ -363,3 +364,32 @@ module SchoolLines =
     let joint, _ = evaluate full position
     check "two slopes" -36.06529188216334 joint
     printfn "F# school densities %.12f, %.12f and %.12f." independentValue pairValue joint
+
+module ExactGaussianProcesses =
+    let inputs = [| 0.; 1. |]
+    let response = [| 1.; -1. |]
+    let length = 1. / sqrt (2. * log 2.)
+
+    let fit = GaussianProcess.Condition(ReadOnlySpan<float>(inputs), ReadOnlySpan<float>(response), length, 1., 0.5)
+
+    let joint = fit.PredictJointLatent(ReadOnlySpan<float>(inputs))
+    check "latent mean" 0.5 joint.Mean[0]
+    check "latent variance" (5. / 16.) joint.Variance[0]
+
+    let model = Model()
+    let noise = model.Parameter("noiseVariance")
+
+    model.ObserveGaussianProcess(
+        "y",
+        ReadOnlySpan<float>(inputs),
+        ReadOnlySpan<float>(response),
+        Expr.Constant(length),
+        Expr.Constant(1.),
+        noise
+    )
+
+    let gradient = Array.zeroCreate<float> 1
+    let density = model.Compile().Evaluate(ReadOnlySpan<float>([| 0.5 |]), Span<float>(gradient))
+    check "joint log likelihood" fit.LogMarginalLikelihood density
+    check "noise variance score" 0.25 gradient[0]
+    printfn "F# exact Gaussian process conditioning and marginal score passed."

@@ -1,6 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Numerics.DifferentialEquations;
 
 public static partial class Ode
@@ -133,7 +136,7 @@ public static partial class Ode
         var k2 = stages.Slice(n, n);
         var k3 = stages.Slice(2 * n, n);
         var k4 = stages.Slice(3 * n, n);
-        for (var i = 0; i < n; i++)
+        for (var i = CombineVectors<BogackiShampine1>(stages, y, h, scratch); i < n; i++)
         {
             var (up, down) = SlopeFactors(stages, n, i, 1);
             var first = k1[i] * up;
@@ -145,7 +148,7 @@ public static partial class Ode
             return false;
         }
 
-        for (var i = 0; i < n; i++)
+        for (var i = CombineVectors<BogackiShampine2>(stages, y, h, scratch); i < n; i++)
         {
             var (up, down) = SlopeFactors(stages, n, i, 2);
             scratch[i] = Math.FusedMultiplyAdd(h * down, 0.75 * (k2[i] * up), y[i]);
@@ -156,7 +159,7 @@ public static partial class Ode
             return false;
         }
 
-        for (var i = 0; i < n; i++)
+        for (var i = CombineVectors<BogackiShampine3>(stages, y, h, next); i < n; i++)
         {
             var (up, down) = SlopeFactors(stages, n, i, 3);
             var first = k1[i] * up;
@@ -170,7 +173,7 @@ public static partial class Ode
             return false;
         }
 
-        for (var i = 0; i < n; i++)
+        for (var i = CombineVectors<BogackiShampineError>(stages, y, h, scratch); i < n; i++)
         {
             var (up, down) = SlopeFactors(stages, n, i, 4);
             var first = k1[i] * up;
@@ -194,7 +197,7 @@ public static partial class Ode
         var k5 = stages.Slice(4 * n, n);
         var k6 = stages.Slice(5 * n, n);
         var k7 = stages.Slice(6 * n, n);
-        for (var i = 0; i < n; i++)
+        for (var i = CombineVectors<DormandPrince1>(stages, y, h, scratch); i < n; i++)
         {
             var (up, down) = SlopeFactors(stages, n, i, 1);
             var first = k1[i] * up;
@@ -206,7 +209,7 @@ public static partial class Ode
             return false;
         }
 
-        for (var i = 0; i < n; i++)
+        for (var i = CombineVectors<DormandPrince2>(stages, y, h, scratch); i < n; i++)
         {
             var (up, down) = SlopeFactors(stages, n, i, 2);
             var first = k1[i] * up;
@@ -220,7 +223,7 @@ public static partial class Ode
             return false;
         }
 
-        for (var i = 0; i < n; i++)
+        for (var i = CombineVectors<DormandPrince3>(stages, y, h, scratch); i < n; i++)
         {
             var (up, down) = SlopeFactors(stages, n, i, 3);
             var first = k1[i] * up;
@@ -234,7 +237,7 @@ public static partial class Ode
             return false;
         }
 
-        for (var i = 0; i < n; i++)
+        for (var i = CombineVectors<DormandPrince4>(stages, y, h, scratch); i < n; i++)
         {
             var (up, down) = SlopeFactors(stages, n, i, 4);
             var first = k1[i] * up;
@@ -249,7 +252,7 @@ public static partial class Ode
             return false;
         }
 
-        for (var i = 0; i < n; i++)
+        for (var i = CombineVectors<DormandPrince5>(stages, y, h, scratch); i < n; i++)
         {
             var (up, down) = SlopeFactors(stages, n, i, 5);
             var first = k1[i] * up;
@@ -264,7 +267,7 @@ public static partial class Ode
             return false;
         }
 
-        for (var i = 0; i < n; i++)
+        for (var i = CombineVectors<DormandPrince6>(stages, y, h, next); i < n; i++)
         {
             var (up, down) = SlopeFactors(stages, n, i, 6);
             var first = k1[i] * up;
@@ -279,7 +282,7 @@ public static partial class Ode
             return false;
         }
 
-        for (var i = 0; i < n; i++)
+        for (var i = CombineVectors<DormandPrinceError>(stages, y, h, scratch); i < n; i++)
         {
             var (up, down) = SlopeFactors(stages, n, i, 7);
             var first = k1[i] * up;
@@ -291,5 +294,183 @@ public static partial class Ode
         }
 
         return true;
+    }
+
+    // The vector rows compute first / SlopeScale once for all their differences.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector<double> Shift(Vector<double> first) => first * (1 / SlopeScale);
+
+    // Multiplying by the exact power of two 1/SlopeScale rounds the same quotient as dividing by SlopeScale.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector<double> Difference(Vector<double> shiftedFirst, Vector<double> value) =>
+        value * (1 / SlopeScale) - shiftedFirst;
+
+    private readonly struct BogackiShampine1 : IStageRow
+    {
+        public static int Stages => 1;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector<double> Combine(ReadOnlySpan<double> stages, int n, int i, Vector<double> up,
+            Vector<double> step, Vector<double> y) =>
+            Vector.FusedMultiplyAdd(step, 0.5 * Slope(stages, n, 0, i, up), y);
+    }
+
+    private readonly struct BogackiShampine2 : IStageRow
+    {
+        public static int Stages => 2;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector<double> Combine(ReadOnlySpan<double> stages, int n, int i, Vector<double> up,
+            Vector<double> step, Vector<double> y) =>
+            Vector.FusedMultiplyAdd(step, 0.75 * Slope(stages, n, 1, i, up), y);
+    }
+
+    private readonly struct BogackiShampine3 : IStageRow
+    {
+        public static int Stages => 3;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector<double> Combine(ReadOnlySpan<double> stages, int n, int i, Vector<double> up,
+            Vector<double> step, Vector<double> y)
+        {
+            var first = Slope(stages, n, 0, i, up);
+            var shifted = Shift(first);
+            var correction = (1.0 / 3) * Difference(shifted, Slope(stages, n, 1, i, up))
+                + (4.0 / 9) * Difference(shifted, Slope(stages, n, 2, i, up));
+            var slope = Vector.FusedMultiplyAdd(new Vector<double>(SlopeScale), correction, first);
+            return Vector.FusedMultiplyAdd(step, slope, y);
+        }
+    }
+
+    private readonly struct BogackiShampineError : IStageRow
+    {
+        public static int Stages => 4;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector<double> Combine(ReadOnlySpan<double> stages, int n, int i, Vector<double> up,
+            Vector<double> step, Vector<double> y)
+        {
+            var shifted = Shift(Slope(stages, n, 0, i, up));
+            var error = (1.0 / 12) * Difference(shifted, Slope(stages, n, 1, i, up))
+                + (1.0 / 9) * Difference(shifted, Slope(stages, n, 2, i, up))
+                - (1.0 / 8) * Difference(shifted, Slope(stages, n, 3, i, up));
+            return step * (SlopeScale * error);
+        }
+    }
+
+    private readonly struct DormandPrince1 : IStageRow
+    {
+        public static int Stages => 1;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector<double> Combine(ReadOnlySpan<double> stages, int n, int i, Vector<double> up,
+            Vector<double> step, Vector<double> y) =>
+            Vector.FusedMultiplyAdd(step, 0.2 * Slope(stages, n, 0, i, up), y);
+    }
+
+    private readonly struct DormandPrince2 : IStageRow
+    {
+        public static int Stages => 2;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector<double> Combine(ReadOnlySpan<double> stages, int n, int i, Vector<double> up,
+            Vector<double> step, Vector<double> y)
+        {
+            var first = Slope(stages, n, 0, i, up);
+            var correction = (9.0 / 40) * Difference(Shift(first), Slope(stages, n, 1, i, up));
+            var slope = Vector.FusedMultiplyAdd(new Vector<double>(SlopeScale), correction, 0.3 * first);
+            return Vector.FusedMultiplyAdd(step, slope, y);
+        }
+    }
+
+    private readonly struct DormandPrince3 : IStageRow
+    {
+        public static int Stages => 3;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector<double> Combine(ReadOnlySpan<double> stages, int n, int i, Vector<double> up,
+            Vector<double> step, Vector<double> y)
+        {
+            var first = Slope(stages, n, 0, i, up);
+            var shifted = Shift(first);
+            var correction = -(56.0 / 15) * Difference(shifted, Slope(stages, n, 1, i, up))
+                + (32.0 / 9) * Difference(shifted, Slope(stages, n, 2, i, up));
+            var slope = Vector.FusedMultiplyAdd(new Vector<double>(SlopeScale), correction, 0.8 * first);
+            return Vector.FusedMultiplyAdd(step, slope, y);
+        }
+    }
+
+    private readonly struct DormandPrince4 : IStageRow
+    {
+        public static int Stages => 4;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector<double> Combine(ReadOnlySpan<double> stages, int n, int i, Vector<double> up,
+            Vector<double> step, Vector<double> y)
+        {
+            var first = Slope(stages, n, 0, i, up);
+            var shifted = Shift(first);
+            var correction = -(25360.0 / 2187) * Difference(shifted, Slope(stages, n, 1, i, up))
+                + (64448.0 / 6561) * Difference(shifted, Slope(stages, n, 2, i, up))
+                - (212.0 / 729) * Difference(shifted, Slope(stages, n, 3, i, up));
+            var slope = Vector.FusedMultiplyAdd(new Vector<double>(SlopeScale), correction, (8.0 / 9) * first);
+            return Vector.FusedMultiplyAdd(step, slope, y);
+        }
+    }
+
+    private readonly struct DormandPrince5 : IStageRow
+    {
+        public static int Stages => 5;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector<double> Combine(ReadOnlySpan<double> stages, int n, int i, Vector<double> up,
+            Vector<double> step, Vector<double> y)
+        {
+            var first = Slope(stages, n, 0, i, up);
+            var shifted = Shift(first);
+            var correction = -(355.0 / 33) * Difference(shifted, Slope(stages, n, 1, i, up))
+                + (46732.0 / 5247) * Difference(shifted, Slope(stages, n, 2, i, up))
+                + (49.0 / 176) * Difference(shifted, Slope(stages, n, 3, i, up))
+                - (5103.0 / 18656) * Difference(shifted, Slope(stages, n, 4, i, up));
+            var slope = Vector.FusedMultiplyAdd(new Vector<double>(SlopeScale), correction, first);
+            return Vector.FusedMultiplyAdd(step, slope, y);
+        }
+    }
+
+    private readonly struct DormandPrince6 : IStageRow
+    {
+        public static int Stages => 6;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector<double> Combine(ReadOnlySpan<double> stages, int n, int i, Vector<double> up,
+            Vector<double> step, Vector<double> y)
+        {
+            var first = Slope(stages, n, 0, i, up);
+            var shifted = Shift(first);
+            var correction = (500.0 / 1113) * Difference(shifted, Slope(stages, n, 2, i, up))
+                + (125.0 / 192) * Difference(shifted, Slope(stages, n, 3, i, up))
+                - (2187.0 / 6784) * Difference(shifted, Slope(stages, n, 4, i, up))
+                + (11.0 / 84) * Difference(shifted, Slope(stages, n, 5, i, up));
+            var slope = Vector.FusedMultiplyAdd(new Vector<double>(SlopeScale), correction, first);
+            return Vector.FusedMultiplyAdd(step, slope, y);
+        }
+    }
+
+    private readonly struct DormandPrinceError : IStageRow
+    {
+        public static int Stages => 7;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector<double> Combine(ReadOnlySpan<double> stages, int n, int i, Vector<double> up,
+            Vector<double> step, Vector<double> y)
+        {
+            var shifted = Shift(Slope(stages, n, 0, i, up));
+            var error = -(71.0 / 16695) * Difference(shifted, Slope(stages, n, 2, i, up))
+                + (71.0 / 1920) * Difference(shifted, Slope(stages, n, 3, i, up))
+                - (17253.0 / 339200) * Difference(shifted, Slope(stages, n, 4, i, up))
+                + (22.0 / 525) * Difference(shifted, Slope(stages, n, 5, i, up))
+                - (1.0 / 40) * Difference(shifted, Slope(stages, n, 6, i, up));
+            return step * (SlopeScale * error);
+        }
     }
 }

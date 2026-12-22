@@ -28,6 +28,9 @@ public static partial class Sequence
     /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/> or <see cref="BFloat16"/> result, with or
     /// without NA, is computed in <see cref="double"/>. The mean of finite values is finite, even when their sum is
     /// not.
+    /// Eight or more <see cref="double"/> values, with or without NA, are added in eight interleaved running sums,
+    /// which give the same result on every processor and for a span, series or sequence. Fewer values, and other
+    /// element types, are added from left to right.
     /// </remarks>
     /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
     /// or the result type cannot represent a missing input.</exception>
@@ -44,6 +47,19 @@ public static partial class Sequence
 
         if (NumericsNumberHelper.IsComputedInDouble<TResult>())
         {
+            // Doubles add in the order a span of them uses, so both give the same mean.
+            if (typeof(T) == typeof(double) || typeof(T) == typeof(NaFloat<double>))
+            {
+                var result = MeanAccumulator.Mean(sequence, out var count);
+
+                if (count == 0)
+                {
+                    EmptySequenceException.Throw();
+                }
+
+                return TResult.CreateChecked(result);
+            }
+
             var mean = new MeanAccumulator();
 
             foreach (var item in sequence)

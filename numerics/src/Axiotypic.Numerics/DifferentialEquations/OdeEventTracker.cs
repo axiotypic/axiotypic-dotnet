@@ -173,7 +173,7 @@ internal sealed class OdeEventTracker
 
             OdeInterpolation.Evaluate(time - t, end - t, start, polynomial, _sample);
             // A time-only event could otherwise accept a root with an overflowing state.
-            return Ode.IsFinite(_sample) ? function(time, _sample) : double.NaN;
+            return VectorKernels.AllFinite(_sample) ? function(time, _sample) : double.NaN;
         }
     }
 }

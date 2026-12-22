@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -395,90 +394,40 @@ public readonly partial struct LanguageTag
         {
             // RFC 5646 section 2.1.1 gives two exceptions to lower case before a singleton.
             // Uppercase two-letter regions and title-case four-letter scripts.
+            var bytes = value.AsBytes();
+            _ = Ascii.ToLower(bytes, destination, out _);
 
-            var valueSpan = value.AsSpan();
+            var languageLength = bytes.IndexOf((byte)'-');
 
-            var ti0 = valueSpan.IndexOf((AsciiChar)'-');
-
-            // only language tag - all lowercase and return...
-
-            if (ti0 < 0)
+            if (languageLength < 0)
             {
-                for (var i = 0; i < value.Length; i++)
-                {
-                    destination[i] = (char)value[i].ToLower();
-                }
-
                 return;
             }
 
-            // language part to lower
+            // A one-letter language subtag is itself a singleton.
+            var previousSingleton = languageLength == 1;
+            var start = languageLength + 1;
 
-            for (var i = 0; i < ti0; i++)
+            while (!previousSingleton && start < bytes.Length)
             {
-                destination[i] = (char)value[i].ToLower();
-            }
-
-            // from now on all subtags to lower except for 2 and 4 letter subtags,
-            // Unless occurring after singletons.
-
-            var remaining = valueSpan[(ti0 + 1)..];
-            var previousSingleton = ti0 == 1;
-            var destIndex = ti0;
-
-            destination[ti0] = '-';
-            destIndex++;
-
-            var lastTag = false;
-
-            while (!remaining.IsEmpty)
-            {
-                var length = remaining.IndexOf((AsciiChar)'-');
+                var length = bytes[start..].IndexOf((byte)'-');
 
                 if (length < 0)
                 {
-                    length = remaining.Length;
-                    lastTag = true;
+                    length = bytes.Length - start;
                 }
 
-                if (!previousSingleton && length is 2)
+                if (length == 2)
                 {
-                    for (var j = 0; j < length; j++)
-                    {
-                        destination[destIndex + j] = (char)remaining[j].ToUpper();
-                    }
+                    _ = Ascii.ToUpperInPlace(destination.Slice(start, 2), out _);
                 }
-                else if (!previousSingleton && length is 4)
+                else if (length == 4)
                 {
-                    destination[destIndex] = (char)remaining[0].ToUpper();
-
-                    for (var j = 1; j < length; j++)
-                    {
-                        destination[destIndex + j] = (char)remaining[j].ToLower();
-                    }
-                }
-                else
-                {
-                    for (var j = 0; j < length; j++)
-                    {
-                        destination[destIndex + j] = (char)remaining[j].ToLower();
-                    }
+                    _ = Ascii.ToUpperInPlace(destination.Slice(start, 1), out _);
                 }
 
-                destIndex += length;
-
-                if (!lastTag)
-                {
-                    destination[destIndex] = '-';
-                    destIndex++;
-                    remaining = remaining[(length + 1)..];
-                    previousSingleton |= length == 1;
-                }
-                else
-                {
-                    Debug.Assert(length == remaining.Length);
-                    remaining = default;
-                }
+                previousSingleton = length == 1;
+                start += length + 1;
             }
         }
     }
@@ -593,13 +542,8 @@ public readonly partial struct LanguageTag
     /// <inheritdoc/>
     public ulong GetRepeatableHashCode()
     {
-        var span = _value.AsSpan();
-        Span<AsciiChar> buffer = stackalloc AsciiChar[MaxLength];
-        for (var i = 0; i < span.Length; i++)
-        {
-            buffer[i] = span[i].ToLower();
-        }
-
-        return RepeatableHash64Provider.Default.GetRepeatableHashCode(buffer[..span.Length]);
+        Span<byte> buffer = stackalloc byte[MaxLength];
+        _ = Ascii.ToLower(_value.AsBytes(), buffer, out var length);
+        return RepeatableHash64Provider.Default.GetRepeatableHashCode(buffer[..length]);
     }
 }

@@ -84,6 +84,22 @@ indicator. The first slope estimates the change in the response per unit increas
 of that predictor while holding the indicator fixed. `Predict` takes predictors in
 the original order. The fitted intercept is supplied by the model.
 
+If you only need predictions, `MultipleLinearRegression.FitPredictor(x, y)` returns the
+intercept, slopes and a `Predict` method using the same scaled solve. It skips the fitted
+values, residual statistics and coefficient covariance. The retained state grows with the
+number of predictors, independently of the observation count. Call `Predict` to preserve
+the solver's origin shifts when feature values have large offsets. Prediction accounts
+for rounding in the subtraction of a training origin, so a small query value can still
+contribute when the training values are large. If scaling a feature or forming a product
+loses range, prediction recomputes the row with exact products of the fitted weights
+and the input terms. Each compensated subtotal is checked against the sum of the
+magnitudes of its terms. This detects cancellation within the main sum or the origin
+correction. The same retry protects small residuals when the two subtotals nearly
+cancel or two separately scaled parts of the response cancel.
+The retry can allocate temporary integer storage.
+Computing the dot product directly from the reported slopes can lose a contribution
+when a slope rounds to zero.
+
 | Convention | Default | `includeIntercept: false` |
 | --- | --- | --- |
 | Coefficients | Intercept then slopes | Slopes only |
@@ -141,6 +157,16 @@ zero residual variance the F statistic is infinite and its upper-tail probabilit
   in the original column order. This avoids building AᵀA. Inference uses triangular
   solves for the columns of P R⁻¹, with the same scale and origin transformations
   as the coefficient estimates.
+- For ridge with an unpenalized intercept, the internal fitting path computes
+  origins from observations alone. The added penalty rows have zero response and
+  zero intercept entries. Each slope's scale includes its own penalty entry, so shifting
+  the observations leaves the penalty in the original feature units. The caller can
+  supply a different square root of the penalty for each column to account for
+  proportional features. After the rank check, ridge estimates the 1-norm condition
+  number of the scaled R. It solves Rᵀx = s, choosing each sign in s to maximize
+  the magnitude of the next entry of x. The estimate ‖R‖₁ ‖x‖∞ captures growth
+  from off-diagonal entries and can underestimate the true condition number.
+  An estimate of at least 2²⁶ triggers higher-precision refinement of all slopes.
 - Very ill-conditioned designs can lose precision even at full numerical rank.
   Rescale predictors or choose a better-conditioned basis where possible.
 

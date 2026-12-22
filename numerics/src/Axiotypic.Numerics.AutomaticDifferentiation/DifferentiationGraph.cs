@@ -1,0 +1,180 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using System.Runtime.CompilerServices;
+
+namespace Axiotypic.Numerics.AutomaticDifferentiation;
+
+/// <summary>Builds an explicit, fixed-shape graph. Compile once and supply fresh data on each evaluation.</summary>
+public sealed class DifferentiationGraph
+{
+    private readonly object _owner = new();
+    private readonly List<Variable> _nodes = [];
+    private int _inputLength;
+    private int _parameterLength;
+
+    /// <summary>Reserves a row-major block in the input buffer, in declaration order.</summary>
+    public Slot Input(int rows, int columns) => Reserve(Operation.Input, rows, columns, ref _inputLength);
+
+    /// <summary>Reserves a row-major parameter block. Reuse the returned slot to tie weights.</summary>
+    public Slot Parameter(int rows, int columns) => Reserve(Operation.Parameter, rows, columns, ref _parameterLength);
+
+    /// <summary>Adds two matrices, broadcasting any dimension of length one.</summary>
+    public Variable Add(Variable left, Variable right) => Elementwise(Operation.Add, Check(left), Check(right));
+
+    /// <summary>Multiplies element by element, broadcasting any dimension of length one.</summary>
+    public Variable Multiply(Variable left, Variable right) =>
+        Elementwise(Operation.Multiply, Check(left), Check(right));
+
+    /// <summary>Returns the matrix product. Both operands can depend on parameters.</summary>
+    public Variable MatMul(Variable left, Variable right)
+    {
+        Check(left);
+        Check(right);
+        if (left.Columns != right.Rows)
+        {
+            throw new ArgumentException("The inner dimensions must agree.", nameof(right));
+        }
+
+        return Append(Operation.MatMul, left.Rows, right.Columns, left, right);
+    }
+
+    /// <summary>Applies the rectified linear unit. Its derivative at zero is defined as zero.</summary>
+    public Variable Relu(Variable value)
+    {
+        Check(value);
+        return Append(Operation.Relu, value.Rows, value.Columns, value);
+    }
+
+    /// <summary>Sums all entries into a 1 by 1 matrix.</summary>
+    public Variable Sum(Variable value)
+    {
+        Check(value);
+        return Append(Operation.Sum, 1, 1, value);
+    }
+
+    /// <summary>Copies the specified zero-based rows in order. Repeated indices accumulate in reverse.</summary>
+    public Variable GatherRows(Variable value, ReadOnlySpan<int> indices)
+    {
+        Check(value);
+        if (indices.IsEmpty)
+        {
+            throw new ArgumentException("Select at least one row.", nameof(indices));
+        }
+
+        foreach (var row in indices)
+        {
+            if (row < 0 || row >= value.Rows)
+            {
+                throw new ArgumentOutOfRangeException(nameof(indices), "A row is outside the matrix.");
+            }
+        }
+
+        return Append(Operation.GatherRows, indices.Length, value.Columns, value, indices: indices.ToArray());
+    }
+
+    /// <summary>Freezes the current slots and the operations needed for one output in float or double precision.</summary>
+    public DifferentiationPlan<T> Compile<T>(Variable output) where T : struct, IFloatingPointIeee754<T>
+    {
+        Check(output);
+        if (typeof(T) != typeof(double) && typeof(T) != typeof(float))
+        {
+            throw new NotSupportedException("Use float or double precision.");
+        }
+
+        return new DifferentiationPlan<T>(_nodes, output, _inputLength, _parameterLength);
+    }
+
+    private Slot Reserve(Operation kind, int rows, int columns, ref int length)
+    {
+        var slot = new Slot(_owner, _nodes.Count, kind, rows, columns, length);
+        length = checked(length + slot.Length);
+        _nodes.Add(slot);
+        return slot;
+    }
+
+    private Variable Elementwise(Operation kind, Variable left, Variable right)
+    {
+        if (!Compatible(left.Rows, right.Rows) || !Compatible(left.Columns, right.Columns))
+        {
+            throw new ArgumentException("Each dimension must match or have length one.", nameof(right));
+        }
+
+        return Append(kind, Math.Max(left.Rows, right.Rows), Math.Max(left.Columns, right.Columns), left, right);
+
+        static bool Compatible(int a, int b) => a == b || a == 1 || b == 1;
+    }
+
+    private Variable Append(Operation kind, int rows, int columns, Variable left, Variable? right = null,
+        int[]? indices = null)
+    {
+        var node = new Variable(_owner, _nodes.Count, kind, rows, columns, left, right, indices);
+        _nodes.Add(node);
+        return node;
+    }
+
+    private Variable Check(Variable value, [CallerArgumentExpression(nameof(value))] string? name = null)
+    {
+        ArgumentNullException.ThrowIfNull(value, name);
+        if (value.Owner != _owner)
+        {
+            throw new ArgumentException("The variable belongs to another graph.", name);
+        }
+
+        return value;
+    }
+}
+
+/// <summary>A matrix in one differentiation graph. Graph construction stores no numeric values.</summary>
+public class Variable
+{
+    internal Variable(object owner, int id, Operation kind, int rows, int columns, Variable? left = null,
+        Variable? right = null, int[]? indices = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rows);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(columns);
+        Owner = owner;
+        Id = id;
+        Kind = kind;
+        Rows = rows;
+        Columns = columns;
+        Length = checked(rows * columns);
+        Left = left;
+        Right = right;
+        Indices = indices;
+    }
+
+    public int Rows { get; }
+    public int Columns { get; }
+    public int Length { get; }
+
+    internal object Owner { get; }
+    internal int Id { get; }
+    internal Operation Kind { get; }
+    internal Variable? Left { get; }
+    internal Variable? Right { get; }
+    internal int[]? Indices { get; }
+}
+
+/// <summary>An input or parameter. Its gradient occupies the same block in the corresponding gradient buffer.</summary>
+public sealed class Slot : Variable
+{
+    internal Slot(object owner, int id, Operation kind, int rows, int columns, int offset)
+        : base(owner, id, kind, rows, columns) => Offset = offset;
+
+    /// <summary>Zero-based offset in the input or parameter buffer, in elements.</summary>
+    public int Offset { get; }
+}
+
+internal enum Operation
+{
+    Input,
+    Parameter,
+    Add,
+    Multiply,
+    MatMul,
+    Relu,
+    Sum,
+    GatherRows,
+}

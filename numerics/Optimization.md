@@ -1,16 +1,160 @@
 # Optimization and root finding
 
 The solvers are part of `Axiotypic.Numerics`. Import `Axiotypic.Numerics.Optimization`.
-All methods use double precision and call your function synchronously.
+The deterministic solvers use double precision and call your function synchronously.
+For mini-batches, compute a gradient and pass it to an SGD or Adam step.
 
 | What you need | Method | Assumptions |
 | --- | --- | --- |
+| [Loss and gradient](#batch-losses) | `Losses` | Finite predictions or logits and one target per row |
+| [Mini-batch updates](#stochastic-gradient-updates) | `Optimizers.Sgd` or `Optimizers.Adam` | One gradient per step in the same order as the parameters |
 | A local minimum in one or more unconstrained variables | `Lbfgs.Minimize` | A smooth, deterministic objective and its gradient |
 | A local minimum with individual parameter bounds | `LbfgsB.Minimize` | The same objective and gradient, with a lower and upper bound for each variable |
 | A nonlinear least-squares fit | `LevenbergMarquardt.Minimize` | Smooth, deterministic residuals and an optional Jacobian |
 | A minimum on a closed interval | `ScalarMinimization.Brent` | A continuous, unimodal function, finite at both ends and throughout the interval |
 | A zero inside a bracket | `RootFinding.Brent` | A continuous function with opposite signs at the ends or a zero at an endpoint |
 | A zero with predictable interval reduction | `RootFinding.Bisection` | The same assumptions as Brent–Dekker |
+
+## Batch losses
+
+Each call returns a `double` loss and writes the derivative with respect to each **score**.
+Use `float` or `double` for scores and gradients. By default `LossReduction.Mean` divides both
+by the number of observations, including for a short final batch. Use `LossReduction.Sum` for
+a summed objective such as a negative log likelihood.
+
+| Method | Per-observation loss | Derivative before reduction |
+| --- | --- | --- |
+| `HalfSquaredError` | Half the squared difference between prediction and target | Prediction minus target |
+| `BinaryCrossEntropyFromLogits` | Negative log probability of label 0 or 1 | Sigmoid of the logit minus the label |
+| `CrossEntropyFromLogits` | Negative log probability of the selected class | Row softmax minus the one-hot label |
+
+For a linear predictor, multiply the score gradient by the transposed design to obtain
+the **parameter** gradient. This binary classifier starts at zero with a mean loss of
+log(2). Its first step leaves the intercept at zero and raises the slope to 0.05.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Optimization;
+
+var x = new ReadOnlyTensorSpan<double>([1, -1, 1, 1], [2, 2]);
+var state = Optimizers.Sgd(0.1).Start<double>([0, 0]);
+Span<double> scores = stackalloc double[2];
+Span<double> gradient = stackalloc double[2];
+Matrix.MultiplyVector(x, state.Parameters, scores);
+double loss = Losses.BinaryCrossEntropyFromLogits(scores, [0, 1], scores);
+Matrix.MultiplyVector(x, scores, gradient, 1, 0, transpose: true);
+state.Step(gradient);
+```
+
+For multiple classes, pass a rank-two tensor of shape [observations, classes] and one
+zero-based integer label per row. The example has two tied classes in each row.
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Numerics.Optimization
+
+let evaluate () =
+    let shape = [| 2n; 2n |]
+    let logits = ReadOnlyTensorSpan<single>(Array.zeroCreate<single> 4, ReadOnlySpan<nativeint>(shape))
+    let output = Array.zeroCreate<single> 4
+    let gradient = TensorSpan<single>(output, ReadOnlySpan<nativeint>(shape))
+    let loss = Losses.CrossEntropyFromLogits(&logits, ReadOnlySpan<int>([| 0; 1 |]), &gradient)
+    loss, output
+
+let loss, output = evaluate ()
+// output holds [| -0.25f; 0.25f; 0.25f; -0.25f |]
+```
+
+- Supply a nonempty batch and at least two classes for multiclass loss. The gradient must
+  match the score shape. It may overwrite the exact score view, as in the C# example.
+  Use separate storage for targets and labels. Partial overlap and broadcast outputs are invalid.
+- Pass raw logits. The binary calculation uses the signed margin. The multiclass calculation
+  shifts each row by its maximum and keeps the leading exponential separate, preserving small
+  losses and derivatives when the winning probability rounds to one. Both calculations
+  scale tiny probabilities before summing or averaging them so that individual terms
+  can contribute even when they would round to zero on their own.
+- The kernels check shapes, labels, overlap and finite inputs before writing. A loss outside
+  double range returns positive infinity. A squared-error derivative too large for the output
+  throws `OverflowException` before writing. Check the returned loss before updating a model.
+
+See the [NumPy and SciPy reference cases](test/Axiotypic.Numerics.Tests/ReferenceValues/losses.py),
+[Bayesian gradient comparison](../bayesian/test/Axiotypic.Bayesian.Tests/LossGradientTests.cs)
+and [performance measurements](benchmarks/Losses-performance.md).
+
+## Stochastic gradient updates
+
+Start a separate state for each fit. Supply the derivative of a loss to **minimize**.
+For a mean loss, divide by the actual batch size once. The [batch losses](#batch-losses) do this by default.
+Accumulate contributions from repeated uses of a shared weight into one gradient slot.
+
+The following step freezes an intercept and clips the trainable gradient `[3, -4]`
+to length 1. The original norm is 5. Both examples update the slopes to about
+`[-0.25, 0.25]`. The frozen gradient of 99 has no effect.
+
+```csharp
+using Axiotypic.Numerics.Optimization;
+
+var rule = Optimizers.Adam(learningRate: 0.01);
+var state = rule.Start<float>([2, 0, 0], [new(1, Frozen: true), new(2)]);
+double norm = state.Step([99, 3, -4], learningRate: 0.25, maxGradientNorm: 1);
+float[] coefficients = state.Parameters.ToArray();
+var saved = state.Copy();
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.Optimization
+
+let rule = Optimizers.Adam(0.01)
+let blocks = [| ParameterBlock(1, true); ParameterBlock(2, false) |]
+let initial = [| 2.f; 0.f; 0.f |]
+let state = rule.Start(ReadOnlySpan<single>(initial), ReadOnlySpan<ParameterBlock>(blocks))
+let gradient = [| 99.f; 3.f; -4.f |]
+let norm = state.Step(ReadOnlySpan<single>(gradient), Nullable 0.25, Nullable 1.0)
+let coefficients = state.Parameters.ToArray()
+let saved = state.Copy()
+```
+
+### State and replay
+
+- `Start` copies finite `float` or `double` parameters and the block layout. The default is
+  one trainable block. Otherwise the positive block lengths must cover the vector in order,
+  with at least one trainable block. The layout stays fixed for the life of the state.
+- `Step` checks the entire gradient for finite entries, computes the Euclidean norm over
+  trainable slots and applies one common clipping factor before updating any moments.
+  A norm beyond the range of `double` returns positive infinity. Clipping still works.
+  An invalid input or overflowing update leaves the state unchanged.
+- `Parameters` is a borrowed read-only view. Use it before the next step or call
+  `ToArray()` for an independent scoring snapshot. `Copy()` makes an independent
+  in-memory continuation including the rule, parameters, history and `StepCount`.
+  Use separate copies for parallel runs.
+- The caller chooses the batch, stopping condition and learning rate schedule.
+  A rate supplied to `Step` applies once. To reproduce a run, also preserve the data order,
+  next batch and random source state. Alternatively, derive each batch from a fixed
+  seed and its logical step, as in the [Philox replay test](test/Axiotypic.Numerics.Tests/Optimization/StochasticOptimizerTests.cs).
+
+### Update rules
+
+With clipped gradient g and step size η, SGD accumulates velocity v = μv + g from
+zero and subtracts ηv. Set `momentum` to zero for plain SGD.
+
+[Adam](https://arxiv.org/abs/1412.6980) defaults to η = 0.001, β₁ = 0.9,
+β₂ = 0.999 and ε = 1e−8. For bias-corrected mean m and root mean square r,
+each step subtracts `η × m / (r + ε)`. The correction uses the running sum of
+geometric weights, avoiding subtraction of nearly equal powers. Storing the root
+mean square avoids forming the square of an extreme gradient. If the quotient
+alone would overflow or lose precision through underflow, the update combines
+its scale with the learning rate before applying it.
+
+History and norm calculations use double precision. Each accepted update rounds
+the parameters to their declared precision.
+
+The [reference tests](test/Axiotypic.Numerics.Tests/Optimization/StochasticOptimizerReferenceTests.cs)
+compare every step with NumPy using explicit bias correction. SciPy checks Gaussian
+and logistic gradients by finite differences. See the [step benchmarks](benchmarks/Stochastic-optimizers-performance.md)
+for timing and memory use.
 
 ## L-BFGS
 

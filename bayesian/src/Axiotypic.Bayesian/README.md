@@ -69,6 +69,106 @@ The graph uses the log mean directly in the log mass and includes the log factor
 The mean is the expected count over the supplied exposure. A non-finite exponential
 rejects the position during evaluation.
 
+## Fit exact Gaussian processes
+
+Use one-dimensional finite inputs. The default kernel is squared exponential.
+`GaussianProcessKernel.Matern32` and `GaussianProcessKernel.Matern52` live in
+`Axiotypic.Numerics.GaussianProcesses`. All three use a positive length scale and
+a positive **variance**. The Gaussian observation noise is also a variance.
+Square an amplitude or standard deviation once when translating a model.
+
+### Integrate out a Gaussian curve
+
+```csharp
+double[] x = [0, 0.5, 1, 1.5];
+double[] y = [1, 0.2, -0.7, -0.4];
+var model = new Model();
+var length = model.HalfNormal("length", 1);
+var amplitude = model.HalfNormal("amplitude", 1);
+var intercept = model.Parameter("intercept", new Normal(0, 1));
+model.ObserveGaussianProcess("response", x, y, length, amplitude * amplitude,
+    noiseVariance: 0.04, mean: intercept);
+
+var draws = model.Sample(new NutsOptions(42) { Chains = 4, Warmup = 500, Draws = 1000 });
+var prediction = model.PredictGaussianProcess("response", draws, [0.25, 0.75], seed: 101);
+var mean = prediction["mean"].Summary(0);
+var future = prediction["observed"].Summary(0);
+```
+
+`ObserveGaussianProcess` contributes one normalized joint log density. Its reverse pass
+propagates through the triangular solve and Cholesky factorization to the mean, length
+scale, variance and noise variance. `LogLikelihood` treats the entire response vector as
+one deletion unit. Deleting a single row would require a different conditional calculation.
+
+`Predict` returns the marginal response mean at the training inputs. `Simulate` draws
+a fresh joint response for each parameter draw, including the training diagonal
+adjustment and observation noise. Use `model.Simulate(model.SamplePrior(100, 41), 42)`
+for a prior predictive check. Neither operation conditions the curve on the observed values.
+
+`PredictGaussianProcess` conditions on the training data separately for each parameter
+draw. It preserves the source weights and chain and draw order. The default mean is zero.
+A scalar training mean carries over to queries. For a vector mean, pass `queryMean`
+evaluated on the new rows. The result contains conditional `mean`, `latentVariance`
+and `observationVariance` for each query. With a seed it also contains a joint `latent`
+sample and `observed` values with additional independent noise. Use the simulated values
+to summarize predictive uncertainty. The spread of conditional means alone omits the
+conditional variance. Seeded predictions leave NaN for draws with zero normalized weight,
+including underflow. Unseeded predictions retain recoverable draws with finite log weights.
+
+### Sample a latent curve
+
+For a non-Gaussian likelihood, declare the joint support up front. The curve uses one
+standard normal coordinate per distinct point in first-appearance order. The result
+retains the independent coordinates as `trend.z` and curve values as `trend`.
+
+```csharp
+var model = new Model();
+var length = model.HalfNormal("length", 1);
+var trend = model.GaussianProcess("trend", [0, 0.5, 1, 1.5], length, variance: 1, jitter: 1e-9);
+var eta = trend.At([0, 1, 1, 1.5]);
+model.Observe("score", new Normal(eta, 0.2), [1, -0.5, -0.7, -0.4]);
+model.Deterministic("midpoint", trend.At([0.5]));
+```
+
+`Values` follows declaration order. `At` gathers any subset of the declared points,
+including repeats. A repeated point shares one latent value. The graph accumulates all
+its derivatives. Include prediction points before sampling a latent curve. For arbitrary
+new inputs after fitting a Gaussian likelihood use the marginal model above.
+
+### Condition at fixed parameters
+
+```csharp
+var fit = GaussianProcess.Condition([0, 1], [1, -1],
+    lengthScale: 1 / Math.Sqrt(2 * Math.Log(2)), variance: 1, noiseVariance: 0.5);
+var joint = fit.PredictJointLatent([0, 1]);
+var curve = joint.Sample(new Axiotypic.Numerics.Philox(81));
+```
+
+This example has mean `[0.5, -0.5]`, latent variances `5/16`, covariance `1/16`
+and observation variances `13/16`. `Predict` computes means only. `PredictLatent`
+and `PredictObservations` return marginal moments. The joint variants construct
+the full query covariance. Sampling a joint prediction uses pivoted Cholesky to
+handle repeated inputs and noiseless interpolation.
+
+Exact conditioning requires quadratic training storage and cubic factorization time.
+The graph uses caller-owned scratch during density evaluation. No approximation or
+jitter is selected automatically. Repeated training inputs in a marginal model require
+positive observation noise or explicit jitter. Jitter adjusts the training diagonal
+only. A latent curve applies jitter once per distinct support point. Smooth kernels
+on dense grids often need explicit jitter, especially with a prior on the length scale.
+A failed factorization rejects a proposed position during sampling. It stops NUTS
+initialization, fixed conditioning or `SamplePrior` for a latent curve. Check the named
+process and choose jitter in variance units relative to the kernel variance.
+
+`ClampedVariances` counts negative prediction variances rounded to zero within the
+estimated roundoff bound. This bound accounts for amplification by the interpolation
+weights. Larger negative variances fail. Joint sampling uses the predictive covariance
+scale to decide when the remaining positive pivots are negligible.
+
+See [the conditioning equations](../../../docs/gaussian-processes.md#exact-conditioning),
+[Murray's Cholesky derivatives](https://arxiv.org/abs/1602.07527) and
+[the independent checks](../../test/Axiotypic.Bayesian.Tests/GaussianProcessTests.cs).
+
 ## Fit hierarchical models
 
 This grouped binomial example fits one population line and a pair of deviations per school.
@@ -150,6 +250,36 @@ Nested scopes qualify parameter and output names on the same model.
 [The F# example](../../../docs/design-graph.fsx) checks a component against the diagonal formula,
 and [the C# tests](../../test/Axiotypic.Bayesian.Tests/HierarchicalTests.cs) compare a correlated
 component with the formula and the independent two-slope fixture.
+
+### Predict for previously unseen groups
+
+Use `ForPrediction` to mix existing and new schools in the same outcome. Reuse the
+transformed `rows` and `local` designs above. School A is fitted and school D is new.
+
+```csharp
+var schools = u.ForPrediction<string>(local, ["D", "A", "D"]);
+model.OutcomeWithNewGroups("future", spec, rows, beta, [schools], trials: [10, 12, 10]);
+var expected = model.PredictWithNewGroups(fit, seed: 456)["future"];
+var counts = model.Simulate(fit, seed: 456)["future"];
+```
+
+For each joint prior or posterior draw, school A uses its stored deviations. School D
+gets one fresh intercept and slope using that draw's scales and correlation factor.
+The first and third rows share this pair even though their ages differ. Other outcomes
+registered with the same `GroupEffect` reuse the pair for D. Separate blocks draw
+independently, including crossed groupings. Supply one mapping per block in formula order.
+
+`PredictWithNewGroups` returns conditional means given the simulated deviations. Here
+they are expected success counts. `Simulate` with the same seed reuses the deviations
+and adds independent observation noise. Average over draws with their weights to estimate
+the mean across possible new groups. If any outcome needs a new deviation, seedless
+`Predict` rejects the request. A declared but unused level already has a fitted coordinate.
+Missing keys remain invalid and the fitted comparer determines which keys are equivalent.
+
+Prediction adds no parameters or evidence. To learn from observed counts at D, use
+[an update model](#update-a-posterior-with-new-evidence) or refit. The
+[F# test](../../test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs) registers the same
+kind of outcome in a named scope using `Step.ofFunc`.
 
 ## Compose a varying intercept
 
@@ -394,6 +524,7 @@ var chains = new System.Numerics.Tensors.TensorSpan<double>(
     values, [posterior.Chains, posterior.Draws]);
 coefficients.CopyDrawsTo(1, chains);
 var (rHat, ess) = ChainDiagnostics.Evaluate(chains);
+var (rankRHat, bulkEss, tailEss) = ChainDiagnostics.EvaluateRanks(chains);
 ```
 
 [ChainDiagnostics](ChainDiagnostics.cs) takes one scalar quantity across chains.
@@ -413,11 +544,33 @@ The weighted overload estimates precision for a self-normalized weighted mean us
 Fewer than four draws per chain, non-finite draws or no variation give undefined
 unweighted diagnostics. Chains stuck at different constants have infinite R-hat.
 A single split chain can show drift but cannot demonstrate agreement between independent
-starts. Check divergences, depth limits and several parameters together. Rank-normalized
-R-hat and bulk and tail ESS are separate extensions.
+starts. Check divergences, depth limits and several parameters together.
+
+[Rank diagnostics](RankDiagnostics.cs) follow [Vehtari et al. (2021)](https://doi.org/10.1214/20-BA1221).
+Use `EvaluateRanks` for all three together, or request each by name. They also appear
+on each unweighted chain summary. Weighted draws and resampled particles report `NaN`
+for all three. The Monte Carlo standard error of the mean continues to use mean ESS.
+
+- `RankNormalizedRHat` takes the larger split R-hat from normal scores of the draws
+  and of absolute deviations from the pooled median. Folding helps detect differences
+  in scale even when chain means agree.
+- `BulkEffectiveSampleSize` uses the normal scores of the split draws.
+- `TailEffectiveSampleSize` takes the smaller ESS for draws at or below the pooled
+  5th percentile and at or above the 95th percentile.
+
+The median and quantiles use every draw. Ranks use the retained halves, with ties
+assigned their average rank. Both ESS estimates require at least six draws per chain
+and use the finite-sample autocorrelation truncation of R's
+[posterior](https://mc-stan.org/posterior/reference/ess_bulk.html) package.
+When all folded scores coincide, `RankNormalizedRHat` uses the unfolded scores alone.
+This differs from R's `posterior` 1.8.1, which returns `NA` in this case. It preserves
+evidence of disagreement for balanced binary outcomes, including infinite R-hat for
+chains stuck at different constants. If all retained draws are identical, R-hat is
+`NaN`. Check that R-hat is finite before using any convergence threshold.
 
 The [diagnostic tests](../../test/Axiotypic.Bayesian.Tests/ChainDiagnosticsTests.cs)
-use independent autocovariances from R. The [posterior tests](../../test/Axiotypic.Bayesian.Tests/PosteriorTests.cs)
+use independent autocovariances from R. The [rank tests](../../test/Axiotypic.Bayesian.Tests/RankDiagnosticsTests.cs)
+compare ties, odd chains and scale differences with R's posterior package. The [posterior tests](../../test/Axiotypic.Bayesian.Tests/PosteriorTests.cs)
 exercise transformed parameters, strided exports and paired predictions.
 
 ## Execution and validation
@@ -433,7 +586,10 @@ and gradients finite even when a separately computed probability would round to 
 
 [Compilation](CompiledModel.cs) walks the graph iteratively and gives each distinct node one slice of
 storage. It evaluates nodes in dependency order and propagates derivatives in reverse order, as described
-by [Baydin et al.](https://jmlr.org/papers/v18/17-468.html). The two-span call rents private workspace.
+by [Baydin et al.](https://jmlr.org/papers/v18/17-468.html). Each operation runs over its whole slice
+with `TensorPrimitives`. Exponentials and logarithms use its vector approximations, which are within a few
+units in the last place of `Math.Exp` and `Math.Log` and can vary with the processor's vector support.
+The two-span call rents private workspace.
 For repeated calls, allocate `new double[target.WorkspaceLength]` once and pass it as a third argument.
 Each simultaneous evaluation needs its own gradient and scratch space. A non-finite graph value or final
 gradient rejects the position with negative infinity and a NaN gradient. Check for rejection before
@@ -484,12 +640,14 @@ double replicatedValue = after["y"].ChainValues(0)[20, 2];
 - `Predict` returns deterministic calculations and the conditional mean of each response on its
   observed scale. For binomial data this is trials times probability. Use `spec.PredictMean(beta)`
   in a named deterministic calculation for the probability per trial.
-- `Simulate` draws each response element once per joint draw. Gaussian outcomes add independent
-  observation errors. Binomial outcomes use their own trial counts and Poisson outcomes use their
+- `Simulate` draws each response once per joint draw. Gaussian process responses preserve the
+  joint covariance. Ordinary Gaussian outcomes add independent observation errors.
+  Binomial outcomes use their own trial counts and Poisson outcomes use their
   exposure-adjusted means. Count generation uses Numerics' `NextBinomial` and `NextPoisson`.
   An invalid scale, non-finite predictor or unrepresentable count stops simulation.
-  Outcomes share one stream per chain in declaration order. Adding an outcome therefore changes the
-  values simulated for the others with the same seed.
+  Observations and ordinary `Outcome` declarations share a stream per chain, so adding one can
+  change later draws. `OutcomeWithNewGroups` uses a separate stream per joint draw, even when
+  every key is fitted. Appending one preserves earlier simulations with the same source and seed.
 
 `PriorDraws` has one chain of independent draws. `Predictions.Source` retains the original prior
 or posterior and the outputs keep its weights and joint indices. Use `ChainValues` for
@@ -778,11 +936,23 @@ least significant bit. Pack the fields numerically, independent of machine byte 
 | --- | --- | --- |
 | Seed | Bits 0–63 | Unsigned 64-bit user seed |
 | Update | Bits 64–95 | Zero for the original fit, then the cumulative update number |
-| Operation | Bits 96–127 | Fit 1, update 2, move 3, prior 4, prediction 5, resample 6, update prediction 7 |
-| Chain | Philox child index | Unsigned 32-bit zero-based index, including child zero |
+| Operation | Bits 96–127 | Fit 1, update 2, move 3, prior 4, prediction 5, resample 6, update prediction 7, new groups 8, new group observations 9, Gaussian process prediction 10 |
+| Stream | Philox child index | Unsigned 32-bit zero-based chain or joint draw index |
 
 Global resampling uses child zero. Update prediction uses the declaring batch's update number.
-Generate once per stream and pass the generator through successive draws. Creating it again with the
+For `OutcomeWithNewGroups`, operations 8 and 9 use a separate stream per
+joint draw, with child index `chain * drawsPerChain + draw`. Allocate deviations in outcome
+declaration order, then block order, first occurrence of the new key and local column order.
+Matching keys in the same block reuse the original slots. Operation 8 supplies only new
+deviations. Operation 9 supplies observation noise for all rows of these outcomes, including
+fitted keys.
+
+For `PredictGaussianProcess`, operation 10 uses the same joint draw index. Advance the
+Philox counter by the zero-based observation declaration index times 2¹²⁸ blocks
+before drawing the curve and its observation noise. This separates processes under a
+common seed and makes predictions independent of call order.
+
+Generate once per stream and pass the generator through successive samples. Creating it again with the
 same tuple replays the words from the start. Reject unknown operations and indices outside the unsigned
 32-bit range. [Reference tests](../../test/Axiotypic.Bayesian.Tests/InferenceStreamsTests.cs) use the
 first two words from Numerics 0.8.0 Philox with manually assembled hexadecimal seeds. They also replay

@@ -55,6 +55,8 @@ public sealed partial class CompiledModel : ILogDensity
     {
         // Iterative postorder avoids consuming the call stack for a long sum of likelihoods.
         var positions = new Dictionary<Expr, int>(ReferenceEqualityComparer.Instance);
+        // Only nodes that depend on a parameter need derivatives in the reverse pass.
+        var active = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
         var steps = new List<Step>();
         var stack = new Stack<Expr>();
         foreach (var root in roots)
@@ -87,7 +89,16 @@ public sealed partial class CompiledModel : ILogDensity
             stack.Pop();
             var left = node.Left is null ? 0 : positions[node.Left];
             var right = node.Right is null ? 0 : positions[node.Right];
-            steps.Add(new Step(node, size, left, right));
+            var leftActive = node.Left is not null && active.Contains(node.Left);
+            var rightActive = node.Right is not null && active.Contains(node.Right);
+            if (leftActive || rightActive || node.Operation == Operation.Parameter)
+            {
+                active.Add(node);
+            }
+
+            // Place factor scratch before the result so the root remains the last value.
+            size = checked(size + (node.Process?.WorkspaceLength ?? 0));
+            steps.Add(new Step(node, size, left, right, leftActive, rightActive));
             positions.Add(node, size);
             size = checked(size + node.Length);
             if (node.Operation == Operation.Parameter)
@@ -108,7 +119,12 @@ public sealed partial class CompiledModel : ILogDensity
     {
         foreach (var step in _outputSteps)
         {
-            step.Forward(position, workspace, workspace.Slice(step.Start, step.Node.Length));
+            var result = workspace.Slice(step.Start, step.Node.Length);
+            step.Forward(position, workspace, result);
+            if (step.Node.Process is { } process && !VectorKernels.AllFinite(result))
+            {
+                throw new ArithmeticException($"{process.FailureMessage} Failed at chain {chain}, draw {draw}.");
+            }
         }
 
         for (var i = 0; i < Outputs.Count; i++)
@@ -134,11 +150,14 @@ public sealed partial class CompiledModel : ILogDensity
 
     /// <summary>Evaluates with a private pooled workspace, safe for simultaneous calls.</summary>
     public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
+        => EvaluatePooled(position, gradient, initializing: false);
+
+    internal double EvaluatePooled(ReadOnlySpan<double> position, Span<double> gradient, bool initializing)
     {
         var buffer = ArrayPool<double>.Shared.Rent(WorkspaceLength);
         try
         {
-            return Evaluate(position, gradient, buffer.AsSpan(0, WorkspaceLength));
+            return EvaluateCore(position, gradient, buffer.AsSpan(0, WorkspaceLength), initializing);
         }
         finally
         {
@@ -152,6 +171,9 @@ public sealed partial class CompiledModel : ILogDensity
     /// position, returning negative infinity and filling the gradient with NaN.
     /// </remarks>
     public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient, Span<double> workspace)
+        => EvaluateCore(position, gradient, workspace, initializing: false);
+
+    private double EvaluateCore(ReadOnlySpan<double> position, Span<double> gradient, Span<double> workspace, bool initializing)
     {
         if (position.Length != Dimension)
         {
@@ -174,12 +196,15 @@ public sealed partial class CompiledModel : ILogDensity
         {
             var output = values.Slice(step.Start, step.Node.Length);
             step.Forward(position, values, output);
-            foreach (var value in output)
+            if (!VectorKernels.AllFinite(output))
             {
-                if (!double.IsFinite(value))
+                // A bad proposal is a rejection. A bad starting point needs an actionable error.
+                if (initializing && step.Node.Process is { } process)
                 {
-                    return Reject(gradient);
+                    throw new ArgumentException(process.FailureMessage);
                 }
+
+                return Reject(gradient);
             }
         }
 
@@ -190,12 +215,9 @@ public sealed partial class CompiledModel : ILogDensity
             _steps[i].Reverse(values, derivatives, gradient);
         }
 
-        foreach (var partial in gradient)
+        if (!VectorKernels.AllFinite(gradient))
         {
-            if (!double.IsFinite(partial))
-            {
-                return Reject(gradient);
-            }
+            return Reject(gradient);
         }
 
         return values[^1];
@@ -207,172 +229,299 @@ public sealed partial class CompiledModel : ILogDensity
         return double.NegativeInfinity;
     }
 
-    private readonly record struct Step(Expr Node, int Start, int Left, int Right)
+    // Each operation runs as one kernel over its whole slice. Elementwise arithmetic gives the same bits as
+    // the scalar operators. Sums into a broadcast operand run in element order.
+    private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive)
     {
-        internal void Forward(ReadOnlySpan<double> position, ReadOnlySpan<double> values, Span<double> output)
+        internal void Forward(ReadOnlySpan<double> position, Span<double> values, Span<double> output)
         {
             var width = Node.Left?.Length ?? 0;
+            var x = values.Slice(Left, width);
+            var y = Node.Right is { } right ? values.Slice(Right, right.Length) : default;
             switch (Node.Operation)
             {
                 case Operation.Parameter:
                 case Operation.Fitted:
                     position.Slice(Node.Offset, Node.Length).CopyTo(output);
                     return;
+                case Operation.GaussianProcess:
+                    var process = Node.Process!;
+                    process.Forward(x, y, values[(Start - process.WorkspaceLength)..Start], output);
+                    return;
                 case Operation.Concat:
-                    values.Slice(Left, width).CopyTo(output);
-                    values.Slice(Right, output.Length - width).CopyTo(output[width..]);
+                    x.CopyTo(output);
+                    y.CopyTo(output[width..]);
                     return;
                 case Operation.Constant:
                     Node.Data.AsSpan().CopyTo(output);
                     return;
                 case Operation.Sum:
                     var sum = 0.0;
-                    for (var j = 0; j < width; j++)
+                    foreach (var value in x)
                     {
-                        sum += values[Left + j];
+                        sum += value;
                     }
 
                     output[0] = sum;
                     return;
                 case Operation.Dot:
-                    for (var i = 0; i < Node.Length; i++)
-                    {
-                        output[i] = TensorPrimitives.Dot(Node.Data.AsSpan(i * width, width), values.Slice(Left, width));
-                    }
-
+                    VectorKernels.MultiplyByColumns(Node.Data, x, output);
                     return;
                 case Operation.Gather:
-                    for (var i = 0; i < Node.Length; i++)
+                    for (var i = 0; i < output.Length; i++)
                     {
-                        output[i] = values[Left + Node.Indices![i]];
+                        output[i] = x[Node.Indices![i]];
                     }
 
                     return;
-            }
+                case Operation.Add:
+                    VectorKernels.Add(x, y, output);
+                    return;
+                case Operation.Subtract:
+                    VectorKernels.Subtract(x, y, output);
+                    return;
+                case Operation.Multiply:
+                    VectorKernels.Multiply(x, y, output);
+                    return;
+                case Operation.Divide:
+                    VectorKernels.Divide(x, y, output);
+                    return;
+                case Operation.Negate:
+                    VectorKernels.Negate(x, output);
+                    return;
+                case Operation.Exp:
+                    TensorPrimitives.Exp(x, output);
+                    return;
+                case Operation.Log:
+                    TensorPrimitives.Log(x, output);
+                    return;
+                case Operation.PartialCorrelation:
+                    for (var i = 0; i < output.Length; i++)
+                    {
+                        output[i] = Math.Tanh(0.5 * x[i]);
+                    }
 
-            for (var i = 0; i < Node.Length; i++)
-            {
-                var x = values[Left + (width == 1 ? 0 : i)];
-                var y = Node.Right is null ? 0 : values[Right + (Node.Right.Length == 1 ? 0 : i)];
-                output[i] = Node.Operation switch
-                {
-                    Operation.Add => x + y,
-                    Operation.Subtract => x - y,
-                    Operation.Multiply => x * y,
-                    Operation.Divide => x / y,
-                    Operation.Negate => -x,
-                    Operation.Exp => Math.Exp(x),
-                    Operation.Log => Math.Log(x),
-                    Operation.PartialCorrelation => Math.Tanh(0.5 * x),
-                    Operation.LogSechSquaredHalf => 2 * PartialCorrelation.LogSechHalf(x),
-                    Operation.Logistic => InverseLogit(x),
-                    Operation.LogLogistic => Math.Min(x, 0) - LogOnePlus(Math.Exp(-Math.Abs(x))),
-                    _ => throw new InvalidOperationException("Unknown graph operation."),
-                };
+                    return;
+                case Operation.LogSechSquaredHalf:
+                    for (var i = 0; i < output.Length; i++)
+                    {
+                        output[i] = 2 * PartialCorrelation.LogSechHalf(x[i]);
+                    }
+
+                    return;
+                case Operation.Logistic:
+                    VectorFunctions.Logistic(x, output);
+                    return;
+                case Operation.LogLogistic:
+                    VectorFunctions.LogLogistic(x, output);
+                    return;
+                default:
+                    throw new InvalidOperationException("Unknown graph operation.");
             }
         }
 
         internal void Reverse(ReadOnlySpan<double> values, Span<double> derivatives, Span<double> gradient)
         {
             var width = Node.Left?.Length ?? 0;
+            ReadOnlySpan<double> upstream = derivatives.Slice(Start, Node.Length);
             switch (Node.Operation)
             {
                 case Operation.Parameter:
-                    derivatives.Slice(Start, Node.Length).CopyTo(gradient[Node.Offset..]);
-                    return;
-                case Operation.Concat:
-                    for (var i = 0; i < Node.Length; i++)
-                    {
-                        derivatives[i < width ? Left + i : Right + i - width] += derivatives[Start + i];
-                    }
-
+                    upstream.CopyTo(gradient[Node.Offset..]);
                     return;
                 // A fitted row is fixed throughout a trajectory. Its derivatives are
                 // outside the Hamiltonian state and need not be representable.
                 case Operation.Fitted:
                 case Operation.Constant:
                     return;
-                case Operation.Sum:
-                    for (var j = 0; j < width; j++)
+            }
+
+            // Derivatives of an operand without parameters never reach the gradient.
+            if (!LeftActive && !RightActive)
+            {
+                return;
+            }
+
+            var dx = derivatives.Slice(Left, width);
+            var dy = Node.Right is { } right ? derivatives.Slice(Right, right.Length) : default;
+            var x = values.Slice(Left, width);
+            var y = Node.Right is not null ? values.Slice(Right, dy.Length) : default;
+            switch (Node.Operation)
+            {
+                case Operation.GaussianProcess:
+                    var process = Node.Process!;
+                    var scratch = (Start - process.WorkspaceLength)..Start;
+                    process.Reverse(x, y, values[scratch], upstream, derivatives[scratch], dx, RightActive ? dy : default);
+                    return;
+                case Operation.Concat:
+                    if (LeftActive)
                     {
-                        derivatives[Left + j] += derivatives[Start];
+                        VectorKernels.Accumulate(dx, upstream[..width]);
+                    }
+
+                    if (RightActive)
+                    {
+                        VectorKernels.Accumulate(dy, upstream[width..]);
                     }
 
                     return;
+                case Operation.Sum:
+                    VectorKernels.Add(dx, upstream, dx);
+                    return;
                 case Operation.Dot:
                     // The derivative with respect to the vector is the transposed matrix times the adjoint.
-                    var target = derivatives.Slice(Left, width);
-                    for (var i = 0; i < Node.Length; i++)
+                    for (var j = 0; j < width; j++)
                     {
-                        TensorPrimitives.MultiplyAdd(Node.Data.AsSpan(i * width, width), derivatives[Start + i], target, target);
+                        var column = Node.Data.AsSpan(j * upstream.Length, upstream.Length);
+                        var sum = dx[j] + TensorPrimitives.Dot(column, upstream);
+                        if (!double.IsFinite(sum))
+                        {
+                            // The products can overflow on their own and still cancel against the adjoint that
+                            // other terms have left. Add them to it one at a time, in row order, as before.
+                            sum = dx[j];
+                            for (var i = 0; i < column.Length; i++)
+                            {
+                                sum += column[i] * upstream[i];
+                            }
+                        }
+
+                        dx[j] = sum;
                     }
 
                     return;
                 case Operation.Gather:
-                    for (var i = 0; i < Node.Length; i++)
+                    for (var i = 0; i < upstream.Length; i++)
                     {
-                        derivatives[Left + Node.Indices![i]] += derivatives[Start + i];
+                        dx[Node.Indices![i]] += upstream[i];
                     }
 
                     return;
+                case Operation.Add:
+                    if (LeftActive)
+                    {
+                        VectorKernels.Accumulate(dx, upstream);
+                    }
+
+                    if (RightActive)
+                    {
+                        VectorKernels.Accumulate(dy, upstream);
+                    }
+
+                    return;
+                case Operation.Subtract:
+                    if (LeftActive)
+                    {
+                        VectorKernels.Accumulate(dx, upstream);
+                    }
+
+                    if (RightActive)
+                    {
+                        VectorKernels.AccumulateNegated(dy, upstream);
+                    }
+
+                    return;
+                case Operation.Multiply:
+                    if (LeftActive)
+                    {
+                        VectorKernels.AccumulateProduct(dx, upstream, y);
+                    }
+
+                    if (RightActive)
+                    {
+                        VectorKernels.AccumulateProduct(dy, upstream, x);
+                    }
+
+                    return;
+                case Operation.Divide:
+                    DivideReverse(upstream, values.Slice(Start, Node.Length), dx, dy, x, y);
+                    return;
             }
 
-            for (var i = 0; i < Node.Length; i++)
+            // The remaining operations are unary, so only the left operand is active.
+            switch (Node.Operation)
             {
-                var a = Left + (width == 1 ? 0 : i);
-                var b = Right + (Node.Right?.Length == 1 ? 0 : i);
-                var upstream = derivatives[Start + i];
-                switch (Node.Operation)
+                case Operation.Negate:
+                    VectorKernels.AccumulateNegated(dx, upstream);
+                    return;
+                case Operation.Exp:
+                    VectorKernels.AccumulateProduct(dx, upstream, values.Slice(Start, Node.Length));
+                    return;
+                case Operation.Log:
+                    for (var i = 0; i < dx.Length; i++)
+                    {
+                        dx[i] += upstream[i] / x[i];
+                    }
+
+                    return;
+                case Operation.PartialCorrelation:
+                    for (var i = 0; i < dx.Length; i++)
+                    {
+                        var e = Math.Exp(-Math.Abs(x[i]));
+                        dx[i] += upstream[i] * (2 * e / ((1 + e) * (1 + e)));
+                    }
+
+                    return;
+                case Operation.LogSechSquaredHalf:
+                    for (var i = 0; i < dx.Length; i++)
+                    {
+                        dx[i] -= upstream[i] * Math.Tanh(0.5 * x[i]);
+                    }
+
+                    return;
+                case Operation.LogLogistic:
+                    VectorFunctions.AccumulateLogLogisticDerivative(dx, upstream, x);
+                    return;
+                case Operation.Logistic:
+                    // Preserve small derivatives even when the positive-tail probability rounds to one.
+                    VectorFunctions.AccumulateLogisticDerivative(dx, upstream, x);
+                    return;
+                default:
+                    throw new InvalidOperationException("Unknown graph operation.");
+            }
+        }
+
+        private void DivideReverse(ReadOnlySpan<double> upstream, ReadOnlySpan<double> quotients, Span<double> dx,
+            Span<double> dy, ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+        {
+            var sx = x.Length == 1 ? 0 : 1;
+            if (RightActive && y.Length == 1 && Left != Right)
+            {
+                // Hold the derivative of a common denominator in a register.
+                var denominator = y[0];
+                var sum = dy[0];
+                for (var i = 0; i < upstream.Length; i++)
                 {
-                    case Operation.Add:
-                        derivatives[a] += upstream;
-                        derivatives[b] += upstream;
-                        break;
-                    case Operation.Subtract:
-                        derivatives[a] += upstream;
-                        derivatives[b] -= upstream;
-                        break;
-                    case Operation.Multiply:
-                        derivatives[a] += upstream * values[b];
-                        derivatives[b] += upstream * values[a];
-                        break;
-                    case Operation.Divide:
-                        var scaled = upstream / values[b];
-                        derivatives[a] += scaled;
-                        var quotient = values[Start + i];
-                        derivatives[b] -= double.IsNormal(scaled) && double.IsNormal(quotient)
-                            ? scaled * quotient
-                            : DivisionContribution(upstream, values[a], values[b]);
-                        break;
-                    case Operation.Negate:
-                        derivatives[a] -= upstream;
-                        break;
-                    case Operation.Exp:
-                        derivatives[a] += upstream * values[Start + i];
-                        break;
-                    case Operation.Log:
-                        derivatives[a] += upstream / values[a];
-                        break;
-                    case Operation.PartialCorrelation:
-                        var e = Math.Exp(-Math.Abs(values[a]));
-                        derivatives[a] += upstream * (2 * e / ((1 + e) * (1 + e)));
-                        break;
-                    case Operation.LogSechSquaredHalf:
-                        derivatives[a] -= upstream * Math.Tanh(0.5 * values[a]);
-                        break;
-                    case Operation.LogLogistic:
-                        derivatives[a] += upstream * InverseLogit(-values[a]);
-                        break;
-                    case Operation.Logistic:
-                        // Preserve small derivatives even when the positive-tail probability rounds to one.
-                        var tail = Math.Exp(-Math.Abs(values[a]));
-                        derivatives[a] += upstream * (tail / ((1 + tail) * (1 + tail)));
-                        break;
-                    default:
-                        throw new InvalidOperationException("Unknown graph operation.");
+                    var scaled = upstream[i] / denominator;
+                    if (LeftActive)
+                    {
+                        dx[i * sx] += scaled;
+                    }
+
+                    sum -= DivisionContribution(upstream[i], scaled, quotients[i], x[i * sx], denominator);
+                }
+
+                dy[0] = sum;
+                return;
+            }
+
+            var sy = y.Length == 1 ? 0 : 1;
+            for (var i = 0; i < upstream.Length; i++)
+            {
+                var scaled = upstream[i] / y[i * sy];
+                if (LeftActive)
+                {
+                    dx[i * sx] += scaled;
+                }
+
+                if (RightActive)
+                {
+                    dy[i * sy] -= DivisionContribution(upstream[i], scaled, quotients[i], x[i * sx], y[i * sy]);
                 }
             }
         }
+
+        private static double DivisionContribution(double upstream, double scaled, double quotient, double x, double y)
+            => double.IsNormal(scaled) && double.IsNormal(quotient) ? scaled * quotient : DivisionContribution(upstream, x, y);
 
         // For d(x/y)/dy, either upstream/y or x/y may leave the normal range even
         // though upstream*x/y² fits. Combine the exponents only after the mantissas.
@@ -390,12 +539,6 @@ public sealed partial class CompiledModel : ILogDensity
             // Divide twice to avoid rounding the squared denominator before division.
             var ratio = Math.ScaleB(x, -a) / denominator;
             return Math.ScaleB((Math.ScaleB(upstream, -u) * ratio) / denominator, u + a - (2 * b));
-        }
-
-        private static double InverseLogit(double value)
-        {
-            var tail = Math.Exp(-Math.Abs(value));
-            return value < 0 ? tail / (1 + tail) : 1 / (1 + tail);
         }
     }
 

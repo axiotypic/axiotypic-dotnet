@@ -271,10 +271,16 @@ public sealed class PosteriorVariable
 
         // Resampling creates dependent particles. Their storage order is not a Markov chain.
         var diagnostics = _particleRows ? (RHat: double.NaN, EffectiveSampleSize: double.NaN) : ChainDiagnostics.Evaluate(matrix);
+        var ranks = _particleRows ? RankDiagnostics.Undefined : ChainDiagnostics.EvaluateRanks(matrix);
         return new ElementSummary(label, SpanPrimitives.Mean<double>(values),
             values.Length == 1 ? double.NaN : SpanPrimitives.StandardDeviation<double>(values),
             SpanPrimitives.Quantile<double>(values, tail), SpanPrimitives.Quantile<double>(values, 1 - tail),
-            diagnostics.EffectiveSampleSize, diagnostics.RHat);
+            diagnostics.EffectiveSampleSize, diagnostics.RHat)
+        {
+            RankNormalizedRHat = ranks.RankNormalizedRHat,
+            BulkEffectiveSampleSize = ranks.BulkEffectiveSampleSize,
+            TailEffectiveSampleSize = ranks.TailEffectiveSampleSize,
+        };
     }
 
     private void CheckElement(int element)

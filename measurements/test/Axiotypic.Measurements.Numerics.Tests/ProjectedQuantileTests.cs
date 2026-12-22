@@ -1,0 +1,141 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Measurements.Numerics.Tests;
+
+/// <summary>
+/// A quantile selects the value without sorting the column. It must still return the value that a sort of the column
+/// leaves at the rank, down to which of several equal values that sort keeps.
+/// </summary>
+public class ProjectedQuantileTests
+{
+    private static readonly DefinitionId Id = new("score", 1);
+
+    private static readonly double[] Probabilities = [0, 0.01, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99, 1];
+
+    public static TheoryData<int> Lengths => [.. Enumerable.Range(1, 40), 63, 100, 257, 1_000];
+
+    [Theory]
+    [MemberData(nameof(Lengths))]
+    public void IntegerQuantilesMatchASortedCopy(int length)
+    {
+        foreach (var pattern in Enum.GetValues<Pattern>())
+        {
+            var random = new Pcg64Dxsm((ulong)((length * 31) + (int)pattern));
+            var values = Generate(length, pattern, () => random.NextInt32(-1_000, 1_000));
+            AssertMatchesSort(values, (x, y) => x == y);
+            AssertMatchesSort(Array.ConvertAll(values, v => (ulong)(v + 1_000)), (x, y) => x == y);
+            AssertMatchesSort(Array.ConvertAll(values, v => (short)v), (x, y) => x == y);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Lengths))]
+    public void FloatingQuantilesKeepTheZeroASortKeeps(int length)
+    {
+        foreach (var pattern in Enum.GetValues<Pattern>())
+        {
+            var random = new Pcg64Dxsm((ulong)((length * 37) + (int)pattern));
+
+            // A third of the values are zeros of either sign, so a zero is often selected among others.
+            var values = Generate(length, pattern, () => random.NextInt32(0, 3) switch
+            {
+                0 => random.NextInt32(0, 2) == 0 ? 0.0 : -0.0,
+                1 => Math.ScaleB(random.NextDouble() - 0.5, random.NextInt32(-20, 20)),
+                _ => random.NextInt32(-3, 4),
+            });
+
+            AssertMatchesSort(values, (x, y) => BitConverter.DoubleToInt64Bits(x) == BitConverter.DoubleToInt64Bits(y));
+            AssertMatchesSort(
+                Array.ConvertAll(values, v => (float)v),
+                (x, y) => BitConverter.SingleToInt32Bits(x) == BitConverter.SingleToInt32Bits(y));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Lengths))]
+    public void DecimalQuantilesKeepTheScaleASortKeeps(int length)
+    {
+        foreach (var pattern in Enum.GetValues<Pattern>())
+        {
+            var random = new Pcg64Dxsm((ulong)((length * 41) + (int)pattern));
+
+            // Equal values with different scales and signs of zero.
+            var values = Generate(length, pattern, () => random.NextInt32(0, 6) switch
+            {
+                0 => 1m,
+                1 => 1.0m,
+                2 => 1.00m,
+                3 => random.NextInt32(0, 2) == 0 ? 0m : -0.0m,
+                _ => random.NextInt32(-5, 6) / 2m,
+            });
+
+            AssertMatchesSort(values, (x, y) => decimal.GetBits(x).AsSpan().SequenceEqual(decimal.GetBits(y)));
+        }
+    }
+
+    private enum Pattern
+    {
+        Random,
+        Ascending,
+        Descending,
+        Constant,
+        OrganPipe,
+    }
+
+    private static T[] Generate<T>(int length, Pattern pattern, Func<T> next)
+        where T : INumber<T>
+    {
+        var values = new T[length];
+        for (var i = 0; i < length; i++)
+        {
+            values[i] = next();
+        }
+
+        switch (pattern)
+        {
+            case Pattern.Ascending:
+                Array.Sort(values);
+                break;
+            case Pattern.Descending:
+                Array.Sort(values);
+                Array.Reverse(values);
+                break;
+            case Pattern.Constant:
+                Array.Fill(values, values[0]);
+                break;
+            case Pattern.OrganPipe:
+                Array.Sort(values);
+                var pipe = new T[length];
+                for (var i = 0; i < length; i++)
+                {
+                    pipe[i % 2 == 0 ? i / 2 : length - 1 - (i / 2)] = values[i];
+                }
+
+                values = pipe;
+                break;
+        }
+
+        return values;
+    }
+
+    private static void AssertMatchesSort<T>(T[] values, Func<T, T, bool> storedAlike)
+        where T : notnull, INumber<T>
+    {
+        var definition = Variable.Numeric(Id, MeasurementScale.Ordinal, new NumericDomain<T>(values.Min()!, values.Max()!));
+        var column = MeasuredColumn.Bind(definition, values, "score");
+        var sorted = values.ToArray();
+        Array.Sort(sorted);
+
+        var probabilities = Probabilities.Concat(Enumerable.Range(1, values.Length).Select(k => (double)k / values.Length));
+        foreach (var probability in probabilities)
+        {
+            var rank = Math.Max(1, (int)Math.Ceiling(probability * values.Length));
+            Assert.True(column.TryQuantile(probability, out var value));
+            Assert.True(storedAlike(sorted[rank - 1], value), $"p = {probability}, n = {values.Length}");
+        }
+    }
+}

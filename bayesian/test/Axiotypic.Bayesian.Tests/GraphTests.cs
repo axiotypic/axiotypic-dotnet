@@ -90,6 +90,22 @@ public sealed class GraphTests
     }
 
     [Fact]
+    public void DotGradientStaysFiniteWhenOnlyItsStandaloneSumOverflows()
+    {
+        // The matrix column sums to 2e308, which overflows on its own. Added one product at a time to the
+        // adjoint that the other term has already left, -1e308, it stays finite.
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(0, 1), new Axis("coefficient", 1));
+        var matrix = new ReadOnlyTensorSpan<double>([1e308, 1e308], [2, 1]);
+        model.AddLogDensity(Sum(Dot(matrix, x)) - (1e308 * x));
+        var target = model.Compile();
+        var gradient = new double[1];
+        var value = target.Evaluate([1e-308], gradient);
+        Assert.True(double.IsFinite(value));
+        Assert.Equal(1e308, gradient[0]);
+    }
+
+    [Fact]
     public void TransposedMatrixAndObservedValuesAreSnapshots()
     {
         double[] data = [1, 1, 1, double.NaN, -1, 0, 1];

@@ -12,9 +12,9 @@ Create an assembly when it has a tested consumer or isolates an optional depende
 
 | Proposed component | Direct dependencies and responsibility |
 | --- | --- |
-| `Axiotypic.Numerics` | Existing numerical primitives and [optimizers](../numerics/Optimization.md), reusable matrix operations, solver diagnostics and the [shared stream registry](#random-streams). Stream E adds parameter blocks, SGD and Adam to the `Axiotypic.Numerics.Optimization` namespace. |
+| `Axiotypic.Numerics` | Numerical primitives, reusable matrix operations, solver diagnostics and the [shared stream registry](#random-streams). The [optimizers](../numerics/Optimization.md) include parameter blocks, SGD and Adam in `Axiotypic.Numerics.Optimization`. |
 | `Axiotypic.Numerics.GaussianProcesses` | Numerics. Stream D owns kernels, spectral densities, basis evaluation and spectral scaling for both Bayesian and Learning. |
-| `Axiotypic.Numerics.AutomaticDifferentiation` | Numerics. Stream E owns operation plans and reverse-mode rules after the [comparison](#sharing-derivatives). |
+| [`Axiotypic.Numerics.AutomaticDifferentiation`](../numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) | Numerics. Stream E's development assembly implements dense operation plans and reverse-mode rules. |
 | `Axiotypic.Learning` | Numerics. Plans, fitted transforms, estimators, evaluation, CPU options and native model state. Use L-BFGS for penalized logistic regression. |
 | `Axiotypic.Learning.GaussianProcesses` | Learning, Numerics and Numerics.GaussianProcesses. Conditioning, approximation algorithms, diagnostics and probabilistic predictions. Use L-BFGS and L-BFGS-B for hyperparameter fitting. |
 | `Axiotypic.Learning.Neural` | Learning, Numerics and Numerics.AutomaticDifferentiation. Layers, batches, training steps, inference snapshots and checkpoints. |
@@ -28,7 +28,11 @@ Keep all Numerics projects free of Learning and Bayesian dependencies. Bayesian 
 numerical GP operations directly for curves and can use the optimizers for MAP estimation.
 Only the optional Learning bridge needs both model families.
 
-The optimizers request a scalar objective and a gradient in a buffer that they supply. The caller
+For mini-batches, pass the accumulated gradient to [`OptimizerState.Step`](../numerics/Optimization.md#stochastic-gradient-updates).
+The training loop owns batch order and the learning rate schedule. Copy the optimizer state
+alongside that information to resume a run.
+
+The full-batch gradient solvers request a scalar objective and a gradient in a buffer that they supply. The caller
 can provide analytic gradients, a compiled Bayesian target or an automatic differentiation plan.
 This lets GP and logistic fitting use L-BFGS before the derivative engine is shared. The caller
 owns the likelihood, penalty, parameter transforms and sign of the objective.
@@ -53,11 +57,10 @@ owns the likelihood, penalty, parameter transforms and sign of the objective.
   for dot products, multiply-add, norms, elementary functions and activations. Use the span operations
   for contiguous rows. A flattened softmax mixes samples, so normalize on the class axis. Use a
   max-shifted log-sum-exp and a direct loss from logits. Check logits ±1000 and tied maxima.
-* The package's `Dot` and elementwise `Multiply` do not provide a general matrix product.
-  Benchmark a blocked `C = α op(A) op(B) + β C` in Numerics. Cover transpose flags for gradients,
-  matrix-vector and skinny matrices, tail handling, symmetric updates and multiple right-hand sides.
-  First compare scalar, row-dot and row multiply-add kernels. Add packing, vector intrinsics or
-  specialized shapes only with measured benefits and a portable fallback.
+* Use [Numerics matrix products](../numerics/Linear-algebra.md#matrix-products) for
+  `C = α op(A) op(B) + β C`, matrix-vector products and symmetric updates. Measure
+  representative training layouts against the [dense benchmarks](../numerics/benchmarks/Dense-operations-performance.md)
+  before adding specialized kernels. Retain a portable fallback.
 * Add compressed sparse rows once high-dimensional inputs justify them. Require sorted column
   indices and explicit duplicate and zero rules. Centering can destroy sparsity. Offer scale-only
   transforms, report conversion costs and refuse implicit unbounded densification.
@@ -86,18 +89,17 @@ Use `FitOptions.Seed` as the single seed for a Learning run. Validation passes t
 to splitting and training. Standalone fits and neural training take the same options. When the
 seed is omitted, generate it once at the outer call and record it with the results.
 
-Stream A adds one versioned operation registry and checked Philox factory in `Axiotypic.Numerics`.
-Move the [Bayesian operation values](../bayesian/src/Axiotypic.Bayesian/InferenceStreams.cs)
-there before allocating Learning IDs. Replace the internal enum with calls to the shared factory.
-Keep Bayesian replay vectors unchanged. Assign each operation a permanent ID and reject unknown
-or reused IDs.
+[PhiloxStreams](../numerics/src/Axiotypic.Numerics/PhiloxStreams.cs) owns the versioned operation
+registry and validates each field. [Bayesian inference](../bayesian/src/Axiotypic.Bayesian/InferenceStreams.cs)
+uses the same factory and keeps its original replay vectors. K-fold validation uses the split
+operation once per run and reports its seed. Assign each new operation a permanent ID.
 
 | Field | Bayesian | Learning |
 | --- | --- | --- |
 | Seed bits 0–63 | User seed | `FitOptions.Seed` |
 | Bits 64–95 | Update number | Run index, zero for the initial run |
-| Bits 96–127 | Fit 1, update 2, move 3, prior 4, predict 5, resample 6, update prediction 7 | Proposed split 256, initialization 257, shuffle 258, bootstrap 259, dropout 260 |
-| Philox child index | Chain | Stable logical job index within the operation |
+| Bits 96–127 | Fit 1, update 2, move 3, prior 4, predict 5, resample 6, update prediction 7, new-group draws 8, new-group observation noise 9 | Split 256. Proposed initialization 257, shuffle 258, bootstrap 259, dropout 260 |
+| Philox child index | Chain or prediction row | Stable logical job index within the operation |
 
 Assign child indices by a checked enumeration of the relevant dimensions, such as fold,
 candidate, tree, epoch and batch. Exclude candidate and fold from the initial split operation so
@@ -137,20 +139,22 @@ It handles scalar/vector operations, broadcasting, gathers and products with fix
 Neural training needs two variable operands, multidimensional shapes, reusable batch inputs and mutable
 optimizer state. Exact GP conditioning at fixed parameters needs no graph.
 
-1. Keep `ILogDensity.Evaluate(position, gradient)` and its rejection behavior stable. Compare
-   a shared Gaussian design and binary logistic loss in direct Numerics code and graph code.
-   A minimizer consumes negative log density and the negated gradient. Keep parameter order,
-   transforms and any density Jacobians explicit.
-2. Prototype a shape-checked list of operations with stable input, parameter and buffer slots,
-   forward kernels and reverse vector–Jacobian products. Capture concrete graphs by explicit
-   construction. Interpret the plan with precomputed workspace offsets so AOT needs no runtime
-   code emission. Keep only activations needed on the reverse pass. Record shared parameters once.
-3. Require parity on fixed values, central differences, repeated gathers, scalar and row broadcasting,
-   tied weights, invalid positions, parallel evaluation and allocations. Check `dX = dY Wᵀ`,
-   `dW = Xᵀ dY` and a row sum for `db` when `Y = XW + b`. Validate directional derivatives for
-   large inputs. Use analytic GP gradients before adding general solve and Cholesky reverse rules.
-4. If parity and performance hold, move common operations and reverse rules to
-   `Axiotypic.Numerics.AutomaticDifferentiation`.
+1. Keep `ILogDensity.Evaluate(position, gradient)` and its rejection behavior stable. The
+   [comparison tests](../bayesian/test/Axiotypic.Bayesian.Tests/LossGradientTests.cs) use one
+   design for Gaussian and binary logistic models. They compare the negated graph value and
+   gradient with [summed Numerics losses](../numerics/Optimization.md#batch-losses), standard
+   normal priors and central differences. Both coefficients use the identity transform.
+   The [dense layer check](../numerics/test/Axiotypic.Numerics.Tests/Optimization/LossTests.cs)
+   covers derivatives of the inputs, weights and shared bias for multiclass logits.
+2. The [prototype](../numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md)
+   interprets fixed-shape operations with precomputed workspace offsets. A compiled plan can
+   serve multiple batches and reverse passes. Tied weights share one parameter slot.
+3. [Tests](../numerics/test/Axiotypic.Numerics.AutomaticDifferentiation.Tests) cover repeated gathers,
+   broadcasting, shared parameters, invalid inputs, parallel execution and directional derivatives.
+   The [dense benchmark](../numerics/benchmarks/Differentiation-performance.md) checks
+   `dX = dY Wᵀ`, `dW = Xᵀ dY` and the bias gradient against a direct implementation.
+   Use analytic GP gradients before adding general solve and Cholesky reverse rules.
+4. Measure scalar densities separately before sharing the Bayesian evaluator's operations and rules.
    If the general plan penalizes small densities, retain the specialized evaluator and share the rules.
    The probabilistic frontend owns priors, constraints and sampling. Training owns optimizer state.
    Neither frontend should depend on the other's execution loop.

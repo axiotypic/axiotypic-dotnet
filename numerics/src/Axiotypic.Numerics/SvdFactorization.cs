@@ -195,6 +195,12 @@ public sealed class SvdFactorization
     {
         var rank = GetRank(relativeTolerance);
         var result = new double[checked(ColumnCount * RowCount)];
+        if (CompensatedLanes.IsHardwareAccelerated)
+        {
+            CombineRows(rank, result);
+            return result;
+        }
+
         var weights = new Scaled[rank];
         for (var j = 0; j < RowCount; j++)
         {
@@ -212,9 +218,122 @@ public sealed class SvdFactorization
         return result;
     }
 
+    // Column j of the pseudoinverse combines the rows of Vᵀ with the weights U[j, k] / σₖ. Store them
+    // by k, so that the vector kernel evaluates several columns of each row of the result at once.
+    private void CombineRows(int rank, double[] result)
+    {
+        var count = checked(rank * RowCount);
+        // Rent the scaled columns of U, the smallest magnitude in each and one column of Vᵀ, so that
+        // the result is the only allocation. The flags must start clear, since Divide only sets them.
+        var values = ArrayPool<double>.Shared.Rent(checked(count + 2 * rank));
+        var flags = ArrayPool<bool>.Shared.Rent(checked(2 * RowCount));
+        try
+        {
+            var weights = values.AsSpan(0, count);
+            var smallest = values.AsSpan(count, rank);
+            var entries = values.AsSpan(count + rank, rank);
+            var scaledColumns = flags.AsSpan(0, RowCount);
+            var recompute = flags.AsSpan(RowCount, RowCount);
+            scaledColumns.Clear();
+            recompute.Clear();
+            for (var k = 0; k < rank; k++)
+            {
+                var row = weights.Slice(k * RowCount, RowCount);
+                Divide(_u.AsSpan(k * RowCount, RowCount), _norms[k], row, scaledColumns);
+                smallest[k] = SmallestNonzero(row);
+            }
+
+            // The weights, with their exponents, of each column that SpectralProduct.Combine evaluates.
+            Scaled[]? columns = null;
+            bool[]? stored = null;
+            for (var i = 0; i < ColumnCount; i++)
+            {
+                for (var k = 0; k < rank; k++)
+                {
+                    entries[k] = _v[k * ColumnCount + i];
+                }
+
+                // The kernel repeats SpectralProduct.Combine for each element. It leaves the
+                // exceptional elements, and any that do not fill a vector, to that method.
+                var row = result.AsSpan(i * RowCount, RowCount);
+                CompensatedLanes.Combine(weights, RowCount, entries, smallest, row, recompute);
+                for (var j = 0; j < RowCount; j++)
+                {
+                    if (!recompute[j] && !scaledColumns[j])
+                    {
+                        continue;
+                    }
+
+                    columns ??= new Scaled[count];
+                    stored ??= new bool[RowCount];
+                    var column = columns.AsSpan(j * rank, rank);
+                    if (!stored[j])
+                    {
+                        for (var k = 0; k < rank; k++)
+                        {
+                            column[k] = Divide(new Scaled(_u[k * RowCount + j], 0), _norms[k]);
+                        }
+
+                        stored[j] = true;
+                    }
+
+                    row[j] = SpectralProduct.Combine(_v, i, ColumnCount, column);
+                }
+            }
+        }
+        finally
+        {
+            ArrayPool<bool>.Shared.Return(flags);
+            ArrayPool<double>.Shared.Return(values);
+        }
+    }
+
+    // Writes the value of Divide(new Scaled(x, 0), norm) for each x and flags each one that keeps an exponent.
+    // Divide divides the normalized operands and rescales the quotient by a power of two. When σ is a normal
+    // double and the direct quotient is normal with a margin, both quotients round at the same precision.
+    internal static void Divide(ReadOnlySpan<double> projections, Scaled norm, Span<double> quotients,
+        Span<bool> scaled)
+    {
+        var normalized = norm.Normalize();
+        var divisor = Math.ScaleB(normalized.Value, normalized.Exponent);
+        var direct = double.IsNormal(divisor);
+        if (direct)
+        {
+            TensorPrimitives.Divide(projections, divisor, quotients);
+        }
+
+        for (var j = 0; j < projections.Length; j++)
+        {
+            if (direct && Math.Abs(quotients[j]) is >= 2 * SmallestNormal and <= double.MaxValue)
+            {
+                continue;
+            }
+
+            var quotient = Divide(new Scaled(projections[j], 0), norm);
+            quotients[j] = quotient.Value;
+            scaled[j] |= quotient.Exponent != 0;
+        }
+    }
+
+    private const double SmallestNormal = 2.2250738585072014E-308;
+
+    private static double SmallestNonzero(ReadOnlySpan<double> values)
+    {
+        var smallest = double.PositiveInfinity;
+        foreach (var value in values)
+        {
+            if (value != 0)
+            {
+                smallest = Math.Min(smallest, Math.Abs(value));
+            }
+        }
+
+        return double.IsPositiveInfinity(smallest) ? 0 : smallest;
+    }
+
     // Ordinarily each projection fits directly in a double. Keep the exponent
     // separate when an intermediate would otherwise overflow or lose precision.
-    private static Scaled Divide(Scaled projection, Scaled norm)
+    internal static Scaled Divide(Scaled projection, Scaled norm)
     {
         var quotient = projection.Ratio(norm);
         if (double.IsNormal(quotient) || projection.Value == 0)

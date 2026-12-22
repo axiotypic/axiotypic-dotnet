@@ -64,10 +64,7 @@ public sealed class LuFactorization
         }
 
         // An entry that overflows stays non-finite, so checking the finished factors finds it.
-        foreach (var entry in packed)
-        {
-            DenseMatrix.CheckResult(entry);
-        }
+        DenseMatrix.CheckResults(packed);
     }
 
     /// <summary>Number of rows in the input.</summary>
@@ -132,11 +129,7 @@ public sealed class LuFactorization
     /// <exception cref="InvalidOperationException">The matrix is rectangular or U has a zero pivot.</exception>
     public void Solve(ReadOnlySpan<double> rightHandSide, Span<double> destination)
     {
-        if (RowCount != ColumnCount || HasZeroPivot)
-        {
-            throw new InvalidOperationException("An LU solve requires a square matrix with nonzero pivots.");
-        }
-
+        EnsureSolvable();
         DenseMatrix.CheckVectors(rightHandSide, RowCount, destination, ColumnCount);
         var buffer = ArrayPool<double>.Shared.Rent(RowCount);
         try
@@ -155,6 +148,26 @@ public sealed class LuFactorization
         finally
         {
             ArrayPool<double>.Shared.Return(buffer);
+        }
+    }
+
+    /// <summary>Solves A X = B with one right-hand side per column, applying the stored row permutation.</summary>
+    /// <remarks>Both matrices must have RowCount rows and the same column count. They may coincide exactly
+    /// for an in-place solve. Otherwise their elements must not overlap.</remarks>
+    /// <exception cref="InvalidOperationException">The matrix is rectangular or U has a zero pivot.</exception>
+    public void SolveMany(in ReadOnlyTensorSpan<double> rightHandSide, in TensorSpan<double> destination)
+    {
+        EnsureSolvable();
+        var factors = new ReadOnlyTensorSpan<double>(_packed, [RowCount, ColumnCount]);
+        Triangular.SolveBatch(factors, rightHandSide, destination, Triangle.Lower,
+            unitDiagonal: true, solveUpper: true, permutation: _permutation);
+    }
+
+    private void EnsureSolvable()
+    {
+        if (RowCount != ColumnCount || HasZeroPivot)
+        {
+            throw new InvalidOperationException("An LU solve requires a square matrix with nonzero pivots.");
         }
     }
 }

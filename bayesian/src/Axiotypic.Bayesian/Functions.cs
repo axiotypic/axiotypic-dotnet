@@ -89,6 +89,8 @@ public static class Functions
             throw new ArgumentException("Supply a nonempty matrix with one column per vector element.", nameof(matrix));
         }
 
+        // Store by column. A design has many rows and few columns, so the product and its
+        // transpose each run as one long pass per column.
         var rows = checked((int)matrix.Lengths[0]);
         var data = new double[checked(rows * vector.Length)];
         for (var i = 0; i < rows; i++)
@@ -101,7 +103,7 @@ public static class Functions
                     throw new ArgumentException($"Non-finite design value at row {i}, column {j}.", nameof(matrix));
                 }
 
-                data[(i * vector.Length) + j] = x;
+                data[(j * rows) + i] = x;
             }
         }
 

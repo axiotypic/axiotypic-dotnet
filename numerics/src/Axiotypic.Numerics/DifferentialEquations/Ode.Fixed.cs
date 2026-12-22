@@ -1,6 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Numerics.DifferentialEquations;
 
 public static partial class Ode
@@ -52,7 +55,7 @@ public static partial class Ode
             return OdeStatus.NonFiniteDerivative;
         }
 
-        for (var i = 0; i < n; i++)
+        for (var i = CombineVectors<RungeKutta4>(stages, y, h, next); i < n; i++)
         {
             var (up, down) = SlopeFactors(stages, n, i, 4);
             var sum = (k1[i] * up + k4[i] * up) + 2 * (k2[i] * up + k3[i] * up);
@@ -81,9 +84,32 @@ public static partial class Ode
             return;
         }
 
-        for (var i = 0; i < y.Length; i++)
+        VectorKernels.FusedMultiplyAdd(slope, step, y, output);
+    }
+
+    private readonly struct RungeKutta4 : IStageRow
+    {
+        public static int Stages => 4;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector<double> Combine(ReadOnlySpan<double> stages, int n, int i, Vector<double> up,
+            Vector<double> step, Vector<double> y)
         {
-            output[i] = Math.FusedMultiplyAdd(step, slope[i], y[i]);
+            var k1 = Stage(stages, n, 0, i);
+            var k2 = Stage(stages, n, 1, i);
+            var k3 = Stage(stages, n, 2, i);
+            var k4 = Stage(stages, n, 3, i);
+            var sum = (k1 * up + k4 * up) + 2 * (k2 * up + k3 * up);
+            var slope = sum / 6;
+            // As in the scalar row, a lane whose weighted sum overflows takes the scaled mean.
+            var finite = Vector.LessThanOrEqual(Vector.Abs(sum), new Vector<double>(double.MaxValue));
+            if (!Vector.EqualsAll(finite, Vector<long>.AllBitsSet))
+            {
+                var scaled = ((k1 * 0.125 + k4 * 0.125) + (k2 * 0.25 + k3 * 0.25)) / 0.75;
+                slope = Vector.ConditionalSelect(finite, slope, scaled);
+            }
+
+            return Vector.FusedMultiplyAdd(step, slope, y);
         }
     }
 }

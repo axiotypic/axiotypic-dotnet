@@ -3,6 +3,7 @@
 
 using System.Buffers;
 using System.Numerics;
+using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics.SignalProcessing;
 
@@ -77,12 +78,8 @@ public sealed class RealFourierPlan
         }
 
         destination = destination[..SpectrumLength];
-        var maximum = 0.0;
-        foreach (var sample in input)
-        {
-            maximum = Math.Max(maximum, Math.Abs(sample));
-        }
-
+        // The largest sample in magnitude, or NaN when any sample is NaN. The plan length is positive.
+        var maximum = Math.Abs(TensorPrimitives.MaxMagnitude(input));
         if (!double.IsFinite(maximum))
         {
             destination.Fill(Complex.NaN);
@@ -103,10 +100,7 @@ public sealed class RealFourierPlan
             {
                 // Pack one even and one odd sample per complex value. Scale before
                 // the transform so the final split has headroom even at DC.
-                for (var j = 0; j < work.Length; j++)
-                {
-                    work[j] = new(input[2 * j] * scale, input[2 * j + 1] * scale);
-                }
+                TensorPrimitives.Multiply(input, scale, FourierPlan.AsDoubles(work));
 
                 _plan.Forward(work, work);
                 Split(work, destination, FourierPlan.NormalizationFactor(Length, false, normalization) / scale);
@@ -185,11 +179,8 @@ public sealed class RealFourierPlan
                 // inverse of length n/2 then needs the full length-n factor.
                 _plan.Inverse(work, work, FourierNormalization.Forward);
                 var factor = FourierPlan.NormalizationFactor(Length, true, normalization) / scale;
-                for (var j = 0; j < work.Length; j++)
-                {
-                    destination[2 * j] = work[j].Real * factor;
-                    destination[2 * j + 1] = work[j].Imaginary * factor;
-                }
+                // Each complex value holds one even and one odd sample.
+                TensorPrimitives.Multiply(FourierPlan.AsDoubles(work), factor, destination);
             }
             else
             {

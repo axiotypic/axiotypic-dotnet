@@ -372,8 +372,10 @@ reconstruct arbitrary F# computations.
 1. Transform predictors with the training schema. Map school keys to the saved axis, even for a subset
    in a different order. Use the same posterior draw for `beta` and both sets of school deviations.
 2. Reject unknown keys by default. A declared but unused level already has a coordinate. For a genuinely
-   new school, a later predictive API can opt into drawing one new pair of deviations per distinct new key
-   and joint draw, using that draw's scales. Reuse the pair for every row of that school.
+   new school, use `GroupEffect.ForPrediction` and register `ModelScope.OutcomeWithNewGroups`
+   via `Step.ofFunc`. [Seeded prediction](../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups)
+   reuses the same pair of deviations for each distinct new key and joint draw, using that draw's
+   scales and correlation factor.
 3. Return probabilities for expected proportions. Multiply by the new trial counts for expected counts.
    Draw binomial counts only when simulating observations. Learning from new counts requires an update
    or refit. Prediction alone leaves the posterior unchanged.
@@ -389,7 +391,8 @@ and the derivative with respect to the unconstrained partial correlation.
 
 Other tests compare seeded draws with direct graph construction and check a shared scale, a Gaussian
 offset, scoped delegates, repeated builds, optional recording and errors for duplicate names,
-foreign symbols and incompatible schemas.
+foreign symbols and incompatible schemas. A scoped outcome checks that repeated rows for a new
+school share their simulated deviations and a known school retains its fitted deviations.
 
 ### Further checks for the companion
 
@@ -407,5 +410,4 @@ Use these targets when extending the F# tests and checking future packages.
   calculation, especially where several rows use the same school.
 - Compare the full school model at fixed positions across repeated builds and verify its labeled outputs.
 - Round-trip labeled effects. Check reordered schools and rejection of missing and unknown keys.
-  When new-school simulation is available, verify that repeated new keys reuse their simulated effects.
 - Compile the snippets against the packed assemblies and pass the model to a C# consumer.

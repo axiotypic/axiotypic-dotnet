@@ -1,10 +1,11 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers;
+using System.Diagnostics;
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
-using static Axiotypic.Numerics.ExactDouble;
 
 namespace Axiotypic.Numerics;
 
@@ -18,7 +19,7 @@ public enum Triangle
 }
 
 /// <summary>Forward and backward substitution for real triangular systems.</summary>
-public static class Triangular
+public static partial class Triangular
 {
     /// <summary>
     /// Solves a triangular system with a single right-hand side. Only the selected triangle is read.
@@ -41,9 +42,57 @@ public static class Triangular
         Substitute(matrix, destination[..n], triangle, transpose, unitDiagonal);
     }
 
+    /// <summary>Solves a triangular system with one right-hand side per column of B.</summary>
+    /// <remarks>
+    /// For an n by n matrix supply two n by k matrices for B and the solution. They may coincide
+    /// exactly for an in-place solve. Otherwise their elements must not overlap. The destination must
+    /// be disjoint from the coefficient matrix. Only the selected triangle is read. The diagonal
+    /// is never read when unitDiagonal is true. Transposition applies to the selected triangle.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">A required diagonal entry is zero.</exception>
+    public static void SolveMany<T>(in ReadOnlyTensorSpan<T> matrix, in ReadOnlyTensorSpan<double> rightHandSide,
+        in TensorSpan<double> destination, Triangle triangle, bool transpose = false, bool unitDiagonal = false)
+        where T : struct, INumberBase<T>
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)triangle, (uint)Triangle.Upper, nameof(triangle));
+        _ = DenseMatrix.Shape(matrix, square: true);
+        SolveBatch(matrix, rightHandSide, destination, triangle, transpose, unitDiagonal);
+    }
+
     internal static void Substitute<T>(ReadOnlyTensorSpan<T> matrix, Span<double> x, Triangle triangle,
         bool transpose = false, bool unitDiagonal = false) where T : struct, INumberBase<T>
     {
+        if (typeof(T) == typeof(double) && transpose && x.Length >= ShortRow
+            && matrix.TryGetSpan([0, 0], x.Length, out _))
+        {
+            SubstituteByRows(matrix, x, triangle, unitDiagonal);
+        }
+        else
+        {
+            SubstituteByEquations(matrix, x, triangle, transpose, unitDiagonal, useDot: true, out _);
+        }
+    }
+
+    // Accumulate in the same order as a column of a batch of projections.
+    internal static void SubstituteLower(ReadOnlyTensorSpan<double> lower, Span<double> x, out bool underflowed)
+        => SubstituteByEquations(lower, x, Triangle.Lower, transpose: false, unitDiagonal: false,
+            useDot: false, out underflowed);
+
+    // Both triangles of the Cholesky factor are stored for contiguous row access.
+    internal static int[]? SubstituteScaled(ReadOnlyTensorSpan<double> factor, Span<double> x)
+    {
+        var exponents = SubstituteByEquations(factor, x, Triangle.Lower, transpose: false, unitDiagonal: false,
+            useDot: true, out _, preserveScale: true);
+        return SubstituteByEquations(factor, x, Triangle.Upper, transpose: false, unitDiagonal: false,
+            useDot: true, out _, preserveScale: true, exponents);
+    }
+
+    private static int[]? SubstituteByEquations<T>(in ReadOnlyTensorSpan<T> matrix, Span<double> x, Triangle triangle,
+        bool transpose, bool unitDiagonal, bool useDot, out bool underflowed,
+        bool preserveScale = false, int[]? exponents = null)
+        where T : struct, INumberBase<T>
+    {
+        underflowed = false;
         var forward = (triangle == Triangle.Lower) != transpose;
         var hasNonzeroComponent = false;
         for (var k = 0; k < x.Length; k++)
@@ -52,25 +101,21 @@ public static class Triangular
             var sum = x[i];
             var start = forward ? 0 : i + 1;
             var end = forward ? i : x.Length;
-            // The stored factors and most callers have rows of adjacent doubles.
-            if (typeof(T) == typeof(double) && !transpose && start < end
-                && matrix.TryGetSpan([i, start], end - start, out var row))
+            if (exponents is null && TryReadRow(matrix, i, start, end, transpose, out var entries))
             {
-                ReadOnlySpan<double> entries;
-                // SAFETY: T is double here.
-                unsafe
+                if (useDot)
                 {
-                    entries = MemoryMarshal.Cast<T, double>(row);
+                    sum -= TensorPrimitives.Dot(entries, x[start..end]);
                 }
-
-                if (!TensorPrimitives.IsFiniteAll(entries))
+                else
                 {
-                    throw new NumericsArgumentException("All entries must be finite.", nameof(matrix));
+                    for (var j = start; j < end; j++)
+                    {
+                        sum = Math.FusedMultiplyAdd(-entries[j - start], x[j], sum);
+                    }
                 }
-
-                sum -= TensorPrimitives.Dot(entries, x[start..end]);
             }
-            else
+            else if (exponents is null)
             {
                 for (var j = start; j < end; j++)
                 {
@@ -85,36 +130,198 @@ public static class Triangular
                 throw new InvalidOperationException("The triangular matrix is singular.");
             }
 
-            // When all solved components are zero the numerator is exactly the RHS.
-            // Otherwise a zero or subnormal sum may have lost significant product bits.
-            var result = hasNonzeroComponent && !double.IsNormal(sum)
-                ? SolveExtremeRow(matrix, x, i, start, end, transpose, diagonal)
-                : sum / diagonal;
+            var result = sum / diagonal;
+            if (exponents is not null || NeedsExactRow(hasNonzeroComponent, sum, result))
+            {
+                var exact = SumExtremeRow(matrix, x, i, start, end, transpose, 1, exponents);
+                if (preserveScale)
+                {
+                    // Once a component needs a wider exponent, carry its scale through
+                    // every dependent row, including the upper solve.
+                    var (value, exponent) = exact.GetNormalizedSum(diagonal);
+                    if (exponents is not null || exponent is < -1022 or > 1023)
+                    {
+                        exponents ??= new int[x.Length];
+                        exponents[i] = exponent;
+                        result = value;
+                    }
+                    else
+                    {
+                        result = Math.ScaleB(value, exponent);
+                    }
+                }
+                else
+                {
+                    result = DivideExactRow(exact, diagonal, out var lostRange);
+                    underflowed |= lostRange;
+                }
+            }
+
             x[i] = DenseMatrix.CheckResult(result);
             hasNonzeroComponent |= result != 0;
         }
+
+        return exponents;
     }
 
-    private static double SolveExtremeRow<T>(ReadOnlyTensorSpan<T> matrix, ReadOnlySpan<double> x,
-        int i, int start, int end, bool transpose, double diagonal) where T : struct, INumberBase<T>
+    // Solves with the transpose of a triangle of rows of adjacent doubles. Row i of the stored triangle holds
+    // the coefficients of component i in the other equations, so once component i is solved its fused
+    // products leave all of their numerators at once, reading the row as a span. Each numerator takes its
+    // products in the order the components are solved, which reverses the order of SubstituteByEquations
+    // in a backward solve.
+    private static void SubstituteByRows<T>(in ReadOnlyTensorSpan<T> matrix, Span<double> x, Triangle triangle,
+        bool unitDiagonal) where T : struct, INumberBase<T>
+    {
+        var n = x.Length;
+        var forward = triangle == Triangle.Upper;
+        // Dense storage is one span with row i at i × width. Other storage is read a row at a time.
+        var width = (int)matrix.Lengths[1];
+        ReadOnlySpan<T> all = default;
+        var dense = matrix.IsDense && matrix.TryGetSpan([0, 0], checked((int)matrix.FlattenedLength), out all);
+        double[]? rented = null;
+        // x keeps the right-hand side of each unsolved equation for SumExtremeRow.
+        var numerators = n <= 256 ? stackalloc double[n] : (rented = ArrayPool<double>.Shared.Rent(n)).AsSpan(0, n);
+        try
+        {
+            x.CopyTo(numerators);
+            var hasNonzeroComponent = false;
+            for (var k = 0; k < n; k++)
+            {
+                var i = forward ? k : n - k - 1;
+                var sum = numerators[i];
+                if (!double.IsFinite(sum))
+                {
+                    // An entry that is not finite leaves the numerator NaN or infinite, as overflowing terms
+                    // can. Read the entries as SubstituteByEquations does, so that the same error comes first.
+                    for (var j = forward ? 0 : i + 1; j < (forward ? i : n); j++)
+                    {
+                        _ = DenseMatrix.Read(matrix[j, i], nameof(matrix));
+                    }
+                }
+
+                var diagonal = unitDiagonal ? 1 : DenseMatrix.Read(matrix[i, i], nameof(matrix));
+                if (diagonal == 0)
+                {
+                    throw new InvalidOperationException("The triangular matrix is singular.");
+                }
+
+                var result = sum / diagonal;
+                if (NeedsExactRow(hasNonzeroComponent, sum, result))
+                {
+                    result = SumExtremeRow(matrix, x, i, forward ? 0 : i + 1, forward ? i : n,
+                        transpose: true, 1).GetSum(diagonal);
+                }
+
+                x[i] = DenseMatrix.CheckResult(result);
+                hasNonzeroComponent |= result != 0;
+
+                var start = forward ? i + 1 : 0;
+                var length = forward ? n - start : i;
+                if (length == 0)
+                {
+                    continue;
+                }
+
+                ReadOnlySpan<T> row;
+                if (dense)
+                {
+                    row = all.Slice(i * width + start, length);
+                }
+                else if (!matrix.TryGetSpan([i, start], length, out row))
+                {
+                    throw new UnreachableException("Every row of the matrix holds adjacent entries.");
+                }
+
+                ReadOnlySpan<double> entries;
+                // SAFETY: T is double here.
+                unsafe
+                {
+                    entries = MemoryMarshal.Cast<T, double>(row);
+                }
+
+                var remaining = numerators.Slice(start, length);
+                var component = -x[i];
+                if (length < ShortRow || !CompensatedLanes.IsHardwareAccelerated)
+                {
+                    // A call costs more than a few products, and emulated vector products cost more than these.
+                    for (var j = 0; j < length; j++)
+                    {
+                        remaining[j] = Math.FusedMultiplyAdd(entries[j], component, remaining[j]);
+                    }
+                }
+                else
+                {
+                    TensorPrimitives.FusedMultiplyAdd(entries, component, remaining, remaining);
+                }
+            }
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<double>.Shared.Return(rented);
+            }
+        }
+    }
+
+    private const int ShortRow = 8;
+
+    // The stored factors and most callers have rows of adjacent doubles.
+    private static bool TryReadRow<T>(ReadOnlyTensorSpan<T> matrix, int i, int start, int end, bool transpose,
+        out ReadOnlySpan<double> entries) where T : struct
+    {
+        if (typeof(T) != typeof(double) || transpose || start >= end
+            || !matrix.TryGetSpan([i, start], end - start, out var row))
+        {
+            entries = default;
+            return false;
+        }
+
+        // SAFETY: T is double here.
+        unsafe
+        {
+            entries = MemoryMarshal.Cast<T, double>(row);
+        }
+
+        if (!TensorPrimitives.IsFiniteAll(entries))
+        {
+            throw new NumericsArgumentException("All entries must be finite.", nameof(matrix));
+        }
+
+        return true;
+    }
+
+    // When all solved components are zero the numerator is exactly the RHS.
+    // Otherwise cancellation or division by a large diagonal can lose significant bits.
+    private static bool NeedsExactRow(bool nonzero, double sum, double result) =>
+        (nonzero && !double.IsNormal(sum)) || (sum != 0 && !double.IsNormal(result));
+
+    private static double DivideExactRow(in ExactProductSum sum, double diagonal, out bool underflowed)
+    {
+        var result = sum.GetSum(diagonal);
+        // An exactly zero numerator did not lose range in the subtraction or division.
+        underflowed = !double.IsNormal(result) && sum.Sign != 0;
+        return result;
+    }
+
+    private static ExactProductSum SumExtremeRow<T>(ReadOnlyTensorSpan<T> matrix, ReadOnlySpan<double> x,
+        int i, int start, int end, bool transpose, int stride, int[]? exponents = null) where T : struct, INumberBase<T>
     {
         // No single row scale can retain a tiny product alongside two overflowing
-        // terms that cancel. Accumulate exactly in units of double.Epsilon squared.
-        var numerator = InSubnormalUnits(x[i]) << -SubnormalExponent;
+        // terms that cancel. Round only after the division by the diagonal.
+        var sum = new ExactProductSum();
+        sum.AddProduct(x[i * stride], 1, exponents?[i] ?? 0);
         for (var j = start; j < end; j++)
         {
-            if (x[j] == 0)
+            if (x[j * stride] == 0)
             {
                 continue;
             }
 
             var entry = DenseMatrix.Read(transpose ? matrix[j, i] : matrix[i, j], nameof(matrix));
-            if (entry != 0)
-            {
-                numerator -= InSubnormalUnits(entry) * InSubnormalUnits(x[j]);
-            }
+            sum.AddProduct(-entry, x[j * stride], exponents?[j] ?? 0);
         }
 
-        return DivideInSubnormalUnits(numerator, InSubnormalUnits(diagonal));
+        return sum;
     }
 }

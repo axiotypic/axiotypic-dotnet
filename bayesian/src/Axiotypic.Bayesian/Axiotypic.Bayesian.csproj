@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics.GaussianProcesses/Axiotypic.Numerics.GaussianProcesses.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Modelling/Axiotypic.Modelling.csproj" />
     <InternalsVisibleTo Include="Axiotypic.Bayesian.Tests" />
   </ItemGroup>

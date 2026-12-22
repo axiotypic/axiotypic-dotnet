@@ -3,6 +3,9 @@
 
 using System.Buffers;
 using System.Numerics.Tensors;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
+using System.Runtime.Intrinsics.X86;
 
 namespace Axiotypic.Numerics;
 
@@ -249,7 +252,7 @@ public sealed class SavitzkyGolay
             throw new NumericsArgumentException("All samples must be finite.", nameof(values));
         }
 
-        var checkScale = maximum > 1e250 || minimum < 1e-250 || WideRange(minimum, maximum);
+        var checkScale = MayRescale(minimum, maximum);
         if (Derivative > PolynomialOrder || values.IsEmpty)
         {
             destination.Clear();
@@ -306,7 +309,18 @@ public sealed class SavitzkyGolay
         }
         else
         {
-            for (var i = first; i < end; i++)
+            // Without fused multiply-add instructions, the vector forms would emulate each one in software.
+            var i = first;
+            if (Vector256.IsHardwareAccelerated && Fma.IsSupported)
+            {
+                i = CentreValues256(values, destination, first, end, left, checkScale);
+            }
+            else if (Vector128.IsHardwareAccelerated && (Fma.IsSupported || AdvSimd.Arm64.IsSupported))
+            {
+                i = CentreValues128(values, destination, first, end, left, checkScale);
+            }
+
+            for (; i < end; i++)
             {
                 destination[i] = CentreValue(values.Slice(i - left, WindowLength), checkScale);
             }
@@ -445,15 +459,199 @@ public sealed class SavitzkyGolay
         return ScaleDerivative(sum, exponent);
     }
 
+    // Evaluates successive complete windows in the lanes of two vectors and returns the first output not
+    // written. Each lane repeats the unscaled sums of CentreValue, with the same fused multiply-adds in the
+    // same order, so it gives the same bits. When CentreValue might rescale or sum exactly any of the
+    // windows, Finish evaluates each of them again with CentreValue. Two independent sums keep both
+    // multiply-add units busy.
+    private int CentreValues256(ReadOnlySpan<double> values, Span<double> destination, int first, int end, int left,
+        bool checkScale)
+    {
+        var count = Vector256<double>.Count;
+        var half = WindowLength / 2;
+        var weights = _weights.AsSpan(0, half);
+        var last = WindowLength - 1;
+        var odd = int.IsOddInteger(Derivative);
+        var i = first;
+        for (; i <= end - 2 * count; i += 2 * count)
+        {
+            var window = values.Slice(i - left, WindowLength + 2 * count - 1);
+            var origin = Vector256.Create(window[half..]);
+            var nextOrigin = Vector256.Create(window[(half + count)..]);
+            var sum = Vector256<double>.Zero;
+            var nextSum = Vector256<double>.Zero;
+            for (var k = 0; k < weights.Length; k++)
+            {
+                var weight = Vector256.Create(weights[k]);
+                var low = window[k..];
+                var high = window[(last - k)..];
+                var low0 = Vector256.Create(low);
+                var low1 = Vector256.Create(low[count..]);
+                var high0 = Vector256.Create(high);
+                var high1 = Vector256.Create(high[count..]);
+                if (odd)
+                {
+                    sum = Vector256.FusedMultiplyAdd(weight, low0 - high0, sum);
+                    nextSum = Vector256.FusedMultiplyAdd(weight, low1 - high1, nextSum);
+                }
+                else
+                {
+                    sum = Vector256.FusedMultiplyAdd(weight, (low0 - origin) + (high0 - origin), sum);
+                    nextSum = Vector256.FusedMultiplyAdd(weight, (low1 - nextOrigin) + (high1 - nextOrigin), nextSum);
+                }
+            }
+
+            if (Derivative == 0)
+            {
+                sum = origin + sum;
+                nextSum = nextOrigin + nextSum;
+            }
+
+            sum.CopyTo(destination[i..]);
+            nextSum.CopyTo(destination[(i + count)..]);
+            Finish(window, destination.Slice(i, 2 * count), checkScale);
+        }
+
+        return i;
+    }
+
+    // The 128-bit form of CentreValues256.
+    private int CentreValues128(ReadOnlySpan<double> values, Span<double> destination, int first, int end, int left,
+        bool checkScale)
+    {
+        var count = Vector128<double>.Count;
+        var half = WindowLength / 2;
+        var weights = _weights.AsSpan(0, half);
+        var last = WindowLength - 1;
+        var odd = int.IsOddInteger(Derivative);
+        var i = first;
+        for (; i <= end - 2 * count; i += 2 * count)
+        {
+            var window = values.Slice(i - left, WindowLength + 2 * count - 1);
+            var origin = Vector128.Create(window[half..]);
+            var nextOrigin = Vector128.Create(window[(half + count)..]);
+            var sum = Vector128<double>.Zero;
+            var nextSum = Vector128<double>.Zero;
+            for (var k = 0; k < weights.Length; k++)
+            {
+                var weight = Vector128.Create(weights[k]);
+                var low = window[k..];
+                var high = window[(last - k)..];
+                var low0 = Vector128.Create(low);
+                var low1 = Vector128.Create(low[count..]);
+                var high0 = Vector128.Create(high);
+                var high1 = Vector128.Create(high[count..]);
+                if (odd)
+                {
+                    sum = Vector128.FusedMultiplyAdd(weight, low0 - high0, sum);
+                    nextSum = Vector128.FusedMultiplyAdd(weight, low1 - high1, nextSum);
+                }
+                else
+                {
+                    sum = Vector128.FusedMultiplyAdd(weight, (low0 - origin) + (high0 - origin), sum);
+                    nextSum = Vector128.FusedMultiplyAdd(weight, (low1 - nextOrigin) + (high1 - nextOrigin), nextSum);
+                }
+            }
+
+            if (Derivative == 0)
+            {
+                sum = origin + sum;
+                nextSum = nextOrigin + nextSum;
+            }
+
+            sum.CopyTo(destination[i..]);
+            nextSum.CopyTo(destination[(i + count)..]);
+            Finish(window, destination.Slice(i, 2 * count), checkScale);
+        }
+
+        return i;
+    }
+
+    // Completes the outputs of the windows that start in the first results.Length samples. The samples
+    // span every window, so their magnitude range bounds the range of each one. When that range would
+    // neither rescale nor need an exact sum, no window does, and only the derivative scale remains to apply.
+    // Otherwise CentreValue evaluates each window again.
+    private void Finish(ReadOnlySpan<double> samples, Span<double> results, bool checkScale)
+    {
+        if (checkScale)
+        {
+            var (minimum, maximum) = MagnitudeRange(samples);
+            if (MayRescale(minimum, maximum))
+            {
+                for (var j = 0; j < results.Length; j++)
+                {
+                    results[j] = CentreValue(samples.Slice(j, WindowLength), checkScale: true);
+                }
+
+                return;
+            }
+        }
+
+        if (Derivative != 0)
+        {
+            foreach (ref var result in results)
+            {
+                result = ScaleDerivative(result, 0);
+            }
+        }
+    }
+
+    // Whether some window drawn from samples with this magnitude range might need a scaled or exact sum.
+    // Without one, every window has the unscaled sums, as does every window of a subset of the samples.
+    private static bool MayRescale(double minimum, double maximum) =>
+        maximum > 1e250 || minimum < 1e-250 || WideRange(minimum, maximum);
+
     // Allow at most half a significand of precision loss in the offsets.
     // Exact zeros never lose precision when subtracted from the origin.
     private static bool WideRange(double minimum, double maximum) => maximum > minimum * (1 << 26);
 
+    // The vector loops find the same largest magnitude, and the same smallest nonzero one, as the scalar loop.
+    // A NaN sample makes the largest magnitude NaN on every path.
     private static (double Minimum, double Maximum) MagnitudeRange(ReadOnlySpan<double> samples)
     {
         var minimum = double.PositiveInfinity;
         var maximum = 0.0;
-        foreach (var sample in samples)
+        var i = 0;
+        if (samples.Length >= VectorKernels.MinimumLength && Vector256.IsHardwareAccelerated)
+        {
+            var infinity = Vector256.Create(double.PositiveInfinity);
+            var low = infinity;
+            var high = Vector256<double>.Zero;
+            for (; i <= samples.Length - Vector256<double>.Count; i += Vector256<double>.Count)
+            {
+                var magnitude = Vector256.Abs(Vector256.Create(samples[i..]));
+                high = Vector256.Max(high, magnitude);
+                var zero = Vector256.Equals(magnitude, Vector256<double>.Zero);
+                low = Vector256.Min(low, Vector256.ConditionalSelect(zero, infinity, magnitude));
+            }
+
+            for (var lane = 0; lane < Vector256<double>.Count; lane++)
+            {
+                maximum = Math.Max(maximum, high[lane]);
+                minimum = Math.Min(minimum, low[lane]);
+            }
+        }
+        else if (samples.Length >= VectorKernels.MinimumLength && Vector128.IsHardwareAccelerated)
+        {
+            var infinity = Vector128.Create(double.PositiveInfinity);
+            var low = infinity;
+            var high = Vector128<double>.Zero;
+            for (; i <= samples.Length - Vector128<double>.Count; i += Vector128<double>.Count)
+            {
+                var magnitude = Vector128.Abs(Vector128.Create(samples[i..]));
+                high = Vector128.Max(high, magnitude);
+                var zero = Vector128.Equals(magnitude, Vector128<double>.Zero);
+                low = Vector128.Min(low, Vector128.ConditionalSelect(zero, infinity, magnitude));
+            }
+
+            for (var lane = 0; lane < Vector128<double>.Count; lane++)
+            {
+                maximum = Math.Max(maximum, high[lane]);
+                minimum = Math.Min(minimum, low[lane]);
+            }
+        }
+
+        foreach (var sample in samples[i..])
         {
             var magnitude = Math.Abs(sample);
             maximum = Math.Max(maximum, magnitude);

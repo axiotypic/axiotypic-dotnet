@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -329,55 +330,194 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
         // Validate comparison enum eagerly using StringComparer.FromComparison.
         _ = StringComparer.FromComparison(comparison);
 
-        var patternToMatch = _pattern ?? string.Empty;
+        // Every token but `*` matches exactly one character, so the `*`s split the pattern into segments that each
+        // match a fixed number of characters. The first segment must match at the start of the value and the last
+        // at the end. Each segment between them can match at its first position after the segment before it: a
+        // later position only leaves less of the value for the segments after it. So no `*` needs to be revisited.
+        var pattern = _pattern ?? string.Empty;
         var patternIndex = 0;
         var valueIndex = 0;
-        var asteriskPatternIndex = -1;
-        var asteriskValueIndex = -1;
 
-        while (valueIndex < value.Length)
+        while (patternIndex < pattern.Length && pattern[patternIndex] != '*')
         {
-            if (patternIndex < patternToMatch.Length && patternToMatch[patternIndex] == '*')
-            {
-                asteriskPatternIndex = patternIndex++;
-                asteriskValueIndex = valueIndex;
-                continue;
-            }
-
-            var nextPatternIndex = patternIndex;
-            var nextValueIndex = valueIndex;
-
-            if (TryMatchToken(
-                    ref nextPatternIndex,
-                    ref nextValueIndex,
-                    patternToMatch,
-                    value,
-                    comparison))
-            {
-                patternIndex = nextPatternIndex;
-                valueIndex = nextValueIndex;
-                continue;
-            }
-
-            if (asteriskPatternIndex < 0)
+            if (!TryMatchToken(ref patternIndex, ref valueIndex, pattern, value, comparison))
             {
                 return false;
             }
-
-            // The token following the most recent `*` did not lead to a complete match. Let that
-            // `*` consume one more character and try the remainder of the pattern again. Retaining
-            // this backtracking point is necessary when the next literal occurs more than once in
-            // the value (for example, `*Editors` against `Editors Editors`).
-            patternIndex = asteriskPatternIndex + 1;
-            valueIndex = ++asteriskValueIndex;
         }
 
-        while (patternIndex < patternToMatch.Length && patternToMatch[patternIndex] == '*')
+        if (patternIndex == pattern.Length)
         {
-            patternIndex++;
+            return valueIndex == value.Length;
         }
 
-        return patternIndex >= patternToMatch.Length;
+        while (true)
+        {
+            var segmentStart = patternIndex + 1;
+            patternIndex = ReadSegment(pattern, segmentStart, out var segmentLength);
+
+            if (patternIndex == pattern.Length)
+            {
+                var tailStart = value.Length - segmentLength;
+                return tailStart >= valueIndex
+                    && MatchesAt(pattern, segmentStart, patternIndex, value, tailStart, comparison);
+            }
+
+            if (segmentLength > 0)
+            {
+                var index = IndexOfSegment(pattern, segmentStart, patternIndex, segmentLength, value, valueIndex, comparison);
+
+                if (index < 0)
+                {
+                    return false;
+                }
+
+                valueIndex = index + segmentLength;
+            }
+        }
+    }
+
+    // Returns the index of the next `*` from start, or the pattern's length, and the number of characters that the
+    // tokens before it match.
+    private static int ReadSegment(string pattern, int start, out int length)
+    {
+        length = 0;
+        var index = start;
+
+        while (index < pattern.Length && pattern[index] != '*')
+        {
+            index = SkipToken(pattern, index);
+            length++;
+        }
+
+        return index;
+    }
+
+    // Returns the index after the token, other than `*`, that starts at index.
+    private static int SkipToken(string pattern, int index)
+    {
+        return pattern[index] switch
+        {
+            '\\' => index + 2,
+
+            // IsValid has checked that the set is closed.
+            '[' => pattern.IndexOf(']', index + 1, StringComparison.Ordinal) + 1,
+            _ => index + 1,
+        };
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool MatchesAt(
+        string pattern,
+        int patternIndex,
+        int patternEnd,
+        string value,
+        int valueIndex,
+        StringComparison comparison)
+    {
+        while (patternIndex < patternEnd)
+        {
+            if (!TryMatchToken(ref patternIndex, ref valueIndex, pattern, value, comparison))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Returns the first index from start at which the segment matches, or -1.
+    private static int IndexOfSegment(
+        string pattern,
+        int segmentStart,
+        int segmentEnd,
+        int segmentLength,
+        string value,
+        int start,
+        StringComparison comparison)
+    {
+        var last = value.Length - segmentLength;
+        var candidate = start;
+
+        if (comparison == StringComparison.Ordinal)
+        {
+            // Jump between occurrences of the segment's longest run of literal characters.
+            var (runStart, runLength, runOffset) = FindLongestLiteralRun(pattern, segmentStart, segmentEnd);
+
+            if (runLength > 0)
+            {
+                var run = pattern.AsSpan(runStart, runLength);
+
+                while (candidate <= last)
+                {
+                    var found = value.AsSpan(candidate + runOffset, last - candidate + runLength).IndexOf(run);
+
+                    if (found < 0)
+                    {
+                        return -1;
+                    }
+
+                    candidate += found;
+
+                    // A segment of literals alone matches wherever its run does.
+                    if (runLength == segmentLength
+                        || MatchesAt(pattern, segmentStart, segmentEnd, value, candidate, comparison))
+                    {
+                        return candidate;
+                    }
+
+                    candidate++;
+                }
+
+                return -1;
+            }
+        }
+
+        for (; candidate <= last; candidate++)
+        {
+            if (MatchesAt(pattern, segmentStart, segmentEnd, value, candidate, comparison))
+            {
+                return candidate;
+            }
+        }
+
+        return -1;
+    }
+
+    // Finds the longest run of characters in the segment that match only themselves, with its offset in the
+    // characters that the segment matches.
+    private static (int Start, int Length, int Offset) FindLongestLiteralRun(string pattern, int segmentStart, int segmentEnd)
+    {
+        (int Start, int Length, int Offset) longest = default;
+        var runStart = segmentStart;
+        var runOffset = 0;
+        var offset = 0;
+        var index = segmentStart;
+
+        while (true)
+        {
+            if (index < segmentEnd && pattern[index] is not ('\\' or '[' or '?'))
+            {
+                index++;
+                offset++;
+                continue;
+            }
+
+            if (index - runStart > longest.Length)
+            {
+                longest = (runStart, index - runStart, runOffset);
+            }
+
+            if (index == segmentEnd)
+            {
+                return longest;
+            }
+
+            index = SkipToken(pattern, index);
+            offset++;
+            runStart = index;
+            runOffset = offset;
+        }
     }
 
     private static bool TryMatchToken(

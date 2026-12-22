@@ -1,0 +1,240 @@
+# Drawing in managed .NET
+
+**Design proposal.** `Axiotypic.Drawing` records 2D graphics once for replay at different sizes.
+A picture can be a small reusable symbol, an illustration or a complete page. It contains no
+series, axes, windows, application callbacks or platform handles. See the
+[family plan](drawing-typography-plan.md) for package boundaries and the reuse assessment.
+
+## A standalone drawing
+
+These are proposed APIs. Given a [Typography](typography.md) `TextStyle` with an explicit face,
+draw a report label. The name starts on the left. The value ends at x = 288 by its typographic
+advance. Both sit on the same baseline. The builder records commands immediately.
+
+```csharp
+using Axiotypic.Drawing;
+using Axiotypic.Drawing.Text;
+using Axiotypic.Typography;
+
+static Picture Label(TextStyle style, string name, string value)
+{
+    var left = TextLayout.SingleLine(name, style);
+    var right = TextLayout.SingleLine(value, style);
+    double valueX = 288 - right.Advance;
+    if (12 + left.Advance + 8 > valueX)
+        throw new ArgumentException("Label needs more space.", nameof(name));
+
+    var page = new PictureBuilder(new SizeD(300, 44));
+    page.FillRectangle(new RectD(0, 0, 300, 44), Colors.White);
+    page.DrawText(left, new PointD(12, 26), Colors.Black);
+    page.DrawText(right, new PointD(valueX, 26), Colors.Black);
+    page.DrawLine(new PointD(12, 36), new PointD(288, 36), new Pen(Colors.Gray, 1));
+    return page.Build();
+}
+```
+
+```fsharp
+open Axiotypic.Drawing
+open Axiotypic.Drawing.Text
+open Axiotypic.Typography
+
+let label (style: TextStyle) (name: string) (value: string) =
+    let left = TextLayout.SingleLine(name, style)
+    let right = TextLayout.SingleLine(value, style)
+    let valueX = 288. - right.Advance
+    if 12. + left.Advance + 8. > valueX then
+        invalidArg "name" "Label needs more space."
+
+    let page = PictureBuilder(SizeD(300., 44.))
+    page.FillRectangle(RectD(0., 0., 300., 44.), Colors.White)
+    page.DrawText(left, PointD(12., 26.), Colors.Black)
+    page.DrawText(right, PointD(valueX, 26.), Colors.Black)
+    page.DrawLine(PointD(12., 36.), PointD(288., 36.), Pen(Colors.Gray, 1.))
+    page.Build()
+```
+
+The example checks spacing between advances. For italic or accented text also test translated ink
+bounds against the clip and each other. The report decides whether to wrap, shorten or reject a
+label. Drawing has no opinion on that choice.
+
+## A small recording API
+
+| Type or operation | Contract to test |
+| --- | --- |
+| `PointD`, `SizeD`, `RectD`, `Affine2D` | Immutable double-precision values in logical coordinates. Separate points, displacements and sizes. Define rectangle arguments as x, y, width, height. Reject non-finite inputs and negative sizes. |
+| `Rgba32`, `Pen` | Straight sRGB bytes in RGBA order. A pen carries color, width, join, cap, miter limit and an optional copied dash pattern with phase. Start with solids. |
+| `PathBuilder` → `Path2D` | Move, line, quadratic, cubic and close. Multiple contours, explicit fill rule and deterministic treatment of open paths. Preserve curves until a renderer needs edges. |
+| `PictureBuilder` → `Picture` | Ordered fills, strokes, polylines, symbol batches, clipped subpictures and text via an extension. `Build` snapshots the current state. Further edits cannot alter earlier pictures. |
+| `DrawPicture(picture, transform, clip)` | Nest a frozen picture at an affine transform. State changes stay local. Define a child clip in child coordinates and intersect with the parent clip after transformation. |
+| `DrawSymbols(symbol, positions)` | Store one immutable geometry and a copied run of positions. Support arrays and synchronous span overloads. Avoid one managed object per marker. |
+| `SvgWriter.Write(picture, stream)` | Standalone vector output. Stable ordering and IDs, exact outlines by default, text elements on request and explicit metadata. |
+| `Rasterizer.Render`, `RenderInto` and `PngWriter.Write` | Second increment. Separate the owned bitmap, caller-supplied destination and encoded stream use cases. All consume the same `Picture`. |
+
+Use a top-left origin, x to the right, y down, and 96 logical units per inch for physical export.
+Map a point through the child transform and then its parent. Test a translation followed by a scale
+against the reverse order. A positive quarter turn sends a rightward vector down. Expose
+`TryInvert` for point queries and fail for singular transforms. Keep logical dimensions independent
+of the pixel scale. A print output six inches wide at 300 pixels per inch needs 1800 pixels.
+
+Build paths from contiguous command and coordinate buffers. Give public callers normal array and
+span overloads, distinct names for scalar and batch operations and one unambiguous constructor for
+each common shape. F# callers can build reusable values with ordinary functions. Compile both
+consumer suites in every release. Add an F# composition module when examples identify repeated
+boilerplate. Keep the mutable builder local and single-threaded. Frozen pictures are shareable
+across threads. Never retain a borrowed span or invoke caller code during replay.
+
+### Bounds, clips and strokes
+
+Distinguish the layout extent of a picture, its geometric bounds and conservative ink bounds.
+Include curve extrema between endpoints. Stroke bounds account for caps, joins, miter limits and
+transforms. Cull only if the conservative bound misses the clip. A zero-area fill can still have a
+visible stroke. Convert very large off-screen segments to a bounded device representation before
+indexing pixels.
+
+Use [SVG painting rules](https://www.w3.org/TR/SVG2/painting.html) as the reference for fill rules,
+joins and dashes. Close open subpaths for filling while preserving open stroke ends. Restart dash
+phase at a new subpath and preserve it through clipping. Test a self-intersection and nested contours
+under even-odd and nonzero fill. Start with rectangular clips. Arbitrary polygon intersection can
+wait for a concrete use such as cutting a diagram shape into regions.
+
+### Text bridge
+
+`Axiotypic.Drawing.Text` supplies `DrawText` for a positioned line. Use the first baseline origin
+as the anchor. Resolve each distinct font instance and glyph once into a local path definition.
+Record placements, original text, styling and accessible labels alongside the geometry. A space
+advances the pen without painting. The [glyph placement contract](typography.md#coordinates-and-metrics)
+handles the y-axis change. Neither exporter remeasures glyphs.
+
+Keep the frozen picture independent of the original parser, font stream and caches. Give repeated
+glyphs one path definition per picture or shared immutable subpicture. A picture containing glyph
+geometry still works after its font source is closed. The vector output policy determines whether
+to emit the outlines or request text rendering in the viewer. Respect the face's allowed uses.
+
+## Output choices
+
+### SVG
+
+Use `XmlWriter` with escaped content, stable identifiers, a view box, clips, title and description.
+Write path coordinates in invariant culture using `TryFormat`. Choose precision against the
+requested logical error bound. Avoid rounding nearby coordinates into one. Reuse symbol definitions
+and keep output free of scripts and external resources.
+
+* **Outlines** are the default. They use the recorded paths and placements, with one definition
+  for each distinct glyph. Put the original string in a title on each label's group, and in the
+  description of the document. The figure then looks the same in every viewer, needs no font on
+  the reader's machine and matches the later bitmap. A viewer's find command will not match an
+  outlined label, and the file can be larger.
+* **Text elements** are an option, `SvgOptions.Text`. They use [SVG text](https://www.w3.org/TR/SVG2/text.html)
+  with the original string and direction. The label stays selectable, but the viewer picks the
+  font and shapes it again, so widths and line ends can differ from the layout. Name a font family
+  the caller supplies. Reject the option when the picture needs exact appearance.
+* **Mixed output**, later, accepts already rendered image data for selected groups. Let the caller
+  or Raster package coordinate the two writers. SVG must remain usable without a rasterizer.
+
+### Bitmaps
+
+Bitmaps arrive in the increment after the first SVG release. The contract is set out now because
+the same picture must serve both writers.
+
+```csharp
+using Axiotypic.Drawing.Raster;
+
+SvgWriter.Write(picture, svg);
+PngWriter.Write(picture, png, scale: 2);
+using var bitmap = Rasterizer.Render(picture, scale: 1);
+bitmap.CopyPixelsTo(destination, stride);
+```
+
+```fsharp
+open Axiotypic.Drawing.Raster
+
+let export (picture: Picture) (svg: System.IO.Stream) (png: System.IO.Stream) =
+    SvgWriter.Write(picture, svg)
+    PngWriter.Write(picture, png, scale = 2)
+```
+
+Round each positive scaled dimension up once. Reject zero area for a bitmap, invalid scale,
+overflow and excess memory before renting a buffer. Output rows are top to bottom with straight
+RGBA8 in sRGB. With positive stride in bytes, require `stride >= 4 * width` and at least
+`(height - 1) * stride + 4 * width` bytes. Use checked arithmetic. Do not read or write caller
+padding. Specify transparent black when alpha is zero. For a solid background, composite before
+quantizing. Keep streams open. A partial write on cancellation must be reported.
+
+The owned bitmap provides synchronous read-only row access until disposal. Offer `RenderInto`
+for applications that already own the destination. A PNG writer can process bands of rows without
+an entire image buffer. The [dense plot comparison](plotting-rendering.md#a-file-size-comparison)
+gives a starting workload.
+
+### Geometry and pixels
+
+1. **Prepare paths.** Use double precision for logical coordinates. Store move, line, quadratic,
+   cubic and close commands in contiguous buffers with offsets per path. Use `ReadOnlySpan<T>`
+   during traversal. Compose device transforms with
+   `Matrix3x2` and `Vector2` where single precision meets the pixel error budget. Keep a double
+   path for large offsets. Clip before converting extreme values to integer pixel indices.
+2. **Generate coverage.** Start with spans of opaque rectangles, discs for points and stroked
+   polylines. Expand strokes into outlines with explicit caps, joins and a miter limit. Flatten
+   curves adaptively in device space with a depth limit. Fill contours by scanline with a consistent
+   half-open edge rule and nonzero winding. Include holes in glyphs. Validate antialiasing against
+   a slow supersampled reference on small fixtures. Avoid a full supersampled image for large plots.
+3. **Composite.** Multiply coverage by opacity and apply source-over on premultiplied components
+   in encoded sRGB. SVG viewers blend this way by default, so a half-covered black edge on white
+   is 128 in both outputs. Linear light gives 188 there, which thins dark text and lines and
+   makes the PNG disagree with the SVG. Offer linear-light compositing later as a named option
+   with its own expected images. Test transparent, opaque and
+   overlapping marks against known values. Maintain paint order per tile. A solid run can use
+   `Span<T>.Fill`. Benchmark [`Vector<T>`](https://learn.microsoft.com/en-us/dotnet/standard/simd)
+   for blending and row conversion with a scalar fallback and a tail shorter than one vector. The
+   [CI job without SIMD](../.github/workflows/ci.yml) covers the fallback.
+4. **Bound storage.** Use a checked size and `IMemoryOwner<byte>` for an owned bitmap. Keep scratch
+   edges, coverage and color in bounded row or tile buffers. An `ArrayPool<T>` rental can exceed
+   the requested length. Slice and initialize the used region, return it in `finally` and never
+   publish pooled padding. A PNG-only call can pass final rows directly to its encoder.
+
+Follow [source-over compositing](https://www.w3.org/TR/compositing-1/) with explicit color space.
+Group opacity applies once after compositing an isolated group. Multiplying child opacities
+individually changes overlaps. The [reference check](drawing-typography-reference.fsx) gives two
+different expected pixels for this case, and the 128 and 188 for the half-covered edge. Require
+agreement between geometry and pixel output on positions and coverage. A viewer's color interpolation or text rasterization
+can differ. Do not promise identical screenshots across SVG viewers.
+
+### PNG encoding
+
+Own the PNG framing and row filters. Take DEFLATE from the framework. Implement the encoder
+independently of shape drawing. Accept final RGBA rows so both an owned
+bitmap and a streaming renderer can use it. Keep PNG framing, row filtering and compression
+independently testable.
+
+1. Start with non-interlaced RGBA8. Use `BinaryPrimitives` to write big-endian fields and
+   `System.IO.Hashing.Crc32` over each chunk type and payload. Emit the numeric checksum in PNG
+   byte order. Use `Stream` at the API boundary and bounded buffered writes internally.
+2. Compare the five PNG row filters on flat fills, gradients, labels and scatter. Retain the
+   previous unfiltered row. Include filter bytes in the compressed input. In the
+   [dense scatter measurement](plotting-rendering.md#a-file-size-comparison) the Up filter won
+   until the field filled and then lost, so choose by trial on each image.
+3. Write one [zlib stream](https://www.rfc-editor.org/rfc/rfc1950) with the framework's
+   `ZLibStream`, spanning bounded IDAT chunks. It uses the zlib inside the .NET runtime, which the
+   [managed rule](drawing-typography-plan.md#the-dependency-boundary) allows, and it ran in the
+   browser probe with no workload. The [reference](plotting-bitmap-reference.cs) shows the framing
+   around it. Do not write or adopt a second DEFLATE. Test a bounded working set and
+   incompressible rows. Never reset the compression state at a chunk boundary. Finish with IEND.
+4. Verify with an independent decoder and published format fixtures. Check every channel, chunk
+   checksum, filter, truncated output handling, non-seekable streams and cancellation. Track bytes,
+   time and peak working storage separately. Compressed bytes can differ between runtime versions,
+   so compare decoded pixels and never the file. The packages add no native codec or external
+   executable.
+
+## Delivery and verification
+
+| Stage | Deliverable | Gate |
+| --- | --- | --- |
+| Geometry, first release | Paths, affine transforms, bounds, immutable subpictures and SVG | An unlabeled icon with a hole, nested clip and rotated copy exports without Typography or Raster. |
+| Integration, first release | Text bridge, outlined SVG labels, report label and first two plots | Same glyph origins and clips in the SVG and in the raster prototype. Mutating input arrays and closing font streams leave the output unchanged. |
+| Software rendering, second increment | Opaque spans, coverage, antialiased strokes, composition, pixel copy and PNG | Tiny reference pixels, transparent overlaps, seams between tiles, off-screen geometry, odd strides, cancellation and vector tails pass. Same glyph origins and clips at 1× and 2×. Compare decoded channels independently. |
+| Later | Gradients, isolated groups, bitmap placement, mixed SVG, image resampling and path operations | Add each with a real consumer, a precision policy and a cost measurement. Defer SVG import, PDF and a general image processing framework. |
+
+Separate the costs of recording, flattening, glyph reuse, coverage, compositing, SVG encoding and
+PNG compression. Include repeated symbols, long clipped polylines, sparse and dense diagrams,
+opaque and translucent fills and a blank background. Measure storage per vertex, allocations per
+picture, peak scratch bytes and repeated replay time. Require deterministic command order across
+worker counts. Parallelize disjoint tiles only after measuring the scalar baseline.

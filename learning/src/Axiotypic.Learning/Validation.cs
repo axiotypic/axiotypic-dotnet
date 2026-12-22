@@ -1,0 +1,132 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Learning;
+
+/// <summary>Evaluates a regressor by fitting it afresh on each training partition.</summary>
+public static class Validation
+{
+    /// <summary>Runs K-fold cross-validation with root mean squared error.</summary>
+    public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
+        double[] targets, KFoldSplit split)
+        where TModel : IRegressionModel
+        => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError);
+
+    /// <summary>Runs K-fold cross-validation with root mean squared error and the specified fit options.</summary>
+    public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
+        double[] targets, KFoldSplit split, FitOptions? options)
+        where TModel : IRegressionModel
+        => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, options);
+
+    /// <summary>Runs cancelable K-fold cross-validation with root mean squared error.</summary>
+    public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
+        double[] targets, KFoldSplit split, CancellationToken cancellationToken)
+        where TModel : IRegressionModel
+        => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, null, cancellationToken);
+
+    /// <summary>Runs cancelable K-fold cross-validation with root mean squared error and specified fit options.</summary>
+    public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
+        double[] targets, KFoldSplit split, FitOptions? options, CancellationToken cancellationToken)
+        where TModel : IRegressionModel
+        => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, options, cancellationToken);
+
+    /// <summary>Runs K-fold cross-validation, scoring each fold and the complete set of predictions.</summary>
+    /// <remarks>
+    /// Each fit receives only training rows, in source order. With multiple workers the plan and metric
+    /// must support concurrent calls. Each fit uses one worker. A failed fold aborts the run.
+    /// </remarks>
+    public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
+        double[] targets, KFoldSplit split, RegressionMetric metric, FitOptions? options = null,
+        CancellationToken cancellationToken = default)
+        where TModel : IRegressionModel
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(features);
+        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(split);
+        ArgumentNullException.ThrowIfNull(metric);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var run = FitOptions.Resolve(options);
+        var (rows, columns) = DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets);
+        if (split.Folds > rows)
+        {
+            throw new ArgumentException("Each fold needs at least one held-out observation.", nameof(split));
+        }
+
+        var seed = run.Seed!.Value;
+        var assignments = split.Assignments(rows, seed);
+        var predictions = new double[rows];
+        var scores = new double[split.Folds];
+        var fitOptions = run with { MaxDegreeOfParallelism = 1 };
+        if (run.MaxDegreeOfParallelism == 1)
+        {
+            for (var fold = 0; fold < split.Folds; fold++)
+            {
+                EvaluateFold(fold);
+            }
+        }
+        else
+        {
+            var workers = new ParallelOptions
+            {
+                MaxDegreeOfParallelism = Math.Min(run.MaxDegreeOfParallelism, split.Folds),
+                CancellationToken = cancellationToken,
+            };
+            _ = Parallel.For(0, split.Folds, workers, EvaluateFold);
+        }
+
+        // Reduce in source order after all disjoint writes have completed.
+        cancellationToken.ThrowIfCancellationRequested();
+        var pooled = metric(targets, predictions);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new(seed, assignments, predictions, scores, pooled);
+
+        void EvaluateFold(int fold)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var testCount = split.HeldOutCount(rows, fold);
+            var trainCount = rows - testCount;
+            var trainFeatures = new double[checked(trainCount * columns)];
+            var trainTargets = new double[trainCount];
+            var testFeatures = new double[checked(testCount * columns)];
+            var testTargets = new double[testCount];
+            var testRows = new int[testCount];
+            var source = features.AsReadOnlyTensorSpan();
+            var trainIndex = 0;
+            var testIndex = 0;
+            for (var row = 0; row < rows; row++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var heldOut = assignments[row] == fold;
+                var index = heldOut ? testIndex++ : trainIndex++;
+                var destination = heldOut ? testFeatures : trainFeatures;
+                DenseData.CopyRow(source, row, destination.AsSpan(index * columns, columns));
+
+                if (heldOut)
+                {
+                    testRows[index] = row;
+                    testTargets[index] = targets[row];
+                }
+                else
+                {
+                    trainTargets[index] = targets[row];
+                }
+            }
+
+            var training = Tensor.Create(trainFeatures, [trainCount, columns]);
+            var model = plan.Fit(training, trainTargets, fitOptions, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            var estimates = new double[testCount];
+            model.PredictInto(testFeatures.AsReadOnlyTensorSpan([testCount, columns]), estimates);
+            cancellationToken.ThrowIfCancellationRequested();
+            scores[fold] = metric(testTargets, estimates);
+            for (var i = 0; i < testCount; i++)
+            {
+                predictions[testRows[i]] = estimates[i];
+            }
+        }
+    }
+}

@@ -1,0 +1,83 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Numerics.GaussianProcesses;
+
+// Factor into caller-owned workspace. Leapfrog evaluations retain the lower triangle
+// for the reverse sweep and never allocate an n-by-n array per step.
+internal static class GaussianProcessFactor
+{
+    internal static bool TryFactor(ReadOnlySpan<double> inputs, GaussianProcessKernel kernel, double scale,
+        double variance, double diagonal, Span<double> lower)
+    {
+        if (!(scale > 0 && variance > 0 && diagonal >= 0) || !double.IsFinite(scale) ||
+            !double.IsFinite(variance + diagonal))
+        {
+            return false;
+        }
+
+        var n = inputs.Length;
+        for (var i = 0; i < n; i++)
+        {
+            var row = lower.Slice(i * n, n);
+            for (var j = 0; j <= i; j++)
+            {
+                var covariance = i == j ? variance + diagonal
+                    : variance * StationaryCovariance.Correlation(kernel, inputs[i], inputs[j], scale, out _);
+                var residual = covariance - TensorPrimitives.Dot<double>(row[..j], lower.Slice(j * n, j));
+                if (i == j)
+                {
+                    if (!(residual > 0) || !double.IsFinite(residual))
+                    {
+                        return false;
+                    }
+
+                    row[j] = Math.Sqrt(residual);
+                }
+                else
+                {
+                    row[j] = residual / lower[j * n + j];
+                }
+            }
+        }
+
+        return true;
+    }
+
+    internal static void SolveLower(ReadOnlySpan<double> lower, ReadOnlySpan<double> right, Span<double> result)
+    {
+        var n = right.Length;
+        for (var i = 0; i < n; i++)
+        {
+            var residual = right[i] - TensorPrimitives.Dot<double>(lower.Slice(i * n, i), result[..i]);
+            result[i] = residual / lower[i * n + i];
+        }
+    }
+
+    internal static void SolveTranspose(ReadOnlySpan<double> lower, Span<double> result)
+    {
+        var n = result.Length;
+        for (var i = n - 1; i >= 0; i--)
+        {
+            result[i] /= lower[i * n + i];
+            for (var j = 0; j < i; j++)
+            {
+                result[j] -= result[i] * lower[i * n + j];
+            }
+        }
+    }
+
+    internal static double LogLikelihood(ReadOnlySpan<double> lower, ReadOnlySpan<double> whitened)
+    {
+        var n = whitened.Length;
+        var value = -0.5 * (n * Math.Log(2 * Math.PI) + TensorPrimitives.Dot(whitened, whitened));
+        for (var i = 0; i < n; i++)
+        {
+            value -= Math.Log(lower[i * n + i]);
+        }
+
+        return value;
+    }
+}

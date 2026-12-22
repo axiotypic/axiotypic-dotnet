@@ -53,7 +53,9 @@ padded, sliced and broadcast inputs. It borrows unit-stride vectors directly and
 one pooled buffer for other strides. It keeps each value in the original element type so
 the variance kernel can distinguish nearby large integers. The existing SIMD path for
 `int` means and sums widens to `long` when the vector has at most 2²² elements. This bound
-keeps all partial sums exactly representable in double precision.
+keeps all partial sums exactly representable in double precision. Means, variances and
+standard deviations of `double` vectors use eight running sums with SIMD. They add in a
+fixed order, so the results do not depend on the processor or the layout.
 
 Run the allocation and timing benchmarks from the repository root.
 

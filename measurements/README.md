@@ -38,7 +38,7 @@ Axiotypic package shares one version and comes from feedz.io.
 3. Read the [release notes](https://github.com/axiotypic/axiotypic-dotnet/releases) for changes since 0.3.0.
 
 Before each release, the [package checks](eng/README.md) compare the public APIs of all three packages with a
-baseline release, now 0.3.0, and read its version 1 exchange fixtures. Existing catalogs, batches and datasets
+baseline release, now 0.19.0, and read its version 1 exchange fixtures. Existing catalogs, batches and datasets
 need no migration. Package versions and variable revisions are independent. Keep the same definition ID when
 upgrading the library alone.
 

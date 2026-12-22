@@ -209,6 +209,51 @@ public sealed class SavitzkyGolayTests
         }
     }
 
+    // A complete window filtered on its own gives one interior output, which is evaluated alone. A longer
+    // signal evaluates several interior outputs at a time, and each must have exactly the same bits.
+    [Theory]
+    [InlineData(2, 1, 0)]
+    [InlineData(4, 2, 1)]
+    [InlineData(5, 2, 0)]
+    [InlineData(7, 3, 1)]
+    [InlineData(8, 3, 2)]
+    [InlineData(11, 4, 3)]
+    [InlineData(21, 3, 0)]
+    public void InteriorOutputsMatchWindowsEvaluatedAlone(int window, int order, int derivative)
+    {
+        var random = new Pcg64Dxsm(window * 100 + order * 10 + derivative);
+        Func<int, double>[] signals =
+        [
+            i => Math.Sin(i / 8.0) + 0.05 * Math.Cos(i * 1.3),
+            i => 1e6 + random.NextDouble(),
+            // Tiny and large samples make some windows wide, so they take the exact path.
+            i => i % 17 == 3 ? 1e-12 * (random.NextDouble() - 0.5) : i % 23 == 5 ? 1e9 : random.NextDouble(),
+            // Some windows reach the scaled range and the others do not.
+            i => i % 31 == 7 ? 3e252 : 1e245 * (random.NextDouble() + 0.5),
+            i => 1e-280 * (1 + random.NextDouble()),
+            i => double.Epsilon * Math.Floor(random.NextDouble() * 2000 - 1000),
+            i => i % 3 == 0 ? -0.0 : i % 3 == 1 ? 0.0 : 1.5,
+        ];
+
+        var filter = SavitzkyGolay.Create(window, order, derivative, delta: 0.375);
+        var right = window / 2;
+        var left = window - right - 1;
+        foreach (var signal in signals)
+        {
+            foreach (var length in new[] { window + 1, window + 6, window + 37 })
+            {
+                var values = Enumerable.Range(0, length).Select(signal).ToArray();
+                var filtered = filter.Filter(values, SavitzkyGolayMode.Mirror);
+                for (var i = left; i < length - right; i++)
+                {
+                    var alone = filter.Filter(values.AsSpan(i - left, window), SavitzkyGolayMode.Mirror)[left];
+                    Assert.True(BitConverter.DoubleToInt64Bits(alone) == BitConverter.DoubleToInt64Bits(filtered[i]),
+                        $"Output {i} of {length} is {filtered[i]:R}, not {alone:R}.");
+                }
+            }
+        }
+    }
+
     [Fact]
     public void InvalidArgumentsAreRejectedBeforeWriting()
     {
@@ -246,5 +291,21 @@ public sealed class SavitzkyGolayTests
             filter.Filter(buffer, buffer, SavitzkyGolayMode.Constant, bad));
         Assert.Throws<NumericsArgumentException>("values", () => filter.Filter([1, 2, bad], buffer));
         Assert.Equal<double[]>([1, 2, 3], buffer);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void RejectsANonfiniteSampleAtAnyPositionOfALongSignal(double bad)
+    {
+        var filter = SavitzkyGolay.Create(5, 2);
+        var values = new double[37];
+        for (var position = 0; position < values.Length; position++)
+        {
+            Array.Fill(values, 1.0);
+            values[position] = bad;
+            Assert.Throws<NumericsArgumentException>("values", () => filter.Filter(values));
+        }
     }
 }

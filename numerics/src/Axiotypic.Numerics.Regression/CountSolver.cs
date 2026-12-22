@@ -87,6 +87,9 @@ internal sealed class CountSolver
     private readonly double[] _working;
     private readonly double[] _tailScore;
     private readonly double[] _change;
+    private readonly double[] _columns;
+    private readonly double[] _eta;
+    private readonly double[] _partial;
 
     private CountSolver(RegressionSpec spec)
     {
@@ -100,6 +103,9 @@ internal sealed class CountSolver
         _working = new double[_n];
         _tailScore = new double[_p];
         _change = new double[_n];
+        _columns = new double[_design.Length];
+        _eta = new double[_n];
+        _partial = new double[_n];
         for (var j = 0; j < _p; j++)
         {
             for (var i = 0; i < _n; i++)
@@ -150,6 +156,15 @@ internal sealed class CountSolver
         // Work with coefficients of the orthonormal left factor U. Predictors far from zero or strongly
         // correlated would otherwise cancel in Xβ and hide the final decreases in deviance.
         design.GetU().CopyTo(_design);
+        // A column-major copy lets each linear predictor accumulate in passes over the observations.
+        for (var i = 0; i < _n; i++)
+        {
+            for (var j = 0; j < _p; j++)
+            {
+                _columns[j * _n + i] = _design[i * _p + j];
+            }
+        }
+
         var beta = Initial();
         var next = new double[_p];
         var direction = new double[_p];
@@ -162,9 +177,9 @@ internal sealed class CountSolver
             }
 
             var largest = 0.0;
+            Predict(direction, _change);
             for (var i = 0; i < _n; i++)
             {
-                _change[i] = TensorPrimitives.Dot<double>(Row(i), direction);
                 largest = Math.Max(largest, Math.Abs(_change[i]));
             }
 
@@ -271,6 +286,27 @@ internal sealed class CountSolver
     private double OffsetAt(int i) => _spec.Offset is { } offset ? offset.Values[i] : 0;
     private ReadOnlySpan<double> Row(int i) => _design.AsSpan(i * _p, _p);
 
+    // Computes U times the coefficients one column at a time. From four columns, alternate
+    // between two sums, which keeps the rounding error within that of a vectorized dot product.
+    private void Predict(ReadOnlySpan<double> coefficients, Span<double> destination)
+    {
+        var chains = _p < 4 ? 1 : 2;
+        for (var c = 0; c < chains; c++)
+        {
+            var sum = c == 0 ? destination : _partial;
+            TensorPrimitives.Multiply(_columns.AsSpan(c * _n, _n), coefficients[c], sum);
+            for (var j = c + chains; j < _p; j += chains)
+            {
+                TensorPrimitives.FusedMultiplyAdd(_columns.AsSpan(j * _n, _n), coefficients[j], sum, sum);
+            }
+        }
+
+        if (chains == 2)
+        {
+            TensorPrimitives.Add(destination, _partial, destination);
+        }
+    }
+
     private double Evaluate(ReadOnlySpan<double> beta, bool update, out double logMass)
     {
         logMass = 0;
@@ -280,10 +316,11 @@ internal sealed class CountSolver
             Array.Clear(_tailScore);
         }
 
+        Predict(beta, _eta);
         for (var i = 0; i < _n; i++)
         {
             var x = Row(i);
-            var eta = TensorPrimitives.Dot(x, beta) + OffsetAt(i);
+            var eta = _eta[i] + OffsetAt(i);
             if (!double.IsFinite(eta))
             {
                 return double.PositiveInfinity;
@@ -411,7 +448,8 @@ internal sealed class CountSolver
             TensorPrimitives.Divide(factor.AsSpan(j * _p, _p), _scale[j], factor.AsSpan(j * _p, _p));
         }
 
-        if (beta.Any(v => !double.IsFinite(v)) || factor.Any(v => !double.IsFinite(v)))
+        // Both arrays are nonempty, as IsFiniteAll requires: the SVD above needs at least one column.
+        if (!TensorPrimitives.IsFiniteAll<double>(beta) || !TensorPrimitives.IsFiniteAll<double>(factor))
         {
             return new(FitStatus.NotConverged, iterations);
         }

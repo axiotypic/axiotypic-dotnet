@@ -4,6 +4,7 @@
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
@@ -12,6 +13,9 @@ internal static class DenseMatrix
 {
     // The gap between 1 and the next double.
     public const double MachineEpsilon = 2.2204460492503131e-16;
+
+    private const string RangeExceeded = "The calculation exceeded the range of double precision.";
+    private const string NonFiniteEntries = "All entries must be finite.";
 
     public static (int Rows, int Columns) Shape<T>(ReadOnlyTensorSpan<T> matrix, bool square = false,
         [CallerArgumentExpression(nameof(matrix))] string? name = null)
@@ -31,6 +35,11 @@ internal static class DenseMatrix
         where T : struct, INumberBase<T>
     {
         var result = new double[checked(rows * columns)];
+        if (CopyRows(matrix, rows, columns, columnMajor, result, name))
+        {
+            return result;
+        }
+
         for (var i = 0; i < rows; i++)
         {
             for (var j = 0; j < columns; j++)
@@ -42,12 +51,98 @@ internal static class DenseMatrix
         return result;
     }
 
+    // Reads rows of adjacent entries as spans, as a dense, padded or broadcast view provides.
+    // Entries are read in the order of the element loop. Returns false when the rows are not adjacent.
+    private static bool CopyRows<T>(ReadOnlyTensorSpan<T> matrix, int rows, int columns, bool columnMajor,
+        double[] result, string? name) where T : struct, INumberBase<T>
+    {
+        var isDouble = typeof(T) == typeof(double);
+        ReadOnlySpan<T> all = default;
+        var dense = matrix.IsDense && matrix.TryGetSpan([0, 0], result.Length, out all);
+        if (isDouble && dense)
+        {
+            if (columnMajor)
+            {
+                Transpose(AsDoubles(all), rows, columns, result);
+            }
+            else
+            {
+                AsDoubles(all).CopyTo(result);
+            }
+        }
+        else
+        {
+            for (var i = 0; i < rows; i++)
+            {
+                ReadOnlySpan<T> row;
+                if (dense)
+                {
+                    row = all.Slice(i * columns, columns);
+                }
+                else if (!matrix.TryGetSpan([i, 0], columns, out row))
+                {
+                    // Every row has the same layout, so this happens only for the first row.
+                    return false;
+                }
+
+                if (isDouble && !columnMajor)
+                {
+                    AsDoubles(row).CopyTo(result.AsSpan(i * columns, columns));
+                    continue;
+                }
+
+                for (var j = 0; j < columns; j++)
+                {
+                    result[columnMajor ? j * rows + i : i * columns + j] =
+                        isDouble ? double.CreateTruncating(row[j]) : Read(row[j], name);
+                }
+            }
+        }
+
+        // A double needs no conversion, so one check of the copy finds any entry that Read rejects.
+        if (isDouble && !VectorKernels.AllFinite(result))
+        {
+            throw new NumericsArgumentException(NonFiniteEntries, name);
+        }
+
+        return true;
+
+        static ReadOnlySpan<double> AsDoubles(ReadOnlySpan<T> values)
+        {
+            // SAFETY: the caller checked that T is double.
+            unsafe
+            {
+                return MemoryMarshal.Cast<T, double>(values);
+            }
+        }
+    }
+
+    // Writes a row-major matrix in column-major order. A block of rows stays in cache
+    // while each column receives a run of adjacent entries.
+    private static void Transpose(ReadOnlySpan<double> source, int rows, int columns, Span<double> destination)
+    {
+        const int BlockRows = 16;
+        for (var first = 0; first < rows; first += BlockRows)
+        {
+            var count = Math.Min(BlockRows, rows - first);
+            var block = source.Slice(first * columns, count * columns);
+            for (var j = 0; j < columns; j++)
+            {
+                var column = destination.Slice(j * rows + first, count);
+                for (var k = 0; k < column.Length; k++)
+                {
+                    column[k] = block[k * columns + j];
+                }
+            }
+        }
+    }
+
     public static double Read<T>(T value, string? name) where T : struct, INumberBase<T>
     {
         var number = NumericsNumberHelper.ConvertInputChecked<T, double>(value);
         if (!double.IsFinite(number))
         {
-            throw new NumericsArgumentException("All entries must be finite.", name);
+            throw new NumericsArgumentException(NonFiniteEntries, name);
         }
 
         return number;
@@ -66,17 +161,23 @@ internal static class DenseMatrix
             throw new NumericsArgumentException("The destination is too short.", nameof(destination));
         }
 
-        foreach (var value in vector)
+        if (!VectorKernels.AllFinite(vector))
         {
-            if (!double.IsFinite(value))
-            {
-                throw new NumericsArgumentException("All vector entries must be finite.", vectorName);
-            }
+            throw new NumericsArgumentException("All vector entries must be finite.", vectorName);
         }
     }
 
     public static double CheckResult(double value) => double.IsFinite(value)
-        ? value : throw new OverflowException("The calculation exceeded the range of double precision.");
+        ? value : throw new OverflowException(RangeExceeded);
+
+    /// <summary>Throws <see cref="OverflowException"/> when any value is not finite.</summary>
+    public static void CheckResults(ReadOnlySpan<double> values)
+    {
+        if (!VectorKernels.AllFinite(values))
+        {
+            throw new OverflowException(RangeExceeded);
+        }
+    }
 
     /// <summary>Returns the Euclidean norm, rescaling when the squares overflow or underflow.</summary>
     public static double Norm(ReadOnlySpan<double> values)

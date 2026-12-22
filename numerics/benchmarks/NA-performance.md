@@ -52,7 +52,9 @@ sum through 2²² elements. Beyond that length, the implementation keeps left-to
 The floating-point loop checks for NaN while accumulating. With no missing values,
 `NaFloat<double>` sum and mean took about 2–3% longer in this run. With a midpoint NA
 the three reductions took about half as long. These timings depend on the host, sample
-length and position of the first missing value.
+length and position of the first missing value. Later versions add `double` and
+`NaFloat<double>` means and variances in eight running sums with SIMD. They look for NaN
+only when the sum is NaN. The tables above were not measured again.
 
 ## Reproduce
 

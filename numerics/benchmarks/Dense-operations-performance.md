@@ -1,0 +1,91 @@
+# Dense matrix operations and batched solves
+
+On this Windows x64 machine the 256 by 256 matrix product took 2.00 ms in double
+precision and 1.07 ms in single precision. For a lower triangular factor of order
+128, batching 128 columns took 212 µs compared with 501 µs for individual columns.
+For a single column use the vector API. The timings below are the mean ± standard
+deviation in microseconds per call. All 50 cases measured zero managed bytes
+allocated per call after warm-up. Renting workspace on a cold call or recovering
+from extreme arithmetic can allocate.
+
+## Matrix products
+
+[DenseProductBenchmarks](Axiotypic.Numerics.Benchmarks/DenseProductBenchmarks.cs)
+compares `Matrix.Multiply` with a scalar three-loop implementation using the same
+arrays, precision and physical layout. Each case checks the output against the
+scalar loop before timing. Speedup is the scalar mean divided by the product mean.
+
+| Shape | A | B | Layout |
+| --- | ---: | ---: | --- |
+| Small | 32 × 32 | 32 × 32 | Contiguous |
+| Square | 256 × 256 | 256 × 256 | Contiguous |
+| Tall | 4096 × 32 | 32 × 64 | Contiguous |
+| Padded | 127 × 65 | 65 × 35 | Five padding elements after each row of B |
+| Transposed | 256 × 64 | 64 × 128 | B stored as 128 × 64 and transposed on read |
+
+| Precision | Shape | Scalar (µs) | Product (µs) | Speedup |
+| --- | --- | ---: | ---: | ---: |
+| double | Padded | 166.611 ± 4.059 | 47.645 ± 5.386 | 3.50× |
+| double | Small | 18.725 ± 0.325 | 3.738 ± 0.810 | 5.01× |
+| double | Square | 13682.484 ± 262.834 | 1995.767 ± 227.153 | 6.86× |
+| double | Tall | 4663.210 ± 48.396 | 1093.753 ± 0.914 | 4.26× |
+| double | Transposed | 1182.088 ± 33.405 | 401.913 ± 52.308 | 2.94× |
+| float | Padded | 156.166 ± 5.987 | 35.996 ± 1.532 | 4.34× |
+| float | Small | 18.892 ± 0.133 | 2.334 ± 0.028 | 8.09× |
+| float | Square | 12364.321 ± 141.632 | 1065.273 ± 139.875 | 11.61× |
+| float | Tall | 4924.042 ± 105.022 | 572.047 ± 11.059 | 8.61× |
+| float | Transposed | 1166.517 ± 15.034 | 342.362 ± 48.462 | 3.41× |
+
+The product kernel accumulates four rows by one vector of columns when the
+layout permits. A transposed right operand can instead put both inputs of each
+dot product in contiguous storage. Short tails and other layouts have scalar paths.
+
+## Solves and symmetric operations
+
+[DenseSolveBenchmarks](Axiotypic.Numerics.Benchmarks/DenseSolveBenchmarks.cs)
+uses A = I + 11ᵀ of order 128, where 1 is the vector of ones. Setup verifies the
+log determinant against log(129) and each full solve against the analytical
+inverse I − 11ᵀ/129. Factorizations and destination allocation happen in setup.
+All solves use double precision. Each column of B is one right-hand side.
+
+| Operation | 1 column (µs) | 16 columns (µs) | 128 columns (µs) |
+| --- | ---: | ---: | ---: |
+| LowerColumns | 3.544 ± 0.027 | 55.658 ± 0.496 | 501.481 ± 11.091 |
+| LowerBatch | 9.678 ± 0.084 | 52.508 ± 0.909 | 211.714 ± 2.974 |
+| Cholesky | 19.394 ± 1.621 | 98.785 ± 0.597 | 446.008 ± 1.759 |
+| Lu | 22.133 ± 0.296 | 98.711 ± 0.880 | 455.192 ± 29.770 |
+| Qr | 56.295 ± 1.495 | 215.470 ± 26.912 | 1589.403 ± 10.730 |
+| Gram | 0.093 ± 0.000 | 3.753 ± 0.074 | 170.642 ± 1.086 |
+| RankUpdate | 0.091 ± 0.000 | 3.708 ± 0.003 | 190.035 ± 2.427 |
+| LogDeterminant | 0.874 ± 0.004 | 0.788 ± 0.152 | 0.863 ± 0.015 |
+| MatrixVector | 0.364 ± 0.061 | 0.925 ± 0.105 | 2.293 ± 0.010 |
+| TriangularBatch | 9.353 ± 0.017 | 49.285 ± 2.162 | 207.644 ± 1.794 |
+
+- `LowerColumns` gathers each column, calls `SolveLower` in place and scatters
+  the answer. `LowerBatch` solves the same problem with `SolveLowerMany`.
+  `TriangularBatch` uses an explicit lower factor produced in setup.
+- Cholesky, LU and column-pivoted QR solve AX = B from stored factors.
+  The batch processes up to 32 columns at a time. The cost of preparing a panel
+  outweighs the savings for one column on this machine.
+- `Gram` computes BᵀB. `RankUpdate` computes BᵀB − C using the lower triangle
+  of C. `MatrixVector` multiplies B by a vector of matching length.
+  `LogDeterminant` always reads the same factor, independent of column count.
+
+## Reproduce
+
+Run from a clean checkout. BenchmarkDotNet searches by project name, so an
+extracted copy of the benchmark project under `artifacts` can interfere.
+
+```powershell
+dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- `
+    --filter "*DenseProductBenchmarks*" "*DenseSolveBenchmarks*" --job Short `
+    --warmupCount 3 --iterationCount 5 --iterationTime 150 --unrollFactor 1 `
+    --artifacts BenchmarkDotNet.Artifacts/DenseOperations
+```
+
+BenchmarkDotNet 0.16.0-preview.2 ran on Windows 11 with an Intel Core Ultra 9
+285H, .NET 11.0.1 x64 and SDK 11.0.101. Each case used one launch and three
+warm-ups followed by five measured iterations targeting 150 ms. These short
+runs characterize this machine. Compare both timing and accuracy on the intended
+hardware before choosing a layout. See [dense linear algebra](../Linear-algebra.md)
+for precision, overlap and shape rules.

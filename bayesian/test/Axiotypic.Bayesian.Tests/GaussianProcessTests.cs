@@ -1,0 +1,335 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.GaussianProcesses;
+
+namespace Axiotypic.Bayesian;
+
+public sealed class GaussianProcessTests
+{
+    private static double Scale => 1 / Math.Sqrt(2 * Math.Log(2));
+
+    [Fact]
+    public void TwoPointConditioningSeparatesNoiseAndJitter()
+    {
+        double[] x = [0, 1];
+        double[] y = [1, -1];
+        var fit = GaussianProcess.Condition(x, y, Scale, 1, 0.5);
+        x[1] = 10;
+        y[0] = 50;
+        double[] query = [0, 1];
+        Assert.Equal(-1 - Math.Log(2) / 2 - Math.Log(2 * Math.PI), fit.LogMarginalLikelihood, 12);
+        Assert.Equal(0.5, fit.Predict(query)[0], 12);
+        var latent = fit.PredictJointLatent(query);
+        var noisy = fit.PredictJointObservations(query);
+        Assert.Equal(-0.5, latent.Mean[1], 12);
+        Assert.Equal(5.0 / 16, latent.Variance[1], 12);
+        Assert.Equal(1.0 / 16, latent.Covariance[0, 1], 12);
+        Assert.Equal(13.0 / 16, noisy.Covariance[0, 0], 12);
+        Assert.Equal(latent.Covariance[0, 1], noisy.Covariance[0, 1]);
+        var stabilized = GaussianProcess.Condition(query, [1, -1], Scale, 1, 0.125, jitter: 0.375);
+        Assert.Equal(0.375, stabilized.Jitter);
+        Assert.Equal(fit.LogMarginalLikelihood, stabilized.LogMarginalLikelihood);
+        Assert.Equal(7.0 / 16, stabilized.PredictObservations(query).Variance[0], 12);
+    }
+
+    // scikit-learn GaussianProcessRegressor(1.4 * kernel, alpha=0.15, optimizer=None)
+    // fitted to y - 0.3. predict(return_cov=True) and log_marginal_likelihood
+    // with eval_gradient=True give the latent moments and log-parameter scores.
+    [Theory]
+    [InlineData(GaussianProcessKernel.SquaredExponential, -6.341206827019578, -0.405866806776411,
+        0.0671481866538464, 0.0244880711458996, -0.836622448351177, 0.526973429930987)]
+    [InlineData(GaussianProcessKernel.Matern32, -6.408173752103506, -0.249716737271378,
+        0.0691348652455135, 0.0035676573209097, -0.919920029516052, 0.260193915258807)]
+    [InlineData(GaussianProcessKernel.Matern52, -6.386711143641575, -0.315824663196719,
+        0.0685756699979745, 0.0116867606094188, -0.893939883266201, 0.327341424188736)]
+    public void ConditioningAndMarginalScoresMatchReference(GaussianProcessKernel kernel, double likelihood,
+        double prediction, double variance, double cross, double varianceScore, double scaleScore)
+    {
+        double[] x = [-1.5, -0.2, 0.4, 0.4, 2];
+        double[] y = [0.2, -0.5, 0.8, 0.1, 1.7];
+        double[] q = [-0.7, 0.4, 1.5];
+        var fit = GaussianProcess.Condition(x, y, 0.8, 1.4, 0.15, 0.3, kernel);
+        var joint = fit.PredictJointLatent(q);
+        Assert.Equal(likelihood, fit.LogMarginalLikelihood, 11);
+        Assert.Equal(prediction, joint.Mean[0], 11);
+        Assert.Equal(variance, joint.Variance[1], 11);
+        Assert.Equal(cross, joint.Covariance[0, 2], 11);
+        Assert.Equal(joint.Covariance[0, 2], joint.Covariance[2, 0]);
+        Assert.Equal(joint.Variance.ToArray(), fit.PredictLatent(q).Variance.ToArray());
+        Assert.Equal(joint.Mean.ToArray(), fit.Predict(q));
+
+        var model = new Model();
+        var length = Functions.Exp(model.Parameter("logLength"));
+        var magnitude = Functions.Exp(model.Parameter("logVariance"));
+        var noise = model.Parameter("noise");
+        var mean = model.Parameter("mean");
+        model.ObserveGaussianProcess("y", x, y, length, magnitude, noise, mean, kernel);
+        var compiled = model.Compile();
+        x[0] = y[1] = double.NaN;
+        double[] point = [Math.Log(0.8), Math.Log(1.4), 0.15, 0.3];
+        var gradient = new double[point.Length];
+        Assert.Equal(likelihood, compiled.Evaluate(point, gradient), 11);
+        Assert.Equal(scaleScore, gradient[0], 11);
+        Assert.Equal(varianceScore, gradient[1], 11);
+        CheckGradient(compiled, point);
+        point[2] = 0;
+        Assert.Equal(double.NegativeInfinity, compiled.Evaluate(point, gradient));
+        Assert.All(gradient, value => Assert.True(double.IsNaN(value)));
+    }
+
+    [Theory]
+    [InlineData(GaussianProcessKernel.SquaredExponential)]
+    [InlineData(GaussianProcessKernel.Matern32)]
+    [InlineData(GaussianProcessKernel.Matern52)]
+    public void LatentCurveSharesPointsAndDifferentiatesThroughCholesky(GaussianProcessKernel kernel)
+    {
+        var model = new Model();
+        var length = model.HalfNormal("length", 1);
+        var variance = model.HalfNormal("variance", 2);
+        var curve = model.GaussianProcess("f", [2, 0, 2, 0.5], length, variance, kernel, jitter: 1e-6);
+        var selected = curve.At([0.5, 2, 2, 0]);
+        model.Observe("y", new Normal(selected, 0.6), [0.5, 1, 1.5, 0]);
+        model.Deterministic("selected", selected);
+        Assert.Throws<ArgumentException>(() => curve.At([1]));
+        var graph = model.Compile();
+        Assert.Equal(5, graph.Dimension);
+        CheckGradient(graph, [-0.1, 0.2, -1.2, 0.7, 0.45]);
+        var prior = graph.SamplePrior(6, 123, TestContext.Current.CancellationToken);
+        Assert.Equal(prior["f"].Draws(0), prior["f"].Draws(2));
+        Assert.Equal(prior["f"].Draws(3), prior["selected"].Draws(0));
+        Assert.Equal(prior["f"].Draws(0), prior["selected"].Draws(2));
+    }
+
+    [Fact]
+    public void JointDrawsPreserveCovarianceAndNoiselessInterpolation()
+    {
+        var exact = GaussianProcess.Condition([0, 1], [1, -1], Scale, 1, 0);
+        var known = exact.PredictJointLatent([0, 1, 0.5, 0.5]);
+        Assert.Equal(1, known.Mean[0], 12);
+        Assert.Equal(-1, known.Mean[1], 12);
+        Assert.Equal(0, known.Variance[0]);
+        var random = new Philox(123);
+        var draw = known.Sample(random);
+        Assert.Equal(known.Mean[1], draw[1]);
+        Assert.Equal(draw[2], draw[3]);
+
+        var joint = GaussianProcess.Condition([0, 1], [1, -1], Scale, 1, 0.5).PredictJointLatent([0, 1]);
+        var total = 0.0;
+        for (var i = 0; i < 10000; i++)
+        {
+            var pair = joint.Sample(random);
+            total += (pair[0] - 0.5) * (pair[1] + 0.5);
+        }
+
+        Assert.InRange(total / 10000, 0.049, 0.076);
+    }
+
+    [Fact]
+    public void MarginalPosteriorPredictionPairsEachDrawWithItsParameters()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var mean = model.Parameter("mean", new Normal(0, 1));
+        model.ObserveGaussianProcess("y", [0, 1], [1, -1], Scale, 1, 0.5, mean);
+        var posterior = model.Sample(new NutsOptions(924) { Chains = 2, Warmup = 120, Draws = 60 }, cancellationToken: token);
+        var log = model.LogLikelihood(posterior, "y", token);
+        Assert.Single(log.Units);
+        var predictions = model.PredictGaussianProcess("y", posterior, [0, 1, 0], seed: 81, cancellationToken: token);
+        var again = model.PredictGaussianProcess("y", posterior, [0, 1, 0], seed: 81, cancellationToken: token);
+        Assert.Same(posterior, predictions.Source);
+        Assert.Equal(predictions["latent"].Draws(), predictions["latent"].Draws(2));
+        Assert.Equal(predictions["observed"].Draws(), again["observed"].Draws());
+        Assert.NotEqual(predictions["observed"].Draws(0), predictions["observed"].Draws(2));
+        for (var c = 0; c < posterior.Chains; c++)
+        {
+            for (var d = 0; d < posterior.Draws; d++)
+            {
+                var intercept = posterior["mean"].ChainValues(c)[d, 0];
+                Assert.Equal(0.5 + intercept / 4, predictions["mean"].ChainValues(c)[d, 0], 11);
+                Assert.Equal(5.0 / 16, predictions["latentVariance"].ChainValues(c)[d, 0], 11);
+                Assert.Equal(13.0 / 16, predictions["observationVariance"].ChainValues(c)[d, 0], 11);
+                var fit = GaussianProcess.Condition([0, 1], [1, -1], Scale, 1, 0.5, intercept);
+                Assert.Equal(fit.LogMarginalLikelihood, log.AsTensorSpan()[c, d, 0], 11);
+            }
+        }
+
+        var weighted = posterior.Reweight(draw => -Math.Abs(draw["mean"]), smooth: false, cancellationToken: token);
+        var updated = model.PredictGaussianProcess("y", weighted, [0.5], cancellationToken: token);
+        Assert.Equal(weighted.Weights(), updated.Weights());
+    }
+
+    [Fact]
+    public void MarginalProcessesReplicateJointResponsesAlongsideOtherOutcomes()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var intercept = model.Parameter("intercept", new Normal(0, 1));
+        model.ObserveGaussianProcess("y", [0, 1], [100, -100], Scale, 1, 0.25,
+            intercept + Expr.Constant([0, 2]), jitter: 0.25);
+        model.Observe("z", new Normal(intercept, 1), [3]);
+        var prior = model.SamplePrior(12, 123, token);
+        var means = model.Predict(prior, token);
+        var replicas = model.Simulate(prior, 81, token);
+
+        // Reconstruct the lower factor of [[1.5, 0.5], [0.5, 1.5]] and replay the chain stream.
+        var rng = new Philox(((UInt128)5 << 96) | 81, 0);
+        var root = Math.Sqrt(1.5);
+        for (var d = 0; d < prior.Draws; d++)
+        {
+            var mean = prior["intercept"].ChainValues(0)[d, 0];
+            Assert.Equal(mean, means["y"].ChainValues(0)[d, 0]);
+            Assert.Equal(mean + 2, means["y"].ChainValues(0)[d, 1]);
+            var first = NormalDistribution.Standard.Sample(rng);
+            var second = NormalDistribution.Standard.Sample(rng);
+            Assert.Equal(mean + root * first, replicas["y"].ChainValues(0)[d, 0], 12);
+            Assert.Equal(mean + 2 + 0.5 / root * first + Math.Sqrt(4.0 / 3) * second,
+                replicas["y"].ChainValues(0)[d, 1], 12);
+            Assert.Equal(mean + NormalDistribution.Standard.Sample(rng), replicas["z"].ChainValues(0)[d, 0], 12);
+        }
+    }
+
+    [Fact]
+    public void IndependentProcessesHaveSeparateReplayablePredictionStreams()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var intercept = model.Parameter("intercept", new Normal(0, 1));
+        model.ObserveGaussianProcess("a", [0], [0], 1, 1, 0.5, intercept);
+        model.ObserveGaussianProcess("b", [0], [0], 1, 1, 0.5, intercept);
+        var source = model.SamplePrior(16, 72, token);
+        var b = model.PredictGaussianProcess("b", source, [100], seed: 81, cancellationToken: token);
+        var a = model.PredictGaussianProcess("a", source, [100], seed: 81, cancellationToken: token);
+        var again = model.PredictGaussianProcess("b", source, [100], seed: 81, cancellationToken: token);
+        Assert.Equal(b["observed"].Draws(), again["observed"].Draws());
+        Assert.NotEqual(a["latent"].Draws(), b["latent"].Draws());
+        for (var d = 0; d < source.Draws; d++)
+        {
+            var rng = new Philox(((UInt128)10 << 96) | 81, (uint)d);
+            rng.AdvanceBlocks(0, high: 1);
+            var latent = source["intercept"].ChainValues(0)[d, 0] + NormalDistribution.Standard.Sample(rng);
+            Assert.Equal(latent, b["latent"].ChainValues(0)[d, 0], 12);
+            Assert.Equal(latent + Math.Sqrt(0.5) * NormalDistribution.Standard.Sample(rng),
+                b["observed"].ChainValues(0)[d, 0], 12);
+        }
+    }
+
+    [Fact]
+    public void SeededPredictionSkipsUnderflowBeforeFactoringTheTrainingCovariance()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var noise = model.Parameter("noise", new Normal(0, 1));
+        model.ObserveGaussianProcess("y", [0, 0], [0, 1], 1, 1, noise);
+        var prior = model.SamplePrior(40, 91, token);
+        var weighted = prior.Reweight(draw => draw["noise"] > 0 ? 0 : -2000, smooth: false, cancellationToken: token);
+        var prediction = model.PredictGaussianProcess("y", weighted, [0], seed: 1, cancellationToken: token);
+        var simulated = model.Simulate(weighted, 1, token);
+        var skipped = 0;
+        for (var d = 0; d < prior.Draws; d++)
+        {
+            var skip = prior["noise"].ChainValues(0)[d, 0] <= 0;
+            skipped += skip ? 1 : 0;
+            Assert.Equal(skip, double.IsNaN(simulated["y"].ChainValues(0)[d, 0]));
+            foreach (var variable in prediction.Variables)
+            {
+                Assert.Equal(skip, double.IsNaN(variable.ChainValues(0)[d, 0]));
+            }
+        }
+
+        Assert.InRange(skipped, 1, prior.Draws - 1);
+    }
+
+    [Fact]
+    public void FailedLatentFactorNamesTheProcessAndSuggestsJitter()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var trend = model.GaussianProcess("trend", [0, 1e-12], 1, 1);
+        model.Observe("y", new Normal(trend.Values, 1), [0, 0]);
+        var graph = model.Compile();
+        Assert.Equal(double.NegativeInfinity, graph.Evaluate([0, 0], new double[2]));
+        var prior = Assert.Throws<ArithmeticException>(() => graph.SamplePrior(1, 42, token));
+        var initial = Assert.Throws<ArgumentException>(() => graph.Sample(new NutsOptions(42), cancellationToken: token));
+        foreach (var message in new[] { prior.Message, initial.Message })
+        {
+            Assert.Contains("trend", message, StringComparison.Ordinal);
+            Assert.Contains("covariance", message, StringComparison.Ordinal);
+            Assert.Contains("jitter", message, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(20, 0.2, 25, 0.0, 1.0)]
+    [InlineData(10, 0.5, 200, -0.5, 1.5)]
+    public void NoiselessSmoothGridsAccountForInterpolationConditioning(int n, double scale, int q, double start, double end)
+    {
+        var x = Enumerable.Range(0, n).Select(i => (double)i / (n - 1)).ToArray();
+        var query = Enumerable.Range(0, q).Select(i => start + (end - start) * i / (q - 1)).ToArray();
+        var fit = GaussianProcess.Condition(x, x.Select(Math.Sin).ToArray(), scale, 1, 0);
+        var marginal = fit.PredictLatent(query);
+        var joint = fit.PredictJointLatent(query);
+        Assert.Equal(marginal.Variance.ToArray(), joint.Variance.ToArray());
+        Assert.All(marginal.Variance.ToArray(), v => Assert.InRange(v, 0, 1));
+        Assert.All(joint.Sample(new Philox(81)), value => Assert.True(double.IsFinite(value)));
+    }
+
+    [Fact]
+    public void PredictiveUncertaintyCanBeTinyRelativeToTheTrainingVariance()
+    {
+        var fit = GaussianProcess.Condition([0], [0], 1, 1e15, 1);
+        foreach (var joint in new[] { fit.PredictJointLatent([0]), fit.PredictJointObservations([0]) })
+        {
+            Assert.True(joint.Variance[0] > 0);
+            var expected = Math.Sqrt(joint.Variance[0]) * NormalDistribution.Standard.Sample(new Philox(42));
+            Assert.Equal(expected, joint.Sample(new Philox(42))[0], 12);
+        }
+    }
+
+    [Fact]
+    public void ValidationAndKernelDestinations()
+    {
+        var kernel = new StationaryCovariance(Scale, 2);
+        var storage = Enumerable.Repeat(-1.0, 10).ToArray();
+        var destination = new TensorSpan<double>(storage, [2, 2], [1, 4]);
+        kernel.Fill([0, 1], destination);
+        Assert.Equal(1, destination[0, 1], 12);
+        Assert.Equal(2, destination[1, 1]);
+        kernel.Cross([1, 0], [0, 1], destination);
+        Assert.Equal(2, destination[1, 0]);
+        Assert.Equal(-1, storage[2]);
+        kernel.Diagonal([1, 2], storage);
+        Assert.Equal(2, storage[0]);
+        Assert.Equal(2, storage[1]);
+        Assert.Equal(Math.Exp(-2), new StationaryCovariance(double.MaxValue, 1)
+            .Evaluate(-double.MaxValue, double.MaxValue), 12);
+        Assert.Throws<ArgumentException>(() => GaussianProcess.Condition([0, 0], [1, 1], 1, 1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GaussianProcess.Condition([0], [1], 1, 1, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new StationaryCovariance(0, 1));
+        var model = new Model();
+        var other = new Model().Parameter("other");
+        Assert.Throws<ArgumentException>(() => model.GaussianProcess("f", [0, 1], other, 1));
+        Assert.Throws<ArgumentException>(() => model.ObserveGaussianProcess("y", [1], [0], 1, 1, 1, other));
+        Assert.Throws<ArgumentException>(() => model.ObserveGaussianProcess("y", [1, 1], [0, 0], 1, 1, 0));
+    }
+
+    private static void CheckGradient(CompiledModel model, double[] point)
+    {
+        var gradient = new double[point.Length];
+        var work = Enumerable.Repeat(double.NaN, model.WorkspaceLength).ToArray();
+        Assert.True(double.IsFinite(model.Evaluate(point, gradient, work)));
+        var scratch = new double[point.Length];
+        for (var j = 0; j < point.Length; j++)
+        {
+            var old = point[j];
+            point[j] = old + 1e-5;
+            var plus = model.Evaluate(point, scratch, work);
+            point[j] = old - 1e-5;
+            var minus = model.Evaluate(point, scratch, work);
+            point[j] = old;
+            Assert.InRange(Math.Abs(gradient[j] - (plus - minus) / 2e-5), 0, 2e-7);
+        }
+    }
+}

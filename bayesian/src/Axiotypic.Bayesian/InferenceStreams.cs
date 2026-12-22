@@ -5,36 +5,33 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
-// These identifiers are part of the replay format. Never renumber or recycle them.
-internal enum InferenceOperation : uint
+// Keep the inference names local and the replay IDs in the shared registry.
+internal static class InferenceOperation
 {
-    Fit = 1,
-    Update = 2,
-    Move = 3,
-    Prior = 4,
-    Predict = 5,
-    Resample = 6,
-    UpdatePredict = 7,
+    internal const RandomStreamOperation Fit = RandomStreamOperation.BayesianFit;
+    internal const RandomStreamOperation Update = RandomStreamOperation.BayesianUpdate;
+    internal const RandomStreamOperation Move = RandomStreamOperation.BayesianMove;
+    internal const RandomStreamOperation Prior = RandomStreamOperation.BayesianPrior;
+    internal const RandomStreamOperation Predict = RandomStreamOperation.BayesianPredict;
+    internal const RandomStreamOperation Resample = RandomStreamOperation.BayesianResample;
+    internal const RandomStreamOperation UpdatePredict = RandomStreamOperation.BayesianUpdatePredict;
+    internal const RandomStreamOperation NewGroup = RandomStreamOperation.BayesianNewGroup;
+    internal const RandomStreamOperation NewGroupObservation = RandomStreamOperation.BayesianNewGroupObservation;
+    internal const RandomStreamOperation GaussianProcess = RandomStreamOperation.BayesianGaussianProcess;
 }
 
 internal static class InferenceStreams
 {
-    internal const string Scheme = "philox4x64-10-v1";
+    internal const string Scheme = PhiloxStreams.Scheme;
 
-    // The full update number belongs in the seed. Only the chain uses the 32-bit child index.
-    internal static IRandomSource Create(ulong seed, InferenceOperation operation, long update, long chain)
+    // The full update number belongs in the seed. The child index identifies a chain or prediction row.
+    internal static Philox Create(ulong seed, RandomStreamOperation operation, long update, long chain)
     {
-        if (!Enum.IsDefined(operation))
+        if (operation is < InferenceOperation.Fit or > InferenceOperation.GaussianProcess)
         {
             throw new ArgumentOutOfRangeException(nameof(operation));
         }
 
-        ArgumentOutOfRangeException.ThrowIfNegative(update);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(update, (long)uint.MaxValue);
-        ArgumentOutOfRangeException.ThrowIfNegative(chain);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(chain, (long)uint.MaxValue);
-
-        var key = ((UInt128)(uint)operation << 96) | ((UInt128)update << 64) | seed;
-        return new Philox(key, (uint)chain);
+        return PhiloxStreams.Create(seed, operation, update, chain);
     }
 }

@@ -49,7 +49,7 @@ public static partial class Signal
         // Approximate the crossover in units of direct scalar products.
         // Autocovariance skips the second forward transform and spectrum buffer.
         // See the measured crossovers in benchmarks/Signal-processing-performance.md.
-        var cost = (autocorrelation ? 16L : 32L) * length * Math.Max(1, BitOperations.Log2(length));
+        var cost = (autocorrelation ? 12L : 24L) * length * Math.Max(1, BitOperations.Log2(length));
         return method == ConvolutionMethod.Fft || products > cost ? (int)length : 0;
     }
 

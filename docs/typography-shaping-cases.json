@@ -1,0 +1,110 @@
+{
+  "reference": "HarfBuzz 15.0.0 via harfbuzzjs 1.6.4",
+  "language": "und",
+  "columns": ["glyphId", "utf16ClusterStart", "xAdvance", "xOffset", "yOffset"],
+  "fonts": [
+    {
+      "file": "NotoSans-Regular.ttf",
+      "sha256": "B85C38ECEA8A7CFB39C24E395A4007474FA5A4FC864F6EE33309EB4948D232D5",
+      "unitsPerEm": 1000,
+      "cases": [
+        {"script":"latn","direction":"ltr","text":"AV","glyphs":[[36,0,599,0,0],[57,1,600,0,0]]},
+        {"script":"latn","direction":"ltr","text":"office","glyphs":[[82,0,605,0,0],[1654,1,946,0,0],[70,4,480,0,0],[72,5,564,0,0]]},
+        {"script":"latn","direction":"ltr","text":"0123.45","glyphs":[[19,0,572,0,0],[20,1,572,0,0],[21,2,572,0,0],[22,3,572,0,0],[17,4,268,0,0],[23,5,572,0,0],[24,6,572,0,0]]},
+        {"script":"latn","direction":"ltr","text":"−12.5 °C","glyphs":[[0,0,600,0,0],[20,1,572,0,0],[21,2,572,0,0],[17,3,268,0,0],[24,4,572,0,0],[3,5,260,0,0],[114,6,428,0,0],[38,7,632,0,0]]},
+        {"script":"latn","direction":"ltr","text":"A\u0301","glyphs":[[131,0,639,0,0]]},
+        {"script":"latn","direction":"ltr","text":"x\u0301","glyphs":[[91,0,529,0,0],[2663,0,0,6,0]]},
+        {"script":"latn","direction":"ltr","text":"A📈B","glyphs":[[36,0,639,0,0],[0,1,600,0,0],[37,3,650,0,0]]},
+        {"script":"latn","direction":"ltr","text":"e\u0301f","glyphs":[[171,0,564,0,0],[73,2,344,0,0]]},
+        {"script":"latn","direction":"ltr","text":"To","glyphs":[[55,0,486,0,0],[82,1,605,0,0]]},
+        {"script":"latn","direction":"ltr","text":"ffi","glyphs":[[1654,0,946,0,0]]}
+      ],
+      "additionalCases": [
+        {"script":"latn","direction":"ltr","text":"A\u0301V","features":[],"glyphs":[[131,0,599,0,0],[57,2,600,0,0]]},
+        {"script":"latn","direction":"ltr","text":"A\u0323V","features":[],"glyphs":[[757,0,599,0,0],[57,2,600,0,0]]},
+        {"script":"latn","direction":"ltr","text":"A\u030dV","features":[],"glyphs":[[36,0,599,0,0],[2672,0,0,-281,178],[57,2,600,0,0]]},
+        {"script":"latn","direction":"ltr","text":"T\u030do","features":[],"glyphs":[[55,0,486,0,0],[2672,0,0,-208,178],[82,2,605,0,0]]},
+        {"script":"latn","direction":"ltr","text":"W\u0301o","features":[],"glyphs":[[506,0,910,0,0],[82,2,605,0,0]]},
+        {"script":"latn","direction":"ltr","text":"x\u0301\u0323","features":[],"glyphs":[[91,0,529,0,0],[2694,0,0,34,0],[2663,0,0,6,0]]},
+        {"script":"latn","direction":"ltr","text":"a\u0301\u0304","features":[],"glyphs":[[163,0,561,0,0],[2670,0,0,-281,230]]},
+        {"script":"latn","direction":"ltr","text":"x\u030d\u0308","features":[],"glyphs":[[91,0,529,0,0],[2672,0,0,-266,0],[2660,0,0,-263,224]]},
+        {"script":"latn","direction":"ltr","text":"fi\u0301","features":[],"glyphs":[[73,0,344,0,0],[175,1,258,0,0]]},
+        {"script":"latn","direction":"ltr","text":"f\u030di","features":[],"glyphs":[[73,0,344,0,0],[2672,0,0,-92,229],[76,2,258,0,0]]},
+        {"script":"latn","direction":"ltr","text":"f\u200ci","features":[],"glyphs":[[73,0,344,0,0],[3,1,0,0,0],[76,2,258,0,0]]},
+        {"script":"latn","direction":"ltr","text":"f\u200di","features":[],"glyphs":[[1652,0,602,0,0],[3,0,0,0,0]]},
+        {"script":"latn","direction":"ltr","text":"12\u200b34","features":[],"glyphs":[[20,0,572,0,0],[21,1,572,0,0],[3,2,0,0,0],[22,3,572,0,0],[23,4,572,0,0]]},
+        {"script":"latn","direction":"ltr","text":"A\u00adV","features":[],"glyphs":[[36,0,599,0,0],[3,1,0,0,0],[57,2,600,0,0]]},
+        {"script":"latn","direction":"ltr","text":"A\ufe0fB","features":[],"glyphs":[[36,0,639,0,0],[3,0,0,0,0],[37,2,650,0,0]]},
+        {"script":"latn","direction":"ltr","text":"1\u202f234.5","features":[],"glyphs":[[20,0,572,0,0],[1542,1,166,0,0],[21,2,572,0,0],[22,3,572,0,0],[23,4,572,0,0],[17,5,268,0,0],[24,6,572,0,0]]},
+        {"script":"latn","direction":"ltr","text":"AV","features":["kern=0"],"glyphs":[[36,0,639,0,0],[57,1,600,0,0]]},
+        {"script":"latn","direction":"ltr","text":"office","features":["liga=0"],"glyphs":[[82,0,605,0,0],[73,1,344,0,0],[73,2,344,0,0],[76,3,258,0,0],[70,4,480,0,0],[72,5,564,0,0]]}
+      ]
+    },
+    {
+      "file": "NotoSansArabic-Regular.ttf",
+      "sha256": "CEEA25B464A656DC3B26849BAB9356740401AF62AEDF1BFA8B7F0D9B75925B1B",
+      "unitsPerEm": 1000,
+      "cases": [
+        {"script":"arab","direction":"rtl","text":"سلام","glyphs":[[770,3,484,0,0],[705,1,599,0,0],[1083,0,784,0,0]]},
+        {"script":"arab","direction":"rtl","text":"مرحبا","glyphs":[[47,4,291,0,0],[104,3,343,0,0],[418,2,549,0,0],[985,1,396,0,0],[772,0,525,0,0]]},
+        {"script":"arab","direction":"rtl","text":"العَرَبِيَّةُ","glyphs":[[236,11,0,64,272],[1282,11,486,0,0],[292,8,0,17,25],[1163,8,0,25,-175],[1505,8,373,0,0],[609,6,0,-35,-191],[102,6,269,0,0],[292,4,0,0,-107],[985,4,396,0,0],[292,2,0,112,-47],[12,2,521,0,0],[668,1,260,0,0],[46,0,238,0,0]]},
+        {"script":"arab","direction":"rtl","text":"لا","glyphs":[[704,0,582,0,0]]}
+      ]
+    },
+    {
+      "file": "NotoSansHebrew-Regular.ttf",
+      "sha256": "A7FA16FFFB27BEDB060A0866267C29E9859AEB9C21CC33F5B3AAF6EB062ECA85",
+      "unitsPerEm": 1000,
+      "cases": [
+        {"script":"hebr","direction":"rtl","text":"שלום","glyphs":[[23,3,684,0,0],[124,2,291,-10,0],[55,1,522,0,0],[96,0,730,0,0]]},
+        {"script":"hebr","direction":"rtl","text":"שָׁלוֹם","glyphs":[[23,6,684,0,0],[46,4,0,82,0],[124,4,291,-10,0],[55,3,522,0,0],[79,0,0,227,0],[100,0,0,539,0],[96,0,730,0,0]]}
+      ]
+    },
+    {
+      "file": "NotoSansDevanagari-Regular.ttf",
+      "sha256": "385E78E6359A9D88A0F243D53B1209D7548361BA2194E2B9EC779BCAA7E8949D",
+      "unitsPerEm": 1000,
+      "cases": [
+        {"script":"deva","direction":"ltr","text":"कि","glyphs":[[607,0,259,0,0],[25,0,762,0,0]]},
+        {"script":"deva","direction":"ltr","text":"क्षि","glyphs":[[610,0,259,0,0],[179,0,712,0,0]]}
+      ]
+    },
+    {
+      "file": "DejaVuSans.ttf",
+      "sha256": "3FDF69CABF06049EA70A00B5919340E2CE1E6D02B0CC3C4B44FB6801BD1E0D22",
+      "unitsPerEm": 2048,
+      "cases": [
+        {"script":"latn","direction":"ltr","text":"−12.5 °C","glyphs":[[3228,0,1716,0,0],[20,1,1303,0,0],[21,2,1303,0,0],[17,3,651,0,0],[24,4,1303,0,0],[3,5,651,0,0],[114,6,1024,0,0],[38,7,1430,0,0]]},
+        {"script":"latn","direction":"ltr","text":"A😀B","glyphs":[[36,0,1401,0,0],[5846,1,2135,0,0],[37,3,1405,0,0]]},
+        {"script":"latn","direction":"ltr","text":"A𝔸B","glyphs":[[36,0,1401,0,0],[5492,1,1517,0,0],[37,3,1405,0,0]]},
+        {"script":"latn","direction":"ltr","text":"10⁻³","glyphs":[[20,0,1303,0,0],[19,1,1303,0,0],[2902,2,1081,0,0],[117,3,821,0,0]]},
+        {"script":"latn","direction":"ltr","text":"1.23 × 10⁶","glyphs":[[20,0,1303,0,0],[17,1,651,0,0],[21,2,1303,0,0],[22,3,1303,0,0],[3,4,651,0,0],[153,5,1716,0,0],[3,6,651,0,0],[20,7,1303,0,0],[19,8,1303,0,0],[2897,9,821,0,0]]},
+        {"script":"latn","direction":"ltr","text":"AV","glyphs":[[36,0,1270,0,0],[57,1,1401,0,0]]},
+        {"script":"latn","direction":"ltr","text":"office","glyphs":[[82,0,1253,0,0],[5041,1,1980,0,0],[70,4,1126,0,0],[72,5,1260,0,0]]},
+        {"script":"latn","direction":"ltr","text":"x\u0301","glyphs":[[91,0,1212,0,0],[690,0,0,-90,0]]},
+        {"script":"latn","direction":"ltr","text":"R² = 0.99","glyphs":[[53,0,1423,0,0],[116,1,821,0,0],[3,2,651,0,0],[32,3,1716,0,0],[3,4,651,0,0],[19,5,1303,0,0],[17,6,651,0,0],[28,7,1303,0,0],[28,8,1303,0,0]]},
+        {"script":"grek","direction":"ltr","text":"μ ± 2σ","glyphs":[[848,0,1303,0,0],[3,1,651,0,0],[115,2,1716,0,0],[3,3,651,0,0],[21,4,1303,0,0],[855,5,1298,0,0]]}
+      ],
+      "additionalCases": [
+        {"script":"latn","direction":"ltr","text":"A\u0301V","features":[],"glyphs":[[131,0,1270,0,0],[57,2,1401,0,0]]},
+        {"script":"latn","direction":"ltr","text":"A\u0323V","features":[],"glyphs":[[2461,0,1401,0,0],[57,2,1401,0,0]]},
+        {"script":"latn","direction":"ltr","text":"A\u030dV","features":[],"glyphs":[[36,0,1401,0,0],[702,0,0,-189,373],[57,2,1401,0,0]]},
+        {"script":"latn","direction":"ltr","text":"T\u030do","features":[],"glyphs":[[55,0,1251,0,0],[702,0,0,-112,373],[82,2,1253,0,0]]},
+        {"script":"latn","direction":"ltr","text":"W\u0301o","features":[],"glyphs":[[2431,0,2025,0,0],[82,2,1253,0,0]]},
+        {"script":"latn","direction":"ltr","text":"x\u0301\u0323","features":[],"glyphs":[[91,0,1212,0,0],[724,0,0,-90,1],[690,0,0,-90,0]]},
+        {"script":"latn","direction":"ltr","text":"a\u0301\u0304","features":[],"glyphs":[[163,0,1255,0,0],[693,0,0,0,0]]},
+        {"script":"latn","direction":"ltr","text":"x\u030d\u0308","features":[],"glyphs":[[91,0,1212,0,0],[702,0,0,-90,0],[697,0,0,-90,0]]},
+        {"script":"latn","direction":"ltr","text":"fi\u0301","features":[],"glyphs":[[73,0,721,0,0],[175,1,569,0,0]]},
+        {"script":"latn","direction":"ltr","text":"f\u030di","features":[],"glyphs":[[73,0,721,0,0],[702,0,0,271,373],[76,2,569,0,0]]},
+        {"script":"latn","direction":"ltr","text":"f\u200ci","features":[],"glyphs":[[73,0,721,0,0],[3,1,0,0,0],[76,2,569,0,0]]},
+        {"script":"latn","direction":"ltr","text":"f\u200di","features":[],"glyphs":[[5039,0,1290,0,0],[3,0,0,0,0]]},
+        {"script":"latn","direction":"ltr","text":"12\u200b34","features":[],"glyphs":[[20,0,1303,0,0],[21,1,1303,0,0],[3,2,0,0,0],[22,3,1303,0,0],[23,4,1303,0,0]]},
+        {"script":"latn","direction":"ltr","text":"A\u00adV","features":[],"glyphs":[[36,0,1270,0,0],[3,1,0,0,0],[57,2,1401,0,0]]},
+        {"script":"latn","direction":"ltr","text":"A\ufe0fB","features":[],"glyphs":[[36,0,1401,0,0],[3,0,0,0,0],[37,2,1405,0,0]]},
+        {"script":"latn","direction":"ltr","text":"1\u202f234.5","features":[],"glyphs":[[20,0,1303,0,0],[2833,1,409,0,0],[21,2,1303,0,0],[22,3,1303,0,0],[23,4,1303,0,0],[17,5,651,0,0],[24,6,1303,0,0]]},
+        {"script":"latn","direction":"ltr","text":"AV","features":["kern=0"],"glyphs":[[36,0,1401,0,0],[57,1,1401,0,0]]},
+        {"script":"latn","direction":"ltr","text":"office","features":["liga=0"],"glyphs":[[82,0,1253,0,0],[73,1,721,0,0],[73,2,721,0,0],[76,3,569,0,0],[70,4,1126,0,0],[72,5,1260,0,0]]}
+      ]
+    }
+  ]
+}

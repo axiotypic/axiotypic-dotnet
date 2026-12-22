@@ -1,0 +1,196 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics.AutomaticDifferentiation;
+
+public sealed class PlanTests
+{
+    [Fact]
+    public void BroadcastsReduceOverEveryExpandedAxis()
+    {
+        var graph = new DifferentiationGraph();
+        var row = graph.Parameter(1, 3);
+        var column = graph.Input(2, 1);
+        var scalar = graph.Parameter(1, 1);
+        var y = graph.Add(graph.Multiply(column, row), scalar);
+        var plan = graph.Compile<double>(y);
+        Assert.Equal((2, 3), (y.Rows, y.Columns));
+        var pass = plan.Forward([1, 2], [3, 4, 5, -2], new double[plan.WorkspaceLength]);
+        Assert.Equal([1, 2, 3, 4, 6, 8], pass.Output.ToArray());
+        var gradients = pass.Backward([1, -1, 2, -2, 3, 1]);
+        Assert.Equal([9, 11], gradients.Inputs.ToArray());
+        Assert.Equal([-3, 5, 4, 4], gradients.Parameters.ToArray());
+    }
+
+    [Fact]
+    public void GatherSnapshotsIndicesAndAccumulatesAtRepeatedRows()
+    {
+        var graph = new DifferentiationGraph();
+        var x = graph.Input(3, 2);
+        int[] indices = [2, 0, 2];
+        var picked = graph.GatherRows(x, indices);
+        Array.Fill(indices, 1);
+        var plan = graph.Compile<double>(graph.Relu(picked));
+        var pass = plan.Forward([0, 4, 1, 3, 2, -1], [], new double[plan.WorkspaceLength]);
+        Assert.Equal([2, 0, 0, 4, 2, 0], pass.Output.ToArray());
+        Assert.Equal([0, 4, 0, 0, 6, 0], pass.Backward([1, 2, 3, 4, 5, 6]).Inputs.ToArray());
+        Assert.Equal([0, 4, 0, 0, 4, 0], pass.Backward(pass.Output).Inputs.ToArray());
+        Assert.Equal([2, 0, 0, 4, 2, 0], pass.Output.ToArray());
+    }
+
+    [Fact]
+    public void MatrixUsedOnBothSidesReceivesBothProductDerivatives()
+    {
+        var graph = new DifferentiationGraph();
+        var a = graph.Parameter(2, 2);
+        var plan = graph.Compile<double>(graph.MatMul(a, a));
+        var pass = plan.Forward([], [1, 2, 3, 4], new double[plan.WorkspaceLength]);
+        Assert.Equal([7, 10, 15, 22], pass.Output.ToArray());
+        // The derivative of trace(A²) is 2 Aᵀ.
+        Assert.Equal([2, 6, 4, 8], pass.Backward([1, 0, 0, 1]).Parameters.ToArray());
+    }
+
+    [Fact]
+    public void SharedIntermediatesRetainContributionsAcrossBranchesAndSeeds()
+    {
+        var graph = new DifferentiationGraph();
+        var x = graph.Input(1, 2);
+        var bias = graph.Parameter(1, 1);
+        var a = graph.Add(x, bias);
+        var square = graph.Multiply(a, a);
+        var twice = graph.Add(a, a);
+        var plan = graph.Compile<double>(graph.Add(graph.Add(square, twice), a));
+        var workspace = Enumerable.Repeat(double.NaN, plan.WorkspaceLength + 1).ToArray();
+        var pass = plan.Forward([2, -4], [1], workspace);
+        Assert.Equal([18, 0], pass.Output.ToArray());
+        var first = pass.Backward([1, 2]);
+        Assert.Equal([9, -6], first.Inputs.ToArray());
+        Assert.Equal(3, first.Parameters[0]);
+        var second = pass.Backward([-1, 0]);
+        Assert.Equal([-9, 0], second.Inputs.ToArray());
+        Assert.Equal(-9, second.Parameters[0]);
+        Assert.Equal([18, 0], pass.Output.ToArray());
+        Assert.True(double.IsNaN(workspace[^1]));
+    }
+
+    [Fact]
+    public void UnusedBranchesAreSkippedAndLaterGraphChangesDoNotAffectAPlan()
+    {
+        var graph = new DifferentiationGraph();
+        var x = graph.Input(1, 2);
+        var ignored = graph.Parameter(1, 1);
+        graph.Multiply(ignored, ignored);
+        var sum = graph.Sum(x);
+        var unused = graph.Input(1, 1);
+        var plan = graph.Compile<double>(sum);
+        var later = graph.Parameter(2, 1);
+        graph.MatMul(x, later);
+        Assert.Equal(2, unused.Offset);
+        Assert.Equal(1, later.Offset);
+        Assert.Equal(3, plan.InputLength);
+        Assert.Equal(1, plan.ParameterLength);
+        var pass = plan.Forward([2, 3, 4], [double.MaxValue], new double[plan.WorkspaceLength]);
+        Assert.Equal(5, pass.Output[0]);
+        var derivatives = pass.Backward();
+        Assert.Equal([1, 1, 0], derivatives.Inputs.ToArray());
+        Assert.Equal([0d], derivatives.Parameters.ToArray());
+    }
+
+    [Fact]
+    public void ASlotCanBeTheOutputWithoutAnyOperations()
+    {
+        var graph = new DifferentiationGraph();
+        graph.Parameter(1, 1);
+        var p = graph.Parameter(1, 2);
+        graph.Input(1, 1);
+        var plan = graph.Compile<float>(p);
+        var pass = plan.Forward([5], [-1, 2, 3], new float[plan.WorkspaceLength]);
+        Assert.Equal([2f, 3f], pass.Output.ToArray());
+        var gradients = pass.Backward([0.5f, -2]);
+        Assert.Equal([0f, 0.5f, -2f], gradients.Parameters.ToArray());
+        Assert.Equal([0f], gradients.Inputs.ToArray());
+    }
+
+    [Fact]
+    public void DeepAdditionsReuseStorageAndDoNotRecurse()
+    {
+        var graph = new DifferentiationGraph();
+        var x = graph.Input(1, 1);
+        Variable value = x;
+        for (var i = 0; i < 10000; i++)
+        {
+            value = graph.Add(value, x);
+        }
+
+        var plan = graph.Compile<double>(value);
+        Assert.InRange(plan.WorkspaceLength, 1, 4);
+        var pass = plan.Forward([2], [], new double[plan.WorkspaceLength]);
+        Assert.Equal(20002, pass.Output[0]);
+        Assert.Equal(10001, pass.Backward().Inputs[0]);
+    }
+
+    [Fact]
+    public void GraphRejectsInvalidShapesIndicesForeignVariablesAndSizeOverflow()
+    {
+        var graph = new DifferentiationGraph();
+        var x = graph.Input(2, 3);
+        var y = graph.Parameter(4, 2);
+        var other = new DifferentiationGraph().Input(2, 3);
+        Assert.Throws<ArgumentNullException>(() => graph.Multiply(null!, x));
+        Assert.Throws<ArgumentException>(() => graph.Add(x, other));
+        Assert.Throws<ArgumentException>(() => graph.Compile<double>(other));
+        Assert.Throws<ArgumentException>(() => graph.Add(x, y));
+        Assert.Throws<ArgumentException>(() => graph.Multiply(y, x));
+        Assert.Throws<ArgumentException>(() => graph.MatMul(x, y));
+        Assert.Throws<ArgumentException>(() => graph.GatherRows(x, []));
+        Assert.Throws<ArgumentOutOfRangeException>(() => graph.GatherRows(x, [0, -1]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => graph.GatherRows(x, [2]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => graph.Input(0, 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => graph.Parameter(1, -1));
+        Assert.Throws<NotSupportedException>(() => graph.Compile<Half>(x));
+        Assert.Throws<OverflowException>(() => graph.Input(int.MaxValue, 2));
+        Assert.Throws<OverflowException>(() => graph.Parameter(int.MaxValue, 1));
+        Assert.Equal(8, graph.Parameter(1, 1).Offset);
+        var wide = graph.Input(1, 50000);
+        var tall = graph.Parameter(50000, 1);
+        Assert.Throws<OverflowException>(() => graph.MatMul(tall, wide));
+        Assert.Throws<OverflowException>(() => graph.Add(wide, tall));
+        var big = graph.Input(1, int.MaxValue / 2);
+        Assert.Throws<OverflowException>(() => graph.Compile<double>(graph.Relu(big)));
+    }
+
+    [Fact]
+    public void ForwardAndBackwardCheckLengthsFinitenessAndAliasing()
+    {
+        var graph = new DifferentiationGraph();
+        var plan = graph.Compile<float>(graph.Add(graph.Input(1, 2), graph.Parameter(1, 1)));
+        var workspace = Enumerable.Repeat(9f, plan.WorkspaceLength).ToArray();
+        Assert.Throws<ArgumentException>(() => plan.Forward([1], [2], workspace));
+        Assert.Throws<ArgumentException>(() => plan.Forward([1, 2], [], workspace));
+        Assert.Throws<ArgumentException>(() => plan.Forward([1, 2], [3], workspace.AsSpan(1)));
+        Assert.Throws<ArgumentException>(() => plan.Forward(workspace.AsSpan(1, 2), [3], workspace));
+        Assert.Throws<ArgumentException>(() => plan.Forward([1, 2], workspace.AsSpan(0, 1), workspace));
+        Assert.Throws<ArgumentException>(() => plan.Forward([1, float.NaN], [3], workspace));
+        Assert.Throws<ArgumentException>(() => plan.Forward([1, 2], [float.NegativeInfinity], workspace));
+        Assert.All(workspace, v => Assert.Equal(9f, v));
+        Assert.Throws<InvalidOperationException>(() => plan.Forward([1, 2], [0], workspace).Backward());
+        Assert.Throws<ArgumentException>(() => plan.Forward([1, 2], [0], workspace).Backward([1]));
+        Assert.Throws<ArgumentException>(() => plan.Forward([1, 2], [0], workspace).Backward([1, float.NaN]));
+        Assert.Throws<ArgumentException>(() =>
+            plan.Forward([1, 2], [0], workspace).Backward(workspace.AsSpan(workspace.Length - 2)));
+    }
+
+    [Fact]
+    public void NonfiniteIntermediatesAndAdjointsAreRejectedAndTheWorkspaceRecovers()
+    {
+        var graph = new DifferentiationGraph();
+        var x = graph.Input(1, 1);
+        var plan = graph.Compile<double>(graph.Relu(graph.Multiply(x, x)));
+        var workspace = new double[plan.WorkspaceLength];
+        Assert.Throws<OverflowException>(() => plan.Forward([double.MaxValue], [], workspace));
+        Assert.Throws<OverflowException>(() => plan.Forward([2], [], workspace).Backward([double.MaxValue]));
+        var pass = plan.Forward([3], [], workspace);
+        Assert.Equal(9, pass.Output[0]);
+        Assert.Equal(6, pass.Backward().Inputs[0]);
+    }
+}

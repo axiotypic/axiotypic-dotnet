@@ -11,6 +11,7 @@ namespace Axiotypic.Numerics;
 public sealed class CategoryLookup<T> where T : notnull, IEquatable<T>
 {
     private readonly IDictionary<T, int> _positions;
+    private readonly CategoryComparers<T> _comparers;
 
     /// <summary>Snapshots explicit keys, rejecting missing or equivalent keys.</summary>
     public CategoryLookup(ReadOnlySpan<T> keys, IEqualityComparer<T>? comparer = null)
@@ -47,6 +48,7 @@ public sealed class CategoryLookup<T> where T : notnull, IEquatable<T>
             }
         }
 
+        _comparers = comparers;
         _positions = comparers.Sort is null
             ? new Dictionary<T, int>(keys.Length, comparers.Equality)
             : new SortedDictionary<T, int>(comparers.Sort);
@@ -82,6 +84,28 @@ public sealed class CategoryLookup<T> where T : notnull, IEquatable<T>
 
     /// <summary>Gets the original keys in position order.</summary>
     public IReadOnlyList<T> Keys { get; }
+
+    /// <summary>Appends distinct new keys in first occurrence order, retaining the original positions and equality rules.</summary>
+    /// <remarks>Missing keys are invalid. The original lookup is unchanged.</remarks>
+    public CategoryLookup<T> Extend(ReadOnlySpan<T> values)
+    {
+        ISet<T> seen = _comparers.Sort is null ? new HashSet<T>(_comparers.Equality) : new SortedSet<T>(_comparers.Sort);
+        var extra = new List<T>();
+        foreach (var key in values)
+        {
+            if (CategorySet.IsMissing(key))
+            {
+                throw new ArgumentException("A lookup cannot include a missing category.", nameof(values));
+            }
+
+            if (!_positions.ContainsKey(key) && seen.Add(key))
+            {
+                extra.Add(key);
+            }
+        }
+
+        return extra.Count == 0 ? this : new CategoryLookup<T>([.. Keys, .. extra], _comparers, null);
+    }
 
     /// <summary>Returns the key position, or -1 for a missing or unrecognised key.</summary>
     public int IndexOf(T key) =>

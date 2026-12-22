@@ -43,6 +43,10 @@ public static partial class SpanPrimitives
         where T : IEqualityOperators<T, T, bool>
     {
         NumericsArgumentException.ThrowIfNot(x.Length == y.Length && y.Length == destination.Length);
+        if (ComparisonKernels.TryCompare<T, ComparisonKernels.Equal>(x, y, destination))
+        {
+            return;
+        }
 
         for (var i = 0; i < x.Length; i++)
         {
@@ -65,8 +69,12 @@ public static partial class SpanPrimitives
         where T : IEqualityOperators<T, T, bool>
     {
         NumericsArgumentException.ThrowIfNot(x.Length == destination.Length);
-
         var scalar = y;
+        if (ComparisonKernels.TryCompare<T, ComparisonKernels.Equal>(x, scalar, destination))
+        {
+            return;
+        }
+
         for (var i = 0; i < x.Length; i++)
         {
             destination[i] = x[i] == scalar;
@@ -86,6 +94,10 @@ public static partial class SpanPrimitives
         where T : IEqualityOperators<T, T, bool>
     {
         NumericsArgumentException.ThrowIfNot(x.Length == y.Length);
+        if (ComparisonKernels.TryEqual(x, y, all: true, out var result))
+        {
+            return result;
+        }
 
         for (var i = 0; i < x.Length; i++)
         {
@@ -110,6 +122,11 @@ public static partial class SpanPrimitives
         where T : IEqualityOperators<T, T, bool>
     {
         var scalar = y;
+        if (ComparisonKernels.TryEqual(x, scalar, all: true, out var result))
+        {
+            return result;
+        }
+
         for (var i = 0; i < x.Length; i++)
         {
             if (!(x[i] == scalar))
@@ -133,6 +150,10 @@ public static partial class SpanPrimitives
         where T : IEqualityOperators<T, T, bool>
     {
         NumericsArgumentException.ThrowIfNot(x.Length == y.Length);
+        if (ComparisonKernels.TryEqual(x, y, all: false, out var result))
+        {
+            return result;
+        }
 
         for (var i = 0; i < x.Length; i++)
         {
@@ -157,6 +178,11 @@ public static partial class SpanPrimitives
         where T : IEqualityOperators<T, T, bool>
     {
         var scalar = y;
+        if (ComparisonKernels.TryEqual(x, scalar, all: false, out var result))
+        {
+            return result;
+        }
+
         for (var i = 0; i < x.Length; i++)
         {
             if (x[i] == scalar)

@@ -1,0 +1,436 @@
+# From numerical data to a chart
+
+**Implementation proposal for the [plotting plan](plotting-plan.md).** The [public API](plotting-api.md)
+builds a description with typed data. All Plot assemblies and their package dependencies are
+managed .NET. The bold boundary in the diagram leads out to a Windows application that already
+owns its UI. Neither data preparation nor rendering requires that application.
+
+```mermaid
+flowchart TD
+    CS["C# factories"] --> Figure["Figure with owned columns"]
+    FS["F# modules"] --> Figure
+    Figure --> Prepare["Validate, group, compute statistics and resolve domains"]
+    Prepare --> Data["Prepared panels and source keys"]
+    Data --> Table["Summary and data tables"]
+    Data -.-> Emitter["Test-only table emitter"]
+    Data ==> Native["Application checks WinUI capabilities"]
+    Native -->|supported| Chart["Samples, axes and series"]
+    Native -->|unsupported| Reason["Reasons returned to host"]
+    Data --> Layout["Portable scales, text and layout"]
+    Typography["Typography measures labels"] --> Layout
+    Layout --> Scene["Drawing.Picture"]
+    Layout --> Queries["Plot transforms and hit regions"]
+    Scene --> SVG["SVG"]
+    Scene -->|next increment| Bitmap["Bitmap in memory"]
+    Bitmap --> PNG["PNG stream"]
+    PNG -.->|selected layers in a later release| SVG
+    Scene --> Surface["Future interactive surface"]
+```
+
+Native Chart needs values and series while a drawing surface needs coordinates and paint. Forcing
+both through a low-level drawing interface would lose the native control's layout, accessibility and
+update behavior. Conversely, asking every output to infer scales and calculate statistics would
+make the same figure disagree across hosts.
+
+## What crosses each boundary
+
+| Boundary | Data to agree first | What can change independently |
+| --- | --- | --- |
+| Input → layer | Typed column, logical length, validity, label, category metadata, unit if known, source and row keys | Storage layout, record projections and tensor traversal |
+| Layer → prepared panel | Stable IDs, mark kind, named channels, group and path breaks, resolved domains, scale kind, styles, exact tables, source mapping, description and diagnostics | Statistical algorithms, host object model, text metrics |
+| Panel → portable layout | Domain, requested ticks and formats, panel constraints, viewport, theme, locale, time zone and measured text | Tick density, margins, clipping, display resolution |
+| Layout → drawing | A `Picture` of paths, rectangles, symbols and positioned text. Plot retains hit regions and domain transforms. | SVG encoding, raster surface and device scale |
+| Prepared panel → native adapter | Capability result or a validated plan for axes, data handles, series, styles and updates | SDK version, projection into WinRT collections and host lifetime |
+
+Drawing owns the internal commands. Expose read-only prepared panels for inspection
+and application integration. Include the exact columns, mark kinds, scales, domains, units, keys
+and presentation requirements that a host needs to assess support. Keep UI types and serialization
+of arbitrary callbacks outside this contract.
+
+For the ordinal example, the prepared layer must expose enough to reconstruct this table.
+
+| Key | Position | Display text | Height | Source positions |
+| --- | ---: | --- | ---: | --- |
+| 40 | 0 | Started | 1 | 1 |
+| 10 | 1 | Practicing | 0 | none |
+| 70 | 2 | Complete | 2 | 0, 2 |
+
+A simple element has a source key. An aggregate refers to a set of rows, represented by offsets into
+a shared index vector when needed. A fitted line refers to a model and its input selection if known.
+A sampled curve has a parameter value. Never manufacture an observation identity for a derived point.
+Default row numbers are local to one snapshot. Require application keys to persist a selection across
+reordering.
+
+### A sketch of the prepared panel
+
+The names are for review. The types stay internal until the two consumers below agree on them.
+
+```csharp
+sealed class PreparedPanel
+{
+    string Key { get; }
+    PreparedScale X { get; }                          // kind, exact domain, unit, reversal
+    PreparedScale Y { get; }
+    ImmutableArray<PreparedLayer> Layers { get; }     // paint order
+    ImmutableArray<PlotDiagnostic> Diagnostics { get; }
+}
+
+sealed class PreparedLayer
+{
+    string Key { get; }
+    MarkKind Kind { get; }
+    string? Title { get; }
+    ImmutableArray<PreparedChannel> Channels { get; } // name, typed column, validity
+    ImmutableArray<int> RunStarts { get; }            // where a path or group begins
+    SourceMap Source { get; }                         // rows, row sets, model or parameter
+    PreparedTable? Table { get; }                     // exact values behind a statistic
+}
+```
+
+The two running examples fill it like this.
+
+| Member | Ordered counts | Fit over observations |
+| --- | --- | --- |
+| X scale | Band over keys 40, 10, 70 in declared order | Linear, explicit domain 0 to 10 |
+| Y scale | Linear from 0 to 2, zero baseline | Linear from −7 to 22 from both layers |
+| Layers | One of kind bars | Points, then a line titled Least squares |
+| Channels | x holds the keys and their display text. y holds 1, 0, 2 | Points hold x 0, 1, 10 as `int` and y 10, −7, 22. The line holds x 0, 10 and y 1, 21 |
+| Source | Row sets by offsets 0, 1, 1, 3 into indices 1, 0, 2 | Points map to rows 0, 1, 2. The line names the model and its input rows, with no row of its own |
+| Table | Key, position, text, height | None for the points. Slope 2 and intercept 1 for the line |
+
+### A second consumer for tests
+
+One consumer cannot show that a contract is complete, since it can reach around it. Add a
+table emitter in the test project. It reads prepared panels only and writes every scale, layer,
+channel, source map and table as plain text. It references neither Drawing nor Typography.
+
+* Check in its output for each gallery figure. The stage table above is the first expected file.
+* Forbid the portable layout from reading the figure once it has the prepared panels. Anything
+  it would need from elsewhere is a missing member, and the emitter must then print it too.
+* Treat WinUI Chart as a third reader. It covers categorical x only, so it cannot stand in for
+  the emitter on continuous scales.
+
+## Reuse the numerical libraries
+
+| Existing building block | Use in plots | New work |
+| --- | --- | --- |
+| [Series and data frames](../numerics/src/Axiotypic.Numerics/README.md#series-storage), `IReadOnlySeries<T>.AsReadOnlySpan()` | Typed column access without boxing decimal cells | Own a snapshot with copied metadata, source keys and a validity mask |
+| [Category sets and lookups](../numerics/src/Axiotypic.Numerics/README.md#stable-category-positions), `CategoryCounts` | Declared levels, comparers, rank and counts | Stable presentation order for nominal keys, shared palettes and row membership |
+| [`DataPoint<T>`](../numerics/src/Axiotypic.Numerics/DataPoint.T.cs) and [`HighLowDataPoint<T>`](../numerics/src/Axiotypic.Numerics/HighLowDataPoint.cs) | Convenience inputs for homogeneous coordinates and intervals | Separate x and y types in the core. Check low ≤ high. |
+| [Ranges](../numerics/src/Axiotypic.Numerics.Ranges/README.md) | Numeric limits and optional bounds for comparable structs | Axis padding, time zones, tick generation and forward/inverse mapping |
+| [Tensor spans](../numerics/src/Axiotypic.Numerics/README.md#tensor-spans), [tensor reductions](../numerics/Tensor-reductions.md) | Vectors, matrix fields and per-dimension summaries | Define orientation, coordinate edges, colors and missing cells |
+| [Quantiles](../numerics/src/Axiotypic.Numerics/README.md#quantiles), `Describe`, [distributions](../numerics/src/Axiotypic.Numerics/README.md#distributions), `Bootstrap.Mean` | Box summaries, density and probability curves, Q–Q values and bootstrap samples | Explicit-edge bins, ECDF steps, whisker policy, sampling grids and provenance |
+| [Regression and least squares](../numerics/Least-squares.md) and [simple fits](../numerics/src/Axiotypic.Numerics/README.md#simple-linear-regression) | Predictions, residuals and coefficient intervals | Reference lines, diagnostic panels and labeled intervals |
+| [Resampler](../numerics/src/Axiotypic.Numerics/README.md#resampling), `DateTime64` | Explicit calendar aggregation | Date scales, zone-aware ticks and a choice of gaps for absent periods |
+| [Clustering](../numerics/src/Axiotypic.Numerics/README.md#pairwise-distances-and-hierarchical-clustering) | `Dendrogram.Merges` and `Leaves` | Lay out branches and permute the matching heat-map dimension once |
+| [Measured projections](../measurements/src/Axiotypic.Measurements.Numerics/README.md) | Units, precision, masks, category keys, exclusions and source indices | Optional binding and unit-aware axis validation |
+
+Plot owns mappings from numerical results to marks and guides. General-purpose histogram or
+empirical distribution kernels belong in Numerics when they have independent callers and tests.
+Start with a small reviewed implementation for explicit edges. Do not make future modelling,
+Bayesian or learning packages prerequisites. Their adapters can later supply prediction grids,
+draws, weights and labeled intervals.
+
+### Storage, conversion and ownership
+
+1. **Snapshot synchronously.** A read-only series can share a writable array. Copy logical values,
+   keys, category order and labels when creating a column. Reuse that owned column across layers.
+   The one input that needs no copy is an `ImmutableArray<T>`, which the column can share.
+   Never cache by the identity of a mutable source. Allow only stable key/comparer semantics.
+   Materialize a sequence once. Keep
+   [spans and memory](https://learn.microsoft.com/en-us/dotnet/standard/memory-and-spans/memory-t-usage-guidelines)
+   inside their ownership contracts. Never retain a span, tensor view or returned pooled buffer.
+2. **Distinguish storage from scale.** Read the category and measurement schema before interpreting a
+   number. `DateTime64` implements integer arithmetic but represents Unix milliseconds. Map instants
+   using UTC ticks with explicit label zones. Keep a wall-clock `DateTime` distinct from an instant.
+   Require a zone and an ambiguity policy when converting. A `DateOnly` can represent a calendar day
+   even though it has no series tag. Support arrays independently of `Series<T>.IsSupported`.
+3. **Constrain the operation.** Use [.NET generic math](https://learn.microsoft.com/en-us/dotnet/standard/generics/math)
+   for numeric kernels. `INumber<T>` suits ordered real arithmetic, `IBinaryInteger<T>` suits integer
+   offsets and `IFloatingPointIeee754<T>` suits operations requiring IEEE behavior. Use narrower
+   operator or comparison constraints where sufficient. Keep text, dates and categories out of the
+   numeric constraint. Require an explicit projection for complex values. Dispatch once per typed
+   column, avoiding dynamic code and per-cell `object` conversions.
+4. **Project late.** Retain exact extrema, bin edges, keys and labels. For integers widen before
+   subtraction, including full signed ranges. For `Int128` or `UInt128` use checked wider arithmetic
+   such as `BigInteger` for the exceptional path. Subtract a nearby origin in decimal or tick space
+   before converting offsets. Handle decimal overflow explicitly. For extreme doubles scale first if
+   the range would overflow. A checked conversion alone cannot detect rounded neighbors.
+   Map to `double` for layout. Use single-precision
+   [`Vector2`](https://learn.microsoft.com/en-us/dotnet/api/system.numerics.vector2) for final
+   device coordinates where the target needs it. Report loss of required distinctions during
+   conversion. Retrieve exact values by key for tooltips.
+5. **Respect tensor strides.** Accept a rank-one `ReadOnlyTensorSpan<T>` including padded views. For
+   rank two define `z[row, column]` with y indexing rows and x indexing columns. Require explicit
+   orientation and center or edge coordinates. Use `TensorPrimitives` on suitable contiguous finite
+   spans and `SpanPrimitives` or `TensorStatistics` where their contracts match. Confirm equivalence
+   on strided views before optimizing. Pool scratch storage only within a call.
+
+### Missing values and alignment
+
+Pair columns by position only within an agreed source. Require equal lengths. Use the same row
+selection for every channel of a layer. Check projected `SourceIndices` or application keys across
+sources. Preserve source order, including equal x values, following
+[Plotly's connected lines](https://plotly.com/python/line-charts/). Separate data filters, which
+change the statistical sample, from viewport clipping, which leaves it intact.
+
+| Condition | Proposed default |
+| --- | --- |
+| NA, floating NaN, null, absent option or false validity bit | Treat the whole required pair as missing. Omit its point or bar. Split lines, areas and ribbons into contiguous runs as in [Matplotlib's masked data](https://matplotlib.org/stable/gallery/lines_bars_and_markers/masked_demo.html). |
+| Missing inputs to a statistic | Reject with row information unless the caller requests omission. For omission, compact complete rows jointly and record exclusions before calling the kernel. Preserve `CategoryCounts`' documented missing policy for counts. |
+| Infinity or value outside a scale's mathematical domain | Report a domain error by default. An explicit gap policy can split the path and report the count. |
+| No usable rows | Return an accessible empty state. Preserve an explicit category domain with zero counts. Do not fabricate continuous limits or a fitted model. |
+| Unknown or repeated category text | Identify by key and original equality. Reject unknown keys for a fixed domain. Disambiguate repeated display text or decline a host that merges it. |
+
+For nominal categories, freeze a caller-supplied order or use first appearance, appending unused
+declared levels in snapshot order. Reindex counts to that order. Preserve ordinal rank exactly.
+`CategoryLookup<T>` rejects missing keys. If an unordered set explicitly counts a missing category,
+carry it as a distinct bucket outside the lookup. A zero value with a false presence bit never
+contributes to statistics. Omitting a row upstream loses the gap unless a source mapping or calendar
+grid is supplied.
+
+### Statistical recipes
+
+* **Bins.** Require at least two strictly increasing finite edges. Use [left-closed bins and include
+  the final right edge](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.hist.html).
+  Return underflow and overflow counts separately. For edges 0, 1, 4 and inputs 0, 1, 1, 2, 4 the
+  counts are 1 and 4. Density is count divided by the number included and the bin width. Return
+  an empty result for zero included observations. Draw the true edges. Group comparisons must
+  share edges. Add weights, automatic bin rules and cumulative modes only with explicit conventions.
+* **ECDF and box plots.** Combine ties and draw right-continuous steps. Check the last probability
+  is one. Use `QuantileMethod.Linear` unless specified. Name the method in the result. For a
+  [Tukey-style box](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.boxplot.html)
+  use the most extreme observations within 1.5 interquartile ranges of the box for whiskers. Retain
+  outlier keys. Document constant samples and ties. Flag approximations for decimal quantiles.
+* **Models.** Consume fits and diagnostics already computed by Numerics. Slope confidence limits
+  describe a parameter. They cannot supply a confidence band for the fitted mean. Require explicit
+  lower and upper series with their level and meaning for mean, prediction and credible intervals.
+  For posterior curves retain draw weights and distinguish pointwise from simultaneous coverage.
+* **Functions.** Start with an explicit domain and sample count. For Q–Q plots use, for example,
+  `(i + 0.5) / n` for zero-based ranks and record this convention. Model tail probabilities with the
+  distribution's upper-tail methods. Split discontinuities. Later bound adaptive sampling by screen
+  error, recursion depth and evaluation count. Keep functions out of persisted data.
+* **Time.** `Resampler` omits empty periods and an integer mean truncates. Choose a fractional result
+  before aggregating where needed. Calendar aggregation changes the data. Rendering fewer vertices
+  at a narrow width must leave every statistic, domain and table unchanged.
+
+## Portable rendering
+
+**Scales.** Resolve shared domains from full, valid, transformed layers, including interval bounds
+and a zero baseline for ordinary bars. Compute statistics in source units before applying a display
+scale. Explicit limits override padding. Reject an empty `Range<T>`. Expand a constant auto-domain by a
+documented type-appropriate step with an extrema check. Keep axis reversal separate. A categorical
+band returns a key on inverse lookup. Continuous inversion gives a coordinate estimate. Nearest-point
+queries then resolve the actual observation.
+
+**Guides.** Separate tick location, label formatting and drawing. Start with decimal steps of 1, 2,
+2.5, 5 or 10 times a power of ten. Compute ticks from integer indices to avoid accumulated drift.
+Escalate precision or add an explicit offset if adjacent labels coincide. Calendar ticks advance
+calendar units in the display zone. Test repeated local times at daylight-saving transitions.
+Make culture, time zone, number format and theme explicit inputs. Use invariant formatting for SVG
+geometry independently of display labels. Style precedence runs from theme through figure, panel and
+layer to point overrides. Build legends from the resolved scale so repeated layers share entries.
+
+**Layout.** Use logical units. Reserve a plot rectangle, generate ticks, measure actual strings,
+then reserve margins for titles, labels and guides. Limit to three passes and choose a sparser tick
+set if they oscillate. When space runs out, report a layout diagnostic. Keep transforms for data,
+panel-relative and device coordinates so a rule, an inset label and a pixel offset can coexist.
+Clip paths to the panel. Keep shared grid edges aligned in a later multi-panel pass.
+
+**Export.** Render the picture through [Drawing's writers](drawing.md#output-choices). Include the
+chart title and description. Keep exact tables and source keys available to the caller independently
+of any exported graphic.
+
+**Interaction.** Keep selection, pan, zoom and visibility per view. Convert pointer or keyboard
+input to a value, then a key or an aggregate. For sorted lines search by x and refine in screen
+space. For dense scatter evaluate a spatial index. A linked view consumes keys or a typed interval
+with a source revision. A resize invalidates layout. A selection can repaint only an overlay.
+A changed filter invalidates dependent statistics and domains. Provide a readable summary, exact
+table, non-color series cues and keyboard access wherever there is a pointer action.
+
+## Managed drawing
+
+Plot is the first client of [Drawing and Typography](drawing-typography-plan.md). Keep the
+chart-specific work here. For a given viewport, prepare the data and scale domains, then run the
+following layout steps.
+
+1. Format candidate labels using the specified culture and units. Call
+   [Typography](typography.md#coordinates-and-metrics) with the caller's style and font set.
+   Use advances to align labels and transformed ink bounds to detect collisions. Reuse the actual
+   measured lines for drawing. Propagate diagnostics with the axis or legend context. With no
+   style, use the [default face](typography.md#a-default-face). When Typography declines part of
+   a label, stop with the [typed diagnostic](plotting-api.md#errors-rendering-and-updates) unless
+   the caller asked for a visible replacement.
+2. Resolve the panel rectangle and domain transforms. Record clipped, ordered batches of marks
+   into a [picture](drawing.md#a-small-recording-api). Keep data in the prepared figure. The
+   picture needs only logical coordinates and paint. Add text using the Drawing.Text bridge.
+3. Return `PlotLayout` containing the frozen `Picture` and the corresponding plot transforms and
+   hit index. A scale change from 1× to 2× during export reuses the picture. A change in logical
+   width can move ticks and needs a fresh layout. A filter change can also change statistics.
+
+Test the report label and the same glyphs on a rotated axis. A discrepancy in glyph positions
+belongs to Typography or the bridge. A poor choice of tick density belongs to Plot.
+
+## Bitmap and vector export
+
+**Offer SVG in the first release and bitmaps in the next increment.** Both read the same picture, so the order
+changes the delivery date and leaves the design alone. SVG stores drawing instructions. A single line can have
+thousands of vertices in one path. A scatter plot can have thousands of separately styled markers. Both the
+amount of geometry and the way it is encoded affect file size and viewer cost. A bitmap stores the resulting
+pixels. At a fixed resolution, drawing more points can take longer and change how well the image compresses, but
+the pixel buffer stays the same size.
+
+| Need | Suggested output | Trade-off |
+| --- | --- | --- |
+| Publication figure, editable text or close zoom | Fully vector SVG | Complex paths and many markers can take time to load, draw and edit. |
+| Compact transmission of a vector drawing | Gzip-compressed SVG where the consumer accepts it | Compression saves bytes. The viewer still processes all geometry. |
+| Fixed-size report, thumbnail, dense scatter plot or heat map | Lossless [PNG](https://www.w3.org/TR/png-3/) | Zooming beyond the chosen pixel dimensions reveals pixels. |
+| Application preview or custom drawing surface | In-memory bitmap | Avoids a PNG encode/decode round trip. The caller owns the buffer lifetime. |
+| Dense observations with crisp labels and fits | SVG with selected layers embedded as transparent PNG | Only the bitmap layers have a resolution limit. Check support in the destination editor. |
+
+### A file size comparison
+
+The [reference program](plotting-bitmap-reference.cs) draws opaque navy squares on a white
+1200 × 800 field, without axes or text. It uses `Philox(42)` from Numerics. For each point draw a
+3 × 3 square at integer coordinates. Each row extends the previous drawing. Run from the root with
+`dotnet run --file docs/plotting-bitmap-reference.cs`. To inspect the four PNGs, append `--` and
+the path to an existing empty directory.
+
+| Points | SVG bytes | SVG gzip bytes | PNG bytes, filter None | PNG bytes, filter Up |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 1,738 | 601 | 6,800 | 6,519 |
+| 1,000 | 16,071 | 4,476 | 13,321 | 11,433 |
+| 10,000 | 159,499 | 41,600 | 55,895 | 51,599 |
+| 100,000 | 1,593,507 | 407,910 | 162,174 | 179,853 |
+
+The SVG uses a single path. The PNG holds RGBA8 rows with one filter for the whole image. Both compressed
+columns use the framework's `GZipStream` and `ZLibStream` at `CompressionLevel.Optimal`, measured with .NET
+11.0.1 on Windows x64. The same runtime on Linux x64 gave identical sizes in every cell. Another runtime version
+can give slightly different bytes for the same pixels. The Up files for 100 and 100,000 points passed their
+chunk checksums and decoded to the full 1200 × 800 image in an independent zlib implementation.
+
+* Raw SVG was smaller only at 100 points. From 1,000 points the PNG was smaller.
+* Gzip-compressed SVG stayed smaller than PNG up to 10,000 points and was 2.5 times larger at 100,000.
+* The Up filter saved 4 to 14 percent until the field filled, then cost 11 percent. Choose the
+  filter by trial on each image rather than by rule.
+
+Antialiasing, varying styles and resolution all move these crossovers. Avoid a hard point-count cutoff.
+
+### Raster implementation
+
+Use [Drawing.Raster](drawing.md#bitmaps) for owned bitmaps, drawing into caller-owned pixels and
+[PNG encoding](drawing.md#png-encoding). A host can use the bitmap as a static preview
+when native Chart declines a panel. Keep the exact data and chart summary available separately.
+
+### Mixed SVG output
+
+Follow [Matplotlib's per-layer rasterization](https://matplotlib.org/stable/gallery/misc/rasterization_demo.html).
+After layout, draw only the requested layers to a transparent surface cropped to the plot bounds.
+Embed each resulting PNG as a data URI in an SVG `image` element at the same position and clip.
+Combine only adjacent selected layers with compatible compositing. Preserve the paint order of
+intervening vector marks. Retain vector text, axes, legends and annotations by default. Count the
+base64 overhead in output comparisons. A mixed file can be larger than a pure vector drawing.
+Keep this opt-in and report unsupported requests when the raster provider is unavailable.
+
+## WinUI integration
+
+All WinUI code below belongs in the consuming application. It reads the same prepared panel as
+any other host. Keep resource dictionaries, SDK references, WinRT collections and UI thread
+dispatch in that application. The Plot packages have no WinUI types or runtime checks.
+
+Use the public [Chart guide](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/chart)
+updated 16 December 2026 and [WinUI release notes](https://github.com/microsoft/microsoft-ui-xaml/releases)
+as a baseline. The guide identifies `2.5.4-experimental` as the introduction and recommends
+`2.6.6-experimental` with its matching runtime for a trial. Pin a tested public SDK centrally for the
+sample and repeat the checks on upgrades. Microsoft marks Chart experimental and advises against
+production use. Make no production commitment until a supported SDK and deployment path are verified.
+
+### Capability check before binding
+
+| Prepared request | Proposed native mapping | Acceptance condition |
+| --- | --- | --- |
+| Category bars or a line over named categories | `CategoryAxis`, `LinearAxis`, `BarSeries` or `LineSeries` | Unique presented categories, exact order, empty levels, orientation, baseline and bounds survive. |
+| Date-time trend | `DateTimeAxis` with `DateTimeOffset` samples, numeric y | Check irregular spacing, zone, label format and interval. Decline if time semantics change. |
+| Filled area | `AreaSeries` | Continuous valid data and matching baseline. The documented missing-y behavior can fill to zero. Reject a requested gap. |
+| Multiple series | Shared axes and references to the same `Samples` where applicable | Same dimension and physical layout, matching domains and compatible styles. |
+| Continuous numeric x, scatter, unequal-width histogram, ribbon, log axis, heat map or arbitrary annotations | Return an unsupported feature and layer ID | A numeric x category cannot preserve metric distance. Markers on a line do not establish scatter support. |
+| Explicit ticks, exact text placement, per-point styles or interaction | Check the individual property or event against the pinned runtime | Reject any required behavior that cannot be represented. Never discard a layer or silently change values. |
+
+Validate the whole panel before mutation. Treat grids as unsupported initially. Report all failed
+requirements. The host can choose the portable output for the **whole figure** or request a different
+chart. Avoid drawing a portable overlay on native axes unless the control exposes reliable bidirectional
+coordinate transforms and layout notifications.
+
+### First Windows sample
+
+1. Use a Windows-targeted C# shell and the `Microsoft.UI.Xaml.Controls.Charts` namespace. Merge
+   `XamlChartsResources` after `XamlControlsResources` in `App.xaml`. Exercise figures authored in
+   each language. Keep SDK types confined to the host.
+2. On the UI thread, build `Samples` handles with `ItemsSource` set to verified collections of
+   strings, doubles or dates. Add them to `Chart.Data`. Check conversion, finite values and equal
+   lengths beforehand. A bad collection can leave a dimension unbound with only debug output.
+3. Add explicit axes to `Chart.Axes`, then set `XValues`, `YValues`, `XAxis` and `YAxis` on each
+   series by object identity. Register in `Chart.Series`. An axis belongs to one chart. Detach
+   series before removing their axes. Use fresh objects for a second view.
+4. Begin with snapshot replacement. For live changes, test a projected `ObservableCollection<T>`
+   against the control's observable vector support. Batch related x and y changes as one validated
+   replacement. Avoid transient length mismatches. Rebuild index-based label and marker overrides
+   from stable keys. Unsubscribe on unload, cancel stale work and test repeated attach/detach.
+5. Prefer solid brushes, markers and dashes. On theme changes reassign new axis brushes, including
+   for high contrast. Test scaling, resizing and light/dark transitions. Set `AutomationProperties.Name`
+   and `HelpText`. Expose the same data in an adjacent accessible table. Although the release notes
+   describe automation peers, the guide warns about point access and keyboard limitations. Verify
+   the actual automation tree and keyboard behavior with the pinned runtime.
+
+The following C# sketch shows the intended binding for the prepared stage table. The same procedure
+accepts an F#-authored figure. It assumes an empty `Chart` on the UI thread, a successful capability
+check and the application resources above. The arrays stand in for columns returned by the adapter.
+
+```csharp
+using Microsoft.UI.Xaml.Controls.Charts;
+
+var stages = new Samples { ItemsSource = new string[] { "Started", "Practicing", "Complete" } };
+var counts = new Samples { ItemsSource = new double[] { 1, 0, 2 } };
+var x = new CategoryAxis { Label = "Stage" };
+var y = new LinearAxis { Label = "Responses", Minimum = 0, Maximum = 3, Spacing = 1 };
+chart.Data.Add(stages);
+chart.Data.Add(counts);
+chart.Axes.Add(x);
+chart.Axes.Add(y);
+chart.Series.Add(new BarSeries
+{
+    Title = "Responses",
+    XValues = stages, YValues = counts,
+    XAxis = x, YAxis = y
+});
+```
+
+Use the stage table as the first assertion. Changing source row 0 from 70 to 10 produces counts
+1, 1, 1. Complete now refers to row 2 alone. Inserting a row at the start must move index overrides
+with the keyed observations. The irregular fit must fail preflight without changing the existing
+native chart.
+
+## Verification
+
+| Test level | Evidence required |
+| --- | --- |
+| Numerical | Exact edges, keys, masks, counts and table values. Check density area, tied ranks, constant samples and source mapping. Compare fitted values with Numerics within a stated tolerance. |
+| Mapping | Monotonicity and inverse round trips within numerical or pixel tolerance. Include reversed axes, full integer range, decimal neighbors, subnormal and extreme doubles, gaps and clipped segments. |
+| Prepared contract | Compare the [table emitter](#a-second-consumer-for-tests) output for every gallery figure with its checked-in text. Fail the build when the portable layout reads the figure after preparation. |
+| Rendering | Parse SVG and compare element order, finite coordinates, outline geometry, text escaping and clips. From the bitmap increment, decode PNG independently, verify dimensions and alpha, and compare mark positions at 1× and 2×. Check pixel copies with padded strides. Use pinned fonts and reviewed tolerances for antialiasing. |
+| Managed dependencies | Inspect the transitive restore graph, package contents and publish output for each supported runtime identifier. Reject package-supplied native assets, and native imports or dynamic library loading in our assemblies and their package dependencies. Reject external rendering processes. The shared framework's own native components are allowed, so compare with a bare .NET publish. Render the gallery with no UI stack or installed fonts. |
+| Language and platform | Compile the [paired examples](plotting-api.md). Run the portable suite on Windows and Ubuntu, x64 and Arm64. Publish a trimmed [Native AOT](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/) smoke app for each language. Publish a browser WebAssembly client on a machine without the `wasm-tools` workload and render one figure in it. Run native binding and automation checks separately on Windows. |
+| Performance | Benchmark snapshot, statistics, layout, drawing, encoding, redraw and hit tests separately. Compare raw SVG, compressed SVG and PNG bytes, viewer load time, allocations, peak working set and latency distribution with hardware, dataset and backend. |
+
+Start BenchmarkDotNet with 1,000, 100,000 and 1,000,000 points. Compare contiguous and strided
+inputs, one and many groups, decimal and double values, sparse gaps and repeated resizes. Require
+no per-row boxing on typed paths and no statistical recomputation on a simple resize. Set latency
+budgets from these measurements. For dense monotone lines, trial preserving the first, last,
+minimum and maximum of each pixel column in original order within each contiguous run. Compare with
+the full curve for spikes and gaps. Keep full data for selection and exact export. Treat scatter
+aggregation as an explicit change of representation.
+
+Run `dotnet build Axiotypic.slnx` and `dotnet test --solution Axiotypic.slnx` for the portable work.
+Keep the build and tests independent of Python, browsers and installed Windows UI workloads. If more
+reference data are needed, follow the repository's
+[recorded reference workflow](../README.md#update-the-python-reference-values).

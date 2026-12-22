@@ -28,4 +28,37 @@ public static class MultipleLinearRegression
         using var sample = new TensorSample<TY>(response);
         return Fit(predictors, sample.Values, includeIntercept);
     }
+
+    /// <summary>Fits a predictor with an intercept, skipping residual statistics and inference.</summary>
+    public static MultipleLinearRegressionPredictor FitPredictor<TX, TY>(in ReadOnlyTensorSpan<TX> predictors,
+        ReadOnlySpan<TY> response)
+        where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
+        => FitPredictor(predictors, response, includeIntercept: true);
+
+    /// <summary>Fits a predictor without computing fitted values, residual statistics or inference.</summary>
+    /// <remarks>
+    /// Uses the same scaled, pivoted QR solve as the full regression. The predictor owns only
+    /// coefficient and scaling information, with storage proportional to the predictor count.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The design is wide or numerically rank deficient.</exception>
+    public static MultipleLinearRegressionPredictor FitPredictor<TX, TY>(in ReadOnlyTensorSpan<TX> predictors,
+        ReadOnlySpan<TY> response, bool includeIntercept)
+        where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
+        => LeastSquares.Create(predictors, includeIntercept).FitPredictor(response);
+
+    /// <summary>Fits a predictor with an intercept from a rank-one response, including a strided view.</summary>
+    public static MultipleLinearRegressionPredictor FitPredictor<TX, TY>(in ReadOnlyTensorSpan<TX> predictors,
+        in ReadOnlyTensorSpan<TY> response)
+        where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
+        => FitPredictor(predictors, response, includeIntercept: true);
+
+    /// <summary>Fits a predictor from a rank-one response, including a strided view.</summary>
+    /// <exception cref="InvalidOperationException">The design is wide or numerically rank deficient.</exception>
+    public static MultipleLinearRegressionPredictor FitPredictor<TX, TY>(in ReadOnlyTensorSpan<TX> predictors,
+        in ReadOnlyTensorSpan<TY> response, bool includeIntercept)
+        where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
+    {
+        using var sample = new TensorSample<TY>(response);
+        return FitPredictor(predictors, sample.Values, includeIntercept);
+    }
 }

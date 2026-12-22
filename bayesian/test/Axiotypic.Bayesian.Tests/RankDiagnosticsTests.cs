@@ -1,0 +1,114 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Bayesian;
+
+public sealed class RankDiagnosticsTests
+{
+    // Independent references from R posterior 1.8.1: rhat(x), ess_bulk(x), ess_tail(x).
+    // i <- 0:64
+    // x <- sapply(0:3, function(j) ((i %/% 4 + 2*j) %% 13) + (3*i+j) %% 4)
+    [Fact]
+    public void TiesAndOddChainsMatchPosterior()
+    {
+        var chains = Enumerable.Range(0, 4).Select(j => Enumerable.Range(0, 65)
+            .Select(i => (double)((i / 4 + 2 * j) % 13 + (3 * i + j) % 4)).ToArray()).ToArray();
+        var values = Enumerable.Repeat(double.NaN, 4 * 65 * 2).ToArray();
+        for (var c = 0; c < chains.Length; c++)
+        {
+            for (var d = 0; d < 65; d++)
+            {
+                values[2 * (4 * d + c)] = chains[c][d];
+            }
+        }
+
+        var view = new ReadOnlyTensorSpan<double>(values, [4, 65], [2, 8]);
+        var result = ChainDiagnostics.EvaluateRanks(view);
+        Assert.Equal(1.092634684068933, result.RankNormalizedRHat, 12);
+        Assert.Equal(35.84178923167064, result.BulkEffectiveSampleSize, 10);
+        Assert.Equal(93.00326420885011, result.TailEffectiveSampleSize, 10);
+        Assert.Equal(ChainDiagnostics.EvaluateRanks(chains), result);
+        Assert.Equal(result.RankNormalizedRHat, ChainDiagnostics.RankNormalizedRHat(chains));
+        Assert.Equal(result.BulkEffectiveSampleSize, ChainDiagnostics.BulkEffectiveSampleSize(chains));
+        Assert.Equal(result.TailEffectiveSampleSize, ChainDiagnostics.TailEffectiveSampleSize(chains));
+
+        chains[0][32] = double.PositiveInfinity;
+        AssertUndefined(ChainDiagnostics.EvaluateRanks(chains));
+    }
+
+    // i <- 0:79
+    // x <- sapply(1:4, function(j) ((i %% 2)*2 - 1)*(1 + ((i %/% 2 + j) %% 9))*j^2)
+    [Fact]
+    public void FoldingDetectsDifferentScalesAndBulkCanExceedDrawCount()
+    {
+        var chains = Enumerable.Range(1, 4).Select(j => Enumerable.Range(0, 80)
+            .Select(i => (2.0 * (i % 2) - 1) * (1 + (i / 2 + j) % 9) * j * j).ToArray()).ToArray();
+        var result = ChainDiagnostics.EvaluateRanks(chains);
+        Assert.True(ChainDiagnostics.SplitRHat(chains) < 1);
+        Assert.Equal(1.8711858910676065, result.RankNormalizedRHat, 12);
+        Assert.Equal(801.6479930623699, result.BulkEffectiveSampleSize, 10);
+        Assert.Equal(61.3551363520804, result.TailEffectiveSampleSize, 10);
+        foreach (var exponent in new[] { -1060, 1016 })
+        {
+            var scaled = chains.Select(c => c.Select(v => Math.ScaleB(v, exponent)).ToArray()).ToArray();
+            Assert.Equal(result, ChainDiagnostics.EvaluateRanks(scaled));
+        }
+    }
+
+    [Theory]
+    [InlineData(0, double.Epsilon)]
+    [InlineData(1e16, 2)]
+    public void FoldingPreservesTiesWhenTheMedianIsNotRepresentable(double origin, double unit)
+    {
+        // The inner pair and the outer pair each have identical folded scores.
+        var outer = new[] { origin, origin + 3 * unit };
+        var inner = new[] { origin + unit, origin + 2 * unit };
+        double[][] chains =
+        [
+            Enumerable.Range(0, 8).Select(i => inner[i % 2]).ToArray(),
+            Enumerable.Range(0, 8).Select(i => outer[i % 2]).ToArray(),
+        ];
+        Assert.True(double.IsPositiveInfinity(ChainDiagnostics.RankNormalizedRHat(chains)));
+    }
+
+    [Fact]
+    public void AConstantFoldCannotMaskDisagreementBetweenChains()
+    {
+        double[][] stuck = [[1, 1, 1, 1], [2, 2, 2, 2]];
+        Assert.True(double.IsPositiveInfinity(ChainDiagnostics.RankNormalizedRHat(stuck)));
+
+        var rare = Enumerable.Range(0, 200).Select(i => i % 10 == 0 ? 1.0 : 0.0).ToArray();
+        double[][] binary = [rare, rare.Select(x => 1 - x).ToArray()];
+        var ranked = ChainDiagnostics.EvaluateRanks(binary);
+        Assert.True(ranked.RankNormalizedRHat > 1.8);
+        Assert.Equal(ChainDiagnostics.SplitRHat(binary), ranked.RankNormalizedRHat, 12);
+    }
+
+    [Fact]
+    public void ShortAndDegenerateInputsAreHandledPerDiagnostic()
+    {
+        AssertUndefined(ChainDiagnostics.EvaluateRanks(new double[][] { [1, 2, 3] }));
+        AssertUndefined(ChainDiagnostics.EvaluateRanks(new double[][] { new double[16] }));
+        var shortChain = ChainDiagnostics.EvaluateRanks(new double[][] { [0, 3, 1, 4] });
+        Assert.True(double.IsFinite(shortChain.RankNormalizedRHat));
+        Assert.True(double.IsNaN(shortChain.BulkEffectiveSampleSize));
+        Assert.True(double.IsNaN(shortChain.TailEffectiveSampleSize));
+        var binary = ChainDiagnostics.EvaluateRanks(new double[][] { [0, 1, 0, 1, 0, 1] });
+        double[][] shifted = [[1e16, 1e16 + 2, 1e16, 1e16 + 2, 1e16, 1e16 + 2]];
+        Assert.Equal(Math.Sqrt(5.0 / 6), binary.RankNormalizedRHat, 12);
+        Assert.Equal(binary, ChainDiagnostics.EvaluateRanks(shifted));
+        Assert.Equal(3, binary.BulkEffectiveSampleSize);
+        Assert.Equal(3, binary.TailEffectiveSampleSize);
+        Assert.Throws<ArgumentException>(() => ChainDiagnostics.EvaluateRanks(new double[][] { [1], [2, 3] }));
+        Assert.Throws<ArgumentException>(() => ChainDiagnostics.EvaluateRanks(new ReadOnlyTensorSpan<double>(new double[8], [8])));
+    }
+
+    private static void AssertUndefined(RankDiagnostics result)
+    {
+        Assert.True(double.IsNaN(result.RankNormalizedRHat));
+        Assert.True(double.IsNaN(result.BulkEffectiveSampleSize));
+        Assert.True(double.IsNaN(result.TailEffectiveSampleSize));
+    }
+}

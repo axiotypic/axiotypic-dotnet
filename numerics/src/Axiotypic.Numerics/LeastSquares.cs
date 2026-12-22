@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
@@ -17,20 +18,26 @@ public sealed class LeastSquares
 {
     private readonly double[] _design;
     private readonly QrFactorization _qr;
+    private readonly int _observations;
     private readonly bool _intercept;
     private readonly double[] _origins;
     private readonly int[] _exponents;
 
-    private LeastSquares(double[] design, int rows, int[] exponents, double[] origins, bool intercept)
+    private LeastSquares(double[] design, int observations, int[] exponents, double[] origins, bool intercept)
     {
         _design = design;
+        _observations = observations;
         _exponents = exponents;
         _origins = origins;
         _intercept = intercept;
+        var rows = design.Length / exponents.Length;
         _qr = QrFactorization.Create(new ReadOnlyTensorSpan<double>(design, [rows, exponents.Length]),
             pivotColumns: true);
         _qr.EnsureSolvable();
     }
+
+    // The two triangular solves in refinement can each lose half the significand.
+    internal bool NeedsRidgeRefinement() => _qr.EstimateRCondition() >= (1 << 26);
 
     /// <summary>Number of observations in the design.</summary>
     public int RowCount => _qr.RowCount;
@@ -43,8 +50,19 @@ public sealed class LeastSquares
     public static LeastSquares Create<T>(in ReadOnlyTensorSpan<T> design) where T : struct, INumberBase<T>
         => Create(design, includeIntercept: false);
 
+    // Only an unpenalized intercept permits an origin shift. The penalty rows
+    // have zero response and one diagonal entry per penalized column.
+    internal static LeastSquares CreateRidge(in ReadOnlyTensorSpan<double> design,
+        bool includeIntercept, ReadOnlySpan<double> penaltyRoots)
+        => CreateCore(design, includeIntercept, penaltyRoots, nameof(design));
+
     internal static LeastSquares Create<T>(in ReadOnlyTensorSpan<T> design, bool includeIntercept,
         [CallerArgumentExpression(nameof(design))] string? name = null)
+        where T : struct, INumberBase<T>
+        => CreateCore(design, includeIntercept, [], name);
+
+    private static LeastSquares CreateCore<T>(in ReadOnlyTensorSpan<T> design, bool includeIntercept,
+        ReadOnlySpan<double> penaltyRoots, string? name)
         where T : struct, INumberBase<T>
     {
         var (n, count) = TensorViews.Dimensions(design, name);
@@ -55,14 +73,15 @@ public sealed class LeastSquares
 
         var first = includeIntercept ? 1 : 0;
         var p = checked(count + first);
-        if (p > n)
+        var rows = penaltyRoots.IsEmpty ? n : checked(n + count);
+        if (p > rows)
         {
             throw new InvalidOperationException("The design has more coefficients than observations.");
         }
 
         // A power of two per column makes the QR rank check insensitive to changes
         // of units. An origin shift is legal only when we also fit a constant.
-        var matrix = new double[checked(n * p)];
+        var matrix = new double[checked(rows * p)];
         var exponents = new int[p];
         var origins = new double[p];
         var column = new double[n];
@@ -84,18 +103,27 @@ public sealed class LeastSquares
             }
 
             var scale = new SampleCentre<double, double>(column, aboutZero: !includeIntercept);
-            exponents[j] = scale.Exponent;
-            origins[j] = Math.ScaleB(scale.Origin, -scale.Exponent);
+            // The penalty row participates in scaling, but not in the origin shift.
+            var exponent = scale.Exponent;
+            if (!penaltyRoots.IsEmpty)
+            {
+                var penaltyRoot = penaltyRoots[j - first];
+                exponent = Math.Max(exponent, Math.ILogB(penaltyRoot));
+                matrix[(n + j - first) * p + j] = Math.ScaleB(penaltyRoot, -exponent);
+            }
+
+            exponents[j] = exponent;
+            origins[j] = Math.ScaleB(scale.Origin, -exponent);
             for (var i = 0; i < n; i++)
             {
-                matrix[i * p + j] = scale.GetValue(column[i]);
+                matrix[i * p + j] = Math.ScaleB(column[i] - scale.Origin, -exponent);
             }
         }
 
         return new LeastSquares(matrix, n, exponents, origins, includeIntercept);
     }
 
-    /// <summary>Minimises the Euclidean norm of response minus design times coefficients.</summary>
+    /// <summary>Minimizes the Euclidean norm of response minus design times coefficients.</summary>
     public static LeastSquaresResult Solve<TX, TY>(in ReadOnlyTensorSpan<TX> design, ReadOnlySpan<TY> response)
         where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
         => Create(design).Solve(response);
@@ -176,8 +204,15 @@ public sealed class LeastSquares
         return new MultipleLinearRegressionResult(solution, _intercept, _origins, _exponents, _qr);
     }
 
-    internal readonly record struct Solution(double[] Coefficients, double[] Fitted, double[] Residuals,
-        double[] ScaledCoefficients, double[]? SmallCoefficients, double ResponseOrigin, int ResponseExponent,
+    internal MultipleLinearRegressionPredictor FitPredictor<T>(ReadOnlySpan<T> response)
+        where T : struct, INumberBase<T>
+        => new(SolveCoefficients(response).Estimates, _intercept, _origins, _exponents);
+
+    // Keep the coefficient-sized state separate from all observation-sized workspaces.
+    internal readonly record struct Estimates(double[] Coefficients, double[] Weights, double[]? SmallWeights,
+        double ResponseOrigin, int ResponseExponent);
+
+    internal readonly record struct Solution(Estimates Estimates, double[] Fitted, double[] Residuals,
         Scaled ResidualNorm, Scaled ModelNorm, Scaled TotalNorm);
 
     // A value times a power of two. Restore units only after all factors are accounted
@@ -253,18 +288,19 @@ public sealed class LeastSquares
 
     // Splitting at magnitude one and shifting by half the normal exponent range
     // leaves headroom for both QR projections and the subsequent triangular solves.
-    private const int SplitExponent = 512;
+    internal const int SplitExponent = 512;
 
-    private Solution SolveCore<T>(ReadOnlySpan<T> response, bool regression) where T : struct, INumberBase<T>
+    private (Estimates Estimates, double[] Response, double[]? SmallResponse, double Mean) SolveCoefficients<T>(
+        ReadOnlySpan<T> response) where T : struct, INumberBase<T>
     {
-        if (response.Length != RowCount)
+        if (response.Length != _observations)
         {
             throw new NumericsArgumentException("Expected one response per row.", nameof(response));
         }
 
         var fitted = new double[RowCount];
         var smallest = double.PositiveInfinity;
-        for (var i = 0; i < RowCount; i++)
+        for (var i = 0; i < _observations; i++)
         {
             fitted[i] = DenseMatrix.Read(response[i], nameof(response));
             if (fitted[i] != 0)
@@ -273,14 +309,14 @@ public sealed class LeastSquares
             }
         }
 
-        var scale = new SampleCentre<double, double>(fitted, aboutZero: !_intercept);
+        var scale = new SampleCentre<double, double>(fitted.AsSpan(0, _observations), aboutZero: !_intercept);
         // If one scale could erase an observation, use linearity in the response.
         // Keep the two solutions separate through prediction and residual evaluation.
         var split = scale.Origin == 0 && scale.Exponent - Math.ILogB(smallest) > 900;
         var exponent = split ? SplitExponent : scale.Exponent;
         var origin = Math.ScaleB(scale.Origin, -exponent);
         var small = split ? new double[RowCount] : null;
-        for (var i = 0; i < fitted.Length; i++)
+        for (var i = 0; i < _observations; i++)
         {
             if (small is not null && Math.Abs(fitted[i]) < 1)
             {
@@ -293,7 +329,6 @@ public sealed class LeastSquares
             }
         }
 
-        var residuals = new double[RowCount];
         var coefficients = new double[ColumnCount];
         var weights = SolveAndRefine(fitted, coefficients);
         var rest = small is null ? null : SolveAndRefine(small, coefficients);
@@ -303,41 +338,67 @@ public sealed class LeastSquares
             coefficients[j] = DenseMatrix.CheckResult(estimate.Restore(-_exponents[j]));
         }
 
-        var mean = scale.MeanOffset;
-        double smallMean = 0;
         if (_intercept)
         {
             var intercept = new Scaled(Difference(origin, _origins, weights, weights[0]), exponent);
             if (rest is not null)
             {
                 intercept = intercept.AddSmall(Difference(0, _origins, rest, rest[0]));
-                mean = SpanPrimitives.Mean<double, double>(fitted);
-                smallMean = SpanPrimitives.Mean<double, double>(small);
             }
 
             coefficients[0] = DenseMatrix.CheckResult(intercept.Restore());
         }
 
-        Norm residualNorm = default, totalNorm = default, modelNorm = default;
-        for (var i = 0; i < RowCount; i++)
-        {
-            var row = _design.AsSpan(i * ColumnCount, ColumnCount);
-            var main = Evaluate(row, weights, fitted[i], origin, mean);
-            var extra = small is null ? default : Evaluate(row, rest, small[i], 0, smallMean);
-            if (regression)
-            {
-                totalNorm.Add(new Scaled(main.Total, exponent).AddSmall(extra.Total));
-                modelNorm.Add(new Scaled(main.Model, exponent).AddSmall(extra.Model));
-            }
+        return (new Estimates(coefficients, weights, rest, origin, exponent), fitted, small, scale.MeanOffset);
+    }
 
-            var residual = new Scaled(main.Residual, exponent).AddSmall(extra.Residual);
-            residualNorm.Add(residual);
-            residuals[i] = residual.Restore();
-            fitted[i] = new Scaled(main.Fitted, exponent).AddSmall(extra.Fitted).Restore();
+    private Solution SolveCore<T>(ReadOnlySpan<T> response, bool regression) where T : struct, INumberBase<T>
+    {
+        var (estimates, fitted, small, mean) = SolveCoefficients(response);
+        var (_, weights, rest, origin, exponent) = estimates;
+        double smallMean = 0;
+        if (_intercept && small is not null)
+        {
+            mean = SpanPrimitives.Mean<double, double>(fitted);
+            smallMean = SpanPrimitives.Mean<double, double>(small);
         }
 
-        return new Solution(coefficients, fitted, residuals, weights, rest, origin, exponent,
-            residualNorm.Length, modelNorm.Length, totalNorm.Length);
+        var residuals = new double[RowCount];
+        // The vector kernel evaluates the main solution for the leading rows before any is overwritten.
+        var evaluated = ArrayPool<double>.Shared.Rent(checked(2 * RowCount));
+        try
+        {
+            var mainFitted = evaluated.AsSpan(0, RowCount);
+            var models = evaluated.AsSpan(RowCount, RowCount);
+            var done = LeastSquaresLanes.Evaluate(_design, ColumnCount, weights, fitted, origin, mean, mainFitted,
+                residuals, models);
+            Norm residualNorm = default, totalNorm = default, modelNorm = default;
+            for (var i = 0; i < RowCount; i++)
+            {
+                var row = _design.AsSpan(i * ColumnCount, ColumnCount);
+                var main = i < done
+                    ? (Fitted: mainFitted[i], Residual: residuals[i], Model: models[i], Total: fitted[i] - mean)
+                    : Evaluate(row, weights, fitted[i], origin, mean);
+                var extra = small is null ? default : Evaluate(row, rest, small[i], 0, smallMean);
+                if (regression)
+                {
+                    totalNorm.Add(new Scaled(main.Total, exponent).AddSmall(extra.Total));
+                    modelNorm.Add(new Scaled(main.Model, exponent).AddSmall(extra.Model));
+                }
+
+                var residual = new Scaled(main.Residual, exponent).AddSmall(extra.Residual);
+                residualNorm.Add(residual);
+                residuals[i] = residual.Restore();
+                fitted[i] = new Scaled(main.Fitted, exponent).AddSmall(extra.Fitted).Restore();
+            }
+
+            return new Solution(estimates, fitted, residuals,
+                residualNorm.Length, modelNorm.Length, totalNorm.Length);
+        }
+        finally
+        {
+            ArrayPool<double>.Shared.Return(evaluated);
+        }
     }
 
     private static (double Fitted, double Residual, double Model, double Total) Evaluate(
@@ -358,33 +419,38 @@ public sealed class LeastSquares
         // A large residual is nearly orthogonal to the columns. Projecting it through
         // rounded reflectors can swamp the correction. Accumulate Aᵀ(b - A x) using
         // both parts of each compensated residual and the original scaled columns.
-        var gradient = new FloatingPointSummation<double>[ColumnCount];
-        for (var j = 0; j < ColumnCount; j++)
+        // Each column's compensated sum is padded to whole vectors, beside one row.
+        var permutation = _qr.ColumnPermutation;
+        var count = LeastSquaresLanes.Count;
+        var width = (ColumnCount + count - 1) / count * count;
+        var buffer = ArrayPool<double>.Shared.Rent(3 * width);
+        try
         {
-            gradient[j] = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
-        }
+            var gradient = buffer.AsSpan(0, 3 * width);
+            gradient.Clear();
+            var sums = gradient[..width];
+            var corrections = gradient.Slice(width, width);
+            var entries = gradient[(2 * width)..];
+            var done = LeastSquaresLanes.AddGradients(_design, ColumnCount, response, weights, sums, corrections,
+                entries);
+            for (var i = done; i < RowCount; i++)
+            {
+                var row = _design.AsSpan(i * ColumnCount, ColumnCount);
+                var residual = Accumulate(response[i], row, weights, 0);
+                var high = residual.GetSum();
+                residual.Add(-high);
+                LeastSquaresLanes.AddGradient(row, high, residual.GetSum(), sums, corrections, entries);
+            }
 
-        for (var i = 0; i < RowCount; i++)
-        {
-            var row = _design.AsSpan(i * ColumnCount, ColumnCount);
-            var residual = Accumulate(response[i], row, weights, 0);
-            var high = residual.GetSum();
-            residual.Add(-high);
-            var low = residual.GetSum();
+            // A P = Q R. Apply R⁻ᵀ then R⁻¹ in pivot order without forming Aᵀ A.
             for (var j = 0; j < ColumnCount; j++)
             {
-                var product = row[j] * high;
-                gradient[j].Add(product);
-                gradient[j].Add(Math.FusedMultiplyAdd(row[j], high, -product));
-                gradient[j].Add(row[j] * low);
+                correction[j] = sums[permutation[j]] + corrections[permutation[j]];
             }
         }
-
-        // A P = Q R. Apply R⁻ᵀ then R⁻¹ in pivot order without forming Aᵀ A.
-        var permutation = _qr.ColumnPermutation;
-        for (var j = 0; j < ColumnCount; j++)
+        finally
         {
-            correction[j] = gradient[permutation[j]].GetSum();
+            ArrayPool<double>.Shared.Return(buffer);
         }
 
         _qr.SolveR(correction, transpose: true);

@@ -4,5 +4,8 @@
 [Bb]in/
 [Oo]bj/
 
+# Validation output, which holds the source of earlier releases.
+artifacts/
+
 # Scripts that must fail to compile. Their tests expect each error at a fixed line and column.
 **/Invalid/*.fsx

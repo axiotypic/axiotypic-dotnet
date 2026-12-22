@@ -138,18 +138,22 @@ public abstract class RegressionFit
     internal static int CheckNested(RegressionFit reduced, RegressionSpec full, int rank)
     {
         GeneralizedLinearModel.RequireFixedEffects(full);
-        var small = reduced.Specification;
-        var omitted = rank - reduced.Rank;
-        if (omitted <= 0 || !ReferenceEquals(small.Response, full.Response) ||
-            !ReferenceEquals(small.Offset, full.Offset))
+        return CheckPopulationColumns(reduced.Specification, full, rank);
+    }
+
+    internal static int CheckPopulationColumns(RegressionSpec reduced, RegressionSpec full, int rank)
+    {
+        var omitted = rank - reduced.Design.ColumnCount;
+        if (omitted <= 0 || !ReferenceEquals(reduced.Response, full.Response) ||
+            !ReferenceEquals(reduced.Offset, full.Offset))
         {
             throw new ArgumentException("Supply a smaller fit using the same response and offsets.", nameof(reduced));
         }
 
         var k = 0;
-        for (var j = 0; j < reduced.Rank; j++)
+        for (var j = 0; j < reduced.Design.ColumnCount; j++)
         {
-            while (k < rank && full.FullColumnIndices[k] != small.FullColumnIndices[j])
+            while (k < rank && full.FullColumnIndices[k] != reduced.FullColumnIndices[j])
             {
                 k++;
             }
@@ -159,9 +163,9 @@ public abstract class RegressionFit
                 throw new ArgumentException("The retained columns must be nested.", nameof(reduced));
             }
 
-            for (var i = 0; i < reduced.ObservationCount; i++)
+            for (var i = 0; i < reduced.Design.RowCount; i++)
             {
-                if (small.Design[i, j] != full.Design[i, k])
+                if (reduced.Design[i, j] != full.Design[i, k])
                 {
                     throw new ArgumentException("The encoded columns or their row order differ.", nameof(reduced));
                 }

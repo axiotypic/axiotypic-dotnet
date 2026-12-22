@@ -92,6 +92,39 @@ public class EmailAddressTests
     }
 
     [Fact]
+    public void IsValid_AcceptsOnlyDotAtomCharactersInTheLocalPartAndHostnameCharactersInTheDomain()
+    {
+        const string ATextSymbols = "!#$%&'*+-/=?^_`{|}~";
+
+        for (var i = 0; i <= char.MaxValue; i++)
+        {
+            var c = (char)i;
+            var isLetterOrDigit = char.IsAsciiLetterOrDigit(c);
+
+            Assert.Equal(
+                isLetterOrDigit || c == '.' || ATextSymbols.Contains(c, StringComparison.Ordinal),
+                EmailAddress.IsValid($"a{c}b@example.com"));
+            Assert.Equal(isLetterOrDigit || c is '-' or '.', EmailAddress.IsValid($"user@ex{c}ample.com"));
+        }
+    }
+
+    [Theory]
+    [InlineData("a.b.c@example.com", true)]
+    [InlineData("a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p.q@example.com", true)]
+    [InlineData("a.b..c@example.com", false)]
+    [InlineData("a...b@example.com", false)]
+    [InlineData("a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p..q@example.com", false)]
+    [InlineData("user@1.2.example", true)]
+    [InlineData("user@1-2.3-4", false)]
+    [InlineData("user@example.com-", false)]
+    [InlineData("user@example.-com", false)]
+    [InlineData("user@example.com.", false)]
+    public void IsValid_ChecksDotsHyphensAndLettersAnywhereInTheAddress(string address, bool expected)
+    {
+        Assert.Equal(expected, EmailAddress.IsValid(address));
+    }
+
+    [Fact]
     public void Length()
     {
         Assert.Equal(26, EmailAddress.Parse("hello@organization.example", CultureInfo.InvariantCulture).Length);

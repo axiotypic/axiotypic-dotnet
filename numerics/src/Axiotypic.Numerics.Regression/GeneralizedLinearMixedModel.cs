@@ -18,19 +18,37 @@ public enum MixedModelMethod
     Laplace,
 }
 
+/// <summary>Storage and elimination strategy for the penalized mixed-model systems.</summary>
+public enum MixedModelFactorization
+{
+    /// <summary>Use sparse elimination for large group designs with a smaller population block.</summary>
+    Automatic,
+    /// <summary>Use the full symmetric positive definite system.</summary>
+    Dense,
+    /// <summary>Use minimum-degree elimination and a sparse Cholesky factor.</summary>
+    Sparse,
+}
+
 /// <summary>Fits regression specifications with one or more independent Gaussian varying blocks.</summary>
 public static class GeneralizedLinearMixedModel
 {
     /// <summary>Estimates population coefficients, group covariance matrices and conditional group modes.</summary>
     /// <remarks>
-    /// Uses a dense penalised system. The tolerance applies to the projected gradient of the negative
-    /// log likelihood. Check the status before reading estimates and inspect singular fits separately.
+    /// Uses a penalized system with an identity penalty on spherical group coordinates. The tolerance applies to the projected gradient of the negative
+    /// log likelihood in coordinates scaled by the largest absolute value in each predictor column.
+    /// Check the status before reading estimates and inspect singular fits separately.
     /// </remarks>
     public static MixedModelFit Fit(RegressionSpec spec, MixedModelMethod method = MixedModelMethod.Automatic,
-        int maxIterations = 300, double tolerance = 1e-6)
+        int maxIterations = 300, double tolerance = 1e-6,
+        MixedModelFactorization factorization = MixedModelFactorization.Automatic)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxIterations);
+        if (!Enum.IsDefined(factorization))
+        {
+            throw new ArgumentOutOfRangeException(nameof(factorization));
+        }
+
         if (!double.IsFinite(tolerance) || tolerance <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(tolerance));
@@ -82,6 +100,6 @@ public static class GeneralizedLinearMixedModel
             return new(spec, method, FitStatus.NotConverged);
         }
 
-        return new MixedModelSolver(spec, method).Fit(population.Coefficients, maxIterations, tolerance);
+        return new MixedModelSolver(spec, method, factorization).Fit(population.Coefficients, maxIterations, tolerance);
     }
 }

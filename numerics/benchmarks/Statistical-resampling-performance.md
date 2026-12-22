@@ -16,45 +16,45 @@ stream, continuing across invocations. The timings exclude generator setup.
   correlation with the first sample fixed. Its timing includes the extra
   work of computing the correlation for each assignment.
 
-For 256 observations, the PCG64-DXSM percentile and BCa intervals took 490 and
-476 µs per call. With Philox they took 741 and 720 µs. Returning an array of
+For 256 observations, the PCG64-DXSM percentile and BCa intervals took 375 and
+372 µs per call. With Philox they took 631 and 616 µs. Returning an array of
 replicates used 8,016 bytes. The interval methods reported at most one managed
 byte per call on average, and all permutation tests reported zero after warmup.
 
 | Method | Observations | Generator | Mean | StdDev | Allocated |
 | --- | ---: | --- | ---: | ---: | ---: |
-| BootstrapMeans | 32 | Pcg64Dxsm | 40.02 µs | 0.155 µs | 8016 B |
-| BootstrapReplicates | 32 | Pcg64Dxsm | 52.94 µs | 1.216 µs | 8016 B |
-| Percentile | 32 | Pcg64Dxsm | 84.21 µs | 1.400 µs | 0 B |
-| Basic | 32 | Pcg64Dxsm | 87.52 µs | 1.679 µs | 0 B |
-| BiasCorrectedAndAccelerated | 32 | Pcg64Dxsm | 86.73 µs | 1.839 µs | 0 B |
-| Independent | 32 | Pcg64Dxsm | 307.58 µs | 5.592 µs | 0 B |
-| Paired | 32 | Pcg64Dxsm | 189.47 µs | 3.981 µs | 0 B |
-| Pairings | 32 | Pcg64Dxsm | 526.10 µs | 8.769 µs | 0 B |
-| BootstrapMeans | 32 | Philox | 72.44 µs | 2.455 µs | 8016 B |
-| BootstrapReplicates | 32 | Philox | 89.47 µs | 1.399 µs | 8016 B |
-| Percentile | 32 | Philox | 115.71 µs | 1.107 µs | 0 B |
-| Basic | 32 | Philox | 119.14 µs | 4.493 µs | 0 B |
-| BiasCorrectedAndAccelerated | 32 | Philox | 123.62 µs | 2.934 µs | 0 B |
-| Independent | 32 | Philox | 565.33 µs | 5.975 µs | 0 B |
-| Paired | 32 | Philox | 317.06 µs | 38.996 µs | 0 B |
-| Pairings | 32 | Philox | 697.43 µs | 7.369 µs | 0 B |
-| BootstrapMeans | 256 | Pcg64Dxsm | 293.92 µs | 5.819 µs | 8016 B |
-| BootstrapReplicates | 256 | Pcg64Dxsm | 449.28 µs | 9.140 µs | 8016 B |
-| Percentile | 256 | Pcg64Dxsm | 490.04 µs | 17.329 µs | 1 B |
-| Basic | 256 | Pcg64Dxsm | 474.58 µs | 8.432 µs | 1 B |
-| BiasCorrectedAndAccelerated | 256 | Pcg64Dxsm | 476.47 µs | 4.119 µs | 1 B |
-| Independent | 256 | Pcg64Dxsm | 2,551.14 µs | 30.942 µs | 0 B |
-| Paired | 256 | Pcg64Dxsm | 1,497.43 µs | 20.664 µs | 0 B |
-| Pairings | 256 | Pcg64Dxsm | 3,856.06 µs | 14.391 µs | 0 B |
-| BootstrapMeans | 256 | Philox | 557.53 µs | 5.384 µs | 8016 B |
-| BootstrapReplicates | 256 | Philox | 719.05 µs | 8.799 µs | 8016 B |
-| Percentile | 256 | Philox | 741.09 µs | 17.976 µs | 1 B |
-| Basic | 256 | Philox | 745.45 µs | 15.846 µs | 1 B |
-| BiasCorrectedAndAccelerated | 256 | Philox | 719.56 µs | 12.166 µs | 1 B |
-| Independent | 256 | Philox | 3,809.87 µs | 57.238 µs | 0 B |
-| Paired | 256 | Philox | 1,674.98 µs | 14.822 µs | 0 B |
-| Pairings | 256 | Philox | 4,561.81 µs | 57.379 µs | 0 B |
+| BootstrapMeans | 32 | Pcg64Dxsm | 41.10 µs | 1.388 µs | 8016 B |
+| BootstrapReplicates | 32 | Pcg64Dxsm | 52.92 µs | 0.324 µs | 8016 B |
+| Percentile | 32 | Pcg64Dxsm | 81.71 µs | 0.377 µs | 0 B |
+| Basic | 32 | Pcg64Dxsm | 82.46 µs | 0.791 µs | 0 B |
+| BiasCorrectedAndAccelerated | 32 | Pcg64Dxsm | 83.63 µs | 0.660 µs | 0 B |
+| Independent | 32 | Pcg64Dxsm | 305.63 µs | 3.570 µs | 0 B |
+| Paired | 32 | Pcg64Dxsm | 171.69 µs | 2.730 µs | 0 B |
+| Pairings | 32 | Pcg64Dxsm | 497.09 µs | 2.182 µs | 0 B |
+| BootstrapMeans | 32 | Philox | 68.32 µs | 0.094 µs | 8016 B |
+| BootstrapReplicates | 32 | Philox | 85.32 µs | 0.174 µs | 8016 B |
+| Percentile | 32 | Philox | 111.87 µs | 1.097 µs | 0 B |
+| Basic | 32 | Philox | 110.12 µs | 0.609 µs | 0 B |
+| BiasCorrectedAndAccelerated | 32 | Philox | 110.68 µs | 0.389 µs | 0 B |
+| Independent | 32 | Philox | 432.45 µs | 0.980 µs | 0 B |
+| Paired | 32 | Philox | 200.91 µs | 0.821 µs | 0 B |
+| Pairings | 32 | Philox | 564.17 µs | 2.514 µs | 0 B |
+| BootstrapMeans | 256 | Pcg64Dxsm | 282.90 µs | 0.706 µs | 8016 B |
+| BootstrapReplicates | 256 | Pcg64Dxsm | 357.20 µs | 0.880 µs | 8016 B |
+| Percentile | 256 | Pcg64Dxsm | 374.57 µs | 5.532 µs | 1 B |
+| Basic | 256 | Pcg64Dxsm | 366.21 µs | 1.896 µs | 1 B |
+| BiasCorrectedAndAccelerated | 256 | Pcg64Dxsm | 371.71 µs | 2.678 µs | 1 B |
+| Independent | 256 | Pcg64Dxsm | 2,338.09 µs | 6.897 µs | 0 B |
+| Paired | 256 | Pcg64Dxsm | 1,212.18 µs | 2.119 µs | 0 B |
+| Pairings | 256 | Pcg64Dxsm | 3,807.82 µs | 117.077 µs | 0 B |
+| BootstrapMeans | 256 | Philox | 538.49 µs | 2.743 µs | 8016 B |
+| BootstrapReplicates | 256 | Philox | 630.05 µs | 1.980 µs | 8016 B |
+| Percentile | 256 | Philox | 631.33 µs | 4.281 µs | 1 B |
+| Basic | 256 | Philox | 635.84 µs | 4.904 µs | 1 B |
+| BiasCorrectedAndAccelerated | 256 | Philox | 615.87 µs | 5.212 µs | 1 B |
+| Independent | 256 | Philox | 3,410.33 µs | 15.740 µs | 0 B |
+| Paired | 256 | Philox | 1,478.16 µs | 12.050 µs | 0 B |
+| Pairings | 256 | Philox | 4,249.60 µs | 4.197 µs | 0 B |
 
 ## Exhaustive permutations and jackknife
 
@@ -65,11 +65,11 @@ initial evaluation on the original data.
 
 | Method | Observations per sample | Assignments or omissions | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Independent | 6 | 924 | 24,572.1 ns | 1,205.99 ns | 0 B |
-| Paired | 10 | 1024 | 35,784.8 ns | 2,323.96 ns | 0 B |
-| Pairings | 6 | 720 | 55,255.5 ns | 338.10 ns | 0 B |
-| JackknifeMean | 32 | 32 | 846.2 ns | 6.89 ns | 0 B |
-| JackknifeMean | 256 | 256 | 29,149.9 ns | 322.70 ns | 0 B |
+| Independent | 6 | 924 | 21,353.1 ns | 785.39 ns | 0 B |
+| Paired | 10 | 1024 | 22,101.5 ns | 637.48 ns | 0 B |
+| Pairings | 6 | 720 | 54,233.5 ns | 60.47 ns | 0 B |
+| JackknifeMean | 32 | 32 | 766.2 ns | 1.62 ns | 0 B |
+| JackknifeMean | 256 | 256 | 8,117.2 ns | 11.83 ns | 0 B |
 
 ## Reproduce
 
@@ -77,13 +77,16 @@ The [benchmark source](Axiotypic.Numerics.Benchmarks/StatisticalResamplingBenchm
 runs in Release mode. Mean and standard deviation are per call. Allocation
 is managed memory per call after warmup. The measurements used an Intel
 Core Ultra 9 285H on Windows 11 with .NET 11.0.1 x64, SDK 11.0.101 and
-BenchmarkDotNet 0.16.0-preview.2. This short run is a local baseline.
-Machine load and runtime changes can affect the timings.
+BenchmarkDotNet 0.16.0-preview.2. Each case ran in its own process on two
+performance cores, which `--affinity 12288` selects on that processor. Leave
+that option out on another. This short run is a local baseline. Machine load
+and runtime changes can affect the timings.
 
 From the repository root, run the following command.
 
 ```powershell
 dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- `
     --filter "*StatisticalResampling*" --job Short --warmupCount 3 --iterationCount 5 `
-    --iterationTime 150 --unrollFactor 1 --artifacts BenchmarkDotNet.Artifacts/StatisticalResampling
+    --iterationTime 150 --unrollFactor 1 --affinity 12288 `
+    --artifacts BenchmarkDotNet.Artifacts/StatisticalResampling
 ```

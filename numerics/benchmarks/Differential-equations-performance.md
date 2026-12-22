@@ -14,11 +14,15 @@ from (1, 0). The larger system repeats that pair 64 times in one state.
 
 | Method | Scalar decay | Oscillator | 128 components |
 | --- | ---: | ---: | ---: |
-| Euler | 1.607 ± 0.018 | 2.309 ± 0.021 | 40.695 ± 0.137 |
-| Midpoint | 2.508 ± 0.006 | 3.635 ± 0.064 | 76.594 ± 0.100 |
-| RK4 | 6.044 ± 0.039 | 6.686 ± 0.048 | 179.135 ± 1.201 |
-| RK23 | 16.380 ± 0.128 | 55.368 ± 0.253 | 900.754 ± 7.625 |
-| RK45 | 2.971 ± 0.004 | 7.551 ± 0.026 | 164.912 ± 0.705 |
+| Euler | 1.518 ± 0.013 | 1.984 ± 0.022 | 44.978 ± 0.619 |
+| Midpoint | 2.450 ± 0.004 | 3.237 ± 0.028 | 87.529 ± 1.650 |
+| RK4 | 5.618 ± 0.004 | 5.552 ± 0.049 | 157.879 ± 0.437 |
+| RK23 | 15.065 ± 0.011 | 46.664 ± 0.137 | 644.104 ± 3.040 |
+| RK45 | 2.553 ± 0.028 | 6.245 ± 0.001 | 115.465 ± 0.252 |
+
+States of 16 or more components combine the stages of each step with SIMD
+and fused multiply–add where the processor supports them, which shortens the
+128-component solves. Smaller states use the scalar loop.
 
 All five methods allocated 344 B for scalar decay, 280 B for the oscillator
 and 2,296 B for the larger system per call after warm-up. The result owns
@@ -56,11 +60,11 @@ the solutions, crossing times and sample values against analytical values.
 
 | Method | Dense solve (µs) | Dense allocation (B) | Events solve (µs) | 256 queries (µs) |
 | --- | ---: | ---: | ---: | ---: |
-| Euler | 8.231 ± 0.422 | 62,216 | 6.009 ± 0.064 | 4.172 ± 0.032 |
-| Midpoint | 9.070 ± 0.026 | 62,216 | 7.329 ± 0.090 | 4.132 ± 0.008 |
-| RK4 | 13.019 ± 0.346 | 62,216 | 10.649 ± 0.092 | 4.167 ± 0.020 |
-| RK23 | 110.450 ± 3.494 | 230,256 | 61.971 ± 0.371 | 4.711 ± 0.013 |
-| RK45 | 9.790 ± 0.205 | 29,376 | 9.181 ± 0.038 | 3.546 ± 0.005 |
+| Euler | 6.215 ± 0.248 | 62,216 | 5.450 ± 0.037 | 3.129 ± 0.023 |
+| Midpoint | 7.866 ± 0.229 | 62,216 | 6.360 ± 0.027 | 3.084 ± 0.004 |
+| RK4 | 10.475 ± 0.005 | 62,216 | 9.265 ± 0.052 | 3.037 ± 0.003 |
+| RK23 | 94.012 ± 0.445 | 230,256 | 49.883 ± 0.075 | 3.520 ± 0.019 |
+| RK45 | 7.799 ± 0.035 | 29,376 | 8.254 ± 0.016 | 2.663 ± 0.009 |
 
 Dense output stores four polynomial coefficients and a time multiplier per
 component for each accepted step. The multiplier lets the solver preserve
@@ -80,12 +84,14 @@ the project under `artifacts` can interfere with discovery.
 ```powershell
 dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- `
     --filter "*OdeBenchmarks*" --job Short --warmupCount 3 --iterationCount 5 `
-    --iterationTime 150 --unrollFactor 1 --artifacts BenchmarkDotNet.Artifacts/Ode
+    --iterationTime 150 --unrollFactor 1 --affinity 12288 --artifacts BenchmarkDotNet.Artifacts/Ode
 ```
 
 BenchmarkDotNet 0.16.0-preview.2 ran 30 cases on Windows 11, Intel Core Ultra
-9 285H, .NET 11.0.1 x64 and SDK 11.0.101. Each case used one process launch,
-three warm-ups and five measured iterations targeting 150 ms each. These
+9 285H, .NET 11.0.1 x64 and SDK 11.0.101. Each case used one process launch
+on two performance cores, which `--affinity 12288` selects on that processor.
+Leave that option out on another. Each case had three warm-ups and five
+measured iterations targeting 150 ms each. These
 short local runs are indicative. The standard deviations describe variation
 within a single launch. Timings can vary more between launches, particularly
 for the 128-component system. See the [solver guide](../Differential-equations.md)

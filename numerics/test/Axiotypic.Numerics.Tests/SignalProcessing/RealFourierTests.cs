@@ -274,6 +274,20 @@ public sealed class RealFourierTests
         Assert.All(plan.Inverse(bins), sample => Assert.True(double.IsNaN(sample)));
     }
 
+    [Theory]
+    [InlineData(37)]
+    [InlineData(64)]
+    public void NonFiniteSampleAtAnyPositionInvalidatesAllOutputs(int length)
+    {
+        var plan = RealFourierPlan.Create(length);
+        for (var position = 0; position < length; position++)
+        {
+            var samples = Enumerable.Range(0, length).Select(i => Math.Sin(0.3 * i) - 0.2).ToArray();
+            samples[position] = position % 2 == 0 ? double.NaN : double.PositiveInfinity;
+            Assert.All(plan.Forward(samples), z => Assert.True(double.IsNaN(z.Real) && double.IsNaN(z.Imaginary)));
+        }
+    }
+
     [Fact]
     public void RejectsInvalidTransformsBeforeWriting()
     {

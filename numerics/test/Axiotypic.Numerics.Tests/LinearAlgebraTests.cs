@@ -101,21 +101,60 @@ public sealed class LinearAlgebraTests
 
     private static void CheckLowerSolve(double[] matrix, double[] rightHandSide, double[] expected)
     {
-        // Adjacent columns use a vectorised product. Columns with a gap between them cannot.
+        // Adjacent columns use a vectorized product. Columns with a gap between them cannot.
         var n = expected.Length;
-        var spaced = new double[2 * matrix.Length];
-        Array.Fill(spaced, double.NaN);
-        for (var i = 0; i < matrix.Length; i++)
+        foreach (var view in Layouts(matrix, n))
         {
-            spaced[2 * i] = matrix[i];
+            double[] x = [.. rightHandSide];
+            Triangular.Solve(view.Span, x, x, Triangle.Lower);
+            Assert.Equal(expected, x);
         }
 
-        double[] x = [.. rightHandSide];
-        Triangular.Solve(new ReadOnlyTensorSpan<double>(matrix, [n, n]), x, x, Triangle.Lower);
-        Assert.Equal(expected, x);
-        x = [.. rightHandSide];
-        Triangular.Solve(new ReadOnlyTensorSpan<double>(spaced, [n, n], [2 * n, 2]), x, x, Triangle.Lower);
-        Assert.Equal(expected, x);
+        // The same system as the transpose of an upper triangle, solved a stored row at a time when the
+        // rows hold adjacent entries. Identity rows extend it to an order that does so.
+        var order = Math.Max(n, 9);
+        var upper = Jacobi.Identity(order);
+        for (var i = 0; i < n; i++)
+        {
+            for (var j = 0; j < n; j++)
+            {
+                upper[j * order + i] = matrix[i * n + j];
+            }
+        }
+
+        double[] extended = [.. expected, .. new double[order - n]];
+        foreach (var view in Layouts(upper, order))
+        {
+            double[] x = [.. rightHandSide, .. new double[order - n]];
+            Triangular.Solve(view.Span, x, x, Triangle.Upper, transpose: true);
+            Assert.Equal(extended, x);
+        }
+    }
+
+    // Dense rows, rows with a gap between them, and entries with a gap between them, all with NaN in each gap.
+    private static IEnumerable<MatrixView> Layouts(double[] matrix, int n)
+    {
+        yield return new MatrixView(matrix, [n, n], [n, 1]);
+        var padded = new double[n * (n + 3)];
+        Array.Fill(padded, double.NaN);
+        var spaced = new double[2 * matrix.Length];
+        Array.Fill(spaced, double.NaN);
+        for (var i = 0; i < n; i++)
+        {
+            for (var j = 0; j < n; j++)
+            {
+                padded[i * (n + 3) + j] = matrix[i * n + j];
+                spaced[2 * (i * n + j)] = matrix[i * n + j];
+            }
+        }
+
+        yield return new MatrixView(padded, [n, n], [n + 3, 1]);
+        yield return new MatrixView(spaced, [n, n], [2 * n, 2]);
+    }
+
+    private sealed record MatrixView(double[] Data, nint[] Lengths, nint[] Strides)
+    {
+        public ReadOnlyTensorSpan<double> Span => new(Data, Lengths, Strides);
     }
 
     [Fact]
@@ -220,6 +259,135 @@ public sealed class LinearAlgebraTests
     }
 
     [Fact]
+    public void BackwardTransposedSolvesRecoverTermsThatCancelAfterOverflowing()
+    {
+        // The products for the first component are g, g, -2g and 1. They overflow in either order.
+        const int n = 9;
+        var g = Math.ScaleB(1, 1023);
+        var lower = Jacobi.Identity(n);
+        lower[1 * n] = g;
+        lower[2 * n] = g;
+        lower[3 * n] = -g;
+        lower[4 * n] = Math.ScaleB(1, -1000);
+        double[] expected = [-1, 1, 1, 2, Math.ScaleB(1, 1000), 0, 0, 0, 0];
+        foreach (var view in Layouts(lower, n))
+        {
+            double[] x = [0, 1, 1, 2, Math.ScaleB(1, 1000), 0, 0, 0, 0];
+            Triangular.Solve(view.Span, x, x, Triangle.Lower, transpose: true);
+            Assert.Equal(expected, x);
+        }
+    }
+
+    [Theory]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(33)]
+    [InlineData(40)]
+    public void TransposedSolvesAgreeInEveryLayout(int n)
+    {
+        var rng = new Pcg64Dxsm((ulong)n);
+        var data = new double[n * n];
+        var rightHandSide = new double[n];
+        for (var i = 0; i < n; i++)
+        {
+            rightHandSide[i] = rng.NextDouble() - 0.5;
+            for (var j = 0; j < n; j++)
+            {
+                data[i * n + j] = i == j ? 1 + rng.NextDouble() : rng.NextDouble() - 0.5;
+            }
+        }
+
+        // A forward solve takes the products of each equation in the same order in every layout.
+        long[]? expected = null;
+        foreach (var view in Layouts(data, n))
+        {
+            var x = new double[n];
+            Triangular.Solve(view.Span, rightHandSide, x, Triangle.Upper, transpose: true);
+            var bits = Array.ConvertAll(x, BitConverter.DoubleToInt64Bits);
+            expected ??= bits;
+            Assert.Equal(expected, bits);
+        }
+
+        // A backward solve can take them in another order. Small integers keep every sum exact.
+        var integers = new double[n * n];
+        var solution = new double[n];
+        for (var i = 0; i < n; i++)
+        {
+            solution[i] = rng.NextInt32(-4, 5);
+            for (var j = 0; j < i; j++)
+            {
+                integers[i * n + j] = rng.NextInt32(-3, 4);
+            }
+
+            integers[i * n + i] = 1;
+        }
+
+        // Lᵀx = b.
+        var product = new double[n];
+        for (var i = 0; i < n; i++)
+        {
+            for (var j = i; j < n; j++)
+            {
+                product[i] += integers[j * n + i] * solution[j];
+            }
+        }
+
+        foreach (var view in Layouts(integers, n))
+        {
+            var x = new double[n];
+            Triangular.Solve(view.Span, product, x, Triangle.Lower, transpose: true);
+            Assert.Equal(solution, x);
+        }
+    }
+
+    [Fact]
+    public void TransposedSolvesReportTheFirstErrorInEquationOrder()
+    {
+        const int n = 9;
+        var ones = new double[n];
+        Array.Fill(ones, 1);
+
+        // A zero diagonal comes before an entry that is not finite in a later equation.
+        var lower = Jacobi.Identity(n);
+        lower[1 * n + 1] = 0;
+        lower[8 * n] = double.NaN;
+        AssertError<InvalidOperationException>(lower, ones, Triangle.Lower);
+
+        // An entry that is not finite comes before the diagonal of its own equation.
+        lower[8 * n] = 0;
+        lower[8 * n + 1] = double.PositiveInfinity;
+        AssertError<NumericsArgumentException>(lower, ones, Triangle.Lower);
+
+        // An overflow comes before an entry that is not finite in a later equation.
+        var upper = Jacobi.Identity(n);
+        upper[1 * n + 1] = 1e-300;
+        upper[8] = double.NaN;
+        AssertError<OverflowException>(upper, [1, 1e10, 0, 0, 0, 0, 0, 0, 0], Triangle.Upper);
+
+        // A zero component does not hide an infinite entry.
+        upper = Jacobi.Identity(n);
+        upper[5] = double.NegativeInfinity;
+        AssertError<NumericsArgumentException>(upper, new double[n], Triangle.Upper);
+
+        static void AssertError<TException>(double[] matrix, double[] rightHandSide, Triangle triangle)
+            where TException : Exception
+        {
+            foreach (var view in Layouts(matrix, n))
+            {
+                var exception = Assert.Throws<TException>(() => Triangular.Solve(
+                    view.Span, rightHandSide, new double[n], triangle, transpose: true));
+                if (exception is ArgumentException argument)
+                {
+                    Assert.Equal("matrix", argument.ParamName);
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void VectorErrorsIdentifyThePublicParameter()
     {
         var matrix = new ReadOnlyTensorSpan<double>([1], [1, 1]);
@@ -279,7 +447,7 @@ public sealed class LinearAlgebraTests
     }
 
     [Fact]
-    public void ReusingFactorsIsIndependentOfSourceAndMaterialisedCopies()
+    public void ReusingFactorsIsIndependentOfSourceAndMaterializedCopies()
     {
         double[] input = [4, 2, 2, 5];
         var matrix = new ReadOnlyTensorSpan<double>(input, [2, 2]);
@@ -371,7 +539,7 @@ public sealed class LinearAlgebraTests
     [Fact]
     public void LargeIntegerSystemRecoversTheExactFactorAndSolution()
     {
-        // The reference matrices are too small to reach the vectorised Cholesky rows.
+        // The reference matrices are too small to reach the vectorized Cholesky rows.
         const int n = 70;
         var rng = new Pcg64Dxsm(3107);
         var factor = new double[n * n];
@@ -415,6 +583,296 @@ public sealed class LinearAlgebraTests
             Assert.Equal(i % 7 - 3, fromChol[i], 1e-12);
             Assert.Equal(i % 7 - 3, fromLu[i], 1e-12);
         }
+    }
+
+    [Fact]
+    public void ScaledCholeskyPivotsPermuteBothAxesAndTheSolve()
+    {
+        // After eliminating the first column the residuals are 6, 4 and 5. The relative
+        // residuals are 6/70, 4/4 and 5/6, so the next pivot is original index 2.
+        double[] padded =
+        [
+            1,  8, 0,  1, double.NaN,
+            8, 70, 4, 12, double.NaN,
+            0,  4, 4,  2, double.NaN,
+            1, 12, 2,  6, double.NaN,
+        ];
+        var matrix = new ReadOnlyTensorSpan<double>(padded, [4, 4], [5, 1]);
+        var (factor, permutation) = CholeskyFactorization.CreatePivoted(matrix, 1e-12);
+        Assert.Equal<int[]>([0, 2, 3, 1], permutation);
+        Assert.Equal(70, padded[6]);
+        Array.Clear(padded);
+        Assert.Equal<double[]>([1, 0, 0, 0, 0, 2, 0, 0, 1, 1, 2, 0, 8, 2, 1, 1], factor.GetL());
+        Assert.Equal(Math.Log(16), factor.LogDeterminant(), 14);
+
+        // A * [1, 2, 3, 4] = [21, 208, 28, 55]. The factor operates in pivot order.
+        double[] rhs = [21, 208, 28, 55];
+        var permuted = Array.ConvertAll(permutation, i => rhs[i]);
+        Array.Clear(permutation);
+        Assert.Equal<double[]>([1, 3, 4, 2], factor.Solve(permuted));
+
+        // Both triangles must reflect the final pivot order for a batched solve.
+        double[] columns = [21, 28, 55, 208, 8, 4, 12, 70];
+        var batch = new TensorSpan<double>(columns, [4, 2], [1, 4]);
+        factor.SolveMany(batch, batch);
+        Assert.Equal<double[]>([1, 3, 4, 2, 0, 0, 0, 1], columns);
+    }
+
+    [Fact]
+    public void PivotedCholeskyUsesTheOriginalDiagonalAsTheToleranceScale()
+    {
+        // The second pivot is 1 against an original diagonal entry of 2.
+        var matrix = new ReadOnlyTensorSpan<int>([1, 1, 1, 2], [2, 2]);
+        var (factor, _) = CholeskyFactorization.CreatePivoted(matrix, double.BitDecrement(0.5));
+        Assert.Equal(1, factor.GetLDiagonal(1));
+        Assert.Throws<NumericsArgumentException>(() => CholeskyFactorization.CreatePivoted(
+            new ReadOnlyTensorSpan<int>([1, 1, 1, 2], [2, 2]), 0.5));
+
+        // A diagonal matrix remains well conditioned after normalizing each variable.
+        var scaled = new ReadOnlyTensorSpan<double>([1e300, 0, 0, 1e-300], [2, 2]);
+        var (diagonal, _) = CholeskyFactorization.CreatePivoted(scaled, 0.5);
+        Assert.Equal(Math.Sqrt(1e300), diagonal.GetLDiagonal(0));
+        Assert.Equal(Math.Sqrt(1e-300), diagonal.GetLDiagonal(1));
+    }
+
+    [Theory]
+    [InlineData(-0.01)]
+    [InlineData(1)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NaN)]
+    public void PivotedCholeskyValidatesTheTolerance(double relativeTolerance)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(nameof(relativeTolerance), () =>
+            CholeskyFactorization.CreatePivoted(new ReadOnlyTensorSpan<double>([1], [1, 1]), relativeTolerance));
+    }
+
+    [Fact]
+    public void PivotedCholeskyRejectsInvalidCovariances()
+    {
+        static void Check(double[] entries) => Assert.Throws<NumericsArgumentException>(() =>
+            CholeskyFactorization.CreatePivoted(new ReadOnlyTensorSpan<double>(entries, [2, 2]), 0));
+
+        Check([1, 0, 1, 1]);
+        Check([1, 0, 0, double.NaN]);
+        Check([1, 0, 0, 0]);
+        Check([1, 2, 2, 1]);
+        Check([1, 1, 1, 1]);
+        Assert.Throws<NumericsArgumentException>(() => CholeskyFactorization.CreatePivoted(
+            new ReadOnlyTensorSpan<int>([1, 0], [1, 2]), 0));
+    }
+
+    [Fact]
+    public void ScaledCholeskySolutionValidatesInputsAndRoundsOnlyTheFinalDotAtRangeLimits()
+    {
+        var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<int>([1, 0, 0, 1], [2, 2]));
+        Assert.Throws<NumericsArgumentException>("rightHandSide", () => factor.SolveScaled([1]));
+        Assert.Throws<NumericsArgumentException>("rightHandSide", () => factor.SolveScaled([0, double.NaN]));
+        var solution = factor.SolveScaled([0.5, 0.5]);
+        Assert.Equal(2, solution.Length);
+        Assert.Throws<NumericsArgumentException>("vector", () => solution.Dot([1]));
+        Assert.Throws<NumericsArgumentException>("vector", () => solution.Dot([double.PositiveInfinity, 1]));
+        Assert.Equal(double.Epsilon, solution.Dot([double.Epsilon, double.Epsilon]));
+        var large = factor.SolveScaled([double.MaxValue, double.MaxValue]);
+        Assert.Equal(0, large.Dot([2, -2]));
+        Assert.Throws<OverflowException>(() => large.Dot([2, 0]));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-40)]
+    [InlineData(-200)]
+    [InlineData(-540)]
+    [InlineData(-600)]
+    public void ScaledCholeskySolutionRetainsExponentsAcrossBothTriangularSolves(int targetExponent)
+    {
+        // L has rows [2^500, 0] and [2^499, 2^499]. The first solve divides
+        // the target by 2^500, the second leaves opposite coefficients of size target / 2^999.
+        var scale = Math.ScaleB(1, 1000);
+        var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(
+            [scale, scale / 2, scale / 2, scale / 2], [2, 2]));
+        var target = Math.ScaleB(1, targetExponent);
+        double[] rhs = [target, 0];
+        var solution = factor.SolveScaled(rhs);
+        Array.Clear(rhs);
+        Assert.Equal(target, solution.Dot([scale, scale / 2]));
+        Assert.Equal(-target, solution.Dot([0, scale / 2]));
+        Assert.Equal(0, solution.Dot([scale / 2, scale / 2]));
+    }
+
+    [Fact]
+    public void ScaledDotDoesNotAllocateWhenTheLargestWeightMultipliesZero()
+    {
+        var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<int>([1, 0, 0, 1], [2, 2]));
+        var solution = factor.SolveScaled([-1e16, 1]);
+        double[] vector = [0, 2];
+        Assert.Equal(2, solution.Dot(vector));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        double total = 0;
+        for (var i = 0; i < 10; i++)
+        {
+            total += solution.Dot(vector);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(20, total);
+    }
+
+    [Fact]
+    public void ScaledDotRetainsProductRoundingErrorsAfterCancellation()
+    {
+        var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<int>([1, 0, 0, 1], [2, 2]));
+        var delta = Math.ScaleB(1, -27);
+        var solution = factor.SolveScaled([1 + delta, 1]);
+        // The first product rounds to 1. Its low bits change the residual by a quarter.
+        double[] vector = [1 - delta, -1 + Math.ScaleB(1, -52)];
+        Assert.Equal(3 * delta * delta, solution.Dot(vector));
+        Assert.Equal(-3, solution.Dot(vector, -Math.ScaleB(1, 54)));
+    }
+
+    [Theory]
+    [InlineData(6, 0, 5, 0)]
+    [InlineData(17, 15, 4, 6)]
+    [InlineData(32, 4, 17, -32)]
+    public void ScaledDotKeepsSmallTermsBetweenOpposingProducts(int size, int positive, int negative, double offset)
+    {
+        var identity = new double[size * size];
+        for (var i = 0; i < size; i++)
+        {
+            identity[i * size + i] = 1;
+        }
+
+        var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(identity, [size, size]));
+        var vector = Enumerable.Repeat(1.0, size).ToArray();
+        var solution = factor.SolveScaled(vector);
+        vector[positive] = 1e16;
+        vector[negative] = -1e16 + offset;
+        Assert.Equal(size - 2 + offset, solution.Dot(vector));
+    }
+
+    [Fact]
+    public void ScaledDotAppliesItsMultiplierBeforeRoundingAtTheDoubleLimits()
+    {
+        var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<int>([1], [1, 1]));
+        var large = factor.SolveScaled([double.MaxValue]);
+        Assert.Equal((double.MaxValue, 0), large.GetComponent(0));
+        Assert.Equal(-double.MaxValue, large.Dot([2], -0.5));
+        Assert.Equal(0, large.Dot([2], 0));
+        Assert.Throws<OverflowException>(() => large.Dot([2], 1));
+        Assert.Throws<ArgumentOutOfRangeException>("scale", () => large.Dot([1], double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => large.GetComponent(-1));
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => large.GetComponent(1));
+        Assert.Equal(double.Epsilon, factor.SolveScaled([0.5]).Dot([double.Epsilon], 2));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void ScaledDotDetectsOverflowHiddenByRoundingBeforeScaling(double sign)
+    {
+        var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<int>([1], [1, 1]));
+        var solution = factor.SolveScaled([1.375]);
+        // The exact magnitude is MaxValue + 9 × 2^967, just above the midpoint at MaxValue + 8 × 2^967.
+        const double entry = 1.0459305511926201e308;
+        var scale = sign * 1.25;
+        Assert.Equal(sign * double.BitDecrement(double.MaxValue), solution.Dot([double.BitDecrement(entry)], scale));
+        Assert.Throws<OverflowException>(() => solution.Dot([entry], scale));
+        Assert.Throws<OverflowException>(() => solution.Dot([entry / 2], scale * 2));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void ScaledDotCombinesSmallTermsBeforeDecidingOverflowAtUnitScale(double sign)
+    {
+        var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<int>([1, 0, 0, 0, 1, 0, 0, 0, 1], [3, 3]));
+        var solution = factor.SolveScaled([sign, sign, sign]);
+        // Each term alone rounds away next to MaxValue. Four eighths of an ulp reach the overflow midpoint.
+        var eighth = Math.ScaleB(1, 968);
+        Assert.Equal(sign * double.MaxValue, solution.Dot([double.BitDecrement(eighth), double.MaxValue, 3 * eighth]));
+        Assert.Throws<OverflowException>(() => solution.Dot([eighth, double.MaxValue, 3 * eighth]));
+        Assert.Throws<OverflowException>(() => solution.Dot([3 * eighth, double.MaxValue, 3 * eighth]));
+    }
+
+    [Fact]
+    public void ScaledCholeskySolutionCanUseAWeightLargerThanDoubleMaxValue()
+    {
+        var variance = Math.ScaleB(1, -1060);
+        var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>([variance], [1, 1]));
+        var target = Math.ScaleB(1, -16);
+        Assert.Throws<OverflowException>(() => factor.Solve([target]));
+        var solution = factor.SolveScaled([target]);
+        Assert.Equal((1.0, 1044), solution.GetComponent(0));
+        Assert.Equal(target, solution.Dot([variance]));
+        Assert.Throws<OverflowException>(() => solution.Dot([1]));
+        Assert.Throws<NumericsArgumentException>("vector", () => solution.Dot([double.NaN]));
+    }
+
+    [Fact]
+    public void LowerSolveDistinguishesRangeLossFromAnExactZero()
+    {
+        var pivot = Math.ScaleB(1, 500);
+        var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>([pivot * pivot, 0, 0, 1], [2, 2]));
+        double[] data = [Math.ScaleB(1, -575), 1];
+        // A normal right-hand side gives 2^-1075 after division. The
+        // subsequent ordinary component must not erase the indication.
+        factor.SolveLower(data, data, out var underflowed);
+        Assert.True(underflowed);
+        Assert.Equal<double[]>([0, 1], data);
+        factor.SolveLower([Math.ScaleB(1, -574), 1], data, out underflowed);
+        Assert.True(underflowed);
+        Assert.Equal<double[]>([double.Epsilon, 1], data);
+
+        var correlated = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>([4, 2, 2, 2], [2, 2]));
+        correlated.SolveLower([2, 1], data, out underflowed);
+        Assert.False(underflowed);
+        Assert.Equal<double[]>([1, 0], data);
+    }
+
+    [Fact]
+    public void LowerSolveTracksRangeLossPerColumnAcrossPanelsAndTheSingleColumnTail()
+    {
+        // L has rows [1, 0] and [epsilon, 2]. Subtracting a quarter of epsilon
+        // shifts the quotient off the rounding midpoint in either direction.
+        var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(
+            [1, double.Epsilon, double.Epsilon, 4], [2, 2]));
+        const int count = 2 * SolvePanels.MaxWidth + 1;
+        var rhs = new TensorSpan<double>(new double[2 * count], [2, count], [1, 2]);
+        var underflowed = new bool[count];
+        Array.Fill(underflowed, true);
+        var small = Math.BitIncrement(Math.ScaleB(1, -1022));
+        for (var j = 0; j < count; j++)
+        {
+            rhs[0, j] = j == 0 ? 0.25 : -0.25;
+            rhs[1, j] = j % SolvePanels.MaxWidth == 0 ? small : 2;
+        }
+
+        factor.SolveLowerMany(rhs, underflowed);
+        var half = Math.ScaleB(1, -1023);
+        for (var j = 0; j < count; j++)
+        {
+            var tiny = j % SolvePanels.MaxWidth == 0;
+            Assert.Equal(tiny, underflowed[j]);
+            Assert.Equal(tiny ? (j == 0 ? half : Math.BitIncrement(half)) : 1, rhs[1, j]);
+        }
+    }
+
+    [Fact]
+    public void CholeskySolvesWithOnlyTheLowerFactorAndPreservesTrailingStorage()
+    {
+        var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>([4, 2, 2, 10], [2, 2]));
+        Assert.Equal(Math.Log(36), factor.LogDeterminant(), 14);
+        Assert.Equal(2, factor.GetLDiagonal(0));
+        Assert.Equal(3, factor.GetLDiagonal(1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => factor.GetLDiagonal(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => factor.GetLDiagonal(2));
+        double[] data = [4, 11, 99];
+        factor.SolveLower(data.AsSpan(0, 2), data);
+        Assert.Equal<double[]>([2, 3, 99], data);
+        factor.SolveLower(data.AsSpan(0, 2), data.AsSpan(1));
+        Assert.Equal<double[]>([2, 1, 2.0 / 3], data);
+        Assert.Throws<NumericsArgumentException>(() => factor.SolveLower([4], data));
+        Assert.Throws<NumericsArgumentException>(() => factor.SolveLower([4, 11], data.AsSpan(0, 1)));
+        Assert.Throws<NumericsArgumentException>(() => factor.SolveLower([4, double.NaN], data));
     }
 
     [Fact]

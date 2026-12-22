@@ -10,12 +10,27 @@ for independent fixtures with hyperparameter optimization and target normalizati
 Match the kernel and set its training diagonal adjustment to the observation variance.
 Compare latent variances before adding query noise.
 
+The [Bayesian implementation](../bayesian/src/Axiotypic.Bayesian/README.md#fit-exact-gaussian-processes)
+now supports exact one-dimensional conditioning, differentiable marginal likelihoods,
+latent curves and predictions over posterior draws. Its squared exponential and Matérn
+kernels live in [Numerics.GaussianProcesses](../numerics/src/Axiotypic.Numerics.GaussianProcesses/StationaryCovariance.cs).
+The Learning and Bayesian projects share this assembly. Learning uses the composable
+`Kernel` API for feature matrices. Bayesian models use `StationaryCovariance` for
+one-dimensional inputs and derivatives with respect to kernel parameters.
+
 ## One model, several questions
 
-These are proposed APIs. The example reproduces the [executable reference](machine-learning-reference.fsx)
+Reference the [Learning GP project](../learning/src/Axiotypic.Learning.GaussianProcesses) for the
+current source implementation. The [kernel project](../numerics/src/Axiotypic.Numerics.GaussianProcesses)
+provides constant, linear and squared exponential kernels and their sums. The estimator uses a zero
+prior mean, fixed parameters and no jitter. Further kernels, fitting and approximations remain proposals.
+The example reproduces the [executable reference](machine-learning-reference.fsx)
 using the same `x`, `y` and `query` as the [ridge example](machine-learning-api.md#the-same-fit-in-both-languages).
 
 ```csharp
+using Axiotypic.Learning.GaussianProcesses;
+using Axiotypic.Numerics.GaussianProcesses;
+
 var kernel = Kernels.Constant(variance: 1.0) + Kernels.Linear(variance: 1.0);
 var gp = GaussianProcess.Exact(kernel, noiseVariance: 1.0);
 var fit = gp.Fit(x, y);
@@ -27,6 +42,9 @@ var joint = fit.PredictJointLatent(query);
 ```
 
 ```fsharp
+open Axiotypic.Learning.GaussianProcesses
+open Axiotypic.Numerics.GaussianProcesses
+
 let kernel = Kernels.Sum(Kernels.Constant(1.0), Kernels.Linear(1.0))
 let gp = GaussianProcess.Exact(kernel, noiseVariance = 1.0)
 let fit = gp.Fit(x, y)
@@ -89,24 +107,184 @@ latent diagonal = diag K(U,U) − column sums of V²
 ```
 
 Add query noise variance only to the diagonal for observations. Report any jitter used in the
-training objective. Cache training features, fitted parameters, `L` and `α`. Do not form the
-inverse. A mean-only request skips `V`. A marginal request uses query blocks and the diagonal
+training objective. Cache training features, responses, fitted parameters, `L` and `α`. Do not form
+the inverse. A mean-only request normally skips `V`. A marginal request uses query blocks and the diagonal
 kernel operation. Compute the full covariance only on explicit request.
 
-* [Current Cholesky](../numerics/src/Axiotypic.Numerics/CholeskyFactorization.cs) checks both
-  triangles for exact agreement. Compute each pair once and mirror it. A valid kernel may be
-  semidefinite. Fail clearly on duplicate noiseless rows unless the caller selected a bounded
-  jitter policy. Report retries and the final diagonal adjustment. Cap by a documented fraction
-  of the covariance scale. A materially negative variance is a diagnostic failure. Clamp only a
-  round-off-sized negative using a scale-aware bound and report it.
-* Prototype marginal variance with `k(u,u) − bᵀ solve(A,b)` using the public vector solve.
-  The current `GetL()` copies the full factor. Add a log determinant and lower-factor solve
-  with multiple right-hand sides to Numerics to avoid copies and redundant substitution.
-  Check that new methods retain the [existing precision and overlap rules](../numerics/Linear-algebra.md).
+* To build the training matrix, the fit computes one triangle and mirrors it.
+  [Cholesky](../numerics/src/Axiotypic.Numerics/CholeskyFactorization.cs) checks both
+  triangles for exact agreement. A valid kernel may be semidefinite. The current
+  fit rejects duplicate noiseless rows. A future opt-in jitter policy should cap
+  the adjustment relative to the covariance scale and report each retry.
+  The linear kernel compensates for errors in products and sums. It transfers a power of
+  two between factors when a tiny variance would cost precision before multiplication
+  by a large feature. If an individual product or partial sum overflows, or if opposing
+  products cancel about half the significant bits, the linear kernel recomputes the
+  dot product with exact products. Both linear kernels and kernel sums also retry
+  within a factor of two of overflow. In the same range, the fit recomputes
+  noisy diagonals from the original kernel terms and adds noise before rounding.
+  Rounding the prior first can hide overflow or reject a finite diagonal.
+* Nested kernel sums normally accumulate their terms in one compensated pass. An overflowing
+  partial sum, a term that loses precision at the subnormal limit, or severe cancellation
+  triggers a retry that combines the original kernel products before rounding. This preserves
+  small contributions that would disappear if each kernel rounded its result separately.
+  The squared exponential retry forms the squared distance and squared length scale
+  with exact products. It reduces the exponential argument by a power of two, evaluates
+  a fixed-point series and squares the result repeatedly while tracking its exponent.
+  This preserves small differences even when two distances greater than one length
+  scale round to the same double. The retry accounts for the kernel variance and
+  the largest weight in a product. When recomputing training covariances, mean
+  refinement accounts for both target and query weights. At the overflow midpoint,
+  matrix entries, weighted products and covariance residuals compare signed
+  exponential terms before rounding. A positive correlation too small to store
+  can still move a negative covariance back into range. Ordinary evaluation
+  still uses `Math.Exp`.
+* For normal double values, positive observation noise must account for more than
+  32 × n × 2⁻⁵² of each training diagonal after addition. If this check fails,
+  `Fit` throws `InvalidOperationException` identifying the row.
+  For example, 2⁵² + 1 is exactly representable but its square root
+  rounds to 2²⁶. Treating this as a noiseless observation would understate uncertainty.
+  The check is conservative because later solves and variance subtraction also round.
+  Explicitly specifying zero noise still requests interpolation.
+* [Scaled diagonal pivoting](../numerics/Linear-algebra.md) selects the largest remaining
+  fraction of the original variance at each step. The fit rejects a numerically singular
+  covariance when no fraction exceeds 32 × n × 2⁻⁵². This allows for round-off in the kernel
+  and factorization. A noiseless linear kernel plus a constant on three scalar inputs has
+  rank at most two, even if the first two inputs nearly coincide. The fit stores features
+  and solves for weights in pivot order. Queries and predictions retain their original order.
+* Pivots alone can miss dependencies involving many rows. The smallest eigenvalue of the
+  training correlation matrix `C` must exceed the rank tolerance `τ`. A second threshold
+  of 2⁻²⁶ determines when predictions and likelihoods need higher precision. A fit that
+  passes the rank check can still need refinement even if every pivot is large.
+  The fit tries the stronger bound first unless the pivots already require refinement.
+  Noise or strict diagonal dominance can establish the bound. Otherwise the fit tests
+  `C − shift I` for positive definiteness. If necessary it repeats the test at `τ`.
+  Both tests reuse the covariance buffer and can take O(n³) time. The shifts apply
+  only to these checks.
+* Subnormal diagonal values have fewer significant bits. For such a value `d`, the noise
+  check uses `32 × n × double.Epsilon / d`. Pivoting uses the largest relative tolerance
+  across the diagonal. If this reaches one, the fit fails and the covariance needs rescaling.
+* The exact fit uses `LogDeterminant()` and `SolveScaled`. For example, a single noiseless observation
+  of 10⁻²⁰⁰ with constant variance 10²⁰⁰ has weight 10⁻⁴⁰⁰. Retaining its binary exponent until
+  the dot product recovers the observed mean. The likelihood applies the factor of ½ inside the
+  dot product so that the intermediate quadratic can exceed the double range.
+  Near overflow, the fit refines the solve for `α` before combining `−½ yᵀα`
+  with the log normalization `−½ (log det A + n log(2π))`. Even rounding the
+  normalization to a double can change whether the complete likelihood fits.
+  If the quadratic is close enough to the overflow midpoint, a fraction-free
+  solve supplies the determinant and the exact quadratic for the retained
+  kernel terms. The fit compares the remaining margin with the normalization
+  using fixed-point logarithms. It doubles the precision from 128 up to 4,096
+  fractional bits as needed. If the comparison still falls within the error
+  bound, the fit raises `InvalidOperationException`.
+  The fit also refines the likelihood when the correlation eigenvalue check
+  calls for refinement or a pivot variance is subnormal or at most 2⁻²⁶ of its
+  original diagonal entry. For instance, computing `(1 + g²) − 1` for `g = 2 × 10⁻⁷`
+  can lose enough precision to change the sign of the log likelihood.
+  The fit recomputes the kernel and noise terms, scaling each
+  row and column by a power of two. A second Cholesky factorization uses the discarded
+  covariance buffer, saving rounding remainders in the opposite triangle for use in
+  later pivots and the forward solve. The quadratic and log determinant both account
+  for the scaling. This can add O(n³) work and O(n) extra storage.
+* `Kernel.CrossAndMultiply` computes the means alongside the cross-covariance matrix. When
+  terms nearly cancel or a covariance loses precision at the subnormal limit, it combines
+  the original covariance terms with the scaled weights before rounding. A small error
+  in a nearly zero weight can dominate the mean even when the terms have the same sign.
+  The model also checks the mean against `√k(q,q) ‖L⁻¹y‖`. For a small mean, it tightens
+  this bound to `‖L⁻¹b‖ ‖L⁻¹y‖` so that distant queries can skip an expensive retry.
+  If necessary it refines `w = solve(A, b)` and evaluates `wᵀy` using the stored responses.
+  A mean within a factor of two of overflow also takes this path, since rounding
+  the training weights can hide overflow even in an exact dot product. Near that
+  boundary the scalar solve targets 160 bits of precision. If the residual can
+  still change which side of the overflow midpoint the result falls on, a
+  fraction-free solve applies the remaining correction before rounding. This
+  exceptional case uses O(n²) matrix entries and O(n³) arithmetic operations
+  with integers that can grow with the training size.
+  Even one cross-covariance that rounds to zero or a subnormal value can invalidate
+  the projection norm. The fit uses the training scales and correlation bound to
+  check whether these terms are negligible. If the check fails, the model refines
+  the mean, variance and every joint covariance involving that query from the
+  original features. Exact zeros alone never trigger this retry.
+  The forward solve also checks for underflow. For example, dividing a normal
+  cross entry of 10⁻¹⁷⁰ by a pivot of 10¹⁵⁴ rounds to zero. The lost projection
+  can still contribute to a covariance with a much larger query. If a component
+  loses range and the remaining projection cannot establish that it is negligible,
+  the model retries before using the projection norm or any of its dot products.
+  Mean-only prediction also takes this path when a cross-covariance overflows.
+  The final mean must be finite. Both `Kernel.Cross` and `Kernel.CrossAndMultiply`
+  require every entry of the requested matrix to be finite.
+  If the pivot or eigenvalue checks call for refinement, even a large mean can be
+  inaccurate. For such fits with nonzero targets, the model always refines the mean.
+  The ordinary mean calculation requires no additional solves.
+* Marginal and joint predictions use `SolveLowerMany` to compute V in place, with
+  one column per query and a separate underflow flag for each column. A single
+  query uses `SolveLower` with the same summation order. See the
+  [batched solve rules](../numerics/Linear-algebra.md#multiple-right-hand-sides).
+  The marginal variance is `k(u,u) − ‖L⁻¹b‖²`.
+  An overflowing dot product or a subtraction that loses about half the significant bits
+  triggers refinement. Small pivots amplify errors in the training covariance. The fit
+  divides the usual relative threshold of 2⁻²⁶ by the smallest pivot fraction, capped
+  at one. If that threshold reaches one, a pivot variance is subnormal or the
+  correlation eigenvalue check calls for refinement, all posterior covariances
+  use refinement. A noiseless observation has exactly zero posterior variance at
+  the observed input.
+  For `PredictObservations`, a noisy variance within a factor of two of overflow
+  triggers a separate calculation of `k(u,u) + noise variance − bᵀ solve(A, b)`. It includes
+  the noise before rounding and uses the same scalar refinement as the mean.
+  This preserves the contribution of a small posterior reduction even when the
+  rounded latent variance alone would put the total on the overflow midpoint.
+* A squared exponential can be too small to store even in the refined calculation.
+  Near the overflow midpoint, the predictor compares the signed distance from
+  the midpoint with the omitted training terms `E` and query terms `e`. These
+  terms can reverse rounding in either direction. Write `v = solve(A, b)`,
+  `u = solve(A, y)` and `r = e − Ev` for the retained system. The mean changes
+  by `uᵀr − (Eu)ᵀ solve(A + E, r)`. The variance reduction changes by
+  `2vᵀe − vᵀEv + rᵀ solve(A + E, r)`. The last term can dominate even when
+  the first-order correction is negative.
+  The predictor bounds the remaining solve and reuses the retained factors
+  to expand it only when it could change the decision. It groups equal
+  exponential arguments and subtracts the smallest argument before
+  exponentiation. This preserves ratios even at a length scale of
+  `double.Epsilon`. If the bound still straddles the midpoint after one
+  correction per training row, the predictor reports overflow.
+* For a linear kernel, optionally summed with constant and other linear kernels,
+  `Kernel.TryGetAffineParameters` supplies the slope and intercept variances. The retry
+  projects the queries off the observed directions in feature space and takes the inner
+  product of the remaining components. For instance, observing `[3, 0]` without noise
+  leaves variance 1 at `[100000000.00000003, 1]` under a unit linear kernel. Rounding
+  the cross-covariance before the solve could erase the second feature's contribution.
+  Each residual coordinate stays in an exact accumulator across projection passes.
+  Rounding coordinates separately can introduce a spurious component orthogonal to the
+  training rows, which subsequent projections cannot remove. For noisy observations
+  the inner product weights each independent noise coordinate by its variance.
+* For other kernels, including mixed linear and squared exponential sums, refinement
+  retains the original kernel terms in `r = b − A w`. It solves for corrections using
+  the cached factor and computes the covariance as `k(u,v) − wᵤᵀbᵥ − rᵤᵀwᵥ`.
+  This formula makes the remaining projection error second order. Each pass evaluates
+  at most one triangle of the training kernel and reuses up to 2,048 off-diagonal
+  entries across passes. This bounds the cache size independently of the training set.
+  Both refinement paths rescale the right-hand side, stop when the correction is
+  negligible and report nonconvergence after 256 passes. They can allocate temporary
+  integer and array storage. Joint prediction reuses refined projections within the call.
+* The [reference calculation](machine-learning-reference.fsx) subtracts VᵀV from K(U,U)
+  with `Matrix.SymmetricRankK`. The fitted model keeps each prior and dot product
+  separate until it has checked for cancellation. In joint prediction the norm
+  product `‖L⁻¹bᵤ‖ ‖L⁻¹bᵥ‖` gives the scale for testing
+  cross-covariances. Nearly orthogonal projections can have a tiny dot product even
+  when the solve has introduced significant error. If the refined cross-covariance is
+  also tiny relative to the product of the posterior standard deviations, a separate
+  solve refines `k(u,v) − wᵤᵀbᵥ` to the scale of that individual entry.
+* `ClampedVarianceCount` reports corrections to round-off-sized negative variances.
+  The tolerance uses the finite prior variance even when the squared norm overflows.
+  A materially negative variance raises an exception. Joint prediction clears a row
+  and column whenever the corresponding posterior variance resolves to zero.
 * Exact factorization costs O(n³) time and O(n²) storage. At 10,000 rows one full double matrix
-  occupies about 763 MiB. Current factorization copies the input, so budget at least two such
-  matrices during creation, plus features and workspace. Check sizes before allocation and
-  expose a memory estimate. Never switch approximations silently.
+  occupies about 763 MiB. Budget for both the training covariance and the factor, plus features,
+  responses, weights and up to two integers per observation for the permutation and optional weight exponents.
+  `GaussianProcess.EstimateExactFitBytes(observationCount, featureCount)` estimates this
+  array storage excluding caller inputs, object headers and temporary arithmetic allocations.
+  The scaled likelihood retry uses three additional doubles per observation for the
+  diagonal remainders and the two parts of the forward solution.
 * Test noiseless interpolation on distinct points with a strictly positive definite kernel,
   repeated queries, padded inputs, tiny and large scales, joint symmetry and marginal equality.
   For repeated queries a joint latent covariance may be singular. Reuse one latent draw per

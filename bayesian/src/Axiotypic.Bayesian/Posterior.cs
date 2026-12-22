@@ -94,6 +94,15 @@ public sealed class Posterior : ParameterDraws
 public sealed record ElementSummary(string Name, double Mean, double StandardDeviation, double Lower,
     double Upper, double EffectiveSampleSize, double RHat)
 {
+    /// <summary>Gets the larger available ranked or folded split R-hat for unweighted chains.</summary>
+    public double RankNormalizedRHat { get; init; } = double.NaN;
+
+    /// <summary>Gets the effective sample size of the rank-normalized draws.</summary>
+    public double BulkEffectiveSampleSize { get; init; } = double.NaN;
+
+    /// <summary>Gets the smaller effective sample size of the two tail indicators.</summary>
+    public double TailEffectiveSampleSize { get; init; } = double.NaN;
+
     /// <summary>Gets the estimated Monte Carlo standard error of the mean.</summary>
     public double MonteCarloStandardError => StandardDeviation / Math.Sqrt(EffectiveSampleSize);
 }

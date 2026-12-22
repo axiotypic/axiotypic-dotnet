@@ -115,7 +115,11 @@ row codes. Formulas do this automatically. If a grouping also serves as a predic
 same source series for both roles. The builder checks the predictor's encoding against each
 group key. [Named formulas and the builder](../../../docs/hierarchical-formulas.md#bind-by-name-or-build-at-runtime)
 bind the same `VaryingBlock` objects. Use `GroupIndex<T>.Map` to look up reordered prediction rows
-using the fitted equality rules. Unseen and missing keys fail.
+using the fitted equality rules. Unseen and missing keys fail. For
+[Bayesian simulation](../../../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups),
+`GroupIndex<T>.MapIncludingNew` preserves the fitted positions and appends distinct new keys in
+first occurrence order. It uses `CategoryLookup<T>.Extend` and leaves the training lookup unchanged.
+Missing keys still fail.
 
 `Without` removes a population term. `SelectRows` also selects the local designs and group codes,
 preserving the training transforms and group levels. A plain `PredictMean` call and ordinary

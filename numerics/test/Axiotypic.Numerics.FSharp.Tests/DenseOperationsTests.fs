@@ -1,0 +1,33 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+module Axiotypic.Numerics.FSharp.Tests.DenseOperationsTests
+
+open System
+open System.Numerics.Tensors
+open Axiotypic.Numerics
+open Xunit
+
+[<Fact>]
+let ``solve two fitted responses with one pivoted QR`` () =
+    let shape = [| 3n; 2n |]
+    let design = ReadOnlyTensorSpan<double>([| 1.; 0.; 1.; 1.; 1.; 2. |], ReadOnlySpan<nativeint>(shape))
+    let responses = ReadOnlyTensorSpan<double>([| 1.; 5.; 3.; 2.; 5.; -1. |], ReadOnlySpan<nativeint>(shape))
+    let qr = QrFactorization.Create(&design, pivotColumns = true)
+    let coefficients = Array.zeroCreate<double> 4
+    let output = TensorSpan<double>(coefficients, ReadOnlySpan<nativeint>([| 2n; 2n |]))
+    qr.SolveMany(&responses, &output)
+    Array.iter2 (fun expected actual -> Assert.Equal(expected, actual, 1e-12)) [| 1.; 5.; 2.; -3. |] coefficients
+
+[<Fact>]
+let ``Gram and transposed multiplication agree for single precision`` () =
+    let shape = [| 2n; 2n |]
+    let x = ReadOnlyTensorSpan<single>([| 1.f; 2.f; 3.f; 4.f |], ReadOnlySpan<nativeint>(shape))
+    let a = Array.zeroCreate<single> 4
+    let b = Array.zeroCreate<single> 4
+    let gram = TensorSpan<single>(a, ReadOnlySpan<nativeint>(shape))
+    let product = TensorSpan<single>(b, ReadOnlySpan<nativeint>(shape))
+    Matrix.Gram(&x, &gram, false)
+    Matrix.Multiply(&x, &x, &product, 1.f, 0.f, true, false)
+    Assert.Equal<single>([| 10.f; 14.f; 14.f; 20.f |], a)
+    Assert.Equal<single>(a, b)

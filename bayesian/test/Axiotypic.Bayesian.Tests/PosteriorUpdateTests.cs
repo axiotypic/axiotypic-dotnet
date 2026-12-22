@@ -43,6 +43,9 @@ public sealed class PosteriorUpdateTests
         Assert.InRange(Math.Abs(summary.Mean - 0.5), 0, 0.01);
         Assert.InRange(Math.Abs(summary.StandardDeviation - 0.1), 0, 0.005);
         Assert.True(double.IsNaN(summary.RHat));
+        Assert.True(double.IsNaN(summary.RankNormalizedRHat));
+        Assert.True(double.IsNaN(summary.BulkEffectiveSampleSize));
+        Assert.True(double.IsNaN(summary.TailEffectiveSampleSize));
         Assert.True(summary.EffectiveSampleSize > 100);
         Assert.True(summary.MonteCarloStandardError > 0);
         Assert.True(second.UpdateDiagnostics.WeightCheck.Passed);

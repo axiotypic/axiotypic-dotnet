@@ -6,7 +6,8 @@ using Axiotypic.Modelling;
 
 namespace Axiotypic.Bayesian;
 
-internal sealed record ObservedFactor(string Name, Family Family, Expr Terms, double[] Data, int[]? Trials);
+internal sealed record ObservedFactor(string Name, Family Family, Expr Terms, double[] Data, int[]? Trials,
+    Expr? ProcessMean = null);
 
 public sealed partial class Model
 {
@@ -83,8 +84,9 @@ public sealed partial class PointwiseLogLikelihood
         Source = source;
         _observed = observed;
         _values = values;
-        _groups = groups;
-        Units = Array.AsReadOnly(keys ?? Enumerable.Range(0, observed.Data.Length).ToArray());
+        // A marginalized Gaussian process is one correlated observation block.
+        _groups = groups ?? (observed.Terms.Process is null ? null : new int[observed.Data.Length]);
+        Units = Array.AsReadOnly(keys ?? Enumerable.Range(0, observed.Terms.Length).ToArray());
     }
 
     /// <summary>Gets the posterior, including its separate draw weights.</summary>

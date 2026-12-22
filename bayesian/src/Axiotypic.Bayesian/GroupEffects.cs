@@ -55,14 +55,20 @@ public sealed class GaussianGroupPrior
 }
 
 /// <summary>Deviations for a single bound block, evaluated on designated rows.</summary>
-public sealed class GroupEffect
+public sealed partial class GroupEffect
 {
-    internal GroupEffect(VaryingBlock block, DesignMatrix design, GroupIndex groups, IReadOnlyList<Expr> effects)
+    private readonly Expr[] _scales;
+    private readonly CholeskyExpr? _factor;
+
+    internal GroupEffect(VaryingBlock block, DesignMatrix design, GroupIndex groups, IReadOnlyList<Expr> effects,
+        Expr[] scales, CholeskyExpr? factor)
     {
         Block = block;
         Design = design;
         Groups = groups;
         Effects = effects;
+        _scales = scales;
+        _factor = factor;
         Expr? sum = null;
         for (var j = 0; j < effects.Count; j++)
         {
@@ -103,7 +109,7 @@ public sealed class GroupEffect
 
         groups.ValidateRows(design);
         // An intercept-only design and its membership can both stay unchanged on new population rows.
-        return new GroupEffect(Block, design, groups, Effects) { IsMapped = true };
+        return new GroupEffect(Block, design, groups, Effects, _scales, _factor) { IsMapped = true };
     }
 
     private void CheckSharedColumns(DesignMatrix rows)
@@ -233,20 +239,11 @@ public sealed partial class Model
         {
             scales[i] ??= HalfNormal($"{paths[i]}.scale", prior.Scales[i].Scale);
             standard[i] = Parameter($"{paths[i]}.z", new Normal(0, 1), axis);
-            var value = standard[i];
-            if (omega is not null)
-            {
-                value *= omega.Cholesky[i, i];
-                for (var j = 0; j < i; j++)
-                {
-                    value += omega.Cholesky[i, j] * standard[j];
-                }
-            }
-
-            effects[i] = Deterministic($"{paths[i]}.effect", scales[i] * value, axis);
+            var value = GroupEffect.Transform(i, standard, scales, omega?.Cholesky);
+            effects[i] = Deterministic($"{paths[i]}.effect", value, axis);
         }
 
-        return new GroupEffect(block, design, block.Groups, Array.AsReadOnly(effects));
+        return new GroupEffect(block, design, block.Groups, Array.AsReadOnly(effects), scales, omega?.Cholesky);
     }
 
     private void CheckAvailable(string name)

@@ -35,6 +35,7 @@ public static partial class SpanPrimitives
     /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/> or <see cref="BFloat16"/> result, with or
     /// without NA, is computed in <see cref="double"/>. Small differences between large values are kept even with a
     /// supplied mean.
+    /// The squared deviations of <see cref="double"/> values are added in the same order as their mean.
     /// </remarks>
     /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
     /// or the result type cannot represent a missing input.</exception>

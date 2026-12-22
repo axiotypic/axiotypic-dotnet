@@ -110,6 +110,14 @@ public sealed class GroupIndex<T> : GroupIndex where T : notnull, IEquatable<T>
     /// <summary>Maps prediction rows to this fitted axis. Unseen and missing keys are errors.</summary>
     public GroupIndex<T> Map(ReadOnlySpan<T> values) => new(Name, Levels, Encode(Name, Levels, values));
 
+    /// <summary>Maps prediction keys, extending a copy of the axis for previously unseen groups.</summary>
+    /// <remarks>The fitted keys keep their positions. New keys follow in first occurrence order. Missing keys fail.</remarks>
+    public GroupIndex<T> MapIncludingNew(ReadOnlySpan<T> values)
+    {
+        var levels = Levels.Extend(values);
+        return new(Name, levels, Encode(Name, levels, values));
+    }
+
     /// <inheritdoc/>
     public override bool SharesAxis(GroupIndex other) => other is GroupIndex<T> typed && typed.Levels == Levels;
 

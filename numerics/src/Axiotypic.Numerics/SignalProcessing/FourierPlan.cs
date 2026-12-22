@@ -3,6 +3,8 @@
 
 using System.Buffers;
 using System.Numerics;
+using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics.SignalProcessing;
 
@@ -139,6 +141,26 @@ public sealed class FourierPlan
     internal static double InputScale(double maximum) => maximum > 1e260 ? Math.ScaleB(1, -160)
         : maximum is > 0 and < 1e-260 ? Math.ScaleB(1, 160) : 1;
 
+    // Views each value as its real then imaginary part, so double kernels can process both.
+    internal static ReadOnlySpan<double> AsDoubles(ReadOnlySpan<Complex> values)
+    {
+        // SAFETY: Complex is a struct of two doubles, the real part then the imaginary part.
+        // The view covers the same memory and keeps the span's lifetime.
+        unsafe
+        {
+            return MemoryMarshal.Cast<Complex, double>(values);
+        }
+    }
+
+    internal static Span<double> AsDoubles(Span<Complex> values)
+    {
+        // SAFETY: as above, and every pair of doubles written through the view is a valid Complex.
+        unsafe
+        {
+            return MemoryMarshal.Cast<Complex, double>(values);
+        }
+    }
+
     private static Complex UnitPhase(double halfTurns)
     {
         var (sin, cos) = double.SinCosPi(halfTurns);
@@ -228,12 +250,8 @@ public sealed class FourierPlan
 
         destination = destination[..Length];
         var factor = NormalizationFactor(Length, inverse, normalization);
-        var maximum = 0.0;
-        foreach (var value in input)
-        {
-            maximum = Math.Max(maximum, Math.Max(Math.Abs(value.Real), Math.Abs(value.Imaginary)));
-        }
-
+        // The largest part in magnitude, or NaN when any part is NaN. The plan length is positive.
+        var maximum = Math.Abs(TensorPrimitives.MaxMagnitude(AsDoubles(input)));
         if (!double.IsFinite(maximum))
         {
             destination.Fill(new(double.NaN, double.NaN));
@@ -275,10 +293,8 @@ public sealed class FourierPlan
             }
             else
             {
-                for (var i = 0; i < Length; i++)
-                {
-                    destination[i] = input[i] * scale;
-                }
+                // Every part is finite here, so scaling both parts equals Complex multiplication.
+                TensorPrimitives.Multiply(AsDoubles(input), scale, AsDoubles(destination));
             }
 
             Radix2(destination);

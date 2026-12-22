@@ -6,7 +6,7 @@ namespace Axiotypic.Bayesian;
 internal enum Operation
 {
     Parameter, Fitted, Constant, Add, Subtract, Multiply, Divide, Negate, Exp, Log, Logistic, LogLogistic, Sum, Gather, Dot,
-    PartialCorrelation, LogSechSquaredHalf, Concat,
+    PartialCorrelation, LogSechSquaredHalf, Concat, PredictiveNormal, GaussianProcess,
 }
 
 /// <summary>An immutable scalar or vector expression. Arithmetic is elementwise and broadcasts a single value.</summary>
@@ -37,6 +37,7 @@ public sealed class Expr
 
     internal Axis? GroupAxis { get; }
     internal Operation Operation { get; }
+    internal GaussianProcessNode? Process { get; init; }
     internal Expr? Left { get; }
     internal Expr? Right { get; }
     internal double[]? Data { get; }

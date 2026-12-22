@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 
+using System.Numerics.Tensors;
 using Axiotypic.Modelling;
 
 namespace Axiotypic.Numerics.Regression;
@@ -120,8 +121,8 @@ public sealed class RegressionPermutationTest
             }
 
             large.CheckNested(small);
-            observed = GaussianStatistic(small, large);
-            evaluate = order => Refit(small, full, order, residuals);
+            observed = GaussianStatistic(small.Solution, large.Solution);
+            evaluate = new GaussianPermutations(small, full, residuals).Evaluate;
         }
 
         if (double.IsNaN(observed) || (reduced is CountFit && !double.IsFinite(observed)))
@@ -228,32 +229,10 @@ public sealed class RegressionPermutationTest
         return total;
     }
 
-    private static double Refit(GaussianFit small, RegressionSpec full, int[] order, bool residuals)
+    // The partial F of GaussianFit.CompareNested, which needs only the two solutions.
+    private static double GaussianStatistic(LeastSquaresResult small, LeastSquaresResult large)
     {
-        var original = (GaussianResponse)full.Response;
-        var values = new double[order.Length];
-        for (var i = 0; i < values.Length; i++)
-        {
-            var j = order[i];
-            // y + (P - I)e avoids rounding the restored null fit again on fixed rows.
-            values[i] = !residuals ? original.Values[j]
-                : original.Values[i] + (small.Residuals[j] - small.Residuals[i]);
-            if (!double.IsFinite(values[i]))
-            {
-                return double.NaN;
-            }
-        }
-
-        var response = Response.Gaussian(Series.Create(values, name: original.Name));
-        var reduced = GeneralizedLinearModel.FitGaussian(small.Specification.WithResponse(response));
-        var large = GeneralizedLinearModel.FitGaussian(full.WithResponse(response));
-        return reduced.Status == FitStatus.Success && large.Status == FitStatus.Success
-            ? GaussianStatistic(reduced, large) : double.NaN;
-    }
-
-    private static double GaussianStatistic(GaussianFit small, GaussianFit large)
-    {
-        if (small.IsExact)
+        if (double.IsNegativeInfinity(small.LogResidualNorm))
         {
             return double.NaN;
         }
@@ -261,7 +240,140 @@ public sealed class RegressionPermutationTest
         // Perfect decimal lines can leave a few ulps of residual error. Compare norms
         // before squaring so that rounding noise cannot order two such fits by F.
         var roundoff = 8 * (Math.BitIncrement(1) - 1);
-        return large.LogResidualNorm - small.LogResidualNorm <= Math.Log(roundoff)
-            ? double.PositiveInfinity : large.CompareNested(small).Statistic;
+        if (large.LogResidualNorm - small.LogResidualNorm <= Math.Log(roundoff))
+        {
+            return double.PositiveInfinity;
+        }
+
+        var scaled = large.RelativeResidualDifference(small) *
+            Math.Sqrt((double)large.DegreesOfFreedom / (large.Rank - small.Rank));
+        return scaled * scaled;
+    }
+
+    // Measures values within a factor of two of each other from the one nearest zero, so that each
+    // difference is exact by Sterbenz's lemma. The regression solver chooses the same origin.
+    private static void Shift(Span<double> values)
+    {
+        var smallest = values[0];
+        var largest = values[0];
+        foreach (var value in values)
+        {
+            smallest = Math.Min(smallest, value);
+            largest = Math.Max(largest, value);
+        }
+
+        var magnitude = Math.Max(Math.Abs(smallest), Math.Abs(largest));
+        if (!double.IsFinite(magnitude) || !(largest - smallest <= magnitude / 2))
+        {
+            return;
+        }
+
+        var origin = values[0];
+        foreach (var value in values)
+        {
+            origin = double.MinMagnitude(origin, value);
+        }
+
+        TensorPrimitives.Subtract(values, origin, values);
+    }
+
+    // Both schemes permute only the response, so the reduced and full designs stay fixed.
+    // Factor each design once and solve for every permuted response.
+    private sealed class GaussianPermutations
+    {
+        private readonly GaussianFit _small;
+        private readonly GaussianResponse _original;
+        private readonly Offset? _offset;
+        private readonly bool _residuals;
+        private readonly FixedDesign _reduced;
+        private readonly FixedDesign _full;
+
+        internal GaussianPermutations(GaussianFit small, RegressionSpec full, bool residuals)
+        {
+            _small = small;
+            _original = (GaussianResponse)full.Response;
+            _offset = full.Offset;
+            _residuals = residuals;
+            _reduced = new(small.Specification.Design);
+            _full = new(full.Design);
+        }
+
+        internal double Evaluate(int[] order)
+        {
+            var values = new double[order.Length];
+            for (var i = 0; i < values.Length; i++)
+            {
+                var j = order[i];
+                // y + (P - I)e avoids rounding the restored null fit again on fixed rows.
+                values[i] = !_residuals ? _original.Values[j]
+                    : _original.Values[i] + (_small.Residuals[j] - _small.Residuals[i]);
+                if (_offset is not null)
+                {
+                    values[i] -= _offset.Values[i];
+                }
+
+                if (!double.IsFinite(values[i]))
+                {
+                    return double.NaN;
+                }
+            }
+
+            var shifted = values;
+            if (_reduced.Shifts || _full.Shifts)
+            {
+                shifted = (double[])values.Clone();
+                Shift(shifted);
+            }
+
+            return GaussianStatistic(_reduced.Solve(_reduced.Shifts ? shifted : values),
+                _full.Solve(_full.Shifts ? shifted : values));
+        }
+    }
+
+    // Factors a design as GeneralizedLinearModel.FitGaussian does, so that each solution has the same
+    // residuals as a refit. With an intercept and slopes, the solver supplies a column of ones and measures
+    // each predictor and the response from the origin chosen by Shift. Other designs are used as they are.
+    private sealed class FixedDesign
+    {
+        private readonly LeastSquares _solver;
+
+        internal FixedDesign(DesignMatrix design)
+        {
+            Shifts = design.Schema.Terms[0].Kind == TermKind.Intercept && design.ColumnCount > 1;
+            if (!Shifts)
+            {
+                _solver = LeastSquares.Create(design.AsTensorSpan());
+                return;
+            }
+
+            var n = design.RowCount;
+            var p = design.ColumnCount;
+            var matrix = new double[checked(n * p)];
+            var column = new double[n];
+            for (var j = 0; j < p; j++)
+            {
+                for (var i = 0; i < n; i++)
+                {
+                    column[i] = j == 0 ? 1 : design[i, j];
+                }
+
+                if (j > 0)
+                {
+                    Shift(column);
+                }
+
+                for (var i = 0; i < n; i++)
+                {
+                    matrix[i * p + j] = column[i];
+                }
+            }
+
+            _solver = LeastSquares.Create(new ReadOnlyTensorSpan<double>(matrix, [n, p]));
+        }
+
+        // Whether the response must also be measured from its own origin.
+        internal bool Shifts { get; }
+
+        internal LeastSquaresResult Solve(ReadOnlySpan<double> response) => _solver.Solve(response);
     }
 }

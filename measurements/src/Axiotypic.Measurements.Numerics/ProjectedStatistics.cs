@@ -70,10 +70,9 @@ public static class ProjectedStatistics
         else
         {
             // Rank the original representation. Converting to double here can merge distinct ranks.
-            var sorted = column.Values.AsReadOnlySpan().ToArray();
-            Array.Sort(sorted);
-            int rank = Math.Max(1, (int)Math.Ceiling(probability * sorted.Length));
-            value = sorted[rank - 1];
+            var values = column.Values.AsReadOnlySpan();
+            int rank = Math.Max(1, (int)Math.Ceiling(probability * values.Length));
+            value = OrderStatistic.Find(values, rank - 1);
         }
 
         return true;

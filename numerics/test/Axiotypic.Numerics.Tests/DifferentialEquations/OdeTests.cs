@@ -308,4 +308,46 @@ public sealed class OdeTests
         });
         Assert.Equal(result.Evaluations, calls);
     }
+
+    [Theory]
+    [InlineData(OdeMethod.Euler)]
+    [InlineData(OdeMethod.Midpoint)]
+    [InlineData(OdeMethod.RK4)]
+    [InlineData(OdeMethod.RK23)]
+    [InlineData(OdeMethod.RK45)]
+    public void ComponentsWithTheSameEquationKeepTheSameBitsAtEveryPosition(OdeMethod method)
+    {
+        // Five kinds of component rotate through every position of a vector, so vectors mix ordinary,
+        // subnormal, zero and overflowing slopes. The last component falls beyond the whole vectors.
+        double[] starts = [1.5, 3e-310, 0, -1.7e308, -2.5];
+        double[] rates = [-0.5, -1, 0, -0.25, 0.75];
+        var initial = new double[37];
+        for (var i = 0; i < initial.Length; i++)
+        {
+            initial[i] = starts[i % starts.Length];
+        }
+
+        var options = new OdeOptions
+        {
+            Method = method,
+            InitialStep = method is OdeMethod.RK23 or OdeMethod.RK45 ? 0 : 1.0 / 16,
+        };
+        var result = Ode.Solve((t, y, dy) =>
+        {
+            for (var i = 0; i < y.Length; i++)
+            {
+                dy[i] = rates[i % rates.Length] * y[i];
+            }
+        }, 0, initial, 1, options);
+        Assert.Equal(OdeStatus.Converged, result.Status);
+        var samples = new double[initial.Length];
+        result.Evaluate(0.3, samples);
+        for (var i = starts.Length; i < initial.Length; i++)
+        {
+            var kind = i % starts.Length;
+            Assert.Equal(BitConverter.DoubleToInt64Bits(result.FinalState[kind]),
+                BitConverter.DoubleToInt64Bits(result.FinalState[i]));
+            Assert.Equal(BitConverter.DoubleToInt64Bits(samples[kind]), BitConverter.DoubleToInt64Bits(samples[i]));
+        }
+    }
 }

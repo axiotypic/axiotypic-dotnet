@@ -59,14 +59,14 @@ and their analytic derivatives together. The other supplies only the residuals.
 
 | Jacobian | Observations | Accepted steps | Evaluations | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Analytic | 32 | 5 | 6 | 7.160 µs | 0.0540 µs | 5.39 KiB |
-| Central differences | 32 | 5 | 42 | 12.154 µs | 0.0520 µs | 5.39 KiB |
-| Analytic | 512 | 5 | 6 | 110.234 µs | 1.7611 µs | 65.39 KiB |
-| Central differences | 512 | 5 | 42 | 173.208 µs | 0.8404 µs | 65.39 KiB |
+| Analytic | 32 | 5 | 6 | 6.699 µs | 0.1633 µs | 5.39 KiB |
+| Central differences | 32 | 5 | 42 | 12.347 µs | 0.3929 µs | 5.39 KiB |
+| Analytic | 512 | 5 | 6 | 85.086 µs | 1.5393 µs | 65.39 KiB |
+| Central differences | 512 | 5 | 42 | 169.782 µs | 4.0140 µs | 65.39 KiB |
 
 For three parameters, central differences added six residual calls at each of six
 linearizations. Both fits use the same dense QR factorization at each linearization.
-At 512 observations, supplying the Jacobian reduced mean time per fit by about 36%.
+At 512 observations, supplying the Jacobian reduced mean time per fit by about 50%.
 
 ## Bounded scalar minimization
 
@@ -102,11 +102,11 @@ both elapsed time and evaluation count.
 
 Run from the repository root. BenchmarkDotNet 0.16.0-preview.2 measured five iterations after
 three warmups on an Intel Core Ultra 9 285H with Windows 11, .NET 11.0.1 x64 and SDK 11.0.101.
-The Levenberg–Marquardt table is newer and used an Intel Core i9-14900K, with `--inProcess
---affinity 1280` to run in one process on two of its performance cores. Compare timings only
-within a table. These short runs are local baselines. In particular, the 128-dimensional
-diagonal quadratic timing varied across iterations. Hardware and floating-point differences can
-also change the number of steps.
+The Levenberg–Marquardt table is newer and used `--inProcess --affinity 12288` to run in one
+process on two performance cores of that processor. Leave that option out on another. Compare
+timings only within a table. These short runs are local baselines. In particular, the
+128-dimensional diagonal quadratic timing varied across iterations. Hardware and floating-point
+differences can also change the number of steps.
 
 ```powershell
 dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- `

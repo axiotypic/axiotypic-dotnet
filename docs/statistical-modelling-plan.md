@@ -32,8 +32,8 @@ Everything in the middle column runs from source. No project below has a package
 | Project | Available | Remaining |
 | --- | --- | --- |
 | [Modelling](../numerics/src/Axiotypic.Modelling/README.md) | Builder, formulas, training schemas, coding, two-way interactions, Gaussian, Bernoulli, binomial and Poisson responses, offsets, contrasts, reductions, group indexes and [varying intercepts and slopes](../numerics/src/Axiotypic.Modelling/README.md#vary-intercepts-and-slopes-by-group) | Saved schemas |
-| [Regression](../numerics/src/Axiotypic.Numerics.Regression/README.md) | Gaussian, logistic and Poisson fits, [mixed-effects fits](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model), Wald, likelihood ratio and score tests, parametric bootstrap and permutation tests, and pairs bootstrap intervals | Estimable subsets of aliased designs, saved fits, and sparse factorization and small-sample inference for mixed models |
-| [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) | Graph with reverse-mode gradients, normal and half-normal priors, [hierarchical models](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) with independent or [correlated effects](bayesian-correlated-effects.md), [shared scopes](bayesian-csharp-api.md#a-shared-scope-for-c-and-f), adaptive NUTS, split diagnostics, named posteriors, prior and posterior prediction, sequential importance updates, [resampling and moves](../bayesian/src/Axiotypic.Bayesian/README.md#resample-and-move), PSIS-LOO and WAIC | Further priors, automatic prediction for unseen groups, saved draws and the [NetMC migration](#netmc-migration) |
+| [Regression](../numerics/src/Axiotypic.Numerics.Regression/README.md) | Gaussian, logistic and Poisson fits, [mixed-effects fits](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model) with dense and sparse Cholesky factorization, small-sample inference, Wald, likelihood ratio and score tests, parametric bootstrap and permutation tests, and pairs bootstrap intervals | Estimable subsets of aliased designs and saved fits |
+| [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) | Graph with reverse-mode gradients, normal and half-normal priors, [hierarchical models](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) with independent or [correlated effects](bayesian-correlated-effects.md), [shared scopes](bayesian-csharp-api.md#a-shared-scope-for-c-and-f), adaptive NUTS, split diagnostics, named posteriors, prior and posterior prediction including unseen groups, sequential importance updates, [resampling and moves](../bayesian/src/Axiotypic.Bayesian/README.md#resample-and-move), PSIS-LOO and WAIC | Further priors, saved draws and the [NetMC migration](#netmc-migration) |
 | [F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) | [Computation expression](statistical-modelling-fsharp.md#bayesian-model), component delegates shared with C# and a test project | [Checks against packed assemblies](bayesian-fsharp-api.md#further-checks-for-the-companion) |
 
 - An aliased design fails as a whole. Reporting its estimable subset needs an explicit rank tolerance and a
@@ -109,7 +109,8 @@ The ten-move case deliberately retains poor mixing. Check that the importer pres
 well as the better mixed 256-move result. Consult the
 [NetMC design and checks](https://github.com/frankbuckley/netmc/blob/main/docs/design.md).
 Update the manifest as each operation gains a replacement, example and test. Distinguish the baseline from
-later proposals such as rank-normalized diagnostics and new inference methods.
+extensions such as [rank-normalized R-hat and bulk and tail ESS](../bayesian/src/Axiotypic.Bayesian/RankDiagnostics.cs),
+which now accompany the original-scale diagnostics.
 
 ### Remaining Bayesian work
 
@@ -159,8 +160,10 @@ For 20 future trials verify variance 4 for the expected count and 8.8 for a simu
 4.8 is the mean conditional variance, `20 × (0.25 − 0.01)`.
 
 If a check fails, keep the affected workflow on NetMC and retain the last working release. Record any API
-break and its replacement. Make repository archival a separate decision. Rank-normalized diagnostics,
-additional distributions, exact Gaussian processes and alternative inference methods can follow independently.
+break and its replacement. Make repository archival a separate decision.
+[Exact Gaussian processes](../bayesian/src/Axiotypic.Bayesian/README.md#fit-exact-gaussian-processes)
+support latent curves, marginal likelihoods and conditional predictions. The Hilbert space
+approximation, additional distributions and alternative inference methods can follow independently.
 
 ## First-class F# support
 
@@ -178,7 +181,8 @@ functions available for operations that rely on C# extension operators.
    checks shared scopes, components and the three school fixtures. The tests exercise the
    [companion API](bayesian-fsharp-api.md#public-surface) with a shared scale and a
    [component passed between languages](bayesian-csharp-api.md#exchange-components-across-languages).
-   For automatic prediction at unseen keys, reuse one simulated effect vector per new key and draw.
+   [Prediction at unseen keys](../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups)
+   reuses one simulated effect vector per block, new key and joint draw across rows and outcomes.
 3. **Hierarchical formulas.** The [graph tests](../bayesian/test/Axiotypic.Bayesian.Tests/HierarchicalTests.cs)
    check the diagonal and correlated formulas against independent scalar calculations. The reusable
    [correlated component](bayesian-correlated-effects.md#c-component) matches all eleven derivatives.
@@ -190,7 +194,11 @@ functions available for operations that rely on C# extension operators.
 
 The [frequentist mixed-effects solver](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model)
 fits Gaussian ML and REML and binomial and Poisson models by Laplace approximation. It uses the same
-varying blocks and key order. The general LKJ transform is independent of the NetMC migration.
+varying blocks and key order. [Small-sample inference](../numerics/src/Axiotypic.Numerics.Regression/README.md#small-sample-inference)
+covers Satterthwaite t and F tests for Gaussian population contrasts, the
+[Kenward-Roger adjustment](../numerics/src/Axiotypic.Numerics.Regression/README.md#kenward-roger-adjustment)
+for Gaussian REML fits and parametric bootstrap comparisons of nested population terms for all three families.
+The general LKJ transform is independent of the NetMC migration.
 
 ### Bayesian family layout
 
@@ -234,6 +242,7 @@ bayesian/
 - Keep reference generators and their versions with the fixtures. Run the .NET tests without Python or R.
   Compare scalar regression against `LinearRegression.Fit`. Use certified results, analytic examples and
   external reference cases alongside cross-package checks. Set numerical tolerances before observing results.
+  The [validation proposal](numerical-validation.md) lists the datasets and reference software to add.
 - Run the [build and tests](../README.md#build-and-test) in Release for the solution and affected family filters.
   Validate the public examples against the packed libraries. Keep tests and benchmarks out of the packages.
 - Measure time and allocations before and after each numerical change with the

@@ -1,0 +1,143 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modelling;
+
+namespace Axiotypic.Numerics.Regression;
+
+public sealed partial class ParametricBootstrapTest
+{
+    /// <summary>Tests nested population terms by a parametric bootstrap of the mixed-model likelihood ratio.</summary>
+    /// <remarks>
+    /// Use ML for Gaussian fits or Laplace for counts. Construct the reduced specification with Without.
+    /// Each replicate generates fresh random effects from the reduced covariance, then one shared
+    /// response for the two refits. See Davison and Hinkley (1997), chapter 4.
+    /// </remarks>
+    public static ParametricBootstrapTest Compare(MixedModelFit reduced, MixedModelFit full, int replicates,
+        ulong seed, int maxDegreeOfParallelism = -1, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(reduced);
+        ArgumentNullException.ThrowIfNull(full);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(replicates);
+        var options = new ParallelOptions
+        {
+            CancellationToken = cancellationToken,
+            MaxDegreeOfParallelism = maxDegreeOfParallelism,
+        };
+        cancellationToken.ThrowIfCancellationRequested();
+        if (reduced.Status != FitStatus.Success || full.Status != FitStatus.Success ||
+            reduced.Method != full.Method || reduced.Method == MixedModelMethod.RestrictedMaximumLikelihood)
+        {
+            throw new ArgumentException("Supply successful Gaussian ML fits or Laplace fits for both models.");
+        }
+
+        var small = reduced.Specification;
+        var large = full.Specification;
+        RegressionFit.CheckPopulationColumns(small, large, full.Rank);
+        if (small.Varying.Count != large.Varying.Count)
+        {
+            throw new ArgumentException("Keep the same varying blocks in both fits.");
+        }
+
+        for (var i = 0; i < small.Varying.Count; i++)
+        {
+            var a = small.Varying[i];
+            var b = large.Varying[i];
+            if (a.Covariance != b.Covariance || a.Design != b.Design || a.Groups != b.Groups)
+            {
+                throw new ArgumentException("Use Without to preserve the group designs and membership.");
+            }
+        }
+
+        var observed = MixedStatistic(reduced, full);
+        if (!double.IsFinite(observed))
+        {
+            throw new InvalidOperationException("The nested fits did not yield a valid likelihood ratio.");
+        }
+
+        var design = new MixedDesign(small);
+        design.Update(reduced.Factors);
+        var results = new BootstrapReplicate[replicates];
+        Parallel.For(0, replicates, options, i =>
+        {
+            var rng = new Philox(((UInt128)0x4D495842 << 96) | seed, (uint)i);
+            results[i] = RefitMixed(reduced, full, design, rng);
+        });
+        return new(observed, seed, results);
+    }
+
+    private static double MixedStatistic(MixedModelFit reduced, MixedModelFit full)
+    {
+        var statistic = 2 * (full.LogLikelihood - reduced.LogLikelihood);
+        // Independently optimized nested fits can differ in either direction at a tie.
+        // Count models have an inner mode solve as well as the outer optimization.
+        var tolerance = 1e-12 * (1 + Math.Abs(reduced.LogLikelihood));
+        if (reduced.Method == MixedModelMethod.Laplace)
+        {
+            tolerance = Math.Max(tolerance, 1e-8);
+        }
+
+        if (Math.Abs(statistic) <= tolerance)
+        {
+            return 0;
+        }
+
+        return statistic > 0 ? statistic : double.NaN;
+    }
+
+    private static BootstrapReplicate RefitMixed(MixedModelFit reduced, MixedModelFit full,
+        MixedDesign design, IRandomSource rng)
+    {
+        FitStatus? small = null;
+        FitStatus? large = null;
+        try
+        {
+            var spec = reduced.Specification;
+            var scale = Math.Sqrt(reduced.Dispersion);
+            var joint = new double[design.Dimension + reduced.Rank];
+            reduced.Coefficients.AsReadOnlySpan().CopyTo(joint.AsSpan(design.Dimension));
+            for (var i = 0; i < design.Dimension; i++)
+            {
+                joint[i] = scale * NormalDistribution.Standard.Sample(rng);
+            }
+
+            var means = new double[reduced.ObservationCount];
+            for (var i = 0; i < means.Length; i++)
+            {
+                var eta = design.Multiply(i, joint) + (spec.Offset is { } offset ? offset.Values[i] : 0);
+                if (!double.IsFinite(eta))
+                {
+                    return new(null, null, double.NaN);
+                }
+
+                means[i] = spec.Link switch
+                {
+                    Link.Log => Math.Exp(eta),
+                    Link.Logit when eta < 0 => Math.Exp(eta) / (1 + Math.Exp(eta)),
+                    Link.Logit => 1 / (1 + Math.Exp(-eta)),
+                    _ => eta,
+                };
+                if (spec.Link == Link.Log && means[i] > int.MaxValue)
+                {
+                    return new(null, null, double.NaN);
+                }
+            }
+
+            var response = Simulate(spec.Response, means, scale, rng);
+            var a = GeneralizedLinearMixedModel.Fit(spec.WithResponse(response), reduced.Method, factorization: reduced.Factorization);
+            small = a.Status;
+            var b = GeneralizedLinearMixedModel.Fit(full.Specification.WithResponse(response), reduced.Method, factorization: full.Factorization);
+            large = b.Status;
+            if (small == FitStatus.Success && large == FitStatus.Success)
+            {
+                return new(small, large, MixedStatistic(a, b));
+            }
+        }
+        catch (ArithmeticException)
+        {
+            // Preserve the failed replicate and its position in the Monte Carlo bounds.
+        }
+
+        return new(small, large, double.NaN);
+    }
+}

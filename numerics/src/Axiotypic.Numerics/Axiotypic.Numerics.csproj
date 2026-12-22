@@ -18,6 +18,9 @@
   <ItemGroup>
     <ProjectReference Include="../../../collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
     <ProjectReference Include="../Axiotypic.Numerics.Ranges/Axiotypic.Numerics.Ranges.csproj" />
+    <InternalsVisibleTo Include="Axiotypic.Learning" />
+    <InternalsVisibleTo Include="Axiotypic.Learning.GaussianProcesses" />
+    <InternalsVisibleTo Include="Axiotypic.Numerics.GaussianProcesses" />
     <InternalsVisibleTo Include="Axiotypic.Numerics.Tests" />
   </ItemGroup>
   <ItemGroup>
