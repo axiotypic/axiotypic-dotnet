@@ -49,6 +49,92 @@ public class LanguageTagTests
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<LanguageTag>($"\"{tag}\""));
     }
 
+    // https://www.iana.org/assignments/language-subtag-registry, type "grandfathered".
+    [Theory]
+    [InlineData("art-lojban")]
+    [InlineData("cel-gaulish")]
+    [InlineData("en-GB-oed")]
+    [InlineData("i-ami")]
+    [InlineData("i-bnn")]
+    [InlineData("i-default")]
+    [InlineData("i-enochian")]
+    [InlineData("i-hak")]
+    [InlineData("i-klingon")]
+    [InlineData("i-lux")]
+    [InlineData("i-mingo")]
+    [InlineData("i-navajo")]
+    [InlineData("i-pwn")]
+    [InlineData("i-tao")]
+    [InlineData("i-tay")]
+    [InlineData("i-tsu")]
+    [InlineData("no-bok")]
+    [InlineData("no-nyn")]
+    [InlineData("sgn-BE-FR")]
+    [InlineData("sgn-BE-NL")]
+    [InlineData("sgn-CH-DE")]
+    [InlineData("zh-guoyu")]
+    [InlineData("zh-hakka")]
+    [InlineData("zh-min")]
+    [InlineData("zh-min-nan")]
+    [InlineData("zh-xiang")]
+    public void AcceptsGrandfatheredTagsInAnyCase(string tag)
+    {
+        ArgumentNullException.ThrowIfNull(tag);
+        Assert.True(LanguageTag.TryParseInvariant(tag, out _));
+        Assert.True(LanguageTag.TryParseInvariant(tag.ToUpperInvariant(), out _));
+        Assert.False(LanguageTag.TryParseInvariant($"{tag}-", out _));
+    }
+
+    [Theory]
+    [InlineData("aaa-bbb-ccc-ddd-Latn-001-abcde-1abc")] // Every kind of subtag before an extension, in order.
+    [InlineData("abcd-Latn-GB")]
+    [InlineData("abcdefgh-GB")]
+    [InlineData("en-abcdefgh")]
+    [InlineData("en-0-ab-9-12345678")]
+    [InlineData("en-a-bb-cc-b-dd-x-y")]
+    public void AcceptsEachSubtagInItsPlace(string tag)
+    {
+        Assert.True(LanguageTag.TryParseInvariant(tag, out _));
+    }
+
+    [Theory]
+    [InlineData("aaa-bbb-ccc-ddd-eee")] // At most three extended language subtags,
+    [InlineData("abcd-efg")] // and only after two or three letters.
+    [InlineData("en-Latn-Cyrl")]
+    [InlineData("en-GB-Latn")]
+    [InlineData("en-GB-US")]
+    [InlineData("en-1901-GB")]
+    [InlineData("en-a-bb-x")]
+    [InlineData("en-a-b-cc")] // A singleton needs a subtag of its own.
+    [InlineData("en-a-x-bb")]
+    [InlineData("en-a")]
+    [InlineData("en-x")]
+    [InlineData("en-1")]
+    [InlineData("en-a1")]
+    [InlineData("en-a11")]
+    [InlineData("en-abc1")] // A variant of four characters starts with a digit.
+    [InlineData("a1-GB")]
+    [InlineData("1234-GB")]
+    [InlineData("abcdefghi")]
+    [InlineData("en-abcdefghi")]
+    [InlineData("x-abcdefghi")]
+    [InlineData("-en-US")]
+    [InlineData("en-US-")]
+    [InlineData("en--US")]
+    [InlineData("i-other")]
+    [InlineData("en-GB-oed-x-a")]
+    public void RejectsSubtagsOutOfPlace(string tag)
+    {
+        Assert.False(LanguageTag.TryParseInvariant(tag, out _));
+    }
+
+    [Fact]
+    public void IsValidValue_RejectsBytesThatAreNotAscii()
+    {
+        Assert.False(LanguageTag.IsValidValue("zh-Han\u00e9"u8));
+        Assert.False(LanguageTag.IsValidValue("en-x-\u212a"u8));
+    }
+
     [Theory]
     [InlineData("a-a")]
     [InlineData("x-!")]
