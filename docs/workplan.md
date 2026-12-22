@@ -133,8 +133,8 @@ If there are too few people for all of them, start with F3 and F4. Those hold up
 | **W4** | Move the guides to the site, one family at a time | L | W1 |
 
 For Plot, follow the [order and staffing](plotting-implementation-plan.md#order-and-staffing) in its own plan.
-T2, T3, D4 and P1 can run side by side with D3. T8 and P4 hold up the most later work, so review those first. R1 builds on
-F3, and R2 builds on F5. T5 waits for T2. It builds
+T2, T3, D4 and P1 can run side by side with D3. T8 and P4 hold up the most later work, so review those first. R1 builds
+on F3, and R2 builds on F5. T5 waits for T2. It builds
 [our own font reader](typography-shaping-comparison.md#result-of-the-reader-trial), which the trial chose over
 OpenFontSharp. The pages that describe OpenFontSharp still need an update.
 
