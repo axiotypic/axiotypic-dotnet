@@ -143,9 +143,10 @@ exposures. They differ so that a density that reads the wrong row is wrong.
 - **Seeds.** Every test run uses the same seed. The [weekly run](../.github/workflows/calibration.yml) takes the
   number of the workflow run as its seed, so nobody chooses it. Each report gives the seed. If a fit stops with an
   error, the output also gives the number of the dataset.
-- **Divergences.** About 1 in 1,000 retained transitions diverged in the first long run, against 2 in 100,000 in the
-  trial. In a separate run they fell in 9% of the datasets, mostly those with a small residual scale. The ranks show
-  no effect.
+- **Divergences.** About 1 in 1,000 retained transitions diverged in the first long run with Gaussian data, against 2
+  in 100,000 in the trial. In a separate run they fell in 9% of the datasets, mostly those with a small residual
+  scale. The first long runs with counts gave 8 in 10,000 for Poisson data and 5 in 100,000 for binomial data. The
+  ranks show no effect.
 
 If a check fails, repeat it with the same seed and look for the cause. Do not change the seed, the size or the
 threshold to make it pass. To run the weekly checks, see the

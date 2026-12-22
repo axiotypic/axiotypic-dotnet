@@ -12,7 +12,7 @@ design, the plan wins.
 | Released in 0.20.0 | Collections, Globalization, Language, Localization, Measurements, Observations, Numerics, Ranges, Outcomes, Notifications and Values, with their F# companions and generators |
 | Built and tested, no package | Modeling, Regression, Bayesian and its F# companion, Learning, Learning Gaussian processes, and the Numerics libraries for Gaussian processes and automatic differentiation |
 | Accepted, just started | [Typography, Drawing and Plot](plotting-implementation-plan.md), 35 pull requests in six stages. C1, C2, D1 and T1 are merged. The [contracts between the families](plotting-contracts/README.md) are settled, and Drawing has its geometry, transforms and paths |
-| Proposed, not accepted | [Validation](numerical-validation.md) in five parts, and the [documentation site](documentation-site.md) in five steps |
+| Proposed, not accepted | [Validation](numerical-validation.md) in five parts, of which V1 has finished the first, and the [documentation site](documentation-site.md) in five steps |
 
 At 0.20.0 the solution builds with no warnings and all 18,236 tests pass on Windows x64.
 
@@ -74,7 +74,7 @@ Its contract change C2 belongs to the owner of P. Its release changes R1 to R4 b
 
 | Task | Pull request | Next step |
 | --- | --- | --- |
-| **V1** | [Calibrate the Gaussian hierarchical model](https://github.com/axiotypic/axiotypic-dotnet/pull/18) | Review the size and threshold of the check. Then add the binomial and Poisson likelihoods in a second pull request. |
+| None | | Move a task here when its pull request opens |
 
 ## Tasks ready to assign
 
@@ -99,7 +99,7 @@ None of these waits for another task. V and W need only the first [decision](#de
 | **W1** | Build the [site prototype](documentation-site.md#work-plan) locally | M | The prototype meets its four success criteria |
 | **P1** | Add [typed columns](plotting-implementation-plan.md#stage-5-figures-8-to-14-weeks) to Plot, each a snapshot of its input with validity and source rows | S | Changing the caller's array afterwards has no effect, and only `Column.Share` avoids a copy |
 
-If there are too few people for all of them, start with F3, F4 and V1. Those hold up the most later work.
+If there are too few people for all of them, start with F3 and F4. Those hold up the most later work.
 
 ## Tasks that follow
 
@@ -113,7 +113,7 @@ If there are too few people for all of them, start with F3, F4 and V1. Those hol
 | **S6** | Report the estimable contrasts of an aliased design | M | A [decision](#decisions-needed) on rank tolerance |
 | **N4** | Save and reload posterior draws | M | F4, S4 |
 | **N5** | Import the NetMC baseline files | M | N4, the [license decision](#decisions-needed) |
-| **N6** | Review the public API of Bayesian, including its 12 overloads, and publish it with its F# companion | M | F3, S3, V1, V2 |
+| **N6** | Review the public API of Bayesian, including its 12 overloads, and publish it with its F# companion | M | F3, S3, V2 |
 | **N7** | Convert the three NetMC samples and write the guide from the old API to the new | L | N2, N3, N5 |
 | **L2** | Save and reload a fitted pipeline in the [native format](machine-learning-execution.md#persistence) | M | F4 |
 | **L3** | Publish Learning, and correct the plan, which says that it is already packable | S | F3, F5, L2 |
