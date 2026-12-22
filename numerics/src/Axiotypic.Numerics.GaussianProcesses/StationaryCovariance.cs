@@ -54,8 +54,8 @@ public sealed class StationaryCovariance
     /// <summary>Evaluates the covariance between two finite input coordinates.</summary>
     public double Evaluate(double x, double y)
     {
-        ArgumentOutOfRangeException.ThrowIfNotEqual(double.IsFinite(x), true, nameof(x));
-        ArgumentOutOfRangeException.ThrowIfNotEqual(double.IsFinite(y), true, nameof(y));
+        CheckInput(x, nameof(x));
+        CheckInput(y, nameof(y));
         return Variance * Correlation(Kernel, x, y, LengthScale, out _);
     }
 
@@ -98,6 +98,14 @@ public sealed class StationaryCovariance
         }
 
         destination[..inputs.Length].Fill(Variance);
+    }
+
+    private static void CheckInput(double value, string name)
+    {
+        if (!double.IsFinite(value))
+        {
+            throw new ArgumentOutOfRangeException(name, value, "The input must be finite.");
+        }
     }
 
     private static void CheckShape(TensorSpan<double> matrix, int rows, int columns)
