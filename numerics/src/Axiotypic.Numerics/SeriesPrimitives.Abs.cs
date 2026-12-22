@@ -13,6 +13,12 @@ namespace Axiotypic.Numerics;
 /// need not fit the new values. The statistics call the <see cref="SpanPrimitives"/> kernels. To write into an
 /// existing buffer or to work in place, call <see cref="TensorPrimitives"/> with the spans of the series.
 /// </summary>
+/// <remarks>
+/// Element-wise arithmetic is unchecked, so an integer sum, difference, product or negation that overflows wraps.
+/// The absolute value of the smallest signed integer throws, and so do its quotient by -1 in 32 bits or more and an
+/// integer division by zero. For <see cref="NaInt{T}"/>, a division by zero gives NA, and a result that is the
+/// value that marks NA throws.
+/// </remarks>
 public static partial class SeriesPrimitives
 {
     /// <summary>Element-wise absolute value.</summary>

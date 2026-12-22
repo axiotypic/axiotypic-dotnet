@@ -8,6 +8,9 @@ namespace Axiotypic.Numerics;
 /// (When the count is odd, the single middle element is always the median
 /// regardless of this setting.)
 /// </summary>
+/// <remarks>
+/// For a median with a comparer, the smaller element is the one that comes first in the order of the comparer.
+/// </remarks>
 public enum MedianMethod
 {
     /// <summary>Return the arithmetic mean of the two middle elements.</summary>

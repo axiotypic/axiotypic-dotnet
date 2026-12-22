@@ -31,10 +31,11 @@ namespace Axiotypic.Numerics;
 /// </para>
 /// <para>
 /// <b>Who may write.</b> Anyone holding the series may write through the indexer,
-/// <see cref="AsSpan"/> or <see cref="AsMemory()"/>. The caller that supplied an array or memory may
-/// keep writing to it. Every series and read-only view over the same storage sees each write. Only
-/// the indexer checks a value against <see cref="Categories"/>. To keep values that no one else can
-/// change, copy them in, for example with <see cref="Series.Create{T}(ReadOnlySpan{T})"/>.
+/// <see cref="AsSpan"/>, <see cref="AsMemory()"/> or the elements of a <c>foreach (ref var x in series)</c>.
+/// The caller that supplied an array or memory may keep writing to it. Every series and read-only view over
+/// the same storage sees each write. Only the indexer checks a value against <see cref="Categories"/>. To keep
+/// values that no one else can change, copy them in, for example with
+/// <see cref="Series.Create{T}(ReadOnlySpan{T})"/>.
 /// </para>
 /// </remarks>
 [CollectionBuilder(typeof(Series), nameof(Create))]
@@ -369,7 +370,8 @@ public class Series<T>
     /// <summary>
     /// Returns a struct enumerator over the series' elements. <c>foreach</c> binds
     /// to this overload via duck-typing, avoiding the per-iteration allocation of
-    /// an interface-based enumerator.
+    /// an interface-based enumerator. It gives each element by reference, so that <c>foreach (ref var x in series)</c>
+    /// can write to the series, without a check against <see cref="Categories"/>.
     /// </summary>
     public MemoryEnumerator<T> GetEnumerator()
     {
