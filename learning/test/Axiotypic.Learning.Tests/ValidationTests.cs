@@ -204,13 +204,46 @@ public sealed class ValidationTests
         Assert.Equal(cancellation.Token, exception.CancellationToken);
     }
 
-    [Fact]
-    public void AFailedFitAbortsTheRun()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AFailedFitAbortsTheRun(int workers)
     {
         // The second training partition has a constant predictor and cannot identify a slope.
         _ = Assert.Throws<InvalidOperationException>(() => Validation.CrossValidate(Regressors.OrdinaryLeastSquares(),
             Column([0, 0, 1, 2]), [1, 2, 3, 4], Splits.KFold(2, shuffle: false),
-            cancellationToken: TestContext.Current.CancellationToken));
+            new FitOptions(maxDegreeOfParallelism: workers), TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void TheFirstFailedFoldIsReported(int workers)
+    {
+        using var laterFailure = new ManualResetEventSlim();
+        double Fail(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions)
+        {
+            if (targets[0] > 2)
+            {
+                laterFailure.Set();
+                throw new NotSupportedException("A later fold failed.");
+            }
+
+            // With several workers let a later fold fail first, if one has started.
+            _ = laterFailure.Wait(workers == 1 ? 0 : 200, TestContext.Current.CancellationToken);
+            return targets[0] == 1 ? 0 : throw new ArithmeticException("The second fold failed.");
+        }
+
+        for (var repeat = 0; repeat < 5; repeat++)
+        {
+            laterFailure.Reset();
+            var error = Assert.Throws<ArithmeticException>(() => Validation.CrossValidate(Regressors.Mean(),
+                Column([1, 2, 3, 4]), [1, 2, 3, 4], Splits.KFold(4, shuffle: false), Fail,
+                new FitOptions(maxDegreeOfParallelism: workers), TestContext.Current.CancellationToken));
+            Assert.Equal("The second fold failed.", error.Message);
+            Assert.Contains(nameof(Fail), error.StackTrace, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

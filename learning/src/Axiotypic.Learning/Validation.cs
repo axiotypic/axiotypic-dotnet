@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.ExceptionServices;
 
 namespace Axiotypic.Learning;
 
@@ -35,7 +36,9 @@ public static class Validation
     /// <summary>Runs K-fold cross-validation, scoring each fold and the complete set of predictions.</summary>
     /// <remarks>
     /// Each fit receives only training rows, in source order. With multiple workers the plan and metric
-    /// must support concurrent calls. Each fit uses one worker. A failed fold aborts the run.
+    /// must support concurrent calls. Each fit uses one worker. A failed fold aborts the run with its own
+    /// exception. If several folds fail, the exception comes from the first of them in fold order,
+    /// whatever the number of workers.
     /// </remarks>
     public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
         double[] targets, KFoldSplit split, RegressionMetric metric, FitOptions? options = null,
@@ -75,7 +78,26 @@ public static class Validation
                 MaxDegreeOfParallelism = Math.Min(run.MaxDegreeOfParallelism, split.Folds),
                 CancellationToken = cancellationToken,
             };
-            _ = Parallel.For(0, split.Folds, workers, EvaluateFold);
+            var failures = new ExceptionDispatchInfo?[split.Folds];
+            var loop = Parallel.For(0, split.Folds, workers, (fold, state) =>
+            {
+                try
+                {
+                    EvaluateFold(fold);
+                }
+#pragma warning disable CA1031 // The exception is rethrown after the loop.
+                catch (Exception error)
+#pragma warning restore CA1031
+                {
+                    // Break still runs every earlier fold, so timing cannot change which failure is reported.
+                    failures[fold] = ExceptionDispatchInfo.Capture(error);
+                    state.Break();
+                }
+            });
+            if (loop.LowestBreakIteration is { } first)
+            {
+                failures[first]!.Throw();
+            }
         }
 
         // Reduce in source order after all disjoint writes have completed.
