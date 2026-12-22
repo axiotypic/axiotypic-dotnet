@@ -11,7 +11,7 @@ public sealed class PosTagTests
     [InlineData("NOUN")]
     [InlineData("VERB")]
     [InlineData("ADJ")]
-    public void IsValidUniversalPosTag_recognises_universal_tags(string value)
+    public void IsValidUniversalPosTag_recognizes_universal_tags(string value)
     {
         var tag = PosTag.ParseInvariant(value);
         Assert.True(tag.IsValidUniversalPosTag);
@@ -21,14 +21,14 @@ public sealed class PosTagTests
     [InlineData("NN")]
     [InlineData("VBZ")]
     [InlineData("JJ")]
-    public void IsValidTreebankTag_recognises_treebank_tags(string value)
+    public void IsValidTreebankTag_recognizes_treebank_tags(string value)
     {
         var tag = PosTag.ParseInvariant(value);
         Assert.True(tag.IsValidTreebankTag);
     }
 
     [Fact]
-    public void ToUniversalPosTag_converts_recognised_tag()
+    public void ToUniversalPosTag_converts_recognized_tag()
     {
         var tag = PosTag.ParseInvariant("NOUN");
         var upos = tag.ToUniversalPosTag();
@@ -36,7 +36,7 @@ public sealed class PosTagTests
     }
 
     [Fact]
-    public void ToTreebankPosTag_converts_recognised_tag()
+    public void ToTreebankPosTag_converts_recognized_tag()
     {
         var tag = PosTag.ParseInvariant("NN");
         var xpos = tag.ToTreebankPosTag();

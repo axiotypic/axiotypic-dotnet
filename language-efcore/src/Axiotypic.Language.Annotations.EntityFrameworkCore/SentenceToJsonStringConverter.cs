@@ -33,14 +33,14 @@ public sealed class SentenceToJsonStringConverter : ValueConverter<Sentence, str
         value => Snapshot(value));
 
     /// <summary>
-    /// Initialises a new instance of the <see cref="SentenceToJsonStringConverter"/> class.
+    /// Initializes a new instance of the <see cref="SentenceToJsonStringConverter"/> class.
     /// </summary>
     public SentenceToJsonStringConverter() : base(v => ConvertTo(v), v => ConvertFrom(v))
     {
     }
 
     /// <summary>
-    /// Serialises a <see cref="Sentence"/> to a JSON string.
+    /// Serializes a <see cref="Sentence"/> to a JSON string.
     /// </summary>
     /// <remarks>Public for EF Core model compilation.</remarks>
     public static string ConvertTo(Sentence value)
@@ -50,7 +50,7 @@ public sealed class SentenceToJsonStringConverter : ValueConverter<Sentence, str
     }
 
     /// <summary>
-    /// Deserialises a <see cref="Sentence"/> from a JSON string.
+    /// Deserializes a <see cref="Sentence"/> from a JSON string.
     /// </summary>
     /// <remarks>Public for EF Core model compilation.</remarks>
     public static Sentence ConvertFrom(string value)

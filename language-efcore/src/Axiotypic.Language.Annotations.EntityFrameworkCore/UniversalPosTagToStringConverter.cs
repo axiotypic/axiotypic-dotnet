@@ -16,7 +16,7 @@ public sealed class UniversalPosTagToStringConverter : ValueConverter<UniversalP
     public static readonly UniversalPosTagToStringConverter Default = new();
 
     /// <summary>
-    /// Initialises a new instance of the <see cref="UniversalPosTagToStringConverter"/> class.
+    /// Initializes a new instance of the <see cref="UniversalPosTagToStringConverter"/> class.
     /// </summary>
     public UniversalPosTagToStringConverter() : base(v => ConvertTo(v), v => ConvertFrom(v))
     {

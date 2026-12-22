@@ -61,13 +61,13 @@ public readonly partial struct PosTag
     public AsciiString Value => _value;
 
     /// <summary>
-    /// <see langword="true"/> if the value is a recognised
+    /// <see langword="true"/> if the value is a recognized
     /// <see cref="UniversalPosTag"/>.
     /// </summary>
     public bool IsValidUniversalPosTag => UniversalPosTag.IsValidValue(_value);
 
     /// <summary>
-    /// <see langword="true"/> if the value is a recognised
+    /// <see langword="true"/> if the value is a recognized
     /// <see cref="TreebankPosTag"/>.
     /// </summary>
     public bool IsValidTreebankTag => TreebankPosTag.IsValidValue(_value);

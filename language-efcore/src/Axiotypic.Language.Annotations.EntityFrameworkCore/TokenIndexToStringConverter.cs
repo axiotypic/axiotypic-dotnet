@@ -19,7 +19,7 @@ public sealed class TokenIndexToStringConverter : ValueConverter<TokenIndex, str
     public static readonly TokenIndexToStringConverter Default = new();
 
     /// <summary>
-    /// Initialises a new instance of the <see cref="TokenIndexToStringConverter"/> class.
+    /// Initializes a new instance of the <see cref="TokenIndexToStringConverter"/> class.
     /// </summary>
     public TokenIndexToStringConverter() : base(v => ConvertTo(v), v => ConvertFrom(v))
     {

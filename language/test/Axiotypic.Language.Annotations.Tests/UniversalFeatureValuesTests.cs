@@ -8,7 +8,7 @@ namespace Axiotypic.Language.Annotations;
 public sealed class UniversalFeatureValuesTests
 {
     // Regression guards for copy-paste bugs where several feature values were
-    // initialised with the wrong Universal Dependencies code.
+    // initialized with the wrong Universal Dependencies code.
     [Fact]
     public void TenseFuture_uses_Fut_code()
     {

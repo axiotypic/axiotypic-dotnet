@@ -16,7 +16,7 @@ public sealed class PosTagToStringConverter : ValueConverter<PosTag, string>
     public static readonly PosTagToStringConverter Default = new();
 
     /// <summary>
-    /// Initialises a new instance of the <see cref="PosTagToStringConverter"/> class.
+    /// Initializes a new instance of the <see cref="PosTagToStringConverter"/> class.
     /// </summary>
     public PosTagToStringConverter() : base(v => ConvertTo(v), v => ConvertFrom(v))
     {
