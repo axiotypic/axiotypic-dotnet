@@ -76,9 +76,13 @@ The provider reserves `Default`, `ResourceManager`, `s_stringsResourceManager`, 
 
 ## Placeholders and cultures
 
-- `{name}` takes a `ReadOnlySpan<char>`. Use `{points:int}`, `{day:DateOnly}` or another C# type
-  to format a value. Spaces around the type are ignored. A numbered placeholder such as `{0}` becomes
+- `{name}` takes a `ReadOnlySpan<char>`. To format a value, add its type, such as `{points:int}` or
+  `{day:DateOnly}`. Spaces around the type are ignored. A numbered placeholder such as `{0}` becomes
   the parameter `arg0`.
+- Type names that work alone are the C# keywords, `Guid`, `Uri`, `DateTime`, `DateTimeOffset`,
+  `DateOnly`, `TimeOnly` and `TimeSpan`. Give any other type its full name, such as
+  `{version:System.Version}`. The text after `:` is always a type, so .NET format strings and
+  alignment, such as `{0:N2}` and `{0,10}`, do not work.
 - A translation can repeat or move a placeholder. Keep its original name and case. Omit the type or
   keep the original type. Write `{{` and `}}` for literal braces. The build decodes `\u007b` to a single
   brace, which would start a placeholder. Braces inside an argument stay literal.
