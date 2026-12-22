@@ -11,7 +11,7 @@ design, the plan wins.
 | --- | --- |
 | Released in 0.20.0 | Collections, Globalization, Language, Localization, Measurements, Observations, Numerics, Ranges, Outcomes, Notifications and Values, with their F# companions and generators |
 | Built and tested, no package | Modelling, Regression, Bayesian and its F# companion, Learning, Learning Gaussian processes, and the Numerics libraries for Gaussian processes and automatic differentiation |
-| Accepted, just started | [Typography, Drawing and Plot](plotting-implementation-plan.md), 35 pull requests in six stages. C1, C2 and T1 are merged |
+| Accepted, just started | [Typography, Drawing and Plot](plotting-implementation-plan.md), 35 pull requests in six stages. C1, C2 and T1 are merged, so the [contracts between the families](plotting-contracts/README.md) are settled |
 | Proposed, not accepted | [Validation](numerical-validation.md) in five parts, and the [documentation site](documentation-site.md) in five steps |
 
 At 0.20.0 the solution builds with no warnings and all 18,236 tests pass on Windows x64.
@@ -98,6 +98,7 @@ None of these waits for another task. V and W need only the first [decision](#de
 | **T2** | Commit the [test fonts and recorded glyph runs](plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) | S | Tests check every hash offline, and the generator reports no difference |
 | **T3** | Copy in the [SharpAstro shaping source](typography-upstream.md) unchanged | S | A reviewer has matched all 20 hashes with the manifest, and the change holds nothing else |
 | **W1** | Build the [site prototype](documentation-site.md#work-plan) locally | M | The prototype meets its four success criteria |
+| **P1** | Add [typed columns](plotting-implementation-plan.md#stage-5-figures-8-to-14-weeks) to Plot, each a snapshot of its input with validity and source rows | S | Changing the caller's array afterwards has no effect, and only `Column.Share` avoids a copy |
 
 If there are too few people for all of them, start with F3, F4, S1 and V1. Those hold up the most later work.
 
@@ -125,8 +126,8 @@ If there are too few people for all of them, start with F3, F4, S1 and V1. Those
 | **W4** | Move the guides to the site, one family at a time | L | W1 |
 
 For Plot, follow the [order and staffing](plotting-implementation-plan.md#order-and-staffing) in its own plan.
-C2, T2, T3 and D1 can run side by side. C2, T8 and P4 hold up the most later work, so review those first. R1 builds on
-F3, and R2 builds on F5. T5 waits for C2 and T2. It builds
+T2, T3, D1 and P1 can run side by side. T8 and P4 hold up the most later work, so review those first. R1 builds on
+F3, and R2 builds on F5. T5 waits for T2. It builds
 [our own font reader](typography-shaping-comparison.md#result-of-the-reader-trial), which the trial chose over
 OpenFontSharp. The pages that describe OpenFontSharp still need an update.
 
@@ -184,7 +185,7 @@ Keep changes to them small and merge them quickly.
 5. Link the merged pull requests from the issue, and update the plan in the same pull request when its scope changes.
 
 An AI agent can carry out a task, but a person owns it, reviews it and answers for it. The tasks that suit an agent best
-have an exact check: F3, L1, V2, V3, V4 and T3. Keep people closest to the work that sets a contract: F4, S1, C2 and
+have an exact check: F3, L1, V2, V3, V4 and T3. Keep people closest to the work that sets a contract: F4, S1 and
 the review of T8 and P4.
 
 ### Dividing the streams
