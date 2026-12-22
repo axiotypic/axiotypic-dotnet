@@ -236,7 +236,7 @@ Check that counts and predictors have equal lengths. The caller is responsible f
 **Operator scope.** Put the
 [C# 14 extension operators](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/extension)
 in a dedicated opt-in namespace in Modeling. The static import above enables formula composition.
-This proposal reserves `+` and `*` on raw series for these opt-in extensions. Numerics must keep
+`+` and `*` on raw series are reserved for these opt-in extensions. Numerics must keep
 applicable operators off the series interfaces and concrete types. An operator declared on an operand
 could take precedence and silently change a numeric crossing into an elementwise calculation.
 The elementwise `Multiply` in [Numerics](../numerics/src/Axiotypic.Numerics/SeriesPrimitives.Multiply.cs) is a

@@ -207,7 +207,7 @@ the complete school contribution once. In the formula version `GroupEffects` per
 Never use both for the same deviations. In a model with several responses, reuse the returned expression
 to share the effects, or reuse only the bound scales and factor to share a population covariance.
 
-## Proposed API contracts
+## API contracts
 
 - **Modeling.** Keep `VaryingBlock` independent of distribution types. Its encoded local design has
   *q* columns. Read the scale priors in that order. A single term may eventually span several columns.

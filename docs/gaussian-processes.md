@@ -2,16 +2,14 @@
 
 [Plan and workstreams](machine-learning-plan.md) · [API](machine-learning-api.md) · [Execution](machine-learning-execution.md)
 
-Start with exact conditioning for one real response, known Gaussian observation noise and
-fixed parameters in double precision. This is useful on its own and gives a reference for every
-approximation. Develop the NetMC curve migration alongside it. Use
-[scikit-learn's GP regressor](https://scikit-learn.org/stable/modules/gaussian_process.html)
-for independent fixtures with hyperparameter optimization and target normalization disabled.
-Match the kernel and set its training diagonal adjustment to the observation variance.
-Compare latent variances before adding query noise.
+**Available from source.** Learning fits one real response exactly, with known Gaussian observation
+noise and fixed parameters, in double precision. That fit is the reference for every later approximation.
+To compare it with [scikit-learn's GP regressor](https://scikit-learn.org/stable/modules/gaussian_process.html),
+turn off hyperparameter optimization and target normalization, match the kernel and set its training
+diagonal adjustment to the observation variance. Compare latent variances before adding query noise.
 
 The [Bayesian implementation](../bayesian/src/Axiotypic.Bayesian/README.md#fit-exact-gaussian-processes)
-now supports exact one-dimensional conditioning, differentiable marginal likelihoods,
+supports exact one-dimensional conditioning, differentiable marginal likelihoods,
 latent curves and predictions over posterior draws. Its squared exponential and Matérn
 kernels live in [Numerics.GaussianProcesses](../numerics/src/Axiotypic.Numerics.GaussianProcesses/StationaryCovariance.cs).
 The Learning and Bayesian projects share this assembly. Learning uses the composable
