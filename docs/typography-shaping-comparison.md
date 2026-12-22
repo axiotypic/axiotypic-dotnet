@@ -230,6 +230,7 @@ is not named yet. Until then the other pages still describe OpenFontSharp.
 The trial ran on 22 December 2026 on Linux x64. An AI assistant wrote and tested the reader in
 less than a day, not the planned week, and no engineer has reviewed it. The reader is one file
 with 284 lines of code, no package and no unsafe code. The trial added Inter to the five pinned faces.
+The code is in the description of pull request [5](https://github.com/axiotypic/axiotypic-dotnet/pull/5).
 
 | Check | Result |
 | --- | --- |

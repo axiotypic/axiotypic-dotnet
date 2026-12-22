@@ -74,7 +74,7 @@ further, because there is no measurement to split them with.
 | --- | --- | --- | --- |
 | C1 | `build: add the typography, drawing and plot families`. Give each family one library, C# and F# test projects, a README and a solution filter. Plot also gets its F# library. Add the projects to `Axiotypic.slnx` and the README's family table. Add `RequireDocumentation`. | Nothing | CI passes on every runner. `dotnet pack Axiotypic.slnx` produces the same packages as before. |
 | C2 | `docs(plot): settle the shared contracts`. Compile the [paired examples](plotting-api.md#one-fit-in-two-languages) against stub signatures and settle the [open contract points](#contract-points-to-settle-in-c2). | C1 | The C# and F# examples compile. An owner of each family has approved the types that cross its boundary. |
-| T1 | The [reader trial](typography-shaping-comparison.md#a-reader-trial-before-the-first-change), one week. Compare with HarfBuzz as well as OpenFontSharp. The code stays out of the solution. Merge only the recorded result. | Nothing | The comparison page says whether we own the reader or use OpenFontSharp, with the counts. |
+| T1 | The [reader trial](typography-shaping-comparison.md#a-reader-trial-before-the-first-change), one week. Compare with HarfBuzz as well as OpenFontSharp. The code stays out of the solution. Merge only the recorded result. Pull request [5](https://github.com/axiotypic/axiotypic-dotnet/pull/5). | Nothing | The comparison page says whether we own the reader or use OpenFontSharp, with the counts. |
 
 The one week for T1 is outside the stage estimate.
 
