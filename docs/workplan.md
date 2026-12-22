@@ -74,7 +74,7 @@ Its contract change C2 belongs to the owner of P. Its release changes R1 to R4 b
 
 | Task | Pull request | Next step |
 | --- | --- | --- |
-| **Part of N6** | [Rename `Axis` to `Dimension` in Bayesian](https://github.com/axiotypic/axiotypic-dotnet/pull/8) | Review and merge. Plot has an `Axis` of its own, so this must land before Bayesian is published. |
+| None | | Move a task here when its pull request opens |
 
 ## Tasks ready to assign
 
@@ -116,7 +116,7 @@ If there are too few people for all of them, start with F3, F4, S1, V1 and C2. T
 | **S6** | Report the estimable contrasts of an aliased design | M | S1, a [decision](#decisions-needed) on rank tolerance |
 | **N4** | Save and reload posterior draws | M | F4, S4 |
 | **N5** | Import the NetMC baseline files | M | N4, the [license decision](#decisions-needed) |
-| **N6** | Review the public API of Bayesian, including its 12 overloads, and publish it with its F# companion | M | F3, S3, V1, V2, the [rename](#tasks-under-way) |
+| **N6** | Review the public API of Bayesian, including its 12 overloads, and publish it with its F# companion | M | F3, S3, V1, V2 |
 | **N7** | Convert the three NetMC samples and write the guide from the old API to the new | L | N2, N3, N5 |
 | **L2** | Save and reload a fitted pipeline in the [native format](machine-learning-execution.md#persistence) | M | F4 |
 | **L3** | Publish Learning, and correct the plan, which says that it is already packable | S | F3, F5, L2 |
