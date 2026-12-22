@@ -189,10 +189,13 @@ public class PictureTests
         builder.DrawSymbols(Disc(3), [new(10, 10)], Colors.Transparent, pen);
         builder.DrawSymbols(Disc(3), [new(10, 10)], Colors.White, new(Colors.Black, 0));
         builder.DrawSymbols(Disc(3), [new(10, 10)], Colors.White);
+
+        // A cross has no inside.
+        builder.DrawSymbols(Contours([[new(-3, -3), new(3, 3)], [new(-3, 3), new(3, -3)]]), [new(10, 10)], Colors.White, pen);
         var symbols = builder.Build().Commands.Cast<PictureCommand.Symbols>().ToArray();
 
-        Assert.Equal([null, Colors.White, Colors.White], symbols.Select(symbol => symbol.FillColor));
-        Assert.Equal([pen, null, null], symbols.Select(symbol => symbol.Outline));
+        Assert.Equal([null, Colors.White, Colors.White, null], symbols.Select(symbol => symbol.FillColor));
+        Assert.Equal([pen, null, null, pen], symbols.Select(symbol => symbol.Outline));
     }
 
     [Fact]
@@ -203,6 +206,16 @@ public class PictureTests
         var flat = new PathBuilder();
         flat.MoveTo(new(0, 5));
         flat.LineTo(new(9, 5));
+        const double tiny = double.Epsilon;
+
+        // Each curve lies along its own line.
+        var straightCurves = new PathBuilder();
+        straightCurves.MoveTo(new(0, 0));
+        straightCurves.QuadraticTo(new(5, 5), new(3, 3));
+        straightCurves.MoveTo(new(0, 9));
+        straightCurves.CubicTo(new(1, 8), new(7, 2), new(9, 0));
+        straightCurves.MoveTo(new(0, 1));
+        straightCurves.LineTo(new(9, 3));
         Action<PictureBuilder>[] marks =
         [
             builder => builder.FillRectangle(new(1, 1, 0, 5), Colors.Red),
@@ -211,7 +224,17 @@ public class PictureTests
             builder => builder.FillRectangles([], Colors.Red),
             builder => builder.FillPath(new PathBuilder().Build(), Colors.Red),
             builder => builder.FillPath(flat.Build(), Colors.Red),
+            builder => builder.FillPath(Contours([[new(0, 0), new(10, 10)]]), Colors.Red),
+            builder => builder.FillPath(Contours([[new(1, 3), new(2, 6), new(50, 150), new(1, 3)]]), Colors.Red),
+            builder => builder.FillPath(Contours([[new(0, 0), new(9, 9)], [new(0, 9), new(9, 0)]]), Colors.Red),
+            builder => builder.FillPath(Contours([[new(0.1, 0.1), new(-0.7, -0.7), new(1e9, 1e9)]]), Colors.Red),
+            builder => builder.FillPath(Contours([[new(0, 1), new(1, 3), new(-2, -3)]]), Colors.Red),
+            builder => builder.FillPath(
+                Contours([[new(0, 0), new(tiny, 2 * tiny), new(2 * tiny, 4 * tiny)]]),
+                Colors.Red),
+            builder => builder.FillPath(straightCurves.Build(), Colors.Red),
             builder => builder.DrawPath(new PathBuilder().Build(), round),
+            builder => builder.DrawPath(Contours([[new(0, 0), new(0, 0)], [new(10, 10), new(10, 10)]]), pen),
             builder => builder.DrawPath(Disc(3), new(Colors.Transparent, 1)),
             builder => builder.DrawPath(Disc(3), new(Colors.Black, 0)),
             builder => builder.DrawLine(new(5, 5), new(5, 5), pen),
@@ -237,6 +260,38 @@ public class PictureTests
     }
 
     [Fact]
+    public void OnePartThatPaintsIsEnough()
+    {
+        var line = Contours([[new(0, 0), new(0, 0)], [new(10, 10), new(20, 10)]]);
+        var shape = Contours([[new(0, 0), new(9, 9)], [new(10, 10), new(20, 10), new(20, 20)]]);
+        var curve = new PathBuilder();
+        curve.MoveTo(new(0, 0));
+        curve.QuadraticTo(new(5, 0), new(9, 9));
+        var builder = new PictureBuilder(s_page);
+        builder.DrawPath(line, new(Colors.Black, 1));
+        builder.FillPath(shape, Colors.Red);
+        builder.FillPath(curve.Build(), Colors.Red);
+
+        Assert.Equal(3, builder.Build().Commands.Length);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(double.Epsilon)]
+    [InlineData(1e-300)]
+    [InlineData(1e300)]
+    public void AThinTriangleIsNotMistakenForALine(double scale)
+    {
+        // The last corner is off the diagonal by the smallest step that a double can take.
+        var builder = new PictureBuilder(s_page);
+        builder.FillPath(
+            Contours([[new(0, 0), new(scale, scale), new(3 * scale, Math.BitIncrement(3 * scale))]]),
+            Colors.Red);
+
+        _ = Assert.Single(builder.Build().Commands);
+    }
+
+    [Fact]
     public void ADotShowsAsTheCapOfThePen()
     {
         LineCap[] caps = [LineCap.Round, LineCap.Square];
@@ -246,8 +301,9 @@ public class PictureTests
             builder.DrawLine(new(5, 5), new(5, 5), new(Colors.Black, 2) { Cap = cap });
             var bounds = builder.Build().InkBounds!.Value;
 
-            Assert.InRange(bounds.X, 5 - Math.Sqrt(2), 4);
-            Assert.InRange(bounds.Bottom, 6, 5 + Math.Sqrt(2));
+            // Bounds round outwards, so the last digit can pass the exact corner of a square cap.
+            Assert.InRange(bounds.X, 5 - Math.Sqrt(2) - 1e-9, 4);
+            Assert.InRange(bounds.Bottom, 6, 5 + Math.Sqrt(2) + 1e-9);
         });
     }
 
@@ -382,6 +438,21 @@ public class PictureTests
         // The bars cover 0 to 90 and 15 to 75. The discs reach 4 above and below, and the pen can reach 2 more.
         Assert.Equal(new RectD(0, 9, 90, 72), chart.InkBounds);
         Assert.Equal(new RectD(5, 5, 181, 90), twice.InkBounds);
+    }
+
+    private static Path2D Contours(PointD[][] contours)
+    {
+        var builder = new PathBuilder();
+        foreach (var points in contours)
+        {
+            builder.MoveTo(points[0]);
+            foreach (var point in points.AsSpan(1))
+            {
+                builder.LineTo(point);
+            }
+        }
+
+        return builder.Build();
     }
 
     private static Path2D Disc(double radius)

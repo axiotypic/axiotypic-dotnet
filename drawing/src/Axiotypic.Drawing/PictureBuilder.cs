@@ -6,8 +6,9 @@ namespace Axiotypic.Drawing;
 /// <summary>Records what to paint, then makes a <see cref="Picture"/> from it.</summary>
 /// <remarks>
 /// <para>
-/// Later marks cover earlier ones. The builder copies the points and rectangles that it is given. It records nothing
-/// for a mark that would paint nothing, such as an empty path, a transparent color or a pen with no width.
+/// Later marks cover earlier ones. The builder copies the points and rectangles that it is given. It leaves out marks
+/// that plainly paint nothing, such as an empty path, a fill whose points are all in line, a transparent color or a pen
+/// with no width.
 /// </para>
 /// <para>
 /// A method that takes a span has an overload that takes an array. F# needs it for an array written inside the call.
@@ -29,8 +30,8 @@ public sealed class PictureBuilder
 
     /// <summary>Fills a rectangle.</summary>
     /// <remarks>
-    /// Use <see cref="FillRectangles(RectD[], Rgba32)"/> for rectangles that touch. Drawn one at a time, a faint line can show between
-    /// them.
+    /// Use <see cref="FillRectangles(RectD[], Rgba32)"/> for rectangles that touch. Drawn one at a time, a faint line
+    /// can show between them.
     /// </remarks>
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
     public void FillRectangle(RectD rectangle, Rgba32 color)

@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+
 namespace Axiotypic.Drawing.Tests;
 
 public class InkBoundsTests
@@ -116,6 +118,88 @@ public class InkBoundsTests
         Assert.Equal(diagonal / 2, bounds.Right, Tolerance);
         Assert.Equal(0, bounds.Y, Tolerance);
         Assert.Equal(diagonal, bounds.Bottom, Tolerance);
+    }
+
+    [Theory]
+    [InlineData(1e16)]
+    [InlineData(-1e16)]
+    [InlineData(1e200)]
+    public void InkFarFromTheOriginKeepsItsWidth(double far)
+    {
+        // Doubles are 2 apart at 1e16, so half a unit on each side would round away.
+        var pen = new Pen(Colors.Black, 1);
+        var bar = Build(builder => builder.FillRectangle(new(-0.5, 0, 1, 10), Colors.Red));
+        var dot = new PathBuilder();
+        dot.AddEllipse(default, 0.5, 0.5);
+        Action<PictureBuilder>[] marks =
+        [
+            builder => builder.DrawLine(new(far, 0), new(far, 10), pen),
+            builder => builder.DrawSymbols(dot.Build(), [new(far, 0.5), new(far, 9.5)], Colors.Red),
+            builder => builder.DrawPicture(bar, Affine2D.Translation(far, 0)),
+        ];
+        var step = Math.BitIncrement(Math.Abs(far)) - Math.Abs(far);
+        var clip = RectD.FromCorners(new(far - (2 * step), 0), new(far + (2 * step), 10));
+
+        Assert.All(marks, mark =>
+        {
+            // Bring the mark back to the origin, where it is one unit wide again.
+            var bounds = Of(builder => builder.DrawPicture(Build(mark), Affine2D.Translation(-far, 0), clip));
+
+            AssertInside(bounds, new(-0.5, 0));
+            AssertInside(bounds, new(0.5, 10));
+        });
+    }
+
+    [Fact]
+    public void ANestedPictureStaysInsideItsBoundsWhenTheTransformRounds()
+    {
+        // Every number here is whole, so BigInteger gives the exact corners. The products need up to 71 bits and a
+        // double holds 53. The offset then takes most of the size away again, which leaves the rounding exposed.
+        var numbers = new GeneratedNumbers(20261222);
+        var rounded = 0;
+        for (var i = 0; i < 10_000; i++)
+        {
+            var area = new RectD(Whole(1L << 50), Whole(1L << 50), 1 + Math.Abs(Whole(1000)), 1 + Math.Abs(Whole(1000)));
+            var (m11, m12, m21, m22) = (Whole(1 << 20), Whole(1 << 20), Whole(1 << 20), Whole(1 << 20));
+            var transform = new Affine2D(
+                m11,
+                m12,
+                m21,
+                m22,
+                -((area.X * m11) + (area.Y * m21)),
+                -((area.X * m12) + (area.Y * m22)));
+            if (!transform.TryInvert(out _))
+            {
+                continue;
+            }
+
+            var child = Build(builder => builder.FillRectangle(area, Colors.Red));
+            var bounds = Of(builder => builder.DrawPicture(child, transform));
+            foreach (var x in new[] { area.X, area.Right })
+            {
+                foreach (var y in new[] { area.Y, area.Bottom })
+                {
+                    var exactX = Exact(x, m11, y, m21, transform.OffsetX);
+                    var exactY = Exact(x, m12, y, m22, transform.OffsetY);
+                    Assert.InRange(exactX, new BigInteger(bounds.X), new BigInteger(bounds.Right));
+                    Assert.InRange(exactY, new BigInteger(bounds.Y), new BigInteger(bounds.Bottom));
+                    rounded += exactX == new BigInteger((x * m11) + (y * m21) + transform.OffsetX) ? 0 : 1;
+                }
+            }
+        }
+
+        Assert.True(rounded > 10_000, $"Only {rounded} corners were rounded.");
+
+        double Whole(double limit)
+        {
+            return Math.Round(numbers.Next(-limit, limit));
+        }
+
+        static BigInteger Exact(double x, double fromX, double y, double fromY, double offset)
+        {
+            return (new BigInteger(x) * new BigInteger(fromX)) + (new BigInteger(y) * new BigInteger(fromY))
+                + new BigInteger(offset);
+        }
     }
 
     [Fact]
