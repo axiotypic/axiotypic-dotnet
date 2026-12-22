@@ -88,7 +88,9 @@ None of these waits for another task. V and W need only the first [decision](#de
 | **F4** | Agree on [rules for saved files](#rules-for-saved-files) | S | The owners of S, N and L have approved one short page |
 | **N1** | Add the [LKJ kernels](multiple-varying-slopes.md#delivery-sequence) to Numerics: transform, inverse, density and sampler | M | They match the three-coefficient reference, and the prior moments hold |
 | **N2** | Add the spectral density and basis functions for [Bayesian curves](gaussian-processes.md#bayesian-curves) to Numerics | M | The implied covariance matches the exact kernel over a stated range of length scales |
-| **N3** | Add the priors and likelihoods that the NetMC examples need: log-normal, beta and beta-binomial | M | Densities and gradients match independent scalar calculations, in C# and F# |
+| **N3** | Add the priors and likelihoods that the NetMC examples need: log-normal, beta and beta-binomial. Include a transform to the range 0 to 1, a differentiable log-gamma, prior draws and simulated counts. | M | Densities and gradients match independent scalar calculations, draws have the expected moments, and an update can add each prior, in C# and F# |
+| **N8** | Start each chain at [its own random point](statistical-modelling-plan.md#remaining-bayesian-work) by default, and try another where the density is not finite | S | Chains start apart, the seed reproduces them, `initialPositions` still takes priority, and a model whose density rejects zero still samples |
+| **N9** | Let a half-normal prior take an estimated scale and a named dimension | S | Gradients match finite differences, and sampling, prior draws and updates accept both, in C# and F# |
 | **L1** | Check the exact Gaussian process against scikit-learn | S | Recorded fixtures cover means, both variances, joint covariance and log marginal likelihood |
 | **V2** | Compare with six [published posteriors](numerical-validation.md#2-published-posteriors) | M | All six pass with fixed seeds and thresholds chosen in advance |
 | **V3** | Add the [remaining NIST datasets](numerical-validation.md#3-the-remaining-nist-datasets) | M | All 26 have a test |
@@ -112,9 +114,11 @@ If there are too few people for all of them, start with F3 and F4. Those hold up
 | **S5** | Save and reload regression fits | M | S4 |
 | **S6** | Report the estimable contrasts of an aliased design | M | A [decision](#decisions-needed) on rank tolerance |
 | **N4** | Save and reload posterior draws | M | F4, S4 |
-| **N5** | Import the NetMC baseline files | M | N4, the [license decision](#decisions-needed) |
-| **N6** | Review the public API of Bayesian, including its 12 overloads, and publish it with its F# companion | M | F3, S3, V2 |
-| **N7** | Convert the three NetMC samples and write the guide from the old API to the new | L | N2, N3, N5 |
+| **N5** | Import the NetMC baseline files | M | N4, the [decisions](#decisions-needed) on the license and on moves |
+| **N6** | Review the public API of Bayesian, including its 12 overloads, and publish it with its F# companion | M | F3, S3, V2, N8 |
+| **N7** | Convert the three NetMC samples and write the guide from the old API to the new | L | N5, N9, N10, N11 |
+| **N10** | Observe binomial counts with any probability expression, and accept [distributions that callers define](statistical-modelling-plan.md#remaining-bayesian-work) | M | N3 |
+| **N11** | Add the [approximate Gaussian process curve](gaussian-processes.md#bayesian-curves) to Bayesian, and rebuild a fitted curve from posterior draws in an update | M | N2 |
 | **L2** | Save and reload a fitted pipeline in the [native format](machine-learning-execution.md#persistence) | M | F4 |
 | **L3** | Publish Learning, and correct the plan, which says that it is already packable | S | F3, F5, L2 |
 | **L4** | Publish the Gaussian process packages | S | L1, L3 |
@@ -169,6 +173,7 @@ Keep changes to them small and merge them quickly.
 | Can Modeling and Regression ship before schemas can be saved? | S3 | Yes. Saving adds to the API and should not break it. State the limit in both READMEs. |
 | Who owns streams F, S, N, L, V and W, and who is the second reviewer for each stream? | All | Name them before assigning tasks. Frank Buckley owns the decisions for T, D and P, so a second reviewer matters most there. |
 | May NetMC code and test files be reused here under MIT? | N5 | The copyright holders record permission, as the [migration plan](statistical-modelling-plan.md#establish-provenance-before-importing-code) requires. |
+| Should an update resample and move by itself when its weights fail, and should moved draws keep separate chains? NetMC does [both](statistical-modelling-plan.md#remaining-bayesian-work). | N5 | Keep the call explicit, but tune its step size. Let the owner of N choose how to treat the chains, because R-hat needs them kept apart. |
 | Should posterior summaries correct the mean for rounding? | The MCMC part of V3 | Yes, using the [second pass](numerical-validation.md#the-mean-loses-digits-at-large-offsets) that already runs. |
 | Where do the classic regression datasets come from? | V5 | Transcribe them from the original publications, as the [proposal](numerical-validation.md#licensing) recommends. |
 | What rank tolerance applies to aliased designs? | S6 | Let the owner of S propose one, with examples. |
