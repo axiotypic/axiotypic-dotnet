@@ -33,24 +33,24 @@ let design =
 let ols = solve 3 design y
 check "Least squares" 6. (predict ols query)
 
-let standardisedRidge () =
+let standardizedRidge () =
     let features = Tensor.Create(x, ReadOnlySpan<nativeint>([| 3n; 1n |]))
     let samples = features.AsReadOnlyTensorSpan()
     let scale = Array.zeroCreate<double> 1
     TensorStatistics.PopulationStandardDeviation(&samples, 0, Span<double>(scale))
     check "Population scale" (sqrt (2. / 3.)) scale[0]
-    // The training mean is zero. Penalise only the standardised slope, with lambda = 3.
+    // The training mean is zero. Penalize only the standardized slope, with lambda = 3.
     let rows =
         [|
             for v in x do
                 yield! [| 1.; v / scale[0] |]
         |]
     let beta = solve 4 (Array.append rows [| 0.; sqrt 3. |]) (Array.append y [| 0. |])
-    check "Standardised ridge" 4.5 (predict beta (query / scale[0]))
+    check "Standardized ridge" 4.5 (predict beta (query / scale[0]))
 
-standardisedRidge ()
+standardizedRidge ()
 
-// Penalising both raw coefficients with lambda = 1 gives the same mean as the linear GP below.
+// Penalizing both raw coefficients with lambda = 1 gives the same mean as the linear GP below.
 let ridge = solve 5 (Array.append design [| 1.; 0.; 0.; 1. |]) (Array.append y [| 0.; 0. |])
 check "Ridge including intercept" (17. / 4.) (predict ridge query)
 
