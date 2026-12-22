@@ -11,7 +11,8 @@ Bitmaps and PNG follow in the next increment.
 
 ## What to do first
 
-1. Name an owner for each row in [decisions and owners](#decisions-and-owners). Nobody is named yet.
+1. Name the C# and F# reviewers for the Plot contracts. Every row in [decisions and owners](#decisions-and-owners)
+   has an owner.
 2. Merge C1, the empty families. Every other code change needs it.
 3. Start three pieces of work side by side: the reader trial (T1), the test fonts (T2) and the geometry types
    (D1). None waits for another.
@@ -280,23 +281,25 @@ and circles shape the types that it adds.
 
 ## Decisions and owners
 
-An owner answers for the row and reviews changes to it. Dates follow once the staffing is known.
+An owner answers for the row and reviews changes to it. The owners were
+[confirmed](https://github.com/axiotypic/axiotypic-dotnet/issues/4) on 22 December 2026. The C# and F# reviewers for the
+Plot contracts are not named yet. Dates follow once the staffing is known.
 
 | Item | Decide by | Owner |
 | --- | --- | --- |
-| Typography contracts, and the face reader or OpenFontSharp | C2, T1 | Not assigned |
-| The forked shaping source | T3 | Not assigned |
-| The Unicode provider | T4 | Not assigned |
-| Drawing contracts | C2 | Not assigned |
-| Plot contracts, with one C# and one F# reviewer | C2 | Not assigned |
-| How the default face package states its license | B1 | Not assigned |
-| [Checkpoint](drawing-typography-plan.md#when-to-reconsider-native-libraries): shaping quality and cost | T12, or once stage 2 has taken 14 weeks (16 to 18 with our own reader) | Not assigned |
-| Checkpoint: raster speed | The first dense plot in the bitmap increment | Not assigned |
-| Checkpoint: age of each outside source | R4, then every six months | Not assigned |
-| Whether to wait for one more upstream release before the first preview | R4 | Not assigned |
+| Typography contracts, and [our own face reader](typography-shaping-comparison.md#result-of-the-reader-trial) | C2. T1 settled the reader. | Frank Buckley |
+| The forked shaping source | T3 | Frank Buckley |
+| The Unicode provider | T4 | Frank Buckley |
+| Drawing contracts | C2 | Frank Buckley |
+| Plot contracts, with one C# and one F# reviewer | C2 | Frank Buckley |
+| How the default face package states its license | B1 | Frank Buckley |
+| [Checkpoint](drawing-typography-plan.md#when-to-reconsider-native-libraries): shaping quality and cost | T12, or once stage 2 has taken 14 weeks (16 to 18 with our own reader) | Frank Buckley |
+| Checkpoint: raster speed | The first dense plot in the bitmap increment | Frank Buckley |
+| Checkpoint: age of each outside source | R4, then every six months | Frank Buckley |
+| Whether to wait for one more upstream release before the first preview | Decided: do not wait | Frank Buckley |
 
-The last row comes from the plan's review and was not settled there. The suggested answer is to read whatever
-upstream has released by R4, take the fixes we need and not hold the release if there is nothing new.
+For the last row, read whatever upstream has released by R4 and take the fixes we need. Do not hold the release for
+more.
 
 ## Risks to watch
 
