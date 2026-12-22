@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+
 namespace Axiotypic.Numerics;
 
 public class UnboundedRangeTests
@@ -17,7 +19,9 @@ public class UnboundedRangeTests
     [Fact]
     public void Constructor_StartGreaterThanEnd_Throws()
     {
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new UnboundedRange<int>(10, 1));
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => new UnboundedRange<int>(10, 1));
+
+        Assert.Equal("start", exception.ParamName);
     }
 
     [Fact]
@@ -144,5 +148,10 @@ public class UnboundedRangeTests
     {
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => UnboundedRange.LessThanOrEqual(double.NaN));
         Assert.False(UnboundedRange.LessThanOrEqual(10.0).Includes(double.NaN));
+
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => UnboundedRange.LessThanOrEqual(BFloat16.NaN));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => UnboundedRange.GreaterThanOrEqual(BFloat16.NaN));
+        Assert.False(UnboundedRange.LessThanOrEqual((BFloat16)10f).Includes(BFloat16.NaN));
+        Assert.False(UnboundedRange<BFloat16>.Infinite.Includes(BFloat16.NaN));
     }
 }

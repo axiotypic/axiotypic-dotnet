@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 
@@ -21,6 +22,7 @@ public readonly record struct UnboundedRange<T>
     /// <summary>
     /// Initialises a <see cref="UnboundedRange{T}"/> value.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="start"/> is greater than <paramref name="end"/>, or either bound is a floating-point NaN.</exception>
     [JsonConstructor]
     public UnboundedRange(T? start, T? end)
     {
@@ -36,7 +38,7 @@ public readonly record struct UnboundedRange<T>
 
         if (start is not null && end is not null)
         {
-            Guard.IsLessThanOrEqualTo(start.Value, end.Value);
+            Guard.IsLessThanOrEqualTo(start.Value, end.Value, nameof(start));
         }
 
         Start = start;
@@ -54,7 +56,8 @@ public readonly record struct UnboundedRange<T>
     public T? End { get; }
 
     /// <summary>
-    /// Indicates if the value is within the range specified.
+    /// Indicates if the value is within the range specified. Only the NaN of a .NET floating-point type is
+    /// excluded: the missing value of another type is compared like any other value.
     /// </summary>
     /// <returns><see langword="true"/> if <paramref name="value"/> satisfies every
     /// specified bound and is not a floating-point NaN.</returns>
@@ -70,6 +73,7 @@ public readonly record struct UnboundedRange<T>
         return (value is double d && double.IsNaN(d))
             || (value is float f && float.IsNaN(f))
             || (value is Half h && Half.IsNaN(h))
+            || (value is BFloat16 b && BFloat16.IsNaN(b))
             || (value is NFloat nf && NFloat.IsNaN(nf));
     }
 }
