@@ -316,6 +316,9 @@ public static partial class Ode
             var direction = Math.Sign(target - start);
             // A rounded step such as 1/3 can leave a sub-ulp remainder at the last grid point.
             var gridEnd = Math.BitDecrement(Math.Abs(target - start) / step);
+            // Rounded grid points can be slightly more than MaxStep apart. Shortening those steps would let
+            // the grid drift and leave a remainder at the end.
+            var longest = adaptive ? options.MaxStep : options.MaxStep * (1 + Math.ScaleB(1, -30));
             var retry = false;
             while (t != target)
             {
@@ -341,7 +344,7 @@ public static partial class Ode
 
                 // Adding a bound can round in either direction at large time origins.
                 // Move inward by one representable time if the rounded endpoint is outside.
-                if (direction * (end - t) > options.MaxStep)
+                if (direction * (end - t) > longest)
                 {
                     end = t + direction * options.MaxStep;
                     if (direction * (end - t) > options.MaxStep)
@@ -359,7 +362,7 @@ public static partial class Ode
                 }
 
                 var h = end - t;
-                if (!(direction * h > 0) || Math.Abs(h) > options.MaxStep ||
+                if (!(direction * h > 0) || Math.Abs(h) > longest ||
                     (end != target && Math.Abs(h) < options.MinStep))
                 {
                     return Finish(t, y, OdeStatus.StepSizeUnderflow);

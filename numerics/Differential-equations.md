@@ -125,7 +125,9 @@ The bounds apply to the difference between successive representable times.
 For example, near 1e16 the spacing is 2. A requested step of 3 can round
 to 2 or 4. If neither fits the bounds, the solver returns
 `StepSizeUnderflow` at the last accepted time. The final step can be shorter
-than `MinStep` to reach the target.
+than `MinStep` to reach the target. Fixed steps end on a grid anchored at the
+initial time. Rounding can make one longer than `MaxStep`, by less than one part
+in a billion.
 
 Tolerances must be finite and non-negative, with at least one positive per
 component. Use a positive absolute tolerance near zero. `LastErrorNorm` gives

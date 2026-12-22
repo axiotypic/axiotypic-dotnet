@@ -86,13 +86,20 @@ public sealed class FixedStepTests
     [InlineData(0, 0.90000001, 0.3, 4)]
     public void FinalGridPointDoesNotRequireASpuriousExtraStep(double start, double end, double step, int steps)
     {
-        var options = new OdeOptions { Method = OdeMethod.RK4, InitialStep = step, MaxSteps = steps };
-        var result = Ode.Solve(static (_, _) => 1, start, 0, end, options);
-        Assert.Equal(OdeStatus.Converged, result.Status);
-        Assert.Equal(end, result.FinalTime);
-        Assert.Equal(end - start, result.FinalValue, 1e-15);
-        Assert.Equal(steps, result.AcceptedSteps);
-        Assert.Equal(4 * steps, result.Evaluations);
+        // Without an initial step, a fixed method uses the largest one.
+        foreach (var options in new[]
+        {
+            new OdeOptions { Method = OdeMethod.RK4, InitialStep = step, MaxSteps = steps },
+            new OdeOptions { Method = OdeMethod.RK4, MaxStep = step, MaxSteps = steps },
+        })
+        {
+            var result = Ode.Solve(static (_, _) => 1, start, 0, end, options);
+            Assert.Equal(OdeStatus.Converged, result.Status);
+            Assert.Equal(end, result.FinalTime);
+            Assert.Equal(end - start, result.FinalValue, 1e-15);
+            Assert.Equal(steps, result.AcceptedSteps);
+            Assert.Equal(4 * steps, result.Evaluations);
+        }
     }
 
     [Theory]
