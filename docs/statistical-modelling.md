@@ -59,7 +59,7 @@ int[] trials = [10, 10, 10, 10, 10, 10, 10, 10, 10];
 
 var design = new DesignMatrixBuilder()
     .Intercept()
-    .Continuous("age", ages, centre: Centre.Mean)
+    .Continuous("age", ages, center: Center.Mean)
     .Categorical("group", groups, levels: ["A", "B", "C"], coding: Coding.Treatment("A"))
     .Interaction("age", "group")
     .Build();
@@ -216,7 +216,7 @@ the statistical choices. To center age and compare against B, change only the pr
 
 ```csharp
 var predictors = Intercept
-    + Continuous(age, centre: Centre.Mean)
+    + Continuous(age, center: Center.Mean)
     * Categorical(group, coding: Coding.Treatment("B"));
 ```
 
@@ -283,7 +283,7 @@ var fit = GeneralizedLinearModel.Fit(spec);
 
 This matches the predictors in R's `age + group + age:group`, with an explicit intercept, A as the
 reference and age in years. To reproduce the centered design earlier in this document, declare
-`Continuous<double>("age", centre: Centre.Mean)`. The two designs give different interpretations to
+`Continuous<double>("age", center: Center.Mean)`. The two designs give different interpretations to
 the group coefficients. At age 12 the B-minus-A row is `[0, 0, 1, 0, 12, 0]` with raw age and
 `[0, 0, 1, 0, 2, 0]` with centered age. Adjust the joint prior when comparing the two Bayesian models.
 
@@ -478,7 +478,7 @@ The series overloads produce the same design and response as the span calls.
 ```csharp
 var fromFrame = new DesignMatrixBuilder()
     .Intercept()
-    .Continuous(data.RequireUniqueSeries<double>("age"), centre: Centre.Mean)
+    .Continuous(data.RequireUniqueSeries<double>("age"), center: Center.Mean)
     .Categorical(data.RequireUniqueSeries<string>("group"))
     .Interaction("age", "group")
     .Build();
@@ -554,7 +554,7 @@ coefficient even if the source data uses numeric group keys and the display labe
 - **Order.** Put the intercept first, followed by terms in declaration order. Column and row indices start
   at zero. Build the Cartesian product of two terms' columns in declaration order, with the right operand
   varying fastest. Reject duplicate terms, including the reverse of an existing interaction.
-- **Continuous inputs.** Default to the original units. Support `Centre.Mean` and a supplied center.
+- **Continuous inputs.** Default to the original units. Support `Center.Mean` and a supplied center.
   Scaling follows centering. A supplied divisor must be finite and positive. If scaling by the training sample
   standard deviation, reject a zero or undefined divisor. Store the actual center and divisor in the schema.
 - **Interactions.** Initially accept two previously declared main effects. Include both lower-order terms.

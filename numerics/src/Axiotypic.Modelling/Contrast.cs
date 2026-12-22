@@ -5,7 +5,7 @@ using System.Numerics.Tensors;
 
 namespace Axiotypic.Modelling;
 
-/// <summary>A labelled matrix L of linear functions of coefficients from one schema.</summary>
+/// <summary>A labeled matrix L of linear functions of coefficients from one schema.</summary>
 public sealed class Contrast
 {
     private readonly double[] _weights;

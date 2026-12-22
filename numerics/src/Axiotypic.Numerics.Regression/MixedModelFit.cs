@@ -152,7 +152,7 @@ public sealed partial class MixedModelFit
     public ReadOnlyTensorSpan<double> Covariance => new(Estimates.Covariance, [Rank, Rank]);
     /// <summary>Gets the estimated Gaussian residual variance, or one for counts.</summary>
     public double Dispersion => Estimates.Dispersion;
-    /// <summary>Gets the normalised marginal log likelihood, restricted for REML and approximate for Laplace.</summary>
+    /// <summary>Gets the normalized marginal log likelihood, restricted for REML and approximate for Laplace.</summary>
     public double LogLikelihood => Estimates.LogLikelihood;
     /// <summary>Gets fitted effects in specification order.</summary>
     public IReadOnlyList<FittedGroupEffects> Varying => Estimates.Varying;

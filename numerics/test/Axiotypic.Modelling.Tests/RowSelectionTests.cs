@@ -11,7 +11,7 @@ public sealed class RowSelectionTests
     public void SamplingCopiesRowAlignedInputsAndRetainsTheOriginalSchema()
     {
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [0, 1, 2])
-            .Continuous<double>("z", [3, 2, 7], centre: Centre.Mean).Build();
+            .Continuous<double>("z", [3, 2, 7], center: Center.Mean).Build();
         var hits = Series.Create([1, 4, 2], name: "hits");
         var sizes = Series.Create([4, 6, 8], name: "n");
         var spec = new RegressionSpec(design, Response.Binomial(hits, sizes), Link.Logit,

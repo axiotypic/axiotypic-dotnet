@@ -32,16 +32,16 @@ public abstract class DesignInput
     internal virtual bool SameTransform(DesignInput other) => ReferenceEquals(this, other);
 }
 
-/// <summary>A numeric input with the centre and divisor fixed at training time.</summary>
+/// <summary>A numeric input with the center and divisor fixed at training time.</summary>
 public sealed class ContinuousInput<T> : DesignInput where T : struct, INumberBase<T>
 {
-    internal ContinuousInput(string name, double[] values, Centre centre, Scale scale)
+    internal ContinuousInput(string name, double[] values, Center center, Scale scale)
         : base(name, typeof(T), 1)
     {
-        Centre = centre.Learn ? SpanPrimitives.Mean<double>(values) : centre.Value;
-        if (!double.IsFinite(Centre))
+        Center = center.Learn ? SpanPrimitives.Mean<double>(values) : center.Value;
+        if (!double.IsFinite(Center))
         {
-            throw new ArgumentException($"The centre for '{name}' must be finite.", nameof(centre));
+            throw new ArgumentException($"The center for '{name}' must be finite.", nameof(center));
         }
 
         if (scale.Learn && values.Length < 2)
@@ -58,21 +58,21 @@ public sealed class ContinuousInput<T> : DesignInput where T : struct, INumberBa
     }
 
     /// <summary>Gets the subtracted training value.</summary>
-    public double Centre { get; }
+    public double Center { get; }
     /// <summary>Gets the positive divisor.</summary>
     public double Divisor { get; }
 
     internal override TermKind TermKind => TermKind.Continuous;
     internal override double ReadGroupKey(GroupIndex groups, int row) => double.CreateChecked(groups.KeyAt<T>(row));
     internal override bool SameTransform(DesignInput other) =>
-        other is ContinuousInput<T> numeric && Centre == numeric.Centre && Divisor == numeric.Divisor;
+        other is ContinuousInput<T> numeric && Center == numeric.Center && Divisor == numeric.Divisor;
     internal override double[] Read(IReadOnlyDataFrame frame) =>
         NumericInput.Copy(Name, frame.RequireUniqueSeries<T>(Name));
 
     internal override double Encode(double value, int column)
     {
-        var difference = value - Centre;
-        return double.IsInfinity(difference) ? (value / Divisor) - (Centre / Divisor) : difference / Divisor;
+        var difference = value - Center;
+        return double.IsInfinity(difference) ? (value / Divisor) - (Center / Divisor) : difference / Divisor;
     }
 }
 

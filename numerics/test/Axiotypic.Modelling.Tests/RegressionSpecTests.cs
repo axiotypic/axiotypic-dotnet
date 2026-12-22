@@ -242,7 +242,7 @@ public sealed class RegressionSpecTests
 
     private static DesignMatrix Groups() =>
         new DesignMatrixBuilder().Intercept()
-            .Continuous("age", GroupExample.Ages, Centre.Mean)
+            .Continuous("age", GroupExample.Ages, Center.Mean)
             .Categorical("group", GroupExample.Groups.ToArray().Select(c => c.ToString()).ToArray(), ["A", "B", "C"])
             .Interaction("age", "group").Build();
 }

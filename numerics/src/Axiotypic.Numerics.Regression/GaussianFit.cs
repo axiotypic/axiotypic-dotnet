@@ -67,11 +67,11 @@ public sealed partial class GaussianFit : RegressionFit
     public override ReadOnlyTensorSpan<double> Covariance => Solution is MultipleLinearRegressionResult model
         ? new(model.Covariance, [Rank, Rank]) : new(_constantCovariance!, [1, 1]);
 
-    /// <summary>Gets R² for the adjusted response, uncentred without an intercept. Undefined for constant data.</summary>
+    /// <summary>Gets R² for the adjusted response, uncentered without an intercept. Undefined for constant data.</summary>
     public double RSquared => Solution is MultipleLinearRegressionResult model
         ? model.RSquared : IsExact ? double.NaN : 0;
 
-    /// <summary>Gets the maximised Gaussian log likelihood, unbounded for a perfect fit.</summary>
+    /// <summary>Gets the maximized Gaussian log likelihood, unbounded for a perfect fit.</summary>
     public override double LogLikelihood => -0.5 * ObservationCount *
         (Math.Log(2 * Math.PI) + 1 + 2 * Solution.LogResidualNorm - Math.Log(ObservationCount));
 

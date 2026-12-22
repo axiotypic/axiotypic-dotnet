@@ -139,9 +139,9 @@ public static class SeriesFormula
         return new GaussianSeries(() => Response.Gaussian(series));
     }
 
-    /// <summary>Declares a numeric predictor, optionally centring and scaling it at binding time.</summary>
-    public static SeriesEffect Continuous<T>(IReadOnlySeries<T> series, Centre centre = default, Scale scale = default)
-        where T : struct, INumberBase<T> => new(Predictor.Continuous(Name(series), series, centre, scale));
+    /// <summary>Declares a numeric predictor, optionally centering and scaling it at binding time.</summary>
+    public static SeriesEffect Continuous<T>(IReadOnlySeries<T> series, Center center = default, Scale scale = default)
+        where T : struct, INumberBase<T> => new(Predictor.Continuous(Name(series), series, center, scale));
 
     /// <summary>Uses the original category metadata or a copy of the supplied levels.</summary>
     public static SeriesEffect Categorical<T>(IReadOnlySeries<T> series, Coding? coding = null, T[]? levels = null)

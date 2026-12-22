@@ -66,7 +66,7 @@ public sealed class ContrastEstimate
         }
     }
 
-    /// <summary>Gets the labelled rows in evaluation order.</summary>
+    /// <summary>Gets the labeled rows in evaluation order.</summary>
     public Contrast Contrast { get; }
     /// <summary>Gets the estimates without subtracting a hypothesis target.</summary>
     public ReadOnlySpan<double> Values => _values;

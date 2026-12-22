@@ -16,10 +16,10 @@ public sealed class BinomialResponseTests
         var n = Series.Create([2, 5, 9], name: "n");
         var baseline = Series.Create([1d, 0, -1], name: "base");
         DataFrame frame = [age, y, n, baseline];
-        var direct = Binomial(y, n).On(Intercept + Continuous(age, Centre.Mean), offset: Offset.Fixed(baseline));
-        var recipe = Formula.Binomial("hits", "n").On(Formula.Intercept + Formula.Continuous<double>("age", Centre.Mean),
+        var direct = Binomial(y, n).On(Intercept + Continuous(age, Center.Mean), offset: Offset.Fixed(baseline));
+        var recipe = Formula.Binomial("hits", "n").On(Formula.Intercept + Formula.Continuous<double>("age", Center.Mean),
             offset: Formula.FixedOffset("base"));
-        var design = new DesignMatrixBuilder().Intercept().Continuous(age, Centre.Mean).Build();
+        var design = new DesignMatrixBuilder().Intercept().Continuous(age, Center.Mean).Build();
         var built = new RegressionSpec(design, Response.Binomial(y, n), Link.Logit, Offset.Fixed(baseline));
         var bound = recipe.Bind(frame);
         y[0] = 0;

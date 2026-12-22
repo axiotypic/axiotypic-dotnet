@@ -9,13 +9,13 @@ namespace Axiotypic.Modelling;
 public sealed class DesignReferenceTests
 {
     [Fact]
-    public void CentredAgeAndTreatmentCodingMatchTheWorkedDesign()
+    public void CenteredAgeAndTreatmentCodingMatchTheWorkedDesign()
     {
-        var centre = GroupExample.Ages.ToArray().Average();
-        Assert.Equal(10, centre);
+        var center = GroupExample.Ages.ToArray().Average();
+        Assert.Equal(10, center);
         for (var row = 0; row < GroupExample.Ages.Length; row++)
         {
-            var age = GroupExample.Ages[row] - centre;
+            var age = GroupExample.Ages[row] - center;
             var b = GroupExample.Groups[row] == 'B' ? 1 : 0;
             var c = GroupExample.Groups[row] == 'C' ? 1 : 0;
             double[] encoded = [1, age, b, c, age * b, age * c];

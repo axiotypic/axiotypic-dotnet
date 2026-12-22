@@ -69,8 +69,8 @@ open type Axiotypic.Modelling.Formulas.SeriesFormula
 
 let score = Series.Create([| 2.; 3.; 4.; 3.; 5.; 7.; 4.; 6.; 8. |], name = "score")
 let spec = Gaussian(score).On(Intercept + Cross(age, group), Link.Identity)
-let centred = Continuous(age, centre = Centre.Mean)
-let adjusted = Gaussian(score).On(Intercept + centred * Effect(group), Link.Identity)
+let centered = Continuous(age, center = Center.Mean)
+let adjusted = Gaussian(score).On(Intercept + centered * Effect(group), Link.Identity)
 ```
 
 ## Compose a formula

@@ -42,26 +42,26 @@ public sealed class DesignMatrixBuilder
 
     /// <summary>Copies a numeric predictor and learns any requested transformation.</summary>
     public DesignMatrixBuilder Continuous<T>(string name, ReadOnlySpan<T> values,
-        Centre centre = default, Scale scale = default) where T : struct, INumberBase<T>
+        Center center = default, Scale scale = default) where T : struct, INumberBase<T>
     {
         Validate(name, values.Length);
         var snapshot = NumericInput.Copy(name, values);
-        return Add(new ContinuousInput<T>(name, snapshot, centre, scale), snapshot, null);
+        return Add(new ContinuousInput<T>(name, snapshot, center, scale), snapshot, null);
     }
 
     /// <summary>Uses the name and numeric values of a series.</summary>
     public DesignMatrixBuilder Continuous<T>(IReadOnlySeries<T> series,
-        Centre centre = default, Scale scale = default) where T : struct, INumberBase<T> =>
-        Continuous(SeriesName(series), series, centre, scale);
+        Center center = default, Scale scale = default) where T : struct, INumberBase<T> =>
+        Continuous(SeriesName(series), series, center, scale);
 
     /// <summary>Registers a numeric series under a model name.</summary>
     public DesignMatrixBuilder Continuous<T>(string name, IReadOnlySeries<T> series,
-        Centre centre = default, Scale scale = default) where T : struct, INumberBase<T>
+        Center center = default, Scale scale = default) where T : struct, INumberBase<T>
     {
         ArgumentNullException.ThrowIfNull(series);
         Validate(name, series.Length);
         var snapshot = NumericInput.Copy(name, series);
-        return Add(new ContinuousInput<T>(name, snapshot, centre, scale), snapshot, series);
+        return Add(new ContinuousInput<T>(name, snapshot, center, scale), snapshot, series);
     }
 
     /// <summary>Copies a categorical predictor with explicit keys in coefficient order.</summary>
@@ -128,7 +128,7 @@ public sealed class DesignMatrixBuilder
     public DesignMatrixBuilder Interaction(IReadOnlySeries left, IReadOnlySeries right) =>
         Interaction(Find(left), Find(right));
 
-    /// <summary>Materialises the design and its training schema without retaining the original series.</summary>
+    /// <summary>Materializes the design and its training schema without retaining the original series.</summary>
     public DesignMatrix Build() => BuildInOrder(null);
 
     // Formulas register all inputs before products, then restore the requested column order.

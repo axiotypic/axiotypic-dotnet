@@ -7,7 +7,7 @@ using Axiotypic.Numerics.Optimization;
 
 namespace Axiotypic.Numerics.Regression;
 
-// Penalised least squares with spherical random coordinates, following Bates et al. (2015),
+// Penalized least squares with spherical random coordinates, following Bates et al. (2015),
 // Fitting Linear Mixed-Effects Models Using lme4, doi:10.18637/jss.v067.i01.
 // For counts integrate out only the random coordinates by Laplace approximation.
 internal sealed class MixedModelSolver
@@ -60,7 +60,7 @@ internal sealed class MixedModelSolver
         // independent of column units. The zero lower bounds are unchanged.
         var scales = new double[size];
         var parameters = new double[size];
-        _design.Initialise(point, lower);
+        _design.Initialize(point, lower);
         for (var j = 0; j < size; j++)
         {
             scales[j] = _design.ColumnMagnitude(j);
@@ -240,7 +240,7 @@ internal sealed class MixedModelSolver
             return double.PositiveInfinity;
         }
 
-        // REML retains the fixed columns in the determinant. At the penalised minimum,
+        // REML retains the fixed columns in the determinant. At the penalized minimum,
         // the derivative of the profiled sum of squares needs only the direct residual term.
         var determinant = restricted ? system : _design.Factor(joint: false);
         var derivative = new double[determinant.Order];

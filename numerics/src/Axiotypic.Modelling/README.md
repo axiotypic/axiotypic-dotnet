@@ -16,7 +16,7 @@ var group = Series.Create(["A", "A", "A", "B", "B", "B", "C", "C", "C"],
 
 var design = new DesignMatrixBuilder()
     .Intercept()
-    .Continuous(age, centre: Centre.Mean)
+    .Continuous(age, center: Center.Mean)
     .Categorical(group)
     .Interaction(age, group)
     .Build();
@@ -53,7 +53,7 @@ using static Axiotypic.Modelling.Formulas.SeriesFormula;
 
 var scores = Series.Create([2d, 3, 4, 3, 5, 7, 4, 6, 8], name: "score");
 var direct = Gaussian(scores).On(Intercept + age * group);
-var centred = Gaussian(scores).On(Intercept + Continuous(age, Centre.Mean) * Effect(group));
+var centered = Gaussian(scores).On(Intercept + Continuous(age, Center.Mean) * Effect(group));
 ```
 
 `age * group` includes age, group and their interaction. Use `age + group` for main effects alone.
@@ -67,7 +67,7 @@ For repeated fits, declare a [formula over names](Formula.cs) once. Each `Bind` 
 column of the requested type and learns a fresh schema from that training frame.
 
 ```csharp
-var a = Formula.Continuous<double>("age", Centre.Mean);
+var a = Formula.Continuous<double>("age", Center.Mean);
 var g = Formula.Categorical<string>("group");
 var recipe = Formula.Gaussian("score").On(Formula.Intercept + a * g);
 DataFrame training = [age, group, scores];
@@ -185,9 +185,9 @@ var hits = Series.Create([2, 3, 4, 3, 5, 7, 4, 6, 8], name: "hits");
 var trials = Series.Create(Enumerable.Repeat(10, 9).ToArray(), name: "trials");
 var spec = new RegressionSpec(design, Response.Binomial(hits, trials), Link.Logit);
 var direct = SeriesFormula.Binomial(hits, trials).On(SeriesFormula.Intercept +
-    SeriesFormula.Continuous(age, Centre.Mean) * SeriesFormula.Categorical(group));
+    SeriesFormula.Continuous(age, Center.Mean) * SeriesFormula.Categorical(group));
 var recipe = Formula.Binomial("hits", "trials").On(Formula.Intercept +
-    Formula.Continuous<double>("age", Centre.Mean) * Formula.Categorical<string>("group"));
+    Formula.Continuous<double>("age", Center.Mean) * Formula.Categorical<string>("group"));
 DataFrame frame = [hits, trials, age, group];
 var bound = recipe.Bind(frame);
 ```
@@ -260,7 +260,7 @@ schema and the column indices of reduced models even when a category disappears.
 
 ## Choose inputs and coding
 
-- `Continuous("age", ages)` accepts numeric spans. Choose `Centre.At(10)`, `Centre.Mean`, `Scale.By(2)`
+- `Continuous("age", ages)` accepts numeric spans. Choose `Center.At(10)`, `Center.Mean`, `Scale.By(2)`
   or `Scale.SampleStandardDeviation`. The default transformation preserves units. The divisor must be
   finite and positive. A categorical series needs explicit numeric scores before continuous use.
 - `Categorical("group", groups, levels: ["A", "B", "C"])` specifies keys for raw data. A typed series

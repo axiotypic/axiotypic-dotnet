@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Modelling.Reference;
 
-/// <summary>Three independent observations with an intercept and a centred predictor.</summary>
+/// <summary>Three independent observations with an intercept and a centered predictor.</summary>
 internal static class GaussianExample
 {
     internal static ReadOnlySpan<double> X => [-1, 0, 1];

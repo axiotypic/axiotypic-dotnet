@@ -11,7 +11,7 @@ public enum TermKind
 {
     /// <summary>A column of ones.</summary>
     Intercept,
-    /// <summary>A centred or scaled numeric predictor.</summary>
+    /// <summary>A centered or scaled numeric predictor.</summary>
     Continuous,
     /// <summary>A set of coded factor columns.</summary>
     Categorical,

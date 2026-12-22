@@ -80,8 +80,8 @@ public sealed class FormulaTests
         var y = Series.Create(new double[9], name: "score");
         DataFrame frame = [age, group, y];
         var named = Formula.Gaussian("score").On(Formula.Intercept
-            + (Formula.Continuous<double>("age", Centre.Mean) * Formula.Categorical<string>("group")));
-        var direct = Gaussian(y).On(Intercept + (Continuous(age, Centre.Mean) * Effect(group)));
+            + (Formula.Continuous<double>("age", Center.Mean) * Formula.Categorical<string>("group")));
+        var direct = Gaussian(y).On(Intercept + (Continuous(age, Center.Mean) * Effect(group)));
         foreach (var spec in new[] { named.Bind(frame), direct })
         {
             Assert.Equal(GroupExample.Terms.ToArray(), spec.Design.Schema.Columns.Select(c => c.TermId));
@@ -167,7 +167,7 @@ public sealed class FormulaTests
     [Fact]
     public void BindRejectsAmbiguousColumnsAndMissingTrainingDataCannotPoisonLaterBinds()
     {
-        var formula = Formula.Gaussian("y").On(Formula.Continuous<double>("x", Centre.Mean));
+        var formula = Formula.Gaussian("y").On(Formula.Continuous<double>("x", Center.Mean));
         var x = ReadOnlySeries.Create([1d, 3], name: "x");
         var y = ReadOnlySeries.Create([4d, 5], name: "y");
         ReadOnlyDataFrame duplicate = [x, x, y];
@@ -183,7 +183,7 @@ public sealed class FormulaTests
     [Fact]
     public void RebindingLearnsFreshTransformsAndOffsetsAndPredictionKeepsTheTrainingRules()
     {
-        var formula = Formula.Gaussian<int>("score").On(Formula.Intercept + Formula.Continuous<double>("age", Centre.Mean),
+        var formula = Formula.Gaussian<int>("score").On(Formula.Intercept + Formula.Continuous<double>("age", Center.Mean),
             offset: Formula.FixedOffset<float>("base"));
         var age = Series.Create([1d, 3], name: "age");
         var score = Series.Create([3, 4], name: "score");
@@ -219,7 +219,7 @@ public sealed class FormulaTests
         Assert.Throws<ArgumentException>(() => response.On(x + Formula.Categorical<string>("g", levels: ["A", "B"])));
         Assert.Throws<ArgumentException>(() => response.On(x + Formula.Categorical<string>("g", Coding.Sum())));
         var a = Formula.Continuous<double>("a");
-        Assert.Throws<ArgumentException>(() => response.On(a + Formula.Continuous<double>("a", Centre.Mean)));
+        Assert.Throws<ArgumentException>(() => response.On(a + Formula.Continuous<double>("a", Center.Mean)));
         Assert.Throws<ArgumentException>(() => response.On(a + Formula.Continuous<double>("a", scale: Scale.By(2))));
         Assert.Throws<ArgumentException>(() => response.On(a + Formula.Continuous<int>("a")));
         Assert.Throws<ArgumentException>(() => response.On(a + Formula.Categorical<double>("a")));

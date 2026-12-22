@@ -4,21 +4,21 @@
 namespace Axiotypic.Modelling;
 
 /// <summary>Specifies what to subtract before scaling a continuous predictor.</summary>
-public readonly record struct Centre
+public readonly record struct Center
 {
-    private Centre(double value, bool learn) => (Value, Learn) = (value, learn);
+    private Center(double value, bool learn) => (Value, Learn) = (value, learn);
     internal double Value { get; }
     internal bool Learn { get; }
 
     /// <summary>Subtract the training mean.</summary>
-    public static Centre Mean => new(0, true);
+    public static Center Mean => new(0, true);
 
     /// <summary>Subtract a fixed finite value.</summary>
-    public static Centre At(double value) => double.IsFinite(value)
+    public static Center At(double value) => double.IsFinite(value)
         ? new(value, false) : throw new ArgumentOutOfRangeException(nameof(value));
 }
 
-/// <summary>Specifies the divisor applied after centring. The default leaves the units unchanged.</summary>
+/// <summary>Specifies the divisor applied after centering. The default leaves the units unchanged.</summary>
 public readonly record struct Scale
 {
     private Scale(double divisor, bool learn) => (Value, Learn) = (divisor, learn);

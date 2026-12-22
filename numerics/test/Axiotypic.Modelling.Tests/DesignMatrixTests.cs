@@ -14,7 +14,7 @@ public sealed class DesignMatrixTests
         var age = GroupExample.Ages.ToArray();
         var group = GroupExample.Groups.ToArray().Select(x => x.ToString()).ToArray();
         var builder = new DesignMatrixBuilder()
-            .Continuous("age", age, centre: Centre.Mean)
+            .Continuous("age", age, center: Center.Mean)
             .Categorical("group", group, levels: ["A", "B", "C"], coding: Coding.Treatment("A"))
             .Interaction("age", "group")
             .Intercept();
@@ -42,20 +42,20 @@ public sealed class DesignMatrixTests
     }
 
     [Fact]
-    public void PredictionUsesTheTrainingCentreMissingLevelAndOriginalComparer()
+    public void PredictionUsesTheTrainingCenterMissingLevelAndOriginalComparer()
     {
         var age = Series.Create([8d, 10, 12], name: "age");
         var categories = CategorySet.Create(new SortedSet<string>(["C", "B", "A"], StringComparer.OrdinalIgnoreCase));
         var group = Series.Create(["A", "B", "A"], name: "group", categories: categories);
         var builder = new DesignMatrixBuilder().Intercept()
-            .Continuous(age, centre: Centre.Mean).Categorical(group);
+            .Continuous(age, center: Center.Mean).Categorical(group);
         age[0] = 42;
         group[0] = "B";
         categories.Clear();
         var training = builder.Interaction(age, group).Build();
         Assert.Equal(GroupExample.Row(0).ToArray(), training.RowSpan(0).ToArray());
         var schema = training.Schema;
-        Assert.Equal(10, Assert.IsType<ContinuousInput<double>>(schema.Inputs[0]).Centre);
+        Assert.Equal(10, Assert.IsType<ContinuousInput<double>>(schema.Inputs[0]).Center);
         var factor = Assert.IsType<CategoricalInput<string>>(schema.Inputs[1]);
         Assert.Equal(["A", "B", "C"], factor.Levels.Keys);
         Assert.Equal(0, factor.ReferenceIndex);
@@ -109,17 +109,17 @@ public sealed class DesignMatrixTests
     }
 
     [Fact]
-    public void SampleScalingAndACustomCentreAreLearnedOnce()
+    public void SampleScalingAndACustomCenterAreLearnedOnce()
     {
         var matrix = new DesignMatrixBuilder().Continuous("x", new[] { 1, 3, 5 },
-            Centre.At(1), Scale.SampleStandardDeviation).Build();
+            Center.At(1), Scale.SampleStandardDeviation).Build();
         Assert.Equal(2, matrix[2, 0]);
         ReadOnlyDataFrame frame = [ReadOnlySeries.Create([7], name: "x")];
         Assert.Equal(3, matrix.Schema.Transform(frame)[0, 0]);
         Assert.Throws<ArgumentException>(() => new DesignMatrixBuilder()
             .Continuous("x", new[] { 1, 1 }, scale: Scale.SampleStandardDeviation));
         Assert.Throws<ArgumentOutOfRangeException>(() => Scale.By(0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Centre.At(double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Center.At(double.NaN));
     }
 
     [Fact]
@@ -127,9 +127,9 @@ public sealed class DesignMatrixTests
     {
         var builder = new DesignMatrixBuilder();
         double[] values = [1, double.NaN];
-        Assert.Throws<ArgumentException>("centre", () => builder.Continuous("x", values, Centre.Mean));
+        Assert.Throws<ArgumentException>("center", () => builder.Continuous("x", values, Center.Mean));
         Assert.Throws<ArgumentException>("scale", () => builder.Continuous("x", values, scale: Scale.SampleStandardDeviation));
-        var design = builder.Continuous("x", new[] { 1d, 3d }, Centre.Mean).Build();
+        var design = builder.Continuous("x", new[] { 1d, 3d }, Center.Mean).Build();
         Assert.Equal(-1, design[0, 0]);
     }
 
@@ -149,7 +149,7 @@ public sealed class DesignMatrixTests
     public void MissingPositionsPropagateThroughTransformsAndInteractions()
     {
         var matrix = new DesignMatrixBuilder().Intercept()
-            .Continuous("x", new[] { 1.0, double.NaN }, Centre.At(2))
+            .Continuous("x", new[] { 1.0, double.NaN }, Center.At(2))
             .Categorical("g", new[] { double.NaN, 2.0 }, [1, 2])
             .Interaction("x", "g").Build();
         Assert.Equal([new MissingObservation("g", 0), new MissingObservation("x", 1)], matrix.Missing);

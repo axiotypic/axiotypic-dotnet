@@ -231,7 +231,7 @@ public sealed class RegressionSpec
     /// <summary>Copies complete rows in the supplied order, including repeats, using the fitted schema.</summary>
     /// <remarks>
     /// The design, response, trial counts and offsets follow the same zero-based indices. The original
-    /// levels, coding, centres, scales and column indices remain fixed across resamples.
+    /// levels, coding, centers, scales and column indices remain fixed across resamples.
     /// </remarks>
     public RegressionSpec SelectRows(ReadOnlySpan<int> indices)
     {

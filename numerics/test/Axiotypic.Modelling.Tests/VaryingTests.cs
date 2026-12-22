@@ -74,7 +74,7 @@ public sealed class VaryingTests
         var x = Series.Create([1d, 3, 8], name: "x");
         var group = Series.Create([2, 1, 2], name: "g");
         var y = Series.Create([2, 0, 1], name: "y");
-        var slope = Continuous(x, Centre.Mean);
+        var slope = Continuous(x, Center.Mean);
         var spec = Poisson(y).On(Intercept + slope + Varying(Intercept, group, levels: [1, 2, 3])
             + Varying(slope, group, Covariance.Diagonal, [1, 2, 3]), offset: Offset.LogExposure([1d, 2, 4]));
         x[0] = 100;
@@ -113,9 +113,9 @@ public sealed class VaryingTests
         var fixedOnly = response.On(Intercept + x);
         var groups = GroupIndex.Create(b, [1, 2]);
         var wrongRows = new DesignMatrixBuilder().Continuous<double>("x", [1, 5, 3]).Build();
-        var wrongCentre = new DesignMatrixBuilder().Continuous(x, Centre.Mean).Build();
+        var wrongCenter = new DesignMatrixBuilder().Continuous(x, Center.Mean).Build();
         Assert.Throws<ArgumentException>(() => fixedOnly.WithVarying(groups, wrongRows));
-        Assert.Throws<ArgumentException>(() => fixedOnly.WithVarying(groups, wrongCentre));
+        Assert.Throws<ArgumentException>(() => fixedOnly.WithVarying(groups, wrongCenter));
     }
 
     [Fact]
@@ -192,7 +192,7 @@ public sealed class VaryingTests
         var school = GroupIndex.Create(Series.Create([1, 2], name: "school"), [1, 2]);
         var site = GroupIndex.Create(Series.Create([2, 1], name: "site"), [1, 2]);
         var intercept = new DesignMatrixBuilder(2).Intercept().Build();
-        var slope = new DesignMatrixBuilder().Continuous<int>("school", [1, 2], Centre.Mean, Scale.By(2)).Build();
+        var slope = new DesignMatrixBuilder().Continuous<int>("school", [1, 2], Center.Mean, Scale.By(2)).Build();
         var spec = new RegressionSpec(intercept, Response.Gaussian([1d, 2]), Link.Identity);
         var reversed = school.Map([2, 1]);
         Assert.Single(spec.WithVarying(school, slope).Varying);
@@ -214,7 +214,7 @@ public sealed class VaryingTests
         Assert.Throws<InvalidOperationException>(() => spec.SelectRows([0]));
         Assert.Throws<ArgumentException>(() => Gaussian(y).On(slope));
         Assert.Throws<ArgumentException>(() => Gaussian(y).On(Intercept + slope + (Intercept + x | g)));
-        Assert.Throws<ArgumentException>(() => Gaussian(y).On(Intercept + slope + Continuous(x, Centre.At(1))));
+        Assert.Throws<ArgumentException>(() => Gaussian(y).On(Intercept + slope + Continuous(x, Center.At(1))));
         Assert.Throws<ArgumentException>(() => Varying(Effect(g), g));
         Assert.Throws<ArgumentException>(() => Varying(Effect(x) * Effect(y), g));
         Assert.Throws<ArgumentException>(() => Varying(slope, g));

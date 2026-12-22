@@ -115,7 +115,7 @@ var age = Series.Create([8d, 10, 12, 8, 10, 12, 8, 10, 12], name: "age");
 var group = Series.Create(["A", "A", "A", "B", "B", "B", "C", "C", "C"],
     name: "group", categories: new CategorySet<string>(["A", "B", "C"]));
 var hits = Series.Create([2, 3, 4, 3, 5, 7, 4, 6, 8], name: "hits");
-var counts = Binomial(hits, 10).On(Intercept + Continuous(age, Centre.Mean) * Categorical(group));
+var counts = Binomial(hits, 10).On(Intercept + Continuous(age, Center.Mean) * Categorical(group));
 var full = GeneralizedLinearModel.Fit(counts);
 if (full.Status != FitStatus.Success)
 {

@@ -12,7 +12,7 @@ internal sealed class Predictor
 {
     private readonly Type _type;
     private readonly IReadOnlySeries? _source;
-    private readonly Centre _centre;
+    private readonly Center _center;
     private readonly Scale _scale;
     private readonly Coding? _coding;
     private readonly Array? _levels;
@@ -20,14 +20,14 @@ internal sealed class Predictor
 
     private Predictor(string name, Type type, IReadOnlySeries? source,
         Action<DesignMatrixBuilder, IReadOnlyDataFrame?> register,
-        Centre centre = default, Scale scale = default, Coding? coding = null, Array? levels = null)
+        Center center = default, Scale scale = default, Coding? coding = null, Array? levels = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Name = name;
         _type = type;
         _source = source;
         _register = register;
-        _centre = centre;
+        _center = center;
         _scale = scale == Scale.By(1) ? default : scale;
         _coding = coding;
         _levels = levels;
@@ -37,11 +37,11 @@ internal sealed class Predictor
     internal bool IsContinuous => _coding is null;
     internal bool UsesIndicators => _coding?.Kind == CodingKind.Indicators;
 
-    internal static Predictor Continuous<T>(string name, IReadOnlySeries<T>? series, Centre centre, Scale scale)
+    internal static Predictor Continuous<T>(string name, IReadOnlySeries<T>? series, Center center, Scale scale)
         where T : struct, INumberBase<T> =>
         new(name, typeof(T), series,
-            (builder, frame) => builder.Continuous(name, series ?? frame!.RequireUniqueSeries<T>(name), centre, scale),
-            centre, scale);
+            (builder, frame) => builder.Continuous(name, series ?? frame!.RequireUniqueSeries<T>(name), center, scale),
+            center, scale);
 
     internal static Predictor Categorical<T>(string name, IReadOnlySeries<T>? series, Coding? coding, T[]? levels)
         where T : notnull, IEquatable<T>
@@ -58,7 +58,7 @@ internal sealed class Predictor
 
     internal bool Matches(Predictor other) =>
         _type == other._type && ReferenceEquals(_source, other._source)
-        && _centre == other._centre && _scale == other._scale
+        && _center == other._center && _scale == other._scale
         && _coding?.Kind == other._coding?.Kind && Equals(_coding?.Reference, other._coding?.Reference)
         && (_levels is null ? other._levels is null
             : other._levels is not null && _levels.Cast<object>().SequenceEqual(other._levels.Cast<object>()));
@@ -84,7 +84,7 @@ internal readonly record struct FormulaTerm(Predictor? Left, Predictor? Right = 
     }
 }
 
-// Normalise once, after all additions. A product may precede one or both of its main effects.
+// Normalize once, after all additions. A product may precede one or both of its main effects.
 internal sealed class FormulaPlan
 {
     private readonly List<Predictor> _inputs = [];

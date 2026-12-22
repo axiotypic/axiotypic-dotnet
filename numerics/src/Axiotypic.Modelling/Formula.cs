@@ -56,17 +56,17 @@ public static class Formula
         return new TermSet([FormulaTerm.Varying(terms.Terms, group, covariance)]);
     }
 
-    /// <summary>Declares a numeric predictor. Each bind learns its own centre and divisor.</summary>
-    public static MainEffect Continuous<T>(string name, Centre centre = default, Scale scale = default)
+    /// <summary>Declares a numeric predictor. Each bind learns its own center and divisor.</summary>
+    public static MainEffect Continuous<T>(string name, Center center = default, Scale scale = default)
         where T : struct, INumberBase<T> =>
-        new(Predictor.Continuous<T>(name, null, centre, scale));
+        new(Predictor.Continuous<T>(name, null, center, scale));
 
     /// <summary>Declares a factor. Explicit levels are copied, otherwise the training series supplies them.</summary>
     public static MainEffect Categorical<T>(string name, Coding? coding = null, T[]? levels = null)
         where T : notnull, IEquatable<T> =>
         new(Predictor.Categorical(name, null, coding, levels));
 
-    /// <summary>Combines terms in first-declared order, normalising duplicates at On.</summary>
+    /// <summary>Combines terms in first-declared order, normalizing duplicates at On.</summary>
     public static TermSet Include(TermSet left, TermSet right)
     {
         ArgumentNullException.ThrowIfNull(left);

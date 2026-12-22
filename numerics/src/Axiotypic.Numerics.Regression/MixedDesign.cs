@@ -97,7 +97,7 @@ internal sealed partial class MixedDesign
         }
     }
 
-    internal void Initialise(Span<double> point, Span<double> lower)
+    internal void Initialize(Span<double> point, Span<double> lower)
     {
         for (var t = 0; t < ParameterCount; t++)
         {
@@ -170,7 +170,7 @@ internal sealed partial class MixedDesign
         }
     }
 
-    // Factor I + A' W A for the random coordinates, or the joint system with unpenalised X.
+    // Factor I + A' W A for the random coordinates, or the joint system with unpenalized X.
     internal MixedSystem Factor(bool joint, ReadOnlySpan<double> weights = default)
     {
         if (Factorization == MixedModelFactorization.Sparse)
