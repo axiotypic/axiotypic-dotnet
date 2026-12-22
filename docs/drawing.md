@@ -86,8 +86,9 @@ boilerplate. Builder methods return nothing, so F# can call one on each line wit
 result. Keep the mutable builder local and single-threaded. Frozen pictures are shareable
 across threads. Never retain a borrowed span or invoke caller code during replay.
 
-The [contract signatures](plotting-contracts/README.md) hold these types as C# that compiles, with the
-members that the examples and the other families use.
+The library has the geometry, transform and path types. The [contract
+signatures](plotting-contracts/README.md) hold the others as C# that compiles, with the members that the
+examples and the other families use.
 
 ### Shapes that touch or repeat
 

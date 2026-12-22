@@ -5,51 +5,6 @@ using Axiotypic.Typography;
 
 namespace Axiotypic.Drawing
 {
-    public readonly record struct PointD(double X, double Y)
-    {
-        public static VectorD operator -(PointD end, PointD start) => throw null!;
-
-        public static PointD operator +(PointD point, VectorD displacement) => throw null!;
-
-        // CA2225 asks for a named method beside each operator.
-        public VectorD Subtract(PointD start) => throw null!;
-
-        public PointD Add(VectorD displacement) => throw null!;
-    }
-
-    /// <summary>A displacement. A translation leaves it unchanged.</summary>
-    public readonly record struct VectorD(double X, double Y);
-
-    public readonly record struct SizeD(double Width, double Height);
-
-    public readonly record struct RectD(double X, double Y, double Width, double Height)
-    {
-        /// <summary>Takes two opposite corners in any order.</summary>
-        public static RectD FromCorners(PointD first, PointD second) => throw null!;
-    }
-
-    /// <summary>A transform. The default value has no inverse, so start from <see cref="Identity"/>.</summary>
-    public readonly record struct Affine2D
-    {
-        public static Affine2D Identity => throw null!;
-
-        public static Affine2D Translation(double x, double y) => throw null!;
-
-        public static Affine2D Scaling(double x, double y) => throw null!;
-
-        /// <summary>A positive angle turns x toward y, which is clockwise on the page.</summary>
-        public static Affine2D RotationDegrees(double degrees) => throw null!;
-
-        /// <summary>Applies this transform first and <paramref name="next"/> second.</summary>
-        public Affine2D Then(Affine2D next) => throw null!;
-
-        public PointD Transform(PointD point) => throw null!;
-
-        public VectorD Transform(VectorD vector) => throw null!;
-
-        public bool TryInvert(out Affine2D inverse) => throw null!;
-    }
-
     /// <summary>An sRGB color with straight alpha.</summary>
     public readonly record struct Rgba32(byte R, byte G, byte B, byte A);
 
@@ -68,41 +23,6 @@ namespace Axiotypic.Drawing
     public sealed class Pen
     {
         public Pen(Rgba32 color, double width) => throw null!;
-    }
-
-    public enum FillRule
-    {
-        NonZero,
-        EvenOdd,
-    }
-
-    /// <summary>Records a path. Each contour starts with <see cref="MoveTo"/>, even after <see cref="Close"/>.</summary>
-    public sealed class PathBuilder
-    {
-        public PathBuilder(FillRule fillRule = FillRule.NonZero) => throw null!;
-
-        public void MoveTo(PointD start) => throw null!;
-
-        public void LineTo(PointD end) => throw null!;
-
-        public void QuadraticTo(PointD control, PointD end) => throw null!;
-
-        public void CubicTo(PointD control1, PointD control2, PointD end) => throw null!;
-
-        public void Close() => throw null!;
-
-        /// <summary>Adds a closed ellipse made of eight cubic curves.</summary>
-        public void AddEllipse(PointD center, double radiusX, double radiusY) => throw null!;
-
-        public Path2D Build() => throw null!;
-    }
-
-    public sealed class Path2D
-    {
-        private Path2D() { }
-
-        /// <summary>The geometric bounds, or no value for an empty path.</summary>
-        public RectD? Bounds => throw null!;
     }
 
     public sealed class PictureBuilder
