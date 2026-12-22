@@ -1,8 +1,8 @@
 # Axiotypic.Drawing
 
-This library will record a 2D picture once and write it as SVG, with no native library.
-The project is in development and has packaging disabled. So far it has geometry, transforms, paths and pictures. The
-[implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add SVG and text, in order.
+This library records a 2D picture once and writes it as SVG, with no native library.
+The project is in development and has packaging disabled. It cannot draw text yet. The
+[implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add it, in order.
 
 ## Describe a shape and where it goes
 
@@ -93,6 +93,32 @@ page.DrawPicture(chart, Affine2D.Scaling(2.).Then(Affine2D.Translation(100., 0.)
 let ink = page.Build().InkBounds // x 4, y 16.5, width 196, height 165.5
 ```
 
+## Write it as SVG
+
+Save the page from the last example. The title and description are for people who cannot see the picture.
+
+```csharp
+var options = new SvgOptions
+{
+    Title = "Three bars",
+    Description = "The second bar is the tallest. The first two are shown again at twice the size.",
+};
+using var file = File.Create("bars.svg");
+SvgWriter.Write(page.Build(), file, options);
+```
+
+```fsharp
+let options =
+    SvgOptions(
+        Title = "Three bars",
+        Description = "The second bar is the tallest. The first two are shown again at twice the size."
+    )
+
+let save () =
+    use file = System.IO.File.Create "bars.svg"
+    SvgWriter.Write(page.Build(), file, options)
+```
+
 ## What to know
 
 - **Coordinates.** X grows to the right and Y grows downward. Every number must be finite. Arithmetic on points,
@@ -121,6 +147,11 @@ let ink = page.Build().InkBounds // x 4, y 16.5, width 196, height 165.5
 - **Ink bounds.** `Picture.InkBounds` holds everything painted, but it can be larger. A pen with pointed corners counts
   as reaching its miter limit, which is four times half its width unless you change it. Set `Join` to `LineJoin.Round`
   for closer bounds.
+
+- **SVG.** One unit is one CSS pixel, or 1/96 of an inch. Every point is within 0.002 units of its exact place. The page
+  cuts off whatever lies outside it. The culture does not change the file, and the stream stays open.
+- **Several SVG files on one web page.** Give each its own `img` element. Every file uses names such as `clip1`. If you
+  paste two into one page, the second can pick up a shape or a clip from the first.
 
 See the [drawing design](../../../docs/drawing.md) for the proposed API and its scope.
 

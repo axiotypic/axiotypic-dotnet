@@ -87,9 +87,9 @@ result. A method that takes a span has an overload that takes an array, because 
 inside the call to a span. Keep the mutable builder local and single-threaded. Frozen pictures are shareable
 across threads. Never retain a borrowed span or invoke caller code during replay.
 
-The library has the geometry, transform, path, color, pen and picture types. The [contract
-signatures](plotting-contracts/README.md) hold the SVG writer and the text bridge as C# that compiles, with the
-members that the examples and the other families use.
+The library has the geometry, transform, path, color, pen and picture types and the SVG writer. The [contract
+signatures](plotting-contracts/README.md) hold the text bridge as C# that compiles, with the members that the examples
+and the other families use.
 
 ### Shapes that touch or repeat
 
@@ -185,16 +185,25 @@ to emit the outlines or request text rendering in the viewer. Respect the face's
 Use `XmlWriter` with escaped content, stable identifiers, a view box, clips, title and description.
 Reuse symbol definitions and keep output free of scripts and external resources.
 
+Define each symbol shape, clip and repeated picture once, and refer to it wherever it is used. A picture that is doubled
+sixty times then makes a small file. Name the definitions `symbol1`, `clip1` and `picture1`, and count up from the
+outermost picture inward. Two files can use the same names, so a web page that holds both should give each its own `img`
+element. An option for a prefix can come with the first caller that puts several files straight into one page.
+
 Write numbers in the invariant culture with `TryFormat`, by these rules.
 
-* Use three decimals for a position and nine for a rotation or scale factor. With three decimals for
+* Use three decimals for a position or a length, and nine for each number of a transform. With three decimals for
   the factors, the far corner of a rotated 1200 × 800 group would move by up to 1 unit.
 * Give a shape that is drawn enlarged more decimals, so that enlarging it does not enlarge the
-  rounding error on the page.
+  rounding error on the page. A shape that is drawn at several sizes gets enough for the largest.
+* Give a transform more decimals when it applies to points more than 10,000 units away.
+* Use nine decimals for the lengths of dashes, because the pattern repeats and its error adds up.
 * Never put a minus sign on zero. .NET writes a tiny negative number as `-0.000`.
 * Use exact values for quarter turns in place of sine and cosine.
 
-The rules remove the last-digit differences between platforms except for a value on a rounding boundary.
+A symbol and its position are each up to 0.0007 units out, and transforms add little. Every point is therefore within
+0.002 units of its exact place on the page. The rules remove the last-digit differences between platforms except for a
+value on a rounding boundary.
 
 The writer carries labels in one of these ways.
 

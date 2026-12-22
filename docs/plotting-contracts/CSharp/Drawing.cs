@@ -3,23 +3,6 @@
 
 using Axiotypic.Typography;
 
-namespace Axiotypic.Drawing
-{
-    public sealed class SvgOptions
-    {
-        public string? Title { get; init; }
-
-        public string? Description { get; init; }
-    }
-
-    public static class SvgWriter
-    {
-        public static void Write(Picture picture, Stream stream) => throw null!;
-
-        public static void Write(Picture picture, Stream stream, SvgOptions options) => throw null!;
-    }
-}
-
 namespace Axiotypic.Drawing.Text
 {
     /// <summary>
