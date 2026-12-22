@@ -327,6 +327,27 @@ public sealed class StatisticalResamplingTests
     }
 
     [Fact]
+    public void IntegersOrARoundedStatisticKeepTheTiesOfASmallDifferenceOfLargeMeans()
+    {
+        // Of the 924 assignments, 659 have a difference of at least the observed one. The rounding of means near 1000
+        // is larger than the tolerance for a difference of -1/30.
+        int[] x = [10002, 10005, 10007, 10004, 10003, 10005];
+        int[] y = [10003, 10004, 10005, 10005, 10004, 10007];
+        const double Expected = 659.0 / 924;
+
+        var integers = PermutationTest.TwoSample(x, y,
+            (a, b) => SpanPrimitives.Mean<int, double>(a) - SpanPrimitives.Mean<int, double>(b),
+            924, new ZeroWords(), AlternativeHypothesis.Greater);
+        Assert.True(integers.IsExact);
+        Assert.Equal(Expected, integers.PValue);
+
+        var rounded = PermutationTest.TwoSample(
+            Array.ConvertAll(x, value => value / 10.0), Array.ConvertAll(y, value => value / 10.0),
+            (a, b) => Math.Round(Difference(a, b), 9), 924, new ZeroWords(), AlternativeHypothesis.Greater);
+        Assert.Equal(Expected, rounded.PValue);
+    }
+
+    [Fact]
     public void BadPermutationStatisticsDoNotChangeStreamConsumption()
     {
         double[] x = [1, 2, 3, 4];
