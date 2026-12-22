@@ -21,10 +21,10 @@ The examples below can share these imports. Only the regression examples need th
 
 ```fsharp
 open Axiotypic.Numerics
-open Axiotypic.Modelling
+open Axiotypic.Modeling
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
-open type Axiotypic.Modelling.Formulas.SeriesFormula
+open type Axiotypic.Modeling.Formulas.SeriesFormula
 ```
 
 A model can use the public graph directly without a formula or design matrix.
@@ -66,7 +66,7 @@ The design has two columns, the intercept and age. `designColumn` takes a column
 and returns its encoded values as a constant expression. The slope therefore uses exactly the age values
 in the population design, even if a later model learns its centering or scaling from the training data.
 
-`GroupIndex.Create` is a **Modelling** operation over a categorical `IReadOnlySeries<'Key>`.
+`GroupIndex.Create` is a **Modeling** operation over a categorical `IReadOnlySeries<'Key>`.
 It uses the [same category rules](statistical-modelling.md#coding-categorical-inputs) as the formula.
 Here the unordered string keys resolve to A, B, C. No school serves as a reference level. Each school gets
 one deviation for each varying coefficient. Adding `Effect school` to the formula would also fit fixed
@@ -337,7 +337,7 @@ quotation translation or sampler inside the expression.
 
 ### Group membership
 
-Modelling has an immutable `GroupIndex<'Key>`. `GroupIndex.Create(series)` snapshots the source name,
+Modeling has an immutable `GroupIndex<'Key>`. `GroupIndex.Create(series)` snapshots the source name,
 ordered keys, equality policy and zero-based codes. It exposes `Name`, `Keys`, `Count` (number of keys),
 `RowCount` and a read-only `Codes` view. It keeps declared but unused keys, whose deviations receive
 no direct likelihood contribution. Use `GroupIndex.Create(series, levels)` when metadata is absent.

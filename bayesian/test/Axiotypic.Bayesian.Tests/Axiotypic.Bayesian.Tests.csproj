@@ -4,7 +4,7 @@
     <RootNamespace>Axiotypic.Bayesian</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../../numerics/test/ModellingReference/GaussianExample.cs" Link="GaussianExample.cs" />
+    <Compile Include="../../../numerics/test/ModelingReference/GaussianExample.cs" Link="GaussianExample.cs" />
     <ProjectReference Include="../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/Axiotypic.Numerics.AutomaticDifferentiation.csproj" />
   </ItemGroup>

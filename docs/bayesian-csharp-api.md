@@ -22,9 +22,9 @@ this choice with `Covariance.Diagonal`. To estimate their correlation, see the
 ```csharp
 using System;
 using Axiotypic.Bayesian;
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 using Axiotypic.Numerics;
-using static Axiotypic.Modelling.Formulas.SeriesFormula;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 var age10 = Series.Create([-1d, -1, 0, 1, 1, 0], name: "age10");
 var levels = new CategorySet<string>(["C", "A", "B"]);

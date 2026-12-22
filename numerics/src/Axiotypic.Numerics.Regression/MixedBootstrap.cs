@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -13,8 +13,11 @@ public sealed partial class ParametricBootstrapTest
     /// Each replicate generates fresh random effects from the reduced covariance, then one shared
     /// response for the two refits. See Davison and Hinkley (1997), chapter 4.
     /// </remarks>
+    // The other overload compares fixed-effect fits. No fit is of both types, so a call can match only one of them.
+#pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
     public static ParametricBootstrapTest Compare(MixedModelFit reduced, MixedModelFit full, int replicates,
         ulong seed, int maxDegreeOfParallelism = -1, CancellationToken cancellationToken = default)
+#pragma warning restore RS0026
     {
         ArgumentNullException.ThrowIfNull(reduced);
         ArgumentNullException.ThrowIfNull(full);

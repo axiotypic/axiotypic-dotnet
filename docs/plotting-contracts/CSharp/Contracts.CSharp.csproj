@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <!-- A stub never reads its instance (CA1822). Some examples declare a function and never call it (CS8321). -->
+    <NoWarn>$(NoWarn);CA1822;CS8321</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Check.ps1 writes these from the design pages. -->
+    <Compile Include="obj/examples/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+  </ItemGroup>
+</Project>

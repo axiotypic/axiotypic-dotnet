@@ -2,7 +2,7 @@
 
 This proposal adds independent evidence that Numerics, Regression and Bayesian give correct results.
 It names the datasets and reference software to use, puts them in order and says when each part is done.
-Nothing here is implemented yet.
+The first step of [part 1](#1-simulation-based-calibration) is implemented. The rest is not.
 
 ## What the tests cover today
 
@@ -14,7 +14,7 @@ Nothing here is implemented yet.
 | Root finding, optimizers, differential equations | SciPy on a few standard problems | Published collections of hard problems |
 | Logistic and Poisson regression | R's `glm` on small synthetic examples | Real datasets |
 | Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, and closed-form balanced designs | Real datasets, and an engine other than `lme4`, which the other two packages use |
-| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics | Published posteriors, and calibration of the hierarchical model |
+| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of the Gaussian hierarchical model | Published posteriors, and calibration of the binomial and Poisson models |
 
 The [reference values guide](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) lists every
 Python generator. The largest gaps are in the models, so the work starts there.
@@ -43,8 +43,10 @@ using every tenth draw, and 0.014 using every thirtieth draw of the same chains.
 
 The second larger run therefore fixed its rule in advance: new datasets, the slope scale, every thirtieth draw and a
 threshold of 0.01. It gave p = 0.32. The ranks show no consistent shape across runs, so chance is the likely
-explanation for the low values. Include this parameter in the first committed check. About 2 in 100,000 transitions
-diverged.
+explanation for the low values. About 2 in 100,000 transitions diverged.
+
+The [committed check](#what-the-committed-check-does) includes this parameter. Its first long run, on 4,000 new
+datasets, gave p = 0.91.
 
 ### The mean loses digits at large offsets
 
@@ -75,8 +77,14 @@ so it did not reveal the failure.
 
 Draw parameters from the prior, simulate data, fit the model and rank each true value among the posterior draws.
 Correct code gives uniform ranks ([Talts et al.](https://arxiv.org/abs/1804.06788),
-[Modrák et al.](https://doi.org/10.1214/23-BA1404)). One check exercises the priors, Jacobians, gradients and
+[Modrák et al.](https://doi.org/10.1214/23-BA1404)). One check exercises the priors, Jacobians, likelihood and
 sampler together and needs no external data.
+
+It can miss a wrong gradient. The leapfrog steps stay reversible and preserve volume whatever gradient they use, and
+the log density decides which states to keep, so the long-run distribution of the draws does not change. The chains
+mix more slowly, and the check fails only if they mix too slowly for its length. In two trials, an error of 1 in one
+derivative passed with 500 datasets and took 12 times as long, and an error of 100 failed with no divergences.
+Finite differences are the direct test of the gradients.
 
 - Start with varying intercepts and slopes under an LKJ prior and unknown residual scale. Add the binomial and
   Poisson likelihoods next.
@@ -92,6 +100,45 @@ sampler together and needs no external data.
 - Fix the number of datasets, the seeds and the threshold in advance, and allow for the number of parameters tested.
 
 **Done when** a deliberate error, such as an omitted Jacobian term, fails the check and the correct model passes.
+
+#### What the committed check does
+
+[CalibrationTests](../bayesian/test/Axiotypic.Bayesian.Tests/CalibrationTests.cs) covers the first step: varying
+intercepts and slopes with Gaussian data. Four groups of four rows leave the posterior wide, so an omitted Jacobian
+moves it further.
+
+| Model | Datasets | Runs |
+| --- | ---: | --- |
+| Correct | 500 | In every test run |
+| Correlation Jacobian omitted | 1,000 | In every test run |
+| Jacobian of either group scale omitted | 500 | In every test run |
+| Correct, with longer chains and a new seed each time | 4,000 | Weekly |
+| Residual scale Jacobian omitted | 3,000 | Weekly |
+| Data ignored | 500 | Weekly |
+
+- **Quantities.** It ranks the seven quantities of the trial and the log likelihood. A model that ignores its data
+  returns the prior, which is calibrated for every parameter. Only the log likelihood reveals that error.
+- **Threshold.** A chi-squared test compares the counts of ranks in ten bins. A quantity fails if its p-value is below
+  0.000125, which is a nominal level of 0.001 shared between the eight. The true level differs a little. The
+  chi-squared distribution is an approximation: with 500 datasets and uniform ranks, the exact chance for each
+  quantity is 0.000133. Any correlation left between the draws after thinning also changes the ranks.
+- **Power.** Without the Jacobian of a group scale, the density has no finite integral. Chains drift until the scale
+  rounds to zero, and the library stops with an error. An omitted correlation Jacobian fails the test of ranks. An
+  omitted residual scale Jacobian is harder to see. 500 datasets missed it in all six trials, so only the weekly run
+  can be relied on to find that error alone. All three scales share one method in the library, so an error there
+  affects the group scales too and stops the run at once.
+- **Seeds.** Every test run uses the same seed. The [weekly run](../.github/workflows/calibration.yml) takes the
+  number of the workflow run as its seed, so nobody chooses it. Each report gives the seed. If a fit stops with an
+  error, the output also gives the number of the dataset.
+- **Divergences.** About 1 in 1,000 retained transitions diverged in the first long run, against 2 in 100,000 in the
+  trial. In a separate run they fell in 9% of the datasets, mostly those with a small residual scale. The ranks show
+  no effect.
+
+If a check fails, repeat it with the same seed and look for the cause. Do not change the seed, the size or the
+threshold to make it pass. To run the weekly checks, see the
+[Bayesian README](../bayesian/src/Axiotypic.Bayesian/README.md#run-the-checks).
+
+**Next.** Add the binomial and Poisson likelihoods to the same check.
 
 ### 2. Published posteriors
 

@@ -1,7 +1,8 @@
 # Axiotypic.Globalization
 
 Use `LanguageTag` for language tags such as `en-GB` and `zh-Hant`. Use the shorter code types
-when the field requires a particular ISO code. The package targets .NET 11.
+when the field requires a particular ISO code. Use `Money` for an amount in a currency. The package
+targets .NET 11.
 
 | Type | Accepted input | Stored form |
 | --- | --- | --- |
@@ -9,6 +10,7 @@ when the field requires a particular ISO code. The package targets .NET 11.
 | `LanguageCode2` | ISO 639-1 two-letter language codes | Lowercase |
 | `CountryCode` | Official and user-assigned ISO 3166-1 two-letter country codes | Uppercase |
 | `CountryCode3` | Official ISO 3166-1 three-letter country codes | Uppercase |
+| `CurrencyCode` | ISO 4217 three-letter currency codes, and four withdrawn ones | Uppercase |
 
 ## Parse and compare
 
@@ -42,3 +44,36 @@ tags. Creating a `CultureInfo` also depends on the cultures available on the hos
 For example, `CountryCode.FromString("XK")` succeeds because XK is user-assigned.
 Check `IsoCountryCodes.OfficiallyAssignedAlpha2.Contains(country)` when a field requires
 an official code. The package does not supply display names or choose a language for a country.
+
+## Money and currencies
+
+`Money` holds a `decimal` amount and a `CurrencyCode`. Adding, subtracting or comparing amounts in different
+currencies throws a `CurrencyMismatchException`. `TryCompare` returns `false` instead.
+
+```csharp
+using System;
+using System.Globalization;
+using System.Text.Json;
+using Axiotypic.Globalization;
+
+var price = Money.BritishPound(12.345m);
+Console.WriteLine(price.RoundToCurrencyPrecision().Amount);        // 12.35
+Console.WriteLine(price.ToString("G", CultureInfo.InvariantCulture)); // GBP 12.345
+Console.WriteLine(price.ToString("C", CultureInfo.InvariantCulture)); // GBP £12.35
+Console.WriteLine(JsonSerializer.Serialize(price));                // {"amount":"12.345","currency":"GBP"}
+```
+
+- **Rounding.** Amounts keep the precision you give them. `RoundToCurrencyPrecision` rounds to the currency's minor
+  unit, with midpoints away from zero unless you name another mode.
+- **Text.** The default format and `C` round to the minor unit. To store or exchange an amount as text, use `G` with the
+  invariant culture, which keeps every digit.
+- **JSON.** The amount is a string, so that a reader that parses numbers as `double` cannot lose precision. To write
+  `"GBP 12.345"` instead, put `JsonStringMoneyConverter` on the property. Both converters read both forms, and refuse
+  thousands separators.
+- **No currency.** `Money.Zero` has the code `XXX`. `default(Money)` has no code at all, which `IsDefault` reports.
+
+`CurrencyInfo` gives a currency's numeric code and minor unit, from the
+[ISO 4217 list](https://www.six-group.com/en/products-services/financial-information/data-standards.html) published on
+2026-09-17. `CurrencyCode` also reads `ANG`, `BGN`, `SLL` and `ZWL`, which ISO has withdrawn, and
+`CurrencyInfo.IsWithdrawn` identifies them. The package has no currency names or exchange rates, and does not choose a
+currency for a country.

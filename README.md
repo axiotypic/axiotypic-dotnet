@@ -10,17 +10,20 @@ General-purpose .NET libraries.
 | `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
 | `cosmos/` | [Azure Cosmos DB change feed processor with retries and quarantine](cosmos/src/Axiotypic.Cosmos.ChangeFeed/README.md) |
 | `drawing/` | [2D pictures and SVG](drawing/src/Axiotypic.Drawing/README.md) (in development, no package yet) |
-| `globalization/` | [Language tags and ISO language and country codes](globalization/src/Axiotypic.Globalization/README.md) |
+| `globalization/` | [Language tags, ISO language, country and currency codes, and money](globalization/src/Axiotypic.Globalization/README.md) |
+| `globalization-efcore/` | [EF Core value converters for language tags and ISO codes](globalization-efcore/src/Axiotypic.Globalization.EntityFrameworkCore/README.md) |
 | `language/` | [Linguistic annotations, Universal Dependencies, CoNLL-U and JSON](language/src/Axiotypic.Language.Annotations/README.md) |
 | `language-efcore/` | [EF Core value converters for linguistic annotations](language-efcore/src/Axiotypic.Language.Annotations.EntityFrameworkCore/README.md) |
 | `learning/` | [Dense regression, standardization and cross-validation](learning/src/Axiotypic.Learning/README.md) and [exact Gaussian processes](docs/gaussian-processes.md) (in development) |
 | `localization/` | [Typed methods for .restext files](localization/src/Axiotypic.Localization.Generators/README.md) and [resource lookup by culture](localization/src/Axiotypic.Localization.Resources/README.md) |
 | [`measurements/`](measurements/README.md) | [Variable definitions, measurement scales, domains and catalogs](measurements/src/Axiotypic.Measurements/README.md), [observations, missing results and batches](measurements/src/Axiotypic.Observations/README.md) and [projections to Numerics](measurements/src/Axiotypic.Measurements.Numerics/README.md) |
-| `numerics/` | [Ranges](numerics/src/Axiotypic.Numerics.Ranges/README.md), [labeled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md), [F# measured reductions](numerics/src/Axiotypic.Numerics.FSharp/README.md), [tensor reductions](numerics/Tensor-reductions.md), [dense linear algebra](numerics/Linear-algebra.md), [least squares](numerics/Least-squares.md), [interpolation](numerics/Interpolation.md), [integration](numerics/Integration.md), [Fourier transforms and signal processing](numerics/Signal-processing.md), [resampling](numerics/Statistical-resampling.md) and [optimization](numerics/Optimization.md). [Reverse-mode differentiation](numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md), [design matrices and formulas](numerics/src/Axiotypic.Modelling/README.md) and [regression models](numerics/src/Axiotypic.Numerics.Regression/README.md) (in development, no packages yet) |
+| `numerics/` | [Ranges](numerics/src/Axiotypic.Numerics.Ranges/README.md), [labeled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md), [F# measured reductions](numerics/src/Axiotypic.Numerics.FSharp/README.md), [tensor reductions](numerics/Tensor-reductions.md), [dense linear algebra](numerics/Linear-algebra.md), [least squares](numerics/Least-squares.md), [interpolation](numerics/Interpolation.md), [integration](numerics/Integration.md), [Fourier transforms and signal processing](numerics/Signal-processing.md), [resampling](numerics/Statistical-resampling.md) and [optimization](numerics/Optimization.md). [Reverse-mode differentiation](numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md), [design matrices and formulas](numerics/src/Axiotypic.Modeling/README.md) and [regression models](numerics/src/Axiotypic.Numerics.Regression/README.md) (in development, no packages yet) |
+| `openapi/` | [OpenAPI schemas for value types in ASP.NET Core](openapi/src/Axiotypic.OpenApi/README.md) |
 | `outcomes/` | [Operation outcomes as C# unions](outcomes/src/Axiotypic.Outcomes/README.md), [notifications and diagnostic codes](outcomes/src/Axiotypic.Notifications/README.md) |
 | `plot/` | [Statistical figures](plot/src/Axiotypic.Plot/README.md) and [F# functions for composing them](plot/src/Axiotypic.Plot.FSharp/README.md) (in development, no package yet) |
 | `typography/` | [Font reading, text shaping and line layout](typography/src/Axiotypic.Typography/README.md) (in development, no package yet) |
 | `values/` | [Primitives](values/src/Axiotypic.Values.Primitives/README.md), [value types and quantities](values/src/Axiotypic.Values/README.md), [F# units of measure](values/src/Axiotypic.Values.FSharp/README.md), [abstractions](values/src/Axiotypic.Values.Abstractions/README.md) and [source generators](values/src/Axiotypic.Values.Generators/README.md) |
+| `values-efcore/` | [EF Core value converters for value types and quantities](values-efcore/src/Axiotypic.Values.EntityFrameworkCore/README.md) |
 
 ### Layout of a family
 
@@ -82,7 +85,8 @@ the question.
 The [plotting plan](docs/plotting-plan.md) builds on Numerics as the first consumer of both libraries.
 It covers [C# and F# APIs](docs/plotting-api.md), [rendering and WinUI integration](docs/plotting-rendering.md)
 and parallel workstreams for an SVG-first release. The [implementation plan](docs/plotting-implementation-plan.md)
-lists the pull requests for all three families in order.
+lists the pull requests for all three families in order. The [contract signatures](docs/plotting-contracts/README.md)
+show the types that the families share, and a script compiles the examples against them.
 
 The [documentation site proposal](docs/documentation-site.md) sets out a public site built with Quarto and docfx,
 with citations to original sources and a preview for each documentation pull request.
@@ -119,9 +123,17 @@ To remove a shipped API, copy its line to `PublicAPI.Unshipped.txt` and put `*RE
 type or nullability is a removal and an addition, and so is a renamed parameter. These changes can break callers, so
 explain them in the pull request. To remove an API that has not shipped, delete its line.
 
-F# libraries declare their public API in signature files, and source generators have none. A library that is not
-published has no lists. Before you publish one, add both files with the single line `#nullable enable`, then record
-its API.
+F# libraries declare their public API in signature files, and source generators have none.
+
+A library in development, with `IsPackable` set to `false`, needs no lists. To review its API before the first release,
+draft them:
+
+1. Set `TrackPublicApi` and `RequireDocumentation` to `true` in the project. The build then checks the API and its
+   documentation as it would for a package.
+2. Add both files with the single line `#nullable enable`, then record the API as above.
+
+Everything stays in `PublicAPI.Unshipped.txt`. A release leaves that list alone until `IsPackable` is `true`. Remove
+both properties when you publish the library.
 
 ### Check spelling and lint
 
@@ -153,7 +165,7 @@ documentation, comments and names. Put a correct word that the dictionaries lack
 
 ### Validate packages
 
-Use PowerShell 7.2 or later and a checkout with release tags. The first two scripts test the package and
+Use PowerShell 7.2 or later, the .NET SDK and a checkout with release tags. The first two scripts test the package and
 release rules. The [Measurements checks](measurements/eng/README.md) compare the public APIs of all three
 Measurements packages with their baseline release and exercise standalone C# and F# consumers using a local NuGet
 feed. None of them needs package credentials.
@@ -217,8 +229,8 @@ The [versioning policy](docs/versioning.md) sets out how the shared version chan
 To release, follow [publish a release](docs/versioning.md#publish-a-release):
 
 1. Set `AxiotypicVersion` in [`eng/Version.props`](eng/Version.props). Run `./eng/api/Set-ShippedApi.ps1` in
-   PowerShell 7.4 or later to move every library's API changes to its [shipped list](#public-api-baselines). Merge
-   both changes to `main`.
+   PowerShell 7.4 or later to move every published library's API changes to its
+   [shipped list](#public-api-baselines). Merge both changes to `main`.
 2. Tag the merge commit `v<version>` and push the tag.
 
 `publish.yml` checks that the tag is on `main`, matches the version, advances past every earlier release and has
@@ -237,6 +249,12 @@ without pushing.
   `pnpm lint` checks the formatting of F# and everything that is not C# or F#.
 - **Package versions are central,** in `Directory.Packages.props`. The .NET tools' versions are in
   `dotnet-tools.json`.
+- **`main` is protected.** Every change needs a pull request, a squash merge and passing checks: the five builds in
+  [`ci.yml`](.github/workflows/ci.yml), and [`lint.yml`](.github/workflows/lint.yml). No one can bypass this. A GitHub
+  ruleset lists the checks by name, and a build's name includes its runner. If a change renames a check, an
+  administrator must update the ruleset before it can merge.
+- **Prose does not start a build.** If a change touches only Markdown and `cspell.config.yaml`, CI skips the five
+  builds, and GitHub counts them as passed. Lint still runs. It also compiles the examples on the plotting pages.
 
 ## License
 

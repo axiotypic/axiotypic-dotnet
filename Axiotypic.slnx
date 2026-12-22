@@ -22,6 +22,10 @@
     <Project Path="globalization/src/Axiotypic.Globalization/Axiotypic.Globalization.csproj" />
     <Project Path="globalization/test/Axiotypic.Globalization.Tests/Axiotypic.Globalization.Tests.csproj" />
   </Folder>
+  <Folder Name="/Globalization EF Core/">
+    <Project Path="globalization-efcore/src/Axiotypic.Globalization.EntityFrameworkCore/Axiotypic.Globalization.EntityFrameworkCore.csproj" />
+    <Project Path="globalization-efcore/test/Axiotypic.Globalization.EntityFrameworkCore.Tests/Axiotypic.Globalization.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
   <Folder Name="/Language/">
     <Project Path="language/src/Axiotypic.Language.Annotations/Axiotypic.Language.Annotations.csproj" />
     <Project Path="language/test/Axiotypic.Language.Annotations.Tests/Axiotypic.Language.Annotations.Tests.csproj" />
@@ -60,8 +64,8 @@
   <Folder Name="/Numerics/">
     <Project Path="numerics/src/Axiotypic.Numerics.GaussianProcesses/Axiotypic.Numerics.GaussianProcesses.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.GaussianProcesses.Tests/Axiotypic.Numerics.GaussianProcesses.Tests.csproj" />
-    <Project Path="numerics/src/Axiotypic.Modelling/Axiotypic.Modelling.csproj" />
-    <Project Path="numerics/test/Axiotypic.Modelling.Tests/Axiotypic.Modelling.Tests.csproj" />
+    <Project Path="numerics/src/Axiotypic.Modeling/Axiotypic.Modeling.csproj" />
+    <Project Path="numerics/test/Axiotypic.Modeling.Tests/Axiotypic.Modeling.Tests.csproj" />
     <Project Path="numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.Regression.Tests/Axiotypic.Numerics.Regression.Tests.csproj" />
     <Project Path="numerics/src/Axiotypic.Numerics.Ranges/Axiotypic.Numerics.Ranges.csproj" />
@@ -73,6 +77,10 @@
     <Project Path="numerics/test/Axiotypic.Numerics.Tests/Axiotypic.Numerics.Tests.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.FSharp.Tests/Axiotypic.Numerics.FSharp.Tests.fsproj" />
     <Project Path="numerics/benchmarks/Axiotypic.Numerics.Benchmarks/Axiotypic.Numerics.Benchmarks.csproj" />
+  </Folder>
+  <Folder Name="/OpenAPI/">
+    <Project Path="openapi/src/Axiotypic.OpenApi/Axiotypic.OpenApi.csproj" />
+    <Project Path="openapi/test/Axiotypic.OpenApi.Tests/Axiotypic.OpenApi.Tests.csproj" />
   </Folder>
   <Folder Name="/Outcomes/">
     <Project Path="outcomes/src/Axiotypic.Notifications/Axiotypic.Notifications.csproj" />
@@ -103,5 +111,9 @@
     <Project Path="values/test/Axiotypic.Values.FSharp.Tests/Axiotypic.Values.FSharp.Tests.fsproj" />
     <Project Path="values/test/Axiotypic.Values.Tests/Axiotypic.Values.Tests.csproj" />
     <Project Path="values/test/Axiotypic.Values.TestValues/Axiotypic.Values.TestValues.csproj" />
+  </Folder>
+  <Folder Name="/Values EF Core/">
+    <Project Path="values-efcore/src/Axiotypic.Values.EntityFrameworkCore/Axiotypic.Values.EntityFrameworkCore.csproj" />
+    <Project Path="values-efcore/test/Axiotypic.Values.EntityFrameworkCore.Tests/Axiotypic.Values.EntityFrameworkCore.Tests.csproj" />
   </Folder>
 </Solution>

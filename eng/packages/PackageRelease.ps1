@@ -45,16 +45,29 @@ function Assert-VersionAdvance {
   }
 }
 
+function Get-PendingApiList {
+  # The unshipped lists that hold changes, for the libraries that a release publishes. A library in development can
+  # draft its API before its first release. Its IsPackable is false, so a release leaves its lists alone.
+  param([string] $Root)
+  foreach ($file in Get-ChildItem -Path "$Root/*/src/*/PublicAPI.Unshipped.txt") {
+    if (!@(Get-Content -LiteralPath $file.FullName | Where-Object { $_ -and $_ -cne '#nullable enable' }).Count) {
+      continue
+    }
+    # Ask MSBuild for the value that the release packs with. The project file alone can hold a condition or a
+    # property, or leave the value to a file that it imports.
+    $project = "$($file.DirectoryName)/$($file.Directory.Name).csproj"
+    $packable = dotnet msbuild $project -getProperty:IsPackable -p:Configuration=Release
+    if ($LASTEXITCODE) { throw "Cannot read IsPackable from $project. $packable" }
+    if ("$packable".Trim() -ne 'false') { $file }
+  }
+}
+
 function Assert-ApiShipped {
   # The release pull request runs eng/api/Set-ShippedApi.ps1, which leaves each unshipped list with its header alone.
   param([string] $Root)
-  $pending = foreach ($file in Get-ChildItem -Path "$Root/*/src/*/PublicAPI.Unshipped.txt") {
-    if (@(Get-Content -LiteralPath $file.FullName | Where-Object { $_ -and $_ -cne '#nullable enable' }).Count) {
-      $file.Directory.Name
-    }
-  }
+  $pending = @(Get-PendingApiList $Root | ForEach-Object { $_.Directory.Name })
   if ($pending) {
-    throw "Run eng/api/Set-ShippedApi.ps1 to ship the API changes in $(@($pending) -join ', ')."
+    throw "Run eng/api/Set-ShippedApi.ps1 to ship the API changes in $($pending -join ', ')."
   }
 }
 

@@ -10,8 +10,9 @@
 
   <!-- Public API baselines. A published C# library lists its public API in PublicAPI.Shipped.txt and
        PublicAPI.Unshipped.txt, and the build fails when the code and the lists differ. Source generators
-       have no API for callers, and F# libraries declare theirs in signature files. -->
-  <ItemGroup Condition=" '$(IsPackable)' == 'true' and '$(MSBuildProjectExtension)' == '.csproj' and !$(MSBuildProjectName.EndsWith('.Generators')) ">
+       have no API for callers, and F# libraries declare theirs in signature files. A library that is close
+       to its first release sets TrackPublicApi to true, and drafts its API in the unshipped list. -->
+  <ItemGroup Condition=" ('$(IsPackable)' == 'true' or '$(TrackPublicApi)' == 'true') and '$(MSBuildProjectExtension)' == '.csproj' and !$(MSBuildProjectName.EndsWith('.Generators')) ">
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
   </ItemGroup>
 

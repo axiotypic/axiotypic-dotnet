@@ -1,8 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Modelling;
-using static Axiotypic.Modelling.Formulas.SeriesFormula;
+using Axiotypic.Modeling;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -14,7 +14,7 @@ public sealed class BinomialFitTests
         var group = Series.Create(["A", "A", "A", "B", "B", "B", "C", "C", "C"],
             name: "group", categories: new CategorySet<string>(["A", "B", "C"]));
         var hits = Series.Create([2, 3, 4, 3, 5, 7, 4, 6, 8], name: "hits");
-        return Binomial(hits, 10).On(Intercept + Continuous(age, Centre.Mean) * Categorical(group, coding));
+        return Binomial(hits, 10).On(Intercept + Continuous(age, Center.Mean) * Categorical(group, coding));
     }
 
     [Fact]

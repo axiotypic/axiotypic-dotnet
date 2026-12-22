@@ -28,7 +28,7 @@ passed between F# and C# without conversion.
 
 | Task | Package |
 | --- | --- |
-| Construct a design or formula | `Axiotypic.Modelling` |
+| Construct a design or formula | `Axiotypic.Modeling` |
 | Fit a frequentist model | `Axiotypic.Numerics.Regression` |
 | Build a Bayesian graph using `Model` directly | `Axiotypic.Bayesian` |
 | Compose Bayesian model fragments with `bayes` | `Axiotypic.Bayesian.FSharp` |
@@ -64,13 +64,13 @@ compiled graph against the builder. Given the named age and group series above, 
 Gaussian specification looks like this.
 
 ```fsharp
-open Axiotypic.Modelling
-open type Axiotypic.Modelling.Formulas.SeriesFormula
+open Axiotypic.Modeling
+open type Axiotypic.Modeling.Formulas.SeriesFormula
 
 let score = Series.Create([| 2.; 3.; 4.; 3.; 5.; 7.; 4.; 6.; 8. |], name = "score")
 let spec = Gaussian(score).On(Intercept + Cross(age, group), Link.Identity)
-let centred = Continuous(age, centre = Centre.Mean)
-let adjusted = Gaussian(score).On(Intercept + centred * Effect(group), Link.Identity)
+let centered = Continuous(age, center = Center.Mean)
+let adjusted = Gaussian(score).On(Intercept + centered * Effect(group), Link.Identity)
 ```
 
 ## Compose a formula
@@ -80,9 +80,9 @@ The series supply the input names, types and level set. The local function close
 and link, leaving a single argument for the pipeline.
 
 ```fsharp
-open Axiotypic.Modelling
+open Axiotypic.Modeling
 open Axiotypic.Numerics.Regression
-open type Axiotypic.Modelling.Formulas.SeriesFormula
+open type Axiotypic.Modeling.Formulas.SeriesFormula
 
 let specFor predictors =
     Binomial(successes, trials).On(predictors, Link.Logit)

@@ -241,13 +241,13 @@ splitting leaks information. Carry the resulting schema into prediction and call
 for new frames. Bind an explicit intercept exactly once and keep offsets separate.
 
 Preserve the scaling policy of the step that owns the transformation. For a Learning scaler,
-request unscaled continuous columns from Modelling. For a recipe that specifies Modelling's
+request unscaled continuous columns from Modeling. For a recipe that specifies Modeling's
 scaling, apply the fitted design schema directly. Reject two scaling requests for the same column.
 
 | Owner | Spread | Constant column |
 | --- | --- | --- |
 | Learning `Standardize` | Population standard deviation (divisor n) | Center and store scale one. New values are measured from the training constant. |
-| Modelling `Scale.SampleStandardDeviation` | Sample standard deviation (divisor n − 1) | Reject a zero or undefined divisor. Report the column and training fold. |
+| Modeling `Scale.SampleStandardDeviation` | Sample standard deviation (divisor n − 1) | Reject a zero or undefined divisor. Report the column and training fold. |
 
 Check both paths with `[0, 2]` (scales 1 and √2), `[3, 3]` and a single training row.
 Persist the choice and learned values with the model. Never switch policies to recover a failed fold.

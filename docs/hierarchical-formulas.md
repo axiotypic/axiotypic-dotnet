@@ -4,7 +4,7 @@
 and [F# checks](design-graph.fsx). The [F# computation expression](bayesian-fsharp-api.md) uses the same graph.
 
 Use `Varying(terms, group, covariance)` in the
-[formula API](statistical-modelling.md#composing-a-model-with-operators) in `Axiotypic.Modelling`.
+[formula API](statistical-modelling.md#composing-a-model-with-operators) in `Axiotypic.Modeling`.
 Use `terms | group` as optional C# syntax for the default covariance. The formula describes which
 coefficients vary together and how observations share them. Priors and fitting methods belong to the
 inference packages.
@@ -34,8 +34,8 @@ glmer(cbind(successes, trials - successes) ~ 1 + age10 + (1 + age10 | school),
 ### C# with Numerics series
 
 ```csharp
-using Axiotypic.Modelling;
-using static Axiotypic.Modelling.Formulas.SeriesFormula;
+using Axiotypic.Modeling;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 var line = Intercept + age10;
 var counts = Binomial(successes, trials);
@@ -58,8 +58,8 @@ consistent. The diagonal specification reproduces the covariance assumptions in 
 ### F# with the same series
 
 ```fsharp
-open Axiotypic.Modelling
-open type Axiotypic.Modelling.Formulas.SeriesFormula
+open Axiotypic.Modeling
+open type Axiotypic.Modeling.Formulas.SeriesFormula
 
 let line = Intercept + Effect age10
 let counts = Binomial(successes, trials)

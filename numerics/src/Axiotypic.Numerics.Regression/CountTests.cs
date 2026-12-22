@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -52,7 +52,7 @@ public readonly record struct ScoreTest(double Statistic, int DegreesOfFreedom, 
 }
 
 // Permuting observations with the same null model row leaves the restricted fit and
-// information matrix invariant. Factorise once and permute the score contributions.
+// information matrix invariant. Factorize once and permute the score contributions.
 internal sealed class CountScore
 {
     private readonly CountFit _fit;

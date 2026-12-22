@@ -82,18 +82,46 @@ Bold and oblique faces can follow as further resources in the same package when 
 | --- | --- |
 | `FontFace` | An immutable snapshot of supplied font data, face index, supported formats, design metrics, character coverage and outline lookup |
 | `FontSet` | Explicit ordered faces and fallback rules. A single face is sufficient. No process-wide mutable catalog. |
-| `TextStyle` | Face or set, positive finite em size and direction. Language-specific shaping and feature overrides require verified engine support. |
-| `TextLine` | Original text, baseline-relative bounds, advance, ascent, descent, visual runs, logical ranges and diagnostics |
-| `GlyphRun` | One resolved font instance, script, direction, language, glyphs in declared order and cluster mapping |
+| `TextStyle` | Face or set, positive finite em size, direction and whether unsupported text is rejected or replaced. Language-specific shaping and feature overrides require verified engine support. |
+| `TextLine` | Original text, ink bounds, advance, ascent, descent, visual runs, logical ranges and diagnostics |
+| `TextBounds` | Left, top, right and bottom, measured from the start of the baseline with y pointing down. Typography has its own type because `RectD` belongs to Drawing. |
+| `GlyphRun` | One face and em size, script, direction, language, glyphs in declared order and cluster mapping |
 | `PositionedGlyph` | Face-local glyph ID, origin relative to the baseline, offset, advance and cluster reference |
 | `GlyphOutline` | Ordered contours in unscaled font units with move, line, quadratic, cubic and close operations. No color or drawing types. |
+| `TextDiagnostic` | A code, a message, a UTF-16 range and, where one applies, a script. Callers test the code and never the message. |
 | `TextBlock`, later | Lines, baselines, paragraph level, height, width constraints and a logical-to-visual position map |
 
-Expose `TextLayout.SingleLine` as the ordinary call. Provide a `Try` form returning structured
-diagnostics for a missing glyph, unsupported script, invalid text, unsupported font or resource
-limit. Include UTF-16 start and length where relevant. Offer an F# `Result` helper if callers would
-otherwise have to unpack several out parameters. Report an unsupported feature or language
-request explicitly. Supply read-only views of owned arrays and
+The [contract signatures](plotting-contracts/README.md) hold the types that Drawing and Plot use as C#
+that compiles.
+
+Expose `TextLayout.SingleLine` as the ordinary call. It throws a `TypographyException` that holds the
+diagnostics. `TextLayout.TrySingleLine` returns the same diagnostics as values, for a missing glyph,
+unsupported script, invalid text or resource limit. F# reads its results by pattern. `FontFace.Load`
+throws the same exception for a font that the library does not support.
+
+```csharp
+if (TextLayout.TrySingleLine(label, style, out var line, out var diagnostics))
+{
+    Console.WriteLine(line.Advance);
+}
+else
+{
+    foreach (var diagnostic in diagnostics)
+    {
+        Console.WriteLine($"{diagnostic.Code} at {diagnostic.Start}, length {diagnostic.Length}");
+    }
+}
+```
+
+```fsharp
+match TextLayout.TrySingleLine(label, style) with
+| true, NonNull line, _ -> printfn "%g" line.Advance
+| _, _, diagnostics ->
+    for diagnostic in diagnostics do
+        printfn "%A at %d, length %d" diagnostic.Code diagnostic.Start diagnostic.Length
+```
+
+Report an unsupported feature or language request explicitly. Supply read-only views of owned arrays and
 synchronous span access for high-volume rendering. Use explicit names for array, span and stream
 factories when overloads would be ambiguous in F#.
 
@@ -120,6 +148,8 @@ only the raw outlines. Apply the picture transform last. Represent ascent and de
 distances from the baseline, line gap separately, and ink as the union of positioned outline
 bounds. Report logical advance including trailing whitespace. An empty line has zero advance and
 no ink, with the selected face's line metrics. A space has advance but may have no outline.
+`TextLine.InkBounds` is a `TextBounds?`, with no value when the line has no ink. A zero rectangle
+at the origin would stretch any bounds that it is combined with.
 
 The [standalone reference](drawing-typography-reference.fsx) uses a synthetic face at 1000 units
 per em, size 20, baseline (40, 60) and advance 650. Its ink ranges from −50 to 550 in x and
@@ -234,7 +264,8 @@ its script.
 **A declined run stops the line.** `TextLayout.SingleLine` fails with the source range, the
 script and the faces tried. It never returns a line with some glyphs missing or a string
 shaped by a default path that is wrong for the script. A caller can ask for a visible
-replacement glyph, and the line then lists the replaced ranges.
+replacement glyph by setting `TextStyle.UnsupportedText` to `Replace`, and the line then lists
+the replaced ranges.
 [Plot](plotting-api.md#errors-rendering-and-updates) passes both choices through.
 
 Pin the [Unicode data](https://www.unicode.org/reports/tr44/) and matching tests together. Record

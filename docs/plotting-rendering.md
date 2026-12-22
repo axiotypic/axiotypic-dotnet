@@ -19,7 +19,7 @@ flowchart TD
     Data --> Layout["Portable scales, text and layout"]
     Typography["Typography measures labels"] --> Layout
     Layout --> Scene["Drawing.Picture"]
-    Layout --> Queries["Plot transforms and hit regions"]
+    Layout --> Queries["Plot transforms, and later hit regions"]
     Scene --> SVG["SVG"]
     Scene -->|next increment| Bitmap["Bitmap in memory"]
     Bitmap --> PNG["PNG stream"]
@@ -39,7 +39,7 @@ make the same figure disagree across hosts.
 | Input → layer | Typed column, logical length, validity, label, category metadata, unit if known, source and row keys | Storage layout, record projections and tensor traversal |
 | Layer → prepared panel | Stable IDs, mark kind, named channels, group and path breaks, resolved domains, scale kind, styles, exact tables, source mapping, description and diagnostics | Statistical algorithms, host object model, text metrics |
 | Panel → portable layout | Domain, requested ticks and formats, panel constraints, viewport, theme, locale, time zone and measured text | Tick density, margins, clipping, display resolution |
-| Layout → drawing | A `Picture` of paths, rectangles, symbols and positioned text. Plot retains hit regions and domain transforms. | SVG encoding, raster surface and device scale |
+| Layout → drawing | A `Picture` of paths, rectangles, symbols and positioned text. Plot retains the domain transforms, and later the hit regions. | SVG encoding, raster surface and device scale |
 | Prepared panel → native adapter | Capability result or a validated plan for axes, data handles, series, styles and updates | SDK version, projection into WinRT collections and host lifetime |
 
 Drawing owns the internal commands. Expose read-only prepared panels for inspection
@@ -127,7 +127,7 @@ channel, source map and table as plain text. It references neither Drawing nor T
 
 Plot owns mappings from numerical results to marks and guides. General-purpose histogram or
 empirical distribution kernels belong in Numerics when they have independent callers and tests.
-Start with a small reviewed implementation for explicit edges. Do not make future modelling,
+Start with a small reviewed implementation for explicit edges. Do not make future modeling,
 Bayesian or learning packages prerequisites. Their adapters can later supply prediction grids,
 draws, weights and labeled intervals.
 
@@ -264,8 +264,8 @@ following layout steps.
 2. Resolve the panel rectangle and domain transforms. Record clipped, ordered batches of marks
    into a [picture](drawing.md#a-small-recording-api). Keep data in the prepared figure. The
    picture needs only logical coordinates and paint. Add text using the Drawing.Text bridge.
-3. Return `PlotLayout` containing the frozen `Picture` and the corresponding plot transforms and
-   hit index. A scale change from 1× to 2× during export reuses the picture. A change in logical
+3. Return `PlotLayout` containing the frozen `Picture` and the corresponding plot transforms. Add the
+   hit index with its first user. A scale change from 1× to 2× during export reuses the picture. A change in logical
    width can move ticks and needs a fresh layout. A filter change can also change statistics.
 
 Test the report label and the same glyphs on a rotated axis. A discrepancy in glyph positions
