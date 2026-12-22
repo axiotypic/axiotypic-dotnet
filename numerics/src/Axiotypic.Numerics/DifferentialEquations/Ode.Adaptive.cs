@@ -53,13 +53,10 @@ public static partial class Ode
             scratch[i] = Math.FusedMultiplyAdd(h, derivative[i], y[i]);
         }
 
-        if (!EvaluateDerivative(function, time, scratch, probe, ref evaluations))
-        {
-            return OdeStatus.NonFiniteDerivative;
-        }
-
+        // A probe outside the domain says nothing about the second derivative.
         var changeNorm = 0.0;
-        for (var i = 0; i < n; i++)
+        var length = EvaluateDerivative(function, time, scratch, probe, ref evaluations) ? n : 0;
+        for (var i = 0; i < length; i++)
         {
             var change = (probe[i] - derivative[i]) / ProbeScale(options, i, y[i]);
             changeNorm = double.Hypot(changeNorm, change);

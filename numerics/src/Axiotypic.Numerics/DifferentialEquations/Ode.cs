@@ -370,9 +370,16 @@ public static partial class Ode
                     ? AdaptiveStep(options.Method, function, t, end, y, next, stages, scratch, options,
                         ref _evaluations, out error)
                     : FixedStep(options.Method, function, t, end, y, next, stages, scratch, ref _evaluations);
-                if (status != OdeStatus.Converged || !VectorKernels.AllFinite(next) || double.IsNaN(error))
+                var finite = status == OdeStatus.Converged && VectorKernels.AllFinite(next) && !double.IsNaN(error);
+                if (!finite)
                 {
-                    return Finish(t, y, OdeStatus.NonFiniteDerivative);
+                    if (!adaptive)
+                    {
+                        return Finish(t, y, OdeStatus.NonFiniteDerivative);
+                    }
+
+                    // A trial stage can leave the domain although the solution stays inside. Shorten the step.
+                    error = double.PositiveInfinity;
                 }
 
                 if (adaptive)
@@ -390,7 +397,7 @@ public static partial class Ode
 
                         if (step < options.MinStep || step == 0 || step >= Math.Abs(h))
                         {
-                            return Finish(t, y, OdeStatus.StepSizeUnderflow);
+                            return Finish(t, y, finite ? OdeStatus.StepSizeUnderflow : OdeStatus.NonFiniteDerivative);
                         }
 
                         retry = true;

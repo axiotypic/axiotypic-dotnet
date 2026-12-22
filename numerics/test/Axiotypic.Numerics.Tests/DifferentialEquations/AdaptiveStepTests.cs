@@ -213,19 +213,54 @@ public sealed class AdaptiveStepTests
         Assert.Equal(-double.Epsilon, result.FinalTime);
     }
 
+    // The solutions stay positive, but trial stages reach states where the root or logarithm is NaN.
+    // SciPy's solve_ivp shortens the step too, and gives these values with the same tolerances.
     [Theory]
-    [InlineData(OdeMethod.RK23, 2)]
-    [InlineData(OdeMethod.RK45, 2)]
-    [InlineData(OdeMethod.RK23, 5)]
-    [InlineData(OdeMethod.RK45, 8)]
-    public void NonFiniteProbeOrEndpointStopsImmediately(OdeMethod method, int failedCall)
+    [InlineData(OdeMethod.RK45, 2.5378049418e-5)]
+    [InlineData(OdeMethod.RK23, 7.590076713e-6)]
+    public void ATrialBelowZeroShortensTheStepForASquareRoot(OdeMethod method, double expected)
+    {
+        var options = new OdeOptions { Method = method, RelativeTolerance = 1e-3, AbsoluteTolerance = 1e-6 };
+        var result = Ode.Solve(static (_, y) => -Math.Sqrt(y), 0, 1, 1.99, options);
+        Assert.Equal(OdeStatus.Converged, result.Status);
+        Assert.True(result.RejectedSteps > 0);
+        Assert.Equal(expected, result.FinalValue, 1e-12);
+    }
+
+    [Theory]
+    [InlineData(OdeMethod.RK45, 1000, 1e-3, 1e-6, 0, 1.0001090888808)]
+    [InlineData(OdeMethod.RK45, 20, 1e-6, 1e-9, 0.5, 1.0000000646742377)]
+    [InlineData(OdeMethod.RK23, 20, 1e-6, 1e-9, 0.5, 1.0000005846047)]
+    public void ATrialBelowZeroShortensTheStepForALogarithm(OdeMethod method, double rate, double relative,
+        double absolute, double initialStep, double expected)
+    {
+        var options = new OdeOptions
+        {
+            Method = method,
+            RelativeTolerance = relative,
+            AbsoluteTolerance = absolute,
+            InitialStep = initialStep,
+        };
+        var result = Ode.Solve((_, y) => -rate * Math.Log(y), 0, 2, 1, options);
+        Assert.Equal(OdeStatus.Converged, result.Status);
+        Assert.True(result.RejectedSteps > 0);
+        Assert.Equal(expected, result.FinalValue, 1e-11);
+    }
+
+    [Theory]
+    [InlineData(OdeMethod.RK23)]
+    [InlineData(OdeMethod.RK45)]
+    public void ADerivativeThatIsNeverFiniteStopsAtTheSmallestStep(OdeMethod method)
     {
         var calls = 0;
-        var result = Ode.Solve((_, _) => ++calls == failedCall ? double.NaN : 1,
-            0, 1, 1, new OdeOptions { Method = method });
+        var result = Ode.Solve((t, _) =>
+        {
+            calls++;
+            return t == 0 ? 1 : double.NaN;
+        }, 0, 1, 3, new OdeOptions { Method = method });
         Assert.Equal(OdeStatus.NonFiniteDerivative, result.Status);
-        Assert.Equal(failedCall, result.Evaluations);
-        Assert.Equal(failedCall, calls);
+        Assert.Equal(calls, result.Evaluations);
+        Assert.InRange(calls, 3, 1000);
         Assert.Equal(0, result.AcceptedSteps);
         Assert.Equal(0, result.FinalTime);
         Assert.Equal(1, result.FinalValue);
