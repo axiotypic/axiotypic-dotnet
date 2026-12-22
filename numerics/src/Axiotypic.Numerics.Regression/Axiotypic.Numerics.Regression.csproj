@@ -2,8 +2,10 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Regression fits and inference for Axiotypic model specifications.</Description>
-    <!-- Not packaged yet. -->
+    <!-- Not packaged yet. The build already checks the API and its documentation for the first release. -->
     <IsPackable>false</IsPackable>
+    <RequireDocumentation>true</RequireDocumentation>
+    <TrackPublicApi>true</TrackPublicApi>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.Modelling/Axiotypic.Modelling.csproj" />
