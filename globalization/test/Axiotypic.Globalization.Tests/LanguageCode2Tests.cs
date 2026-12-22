@@ -50,7 +50,7 @@ public sealed class LanguageCode2Tests
     }
 
     [Fact]
-    public void NormalisesUpperCaseOnInput()
+    public void NormalizesUpperCaseOnInput()
     {
         var code = LanguageCode2.FromAsciiChar2(new AsciiChar2("EN"));
         Assert.Equal(LanguageCode2.English, code);

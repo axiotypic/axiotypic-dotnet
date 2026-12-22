@@ -598,7 +598,7 @@ public class LanguageTagTests
 
     [Theory]
     [MemberData(nameof(ValidLanguageTags))]
-    public void ToString_as_initialised(string tag)
+    public void ToString_as_initialized(string tag)
     {
         ArgumentNullException.ThrowIfNull(tag);
         Assert.Equal(tag.ToLowerInvariant(), LanguageTag.ParseInvariant(tag.ToLowerInvariant()).ToString());
@@ -734,7 +734,7 @@ public class LanguageTagTests
     }
 
     [Fact]
-    public void NormalisedFormatRejectsShortBuffersWithoutWriting()
+    public void NormalizedFormatRejectsShortBuffersWithoutWriting()
     {
         Span<char> characters = stackalloc char[4];
         Span<byte> bytes = stackalloc byte[4];
@@ -779,7 +779,7 @@ public class LanguageTagTests
     }
 
     [Fact]
-    public void ValidationHonoursTheLengthLimitForAsciiCharactersAndBytes()
+    public void ValidationHonorsTheLengthLimitForAsciiCharactersAndBytes()
     {
         var tag = (AsciiString)"en-x-abcdefgh-abcdefgh-abcdefgh-abc";
         Assert.Equal(LanguageTag.MaxLength, tag.Length);

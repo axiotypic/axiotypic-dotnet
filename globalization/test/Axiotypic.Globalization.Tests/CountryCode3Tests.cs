@@ -8,7 +8,7 @@ namespace Axiotypic.Globalization.Tests;
 public class CountryCode3Tests
 {
     [Fact]
-    public void NormalisesLowerCaseAndRejectsUnassignedCodes()
+    public void NormalizesLowerCaseAndRejectsUnassignedCodes()
     {
         Assert.Equal(CountryCode3.UnitedKingdom, CountryCode3.ParseInvariant("gbr"));
         Assert.False(CountryCode3.TryParse("ZZZ", CultureInfo.InvariantCulture, out _));
