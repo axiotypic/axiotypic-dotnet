@@ -25,18 +25,20 @@ If you replace `CreateSchemaReferenceId`, do so before this call.
 | `Identifier`, `Tag`, `UriSlug`, `CountryCode` and other text values | `string`, with a format named after the type, such as `uri-slug`, and any maximum length |
 | `LanguageTag` | `string`, format `bcp47` |
 | `CurrencyCode` | `string` of three characters, format `iso4217` |
-| `Money` | `object` with the strings `amount` and `currency` |
+| `Money` | `object` with the strings `amount` and `currency`. An unset value has an empty currency. |
 | `DiagnosticCode` | `string` with a pattern and length limits |
 | `NotificationLevel`, and types that implement `IEnumeratedValue<TSelf>` | The allowed values, as `enum` |
 | Types that use a numeric converter, such as `JsonInt32ValueConverter<TValue>` | `integer` or `number`, with its format |
 | `YearDate` | `integer` or `string` |
-| `Mass` | `string`, format `mass` |
+| `Length`, `Mass`, `Volume` | `string`, format `length`, `mass` or `volume` |
 | `BinaryValue` | `string`, format `byte` |
 
 - **Collections.** An array of value types says what its items are, including a collection whose own converter takes the
   item's converter as a type argument.
 - **Converters on properties.** A property can name another converter, such as `JsonStringMoneyConverter`. Its schema
   describes what that converter writes, and is written in place instead of referring to the type's component.
+- **Limits on properties.** A property can be stricter than its type, for example with `[MaxLength(20)]`. Its schema has
+  the stricter limit, and is written in place too.
 - **Your own types.** A value type that uses a converter from `Axiotypic.Values` needs no more setup.
 
 ## Add or replace a schema

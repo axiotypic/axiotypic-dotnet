@@ -68,7 +68,8 @@ Console.WriteLine(JsonSerializer.Serialize(price));                // {"amount":
 - **Text.** The default format and `C` round to the minor unit. To store or exchange an amount as text, use `G` with the
   invariant culture, which keeps every digit.
 - **JSON.** The amount is a string, so that a reader that parses numbers as `double` cannot lose precision. To write
-  `"GBP 12.345"` instead, put `JsonStringMoneyConverter` on the property. Both converters read both forms.
+  `"GBP 12.345"` instead, put `JsonStringMoneyConverter` on the property. Both converters read both forms, and refuse
+  thousands separators.
 - **No currency.** `Money.Zero` has the code `XXX`. `default(Money)` has no code at all, which `IsDefault` reports.
 
 `CurrencyInfo` gives a currency's numeric code and minor unit, from the

@@ -7,12 +7,25 @@ using Axiotypic.Values.Primitives.Text.Json.Serialization;
 namespace Axiotypic.Globalization.Text.Json;
 
 /// <summary>
-/// JSON converter that reads and writes <see cref="Money"/> values as strings using the invariant culture.
+/// JSON converter that reads and writes <see cref="Money"/> values as strings using the invariant culture, such as
+/// <c>"GBP 1234.56"</c>.
 /// </summary>
+/// <remarks>
+/// Reads also accept the object form that <see cref="JsonObjectMoneyConverter"/> writes. An amount with thousands
+/// separators is refused.
+/// </remarks>
 public sealed class JsonStringMoneyConverter : SpanParsableCharWritingJsonConverter<Money>
 {
     /// <summary>The shared default instance.</summary>
     public static readonly JsonStringMoneyConverter Default = new();
+
+    /// <inheritdoc/>
+    public override Money Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        return reader.TokenType == JsonTokenType.StartObject
+            ? JsonObjectMoneyConverter.Default.Read(ref reader, typeToConvert, options)
+            : base.Read(ref reader, typeToConvert, options);
+    }
 
     /// <inheritdoc/>
     protected override IFormatProvider FormatProvider => CultureInfo.InvariantCulture;
@@ -45,6 +58,6 @@ public sealed class JsonStringMoneyConverter : SpanParsableCharWritingJsonConver
             return true;
         }
 
-        return base.TryParse(data, out value);
+        return Money.TryParse(data, JsonObjectMoneyConverter.AmountNumberStyle, FormatProvider, out value);
     }
 }

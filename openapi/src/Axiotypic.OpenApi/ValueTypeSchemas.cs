@@ -6,7 +6,9 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json.Nodes;
 using Axiotypic.Globalization;
+using Axiotypic.Globalization.Text.Json;
 using Axiotypic.Notifications;
+using Axiotypic.Notifications.Text.Json.Serialization;
 using Axiotypic.Values;
 using Axiotypic.Values.Primitives;
 using Axiotypic.Values.Primitives.Text.Json.Serialization;
@@ -26,7 +28,7 @@ internal static class ValueTypeSchemas
     private static readonly string[] s_notificationLevels = ["trace", "debug", "information", "warning", "error", "critical"];
 
     /// <summary>
-    /// The types with a well-known format, or a shape that their converter does not reveal.
+    /// The types with a well-known format.
     /// </summary>
     public static Dictionary<Type, Func<OpenApiSchema>> CreateTypes()
     {
@@ -36,19 +38,6 @@ internal static class ValueTypeSchemas
             [typeof(Tag)] = () => Text("tag", example: "writing-card"),
             [typeof(LanguageTag)] = () => Text("bcp47", example: "en-GB"),
             [typeof(CurrencyCode)] = CreateCurrencyCode,
-            [typeof(Money)] = CreateMoney,
-            [typeof(DiagnosticCode)] = () => Text(
-                "diagnostic-code",
-                example: "ABC123456",
-                pattern: "^[A-Z]{3,4}[0-9]{6,8}$",
-                minLength: DiagnosticCode.MinLength,
-                maxLength: DiagnosticCode.MaxLength),
-            // The framework lists an enum's values only for its own string converter. A test checks this list.
-            [typeof(NotificationLevel)] = () => new()
-            {
-                Type = JsonSchemaType.String,
-                Enum = [.. s_notificationLevels.Select(static level => JsonValue.Create(level))],
-            },
         };
     }
 
@@ -59,10 +48,31 @@ internal static class ValueTypeSchemas
     {
         return new()
         {
-            [typeof(JsonUtf8SpanSerializableValueConverter<,>)] = CreateText,
-            [typeof(JsonSpanSerializableValueConverter<,>)] = CreateText,
+            [typeof(JsonUtf8SpanSerializableValueConverter<,>)] = CreateBoundedText,
+            [typeof(JsonSpanSerializableValueConverter<,>)] = CreateBoundedText,
+            // Each value says how long it is, which can be longer than its type's usual maximum.
             [typeof(CharWritingJsonConverter<>)] = CreateText,
             [typeof(ByteWritingJsonConverter<>)] = CreateText,
+            // These always write within their type's maximum.
+            [typeof(JsonStringAsciiCharNConverter<>)] = CreateBoundedText,
+            [typeof(JsonStringCharNConverter<>)] = CreateBoundedText,
+            [typeof(JsonStringCountryCodeConverter)] = CreateBoundedText,
+            [typeof(JsonStringIdentifierConverter)] = CreateBoundedText,
+            [typeof(JsonStringLabelConverter)] = CreateBoundedText,
+            [typeof(JsonStringTagConverter)] = CreateBoundedText,
+            [typeof(JsonObjectMoneyConverter)] = static _ => CreateMoney(),
+            [typeof(JsonStringDiagnosticCodeConverter)] = static _ => Text(
+                "diagnostic-code",
+                example: "ABC123456",
+                pattern: "^[A-Z]{3,4}[0-9]{6,8}$",
+                minLength: DiagnosticCode.MinLength,
+                maxLength: DiagnosticCode.MaxLength),
+            // The framework lists an enum's values only for its own string converter. A test checks this list.
+            [typeof(JsonStringNotificationLevelConverter)] = static _ => new()
+            {
+                Type = JsonSchemaType.String,
+                Enum = [.. s_notificationLevels.Select(static level => JsonValue.Create(level))],
+            },
             [typeof(JsonStringYearDateConverter)] = static _ => new()
             {
                 Type = JsonSchemaType.Integer | JsonSchemaType.String,
@@ -72,6 +82,14 @@ internal static class ValueTypeSchemas
                 "mass",
                 example: "76.5g",
                 description: "An amount in grams followed by the unit abbreviation."),
+            [typeof(JsonStringLengthConverter)] = static _ => Text(
+                "length",
+                example: "12.5 mm",
+                description: "An amount in millimetres followed by the unit abbreviation."),
+            [typeof(JsonStringVolumeConverter)] = static _ => Text(
+                "volume",
+                example: "2 L",
+                description: "An amount followed by the unit abbreviation. A volume without units is an empty string."),
             [typeof(JsonStringBinaryValueBase64Converter)] = static _ => Text("byte", description: "Base64-encoded binary data."),
             [typeof(JsonStringBinaryValueHexConverter)] = static _ => Text("hex", description: "Hexadecimal-encoded binary data."),
             // Integers of 32 bits or fewer are int32. A uint64 can exceed int64, and neither float nor double describes
@@ -96,13 +114,23 @@ internal static class ValueTypeSchemas
     [UnconditionalSuppressMessage("Trimming", "IL2067:UnrecognizedReflectionPattern", Justification = TrimmingJustification)]
     public static OpenApiSchema CreateText(Type valueType)
     {
-        // JSON Schema counts Unicode code points. A value never has more of them than UTF-16 or UTF-8 code units, so
-        // either maximum is safe. A minimum is safe only for ASCII, where the counts are equal.
+        // JSON Schema counts Unicode code points, which are as many as the code units only for ASCII.
         return Text(
             CreateFormatName(valueType.Name),
-            minLength: IsAsciiValue(valueType) ? GetStaticInt32(valueType, "MinLength") : null,
-            maxLength: GetStaticInt32(valueType, nameof(ISpanSerializable<>.MaxSerializedCharLength))
-                ?? GetStaticInt32(valueType, nameof(IUtf8SpanSerializable<>.MaxSerializedByteLength)));
+            minLength: IsAsciiValue(valueType) ? GetStaticInt32(valueType, "MinLength") : null);
+    }
+
+    /// <summary>
+    /// Creates the schema of a value that is written as a string no longer than its type's maximum.
+    /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2067:UnrecognizedReflectionPattern", Justification = TrimmingJustification)]
+    private static OpenApiSchema CreateBoundedText(Type valueType)
+    {
+        // A value never has more code points than UTF-16 or UTF-8 code units, so either maximum is safe.
+        var schema = CreateText(valueType);
+        schema.MaxLength = GetStaticInt32(valueType, nameof(ISpanSerializable<>.MaxSerializedCharLength))
+            ?? GetStaticInt32(valueType, nameof(IUtf8SpanSerializable<>.MaxSerializedByteLength));
+        return schema;
     }
 
     /// <summary>
@@ -154,8 +182,11 @@ internal static class ValueTypeSchemas
 
     private static OpenApiSchema CreateMoney()
     {
+        // The default value is written as {"amount":"0","currency":""}.
         var currency = CreateCurrencyCode();
-        currency.Description = "The ISO 4217 currency code.";
+        currency.MinLength = null;
+        currency.Pattern = "^([A-Z]{3})?$";
+        currency.Description = "The ISO 4217 currency code. It is empty only for an unset value, whose amount is 0.";
 
         return new()
         {

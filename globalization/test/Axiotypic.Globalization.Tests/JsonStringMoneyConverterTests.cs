@@ -57,6 +57,46 @@ public class JsonStringMoneyConverterTests
         Assert.Equal(money.Amount, serialized.Amount);
     }
 
+    [Theory]
+    [InlineData("""{"amount":"12.345","currency":"GBP"}""")]
+    [InlineData("""{"currency":"GBP","amount":12.345}""")]
+    public void Deserialize_FromObjectForm(string json)
+    {
+        Assert.Equal(new Money(12.345m, CurrencyCode.BritishPound), JsonSerializer.Deserialize<Money>(json, s_options));
+    }
+
+    [Fact]
+    public void Deserialize_ReadsWhatTheDefaultConverterWrites()
+    {
+        Money[] values = [new(12.345m, CurrencyCode.BritishPound), default, new(-1m, CurrencyCode.Euro)];
+
+        Assert.Equal(values, JsonSerializer.Deserialize<Money[]>(JsonSerializer.Serialize(values), s_options));
+        Assert.Equal(values, JsonSerializer.Deserialize<Money[]>(JsonSerializer.Serialize(values, s_options)));
+    }
+
+    [Theory]
+    [InlineData("EUR 12,50")]
+    [InlineData("GBP 1,,2")]
+    [InlineData("GBP 1,234.56")]
+    [InlineData("12,50")]
+    public void Deserialize_WithThousandsSeparators_Throws(string text)
+    {
+        var json = JsonSerializer.Serialize(text);
+
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Money>(json, s_options));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Money>(json));
+    }
+
+    [Theory]
+    [InlineData("12")]
+    [InlineData("[]")]
+    [InlineData("null")]
+    [InlineData("""{"amount":"12,50","currency":"EUR"}""")]
+    public void Deserialize_FromAnotherForm_Throws(string json)
+    {
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Money>(json, s_options));
+    }
+
     [Fact]
     public void Serialize_ShouldNotLosePrecision()
     {

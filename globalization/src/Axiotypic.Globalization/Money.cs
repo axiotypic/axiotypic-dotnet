@@ -808,7 +808,12 @@ public readonly struct Money
     /// <returns><see langword="true"/> if parsing succeeded; otherwise <see langword="false"/>.</returns>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out Money result)
     {
-        if (decimal.TryParse(s, AmountNumberStyle, provider, out var noCurrencyAmount))
+        return TryParse(s, AmountNumberStyle, provider, out result);
+    }
+
+    internal static bool TryParse(ReadOnlySpan<char> s, NumberStyles amountStyle, IFormatProvider? provider, out Money result)
+    {
+        if (decimal.TryParse(s, amountStyle, provider, out var noCurrencyAmount))
         {
             result = new Money(noCurrencyAmount, CurrencyCode.NoCurrency);
             return true;
@@ -846,7 +851,7 @@ public readonly struct Money
             amountSpan = amountSpan[symbol.Length..].TrimStart();
         }
 
-        if (!decimal.TryParse(amountSpan, AmountNumberStyle, provider, out var amount))
+        if (!decimal.TryParse(amountSpan, amountStyle, provider, out var amount))
         {
             return Failed(out result);
         }

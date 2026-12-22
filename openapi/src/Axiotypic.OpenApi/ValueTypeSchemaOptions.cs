@@ -18,6 +18,7 @@ public sealed class ValueTypeSchemaOptions
 {
     private readonly Dictionary<Type, Func<OpenApiSchema>> _types = ValueTypeSchemas.CreateTypes();
     private readonly Dictionary<Type, Func<Type, OpenApiSchema>> _converters = ValueTypeSchemas.CreateConverters();
+    private readonly HashSet<Type> _mappedTypes = [];
 
     internal ValueTypeSchemaOptions()
     {
@@ -38,6 +39,7 @@ public sealed class ValueTypeSchemaOptions
         ArgumentNullException.ThrowIfNull(createSchema);
 
         _types[typeof(T)] = createSchema;
+        _ = _mappedTypes.Add(typeof(T));
         return this;
     }
 
@@ -45,8 +47,9 @@ public sealed class ValueTypeSchemaOptions
     /// Sets the schema of the values that a JSON converter writes, wherever a type or property names that converter.
     /// </summary>
     /// <param name="converterType">
-    /// The converter's type. It can be an open generic type, such as <c>typeof(MyConverter&lt;&gt;)</c>. Derived
-    /// converters use the same schema unless they have their own.
+    /// The converter's type. It can be an open generic type, such as <c>typeof(MyConverter&lt;&gt;)</c>, or a
+    /// <see cref="JsonConverterFactory"/>, whose schema is used instead of one for the converter that it creates.
+    /// Derived converters use the same schema unless they have their own.
     /// </param>
     /// <param name="createSchema">Creates the schema. Each call must return a new instance.</param>
     /// <returns>These options.</returns>
@@ -65,9 +68,15 @@ public sealed class ValueTypeSchemaOptions
         return this;
     }
 
-    internal OpenApiSchema? CreateTypeSchema(Type type)
+    /// <summary>
+    /// Creates the schema of a type. This package's own schemas describe what a known converter writes, so they do not
+    /// apply when the application has replaced it with one that is not known.
+    /// </summary>
+    internal OpenApiSchema? CreateTypeSchema(Type type, bool isConverterKnown)
     {
-        return _types.TryGetValue(type, out var createSchema) ? Validate(createSchema(), type) : null;
+        return (isConverterKnown || _mappedTypes.Contains(type)) && _types.TryGetValue(type, out var createSchema)
+            ? Validate(createSchema(), type)
+            : null;
     }
 
     internal OpenApiSchema? CreateConverterSchema(Type converterType, Type valueType)

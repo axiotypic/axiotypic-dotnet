@@ -6,6 +6,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Axiotypic.Globalization;
 using Axiotypic.Globalization.Text.Json;
 using Axiotypic.Language.Annotations;
@@ -38,11 +39,13 @@ public sealed class ValueTypeSchemaTests
     [InlineData("light", """{"enum":["red","amber","green"],"type":"string","format":"traffic-light"}""")]
     [InlineData("count", """{"type":"integer","format":"int32"}""")]
     [InlineData("mass", """{"type":"string","format":"mass","examples":["76.5g"]}""")]
+    [InlineData("length", """{"type":"string","format":"length","examples":["12.5 mm"]}""")]
+    [InlineData("volume", """{"type":"string","format":"volume","examples":["2 L"]}""")]
     [InlineData("binary", """{"type":"string","format":"byte"}""")]
     [InlineData("hex", """{"type":"string","format":"hex"}""")]
     [InlineData("moneyText", """{"type":"string","format":"money"}""")]
     [InlineData("tags", """{"type":"array","items":{"type":"string","format":"tag","examples":["writing-card"]}}""")]
-    [InlineData("features", """{"type":"array","items":{"maxLength":99,"type":"string","format":"word-feature"}}""")]
+    [InlineData("features", """{"type":"array","items":{"type":"string","format":"word-feature"}}""")]
     public async Task Value_is_published_as_the_json_it_is_written_as(string property, string expected)
     {
         var document = await s_document.Value.ConfigureAwait(true);
@@ -83,6 +86,28 @@ public sealed class ValueTypeSchemaTests
         Assert.Equal(["amount", "currency"], Assert.IsType<JsonArray>(schema["required"]).Select(name => name?.GetValue<string>()).Order());
         Assert.Equal("string", schema["properties"]?["amount"]?["type"]?.GetValue<string>());
         Assert.Equal("iso4217", schema["properties"]?["currency"]?["format"]?.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Money_schema_accepts_an_unset_value()
+    {
+        var document = await s_document.Value.ConfigureAwait(true);
+        var currency = document.Resolve(document.GetProperty<Model>("money"))["properties"]?["currency"];
+        var pattern = Assert.IsType<string>(currency?["pattern"]?.GetValue<string>());
+
+        Assert.Null(currency?["minLength"]);
+        Assert.All(
+            [default, new Money(0m), new Money(1m, CurrencyCode.BritishPound)],
+            money => Assert.Matches(pattern, JsonSerializer.SerializeToNode(money)?["currency"]?.GetValue<string>()));
+        Assert.DoesNotMatch(pattern, "GB");
+    }
+
+    [Fact]
+    public void Quantity_examples_are_what_is_written()
+    {
+        Assert.Equal("\"12.5 mm\"", JsonSerializer.Serialize(Length.FromMillimetres(12.5)));
+        Assert.Equal("\"2 L\"", JsonSerializer.Serialize(Volume.Litre(2)));
+        Assert.Equal("\"\"", JsonSerializer.Serialize(default(Volume)));
     }
 
     [Fact]
@@ -158,6 +183,164 @@ public sealed class ValueTypeSchemaTests
             Assert.IsType<JsonArray>(schema["enum"]).Select(level => level?.GetValue<string>()));
     }
 
+    [Theory]
+    [InlineData("optionalLevel")]
+    [InlineData("optionalLight")]
+    public async Task Nullable_list_of_values_written_in_place_includes_null(string property)
+    {
+        var document = await CreateInPlaceAsync<NullableModel>().ConfigureAwait(true);
+        var schema = document.GetProperty<NullableModel>(property);
+
+        AssertNullable(schema);
+        Assert.Contains(null, Assert.IsType<JsonArray>(schema["enum"]));
+    }
+
+    [Fact]
+    public async Task Items_of_a_nullable_list_of_values_include_null()
+    {
+        var document = await OpenApiDocuments
+            .CreateAsync<NullableModel>(options => options.AddValueTypeSchemas())
+            .ConfigureAwait(true);
+
+        AssertJson(
+            """{"enum":["trace","debug","information","warning","error","critical",null],"type":["null","string"]}""",
+            document.GetProperty<NullableModel>("levels")["items"]);
+        Assert.DoesNotContain(null, Assert.IsType<JsonArray>(
+            document["components"]?["schemas"]?[nameof(NotificationLevel)]?["enum"]));
+    }
+
+    [Fact]
+    public async Task Nullable_reference_written_in_place_is_nullable()
+    {
+        var document = await CreateInPlaceAsync<NullableModel>(schemas => schemas
+            .MapConverter(typeof(ReversedConverter), () => new() { Type = JsonSchemaType.String, Format = "reversed" }))
+            .ConfigureAwait(true);
+
+        AssertSchema("""{"type":["null","string"],"format":"reversed"}""", document.GetProperty<NullableModel>("optionalReversed"));
+        AssertSchema("""{"type":"string","format":"reversed"}""", document.GetProperty<NullableModel>("reversed"));
+        AssertSchema("""{"type":["null","string"],"format":"word-feature"}""", document.GetProperty<NullableModel>("optionalFeature"));
+        AssertSchema("""{"type":"string","format":"word-feature"}""", document.GetProperty<NullableModel>("feature"));
+        AssertNullable(document.GetProperty<NullableModel>("optionalFeatures"));
+        Assert.Equal("array", document.GetProperty<NullableModel>("features")["type"]?.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Property_can_restore_the_converter_that_the_application_replaced()
+    {
+        var document = await OpenApiDocuments.CreateAsync<PriceModel>(
+            options => options.AddValueTypeSchemas(),
+            configureJson: options => options.Converters.Add(JsonStringMoneyConverter.Default)).ConfigureAwait(true);
+
+        AssertSchema("""{"type":"string","format":"money"}""", document.Resolve(document.GetProperty<PriceModel>("price")));
+        Assert.Equal("object", document.GetProperty<PriceModel>("detailed")["type"]?.GetValue<string>());
+        Assert.NotNull(document.GetProperty<PriceModel>("detailed")["properties"]?["amount"]);
+    }
+
+    [Fact]
+    public async Task Type_with_a_replaced_converter_does_not_use_this_packages_schema()
+    {
+        var document = await OpenApiDocuments.CreateAsync<LevelModel>(
+            options => options.AddValueTypeSchemas(),
+            configureJson: options => options.Converters.Add(new JsonNumberEnumConverter<NotificationLevel>()))
+            .ConfigureAwait(true);
+
+        AssertSchema("""{"type":"integer"}""", document.Resolve(document.GetProperty<LevelModel>("level")));
+    }
+
+    [Fact]
+    public async Task Property_keeps_the_schema_of_a_converter_that_the_framework_knows()
+    {
+        var document = await OpenApiDocuments
+            .CreateAsync<LevelModel>(options => options.AddValueTypeSchemas())
+            .ConfigureAwait(true);
+
+        AssertSchema("""{"type":"integer"}""", document.GetProperty<LevelModel>("number"));
+        AssertSchema("""{"type":["null","integer"]}""", document.GetProperty<LevelModel>("optionalNumber"));
+        Assert.Equal("string", document.Resolve(document.GetProperty<LevelModel>("level"))["type"]?.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Converter_factory_can_be_mapped()
+    {
+        var document = await OpenApiDocuments.CreateAsync<FactoryModel>(options =>
+            options.AddValueTypeSchemas(schemas => schemas
+                .MapConverter(typeof(TicksConverterFactory), CreateTicks)
+                .MapConverter(typeof(SwitchConverterFactory), () => new() { Type = JsonSchemaType.String, Format = "switch" })),
+            configureJson: options => options.Converters.Add(new TicksConverterFactory())).ConfigureAwait(true);
+
+        AssertSchema("""{"minimum":0,"type":"integer","format":"int64"}""", document.Resolve(document.GetProperty<FactoryModel>("ends")));
+        AssertSchema("""{"minimum":0,"type":"integer","format":"int64"}""", document.Resolve(document.GetProperty<FactoryModel>("starts")));
+        AssertSchema("""{"type":"string","format":"switch"}""", document.Resolve(document.GetProperty<FactoryModel>("switch")));
+    }
+
+    [Fact]
+    public async Task Converter_factory_that_a_resolver_configured_is_used_as_it_is()
+    {
+        var document = await OpenApiDocuments.CreateAsync<ConfiguredModel>(
+            options => options.AddValueTypeSchemas(schemas => schemas.MapConverter(typeof(TicksConverter), CreateTicks)),
+            configureJson: options => options.TypeInfoResolver = new DefaultJsonTypeInfoResolver
+            {
+                Modifiers =
+                {
+                    static typeInfo =>
+                    {
+                        foreach (var property in typeInfo.Properties.Where(static property => property.PropertyType == typeof(DateTimeOffset)))
+                        {
+                            property.CustomConverter = new ConfiguredConverterFactory("ticks");
+                        }
+                    },
+                },
+            }).ConfigureAwait(true);
+
+        AssertSchema("""{"minimum":0,"type":"integer","format":"int64"}""", document.GetProperty<ConfiguredModel>("ends"));
+    }
+
+    [Fact]
+    public async Task Collection_does_not_need_metadata_for_its_items()
+    {
+        Assert.Null(FeaturesContext.Default.GetTypeInfo(typeof(WordFeature)));
+
+        var document = await OpenApiDocuments
+            .CreateAsync<FeaturesModel>(options => options.AddValueTypeSchemas(), FeaturesContext.Default)
+            .ConfigureAwait(true);
+
+        AssertSchema(
+            """{"type":"array","items":{"type":"string","format":"word-feature"}}""",
+            document.GetProperty<FeaturesModel>("features"));
+    }
+
+    [Fact]
+    public async Task Stricter_limit_applies()
+    {
+        var document = await CreateInPlaceAsync<LimitedModel>(schemas => schemas
+            .MapType<UInt16Value>(() => new() { Type = JsonSchemaType.Integer, Minimum = "10", Maximum = "1000" }))
+            .ConfigureAwait(true);
+
+        Assert.Equal(20, document.GetProperty<LimitedModel>("shortPath")["maxLength"]?.GetValue<int>());
+        Assert.Equal(1024, document.GetProperty<LimitedModel>("longPath")["maxLength"]?.GetValue<int>());
+        Assert.Equal(9, document.GetProperty<LimitedModel>("code")["minLength"]?.GetValue<int>());
+        AssertSchema("""{"minimum":10,"maximum":200,"type":"integer"}""", document.GetProperty<LimitedModel>("count"));
+    }
+
+    [Fact]
+    public async Task Stricter_limit_of_one_property_does_not_change_the_shared_component()
+    {
+        var document = await OpenApiDocuments
+            .CreateAsync<LimitedModel>(options => options.AddValueTypeSchemas())
+            .ConfigureAwait(true);
+
+        AssertSchema("""{"maxLength":20,"type":"string","format":"uri-ascii-path"}""", document.GetProperty<LimitedModel>("shortPath"));
+        AssertSchema(
+            """{"maxLength":20,"type":["null","string"],"format":"uri-ascii-path"}""",
+            document.GetProperty<LimitedModel>("optionalShortPath"));
+
+        var shared = document.GetProperty<LimitedModel>("longPath");
+        Assert.Equal("#/components/schemas/UriAsciiPath", shared["$ref"]?.GetValue<string>());
+        AssertSchema("""{"maxLength":1024,"type":"string","format":"uri-ascii-path"}""", document.Resolve(shared));
+        Assert.Equal("^a", document.GetProperty<LimitedModel>("patterned")["pattern"]?.GetValue<string>());
+        Assert.Null(document.Resolve(document.GetProperty<LimitedModel>("tag"))["pattern"]);
+    }
+
     [Fact]
     public async Task Annotations_are_kept_while_they_describe_the_written_type()
     {
@@ -217,6 +400,20 @@ public sealed class ValueTypeSchemaTests
             Assert.Throws<ArgumentException>(() => schemas.MapConverter(typeof(string), CreateTicks)));
     }
 
+    private static Task<JsonNode> CreateInPlaceAsync<TModel>(Action<ValueTypeSchemaOptions>? configure = null)
+    {
+        return OpenApiDocuments.CreateAsync<TModel>(options =>
+        {
+            options.CreateSchemaReferenceId = typeInfo => typeInfo.Type == typeof(TModel) ? typeof(TModel).Name : null;
+            options.AddValueTypeSchemas(configure);
+        });
+    }
+
+    private static void AssertNullable(JsonNode schema)
+    {
+        Assert.Contains("null", Assert.IsType<JsonArray>(schema["type"]).Select(type => type?.GetValue<string>()));
+    }
+
     private static OpenApiSchema CreateTicks()
     {
         return new() { Type = JsonSchemaType.Integer, Format = "int64", Minimum = "0", Description = "A number of ticks." };
@@ -251,6 +448,8 @@ public sealed class ValueTypeSchemaTests
         UInt16Value Count,
         YearDate Date,
         Mass Mass,
+        Length Length,
+        Volume Volume,
         Money Money,
         [property: JsonConverter(typeof(JsonStringMoneyConverter))] Money MoneyText,
         BinaryValue Binary,
@@ -263,6 +462,104 @@ public sealed class ValueTypeSchemaTests
         [property: MaxLength(20)] Tag Tag,
         [property: MaxLength(30), Description("When it ends."), JsonConverter(typeof(TicksConverterFactory))] DateTimeOffset Ends,
         [property: JsonConverter(typeof(TicksConverterFactory))] DateTimeOffset? OptionalEnds);
+
+    private sealed record NullableModel(
+        NotificationLevel? OptionalLevel,
+        TrafficLight? OptionalLight,
+        NotificationLevel?[] Levels,
+        NotificationLevel Level,
+        [property: JsonConverter(typeof(ReversedConverter))] string Reversed,
+        [property: JsonConverter(typeof(ReversedConverter))] string? OptionalReversed,
+        WordFeature Feature,
+        WordFeature? OptionalFeature,
+        ReadOnlyWordFeatureValueCollection Features,
+        ReadOnlyWordFeatureValueCollection? OptionalFeatures);
+
+    private sealed record PriceModel(
+        Money Price,
+        [property: JsonConverter(typeof(JsonObjectMoneyConverter))] Money Detailed);
+
+    private sealed record LevelModel(
+        NotificationLevel Level,
+        [property: JsonConverter(typeof(JsonNumberEnumConverter<NotificationLevel>))] NotificationLevel Number,
+        [property: JsonConverter(typeof(JsonNumberEnumConverter<NotificationLevel>))] NotificationLevel? OptionalNumber);
+
+    private sealed record FactoryModel(
+        [property: JsonConverter(typeof(TicksConverterFactory))] DateTimeOffset Ends,
+        DateTimeOffset Starts,
+        Switch Switch);
+
+    private sealed record ConfiguredModel(DateTimeOffset Ends);
+
+    private sealed record LimitedModel(
+        [property: MaxLength(20)] UriAsciiPath ShortPath,
+        [property: MaxLength(20)] UriAsciiPath? OptionalShortPath,
+        [property: MaxLength(5000)] UriAsciiPath LongPath,
+        [property: RegularExpression("^a")] Tag Patterned,
+        Tag Tag,
+        [property: MinLength(2)] DiagnosticCode Code,
+        [property: Range(1, 200)] UInt16Value Count);
+
+    [JsonConverter(typeof(SwitchConverterFactory))]
+    private readonly record struct Switch(bool IsOn);
+
+    private sealed class SwitchConverterFactory : JsonConverterFactory
+    {
+        public override bool CanConvert(Type typeToConvert)
+        {
+            return typeToConvert == typeof(Switch);
+        }
+
+        public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options)
+        {
+            return new SwitchConverter();
+        }
+
+        private sealed class SwitchConverter : JsonConverter<Switch>
+        {
+            public override Switch Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+            {
+                return new(reader.GetString() == "on");
+            }
+
+            public override void Write(Utf8JsonWriter writer, Switch value, JsonSerializerOptions options)
+            {
+                writer.WriteStringValue(value.IsOn ? "on" : "off");
+            }
+        }
+    }
+
+    private sealed class ReversedConverter : JsonConverter<string>
+    {
+        public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            return Reverse(reader.GetString());
+        }
+
+        public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
+        {
+            writer.WriteStringValue(Reverse(value));
+        }
+
+        private static string? Reverse(string? value)
+        {
+            return value is null ? null : new([.. value.Reverse()]);
+        }
+    }
+
+    // The serializer cannot create this one, so only an instance can be used.
+    private sealed class ConfiguredConverterFactory(string unit) : JsonConverterFactory
+    {
+        public override bool CanConvert(Type typeToConvert)
+        {
+            return typeToConvert == typeof(DateTimeOffset);
+        }
+
+        public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options)
+        {
+            return unit == "ticks" ? new TicksConverter() : throw new NotSupportedException();
+        }
+    }
 
     private sealed class TicksConverter : JsonConverter<DateTimeOffset>
     {
@@ -298,3 +595,9 @@ internal sealed record SourceGeneratedModel(
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(SourceGeneratedModel))]
 internal sealed partial class SourceGeneratedContext : JsonSerializerContext;
+
+internal sealed record FeaturesModel(ReadOnlyWordFeatureValueCollection Features);
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(FeaturesModel))]
+internal sealed partial class FeaturesContext : JsonSerializerContext;

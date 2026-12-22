@@ -32,7 +32,11 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
     /// <summary>The shared default instance.</summary>
     public static readonly JsonObjectMoneyConverter Default = new();
 
-    private const NumberStyles AmountNumberStyle =
+    /// <summary>
+    /// The numbers that JSON amounts can be written as. Thousands separators are refused, because .NET ignores where
+    /// they are: <c>"12,50"</c> would be read as 1250.
+    /// </summary>
+    internal const NumberStyles AmountNumberStyle =
         NumberStyles.AllowDecimalPoint |
         NumberStyles.AllowLeadingSign |
         NumberStyles.AllowExponent |

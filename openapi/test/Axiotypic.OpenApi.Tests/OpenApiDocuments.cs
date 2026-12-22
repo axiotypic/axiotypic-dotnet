@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Builder;
@@ -20,7 +21,8 @@ internal static class OpenApiDocuments
 {
     public static async Task<JsonNode> CreateAsync<TModel>(
         Action<OpenApiOptions> configure,
-        JsonSerializerContext? jsonContext = null)
+        JsonSerializerContext? jsonContext = null,
+        Action<JsonSerializerOptions>? configureJson = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -30,6 +32,11 @@ internal static class OpenApiDocuments
         if (jsonContext is not null)
         {
             builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.TypeInfoResolver = jsonContext);
+        }
+
+        if (configureJson is not null)
+        {
+            builder.Services.ConfigureHttpJsonOptions(options => configureJson(options.SerializerOptions));
         }
 
         var app = builder.Build();

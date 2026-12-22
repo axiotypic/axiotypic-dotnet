@@ -59,6 +59,7 @@ override Axiotypic.Globalization.Money.GetHashCode() -> int
 override Axiotypic.Globalization.Money.ToString() -> string!
 override Axiotypic.Globalization.Text.Json.JsonObjectMoneyConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Globalization.Money
 override Axiotypic.Globalization.Text.Json.JsonObjectMoneyConverter.Write(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Globalization.Money value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Globalization.Text.Json.JsonStringMoneyConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Globalization.Money
 static Axiotypic.Globalization.CurrencyCode.explicit operator Axiotypic.Globalization.CurrencyCode(Axiotypic.Values.Primitives.AsciiChar3 value) -> Axiotypic.Globalization.CurrencyCode
 static Axiotypic.Globalization.CurrencyCode.FromValue(Axiotypic.Values.Primitives.AsciiChar3 value) -> Axiotypic.Globalization.CurrencyCode
 static Axiotypic.Globalization.CurrencyCode.implicit operator Axiotypic.Values.Primitives.AsciiChar3(Axiotypic.Globalization.CurrencyCode value) -> Axiotypic.Values.Primitives.AsciiChar3
