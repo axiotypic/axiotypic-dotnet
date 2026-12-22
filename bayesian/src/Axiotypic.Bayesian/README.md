@@ -971,4 +971,17 @@ dotnet build numerics/numerics.slnf -c Release
 dotnet test --solution numerics/numerics.slnf -c Release --no-build
 ```
 
+[CalibrationTests](../../test/Axiotypic.Bayesian.Tests/CalibrationTests.cs) simulates data from the prior, fits a
+hierarchical model and checks that the true values rank uniformly among the posterior draws. The commands above run
+a small version and list the long checks as skipped. A [weekly workflow](../../../.github/workflows/calibration.yml)
+runs the long checks. To run them yourself, which takes several minutes, use:
+
+```sh
+dotnet test --project bayesian/test/Axiotypic.Bayesian.Tests -c Release --explicit only --output Detailed \
+  --show-stdout All
+```
+
+To repeat a failed weekly run, set the environment variable `CALIBRATION_SEED` to the seed in its report. The
+[validation page](../../../docs/numerical-validation.md#what-the-committed-check-does) explains the design.
+
 Persisted draws and NetMC import remain planned work.
