@@ -15,8 +15,22 @@ public static partial class SeriesPrimitives
         where T : struct, INumber<T>
     {
         ArgumentNullException.ThrowIfNull(x);
-        var result = new T[x.Length];
-        TensorPrimitives.Clamp(x.AsReadOnlySpan(), min, max, result);
+        var values = x.AsReadOnlySpan();
+        var result = new T[values.Length];
+
+        if (min > max)
+        {
+            // TensorPrimitives gives max only for the types it vectorizes, and throws for the others.
+            for (var i = 0; i < values.Length; i++)
+            {
+                result[i] = T.IsNaN(values[i]) ? values[i] : max;
+            }
+        }
+        else
+        {
+            TensorPrimitives.Clamp(values, min, max, result);
+        }
+
         return WrapUnary(result, x);
     }
 }

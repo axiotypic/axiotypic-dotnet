@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+
 namespace Axiotypic.Numerics;
 
 public partial class SeriesPrimitivesTests
@@ -221,10 +223,63 @@ public partial class SeriesPrimitivesTests
     }
 
     [Fact]
-    public void Clamp_MinAboveMax_GivesMax()
+    public void Clamp_MinAboveMax_GivesMaxForEveryNumberType()
     {
-        Series<double> x = [-5, 3, 10, double.NaN];
-        Assert.Equal(new Series<double>([2, 2, 2, double.NaN]), x.Clamp(6, 2));
+        // TensorPrimitives uses vectors for some of these types and calls the type's own Clamp for the others.
+        AssertGivesMax<sbyte>();
+        AssertGivesMax<byte>();
+        AssertGivesMax<short>();
+        AssertGivesMax<ushort>();
+        AssertGivesMax<int>();
+        AssertGivesMax<uint>();
+        AssertGivesMax<long>();
+        AssertGivesMax<ulong>();
+        AssertGivesMax<Int128>();
+        AssertGivesMax<UInt128>();
+        AssertGivesMax<decimal>();
+        AssertGivesMax<Half>(Half.NaN);
+        AssertGivesMax<float>(float.NaN);
+        AssertGivesMax<double>(double.NaN);
+        AssertGivesMax<NaInt<int>>(NaInt<int>.Na);
+        AssertGivesMax<NaInt<long>>(NaInt<long>.Na);
+        AssertGivesMax<NaFloat<float>>(NaFloat<float>.Na);
+        AssertGivesMax<NaFloat<double>>(NaFloat<double>.Na);
+
+        static void AssertGivesMax<T>(T? missing = null)
+            where T : struct, INumber<T>
+        {
+            // Long enough for vector blocks and a tail.
+            var values = Enumerable.Range(0, 37).Select(i => T.CreateChecked(i % 5)).ToArray();
+            var expected = Enumerable.Repeat(T.CreateChecked(2), values.Length).ToArray();
+            if (missing is { } value)
+            {
+                values[3] = expected[3] = value;
+                values[^1] = expected[^1] = value;
+            }
+
+            var actual = Series.Create(values).Clamp(T.CreateChecked(3), T.CreateChecked(2));
+            Assert.Equal(expected, actual.ToArray());
+            Assert.True(Series.Create<T>(0).Clamp(T.CreateChecked(3), T.CreateChecked(2)).IsEmpty);
+        }
+    }
+
+    [Fact]
+    public void Clamp_MissingBound_GivesOnlyMissingValues()
+    {
+        AssertGivesMissing(Half.NaN);
+        AssertGivesMissing(float.NaN);
+        AssertGivesMissing(double.NaN);
+        AssertGivesMissing(NaInt<int>.Na);
+        AssertGivesMissing(NaFloat<float>.Na);
+        AssertGivesMissing(NaFloat<double>.Na);
+
+        static void AssertGivesMissing<T>(T missing)
+            where T : struct, INumber<T>
+        {
+            var x = Series.Create(Enumerable.Range(0, 37).Select(i => T.CreateChecked(i % 5)).ToArray());
+            Assert.All(x.Clamp(missing, T.One).ToArray(), value => Assert.True(T.IsNaN(value)));
+            Assert.All(x.Clamp(T.One, missing).ToArray(), value => Assert.True(T.IsNaN(value)));
+        }
     }
 
     [Fact]
