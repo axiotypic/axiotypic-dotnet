@@ -41,6 +41,10 @@ public sealed class SavitzkyGolay
     private readonly double[] _coefficients;
     private readonly double _radius;
     private readonly LeastSquares.Scaled _derivativeScale;
+    // For samples between these limits, no product or sum in PairedDot overflows. Each one is also a multiple
+    // of a normal number, so none loses bits below the normal range.
+    private readonly double _pairedMinimum;
+    private readonly double _pairedMaximum;
 
     private SavitzkyGolay(int windowLength, int polynomialOrder, int derivative, double delta)
     {
@@ -104,6 +108,9 @@ public sealed class SavitzkyGolay
             _weights[windowLength / 2] = 0;
         }
 
+        var (smallest, largest) = MagnitudeRange(_weights);
+        _pairedMinimum = 1e-270 / smallest;
+        _pairedMaximum = Math.Min(1e300, 1e290 / (largest * windowLength));
         _coefficients = derivative == 0 || delta == 1 ? _weights : ScaleCoefficients((double[])_weights.Clone());
     }
 
@@ -405,6 +412,11 @@ public sealed class SavitzkyGolay
                 // Subtracting a small origin from two opposing large samples
                 // can round it away twice. Use the unshifted symmetric or
                 // antisymmetric weights and round only after cancellation.
+                if (minimum >= _pairedMinimum && maximum <= _pairedMaximum)
+                {
+                    return ScaleDerivative(PairedDot(window), 0);
+                }
+
                 var dot = SpectralProduct.ExactDot(_weights, window);
                 return ScaleDerivative(dot.Value, dot.Exponent);
             }
@@ -459,11 +471,40 @@ public sealed class SavitzkyGolay
         return ScaleDerivative(sum, exponent);
     }
 
+    // Samples that share a weight cancel exactly here, whatever their size. The compensated sum then loses
+    // less than the rounding of the weights themselves. The caller keeps the samples between the two limits.
+    private double PairedDot(ReadOnlySpan<double> window)
+    {
+        var sign = int.IsOddInteger(Derivative) ? -1.0 : 1.0;
+        var half = window.Length / 2;
+        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        for (var i = 0; i < half; i++)
+        {
+            var x = window[i];
+            var y = sign * window[window.Length - 1 - i];
+            var pair = x + y;
+            var error = Math.Abs(x) >= Math.Abs(y) ? (x - pair) + y : (y - pair) + x;
+            var product = _weights[i] * pair;
+            sum.Add(product);
+            sum.Add(Math.FusedMultiplyAdd(_weights[i], pair, -product));
+            sum.Add(_weights[i] * error);
+        }
+
+        if (sign > 0 && int.IsOddInteger(window.Length))
+        {
+            var product = _weights[half] * window[half];
+            sum.Add(product);
+            sum.Add(Math.FusedMultiplyAdd(_weights[half], window[half], -product));
+        }
+
+        return sum.GetSum();
+    }
+
     // Evaluates successive complete windows in the lanes of two vectors and returns the first output not
     // written. Each lane repeats the unscaled sums of CentreValue, with the same fused multiply-adds in the
-    // same order, so it gives the same bits. When CentreValue might rescale or sum exactly any of the
-    // windows, Finish evaluates each of them again with CentreValue. Two independent sums keep both
-    // multiply-add units busy.
+    // same order, so it gives the same bits. When CentreValue might rescale any of the windows or sum it
+    // without an origin, Finish evaluates each of them again with CentreValue. Two independent sums keep
+    // both multiply-add units busy.
     private int CentreValues256(ReadOnlySpan<double> values, Span<double> destination, int first, int end, int left,
         bool checkScale)
     {
@@ -568,8 +609,8 @@ public sealed class SavitzkyGolay
     }
 
     // Completes the outputs of the windows that start in the first results.Length samples. The samples
-    // span every window, so their magnitude range bounds the range of each one. When that range would
-    // neither rescale nor need an exact sum, no window does, and only the derivative scale remains to apply.
+    // span every window, so their magnitude range bounds the range of each one. When that range needs
+    // neither a scaled sum nor one without an origin, no window does, and only the derivative scale remains.
     // Otherwise CentreValue evaluates each window again.
     private void Finish(ReadOnlySpan<double> samples, Span<double> results, bool checkScale)
     {
@@ -596,8 +637,8 @@ public sealed class SavitzkyGolay
         }
     }
 
-    // Whether some window drawn from samples with this magnitude range might need a scaled or exact sum.
-    // Without one, every window has the unscaled sums, as does every window of a subset of the samples.
+    // Whether some window drawn from samples with this magnitude range might need a scaled sum, or one without
+    // an origin. Otherwise every window has the unscaled sums, as does every window of a subset of the samples.
     private static bool MayRescale(double minimum, double maximum) =>
         maximum > 1e250 || minimum < 1e-250 || WideRange(minimum, maximum);
 

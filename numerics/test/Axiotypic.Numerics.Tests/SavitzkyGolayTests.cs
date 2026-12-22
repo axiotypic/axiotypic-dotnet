@@ -162,6 +162,91 @@ public sealed class SavitzkyGolayTests
         }
     }
 
+    // A smooth signal that passes close to zero gives many windows with a wide range of magnitudes.
+    [Theory]
+    [InlineData(5, 2, 0)]
+    [InlineData(8, 3, 2)]
+    [InlineData(21, 3, 1)]
+    public void WindowsWithAWideRangeDoNotAllocate(int window, int order, int derivative)
+    {
+        var filter = SavitzkyGolay.Create(window, order, derivative);
+        var signal = Enumerable.Range(0, 200).Select(i => Math.Sin(i * Math.PI / 10)).ToArray();
+        var output = new double[signal.Length];
+        filter.Filter(signal, output);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        filter.Filter(signal, output);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Theory]
+    [InlineData(3, 2, 2)]
+    [InlineData(5, 1, 0)]
+    [InlineData(5, 2, 0)]
+    [InlineData(8, 3, 2)]
+    [InlineData(9, 5, 3)]
+    [InlineData(21, 3, 1)]
+    [InlineData(101, 6, 4)]
+    public void WindowsWithAWideRangeAgreeWithTheExactSum(int window, int order, int derivative)
+    {
+        var filter = SavitzkyGolay.Create(window, order, derivative);
+        var weights = filter.Coefficients.ToArray();
+        var random = new Pcg64Dxsm(window * 100 + order * 10 + derivative);
+        // The last ranges cross the magnitudes at which the filter changes method.
+        foreach (var (low, high) in new[] { (-12, 0), (-30, 30), (-150, 150), (-300, -230), (230, 300), (-300, 300) })
+        {
+            for (var trial = 0; trial < 200; trial++)
+            {
+                var samples = new double[window];
+                for (var i = 0; i < window; i++)
+                {
+                    samples[i] = (random.NextDouble() - 0.5) * Math.Pow(10, low + (high - low) * random.NextDouble());
+                }
+
+                // Opposing samples cancel in half of the trials.
+                for (var i = 0; trial % 2 == 0 && i < window / 2; i += 2)
+                {
+                    samples[window - 1 - i] = derivative % 2 == 0 ? -samples[i] : samples[i];
+                }
+
+                if (samples.Max(Math.Abs) <= Math.ScaleB(samples.Min(Math.Abs), 26))
+                {
+                    continue;
+                }
+
+                var exact = SpectralProduct.ExactDot(weights, samples);
+                var expected = Math.ScaleB(exact.Value, exact.Exponent);
+                // Rounding each weight would already change the sum by this much.
+                var scale = 0.0;
+                for (var i = 0; i < window; i++)
+                {
+                    var pair = samples[i] + (derivative % 2 == 0 ? 1 : -1) * samples[window - 1 - i];
+                    scale += Math.Abs(weights[i] * pair) / 2;
+                }
+
+                var actual = filter.Filter(samples, SavitzkyGolayMode.Mirror)[(window - 1) / 2];
+                Assert.Equal(expected, actual, Math.ScaleB(scale, -52) + double.Epsilon);
+            }
+        }
+    }
+
+    [Fact]
+    public void ProductsOfTinyWeightsAndSamplesDoNotUnderflow()
+    {
+        // The weights are below 1e-82 before the spacing scales them, so the products would be subnormal or zero.
+        var filter = SavitzkyGolay.Create(20_001, 30, derivative: 30, delta: Math.ScaleB(1, -20));
+        var random = new Pcg64Dxsm(30);
+        var samples = new double[filter.WindowLength];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            samples[i] = Math.CopySign(Math.Pow(10, -249 + 9 * random.NextDouble()), random.NextDouble() - 0.5);
+        }
+
+        var exact = SpectralProduct.ExactDot(filter.Coefficients, samples);
+        var expected = Math.ScaleB(exact.Value, exact.Exponent);
+        Assert.NotEqual(0, expected);
+        Assert.Equal(1, filter.Filter(samples)[filter.WindowLength / 2] / expected, 1e-13);
+    }
+
     [Fact]
     public void DegreeZeroPreservesTheMeanAfterCancellation()
     {
@@ -226,7 +311,7 @@ public sealed class SavitzkyGolayTests
         [
             i => Math.Sin(i / 8.0) + 0.05 * Math.Cos(i * 1.3),
             i => 1e6 + random.NextDouble(),
-            // Tiny and large samples make some windows wide, so they take the exact path.
+            // Tiny and large samples make some windows wide, so they are summed without a local origin.
             i => i % 17 == 3 ? 1e-12 * (random.NextDouble() - 0.5) : i % 23 == 5 ? 1e9 : random.NextDouble(),
             // Some windows reach the scaled range and the others do not.
             i => i % 31 == 7 ? 3e252 : 1e245 * (random.NextDouble() + 0.5),
