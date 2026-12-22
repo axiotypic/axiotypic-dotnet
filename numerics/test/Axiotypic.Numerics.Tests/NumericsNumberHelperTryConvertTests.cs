@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+
 namespace Axiotypic.Numerics;
 
 public class NumericsNumberHelperTryConvertTests
@@ -13,6 +15,24 @@ public class NumericsNumberHelperTryConvertTests
         Assert.True(NumericsNumberHelper.TryConvertToInt64Truncating(UInt128.MaxValue, out var truncated));
         Assert.Equal(long.MaxValue, clamped);
         Assert.Equal(-1L, truncated);
+    }
+
+    [Fact]
+    public void ConvertToInt64_BFloat16AndBigInteger_DistinguishesCheckedSaturatingAndTruncating()
+    {
+        var tooBig = (BigInteger.One << 64) + 5;
+
+        _ = Assert.Throws<OverflowException>(() => NumericsNumberHelper.TryConvertToInt64Checked(tooBig, out _));
+        Assert.True(NumericsNumberHelper.TryConvertToInt64Saturating(tooBig, out var clamped));
+        Assert.True(NumericsNumberHelper.TryConvertToInt64Truncating(tooBig, out var truncated));
+        Assert.Equal(long.MaxValue, clamped);
+        Assert.Equal(5L, truncated);
+
+        _ = Assert.Throws<OverflowException>(() => NumericsNumberHelper.TryConvertToInt64Checked(BFloat16.MaxValue, out _));
+        Assert.True(NumericsNumberHelper.TryConvertToInt64Saturating(BFloat16.MinValue, out clamped));
+        Assert.True(NumericsNumberHelper.TryConvertToInt64Truncating((BFloat16)42.5f, out truncated));
+        Assert.Equal(long.MinValue, clamped);
+        Assert.Equal(42L, truncated);
     }
 
     [Fact]

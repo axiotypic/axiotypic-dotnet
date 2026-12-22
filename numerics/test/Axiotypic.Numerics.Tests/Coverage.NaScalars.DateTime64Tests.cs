@@ -533,6 +533,8 @@ public class NaScalarsDateTime64Tests
         Assert.Equal(42L, NaScalarsMath.CreateChecked<DateTime64, decimal>(42.9m).TotalMilliseconds);
         Assert.Equal(42L, NaScalarsMath.CreateSaturating<DateTime64, nint>(42).TotalMilliseconds);
         Assert.Equal(42L, NaScalarsMath.CreateTruncating<DateTime64, nuint>(42).TotalMilliseconds);
+        Assert.Equal(42L, NaScalarsMath.CreateChecked<DateTime64, BigInteger>(42).TotalMilliseconds);
+        Assert.Equal(42L, NaScalarsMath.CreateSaturating<DateTime64, BFloat16>((BFloat16)42.5f).TotalMilliseconds);
     }
 
     [Fact]

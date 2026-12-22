@@ -17,6 +17,7 @@ internal static partial class NumericsNumberHelper
             || typeof(T) == typeof(long) || typeof(T) == typeof(ulong)
             || typeof(T) == typeof(Int128) || typeof(T) == typeof(UInt128)
             || typeof(T) == typeof(nint) || typeof(T) == typeof(nuint)
+            || typeof(T) == typeof(BigInteger) || typeof(T) == typeof(BFloat16)
             || typeof(T) == typeof(Half) || typeof(T) == typeof(float)
             || typeof(T) == typeof(double) || typeof(T) == typeof(decimal)
             || typeof(T) == typeof(char);
