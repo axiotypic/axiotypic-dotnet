@@ -26,6 +26,7 @@ internal sealed class MixedModelSolver
     private readonly double[] _eta;
     private readonly double[] _score;
     private readonly double[] _third;
+    private readonly double[] _rowSolutions;
     private double _dispersion = 1;
 
     internal MixedModelSolver(RegressionSpec spec, MixedModelMethod method, MixedModelFactorization factorization)
@@ -43,6 +44,9 @@ internal sealed class MixedModelSolver
         _eta = new double[_n];
         _score = new double[_n];
         _third = new double[_n];
+        // Laplace reads each row's solution twice. Keep only its active entries, not all _d of them.
+        _rowSolutions = method == MixedModelMethod.Laplace
+            ? new double[checked(_n * _design.GroupCoordinates(0).Length)] : [];
         Array.Fill(_weights, 1);
     }
 
@@ -293,6 +297,11 @@ internal sealed class MixedModelSolver
             var slope = _spec.Response is PoissonResponse ? 1 : -Math.Tanh(0.5 * eta);
             _third[i] = 0.5 * _weights[i] * slope * _design.Multiply(i, solved);
             _design.AddRow(i, _third[i], correction);
+            var active = _design.GroupCoordinates(i);
+            for (var j = 0; j < active.Length; j++)
+            {
+                _rowSolutions[i * active.Length + j] = solved[active[j]];
+            }
         }
 
         // Implicitly differentiate A' score = u. A single adjoint solve accounts for
@@ -306,10 +315,11 @@ internal sealed class MixedModelSolver
                 gradient[_design.ParameterCount + j] += e * _spec.Design[i, j];
             }
 
-            _design.SolveRow(system, i, solved);
-            foreach (var j in _design.GroupCoordinates(i))
+            var active = _design.GroupCoordinates(i);
+            for (var k = 0; k < active.Length; k++)
             {
-                solved[j] = e * _u[j] + _weights[i] * solved[j] + _score[i] * correction[j];
+                var j = active[k];
+                solved[j] = e * _u[j] + _weights[i] * _rowSolutions[i * active.Length + k] + _score[i] * correction[j];
             }
 
             _design.AccumulateGradient(i, solved, gradient);
