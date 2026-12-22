@@ -1,6 +1,6 @@
 # Agent instructions
 
-This repository will be public. Never add a private feed, package, workflow, URL, issue link or internal
+This repository is public. Never add a private feed, package, workflow, URL, issue link or internal
 identifier, and never commit a secret.
 
 - **Build and test:** `dotnet build Axiotypic.slnx` and `dotnet test --solution Axiotypic.slnx`, with the
