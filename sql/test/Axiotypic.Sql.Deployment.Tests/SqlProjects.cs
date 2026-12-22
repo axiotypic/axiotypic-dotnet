@@ -90,6 +90,10 @@ public sealed class SqlProjects : IAsyncLifetime
             RefactorLog: Rename("SqlTable", "[dbo].[widget]", "shop", "Move Schema", "NewSchema")),
         ["WidgetRenamedWithoutLog"] = new(Widget.Replace("dbo.widget", "dbo.gizmo", StringComparison.Ordinal).Replace("pk_widget", "pk_gizmo", StringComparison.Ordinal)),
         ["Gadget"] = new(Widget + "\ngo\ncreate table dbo.gadget (id int not null constraint pk_gadget primary key, label varchar(30) not null);"),
+        // The widget becomes the gizmo, and the gadget takes its name.
+        ["WidgetNameReused"] = new(
+            Widget.Replace("dbo.widget", "dbo.gizmo", StringComparison.Ordinal) + "\ngo\ncreate table dbo.widget (id int not null constraint pk_gadget primary key, label varchar(5) not null);",
+            RefactorLog: Log(Operation("SqlTable", "[dbo].[widget]", "gizmo"), Operation("SqlTable", "[dbo].[gadget]", "widget"))),
         ["GadgetWithCollation"] = new(Widget + $"\ngo\ncreate table dbo.gadget (id int not null constraint pk_gadget primary key, label varchar(30) collate {SqlServer.Collation} not null);"),
         ["AliasColumnAdded"] = new("create type dbo.email from varchar(320);\ngo\n" + WithNote("note varchar(200) null,\n    mail dbo.email null")),
         ["WithoutJournal"] = new(Widget, Journal: false),
@@ -197,9 +201,17 @@ public sealed class SqlProjects : IAsyncLifetime
     private static string FourTables(string more) => string.Join("\ngo\n", Enumerable.Range(1, 4).Select(number =>
         $"create table dbo.t{number} (id int not null constraint pk_t{number} primary key, name varchar(50) not null{more.Replace("{0}", $"{number}", StringComparison.Ordinal)});"));
 
-    private static string Rename(string type, string element, string newName, string operation = "Rename Refactor", string property = "NewName") => $"""
+    private static string Rename(string type, string element, string newName, string operation = "Rename Refactor", string property = "NewName") =>
+        Log(Operation(type, element, newName, operation, property));
+
+    private static string Log(params string[] operations) => $"""
         <?xml version="1.0" encoding="utf-8"?>
         <Operations Version="1.0" xmlns="http://schemas.microsoft.com/sqlserver/dac/Serialization/2012/02">
+        {string.Join('\n', operations)}
+        </Operations>
+        """;
+
+    private static string Operation(string type, string element, string newName, string operation = "Rename Refactor", string property = "NewName") => $"""
           <Operation Name="{operation}" Key="{Guid.NewGuid()}" ChangeDateTime="01/04/2027 09:00:00">
             <Property Name="ElementName" Value="{element}" />
             <Property Name="ElementType" Value="{type}" />
@@ -207,7 +219,6 @@ public sealed class SqlProjects : IAsyncLifetime
             <Property Name="ParentElementType" Value="SqlSchema" />
             <Property Name="{property}" Value="[{newName}]" />
           </Operation>
-        </Operations>
         """;
 
     private async Task WriteAsync(string path, string text)

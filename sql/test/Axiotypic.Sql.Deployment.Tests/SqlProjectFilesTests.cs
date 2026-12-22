@@ -211,8 +211,8 @@ public sealed class SqlProjectFilesTests
             </Operations>
             """));
 
-        Assert.Equal(expected, RefactorLogs.PreviousTableName(
-            await Dacpac.OpenAsync(previous, TestContext.Current.CancellationToken), await Dacpac.OpenAsync(candidate, TestContext.Current.CancellationToken), table));
+        Assert.Equal(expected, RefactorLogs.PreviousTableNames(
+            await Dacpac.OpenAsync(previous, TestContext.Current.CancellationToken), await Dacpac.OpenAsync(candidate, TestContext.Current.CancellationToken)).GetValueOrDefault(table, table));
     }
 
     private static Task<IReadOnlyList<SqlProjectProblem>> CheckAsync(TestDirectory project, string? dacpac = null) =>

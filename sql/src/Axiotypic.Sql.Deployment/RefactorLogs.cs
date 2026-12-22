@@ -204,34 +204,36 @@ internal static class RefactorLogs
     private static bool IsWithin(string[] name, string[] element) => name.AsSpan().StartsWith(element);
 
     /// <summary>
-    /// The name that a table of <paramref name="candidate"/> has in the release before it, found by undoing the
-    /// refactor log's operations. It is the same name when the log says nothing of the table.
+    /// The name that each table has in the <paramref name="previous"/> release, by its name in
+    /// <paramref name="candidate"/>. As a publish does, this applies in order each operation that the previous release
+    /// does not record, and passes over one whose table is not there. So a name that one table gave up and another took
+    /// leads to the right one.
     /// </summary>
-    public static string PreviousTableName(Dacpac previous, Dacpac candidate, string table)
+    public static IReadOnlyDictionary<string, string> PreviousTableNames(Dacpac previous, Dacpac candidate)
     {
+        var names = previous.NamedElements().Where(element => element.Type is "SqlTable").ToDictionary(element => element.Name, element => element.Name, StringComparer.Ordinal);
         if (candidate.RefactorLog is not { } log)
         {
-            return table;
+            return names;
         }
 
-        var elements = previous.NamedElements();
-        var name = table;
-        foreach (var operation in Enumerable.Reverse(Parse(log, Shape.Built)).Where(operation => operation.ElementType is "SqlTable"))
+        var applied = RecordedKeys(previous);
+        foreach (var operation in Parse(log, Shape.Built).Where(operation => operation.ElementType is "SqlTable" && !applied.Contains(Guid.Parse(operation.Key))))
         {
-            // A log keeps the operations of earlier releases too, which the previous one has applied.
-            if (elements.Contains(("SqlTable", name)))
+            if (names.Remove(SqlModelName.Format(ParseName(operation.ElementName, "ElementName")), out var name))
             {
-                break;
-            }
-
-            if (SqlModelName.Format(NameAfter(operation)) == name)
-            {
-                name = SqlModelName.Format(ParseName(operation.ElementName, "ElementName"));
+                names[SqlModelName.Format(NameAfter(operation))] = name;
             }
         }
 
-        return elements.Contains(("SqlTable", name)) ? name : table;
+        return names;
     }
+
+    // The keys alone, because an earlier release cannot be corrected for anything else that its log gets wrong.
+    private static HashSet<Guid> RecordedKeys(Dacpac dacpac) =>
+        dacpac.RefactorLog is not { } log ? []
+        : [.. XDocument.Parse(log).Root!.Elements()
+            .Select(operation => Guid.TryParse((string?)operation.Attribute("Key"), out var key) ? key : Guid.Empty)];
 
     /// <summary>
     /// How a project's refactor log is wired into it, whether it parses, and whether it reached

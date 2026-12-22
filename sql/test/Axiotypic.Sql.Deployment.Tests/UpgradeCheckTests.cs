@@ -199,6 +199,16 @@ public sealed class UpgradeCheckTests(SqlProjects projects)
     }
 
     [SqlServerFact]
+    public async Task A_change_to_a_table_that_took_another_ones_name_is_tried_over_its_own_rows()
+    {
+        await using var deployment = Deployment.ForUpgradeCheck(projects);
+
+        var message = (await deployment.CheckUpgradeAsync("Gadget", "WidgetNameReused")).AssertStoppedAt("publish");
+
+        Assert.Contains("data loss", message, StringComparison.Ordinal);
+    }
+
+    [SqlServerFact]
     public async Task A_renamed_table_with_a_refactor_log_passes()
     {
         await using var deployment = Deployment.ForUpgradeCheck(projects);

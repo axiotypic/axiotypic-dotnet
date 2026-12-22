@@ -62,6 +62,7 @@ internal sealed partial class UpgradeCheck(
     private ReportSection? _report;
     private Dacpac? _candidate;
     private Dacpac? _previous;
+    private IReadOnlyDictionary<string, string>? _previousNames;
     private IReadOnlyList<ProjectStep> _candidateSteps = [];
     private StepPlan? _plan;
     private DatabaseLock? _lock;
@@ -600,7 +601,11 @@ internal sealed partial class UpgradeCheck(
     }
 
     // The report and the candidate give a renamed table its new name, and the database still has the old one.
-    private string PreviousName(string table) => RefactorLogs.PreviousTableName(_previous!, _candidate!, table);
+    private string PreviousName(string table)
+    {
+        _previousNames ??= RefactorLogs.PreviousTableNames(_previous!, _candidate!);
+        return _previousNames.GetValueOrDefault(table, table);
+    }
 
     // A new table has no rows to give. A new constraint or index alone is left out, because a generated row can break
     // a constraint that real rows meet.
