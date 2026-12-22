@@ -103,22 +103,28 @@ module Figure =
         | true, NonNull layout, _ -> Ok layout
         | _, _, diagnostics -> Error diagnostics
 
-/// A panel that keeps its F# units until it is finished.
-type MeasuredPanel<[<Measure>] 'X, [<Measure>] 'Y> = private { Panel: Panel }
+/// A panel that keeps its F# units until it is finished. The titles and limits stay apart until then, because setting an
+/// axis on a panel replaces the axis that was there.
+type MeasuredPanel<[<Measure>] 'X, [<Measure>] 'Y> =
+    private { Panel: Panel; Titles: struct (string * string) voption; YLimits: struct (float<'Y> * float<'Y>) voption }
 
 module MeasuredPlot =
     let line (x: float<'X>[]) (y: float<'Y>[]) : MeasuredPanel<'X, 'Y> =
-        { Panel = Plot.line (Array.map float x) (Array.map float y) }
+        { Panel = Plot.line (Array.map float x) (Array.map float y); Titles = ValueNone; YLimits = ValueNone }
 
     let withYLimits (lower: float<'Y>) (upper: float<'Y>) (panel: MeasuredPanel<'X, 'Y>) : MeasuredPanel<'X, 'Y> =
-        { Panel = panel.Panel |> Panel.withY (Axis.linearBetween (Range<float>(float lower, float upper))) }
+        { panel with YLimits = ValueSome(struct (lower, upper)) }
 
     let withTitles (x: string) (y: string) (panel: MeasuredPanel<'X, 'Y>) : MeasuredPanel<'X, 'Y> =
-        {
-            Panel =
-                panel.Panel
-                |> Panel.withX (Axis.linear |> Axis.withTitle x)
-                |> Panel.withY (Axis.linear |> Axis.withTitle y)
-        }
+        { panel with Titles = ValueSome(struct (x, y)) }
 
-    let toPanel (panel: MeasuredPanel<'X, 'Y>) : Panel = panel.Panel
+    let toPanel (panel: MeasuredPanel<'X, 'Y>) : Panel =
+        let yAxis =
+            match panel.YLimits with
+            | ValueSome(struct (lower, upper)) -> Axis.linearBetween (Range<float>(float lower, float upper))
+            | ValueNone -> Axis.linear
+
+        match panel.Titles with
+        | ValueSome(struct (x, y)) ->
+            panel.Panel |> Panel.withX (Axis.linear |> Axis.withTitle x) |> Panel.withY (yAxis |> Axis.withTitle y)
+        | ValueNone -> panel.Panel |> Panel.withY yAxis

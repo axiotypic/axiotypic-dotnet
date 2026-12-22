@@ -12,6 +12,29 @@ $languages = @(
   @{ Fence = 'fsharp'; Project = 'FSharp'; Extension = 'fs'; Import = '^open [\w.]+$' }
 )
 
+# Reads every fenced block on a page. It accepts one way to write a fence and stops at any other, because a block that it
+# did not recognize would drop out of the check unnoticed.
+function Get-CodeBlock($Page, $Lines) {
+  $open = -1
+  for ($i = 0; $i -lt $Lines.Count; $i++) {
+    # A fence can also be indented, quoted or in a list.
+    if ($Lines[$i] -notmatch '^[^\p{L}`~]*(```|~~~)') { continue }
+    if ($open -lt 0) {
+      if ($Lines[$i] -cnotmatch '^```(csharp|fsharp|text)$') {
+        throw "$Page, line $($i + 1): open a code block with ``````csharp, ``````fsharp or ``````text and nothing else on the line."
+      }
+      $fence = $Matches[1]
+      $open = $i
+    }
+    elseif ($Lines[$i] -ceq '```') {
+      @{ Fence = $fence; Line = $open + 2; Code = @($Lines | Select-Object -Skip ($open + 1) -First ($i - $open - 1)) }
+      $open = -1
+    }
+    else { throw "$Page, line $($open + 1): the code block has no closing fence before line $($i + 1)." }
+  }
+  if ($open -ge 0) { throw "$Page, line $($open + 1): the code block has no closing fence." }
+}
+
 # Writes one example. $Imports holds the imports from earlier on the page, which a later example takes as read.
 function Write-Example($Language, $Name, $Page, $Line, $Imports, $Code) {
   # C# imports go outside the class that holds the statements. F# accepts them where they are.
@@ -54,7 +77,8 @@ $rest
 function Get-InputPath($Lines) {
   $row = [array]::IndexOf($Lines, '| Source | C# sketch | F# sketch |') + 2
   if ($row -eq 1) { throw 'plotting-api.md has no table of typed input paths.' }
-  for (; $Lines[$row].StartsWith('|'); $row++) {
+  # A blank line ends the table.
+  for (; $row -lt $Lines.Count -and $Lines[$row].Trim(); $row++) {
     $code = foreach ($cell in ($Lines[$row] -split '(?<!\\)\|')[2, 3]) {
       if ($cell -notmatch '`([^`]+)`') { throw "Line $($row + 1) of plotting-api.md has a cell with no code." }
       $Matches[1].Replace('\|', '|')
@@ -74,14 +98,11 @@ foreach ($language in $languages) {
     $prefix = [CultureInfo]::InvariantCulture.TextInfo.ToTitleCase([System.IO.Path]::GetFileNameWithoutExtension($page)) -replace '-'
     $imports = [System.Collections.Generic.List[string]]::new()
     $examples = 0
-    for ($i = 0; $i -lt $lines.Count; $i++) {
-      if ($lines[$i] -ne ('```' + $language.Fence)) { continue }
-      $end = [array]::IndexOf($lines, '```', $i)
-      $code = $lines[($i + 1)..($end - 1)]
-      Write-Example $language "${prefix}Line$($i + 1)" $path ($i + 2) $imports $code
-      $code | Where-Object { $_ -match $language.Import -and $_ -notin $imports } | ForEach-Object { $imports.Add($_) }
+    foreach ($block in Get-CodeBlock $page $lines) {
+      if ($block.Fence -ne $language.Fence) { continue }
+      Write-Example $language "${prefix}Line$($block.Line - 1)" $path $block.Line $imports $block.Code
+      $block.Code | Where-Object { $_ -match $language.Import -and $_ -notin $imports } | ForEach-Object { $imports.Add($_) }
       $examples++
-      $i = $end
     }
     # A page with no examples means that this script no longer understands the page.
     if (-not $examples) { throw "$page has no $($language.Fence) examples." }

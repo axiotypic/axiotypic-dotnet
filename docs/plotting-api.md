@@ -146,7 +146,7 @@ produce a fully vector file.
 | `Panel` | Ordered layers with shared coordinate scales and guides | `Panel.Create(points, line)` or `Plot.Points(x, y).Add(line)` |
 | `Figure` | One or more panels, page title, description, layout and theme | `Figure.Single(panel)`, later `Figure.Grid(...)` |
 | `PreparedFigure` | Validated domains, resolved layers, accessible data and diagnostics | Inspect counts, render repeatedly or bind to a host |
-| `PlotLayout` | Drawing picture and the transforms between values and positions, for one logical size. Hit regions arrive with hover and selection, their first users. | Write the same picture to SVG and PNG |
+| `PlotLayout` | Drawing picture and the transforms between values and positions, for one logical size, with the labels that show a replacement glyph. Hit regions arrive with hover and selection, their first users. | Write the same picture to SVG and PNG |
 | `ViewState` | Per-view selection, visibility and viewport | Reset zoom without changing the figure |
 
 The [contract signatures](plotting-contracts/README.md) hold what the examples on this page call, in C# and
@@ -349,7 +349,8 @@ let panel =
     |> MeasuredPlot.toPanel
 ```
 
-`MeasuredPanel<'x,'y>` would carry two measure parameters. Passing seconds as a distance limit must
+`MeasuredPanel<'x,'y>` would carry two measure parameters. It holds the limits and titles until `toPanel` builds
+the axes, so either can come first. Passing seconds as a distance limit must
 fail compilation. Provide a decimal path too. Include negative compilation tests in API review.
 [F# measures are erased](https://learn.microsoft.com/en-us/dotnet/fsharp/language-reference/units-of-measure).
 Ordinary numeric arrays and display titles alone cannot restore them. Require a runtime binding
@@ -373,13 +374,20 @@ that holds the diagnostics. `TryPrepare` and `TryLayout` return the same diagnos
 `Figure.tryPrepare` and `Figure.tryLayout` return an F# `Result`.
 
 A `PlotDiagnostic` has a code, a message and, where they apply, the panel, layer, channel and original
-row. Callers test the code and never the message. When Typography declines a label, `Text` holds its
-own diagnostic, with the range and the script.
+row. Callers test the code and never the message. When Typography declines a label, `Label` holds the
+label and `Text` holds Typography's own diagnostic, with the range and the script.
+
+A style can ask for replacement glyphs, and then the layout succeeds. `PlotLayout.Diagnostics` lists the
+replaced labels in the same form, whichever call made the layout.
 
 ```csharp
 if (prepared.TryLayout(new SizeD(640, 480), style, out var layout, out var diagnostics))
 {
     SvgWriter.Write(layout.Picture, svg);
+    foreach (var replaced in layout.Diagnostics)
+    {
+        Console.Error.WriteLine($"Replaced part of '{replaced.Label}': {replaced.Text?.Code}");
+    }
 }
 else
 {
@@ -392,7 +400,13 @@ else
 
 ```fsharp
 match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
-| Ok layout -> SvgWriter.Write(layout.Picture, svg)
+| Ok layout ->
+    SvgWriter.Write(layout.Picture, svg)
+
+    for replaced in layout.Diagnostics do
+        match replaced.Text with
+        | Null -> ()
+        | NonNull text -> eprintfn $"Replaced part of '{replaced.Label}': {text.Code}"
 | Error diagnostics ->
     for diagnostic in diagnostics do
         match diagnostic.Text with
@@ -413,8 +427,8 @@ Two mismatches need a named diagnostic, since the type system cannot catch them 
 * **Text the engine cannot place.** A label can hold text in a script that
   [Typography declines](typography.md#what-the-first-preview-qualifies). `Layout` then fails with
   the label, the source range and the script, and writes no partial figure. A caller can ask for a
-  visible replacement glyph through the [text style](typography.md#what-the-first-preview-qualifies),
-  and the result then says which labels were replaced.
+  visible replacement glyph through the [text style](typography.md#what-the-first-preview-qualifies).
+  `PlotLayout.Diagnostics` then says which labels were replaced.
 
 A convenience writer prepares and lays out the figure once. Reuse `PreparedFigure` for several sizes, the data table and
 application integration. In a Windows application, a local helper such as
@@ -433,5 +447,6 @@ Keep the following behaviors in the paired example suite from the first release.
 | Combine incompatible units, or misalign projected source rows | Typed error before drawing |
 | Render from C# and F# using the same font bytes and dimensions | Identical layout, SVG bytes and diagnostics on the same runtime |
 | Render with no style on a machine with no installed fonts | The default face draws every label, with identical SVG bytes on every platform |
-| Put a label in a declined script on one axis | Typed layout diagnostic and no output, or marked replacements on request |
+| Put a label in a declined script on one axis | Typed layout diagnostic and no output, or on request a layout that lists each replaced label with its text and range |
+| Set measured limits and titles in either order | The finished axis has both |
 | Add a new layer or alter a theme | The earlier figure and any other view remain unchanged |

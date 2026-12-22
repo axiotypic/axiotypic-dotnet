@@ -20,6 +20,9 @@ This compiles every C# and F# example on the [typography](../typography.md), [dr
 [typed input paths](../plotting-api.md#typed-input-paths). It reads the code from the pages. An error names the
 page and line. CI runs the same script.
 
+Open a code block on those pages with `csharp`, `fsharp` or `text` straight after three backticks, at the start of the
+line. The script stops at any other form, so it cannot skip an example unnoticed.
+
 The check shows that names, types and overloads fit together in both languages. It runs nothing, so it says nothing
 about behavior. It leaves out the two C# blocks on the [rendering page](../plotting-rendering.md). One sketches types
 that stay internal, and the other needs the Windows App SDK.

@@ -180,6 +180,7 @@ namespace Axiotypic.Plot
         /// <exception cref="PlotException">A label cannot be drawn, or the size leaves no room for the plot.</exception>
         public PlotLayout Layout(SizeD size, TextStyle style) => throw null!;
 
+        /// <summary>On success, <paramref name="diagnostics"/> equals <see cref="PlotLayout.Diagnostics"/>.</summary>
         public bool TryLayout(
             SizeD size,
             TextStyle style,
@@ -198,6 +199,9 @@ namespace Axiotypic.Plot
         private PlotLayout() { }
 
         public Picture Picture => throw null!;
+
+        /// <summary>The labels that show a replacement glyph. Empty unless the style asks for replacement.</summary>
+        public ImmutableArray<PlotDiagnostic> Diagnostics => throw null!;
     }
 
     public enum PlotDiagnosticCode
@@ -225,7 +229,10 @@ namespace Axiotypic.Plot
 
         public int? Row => throw null!;
 
-        /// <summary>The Typography diagnostic behind an <see cref="PlotDiagnosticCode.UnsupportedLabel"/>.</summary>
+        /// <summary>The whole text of the label behind an <see cref="PlotDiagnosticCode.UnsupportedLabel"/>.</summary>
+        public string? Label => throw null!;
+
+        /// <summary>The Typography diagnostic for that label. Its range counts from the start of <see cref="Label"/>.</summary>
         public TextDiagnostic? Text => throw null!;
     }
 
