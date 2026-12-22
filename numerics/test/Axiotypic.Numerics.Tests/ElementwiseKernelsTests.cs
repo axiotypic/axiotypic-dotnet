@@ -6,8 +6,8 @@ using System.Numerics;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Series arithmetic on <see cref="NaFloat{T}"/> runs the TensorPrimitives kernel on the wrapped values.
-/// It must give exactly what the element operators give, including signed zeros, infinities and NA.
+/// Series arithmetic and reductions on <see cref="NaFloat{T}"/> run the TensorPrimitives kernel on the wrapped
+/// values. They must give exactly what the element operators give, including signed zeros, infinities and NA.
 /// </summary>
 public sealed class ElementwiseKernelsTests
 {
@@ -19,6 +19,63 @@ public sealed class ElementwiseKernelsTests
     {
         AssertMatchesOperators<double>(length);
         AssertMatchesOperators<float>(length);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(37)]
+    public void NaFloatSeriesReductions_MatchTheElementOperators(int length)
+    {
+        AssertReductions<double>(length);
+        AssertReductions<float>(length);
+    }
+
+    private static void AssertReductions<T>(int length)
+        where T : struct, IFloatingPointIeee754<T>, IMinMaxValue<T>
+    {
+        // Whole numbers have the same sum in any order.
+        T[][] samples =
+        [
+            [.. Enumerable.Range(0, length).Select(i => T.CreateChecked((i * 7 % 23) - 11))],
+            [.. Enumerable.Range(0, length).Select(i => i % 2 == 0 ? T.Zero : T.NegativeZero)],
+            [.. Enumerable.Range(0, length).Select(i => i == length / 2 ? T.NegativeInfinity : T.CreateChecked(i))],
+            [.. Enumerable.Range(0, length).Select(i => i == length - 1 ? T.PositiveInfinity : -T.CreateChecked(i))],
+        ];
+
+        foreach (var sample in samples)
+        {
+            // At -1, no element is missing.
+            for (var missing = -1; missing < length; missing++)
+            {
+                var values = sample.Select((value, i) => i == missing ? NaFloat<T>.Na : new(value)).ToArray();
+                var series = Series.Create(values);
+
+                AssertSame(values.Aggregate(Largest), series.Max());
+                AssertSame(values.Aggregate(Smallest), series.Min());
+                AssertSame(values.Aggregate(Largest), Sequence.Max(values));
+                AssertSame(values.Aggregate(Smallest), Sequence.Min(values));
+                AssertSame(values.Aggregate((a, b) => a + b), series.Sum());
+
+                NaFloat<T> low = T.CreateChecked(-3);
+                NaFloat<T> high = T.NegativeZero;
+                var clamped = series.Clamp(low, high);
+                for (var i = 0; i < length; i++)
+                {
+                    AssertSame(Smallest(Largest(values[i], low), high), clamped[i]);
+                }
+            }
+        }
+
+        static NaFloat<T> Largest(NaFloat<T> x, NaFloat<T> y) => T.Max(x, y);
+        static NaFloat<T> Smallest(NaFloat<T> x, NaFloat<T> y) => T.Min(x, y);
+
+        static void AssertSame(NaFloat<T> expected, NaFloat<T> actual)
+        {
+            Assert.Equal(expected.IsNa, actual.IsNa);
+            Assert.True(expected.IsNa || ((T)expected == (T)actual && T.IsNegative(expected) == T.IsNegative(actual)),
+                $"{typeof(T).Name}: {actual}, not {expected}.");
+        }
     }
 
     private static void AssertMatchesOperators<T>(int length)

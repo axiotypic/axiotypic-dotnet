@@ -26,7 +26,7 @@ public static partial class SeriesPrimitives
         where T : IEquatable<T>, IAdditionOperators<T, T, T>, IAdditiveIdentity<T, T>
     {
         ArgumentNullException.ThrowIfNull(series);
-        return TensorPrimitives.Sum(series.AsReadOnlySpan());
+        return ElementwiseKernels.Sum(series.AsReadOnlySpan());
     }
 
     /// <summary>Returns the overflow-checked sum of all elements.</summary>

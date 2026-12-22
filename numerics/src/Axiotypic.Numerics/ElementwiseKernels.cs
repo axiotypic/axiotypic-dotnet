@@ -4,12 +4,13 @@
 using System.Diagnostics;
 using System.Numerics;
 using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Element-wise <see cref="TensorPrimitives"/> calls that also vectorize spans of <see cref="NaFloat{T}"/>.
+/// <see cref="TensorPrimitives"/> calls that also vectorize spans of <see cref="NaFloat{T}"/>.
 /// </summary>
 /// <remarks>
 /// TensorPrimitives vectorizes only primitive element types and loops over any other type one element
@@ -89,8 +90,75 @@ internal static class ElementwiseKernels
         }
     }
 
+    public static void Clamp<T>(ReadOnlySpan<T> x, T min, T max, Span<T> destination)
+        where T : struct, INumber<T>
+    {
+        if (typeof(T) == typeof(NaFloat<double>))
+        {
+            TensorPrimitives.Clamp(
+                Values<T, double>(x), Value<T, double>(min), Value<T, double>(max), Values<T, double>(destination));
+        }
+        else if (typeof(T) == typeof(NaFloat<float>))
+        {
+            TensorPrimitives.Clamp(
+                Values<T, float>(x), Value<T, float>(min), Value<T, float>(max), Values<T, float>(destination));
+        }
+        else
+        {
+            TensorPrimitives.Clamp(x, min, max, destination);
+        }
+    }
+
+    public static T Max<T>(ReadOnlySpan<T> x)
+        where T : struct, INumber<T>
+    {
+        if (typeof(T) == typeof(NaFloat<double>))
+        {
+            return Wrap<T, double>(TensorPrimitives.Max(Values<T, double>(x)));
+        }
+
+        if (typeof(T) == typeof(NaFloat<float>))
+        {
+            return Wrap<T, float>(TensorPrimitives.Max(Values<T, float>(x)));
+        }
+
+        return TensorPrimitives.Max(x);
+    }
+
+    public static T Min<T>(ReadOnlySpan<T> x)
+        where T : struct, INumber<T>
+    {
+        if (typeof(T) == typeof(NaFloat<double>))
+        {
+            return Wrap<T, double>(TensorPrimitives.Min(Values<T, double>(x)));
+        }
+
+        if (typeof(T) == typeof(NaFloat<float>))
+        {
+            return Wrap<T, float>(TensorPrimitives.Min(Values<T, float>(x)));
+        }
+
+        return TensorPrimitives.Min(x);
+    }
+
+    /// <summary>Sums the values. A floating-point sum adds them in an order that suits the hardware.</summary>
+    public static T Sum<T>(ReadOnlySpan<T> x)
+        where T : IAdditionOperators<T, T, T>, IAdditiveIdentity<T, T>
+    {
+        if (typeof(T) == typeof(NaFloat<double>))
+        {
+            return Wrap<T, double>(TensorPrimitives.Sum(Values<T, double>(x)));
+        }
+
+        if (typeof(T) == typeof(NaFloat<float>))
+        {
+            return Wrap<T, float>(TensorPrimitives.Sum(Values<T, float>(x)));
+        }
+
+        return TensorPrimitives.Sum(x);
+    }
+
     private static ReadOnlySpan<TValue> Values<T, TValue>(ReadOnlySpan<T> span)
-        where T : struct
         where TValue : struct
     {
         Debug.Assert(typeof(T) == typeof(NaFloat<double>) || typeof(T) == typeof(NaFloat<float>));
@@ -98,7 +166,8 @@ internal static class ElementwiseKernels
         // the same size and layout. The view keeps the span's bounds and lifetime.
         unsafe
         {
-            return MemoryMarshal.Cast<T, TValue>(span);
+            return MemoryMarshal.CreateReadOnlySpan(
+                ref Unsafe.As<T, TValue>(ref MemoryMarshal.GetReference(span)), span.Length);
         }
     }
 
@@ -119,6 +188,17 @@ internal static class ElementwiseKernels
         where TValue : struct
     {
         return Values<T, TValue>(new ReadOnlySpan<T>(in value))[0];
+    }
+
+    private static T Wrap<T, TValue>(TValue value)
+        where TValue : struct
+    {
+        Debug.Assert(typeof(T) == typeof(NaFloat<double>) || typeof(T) == typeof(NaFloat<float>));
+        // SAFETY: as above, and any TValue is a valid NaFloat<TValue>.
+        unsafe
+        {
+            return Unsafe.BitCast<TValue, T>(value);
+        }
     }
 
     internal readonly struct Add : IBinary

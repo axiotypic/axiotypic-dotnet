@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
 
@@ -48,7 +47,7 @@ public static partial class Sequence
                 return false;
             }
 
-            result = TensorPrimitives.Min(span);
+            result = ElementwiseKernels.Min(span);
             return true;
         }
 

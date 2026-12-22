@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
 
@@ -28,7 +27,7 @@ public static partial class SeriesPrimitives
         }
         else
         {
-            TensorPrimitives.Clamp(values, min, max, result);
+            ElementwiseKernels.Clamp(values, min, max, result);
         }
 
         return WrapUnary(result, x);
