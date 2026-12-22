@@ -375,6 +375,10 @@ and [Hoffman and Gelman, Algorithm 3](https://jmlr.org/papers/v15/hoffman14a.htm
 | `Divergence` | Discard the proposed half on a failed step, non-finite energy change or increase above `maxEnergyIncrease` (default 1000). Stop immediately. |
 | `MaximumDepth` | Keep the selection after `maxDepth` complete doublings, at most 2^maxDepth − 1 steps. The default depth is 10. |
 
+Keep the default energy limit. It detects numerical failure and is measured from the start of each
+trajectory, so where a trajectory stops depends on where it starts. At 1000 the effect is negligible.
+A limit near one biases the draws, even for a standard normal target.
+
 `Depth` counts incorporated doublings. `LeapfrogSteps` and `MeanAcceptance` include attempts in discarded
 subtrees. A failed step contributes zero acceptance and an infinite `MaximumEnergyIncrease`.
 Warm-up uses this mean to adjust the next step size. There is no additional accept/reject draw.

@@ -20,7 +20,8 @@ public sealed record NutsOptions(ulong Seed)
     public double? InitialStepSize { get; init; }
     /// <summary>Gets the maximum tree depth.</summary>
     public int MaxDepth { get; init; } = 10;
-    /// <summary>Gets the divergence threshold.</summary>
+    /// <summary>Gets the energy increase above which a trajectory counts as divergent.</summary>
+    /// <remarks>This limit detects numerical failure. A value near one biases the draws, so keep the default.</remarks>
     public double MaxEnergyIncrease { get; init; } = 1000;
     /// <summary>Gets the worker limit. Use one for serial execution or −1 for the scheduler default.</summary>
     public int MaxDegreeOfParallelism { get; init; } = -1;

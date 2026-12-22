@@ -66,6 +66,8 @@ public sealed class NutsTrajectory
     /// <summary>Gets the doubling limit, from one through thirty.</summary>
     public int MaxDepth { get; }
     /// <summary>Gets the largest permitted increase relative to the starting Hamiltonian.</summary>
+    /// <remarks>Where a trajectory stops then depends on where it starts, so a limit near one biases the draws.
+    /// At the default of 1000 the effect is negligible.</remarks>
     public double MaxEnergyIncrease { get; }
 
     /// <summary>Draws independent momentum with covariance equal to the mass and builds a new trajectory.</summary>
