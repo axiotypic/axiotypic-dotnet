@@ -7,14 +7,14 @@ namespace Axiotypic.Drawing
 {
     public readonly record struct PointD(double X, double Y)
     {
-        public static VectorD operator -(PointD left, PointD right) => throw null!;
+        public static VectorD operator -(PointD end, PointD start) => throw null!;
 
         public static PointD operator +(PointD point, VectorD displacement) => throw null!;
 
         // CA2225 asks for a named method beside each operator.
-        public static VectorD Subtract(PointD left, PointD right) => throw null!;
+        public VectorD Subtract(PointD start) => throw null!;
 
-        public static PointD Add(PointD point, VectorD displacement) => throw null!;
+        public PointD Add(VectorD displacement) => throw null!;
     }
 
     /// <summary>A displacement. A translation leaves it unchanged.</summary>
@@ -35,17 +35,17 @@ namespace Axiotypic.Drawing
 
         public static Affine2D Translation(double x, double y) => throw null!;
 
-        public static Affine2D Scale(double x, double y) => throw null!;
+        public static Affine2D Scaling(double x, double y) => throw null!;
 
         /// <summary>A positive angle turns x toward y, which is clockwise on the page.</summary>
-        public static Affine2D Rotation(double radians) => throw null!;
+        public static Affine2D RotationDegrees(double degrees) => throw null!;
 
         /// <summary>Applies this transform first and <paramref name="next"/> second.</summary>
         public Affine2D Then(Affine2D next) => throw null!;
 
         public PointD Transform(PointD point) => throw null!;
 
-        public VectorD Transform(VectorD displacement) => throw null!;
+        public VectorD Transform(VectorD vector) => throw null!;
 
         public bool TryInvert(out Affine2D inverse) => throw null!;
     }
@@ -76,9 +76,12 @@ namespace Axiotypic.Drawing
         EvenOdd,
     }
 
+    /// <summary>Records a path. Each contour starts with <see cref="MoveTo"/>, even after <see cref="Close"/>.</summary>
     public sealed class PathBuilder
     {
-        public void MoveTo(PointD point) => throw null!;
+        public PathBuilder(FillRule fillRule = FillRule.NonZero) => throw null!;
+
+        public void MoveTo(PointD start) => throw null!;
 
         public void LineTo(PointD end) => throw null!;
 
@@ -91,7 +94,7 @@ namespace Axiotypic.Drawing
         /// <summary>Adds a closed ellipse made of eight cubic curves.</summary>
         public void AddEllipse(PointD center, double radiusX, double radiusY) => throw null!;
 
-        public Path2D Build(FillRule fillRule) => throw null!;
+        public Path2D Build() => throw null!;
     }
 
     public sealed class Path2D
@@ -233,7 +236,7 @@ namespace Axiotypic.Drawing.Text
                 }
             }
 
-            return path.Build(FillRule.NonZero);
+            return path.Build();
         }
     }
 }

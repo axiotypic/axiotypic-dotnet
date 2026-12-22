@@ -73,7 +73,7 @@ further, because there is no measurement to split them with.
 | ID | Change | Needs | Done when |
 | --- | --- | --- | --- |
 | C1 | `build: add the typography, drawing and plot families`. Give each family one library, C# and F# test projects, a README and a solution filter. Plot also gets its F# library. Add the projects to `Axiotypic.slnx` and the README's family table. Add `RequireDocumentation`. Pull request [3](https://github.com/axiotypic/axiotypic-dotnet/pull/3). | Nothing | CI passes on every runner. `dotnet pack Axiotypic.slnx` produces the same packages as before. |
-| C2 | `docs(plot): settle the shared contracts`. Compile the [paired examples](plotting-api.md#one-fit-in-two-languages) against [stub signatures](plotting-contracts/README.md) and settle the [open contract points](#contract-points-to-settle-in-c2). | C1 | The C# and F# examples compile. An owner of each family has approved the types that cross its boundary. |
+| C2 | `docs(plot): settle the shared contracts`. Compile the [paired examples](plotting-api.md#one-fit-in-two-languages) against [stub signatures](plotting-contracts/README.md) and settle the [open contract points](#contract-points-to-settle-in-c2). Pull request [14](https://github.com/axiotypic/axiotypic-dotnet/pull/14). | C1 | The C# and F# examples compile. An owner of each family has approved the types that cross its boundary. |
 | T1 | The [reader trial](typography-shaping-comparison.md#a-reader-trial-before-the-first-change), one week. Compare with HarfBuzz as well as OpenFontSharp. The code stays out of the solution. Merge only the recorded result. Pull request [5](https://github.com/axiotypic/axiotypic-dotnet/pull/5). | Nothing | The comparison page says whether we own the reader or use OpenFontSharp, with the counts. |
 
 The one week for T1 is outside the stage estimate.
@@ -251,7 +251,7 @@ order, the scope or a check edits this page in the same pull request and says wh
 
 The sketches left these open. All nineteen choices below were accepted on 22 December 2026. The design pages now follow
 them, and this table keeps the reasons. The [contract signatures](plotting-contracts/README.md) write the shared types as
-code. They propose [twelve smaller choices](plotting-contracts/README.md#choices-made-while-writing-the-signatures) that
+code. They propose [nine smaller choices](plotting-contracts/README.md#choices-made-while-writing-the-signatures) that
 no page had settled, for the owner of each family to approve with the types.
 
 | Point | Why it matters | Accepted choice |

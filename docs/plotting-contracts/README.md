@@ -45,6 +45,10 @@ The plan records [nineteen accepted choices](../plotting-implementation-plan.md#
 Writing the signatures raised the points below, which no page had settled. Each one is a proposal until the owners
 approve this page.
 
+The geometry, transform and path types follow D1, in pull request
+[11](https://github.com/axiotypic/axiotypic-dotnet/pull/11). Review them there. D1 chose `first.Then(second)`, angles
+in degrees and a fill rule given to the `PathBuilder` constructor, and the examples here use all three.
+
 | Point | Proposal | Reason |
 | --- | --- | --- |
 | Where the bridge finds the font size | `GlyphRun` holds the face and the em size. | The bridge receives only the line. It cannot scale an outline without the size, and no page listed one. |
@@ -56,9 +60,6 @@ approve this page.
 | Diagnostics from Drawing | None yet. Drawing throws argument errors. | No planned operation fails for another reason. Add a type with the first one that does. |
 | What builder methods return | Nothing. | The F# examples put one call on each line. If a call returned the builder, F# would report a discarded result (FS0020). |
 | Optional parameters | None on a method that has overloads. `DrawSymbols` has one overload with an outline and one without. | The package rules reject two overloads that both have optional parameters (RS0026), and `DrawSymbols` will gain more overloads for color and size. |
-| Operators on points | `Add` and `Subtract` beside `+` and `-`. | The build requires a named method for each operator (CA2225). |
-| Order of two transforms | `first.Then(second)`, with angles in radians. | A name states the order. The order of a product differs between libraries. |
-| Where the fill rule goes | `PathBuilder.Build(FillRule)`. | The caller has to choose, and the finished path keeps the choice. |
 
 ## Left for later changes
 

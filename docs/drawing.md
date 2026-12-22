@@ -62,9 +62,9 @@ label. Drawing has no opinion on that choice.
 | Type or operation | Contract to test |
 | --- | --- |
 | `PointD`, `VectorD`, `SizeD`, `RectD` | Immutable double-precision values in logical coordinates. Subtracting one point from another gives a `VectorD`. `RectD` takes x, y, width and height. `RectD.FromCorners` takes two opposite corners in any order, which suits a bar below zero or on a reversed axis. Reject non-finite inputs and negative sizes. |
-| `Affine2D` | A translation moves a point and leaves a vector unchanged. `first.Then(second)` states the order. Start from `Affine2D.Identity`. In C#, `default(Affine2D)` holds only zeros and has no inverse. |
+| `Affine2D` | A translation moves a point and leaves a vector unchanged. `first.Then(second)` applies `first`, then `second`. `RotationDegrees` takes degrees, so quarter turns are exact. Start from `Affine2D.Identity`. In C#, `default(Affine2D)` holds only zeros and has no inverse. |
 | `Rgba32`, `Colors`, `Pen` | `Rgba32` holds four sRGB bytes in RGBA order, with straight alpha. `Colors` is a short list of names with their CSS values. A pen carries color, width, join, cap, miter limit and an optional copied dash pattern with phase. Start with solids. |
-| `PathBuilder` → `Path2D` | Move, line, quadratic, cubic and close. `AddEllipse` adds eight cubic curves, which miss a circle of radius 300 by 0.0013 units. Multiple contours, explicit fill rule and deterministic treatment of open paths. Preserve curves until a renderer needs edges. |
+| `PathBuilder` → `Path2D` | Move, line, quadratic, cubic and close. `AddEllipse` adds eight cubic curves, which miss a circle of radius 300 by 0.0013 units. Multiple contours, each started by a move, a fill rule given to the builder and deterministic treatment of open paths. Preserve curves until a renderer needs edges. |
 | `PictureBuilder` → `Picture` | Ordered fills, strokes, polylines, symbol batches, clipped subpictures and text via an extension. `Build` snapshots the current state. Further edits cannot alter earlier pictures. |
 | `FillRectangles(rectangles, color)` | Fill many rectangles as one path. A browser smooths the edges of each shape separately, so a faint line can show between two shapes that meet partway across a pixel. |
 | `DrawPicture(picture, transform, clip)` | Nest a frozen picture at an affine transform. Reject a transform that has no inverse. State changes stay local. Define a child clip in child coordinates and intersect with the parent clip after transformation. |
@@ -110,12 +110,12 @@ disc.AddEllipse(new PointD(0, 0), 4, 4);
 
 var builder = new PictureBuilder(new SizeD(90, 90));
 builder.FillRectangles(bars, Colors.SteelBlue);
-builder.DrawSymbols(disc.Build(FillRule.NonZero), ends, Colors.White, new Pen(Colors.Black, 1));
+builder.DrawSymbols(disc.Build(), ends, Colors.White, new Pen(Colors.Black, 1));
 var chart = builder.Build();
 
 var page = new PictureBuilder(new SizeD(200, 100));
 page.DrawPicture(chart, Affine2D.Translation(5, 5));
-page.DrawPicture(chart, Affine2D.Rotation(Math.PI / 2).Then(Affine2D.Translation(195, 5)));
+page.DrawPicture(chart, Affine2D.RotationDegrees(90).Then(Affine2D.Translation(195, 5)));
 var twice = page.Build();
 ```
 
@@ -132,12 +132,12 @@ disc.AddEllipse(PointD(0., 0.), 4., 4.)
 
 let builder = PictureBuilder(SizeD(90., 90.))
 builder.FillRectangles(bars, Colors.SteelBlue)
-builder.DrawSymbols(disc.Build(FillRule.NonZero), ends, Colors.White, Pen(Colors.Black, 1.))
+builder.DrawSymbols(disc.Build(), ends, Colors.White, Pen(Colors.Black, 1.))
 let chart = builder.Build()
 
 let page = PictureBuilder(SizeD(200., 100.))
 page.DrawPicture(chart, Affine2D.Translation(5., 5.))
-page.DrawPicture(chart, Affine2D.Rotation(System.Math.PI / 2.).Then(Affine2D.Translation(195., 5.)))
+page.DrawPicture(chart, Affine2D.RotationDegrees(90.).Then(Affine2D.Translation(195., 5.)))
 let twice = page.Build()
 ```
 

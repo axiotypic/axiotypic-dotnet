@@ -74,7 +74,7 @@ Its contract change C2 belongs to the owner of P. Its release changes R1 to R4 b
 
 | Task | Pull request | Next step |
 | --- | --- | --- |
-| None | | Move a task here when its pull request opens |
+| **C2** | [Settle the shared contracts](https://github.com/axiotypic/axiotypic-dotnet/pull/14) | The owners approve the [types and choices](plotting-contracts/README.md#types-to-approve). T4, T5, T6, D2 and P1 wait for this. |
 
 ## Tasks ready to assign
 
@@ -96,13 +96,12 @@ None of these waits for another task. V and W need only the first [decision](#de
 | **V2** | Compare with six [published posteriors](numerical-validation.md#2-published-posteriors) | M | All six pass with fixed seeds and thresholds chosen in advance |
 | **V3** | Add the [remaining NIST datasets](numerical-validation.md#3-the-remaining-nist-datasets) | M | All 26 have a test |
 | **V4** | Write [R and ArviZ reference values](numerical-validation.md#4-reproducible-r-and-arviz-fixtures) to JSON from locked scripts | M | No expected value from either exists only as a constant in a test |
-| **C2** | Apply the [accepted contract choices](plotting-implementation-plan.md#contract-points-to-settle-in-c2) to the design pages, and compile the paired examples | S | The C# and F# examples compile, and the owner has approved the types that cross a family boundary |
 | **T2** | Commit the [test fonts and recorded glyph runs](plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) | S | Tests check every hash offline, and the generator reports no difference |
 | **T3** | Copy in the [SharpAstro shaping source](typography-upstream.md) unchanged | S | A reviewer has matched all 20 hashes with the manifest, and the change holds nothing else |
 | **D1** | Add [geometry, transforms and paths](plotting-implementation-plan.md#stage-3-pictures-and-svg-3-to-5-weeks) to Drawing, with the five accepted choices that shape them | S | Transform order and curve bounds are tested, and invalid sizes are rejected |
 | **W1** | Build the [site prototype](documentation-site.md#work-plan) locally | M | The prototype meets its four success criteria |
 
-If there are too few people for all of them, start with F3, F4, S1, V1 and C2. Those hold up the most later work.
+If there are too few people for all of them, start with F3, F4, S1 and V1, and review C2. Those hold up the most later work.
 
 ## Tasks that follow
 
