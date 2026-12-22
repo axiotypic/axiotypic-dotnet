@@ -59,7 +59,7 @@ public sealed partial class CompiledModel
         var residual = observed.Terms.Left!;
         var plan = CompileSteps([residual, observed.Terms.Right!, mean], out var size, out _, out var offsets);
         var workspace = new double[size];
-        var position = new double[Dimension];
+        var position = new double[CoordinateCount];
         var dimension = new Dimension("query", query.Length);
         var variables = new List<PosteriorVariable>();
         var means = Variable("mean", true);

@@ -61,7 +61,7 @@ public sealed class HierarchicalTests
             ? [0.25, 0.5, Math.Log(0.5), Math.Log(0.25), Math.Log(4), 1, -1, 0, -1, 0, 1]
             : [0.25, 0.5, Math.Log(0.5), 1, -1, 0, Math.Log(0.25), -1, 0, 1];
         double[] expected = correlated ? [-0.6, 0.3, 0.25, 0.1, 0.95, 0.75] : [-0.75, 0.5, 0.25, 0.25, 1, 0.75];
-        Assert.Equal(q.Length, model.Dimension);
+        Assert.Equal(q.Length, model.CoordinateCount);
         var gradient = new double[q.Length];
         var value = model.Evaluate(q, gradient);
         Assert.Equal(Reference(q, correlated), value, 11);

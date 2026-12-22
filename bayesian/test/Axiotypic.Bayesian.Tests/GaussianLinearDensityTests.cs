@@ -23,7 +23,7 @@ public sealed class GaussianLinearDensityTests
 
         // Posterior precision is diagonal (4, 3). The minimum sum of squares is 33 - 81/4 - 3.
         var expected = (-2.5 * Math.Log(2 * Math.PI)) - (0.5 * (9.75 + (4 * a * a) + (3 * b * b)));
-        Assert.Equal(2, target.Dimension);
+        Assert.Equal(2, target.CoordinateCount);
         Assert.Equal(expected, actual, 12);
         Assert.Equal(-4 * a, score[0], 12);
         Assert.Equal(-3 * b, score[1], 12);

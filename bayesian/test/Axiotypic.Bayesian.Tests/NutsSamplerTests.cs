@@ -207,7 +207,7 @@ public sealed class NutsSamplerTests
 
     private sealed class CancellingTarget(CancellationTokenSource stop) : ILogDensity
     {
-        public int Dimension => 1;
+        public int CoordinateCount => 1;
         internal int Calls { get; private set; }
 
         public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)

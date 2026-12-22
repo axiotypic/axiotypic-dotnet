@@ -50,7 +50,7 @@ let symbolic = joint.Evaluate(beta)
 if symbolic.Length <> 2 then failwith "Unexpected number of symbolic contrasts"
 model.Observe("y", spec, beta, Expr.FromDouble 1.)
 let target = model.Compile()
-let gradient = Array.zeroCreate<float> target.Dimension
+let gradient = Array.zeroCreate<float> target.CoordinateCount
 let value = target.Evaluate(ReadOnlySpan<float>([| 1.; 2. |]), Span<float>(gradient))
 check "log density" (-2.5 * log (2. * Math.PI) - 9.5) value
 Array.iter2 (check "gradient") [| 5.; -3. |] gradient
@@ -111,7 +111,7 @@ check "shared parameter derivative" -3. score[0]
 let trajectory = NutsTrajectory(leapfrog, stepSize = 0.4, maxDepth = 8)
 let draw = trajectory.Transition(start, Philox(17))
 if draw.Termination = NutsTermination.Divergence || draw.LeapfrogSteps < 1 then failwith "Invalid NUTS transition"
-let selectedGradient = Array.zeroCreate<float> target.Dimension
+let selectedGradient = Array.zeroCreate<float> target.CoordinateCount
 let selectedDensity = target.Evaluate(draw.State.Position, Span<float>(selectedGradient))
 check "selected density" selectedDensity draw.State.LogDensity
 Array.iter2 (check "selected gradient") selectedGradient (draw.State.Gradient.ToArray())
@@ -124,7 +124,7 @@ if not (Double.IsFinite step && step > 0.) then failwith "Invalid adapted step s
 let first = warm.Trajectory.Transition(warm.State, stream)
 let second = warm.Trajectory.Transition(first.State, stream)
 check "frozen step" step warm.Trajectory.StepSize
-let sampledGradient = Array.zeroCreate<float> target.Dimension
+let sampledGradient = Array.zeroCreate<float> target.CoordinateCount
 check "sampled density" (target.Evaluate(second.State.Position, Span<float>(sampledGradient))) second.State.LogDensity
 Array.iter2 (check "sampled gradient") sampledGradient (second.State.Gradient.ToArray())
 printfn
@@ -142,16 +142,16 @@ let settings = NutsOptions(412UL, Chains = 2, Warmup = 250, Draws = 100, MaxDegr
 let run = NutsSampler.Sample(target, settings)
 let serial =
     NutsSampler.Sample(target, NutsOptions(412UL, Chains = 2, Warmup = 250, Draws = 100, MaxDegreeOfParallelism = 1))
-let positions = Array.zeroCreate<float>(settings.Chains * settings.Draws * target.Dimension)
+let positions = Array.zeroCreate<float>(settings.Chains * settings.Draws * target.CoordinateCount)
 run.CopyDrawsTo(System.Numerics.Tensors.TensorSpan<float>(positions, ReadOnlySpan<nativeint>([| 2n; 100n; 2n |])))
 for chain in run.Chains do
     if chain.MassUpdates < 1 then failwith "No mass updates"
     let draws = chain.Positions
     let other = serial.Chains[chain.Index].Positions
     for i in 0 .. settings.Draws - 1 do
-        for j in 0 .. target.Dimension - 1 do
+        for j in 0 .. target.CoordinateCount - 1 do
             let index = ReadOnlySpan<nativeint>([| nativeint i; nativeint j |])
-            let offset = (chain.Index * settings.Draws + i) * target.Dimension + j
+            let offset = (chain.Index * settings.Draws + i) * target.CoordinateCount + j
             check "export" draws[index] positions[offset]
             if draws[index] <> other[index] then failwith "Parallel replay failed"
 printfn "F# adaptive NUTS replayed %d parallel chains." run.Chains.Count
@@ -306,7 +306,7 @@ module SchoolLines =
     let pairPrior = GaussianGroupPrior.Correlated(scales, CorrelationPrior.Lkj(2.))
     let pair = buildSchool correlated pairPrior
     let evaluate (target: CompiledModel) (q: float[]) =
-        let derivatives = Array.zeroCreate<float> target.Dimension
+        let derivatives = Array.zeroCreate<float> target.CoordinateCount
         let density = target.Evaluate(ReadOnlySpan<float>(q), Span<float>(derivatives))
         density, derivatives
 

@@ -140,7 +140,7 @@ public sealed partial class UpdateModel
     }
 }
 
-internal sealed record UpdatePlan(int Dimension, (PosteriorVariable Variable, int Offset)[] Inputs,
+internal sealed record UpdatePlan(int CoordinateCount, (PosteriorVariable Variable, int Offset)[] Inputs,
     PosteriorVariable[] Retained, ParameterBlock[] Parameters, ParameterPrior[] Priors, NamedOutput[] Outputs, Expr[] Evidence,
     OutcomeSpec[] Outcomes, Expr? Target, object DensityId);
 
@@ -207,7 +207,7 @@ public sealed partial class CompiledModel
         var roots = plan.Outputs.Select(o => o.Expression).Concat(plan.Evidence).ToArray();
         var steps = CompileSteps(roots, out var length, out _, out var offsets);
         var workspace = new double[laws.Aggregate(length, (size, law) => Math.Max(size, law.Size))];
-        var position = new double[plan.Dimension];
+        var position = new double[plan.CoordinateCount];
         for (var c = 0; c < source.Chains; c++)
         {
             var rng = InferenceStreams.Create(seed, InferenceOperation.Update, update, c);

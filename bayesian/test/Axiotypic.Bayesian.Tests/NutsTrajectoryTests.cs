@@ -190,20 +190,20 @@ public sealed class NutsTrajectoryTests
         // Eight states span seven steps, just short of a turn. The ends of sixteen lie a whole period
         // apart and move away from each other again, so only the checks across the join see the turn.
         // In 100 dimensions the random spread is too small to hide it.
-        const int Dimension = 100;
+        const int CoordinateCount = 100;
         const int Count = 2000;
         var model = new Model();
-        model.Parameter("x", new Normal(0, 1), new Dimension("coordinate", Dimension));
+        model.Parameter("x", new Normal(0, 1), new Dimension("coordinate", CoordinateCount));
         var integrator = new LeapfrogIntegrator(model.Compile());
         var nuts = new NutsTrajectory(integrator, 0.42);
         var rng = new Philox(51);
         var initial = new Philox(52);
-        var momentum = new double[Dimension];
+        var momentum = new double[CoordinateCount];
         double sum = 0, squares = 0;
         for (var i = 0; i < Count; i++)
         {
             // Independent exact draws make each output independent and exact too.
-            var position = NormalDistribution.Standard.Sample(Dimension, initial);
+            var position = NormalDistribution.Standard.Sample(CoordinateCount, initial);
             var draw = nuts.Transition(integrator.CreateState(position, momentum), rng, TestContext.Current.CancellationToken);
             Assert.Equal(NutsTermination.Turning, draw.Termination);
             Assert.InRange(draw.LeapfrogSteps, 1, 15);
@@ -215,7 +215,7 @@ public sealed class NutsTrajectoryTests
         }
 
         // Six standard errors for the mean and the second moment.
-        const double Values = (double)Count * Dimension;
+        const double Values = (double)Count * CoordinateCount;
         Assert.InRange(Math.Abs(sum / Values), 0, 6 / Math.Sqrt(Values));
         Assert.InRange(Math.Abs((squares / Values) - 1), 0, 6 * Math.Sqrt(2 / Values));
     }
@@ -317,7 +317,7 @@ public sealed class NutsTrajectoryTests
 
     private sealed class Flat(double boundary = double.PositiveInfinity) : ILogDensity
     {
-        public int Dimension => 1;
+        public int CoordinateCount => 1;
         internal int Calls { get; private set; }
 
         public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)

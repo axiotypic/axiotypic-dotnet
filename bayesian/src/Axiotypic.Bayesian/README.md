@@ -26,7 +26,7 @@ var mean = spec.PredictMean(beta);
 var change = Contrast.Difference(design, 2, 0).Evaluate(beta);
 
 var target = model.Compile();
-var gradient = new double[target.Dimension];
+var gradient = new double[target.CoordinateCount];
 double joint = target.Evaluate([1, 2], gradient); // -14.094692666023, gradient [5, -3]
 ```
 
@@ -298,7 +298,7 @@ var compiled = varying.Compile(); // beta[0], beta[1], log(scale), z[0], z[1]
 
 Each block in `compiled.Parameters` records its coordinate transform and optional named `Dimension`.
 For coefficient blocks, `Schema.Columns` supplies the column labels in parameter order.
-`compiled.Dimension` is a plain count of all unconstrained coordinates.
+`compiled.CoordinateCount` counts all unconstrained coordinates.
 
 `HalfNormal` transforms the unconstrained position u to exp(u). Its log factor includes both the
 half-normal normalization and the log Jacobian u. The reverse pass sums derivatives at repeated group
@@ -432,9 +432,9 @@ var sample = NutsSampler.Sample(target, settings);
 var chain = sample.Chains[0];
 double firstCoordinate = chain.Positions[0, 0];
 var firstTransition = chain.Diagnostics[0];
-var buffer = new double[settings.Chains * settings.Draws * sample.Dimension];
+var buffer = new double[settings.Chains * settings.Draws * sample.CoordinateCount];
 sample.CopyDrawsTo(new System.Numerics.Tensors.TensorSpan<double>(
-    buffer, [settings.Chains, settings.Draws, sample.Dimension]));
+    buffer, [settings.Chains, settings.Draws, sample.CoordinateCount]));
 ```
 
 A [chain](NutsSample.cs) owns the retained unconstrained positions. Its read-only tensor view

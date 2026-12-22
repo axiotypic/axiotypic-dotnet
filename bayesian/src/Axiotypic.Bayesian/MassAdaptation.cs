@@ -15,14 +15,14 @@ internal sealed class MassAdaptation
     private int _end;
     private int _count;
 
-    internal MassAdaptation(int dimension, int iterations)
+    internal MassAdaptation(int coordinateCount, int iterations)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(iterations, 20);
         _initial = iterations < 150 ? 3 * iterations / 20 : 75;
         _last = iterations - (iterations < 150 ? iterations / 10 : 50);
         _end = iterations < 150 ? _last : WindowEnd(_initial, 25);
-        _mean = new double[dimension];
-        _sumSquares = new double[dimension];
+        _mean = new double[coordinateCount];
+        _sumSquares = new double[coordinateCount];
     }
 
     internal int Updates { get; private set; }

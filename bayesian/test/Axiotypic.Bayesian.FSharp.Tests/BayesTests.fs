@@ -13,7 +13,7 @@ open type Axiotypic.Modelling.Formulas.SeriesFormula
 
 let private evaluate (model: Model) (q: float array) =
     let target = model.Compile()
-    let gradient = Array.zeroCreate<float> target.Dimension
+    let gradient = Array.zeroCreate<float> target.CoordinateCount
     let density = target.Evaluate(ReadOnlySpan<float>(q), Span<float>(gradient))
     density, gradient
 
@@ -43,13 +43,13 @@ let ``Declarations are delayed and a bound expression is shared once per build``
     Assert.NotSame(first, second)
     Assert.Equal(4, executions)
     let target = first.Compile()
-    Assert.Equal(2, target.Dimension)
+    Assert.Equal(2, target.CoordinateCount)
     Assert.Equal("left.a", target.Parameters[0].Name)
     Assert.Equal("right.a", target.Parameters[1].Name)
     let draws = second.SamplePrior(8, 42UL)
     let expected = Array.map2 (fun a b -> 2. * a + b) (draws["left.a"].Draws()) (draws["right.a"].Draws())
     Assert.Equal<float>(expected, draws["sum"].Draws())
-    Assert.Equal(2, (build (program false)).Compile().Dimension)
+    Assert.Equal(2, (build (program false)).Compile().CoordinateCount)
 
 [<Fact>]
 let ``A failed graph does not poison a reusable component`` () =
@@ -66,7 +66,7 @@ let ``A failed graph does not poison a reusable component`` () =
             let! _ = declare
             return ()
         }
-    Assert.Equal(1, (build valid).Compile().Dimension)
+    Assert.Equal(1, (build valid).Compile().CoordinateCount)
 
 [<Fact>]
 let ``A component crosses the delegate boundary in either direction`` () =

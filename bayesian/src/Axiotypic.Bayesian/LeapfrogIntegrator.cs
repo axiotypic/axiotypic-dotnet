@@ -18,9 +18,9 @@ public sealed class LeapfrogIntegrator
     public LeapfrogIntegrator(ILogDensity target)
     {
         ArgumentNullException.ThrowIfNull(target);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(target.Dimension, nameof(target));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(target.CoordinateCount, nameof(target));
         _target = target;
-        _inverseMass = new double[target.Dimension];
+        _inverseMass = new double[target.CoordinateCount];
         Array.Fill(_inverseMass, 1.0);
     }
 
@@ -28,8 +28,8 @@ public sealed class LeapfrogIntegrator
     public LeapfrogIntegrator(ILogDensity target, ReadOnlySpan<double> inverseMass)
     {
         ArgumentNullException.ThrowIfNull(target);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(target.Dimension, nameof(target));
-        if (inverseMass.Length != target.Dimension)
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(target.CoordinateCount, nameof(target));
+        if (inverseMass.Length != target.CoordinateCount)
         {
             throw new ArgumentException("Supply one inverse mass per coordinate.", nameof(inverseMass));
         }
@@ -43,7 +43,7 @@ public sealed class LeapfrogIntegrator
     }
 
     /// <summary>Gets the number of unconstrained coordinates.</summary>
-    public int Dimension => _inverseMass.Length;
+    public int CoordinateCount => _inverseMass.Length;
 
     /// <summary>Gets the diagonal of the inverse mass matrix.</summary>
     public ReadOnlySpan<double> InverseMass => _inverseMass;
@@ -53,7 +53,7 @@ public sealed class LeapfrogIntegrator
     /// <summary>Copies the initial coordinates, evaluates the target once and caches the gradient.</summary>
     public LeapfrogState CreateState(ReadOnlySpan<double> position, ReadOnlySpan<double> momentum)
     {
-        if (position.Length != Dimension || !VectorKernels.AllFinite(position))
+        if (position.Length != CoordinateCount || !VectorKernels.AllFinite(position))
         {
             throw new ArgumentException("Supply a finite position for each coordinate.", nameof(position));
         }
@@ -91,7 +91,7 @@ public sealed class LeapfrogIntegrator
 
     private void ValidateMomentum(ReadOnlySpan<double> momentum)
     {
-        if (momentum.Length != Dimension || !VectorKernels.AllFinite(momentum))
+        if (momentum.Length != CoordinateCount || !VectorKernels.AllFinite(momentum))
         {
             throw new ArgumentException("Supply a finite momentum for each coordinate.", nameof(momentum));
         }
@@ -120,7 +120,7 @@ public sealed class LeapfrogIntegrator
         var q = state.TrialPosition;
         var p = state.TrialMomentum;
         var gradient = state.TrialGradient;
-        for (var i = 0; i < Dimension; i++)
+        for (var i = 0; i < CoordinateCount; i++)
         {
             p[i] = state.Momentum[i] + (half * state.Gradient[i]);
             q[i] = state.Position[i] + (stepSize * (_inverseMass[i] * p[i]));
@@ -131,7 +131,7 @@ public sealed class LeapfrogIntegrator
         }
 
         var logDensity = EvaluateTrial(state);
-        for (var i = 0; i < Dimension; i++)
+        for (var i = 0; i < CoordinateCount; i++)
         {
             p[i] += half * gradient[i];
         }
@@ -154,7 +154,7 @@ public sealed class LeapfrogIntegrator
         }
 
         var kinetic = 0.0;
-        for (var i = 0; i < Dimension; i++)
+        for (var i = 0; i < CoordinateCount; i++)
         {
             var p = state.TrialMomentum[i];
             kinetic += (0.5 * p) * (_inverseMass[i] * p);
@@ -183,21 +183,21 @@ public sealed class LeapfrogState
     internal LeapfrogState(LeapfrogIntegrator integrator)
     {
         Integrator = integrator;
-        _current = new double[checked(3 * integrator.Dimension)];
+        _current = new double[checked(3 * integrator.CoordinateCount)];
         _trial = new double[_current.Length];
     }
 
     internal LeapfrogIntegrator Integrator { get; }
-    internal Span<double> TrialPosition => _trial.AsSpan(0, Integrator.Dimension);
-    internal Span<double> TrialMomentum => _trial.AsSpan(Integrator.Dimension, Integrator.Dimension);
-    internal Span<double> TrialGradient => _trial.AsSpan(2 * Integrator.Dimension);
+    internal Span<double> TrialPosition => _trial.AsSpan(0, Integrator.CoordinateCount);
+    internal Span<double> TrialMomentum => _trial.AsSpan(Integrator.CoordinateCount, Integrator.CoordinateCount);
+    internal Span<double> TrialGradient => _trial.AsSpan(2 * Integrator.CoordinateCount);
 
     /// <summary>Gets the unconstrained position.</summary>
-    public ReadOnlySpan<double> Position => _current.AsSpan(0, Integrator.Dimension);
+    public ReadOnlySpan<double> Position => _current.AsSpan(0, Integrator.CoordinateCount);
     /// <summary>Gets the conjugate momentum.</summary>
-    public ReadOnlySpan<double> Momentum => _current.AsSpan(Integrator.Dimension, Integrator.Dimension);
+    public ReadOnlySpan<double> Momentum => _current.AsSpan(Integrator.CoordinateCount, Integrator.CoordinateCount);
     /// <summary>Gets the derivative of the log density at the current position.</summary>
-    public ReadOnlySpan<double> Gradient => _current.AsSpan(2 * Integrator.Dimension);
+    public ReadOnlySpan<double> Gradient => _current.AsSpan(2 * Integrator.CoordinateCount);
     /// <summary>Gets the current log density.</summary>
     public double LogDensity { get; private set; }
     /// <summary>Gets one half of the inverse-mass-weighted squared momentum.</summary>

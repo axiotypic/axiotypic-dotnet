@@ -40,7 +40,7 @@ public sealed partial class CompiledModel
         var plan = CompileSteps([observed.Terms], out var size, out _, out var offsets);
         var width = observed.Terms.Length;
         var values = new double[checked(source.Chains * source.Draws * width)];
-        var position = new double[Dimension];
+        var position = new double[CoordinateCount];
         var workspace = new double[size];
         var index = 0;
         for (var c = 0; c < source.Chains; c++)

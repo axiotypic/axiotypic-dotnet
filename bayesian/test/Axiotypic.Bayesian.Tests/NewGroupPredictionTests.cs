@@ -51,7 +51,7 @@ public sealed class NewGroupPredictionTests
         model.OutcomeWithNewGroups("second", spec, more, beta, [u.ForPrediction<string>(more, ["e", "F", "d"])],
             Offset.Fixed([1d, 1, 1]), standardDeviation: 1);
         var target = model.Compile();
-        Assert.Equal(original.Dimension, target.Dimension);
+        Assert.Equal(original.CoordinateCount, target.CoordinateCount);
         Assert.Throws<InvalidOperationException>(() => target.Predict(fit, token));
         var means = target.PredictWithNewGroups(fit, 751, token);
         var observed = model.Simulate(fit, 751, token);

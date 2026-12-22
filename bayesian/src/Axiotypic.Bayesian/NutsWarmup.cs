@@ -75,7 +75,7 @@ public static class NutsWarmup
 
         var initial = sampler.StepSize;
         var adaptation = new DualAveraging(initial, targetAcceptance);
-        var mass = adaptMass && iterations >= 20 ? new MassAdaptation(start.Integrator.Dimension, iterations) : null;
+        var mass = adaptMass && iterations >= 20 ? new MassAdaptation(start.Integrator.CoordinateCount, iterations) : null;
         var state = start;
         var acceptance = 0.0;
         var divergences = 0;
@@ -100,7 +100,7 @@ public static class NutsWarmup
             if (mass?.Observe(i + 1, state.Position) is { } inverseMass)
             {
                 var integrator = state.Integrator.WithInverseMass(inverseMass);
-                state = integrator.CreateState(state.Position, new double[integrator.Dimension]);
+                state = integrator.CreateState(state.Position, new double[integrator.CoordinateCount]);
                 var search = new NutsTrajectory(integrator, 1, maxDepth, maxEnergyIncrease);
                 var step = FindStepSize(search.RefreshMomentum(state, rng), cancellationToken);
                 adaptation = new DualAveraging(step, targetAcceptance);

@@ -172,9 +172,9 @@ public sealed class GroupEffectTests
         var a = model.Parameter("a", new Normal(0, 1), schools);
         var wrong = mismatchInMean ? new Normal(a, 1) : new Normal(0, Functions.Exp(a));
         Assert.Throws<ArgumentException>(() => model.Parameter("b", wrong, sites));
-        Assert.Equal(3, model.Compile().Dimension);
+        Assert.Equal(3, model.Compile().CoordinateCount);
         model.Parameter("b", wrong, schools);
-        Assert.Equal(6, model.Compile().Dimension);
+        Assert.Equal(6, model.Compile().CoordinateCount);
     }
 
     [Fact]
@@ -192,7 +192,7 @@ public sealed class GroupEffectTests
         model.Outcome("next", valid, 3);
         model.Observe("y", valid, [1d, 2, 3]);
         model.Parameter("c", valid, schools);
-        Assert.Equal(9, model.Compile().Dimension);
+        Assert.Equal(9, model.Compile().CoordinateCount);
     }
 
     [Fact]
@@ -216,7 +216,7 @@ public sealed class GroupEffectTests
         Assert.Throws<ArgumentException>(() => model.GroupEffects("s", independent.Varying[0], shortPrior));
         model.Deterministic("busy.slope.effect", beta.Values);
         Assert.Throws<ArgumentException>(() => model.GroupEffects("busy", spec.Varying[0], correlated));
-        Assert.Equal(2, model.Compile().Dimension);
+        Assert.Equal(2, model.Compile().CoordinateCount);
         var u = model.GroupEffects("s", spec.Varying[0], correlated);
         var foreign = new Model().GroupEffects("s", spec.Varying[0], correlated);
         Assert.Throws<InvalidOperationException>(() => model.Observe("y", spec, beta));
@@ -229,6 +229,6 @@ public sealed class GroupEffectTests
         Assert.Throws<ArgumentException>(() => model.Observe("y", spec, beta, varying: [reordered]));
         Assert.Equal(3, spec.PredictMean(design, beta, varying: [reordered]).Length);
         model.Observe("y", spec, beta, varying: [u]);
-        Assert.Equal(11, model.Compile().Dimension);
+        Assert.Equal(11, model.Compile().CoordinateCount);
     }
 }
