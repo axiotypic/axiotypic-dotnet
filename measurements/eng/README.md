@@ -15,8 +15,8 @@ Both modes resolve every `Axiotypic.*` dependency from a local feed.
 ## Baseline
 
 The [package contract](PackageContract.psd1) names the release whose APIs and version 1 exchange fixtures the
-checks compare against. It is `v0.19.0`, the first release with one shared version. After each release, advance
-it to that release's tag, `v<version>`, in a follow-up change.
+checks compare against. It is `v0.20.0`. After each release, advance it to that release's tag, `v<version>`, in a
+follow-up change.
 
 ## What the checks cover
 
