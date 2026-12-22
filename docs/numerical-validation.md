@@ -80,10 +80,11 @@ Correct code gives uniform ranks ([Talts et al.](https://arxiv.org/abs/1804.0678
 [Modrák et al.](https://doi.org/10.1214/23-BA1404)). One check exercises the priors, Jacobians, likelihood and
 sampler together and needs no external data.
 
-It cannot find a wrong gradient. The leapfrog steps stay reversible and preserve volume whatever gradient they use,
-and the log density decides which states to keep. A wrong gradient makes the sampler slower, not biased. In a trial
-with an error of 1 in one derivative, 500 datasets passed and took 12 times as long. Finite differences test the
-gradients instead.
+It can miss a wrong gradient. The leapfrog steps stay reversible and preserve volume whatever gradient they use, and
+the log density decides which states to keep, so the long-run distribution of the draws does not change. The chains
+mix more slowly, and the check fails only if they mix too slowly for its length. In two trials, an error of 1 in one
+derivative passed with 500 datasets and took 12 times as long, and an error of 100 failed with no divergences.
+Finite differences are the direct test of the gradients.
 
 - Start with varying intercepts and slopes under an LKJ prior and unknown residual scale. Add the binomial and
   Poisson likelihoods next.
@@ -117,15 +118,18 @@ moves it further.
 
 - **Quantities.** It ranks the seven quantities of the trial and the log likelihood. A model that ignores its data
   returns the prior, which is calibrated for every parameter. Only the log likelihood reveals that error.
-- **Threshold.** A chi-squared test compares the counts of ranks in ten bins. A correct model fails with probability
-  0.001. That is shared equally, so each quantity fails below 0.000125.
+- **Threshold.** A chi-squared test compares the counts of ranks in ten bins. A quantity fails if its p-value is below
+  0.000125, which is a nominal level of 0.001 shared between the eight. The true level differs a little. The
+  chi-squared distribution is an approximation: with 500 datasets and uniform ranks, the exact chance for each
+  quantity is 0.000133. Any correlation left between the draws after thinning also changes the ranks.
 - **Power.** Without the Jacobian of a group scale, the density has no finite integral. Chains drift until the scale
   rounds to zero, and the library stops with an error. An omitted correlation Jacobian fails the test of ranks. An
   omitted residual scale Jacobian is harder to see. 500 datasets missed it in all six trials, so only the weekly run
   can be relied on to find that error alone. All three scales share one method in the library, so an error there
   affects the group scales too and stops the run at once.
 - **Seeds.** Every test run uses the same seed. The [weekly run](../.github/workflows/calibration.yml) takes the
-  number of the workflow run as its seed, so nobody chooses it. Each report gives the seed.
+  number of the workflow run as its seed, so nobody chooses it. Each report gives the seed. If a fit stops with an
+  error, the output also gives the number of the dataset.
 - **Divergences.** About 1 in 1,000 retained transitions diverged in the first long run, against 2 in 100,000 in the
   trial. In a separate run they fell in 9% of the datasets, mostly those with a small residual scale. The ranks show
   no effect.

@@ -20,7 +20,8 @@ public sealed class CalibrationTests
     private const int Draws = 19;
     private const int Bins = 10; // Each holds two of the 20 possible ranks.
 
-    // The chance that a correct model fails, shared equally between the quantities.
+    // The nominal chance that any quantity of a correct model fails. Each of the eight gets an equal share, 0.000125.
+    // The chi-squared test and the thinning are approximations, so the true chance differs a little.
     private const double FalseAlarmRate = 0.001;
 
     // Little data for each group keeps the posterior wide, so an omitted Jacobian moves it further.
@@ -99,40 +100,23 @@ public sealed class CalibrationTests
     private static Result Run(Settings settings, uint seed, string? omittedJacobian = null, bool ignoreData = false)
     {
         var token = TestContext.Current.CancellationToken;
+        var output = TestContext.Current.TestOutputHelper;
+        output?.WriteLine($"Starting with seed {seed}. {settings}.");
         var ranks = new int[settings.Datasets][];
         var divergences = 0;
         Parallel.For(0, settings.Datasets, new ParallelOptions { CancellationToken = token }, i =>
         {
-            // Each dataset has its own stream, separate from the stream of the sampler that fits it.
-            var rng = new Philox((UInt128)seed, (uint)i);
-            var truth = DrawFromPrior(rng);
-            var y = Simulate(truth, rng);
-            var model = Build(y, ignoreData);
-            ILogDensity target = omittedJacobian is null
-                ? model
-                : new OmittedJacobian(model, model.Parameters.Single(p => p.Name == omittedJacobian));
-            var options = new NutsOptions(((ulong)seed << 32) | (uint)i)
+            try
             {
-                Chains = 1,
-                Warmup = settings.Warmup,
-                Draws = Draws * settings.Thinning,
-                MaxDegreeOfParallelism = 1,
-            };
-            var posterior = Posterior.From(NutsSampler.Sample(target, options, cancellationToken: token), model, token);
-            Interlocked.Add(ref divergences, posterior.Divergences);
-
-            var expected = Evaluate(truth, y);
-            var rank = new int[Quantities.Length];
-            for (var draw = settings.Thinning - 1; draw < options.Draws; draw += settings.Thinning)
-            {
-                var actual = Evaluate(Read(posterior.GetDraw(0, draw)), y);
-                for (var j = 0; j < rank.Length; j++)
-                {
-                    rank[j] += actual[j] < expected[j] ? 1 : 0;
-                }
+                (ranks[i], var diverged) = Rank(settings, seed, i, omittedJacobian, ignoreData, token);
+                Interlocked.Add(ref divergences, diverged);
             }
-
-            ranks[i] = rank;
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // The report below never appears, so record which dataset to repeat.
+                output?.WriteLine($"Dataset {i} of seed {seed} failed. {e.GetType().Name}: {e.Message}");
+                throw;
+            }
         });
 
         var counts = Quantities.Select(_ => new int[Bins]).ToArray();
@@ -145,8 +129,43 @@ public sealed class CalibrationTests
         }
 
         var result = new Result(seed, settings, divergences, counts);
-        TestContext.Current.TestOutputHelper?.WriteLine(result.Report);
+        output?.WriteLine(result.Report);
         return result;
+    }
+
+    // Simulates and fits one dataset. The seed and the index alone determine the result.
+    private static (int[] Ranks, int Divergences) Rank(Settings settings, uint seed, int index, string? omittedJacobian,
+        bool ignoreData, CancellationToken token)
+    {
+        // Each dataset has its own stream, separate from the stream of the sampler that fits it.
+        var rng = new Philox((UInt128)seed, (uint)index);
+        var truth = DrawFromPrior(rng);
+        var y = Simulate(truth, rng);
+        var model = Build(y, ignoreData);
+        ILogDensity target = omittedJacobian is null
+            ? model
+            : new OmittedJacobian(model, model.Parameters.Single(p => p.Name == omittedJacobian));
+        var options = new NutsOptions(((ulong)seed << 32) | (uint)index)
+        {
+            Chains = 1,
+            Warmup = settings.Warmup,
+            Draws = Draws * settings.Thinning,
+            MaxDegreeOfParallelism = 1,
+        };
+        var posterior = Posterior.From(NutsSampler.Sample(target, options, cancellationToken: token), model, token);
+
+        var expected = Evaluate(truth, y);
+        var ranks = new int[Quantities.Length];
+        for (var draw = settings.Thinning - 1; draw < options.Draws; draw += settings.Thinning)
+        {
+            var actual = Evaluate(Read(posterior.GetDraw(0, draw)), y);
+            for (var j = 0; j < ranks.Length; j++)
+            {
+                ranks[j] += actual[j] < expected[j] ? 1 : 0;
+            }
+        }
+
+        return (ranks, posterior.Divergences);
     }
 
     // Everything from here to Evaluate repeats the model without using the library's own prior, transforms or density.
