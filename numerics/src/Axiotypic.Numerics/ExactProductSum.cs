@@ -10,7 +10,7 @@ namespace Axiotypic.Numerics;
 internal struct ExactProductSum
 {
     private const int FractionBits = 52;
-    private const int SubnormalExponent = -1074;
+    private const int SubnormalExponent = ExactDouble.SubnormalExponent;
 
     private BigInteger _sum;
     private int _exponent;
@@ -229,7 +229,8 @@ internal struct ExactProductSum
         return (negative ? -result : result, spacing);
     }
 
-    private static long Significand(double value, out int exponent)
+    // The value is the result times 2^exponent. It must be finite and nonzero.
+    internal static long Significand(double value, out int exponent)
     {
         exponent = Math.Max(SubnormalExponent, Math.ILogB(value) - FractionBits);
         return (long)Math.ScaleB(value, -exponent);

@@ -8,7 +8,6 @@ namespace Axiotypic.Numerics;
 /// <summary>Exact products and differences of finite doubles in units of double.Epsilon.</summary>
 internal static class ExactDouble
 {
-    private const int FractionBits = 52;
     internal const int SubnormalExponent = -1074;
 
     // Preserve the exact running sum of finite terms before applying a ratio.
@@ -63,39 +62,12 @@ internal static class ExactDouble
         }
     }
 
-    // The ratio of the two integers gives the result in units of double.Epsilon.
-    internal static double DivideInSubnormalUnits(BigInteger numerator, BigInteger divisor)
-    {
-        if (numerator.IsZero)
-        {
-            return 0;
-        }
+    // The ratio of the two integers gives the result in units of double.Epsilon. Round it once.
+    internal static double DivideInSubnormalUnits(BigInteger numerator, BigInteger divisor) =>
+        ExactProductSum.FromFixedPoint(numerator, -SubnormalExponent)
+            .GetSum(ExactProductSum.FromFixedPoint(divisor, 0));
 
-        // The quotient is in units of double.Epsilon. Choose the spacing of its
-        // binade, clamping to one unit for subnormal results, then round once to even.
-        var negative = numerator.Sign != divisor.Sign;
-        numerator = BigInteger.Abs(numerator);
-        divisor = BigInteger.Abs(divisor);
-        var shift = Math.Max(0, (int)(numerator.GetBitLength() - divisor.GetBitLength()) - FractionBits);
-        if (shift > 0 && numerator < (divisor << (shift + FractionBits)))
-        {
-            shift--;
-        }
-
-        divisor <<= shift;
-        var significand = BigInteger.DivRem(numerator, divisor, out var remainder);
-        var comparison = (remainder << 1).CompareTo(divisor);
-        if (comparison > 0 || (comparison == 0 && !significand.IsEven))
-        {
-            significand++;
-        }
-
-        var result = Math.ScaleB((double)significand, shift + SubnormalExponent);
-        return negative ? -result : result;
-    }
-
-    // Every finite double is an integer multiple of double.Epsilon. Extract the
-    // significand before shifting so the intermediate stays in the double range.
+    // Every finite double is an integer multiple of double.Epsilon.
     internal static BigInteger InSubnormalUnits(double value)
     {
         if (value == 0)
@@ -103,8 +75,7 @@ internal static class ExactDouble
             return BigInteger.Zero;
         }
 
-        var exponent = Math.Max(SubnormalExponent, Math.ILogB(value) - FractionBits);
-        var significand = (long)Math.ScaleB(value, -exponent);
+        var significand = ExactProductSum.Significand(value, out var exponent);
         return (BigInteger)significand << (exponent - SubnormalExponent);
     }
 }
