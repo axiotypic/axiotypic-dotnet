@@ -22,6 +22,8 @@ public static partial class ObservationJson
     }
 
     /// <summary>Writes one batch in its stored representation, leaving the destination open.</summary>
+    /// <exception cref="NotSupportedException">A domain or stored type has no portable codec.</exception>
+    /// <exception cref="JsonException">A text field contains an unpaired surrogate.</exception>
     public static void WriteBatch<T>(Stream destination, ObservationBatch<T> batch) where T : notnull
     {
         ArgumentNullException.ThrowIfNull(destination);
@@ -34,6 +36,7 @@ public static partial class ObservationJson
 
     /// <summary>Reads one batch against an existing catalog, resolving the exact ID and stored type.</summary>
     /// <exception cref="JsonException">The document is invalid, incompatible or exceeds a reader limit.</exception>
+    /// <exception cref="NotSupportedException">A domain or stored type has no portable codec.</exception>
     public static ObservationBatch<T> ReadBatch<T>(Stream source, VariableCatalogue catalogue, ObservationJsonLimits limits)
         where T : notnull
     {

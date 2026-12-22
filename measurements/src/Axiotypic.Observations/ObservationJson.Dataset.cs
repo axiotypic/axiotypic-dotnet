@@ -22,6 +22,7 @@ public static partial class ObservationJson
 
     /// <summary>Reads a version 1 envelope. The row limit covers all batches together.</summary>
     /// <remarks>Byte and depth limits apply to the entire document. The stream remains open.</remarks>
+    /// <exception cref="JsonException">The document is invalid or exceeds a reader limit.</exception>
     public static ObservationDataset ReadDataset(Stream source, ObservationDatasetLimits limits)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -57,6 +58,7 @@ public static partial class ObservationJson
     }
 
     /// <summary>Writes the entire dataset as a version 1 envelope and leaves the stream open.</summary>
+    /// <exception cref="JsonException">A text field contains an unpaired surrogate.</exception>
     public static void WriteDataset(Stream destination, ObservationDataset dataset)
     {
         ArgumentNullException.ThrowIfNull(destination);

@@ -21,6 +21,9 @@ public sealed class ObservationDataset
     public IReadOnlyList<IObservationBatch> Batches { get; }
 
     /// <summary>Validates portable definitions and snapshots the supplied batches without merging or reordering them.</summary>
+    /// <exception cref="ArgumentException">A batch is null or does not match a definition in the catalog.</exception>
+    /// <exception cref="NotSupportedException">A domain or stored type has no portable codec.</exception>
+    /// <exception cref="System.Text.Json.JsonException">A text field contains an unpaired surrogate.</exception>
     public static ObservationDataset Create(VariableCatalogue catalogue, params IObservationBatch[] batches)
     {
         ArgumentNullException.ThrowIfNull(catalogue);
