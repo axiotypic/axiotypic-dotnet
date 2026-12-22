@@ -755,18 +755,26 @@ public sealed partial class MixedModelTests
         Assert.Equal(1, test.PValue);
     }
 
+    // A search over seeds found these. If the Laplace objective adds its row losses without
+    // compensation, the first replicate of each stops short of convergence with either factor.
+    // About one replicate in 300 does so, which is why arbitrary seeds need many replicates.
     [Theory]
-    [InlineData(Family.Poisson)]
-    [InlineData(Family.Binomial)]
-    public void CountBootstrapCompletesNearStationaryRefits(Family family)
+    [InlineData(Family.Poisson, 21)]
+    [InlineData(Family.Poisson, 142)]
+    [InlineData(Family.Binomial, 640)]
+    [InlineData(Family.Binomial, 793)]
+    public void CountBootstrapCompletesNearStationaryRefits(Family family, ulong seed)
     {
         var spec = Schools(family);
-        var small = Fit(spec.Without(spec.Design.Schema.Term("x")));
-        var large = Fit(spec);
-        var test = ParametricBootstrapTest.Compare(small, large, 999, 123, maxDegreeOfParallelism: 4,
-            cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(0, test.Failed);
-        Assert.True(double.IsFinite(test.PValue));
+        foreach (var factorization in s_factorizations)
+        {
+            var small = Fit(spec.Without(spec.Design.Schema.Term("x")), factorization: factorization);
+            var large = Fit(spec, factorization: factorization);
+            var test = ParametricBootstrapTest.Compare(small, large, 2, seed,
+                cancellationToken: TestContext.Current.CancellationToken);
+            Assert.Equal(0, test.Failed);
+            Assert.True(double.IsFinite(test.PValue));
+        }
     }
 
     [Fact]
