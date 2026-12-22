@@ -48,8 +48,8 @@ For example, `CountryCode.FromString("XK")` succeeds because XK is user-assigned
 Check `IsoCountryCodes.OfficiallyAssignedAlpha2.Contains(country)` when a field requires
 an official code. The package does not supply display names or choose a language for a country.
 
-A country or language code created with `default` holds no code. Formatting, serializing or converting it
-throws an `InvalidOperationException`. Compare a value with `default` to test for one.
+A country, language or currency code created with `default` holds no code. Formatting, serializing or converting
+it throws an `InvalidOperationException`. Compare a value with `default` to test for one.
 
 ## Money and currencies
 
