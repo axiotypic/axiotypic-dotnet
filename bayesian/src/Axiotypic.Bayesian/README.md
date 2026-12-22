@@ -960,10 +960,10 @@ common seed and makes predictions independent of call order.
 
 Generate once per stream and pass the generator through successive samples. Creating it again with the
 same tuple replays the words from the start. Reject unknown operations and indices outside the unsigned
-32-bit range. [Reference tests](../../test/Axiotypic.Bayesian.Tests/InferenceStreamsTests.cs) use the
-first two words from Numerics 0.8.0 Philox with manually assembled hexadecimal seeds. They also replay
-chains under different schedules. For exact replay of runs made with NetMC's xoshiro256++ generator, use
-[NetMC and its saved-fit examples](https://github.com/frankbuckley/netmc/pull/3).
+32-bit range. [Reference tests](../../test/Axiotypic.Bayesian.Tests/InferenceStreamsTests.cs) check the
+first two words of several streams against Philox with manually assembled hexadecimal seeds. They also
+replay chains under different schedules. For exact replay of runs made with NetMC's xoshiro256++ generator, use
+[NetMC and its saved-fit examples](https://github.com/frankbuckley/netmc/tree/main/test/NetMC.Tests/Migration).
 
 ## Run the checks
 
