@@ -1,6 +1,7 @@
 name: Calibration
 
-# Fits 4,000 simulated datasets to check the Bayesian library, then confirms that the check catches deliberate errors.
+# Fits 4,000 simulated datasets with each likelihood to check the Bayesian library, then confirms that the check catches
+# deliberate errors.
 # CI runs a smaller version for every pull request. See docs/numerical-validation.md.
 
 on:
