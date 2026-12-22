@@ -116,7 +116,7 @@ vocalized Arabic, which the preview declines.
 | ID | Change | Needs | Done when |
 | --- | --- | --- | --- |
 | D1 | `feat(drawing): add geometry, transforms and paths`. Add `PointD`, `VectorD`, `SizeD`, `RectD`, `Affine2D`, `Path2D` and bounds, with the five [accepted choices](#contract-points-to-settle-in-c2). | C1 | Translate then scale differs from scale then translate as specified. Curve bounds include the extremes between end points. Non-finite inputs and negative sizes are rejected. A translation leaves a vector unchanged. An empty path has no bounds. `RectD.FromCorners` gives the same rectangle for either order of corners. |
-| D2 | `feat(drawing): record pictures`. Add `PictureBuilder`, paint, pens, clips, nested pictures and repeated symbols. | C2, D1 | A frozen picture is unchanged after its builder changes. |
+| D2 | `feat(drawing): record pictures`. Add `PictureBuilder`, `Rgba32`, `Colors`, pens, clips, nested pictures, repeated symbols and rectangles filled as one path, with the [accepted choices](#contract-points-to-settle-in-c2). | C2, D1 | A frozen picture is unchanged after its builder changes. Rectangles filled together are recorded as one path. `DrawPicture` rejects a transform with no inverse. |
 | D3 | `feat(drawing): write SVG`. | D2 | An icon with a hole, a nested clip and a rotated copy parses as XML, with stable identifiers and escaped text. The bytes are the same on a second run and under a culture that writes a decimal comma. |
 | D4 | `test(drawing): replay pictures as pixels`. Add the raster prototype inside the test project. | D2 | The same picture at 1× and 2× puts every mark in the same logical place. Nothing in `src` references it. |
 
@@ -136,7 +136,7 @@ vocalized Arabic, which the preview declines.
 | P3 | `feat(plot): prepare points and lines`. Add `Prepare`, `TryPrepare`, linear scales, exact tables, the prepared panel and the [table emitter](plotting-rendering.md#a-second-consumer-for-tests) in the tests. | P2 | The emitter's text for the fit matches the expected file: intercept 1, slope 2, end points (0, 1) and (10, 21). A figure with two faults reports both. A text column on a linear axis names the axis, layer and types. |
 | P4 | `feat(plot): lay out a panel and write SVG`. Add ticks, margins and `PlotLayout`, with a fixed-metric text measurer for tests. | P3, D3 | **First end-to-end change.** The point at x = 1 sits 30 units into a 300-unit plot area. Layout reads only prepared panels. Domains that end on or beside a power of ten get the same ticks on every CI runner. No label ink yet. |
 | P5 | `feat(plot): label figures with real text`. Add the default style, titles, culture, `PlotSvg` and the typed label diagnostics. | P4, B1, B2 | With no installed font, SVG bytes agree on every CI runner. A label in a declined script writes no output. A page too small for its labels returns a layout diagnostic. |
-| P6 | `feat(plot): add bars, counts, rules and histograms`. | P4 | The stage chart shows 1, 0, 2 in declared order. Edges 0, 1, 4 give counts 1 and 4, densities 1/5 and 4/15 and a total area of one. |
+| P6 | `feat(plot): add bars, counts, rules and histograms`. | P4 | The stage chart shows 1, 0, 2 in declared order. Edges 0, 1, 4 give counts 1 and 4, densities 1/5 and 4/15 and a total area of one. Histogram bars of one color are filled as one path. |
 | P7 | `feat(plot): keep exact values through scales and ticks`. Cover large integers, decimals, extreme doubles, reversed axes, constant data, clipped segments and inverse mapping. | P4 | 2⁵³ and 2⁵³ + 1 land in different places and have different labels. Decimal seconds keep a mean of 1.00000000000000005. A position maps back to its value within a stated tolerance. |
 | P8 | `feat(plot): handle missing and empty data`. Add masks, nullable values, F# options and gaps. | P4 | Every kind of missing value breaks the line in the same place and keeps its source row. No usable rows gives an empty state with no invented limits. |
 | P9 | `feat(plot): accept frames, tensors and measured limits`. | P3 | Strided and contiguous tensors give the same table. An absent or mistyped frame column fails when it is bound. A limit in the wrong F# unit fails to compile. |
@@ -273,9 +273,9 @@ The sketches leave these open. Each needs an answer before another family depend
 | Named colors | The [Drawing example](drawing.md#a-standalone-drawing) uses `Colors.White` and `Colors.Gray`, which no page defines. | A short `Colors` class with the CSS values, which SVG also uses. |
 | Heat maps and images | The [feature table](plotting-plan.md#feature-priorities) puts heat maps in the next increments. The [Drawing page](drawing.md#delivery-and-verification) leaves placing a bitmap until later. | This can wait until that increment is planned. Small heat maps can use rectangles. Large ones probably need an image. |
 
-D1 needs only C1, so it can merge before this review. The rows on displacements, bounds with no ink, corners, unset
-transforms and circles shape the types that D1 adds. Their starting choices were accepted on 22 December 2026, so D1
-can build on them. The other rows are still open.
+The starting choices in the last ten rows, from displacements to heat maps, were accepted on 22 December 2026. The
+nine rows above them are still open. D1 needs only C1, so it can merge before this review. The accepted rows on
+displacements, bounds with no ink, corners, unset transforms and circles shape the types that it adds.
 
 ## Decisions and owners
 
