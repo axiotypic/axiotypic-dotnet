@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -16,7 +16,7 @@ public sealed class RegressionPermutationTests
         var spec = new RegressionSpec(design, Response.Gaussian([1, 2, 4, 6]), Link.Identity);
         var small = GeneralizedLinearModel.FitGaussian(spec.Without(design.Schema.Term("group")));
         var large = GeneralizedLinearModel.FitGaussian(spec);
-        var test = RegressionPermutationTest.Compare(small, large, 100, 17, cancellationToken: token);
+        var test = RegressionPermutationTest.Compare(small, large.Specification, 100, 17, cancellationToken: token);
         Assert.True(test.IsExact);
         Assert.Equal(24, test.Permutations);
         Assert.Equal(large.CompareNested(small).Statistic, test.Statistic);
@@ -173,7 +173,8 @@ public sealed class RegressionPermutationTests
         Assert.Throws<ArgumentException>(() => RegressionPermutationTest.Compare(small, spec, 10, 1, [0], cancellationToken: token));
         Assert.Throws<ArgumentException>("blocks", () => RegressionPermutationTest.Compare(small, spec, 10, 1,
             [0, 1, 2, 3, 4, 5, 6, 7], cancellationToken: token));
-        Assert.Throws<ArgumentException>(() => RegressionPermutationTest.Compare(small, small, 10, 1, cancellationToken: token));
+        Assert.Throws<ArgumentException>(() => RegressionPermutationTest.Compare(small, small.Specification, 10, 1,
+            cancellationToken: token));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             RegressionPermutationTest.Compare(small, spec, 0, 1, cancellationToken: token));
         Assert.Throws<OperationCanceledException>(() =>

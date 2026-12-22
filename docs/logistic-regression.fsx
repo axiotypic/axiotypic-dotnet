@@ -3,12 +3,12 @@
 #r "System.Numerics.Tensors.dll"
 #r "Axiotypic.Collections.dll"
 #r "Axiotypic.Numerics.dll"
-#r "Axiotypic.Modelling.dll"
+#r "Axiotypic.Modeling.dll"
 #r "Axiotypic.Numerics.Regression.dll"
 open Axiotypic.Numerics
-open Axiotypic.Modelling
+open Axiotypic.Modeling
 open Axiotypic.Numerics.Regression
-open type Axiotypic.Modelling.Formulas.SeriesFormula
+open type Axiotypic.Modeling.Formulas.SeriesFormula
 
 let check name expected actual =
     if not (abs (actual - expected) < 1e-9) then failwithf "%s expected %.15g, got %.15g" name expected actual
@@ -20,7 +20,7 @@ let group = Series.Create([| "A"; "A"; "A"; "B"; "B"; "B"; "C"; "C"; "C" |], nam
 let groups =
     DesignMatrixBuilder()
         .Intercept()
-        .Continuous(age, centre = Centre.Mean)
+        .Continuous(age, center = Center.Mean)
         .Categorical(group)
         .Interaction(age, group)
         .Build()
@@ -28,15 +28,15 @@ let groups =
 let hits = Series.Create([| 2; 3; 4; 3; 5; 7; 4; 6; 8 |], name = "hits")
 let trials = Series.Create(Array.create 9 10, name = "trials")
 let built = RegressionSpec(groups, Response.Binomial(hits, trials), Link.Logit)
-let centred = Continuous(age, centre = Centre.Mean)
-let direct = Binomial(hits, trials).On(Intercept + centred * Effect group, Link.Logit)
+let centered = Continuous(age, center = Center.Mean)
+let direct = Binomial(hits, trials).On(Intercept + centered * Effect group, Link.Logit)
 
 let frame = DataFrame()
 frame.Add age
 frame.Add group
 frame.Add hits
 frame.Add trials
-let a = Formula.Continuous<float>("age", centre = Centre.Mean)
+let a = Formula.Continuous<float>("age", center = Center.Mean)
 let factor = Formula.Categorical<string>("group")
 let recipe = Formula.Binomial("hits", "trials").On(Formula.Intercept + a * factor, Link.Logit)
 

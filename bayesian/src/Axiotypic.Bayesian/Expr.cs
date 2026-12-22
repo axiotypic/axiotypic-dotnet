@@ -114,7 +114,7 @@ public sealed class Expr
         }
 
         var dimension = left.GroupDimension ?? right.GroupDimension;
-        if (left.GroupDimension is { } a && right.GroupDimension is { } b && !a.Groups!.SharesAxis(b.Groups!))
+        if (left.GroupDimension is { } a && right.GroupDimension is { } b && !a.Groups!.SharesLevels(b.Groups!))
         {
             throw new ArgumentException("Expressions belong to different group dimensions.");
         }

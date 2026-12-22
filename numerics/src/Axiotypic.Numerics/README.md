@@ -769,7 +769,7 @@ int position = lookup.IndexOf("b"); // 1
 ```
 
 `IndexOf` returns −1 for missing and unknown values. Use `CategorySet.IsMissing(value)` to distinguish
-the two cases. The [Modelling builder](../Axiotypic.Modelling/README.md) uses this distinction to
+the two cases. The [Modeling builder](../Axiotypic.Modeling/README.md) uses this distinction to
 preserve missing rows and reject previously unseen levels.
 
 ## Series storage

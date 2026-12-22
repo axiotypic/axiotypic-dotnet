@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -38,7 +38,7 @@ public abstract class RegressionFit
     public abstract ReadOnlySpan<double> Residuals { get; }
     /// <summary>Gets the residual deviance on the unit dispersion scale.</summary>
     public abstract double Deviance { get; }
-    /// <summary>Gets the maximised log likelihood including normalising constants.</summary>
+    /// <summary>Gets the maximized log likelihood including normalizing constants.</summary>
     public abstract double LogLikelihood { get; }
     /// <summary>Predicts means using the training schema and fresh offsets if required.</summary>
     public abstract double[] PredictMean(DesignMatrix rows, Offset? offset = null);
@@ -76,7 +76,7 @@ public abstract class RegressionFit
             throw new ArgumentException("There are more restrictions than coefficients.", nameof(hypothesis));
         }
 
-        // Let B Bᵀ = V. Normalise each row of L B and the corresponding difference by
+        // Let B Bᵀ = V. Normalize each row of L B and the corresponding difference by
         // the same standard error. QR on the transpose checks rank without forming L V Lᵀ.
         var factors = new double[checked(count * Rank)];
         var difference = new double[count];

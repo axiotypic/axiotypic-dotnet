@@ -3,7 +3,7 @@
 
 using System.Numerics.Tensors;
 using System.Reflection;
-using Axiotypic.Modelling.Reference;
+using Axiotypic.Modeling.Reference;
 
 namespace Axiotypic.Learning;
 

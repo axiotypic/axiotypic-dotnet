@@ -2,7 +2,7 @@
 
 **Implementation status.** Four projects are available from source. None has a package yet.
 
-- [Modelling](../numerics/src/Axiotypic.Modelling/README.md) provides the design builder, formulas over series
+- [Modeling](../numerics/src/Axiotypic.Modeling/README.md) provides the design builder, formulas over series
   and frames, Gaussian, binomial and Poisson responses, offsets and contrasts.
 - [Regression](../numerics/src/Axiotypic.Numerics.Regression/README.md) provides Gaussian, logistic and Poisson
   fits, mixed-effects fits, tests of nested models, prediction and bootstrap intervals.
@@ -49,7 +49,7 @@ trials. Does the relationship between age and success vary by group? At age 12, 
 ### Describe the observations once
 
 ```csharp
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 
 double[] ages = [8, 10, 12, 8, 10, 12, 8, 10, 12];
@@ -59,7 +59,7 @@ int[] trials = [10, 10, 10, 10, 10, 10, 10, 10, 10];
 
 var design = new DesignMatrixBuilder()
     .Intercept()
-    .Continuous("age", ages, centre: Centre.Mean)
+    .Continuous("age", ages, center: Center.Mean)
     .Categorical("group", groups, levels: ["A", "B", "C"], coding: Coding.Treatment("A"))
     .Interaction("age", "group")
     .Build();
@@ -201,9 +201,9 @@ Suppose `age`, `group`, `successes` and `trials` are already named Numerics seri
 declared categories A, B and C. This example is independent of the earlier array example.
 
 ```csharp
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 using Axiotypic.Numerics.Regression;
-using static Axiotypic.Modelling.Formulas.SeriesFormula;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 var spec = Binomial(successes, trials)
     .On(Intercept + age * group, link: Link.Logit);
@@ -216,7 +216,7 @@ the statistical choices. To center age and compare against B, change only the pr
 
 ```csharp
 var predictors = Intercept
-    + Continuous(age, centre: Centre.Mean)
+    + Continuous(age, center: Center.Mean)
     * Categorical(group, coding: Coding.Treatment("B"));
 ```
 
@@ -235,19 +235,19 @@ Check that counts and predictors have equal lengths. The caller is responsible f
 
 **Operator scope.** Put the
 [C# 14 extension operators](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/extension)
-in a dedicated opt-in namespace in Modelling. The static import above enables formula composition.
+in a dedicated opt-in namespace in Modeling. The static import above enables formula composition.
 This proposal reserves `+` and `*` on raw series for these opt-in extensions. Numerics must keep
 applicable operators off the series interfaces and concrete types. An operator declared on an operand
 could take precedence and silently change a numeric crossing into an elementwise calculation.
 The elementwise `Multiply` in [Numerics](../numerics/src/Axiotypic.Numerics/SeriesPrimitives.Multiply.cs) is a
 named method, so it cannot conflict.
 
-The [formula tests](../numerics/test/Axiotypic.Modelling.Tests/FormulaTests.cs) bind `age * income`
+The [formula tests](../numerics/test/Axiotypic.Modeling.Tests/FormulaTests.cs) bind `age * income`
 for numeric series. They verify that the row (2, 3) produces [2, 3, 6] without an intercept for
 mutable, read-only and mixed pairs. If Numerics later adds series arithmetic operators, callers
 can express a crossing with `Effect(age) * Effect(income)` or `Cross(age, income)` in either language.
 To call the named methods without enabling operators, use the alias
-`using F = Axiotypic.Modelling.Formulas.SeriesFormula;` and write `F.Cross(age, group)`.
+`using F = Axiotypic.Modeling.Formulas.SeriesFormula;` and write `F.Cross(age, group)`.
 
 **Binding.** The series overloads of `+` and `*` accept independently typed `IReadOnlySeries<T>` operands.
 Forward them to the same expansion as `Include` and `Cross`. Keep terms that refer to series separate
@@ -268,9 +268,9 @@ Given the [Numerics frame](#how-numerics-data-becomes-a-model) called `observati
 regression could read as follows.
 
 ```csharp
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 using Axiotypic.Numerics.Regression;
-using static Axiotypic.Modelling.Formula;
+using static Axiotypic.Modeling.Formula;
 
 var age = Continuous<double>("age");
 var group = Categorical<string>("group");
@@ -283,7 +283,7 @@ var fit = GeneralizedLinearModel.Fit(spec);
 
 This matches the predictors in R's `age + group + age:group`, with an explicit intercept, A as the
 reference and age in years. To reproduce the centered design earlier in this document, declare
-`Continuous<double>("age", centre: Centre.Mean)`. The two designs give different interpretations to
+`Continuous<double>("age", center: Center.Mean)`. The two designs give different interpretations to
 the group coefficients. At age 12 the B-minus-A row is `[0, 0, 1, 0, 12, 0]` with raw age and
 `[0, 0, 1, 0, 2, 0]` with centered age. Adjust the joint prior when comparing the two Bayesian models.
 
@@ -354,17 +354,17 @@ operations. Preserve the population design and bind the varying terms separately
 
 ## Projects and dependencies
 
-Place the common contracts in a small `Axiotypic.Modelling` project in the [Numerics family](../README.md#families).
+Place the common contracts in a small `Axiotypic.Modeling` project in the [Numerics family](../README.md#families).
 This lets the regression package and the separately versioned Bayesian family depend on one representation.
 All of these projects are available from source.
 
-| Project directory | Modelling dependencies | Responsibility |
+| Project directory | Modeling dependencies | Responsibility |
 | --- | --- | --- |
 | `numerics/src/Axiotypic.Numerics` | None | Frames, series, tensors, distributions, least squares and numeric regression |
-| `numerics/src/Axiotypic.Modelling` | Numerics | Terms, encoding, design, responses, links and contrasts |
-| `numerics/src/Axiotypic.Numerics.Regression` | Modelling, Numerics | Estimation, covariance, tests and diagnostics |
-| `bayesian/src/Axiotypic.Bayesian` | Modelling, Numerics | Priors, expressions, inference and prediction |
-| `bayesian/src/Axiotypic.Bayesian.FSharp` | Bayesian, Modelling | F# computation expression and functions |
+| `numerics/src/Axiotypic.Modeling` | Numerics | Terms, encoding, design, responses, links and contrasts |
+| `numerics/src/Axiotypic.Numerics.Regression` | Modeling, Numerics | Estimation, covariance, tests and diagnostics |
+| `bayesian/src/Axiotypic.Bayesian` | Modeling, Numerics | Priors, expressions, inference and prediction |
+| `bayesian/src/Axiotypic.Bayesian.FSharp` | Bayesian, Modeling | F# computation expression and functions |
 
 Keep Regression and Bayesian independent. The common project has no reference to a fitted result, an expression
 graph or a sampler. The Bayesian project supplies the expression overloads of `Evaluate` and `PredictMean` as
@@ -385,11 +385,11 @@ Add the companion when an application wants the
 
 | Public surface | Where it belongs |
 | --- | --- |
-| `DesignSchema`, `RegressionSpec`, terms, contrasts and `GroupIndex<T>` | `Axiotypic.Modelling` |
+| `DesignSchema`, `RegressionSpec`, terms, contrasts and `GroupIndex<T>` | `Axiotypic.Modeling` |
 | `Model`, `ModelScope`, `Expr`, priors, inference, diagnostics and the proposed saved draws | `Axiotypic.Bayesian` |
 | `Step<'T>`, `bayes`, `build` and functions that compose graph operations | `Axiotypic.Bayesian.FSharp` |
 
-The companion uses public graph methods and references Modelling directly for the schema and specification
+The companion uses public graph methods and references Modeling directly for the schema and specification
 in its signatures. Keep the representation of `Step<'T>` private. The companion depends on `FSharp.Core`.
 Its `build` function returns the same `Axiotypic.Bayesian.Model` that a C# application constructs. Code
 in either language can sample it, inspect the same posterior and read the same files.
@@ -398,7 +398,7 @@ Putting both assemblies in one package would make the F# dependency part of ever
 A separate package costs an extra reference for computation expression users and keeps the core independent
 of the F# runtime. Share a version and a release process to keep the two packages compatible.
 
-Start with named functions and ordinary term operators in Modelling. Consider a further F# package only
+Start with named functions and ordinary term operators in Modeling. Consider a further F# package only
 if repeated use reveals a need for substantial language-specific functionality shared across families.
 The [implementation plan](statistical-modelling-plan.md#first-class-f-support) covers delivery and tests.
 
@@ -413,7 +413,7 @@ The [implementation plan](statistical-modelling-plan.md#first-class-f-support) c
 | `DesignMatrix` | `Schema`, `RowCount`, `ColumnCount`, `this[row, column]`, `RowSpan(row)`, `AsTensorSpan()` |
 | `CoefficientVector` | `Schema`, `Length`, `this[index]`, `AsReadOnlySpan()` |
 | `Term` | `Id`, `Kind`, `Name`, `Inputs`, `ColumnIndices` |
-| `DesignColumn` | `Id`, `Index`, `TermId`, `Components`, `DisplayName` |
+| `DesignColumn` | `Index`, `TermId`, `Components`, `DisplayName` |
 | `GroupIndex<T>` | `Name`, `Keys`, `Count`, `RowCount`, `Codes` |
 
 1. **Declare.** The builder starts empty. Request the intercept explicitly. Supply one value per observation.
@@ -478,7 +478,7 @@ The series overloads produce the same design and response as the span calls.
 ```csharp
 var fromFrame = new DesignMatrixBuilder()
     .Intercept()
-    .Continuous(data.RequireUniqueSeries<double>("age"), centre: Centre.Mean)
+    .Continuous(data.RequireUniqueSeries<double>("age"), center: Center.Mean)
     .Categorical(data.RequireUniqueSeries<string>("group"))
     .Interaction("age", "group")
     .Build();
@@ -488,7 +488,7 @@ var fromSeries = new RegressionSpec(fromFrame, grouped, Link.Logit);
 ```
 
 - **Selection.** [Frame lookup](../numerics/src/Axiotypic.Numerics/ReadOnlyDataFrame.cs) returns the first
-  matching name. Use the `RequireUniqueSeries<T>(name)` extension in Modelling over
+  matching name. Use the `RequireUniqueSeries<T>(name)` extension in Modeling over
   [`IReadOnlyDataFrame`](../numerics/src/Axiotypic.Numerics/IReadOnlyDataFrame.cs). Find exactly one match
   before checking its type. Apply the same rule in `Transform`. For duplicate or unnamed series, select by
   index, check the type and pass a model name explicitly, for example `builder.Continuous("age", ageSeries)`.
@@ -548,13 +548,13 @@ refers to centered age and its second to the treatment coding column for B. This
 coefficient even if the source data uses numeric group keys and the display labels change.
 
 - **Identity.** Require unique, nonblank input names. Compare names using ordinal, case-sensitive equality.
-  Term and column IDs are scoped to a schema. A term records its constituent inputs. Each column records the
+  Term IDs and column indices are scoped to a schema. A term records its constituent inputs. Each column records the
   contributing input and coding column for every component. Never parse `DisplayName` to recover identity.
   Treat a name such as `age:group` literally. Look up a product by its operands.
 - **Order.** Put the intercept first, followed by terms in declaration order. Column and row indices start
   at zero. Build the Cartesian product of two terms' columns in declaration order, with the right operand
   varying fastest. Reject duplicate terms, including the reverse of an existing interaction.
-- **Continuous inputs.** Default to the original units. Support `Centre.Mean` and a supplied center.
+- **Continuous inputs.** Default to the original units. Support `Center.Mean` and a supplied center.
   Scaling follows centering. A supplied divisor must be finite and positive. If scaling by the training sample
   standard deviation, reject a zero or undefined divisor. Store the actual center and divisor in the schema.
 - **Interactions.** Initially accept two previously declared main effects. Include both lower-order terms.
@@ -621,7 +621,7 @@ effects when explicitly included as a term. See the [shared group contract](baye
 
 ## Contrasts and hypotheses
 
-The [implemented operations](../numerics/src/Axiotypic.Modelling/README.md#contrasts-and-reduced-specifications)
+The [implemented operations](../numerics/src/Axiotypic.Modeling/README.md#contrasts-and-reduced-specifications)
 include covariance propagation, reduction and [symbolic evaluation](../bayesian/src/Axiotypic.Bayesian/RegressionExpressions.cs).
 Regression adds [estimates and tests](../numerics/src/Axiotypic.Numerics.Regression/README.md#test-coefficients-and-terms)
 for a fitted model.

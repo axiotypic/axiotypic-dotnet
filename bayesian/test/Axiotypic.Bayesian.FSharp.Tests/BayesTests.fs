@@ -6,10 +6,10 @@ module Axiotypic.Bayesian.FSharp.Tests.BayesTests
 open System
 open Xunit
 open Axiotypic.Numerics
-open Axiotypic.Modelling
+open Axiotypic.Modeling
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
-open type Axiotypic.Modelling.Formulas.SeriesFormula
+open type Axiotypic.Modeling.Formulas.SeriesFormula
 
 let private evaluate (model: Model) (q: float array) =
     let target = model.Compile()

@@ -56,8 +56,8 @@
   <Folder Name="/Numerics/">
     <Project Path="numerics/src/Axiotypic.Numerics.GaussianProcesses/Axiotypic.Numerics.GaussianProcesses.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.GaussianProcesses.Tests/Axiotypic.Numerics.GaussianProcesses.Tests.csproj" />
-    <Project Path="numerics/src/Axiotypic.Modelling/Axiotypic.Modelling.csproj" />
-    <Project Path="numerics/test/Axiotypic.Modelling.Tests/Axiotypic.Modelling.Tests.csproj" />
+    <Project Path="numerics/src/Axiotypic.Modeling/Axiotypic.Modeling.csproj" />
+    <Project Path="numerics/test/Axiotypic.Modeling.Tests/Axiotypic.Modeling.Tests.csproj" />
     <Project Path="numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.Regression.Tests/Axiotypic.Numerics.Regression.Tests.csproj" />
     <Project Path="numerics/src/Axiotypic.Numerics.Ranges/Axiotypic.Numerics.Ranges.csproj" />

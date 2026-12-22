@@ -4,7 +4,7 @@
 using System.Globalization;
 using System.Text;
 using Axiotypic.Numerics;
-using static Axiotypic.Modelling.Formulas.SeriesFormula;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 namespace Axiotypic.Bayesian;
 

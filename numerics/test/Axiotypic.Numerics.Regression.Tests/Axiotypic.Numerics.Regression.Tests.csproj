@@ -4,7 +4,7 @@
     <RootNamespace>Axiotypic.Numerics.Regression</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../ModellingReference/GaussianExample.cs" Link="GaussianExample.cs" />
+    <Compile Include="../ModelingReference/GaussianExample.cs" Link="GaussianExample.cs" />
     <Compile Include="../Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
     <Content Include="../Axiotypic.Numerics.Tests/ReferenceValues/nist_least_squares.json"
              Link="ReferenceValues/nist_least_squares.json" CopyToOutputDirectory="PreserveNewest" />

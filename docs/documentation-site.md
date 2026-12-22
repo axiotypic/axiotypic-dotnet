@@ -78,7 +78,7 @@ Package READMEs stay in place because NuGet shows them. Shorten the longest, suc
 to an introduction and links once their content is on the site. The plans and proposals in `docs/` stay in the
 repository and are not published on the site.
 
-Bayesian, Modelling and Regression have no packages yet. Include them, with a notice on each page that says so.
+Bayesian, Modeling and Regression have no packages yet. Include them, with a notice on each page that says so.
 
 ## Citing sources
 
@@ -154,7 +154,7 @@ Pin docfx in `dotnet-tools.json` and treat its warnings as errors.
 | Limit in docfx | Effect here | Response |
 | --- | --- | --- |
 | [F# appears in C# syntax](https://github.com/dotnet/docfx/issues/8375) | Three F# libraries, including the `bayes` computation expression | Document F# use in the guides |
-| [Extension blocks are not documented](https://github.com/dotnet/docfx/issues/11010) | Formula operators in [SeriesFormula.cs](../numerics/src/Axiotypic.Modelling/SeriesFormula.cs) | Document the operators in the Modelling guide |
+| [Extension blocks are not documented](https://github.com/dotnet/docfx/issues/11010) | Formula operators in [SeriesFormula.cs](../numerics/src/Axiotypic.Modeling/SeriesFormula.cs) | Document the operators in the Modeling guide |
 | [Unions have no special display](https://github.com/dotnet/docfx/pull/11224) | Outcome types that callers declare | Explain the pattern in the Outcomes guide |
 
 ## Examples and computed output

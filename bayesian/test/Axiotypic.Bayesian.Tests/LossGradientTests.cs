@@ -1,8 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Modelling;
-using Axiotypic.Modelling.Reference;
+using Axiotypic.Modeling;
+using Axiotypic.Modeling.Reference;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.AutomaticDifferentiation;
 using Axiotypic.Numerics.Optimization;

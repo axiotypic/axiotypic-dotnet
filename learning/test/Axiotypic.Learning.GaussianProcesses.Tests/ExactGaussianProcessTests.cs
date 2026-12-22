@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Modelling.Reference;
+using Axiotypic.Modeling.Reference;
 using Axiotypic.Numerics.GaussianProcesses;
 
 namespace Axiotypic.Learning.GaussianProcesses;

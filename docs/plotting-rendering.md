@@ -127,7 +127,7 @@ channel, source map and table as plain text. It references neither Drawing nor T
 
 Plot owns mappings from numerical results to marks and guides. General-purpose histogram or
 empirical distribution kernels belong in Numerics when they have independent callers and tests.
-Start with a small reviewed implementation for explicit edges. Do not make future modelling,
+Start with a small reviewed implementation for explicit edges. Do not make future modeling,
 Bayesian or learning packages prerequisites. Their adapters can later supply prediction grids,
 draws, weights and labeled intervals.
 

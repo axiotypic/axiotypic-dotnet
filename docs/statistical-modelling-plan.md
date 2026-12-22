@@ -31,7 +31,7 @@ Everything in the middle column runs from source. No project below has a package
 
 | Project | Available | Remaining |
 | --- | --- | --- |
-| [Modelling](../numerics/src/Axiotypic.Modelling/README.md) | Builder, formulas, training schemas, coding, two-way interactions, Gaussian, Bernoulli, binomial and Poisson responses, offsets, contrasts, reductions, group indexes and [varying intercepts and slopes](../numerics/src/Axiotypic.Modelling/README.md#vary-intercepts-and-slopes-by-group) | Saved schemas |
+| [Modeling](../numerics/src/Axiotypic.Modeling/README.md) | Builder, formulas, training schemas, coding, two-way interactions, Gaussian, Bernoulli, binomial and Poisson responses, offsets, contrasts, reductions, group indexes and [varying intercepts and slopes](../numerics/src/Axiotypic.Modeling/README.md#vary-intercepts-and-slopes-by-group) | Saved schemas |
 | [Regression](../numerics/src/Axiotypic.Numerics.Regression/README.md) | Gaussian, logistic and Poisson fits, [mixed-effects fits](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model) with dense and sparse Cholesky factorization, small-sample inference, Wald, likelihood ratio and score tests, parametric bootstrap and permutation tests, and pairs bootstrap intervals | Estimable subsets of aliased designs and saved fits |
 | [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) | Graph with reverse-mode gradients, normal and half-normal priors, [hierarchical models](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) with independent or [correlated effects](bayesian-correlated-effects.md), [shared scopes](bayesian-csharp-api.md#a-shared-scope-for-c-and-f), adaptive NUTS, split diagnostics, named posteriors, prior and posterior prediction including unseen groups, sequential importance updates, [resampling and moves](../bayesian/src/Axiotypic.Bayesian/README.md#resample-and-move), PSIS-LOO and WAIC | Further priors, saved draws and the [NetMC migration](#netmc-migration) |
 | [F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) | [Computation expression](statistical-modelling-fsharp.md#bayesian-model), component delegates shared with C# and a test project | [Checks against packed assemblies](bayesian-fsharp-api.md#further-checks-for-the-companion) |
@@ -43,15 +43,15 @@ Everything in the middle column runs from source. No project below has a package
 
 ## Projects and releases
 
-The table describes the intended dependencies. Bayesian references Modelling and Numerics.
+The table describes the intended dependencies. Bayesian references Modeling and Numerics.
 
 | Source directory | Owns | Direct dependencies among these projects |
 | --- | --- | --- |
 | `numerics/src/Axiotypic.Numerics` | Series, tensors, random streams, distributions and solvers | None |
-| `numerics/src/Axiotypic.Modelling` | Terms, schemas, responses, links and contrasts | Numerics |
-| `numerics/src/Axiotypic.Numerics.Regression` | Fits, covariance, tests and refits | Modelling, Numerics |
-| `bayesian/src/Axiotypic.Bayesian` | Graph, inference, prediction, updates and persistence | Modelling, Numerics |
-| `bayesian/src/Axiotypic.Bayesian.FSharp` | Bayesian computation expression | Bayesian, Modelling |
+| `numerics/src/Axiotypic.Modeling` | Terms, schemas, responses, links and contrasts | Numerics |
+| `numerics/src/Axiotypic.Numerics.Regression` | Fits, covariance, tests and refits | Modeling, Numerics |
+| `bayesian/src/Axiotypic.Bayesian` | Graph, inference, prediction, updates and persistence | Modeling, Numerics |
+| `bayesian/src/Axiotypic.Bayesian.FSharp` | Bayesian computation expression | Bayesian, Modeling |
 
 - Keep `LinearRegression.Fit`, `LeastSquares` and `MultipleLinearRegression.Fit` in Numerics. Regression adds
   schema-aware predictions, joint term tests and model comparison. Bayesian differentiates the
@@ -62,8 +62,8 @@ The table describes the intended dependencies. Bayesian references Modelling and
 - Every package shares [one version](versioning.md). The [publisher](../.github/workflows/publish.yml)
   packs every packable project in the solution and checks that each Axiotypic dependency is in the same
   release. Set `IsPackable` to false on unfinished projects. Check the resulting package list before publication.
-- The [Bayesian family](../bayesian/bayesian.slnf) ships in the same release as Modelling. A packable Bayesian
-  package therefore needs Modelling to be packable too. Verify dependencies from packed packages in a fresh consumer
+- The [Bayesian family](../bayesian/bayesian.slnf) ships in the same release as Modeling. A packable Bayesian
+  package therefore needs Modeling to be packable too. Verify dependencies from packed packages in a fresh consumer
   before the release. See [release rules](../README.md#releases).
 - Before the first package of either family, restore the packages in a small consumer and run the shared example
   below without referencing either source tree.

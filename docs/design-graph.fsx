@@ -4,12 +4,12 @@
 #r "Axiotypic.Collections.dll"
 #r "Axiotypic.Numerics.dll"
 #r "Axiotypic.Numerics.GaussianProcesses.dll"
-#r "Axiotypic.Modelling.dll"
+#r "Axiotypic.Modeling.dll"
 #r "Axiotypic.Bayesian.dll"
 
 open System
 open Axiotypic.Numerics
-open Axiotypic.Modelling
+open Axiotypic.Modeling
 open Axiotypic.Bayesian
 
 let check label expected actual =
@@ -23,7 +23,7 @@ let group = Series.Create([| "A"; "A"; "A"; "B"; "B"; "B"; "C"; "C"; "C" |], nam
 let groups =
     DesignMatrixBuilder()
         .Intercept()
-        .Continuous(age, centre = Centre.Mean)
+        .Continuous(age, center = Center.Mean)
         .Categorical(group)
         .Interaction(age, group)
         .Build()
@@ -69,20 +69,20 @@ check "cached density" endpoint.LogDensity refreshed.LogDensity
 
 // A formula over series produces the same specification as the explicit builder.
 module GaussianFormulas =
-    open type Axiotypic.Modelling.Formulas.SeriesFormula
+    open type Axiotypic.Modeling.Formulas.SeriesFormula
 
     let scores = Series.Create([| 1.; 2.; 3.; 4.; 5.; 6.; 7.; 8.; 9. |], name = "scores")
-    let centred = Continuous(age, centre = Centre.Mean)
+    let centered = Continuous(age, center = Center.Mean)
     let g = Effect group
-    let direct = Gaussian(scores).On(Intercept + centred * g, Link.Identity)
-    let uncentred = Gaussian(scores).On(Intercept + Cross(age, group), Link.Identity)
-    Array.iter2 (check "series crossing") [| 1.; 12.; 1.; 0.; 12.; 0. |] (uncentred.Design.RowSpan(5).ToArray())
+    let direct = Gaussian(scores).On(Intercept + centered * g, Link.Identity)
+    let uncentered = Gaussian(scores).On(Intercept + Cross(age, group), Link.Identity)
+    Array.iter2 (check "series crossing") [| 1.; 12.; 1.; 0.; 12.; 0. |] (uncentered.Design.RowSpan(5).ToArray())
 
     let frame = DataFrame()
     frame.Add age
     frame.Add group
     frame.Add scores
-    let a = Formula.Continuous<float>("age", centre = Centre.Mean)
+    let a = Formula.Continuous<float>("age", center = Center.Mean)
     let factor = Formula.Categorical<string>("group")
     let recipe = Formula.Gaussian("scores").On(Formula.Intercept + a * factor, Link.Identity)
     let named = recipe.Bind(frame)
@@ -257,7 +257,7 @@ if simulatedNext["next"].Draws() = future then failwith "Missing new-group noise
 printfn "F# resampling, conditional moves and new-group simulation passed."
 
 module SchoolLines =
-    open type Axiotypic.Modelling.Formulas.SeriesFormula
+    open type Axiotypic.Modeling.Formulas.SeriesFormula
 
     let age10 = Series.Create([| -1.; -1.; 0.; 1.; 1.; 0. |], name = "age10")
     let school =
