@@ -143,7 +143,6 @@ public class NumericsArgumentExceptionTests
     [Fact]
     public void ThrowIfNotEqualLength_ThreeSpans_Equal_NoThrow()
     {
-        Assert.True(true);
         ThreeSpansEqualLength();
 
         static void ThreeSpansEqualLength()
