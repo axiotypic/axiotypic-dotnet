@@ -10,7 +10,13 @@
     <PackageVersion Include="CommunityToolkit.HighPerformance" Version="8.4.2" />
     <!-- The minimum for library consumers. It matches the implicit reference in the F# SDK 11.0.101. -->
     <PackageVersion Include="FSharp.Core" Version="11.0.102" />
+    <!-- Not referenced directly. Microsoft.Data.SqlClient 8.0.0 asks for 10.0.15, which has GHSA-jhxf-6qff-p2jg. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.SqlServer.TransactSql.ScriptDom" Version="180.154.0" />
+    <PackageVersion Include="System.CommandLine" Version="3.0.1" />
     <PackageVersion Include="System.IO.Hashing" Version="11.0.1" />
     <PackageVersion Include="System.Numerics.Tensors" Version="11.0.1" />
   </ItemGroup>

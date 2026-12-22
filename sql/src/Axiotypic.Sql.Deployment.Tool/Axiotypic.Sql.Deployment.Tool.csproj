@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A .NET tool over the public API of Axiotypic.Sql.Deployment. It has no public API of its own. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>axiotypic-sql</ToolCommandName>
+    <Description>Reviews and publishes SQL Server DACPACs from the command line. Refuses data loss, dropped tables, older releases and unreviewed scripts, and records each release in the database.</Description>
+    <PackageTags>sql-server;dacpac;sqlpackage;deployment;migrations;dotnet-tool</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Axiotypic.Sql.Deployment/Axiotypic.Sql.Deployment.csproj" />
+  </ItemGroup>
+
+</Project>

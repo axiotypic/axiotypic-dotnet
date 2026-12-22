@@ -83,6 +83,13 @@
     <Project Path="plot/test/Axiotypic.Plot.Tests/Axiotypic.Plot.Tests.csproj" />
     <Project Path="plot/test/Axiotypic.Plot.FSharp.Tests/Axiotypic.Plot.FSharp.Tests.fsproj" />
   </Folder>
+  <Folder Name="/Sql/">
+    <Project Path="sql/src/Axiotypic.Sql.Deployment/Axiotypic.Sql.Deployment.csproj" />
+    <Project Path="sql/src/Axiotypic.Sql.Deployment.Tool/Axiotypic.Sql.Deployment.Tool.csproj" />
+    <Project Path="sql/src/Axiotypic.Sql.EntityFrameworkCore.Testing/Axiotypic.Sql.EntityFrameworkCore.Testing.csproj" />
+    <Project Path="sql/test/Axiotypic.Sql.Deployment.Tests/Axiotypic.Sql.Deployment.Tests.csproj" />
+    <Project Path="sql/test/Axiotypic.Sql.EntityFrameworkCore.Testing.Tests/Axiotypic.Sql.EntityFrameworkCore.Testing.Tests.csproj" />
+  </Folder>
   <Folder Name="/Typography/">
     <Project Path="typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
     <Project Path="typography/test/Axiotypic.Typography.Tests/Axiotypic.Typography.Tests.csproj" />

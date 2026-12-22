@@ -1,0 +1,110 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Diagnostics;
+using System.Text.Json;
+
+namespace Axiotypic.Sql.Deployment.Tests;
+
+/// <summary>The command-line tool, run as a process.</summary>
+public sealed class ToolTests(SqlProjects projects)
+{
+    private const string Variable = "AXIOTYPIC_SQL_TOOL_TEST";
+
+    [Theory]
+    [InlineData("", "Required command")]
+    [InlineData("deploy", "deploy")]
+    [InlineData("status --server s --database-name d", "Give one of --connection-string-env, --access-token-env and --azure-cli")]
+    [InlineData("status --server s --database-name d --azure-cli --access-token-env T", "Give one of")]
+    [InlineData("status --server s --database-name d --access-token-env AXIOTYPIC_SQL_NOT_SET", "AXIOTYPIC_SQL_NOT_SET is not set")]
+    [InlineData("status --server s --database-name d --azure-cli --settings no-such-file.json", "no-such-file.json")]
+    [InlineData("report --database d --environment e --database-name d --server s --azure-cli --release v1.0.0", "A release also needs --bundle, --repository, --commit")]
+    [InlineData("publish --database d --environment e --database-name d --server s --azure-cli --release v1.0.0", "--reviewed")]
+    [InlineData("upgrade-check --database d --environment e --server s --azure-cli", "--dacpac")]
+    public async Task A_command_line_that_is_wrong_exits_2_and_says_why(string arguments, string expected)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        var (exitCode, _, error) = await RunAsync(arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Equal(2, exitCode);
+        Assert.Contains(expected, error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Help_lists_each_command()
+    {
+        var (exitCode, output, _) = await RunAsync("--help");
+
+        Assert.Equal(0, exitCode);
+        Assert.All(["report", "publish", "upgrade-check", "status"], command => Assert.Contains($"  {command} ", output, StringComparison.Ordinal));
+    }
+
+    [SqlServerFact]
+    public async Task A_release_is_reported_published_and_listed()
+    {
+        await using var deployment = await Deployment.CreateAsync(projects);
+        await deployment.InstallAsync("Base");
+        var release = await deployment.BundleAsync("Additive", "1.2.0");
+        using var directory = new TestDirectory();
+        string[] request =
+        [
+            "--database", deployment.Database.Id, "--environment", "test",
+            "--bundle", release.BundleDirectory, "--repository", release.Repository, "--release", release.Tag, "--commit", release.Commit,
+            .. Server(deployment),
+        ];
+        var reviewed = Path.Combine(directory.FullName, "review");
+        var published = Path.Combine(directory.FullName, "publish");
+
+        var report = await RunAsync(["report", .. request, "--output", reviewed]);
+        var publish = await RunAsync(["publish", .. request, "--reviewed", reviewed, "--output", published]);
+        var status = await RunAsync(["status", .. Server(deployment)]);
+        var json = await RunAsync(["status", .. Server(deployment), "--json"]);
+
+        Assert.True(report.ExitCode is 0, report.Output + report.Error);
+        Assert.True(publish.ExitCode is 0, publish.Output + publish.Error);
+        Assert.Contains($"v1.2.0 of {Deployment.Repository}", status.Output, StringComparison.Ordinal);
+        using var document = JsonDocument.Parse(json.Output);
+        Assert.Equal("v1.2.0", document.RootElement.GetProperty("releases")[0].GetProperty("release").GetString());
+        using var verdict = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(published, "verdict.json"), TestContext.Current.CancellationToken));
+        Assert.Equal("permitted", verdict.RootElement.GetProperty("outcome").GetString());
+    }
+
+    [SqlServerFact]
+    public async Task A_refusal_exits_1_and_says_which_check_refused()
+    {
+        await using var deployment = Deployment.ForUpgradeCheck(projects);
+        using var directory = new TestDirectory();
+
+        var (exitCode, output, _) = await RunAsync(
+        [
+            "upgrade-check", "--database", deployment.Database.Id, "--environment", "test", "--output", directory.FullName,
+            "--previous", projects["Base"], "--dacpac", projects["NoteDropped"],
+            "--server", SqlServer.Name, "--connection-string-env", Variable,
+        ]);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("report: refused", output, StringComparison.Ordinal);
+    }
+
+    private static string[] Server(Deployment deployment) =>
+        ["--server", SqlServer.Name, "--database-name", deployment.Database.Name, "--connection-string-env", Variable];
+
+    private static async Task<(int ExitCode, string Output, string Error)> RunAsync(params string[] arguments)
+    {
+        var start = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "Axiotypic.Sql.Deployment.Tool.dll"), .. arguments])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        if (SqlServer.IsAvailable)
+        {
+            start.Environment[Variable] = SqlServer.ConnectionString("master");
+        }
+
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        return (process.ExitCode, await output, await error);
+    }
+}

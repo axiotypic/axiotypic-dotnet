@@ -1,0 +1,345 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Microsoft.Data.SqlClient;
+
+namespace Axiotypic.Sql.Deployment.Tests;
+
+/// <summary>What a publish does, records and refuses, over a real database.</summary>
+public sealed class PublishTests(SqlProjects projects)
+{
+    [SqlServerFact]
+    public async Task A_reviewed_release_is_published_confirmed_and_recorded_with_its_tag_and_hash()
+    {
+        await using var deployment = await InstalledAsync();
+        var release = await deployment.BundleAsync("Additive", "1.2.0");
+
+        var verdict = await deployment.ReportAndPublishAsync(release);
+
+        verdict.AssertOutcome(DeploymentOutcome.Permitted);
+        Assert.Equal(["bundle", "release", "collation", "destructive", "dataLoss", "refactorLog", "reviewedScript"], verdict.Gates.Select(gate => gate.Name));
+        Assert.Equal(PublishPhase.Recorded, verdict.Publish!.Phase);
+        Assert.Equal(ReleaseOrder.First, verdict.Release!.Prior!.Order);
+        Assert.IsType<short>(await deployment.Database.ScalarAsync("select col_length('dbo.widget', 'added')"));
+
+        var status = await deployment.StatusAsync();
+        var row = Assert.Single(status.Releases);
+        Assert.Equal((Deployment.Repository, "v1.2.0", Deployment.Commit, Deployment.RunUrl), (row.Repository, row.Release, row.Commit, row.RunUrl));
+        Assert.Equal(Hash(projects["Additive"]), row.DacpacSha256);
+        Assert.InRange(row.AppliedAt, DateTimeOffset.UtcNow.AddMinutes(-10), DateTimeOffset.UtcNow.AddMinutes(1));
+    }
+
+    [SqlServerFact]
+    public async Task The_statement_kept_for_recovery_records_the_same_release()
+    {
+        await using var deployment = await InstalledAsync();
+        await deployment.ReportAndPublishAsync(await deployment.BundleAsync("Additive", "1.2.0"));
+        var recorded = Assert.Single((await deployment.StatusAsync()).Releases);
+        var statement = await File.ReadAllTextAsync(Path.Combine(deployment.Output, "journal-row.sql"), TestContext.Current.CancellationToken);
+
+        await deployment.Database.ExecuteAsync("delete from deploy.applied_schema;");
+        await deployment.Database.ExecuteAsync(statement);
+
+        Assert.Equal(recorded, Assert.Single((await deployment.StatusAsync()).Releases));
+    }
+
+    [SqlServerFact]
+    public async Task A_publish_whose_script_is_not_the_reviewed_one_is_refused_before_it_writes()
+    {
+        await using var deployment = await InstalledAsync();
+        var release = await deployment.BundleAsync("Additive", "1.2.0");
+        await deployment.ReportAsync(release);
+        // Someone changes the database between the review and the publish.
+        await deployment.Database.ExecuteAsync("drop table dbo.widget;");
+
+        var verdict = await deployment.PublishAsync(release);
+
+        var message = verdict.AssertRefusedBy("reviewedScript");
+        Assert.Contains("line", message, StringComparison.Ordinal);
+        Assert.False(verdict.Publish!.ReviewedScript!.Equal);
+        Assert.Equal(PublishPhase.Checking, verdict.Publish.Phase);
+        Assert.Equal(DBNull.Value, await deployment.Database.ScalarAsync("select object_id('dbo.widget')"));
+        Assert.Empty((await deployment.StatusAsync()).Releases);
+    }
+
+    [SqlServerFact]
+    public async Task A_report_of_another_request_approves_nothing()
+    {
+        await using var deployment = await InstalledAsync();
+        var release = await deployment.BundleAsync("Additive", "1.2.0");
+        await deployment.ReportAsync("Additive");
+        var withoutRelease = await deployment.PublishAsync(release);
+        await deployment.ReportAsync(release);
+        var reviewed = deployment.Output;
+
+        var otherEnvironment = await deployment.PublishAsync(release, environment: "production", reviewed: reviewed);
+        var otherAllowance = await deployment.PublishAsync(release, allowDataLoss: true, reviewed: reviewed);
+        var otherRelease = await deployment.PublishAsync(await deployment.BundleAsync("Base", "1.3.0"), reviewed: reviewed);
+
+        AssertNotApproved(withoutRelease, "release.release");
+        AssertNotApproved(otherEnvironment, "environment");
+        AssertNotApproved(otherAllowance, "report.allowDataLoss");
+        AssertNotApproved(otherRelease, "report.dacpac.sha256");
+        Assert.Empty((await deployment.StatusAsync()).Releases);
+        Assert.Equal(DBNull.Value, await deployment.Database.ScalarAsync("select col_length('dbo.widget', 'added')"));
+    }
+
+    [SqlServerFact]
+    public async Task A_refused_report_approves_nothing()
+    {
+        await using var deployment = await InstalledAsync("insert into dbo.widget (id, name) values (1, 'a');");
+        var release = await deployment.BundleAsync("NoteDropped", "1.2.0");
+        (await deployment.ReportAsync(release)).AssertRefusedBy("dataLoss");
+
+        AssertNotApproved(await deployment.PublishAsync(release), "outcome");
+
+        Assert.IsType<short>(await deployment.Database.ScalarAsync("select col_length('dbo.widget', 'note')"));
+    }
+
+    [SqlServerFact]
+    public async Task An_older_release_is_refused_and_a_retry_and_a_newer_one_are_not()
+    {
+        await using var deployment = await InstalledAsync();
+        var newer = await deployment.BundleAsync("Additive", "1.10.0");
+        await deployment.ReportAndPublishAsync(newer);
+
+        var older = (await deployment.ReportAsync(await deployment.BundleAsync("Base", "1.9.0"))).AssertRefusedBy("release");
+        var retry = await deployment.ReportAndPublishAsync(newer);
+        var next = await deployment.ReportAsync(await deployment.BundleAsync("Additive", "1.11.0"));
+
+        Assert.Contains("v1.9.0", older, StringComparison.Ordinal);
+        Assert.Contains("v1.10.0", older, StringComparison.Ordinal);
+        retry.AssertOutcome(DeploymentOutcome.Permitted);
+        Assert.Equal(ReleaseOrder.Retry, retry.Release!.Prior!.Order);
+        Assert.Equal(ReleaseOrder.Newer, next.Release!.Prior!.Order);
+        Assert.Equal(2, (await deployment.StatusAsync()).Releases.Count);
+    }
+
+    [SqlServerFact]
+    public async Task A_release_overtaken_after_its_review_is_refused_at_the_publish()
+    {
+        await using var deployment = await InstalledAsync();
+        var release = await deployment.BundleAsync("Additive", "1.2.0");
+        await deployment.ReportAsync(release);
+        var reviewed = deployment.Output;
+        await deployment.ReportAndPublishAsync(await deployment.BundleAsync("Base", "1.3.0"));
+
+        var verdict = await deployment.PublishAsync(release, reviewed: reviewed);
+
+        verdict.AssertRefusedBy("release");
+        Assert.Equal("v1.3.0", Assert.Single((await deployment.StatusAsync()).Releases).Release);
+    }
+
+    [SqlServerFact]
+    public async Task The_same_release_from_another_file_is_refused()
+    {
+        await using var deployment = await InstalledAsync();
+        await deployment.ReportAndPublishAsync(await deployment.BundleAsync("Additive", "1.2.0"));
+
+        var message = (await deployment.ReportAsync(await deployment.BundleAsync("Base", "1.2.0"))).AssertRefusedBy("release");
+
+        Assert.Contains(Hash(projects["Additive"]), message, StringComparison.Ordinal);
+        Assert.Contains(Hash(projects["Base"]), message, StringComparison.Ordinal);
+    }
+
+    [SqlServerFact]
+    public async Task A_bundle_that_is_not_the_requested_release_is_refused_and_nothing_is_read_from_it()
+    {
+        await using var deployment = await InstalledAsync();
+        var release = await deployment.BundleAsync("Additive", "1.2.0");
+
+        var otherTag = await deployment.ReportAsync(release with { Tag = "v1.3.0" });
+        var otherRepository = await deployment.ReportAsync(release with { Repository = "example/other" });
+        var otherCommit = await deployment.ReportAsync(release with { Commit = new string('a', 40) });
+        await File.AppendAllTextAsync(Path.Combine(release.BundleDirectory, $"{deployment.Database.Id}.dacpac"), "x", TestContext.Current.CancellationToken);
+        var otherFile = await deployment.ReportAsync(release);
+
+        Assert.Contains("v1.3.0", otherTag.AssertRefusedBy("bundle"), StringComparison.Ordinal);
+        Assert.Contains("example/other", otherRepository.AssertRefusedBy("bundle"), StringComparison.Ordinal);
+        Assert.Contains(new string('a', 40), otherCommit.AssertRefusedBy("bundle"), StringComparison.Ordinal);
+        Assert.Contains(Hash(projects["Additive"]), otherFile.AssertRefusedBy("bundle"), StringComparison.Ordinal);
+        Assert.All((DeploymentVerdict[])[otherTag, otherRepository, otherCommit, otherFile], verdict => Assert.Null(verdict.Report));
+    }
+
+    [SqlServerFact]
+    public async Task A_database_that_moved_to_another_repository_is_refused_until_the_request_says_it_returns()
+    {
+        await using var deployment = await InstalledAsync();
+        await deployment.ReportAndPublishAsync(await deployment.BundleAsync("Base", "3.0.0"));
+        var moved = await deployment.ReportAndPublishAsync(await deployment.BundleAsync("Base", "1.0.0", repository: "example/other"));
+        var release = await deployment.BundleAsync("Additive", "3.1.0");
+
+        var refused = await deployment.ReportAsync(release);
+        var returned = await deployment.ReportAsync(release with { ReturnedFrom = "example/other" });
+
+        Assert.Equal(ReleaseOrder.MovedHere, moved.Release!.Prior!.Order);
+        Assert.Contains("example/other", refused.AssertRefusedBy("release"), StringComparison.Ordinal);
+        Assert.Equal(ReleaseOrder.MovedBack, returned.Release!.Prior!.Order);
+        returned.AssertOutcome(DeploymentOutcome.Permitted);
+    }
+
+    [SqlServerTheory]
+    [InlineData("WithoutJournal", "Add the journal's tables")]
+    [InlineData("JournalWithRequiredColumn", "version")]
+    public async Task A_release_that_could_not_record_itself_fails_before_anything_is_written(string project, string expected)
+    {
+        await using var deployment = await InstalledAsync();
+
+        var verdict = await deployment.ReportAsync(await deployment.BundleAsync(project, "1.2.0"));
+
+        verdict.AssertOutcome(DeploymentOutcome.Failed);
+        Assert.Contains(expected, verdict.Failure, StringComparison.Ordinal);
+    }
+
+    [SqlServerFact]
+    public async Task A_journal_with_a_column_of_the_projects_own_is_still_written()
+    {
+        await using var deployment = await Deployment.CreateAsync(projects);
+        await deployment.InstallAsync("WithoutJournal");
+
+        // The release creates the journal that then records it.
+        (await deployment.ReportAndPublishAsync(await deployment.BundleAsync("JournalWithOptionalColumn", "1.2.0"))).AssertOutcome(DeploymentOutcome.Permitted);
+
+        Assert.Equal("v1.2.0", Assert.Single((await deployment.StatusAsync()).Releases).Release);
+    }
+
+    [SqlServerFact]
+    public async Task A_publish_that_fails_says_so_and_records_nothing()
+    {
+        await using var deployment = await InstalledAsync();
+
+        var verdict = await deployment.ReportAndPublishAsync(await deployment.BundleAsync("PostFails", "1.2.0"));
+
+        verdict.AssertOutcome(DeploymentOutcome.Failed);
+        Assert.Equal(PublishPhase.Publishing, verdict.Publish!.Phase);
+        Assert.Contains("the post-deployment script fails", verdict.Failure, StringComparison.Ordinal);
+        Assert.Contains("publish.log", verdict.Failure, StringComparison.Ordinal);
+        Assert.Empty((await deployment.StatusAsync()).Releases);
+    }
+
+    [SqlServerFact]
+    public async Task A_publish_that_lands_and_cannot_be_recorded_says_which_statement_to_run()
+    {
+        await using var deployment = await InstalledAsync("create trigger deploy.no_rows on deploy.applied_schema after insert as throw 50000, 'no rows today', 1;");
+
+        var verdict = await deployment.ReportAndPublishAsync(await deployment.BundleAsync("Additive", "1.2.0"));
+
+        verdict.AssertOutcome(DeploymentOutcome.Failed);
+        Assert.Equal(PublishPhase.Journaling, verdict.Publish!.Phase);
+        Assert.Contains("no rows today", verdict.Failure, StringComparison.Ordinal);
+        Assert.Contains("journal-row.sql", verdict.Failure, StringComparison.Ordinal);
+        Assert.IsType<short>(await deployment.Database.ScalarAsync("select col_length('dbo.widget', 'added')"));
+    }
+
+    [SqlServerFact]
+    public async Task A_publish_is_recorded_when_its_log_fails_and_its_DACPAC_is_read_only()
+    {
+        await using var deployment = await InstalledAsync();
+        var release = await deployment.BundleAsync("Additive", "1.2.0");
+        await deployment.ReportAsync(release);
+        var dacpac = new FileInfo(Path.Combine(release.BundleDirectory, $"{deployment.Database.Id}.dacpac")) { IsReadOnly = true };
+        await using var log = new FailingWriter("/Action:Publish");
+        deployment.LogTo = log;
+
+        var verdict = await deployment.PublishAsync(release);
+
+        dacpac.IsReadOnly = false;
+        verdict.AssertOutcome(DeploymentOutcome.Permitted);
+        Assert.Equal("v1.2.0", Assert.Single((await deployment.StatusAsync()).Releases).Release);
+        Assert.Equal(1, log.Failures);
+        Assert.Contains("Successfully published", await File.ReadAllTextAsync(Path.Combine(deployment.Output, "publish.log"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
+    [SqlServerFact]
+    public async Task A_once_only_step_runs_once_across_two_releases()
+    {
+        await using var deployment = await InstalledAsync("insert into dbo.widget (id, name) values (1, 'a');");
+        await deployment.ReportAndPublishAsync(await deployment.BundleAsync("PostStep", "1.2.0"));
+        await deployment.Database.ExecuteAsync("insert into dbo.widget (id, name) values (2, 'b');");
+
+        (await deployment.ReportAndPublishAsync(await deployment.BundleAsync("PostStep", "1.3.0"))).AssertOutcome(DeploymentOutcome.Permitted);
+
+        Assert.Equal("backfilled", await deployment.Database.ScalarAsync("select note from dbo.widget where id = 1"));
+        Assert.Equal(DBNull.Value, await deployment.Database.ScalarAsync("select note from dbo.widget where id = 2"));
+        var status = await deployment.StatusAsync();
+        var step = Assert.Single(status.Steps);
+        Assert.Equal((SqlProjects.PostStepId, StepSide.Post), (step.Id, step.Side));
+        Assert.Equal(["v1.3.0", "v1.2.0"], status.Releases.Select(row => row.Release));
+    }
+
+    [SqlServerFact]
+    public async Task The_status_of_a_database_without_journals_is_empty()
+    {
+        await using var deployment = await Deployment.CreateAsync(projects);
+
+        var status = await deployment.StatusAsync();
+
+        Assert.False(status.HasReleaseJournal);
+        Assert.False(status.HasStepJournal);
+        Assert.Empty(status.Releases);
+        Assert.Empty(status.Steps);
+    }
+
+    [SqlServerFact]
+    public async Task A_publish_cannot_write_over_the_report_it_was_reviewed_from()
+    {
+        await using var deployment = await Deployment.CreateAsync(projects);
+        var request = new PublishRequest
+        {
+            Database = deployment.Database.Id,
+            Environment = "test",
+            Target = deployment.Database.Target,
+            Release = await deployment.BundleAsync("Base", "1.0.0"),
+            ReviewedDirectory = "reviewed",
+            OutputDirectory = "reviewed",
+        };
+
+        await Assert.ThrowsAsync<SqlDeploymentException>(() => new SqlDeployer(new SqlDeploymentSettings()).PublishAsync(request, TestContext.Current.CancellationToken));
+    }
+
+    [SqlServerFact]
+    public async Task Journals_with_other_names_are_declared_written_and_read()
+    {
+        await using var deployment = await Deployment.CreateAsync(projects);
+        var journal = new JournalSettings { Schema = "ops", ReleaseTable = "releases", StepTable = "steps" };
+        foreach (var statement in journal.CreateModelScripts().Values)
+        {
+            await deployment.Database.ExecuteAsync(statement);
+        }
+
+        var releases = new ReleaseJournal(journal);
+        var applied = new AppliedRelease(Deployment.Repository, "v1.0.0", Deployment.Commit, new string('b', 64), DateTimeOffset.UtcNow, null);
+        await releases.InsertAsync(deployment.Database.Target, applied, TestContext.Current.CancellationToken);
+        await deployment.Database.ExecuteAsync(releases.InsertStatement(applied with { Release = "it's v1.0.1" }));
+        var step = new SqlProjectFiles(new SqlDeploymentSettings { Journal = journal }).CreateStep("20270104_do_nothing", StepSide.Pre, "print 'nothing';");
+        await deployment.Database.ExecuteAsync(step.Replace("$(DacVersion)", "1.0.0.0", StringComparison.Ordinal).Replace("\ngo\n", "\n", StringComparison.Ordinal));
+        deployment.Settings = new SqlDeploymentSettings { Journal = journal };
+
+        var status = await deployment.StatusAsync();
+
+        Assert.Equal(["it's v1.0.1", "v1.0.0"], status.Releases.Select(row => row.Release));
+        Assert.Equal(applied, status.Releases[1]);
+        Assert.Equal(("20270104_do_nothing", StepSide.Pre, "1.0.0.0"), Assert.Single(status.Steps) is var row ? (row.Id, row.Side, row.DacpacVersion) : default);
+        await Assert.ThrowsAsync<SqlException>(() => deployment.Database.ScalarAsync("select 1 from deploy.applied_schema"));
+    }
+
+    private static void AssertNotApproved(DeploymentVerdict verdict, string field)
+    {
+        verdict.AssertOutcome(DeploymentOutcome.Failed);
+        Assert.Contains($"{field}: the report says", verdict.Failure, StringComparison.Ordinal);
+    }
+
+    private static string Hash(string path) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+
+    private async Task<Deployment> InstalledAsync(string? sql = null)
+    {
+        var deployment = await Deployment.CreateAsync(projects);
+        await deployment.InstallAsync("Base");
+        if (sql is { })
+        {
+            await deployment.Database.ExecuteAsync(sql);
+        }
+
+        return deployment;
+    }
+}

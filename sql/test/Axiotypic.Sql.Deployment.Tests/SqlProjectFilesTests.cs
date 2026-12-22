@@ -1,0 +1,242 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Sql.Deployment.Tests;
+
+/// <summary>The checks of a project's step files and refactor log, and the generated step wrapper.</summary>
+public sealed class SqlProjectFilesTests
+{
+    private const string StepId = "20270104_backfill_notes";
+    private const string Body = "update dbo.widget\nset note = 'none'\nwhere note is null;";
+    private const string Rename = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <Operations Version="1.0" xmlns="http://schemas.microsoft.com/sqlserver/dac/Serialization/2012/02">
+          <Operation Name="Rename Refactor" Key="7d1f3c3e-3f0f-4a5b-8a53-0d4c1a0c5b11" ChangeDateTime="01/04/2027 09:00:00">
+            <Property Name="ElementName" Value="[dbo].[widget].[note]" />
+            <Property Name="ElementType" Value="SqlSimpleColumn" />
+            <Property Name="NewName" Value="[remark]" />
+          </Operation>
+        </Operations>
+        """;
+
+    private static readonly SqlProjectFiles s_files = new(new SqlDeploymentSettings());
+
+    [Theory]
+    [InlineData(StepSide.Pre)]
+    [InlineData(StepSide.Post)]
+    public void A_step_generated_again_is_unchanged_until_its_body_is_edited(StepSide side)
+    {
+        var step = s_files.CreateStep(StepId, side, Body, "Fills in the notes.\n\nThey were optional once.");
+        var edited = step.Replace("'none'", "'n/a'", StringComparison.Ordinal);
+
+        Assert.Equal(step, s_files.RegenerateStep(StepId, side, step.Replace("\n", "\r\n", StringComparison.Ordinal)));
+        Assert.NotEqual(edited, s_files.RegenerateStep(StepId, side, edited));
+        Assert.Contains("'n/a'", s_files.RegenerateStep(StepId, side, edited), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("backfill_notes")]
+    [InlineData("20270104_Backfill")]
+    [InlineData("20270104_it's")]
+    public void A_step_with_an_invalid_id_is_not_generated(string id) =>
+        Assert.Throws<ArgumentException>(() => s_files.CreateStep(id, StepSide.Post, Body));
+
+    [Theory]
+    [InlineData("update dbo.widget set note = 'Dear reader,\nThank you' where id = 1;")]
+    [InlineData("exec sp_executesql N'update dbo.widget\r\nset note = 1;';")]
+    [InlineData("print 'one'; select 1 as [two\nlines];")]
+    public void A_step_is_not_generated_from_a_literal_that_its_indentation_would_change(string body) =>
+        Assert.Contains("Line 2 of the body starts inside a literal", Assert.Throws<ArgumentException>(() => s_files.CreateStep(StepId, StepSide.Post, body)).Message, StringComparison.Ordinal);
+
+    [Fact]
+    public void A_comment_over_two_lines_and_a_step_file_with_such_a_literal_are_kept()
+    {
+        var step = s_files.CreateStep(StepId, StepSide.Post, "/* It's\nhere */ print 'one line';");
+        var edited = s_files.RegenerateStep(StepId, StepSide.Post, step.Replace("'one line'", "'two\n        lines'", StringComparison.Ordinal));
+
+        Assert.Contains("'two\n        lines'", edited, StringComparison.Ordinal);
+        Assert.Equal(edited, s_files.RegenerateStep(StepId, StepSide.Post, edited));
+    }
+
+    [Fact]
+    public async Task A_project_with_a_wired_step_and_refactor_log_has_no_problems()
+    {
+        using var project = await ProjectAsync();
+
+        Assert.Empty(await CheckAsync(project));
+    }
+
+    [Fact]
+    public async Task A_step_whose_wrapper_was_edited_is_a_problem()
+    {
+        using var project = await ProjectAsync();
+        var path = Path.Combine(project.FullName, "deploy-steps", "post", StepId + ".sql");
+        await File.WriteAllTextAsync(path, (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).Replace("rollback transaction", "commit transaction", StringComparison.Ordinal), TestContext.Current.CancellationToken);
+
+        Assert.Contains("the wrapper is not what is generated", Assert.Single(await CheckAsync(project)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_step_that_never_runs_or_runs_too_early_is_a_problem()
+    {
+        using var project = await ProjectAsync();
+        await project.WriteAsync("PostDeployment.sql", ":r ./seed.sql\ngo\n");
+        var missing = await CheckAsync(project);
+        await project.WriteAsync("PostDeployment.sql", $":r ./deploy-steps/post/{StepId}.sql\ngo\n:r ./seed.sql\ngo\n");
+        var early = await CheckAsync(project);
+
+        Assert.Contains("never runs", Assert.Single(missing).Message, StringComparison.Ordinal);
+        Assert.Contains("Post steps go last", Assert.Single(early).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/*\n:r ./deploy-steps/post/{0}.sql\n*/\n")]
+    [InlineData("print '\n:r ./deploy-steps/post/{0}.sql\n';\n")]
+    [InlineData("-- :r ./deploy-steps/post/{0}.sql\n")]
+    public async Task A_step_whose_include_is_not_code_never_runs(string script)
+    {
+        ArgumentNullException.ThrowIfNull(script);
+        using var project = await ProjectAsync();
+        await project.WriteAsync("PostDeployment.sql", script.Replace("{0}", StepId, StringComparison.Ordinal));
+
+        Assert.Contains("never runs", Assert.Single(await CheckAsync(project)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_step_included_through_other_scripts_runs_where_they_put_it()
+    {
+        using var project = await ProjectAsync();
+        // Each include is relative to the file that it is in, and one that only includes others writes nothing itself.
+        await project.WriteAsync("deploy-steps/all.sql", $":r ./post/{StepId}.sql\ngo\n");
+        await project.WriteAsync("later.sql", "-- Nothing yet.\n:r ./deploy-steps/none.sql\nGO\n");
+        await project.WriteAsync("deploy-steps/none.sql", "print 'none';\n");
+        await project.WriteAsync("PostDeployment.sql", ":r ./seed.sql\ngo\n:r ./deploy-steps/all.sql\n:r ./later.sql\n");
+        var wired = await CheckAsync(project);
+        await project.WriteAsync("later.sql", ":r ./later.sql\n:r ./seed.sql\n");
+        var early = await CheckAsync(project);
+
+        Assert.Empty(wired);
+        Assert.Contains("'later.sql' after this step", Assert.Single(early).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("deploy-steps/**/*.sql", "", 0)]
+    [InlineData("deploy-steps\\post\\*.sql", "", 0)]
+    [InlineData("**/????????_*", "", 0)]
+    [InlineData("deploy-steps/*.sql", "", 3)]
+    [InlineData("missing/**/*.sql", "", 3)]
+    [InlineData("deploy-steps/**/*.sql", "**/*.seed.sql", 1)]
+    public async Task A_step_can_be_in_the_project_by_a_wildcard(string include, string exclude, int problems)
+    {
+        using var project = await ProjectAsync();
+        await project.WriteAsync("shop.sqlproj", $"""
+            <Project>
+              <ItemGroup>
+                <None Include="{include}" Exclude="{exclude}" />
+                <PostDeploy Include="PostDeployment.sql" />
+                <RefactorLog Include="*.refactorlog" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var found = await CheckAsync(project);
+
+        Assert.Equal(problems, found.Count);
+        Assert.All(found, problem => Assert.Contains("not a <None> item", problem.Message, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_step_without_fixtures_or_with_a_retired_id_is_a_problem()
+    {
+        using var project = await ProjectAsync();
+        File.Delete(Path.Combine(project.FullName, "deploy-steps", "post", StepId + ".seed.sql"));
+        await project.WriteAsync("deploy-steps/retired.txt", $"# Applied everywhere.\n{StepId}\n");
+
+        var problems = await CheckAsync(project);
+
+        Assert.Contains(problems, problem => problem.Message.Contains(".seed.sql", StringComparison.Ordinal));
+        Assert.Contains(problems, problem => problem.Message.Contains("retired.txt", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("xmlns=\"http://schemas.microsoft.com/sqlserver/dac/Serialization/2012/02\"", "", "no namespace")]
+    [InlineData("Rename Refactor", "Rename", "Name='Rename'")]
+    [InlineData("7d1f3c3e-3f0f-4a5b-8a53-0d4c1a0c5b11", "1", "not a GUID")]
+    [InlineData("\"NewName\"", "\"NewNam\"", "NewNam")]
+    [InlineData("[remark]", "[dbo].[remark]", "NewName")]
+    [InlineData("<Operations", "<Operation", "not well-formed")]
+    public async Task A_refactor_log_that_a_build_or_publish_would_ignore_is_a_problem(string from, string to, string expected)
+    {
+        using var project = await ProjectAsync();
+        await project.WriteAsync("shop.refactorlog", Rename.Replace(from, to, StringComparison.Ordinal));
+
+        Assert.Contains(expected, Assert.Single(await CheckAsync(project)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_refactor_log_that_is_not_in_the_project_or_did_not_reach_the_DACPAC_is_a_problem()
+    {
+        using var project = await ProjectAsync();
+        var without = await DacpacFile.WriteAsync(Directory.CreateDirectory(Path.Combine(project.FullName, "bin")).FullName);
+        var stale = await CheckAsync(project, without);
+        var projectFile = Path.Combine(project.FullName, "shop.sqlproj");
+        await File.WriteAllTextAsync(projectFile, (await File.ReadAllTextAsync(projectFile, TestContext.Current.CancellationToken)).Replace("RefactorLog", "Content", StringComparison.Ordinal), TestContext.Current.CancellationToken);
+
+        Assert.Contains("Build the project again", Assert.Single(stale).Message, StringComparison.Ordinal);
+        Assert.Contains("the build ignores it", Assert.Single(await CheckAsync(project)).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("[dbo].[widget]", "[shop].[gizmo]", "[dbo].[widget]")]
+    [InlineData("[dbo].[gizmo]", "[shop].[gizmo]", "[dbo].[gizmo]")]
+    [InlineData("[shop].[gizmo]", "[shop].[gizmo]", "[shop].[gizmo]")]
+    [InlineData("[dbo].[widget]", "[dbo].[new]", "[dbo].[new]")]
+    public async Task A_table_is_found_under_the_name_it_had_in_the_previous_release(string previousTable, string table, string expected)
+    {
+        using var first = new TestDirectory();
+        using var second = new TestDirectory();
+        var previous = await DacpacFile.WriteAsync(first.FullName, $"<Element Type=\"SqlTable\" Name=\"{previousTable}\" />");
+        var candidate = await DacpacFile.WriteAsync(second.FullName, $"<Element Type=\"SqlTable\" Name=\"{table}\" />", ("refactor.xml", """
+            <Operations Version="1.0" xmlns="http://schemas.microsoft.com/sqlserver/dac/Serialization/2012/02">
+              <Operation Name="Rename Refactor" Key="8a1c2f5e-0b7d-4c39-9e62-1f4d5a6b7c80" ChangeDateTime="01/04/2027 09:00:00">
+                <Property Name="ElementName" Value="[dbo].[widget]" />
+                <Property Name="ElementType" Value="SqlTable" />
+                <Property Name="NewName" Value="[gizmo]" />
+              </Operation>
+              <Operation Name="Move Schema" Key="3d5e7f90-6a1b-4c2d-8e3f-9a0b1c2d3e4f" ChangeDateTime="01/05/2027 09:00:00">
+                <Property Name="ElementName" Value="[dbo].[gizmo]" />
+                <Property Name="ElementType" Value="SqlTable" />
+                <Property Name="NewSchema" Value="[shop]" />
+              </Operation>
+            </Operations>
+            """));
+
+        Assert.Equal(expected, RefactorLogs.PreviousTableName(
+            await Dacpac.OpenAsync(previous, TestContext.Current.CancellationToken), await Dacpac.OpenAsync(candidate, TestContext.Current.CancellationToken), table));
+    }
+
+    private static Task<IReadOnlyList<SqlProjectProblem>> CheckAsync(TestDirectory project, string? dacpac = null) =>
+        s_files.CheckAsync(Path.Combine(project.FullName, "shop.sqlproj"), dacpac, TestContext.Current.CancellationToken);
+
+    private static async Task<TestDirectory> ProjectAsync()
+    {
+        var project = new TestDirectory();
+        await project.WriteAsync("shop.sqlproj", $"""
+            <Project>
+              <ItemGroup>
+                <None Include="deploy-steps\post\{StepId}.sql" />
+                <None Include="deploy-steps/post/{StepId}.seed.sql;deploy-steps/post/{StepId}.assert.sql" />
+                <PostDeploy Include="PostDeployment.sql" />
+                <RefactorLog Include="shop.refactorlog" />
+              </ItemGroup>
+            </Project>
+            """);
+        await project.WriteAsync("shop.refactorlog", Rename);
+        await project.WriteAsync("seed.sql", "print 'seed';\n");
+        await project.WriteAsync("PostDeployment.sql", $":r ./seed.sql\ngo\n:r ./deploy-steps/post/{StepId}.sql\ngo\n");
+        await project.WriteAsync($"deploy-steps/post/{StepId}.sql", s_files.CreateStep(StepId, StepSide.Post, Body));
+        await project.WriteAsync($"deploy-steps/post/{StepId}.seed.sql", "print 'seed';\n");
+        await project.WriteAsync($"deploy-steps/post/{StepId}.assert.sql", "print 'assert';\n");
+        return project;
+    }
+}
