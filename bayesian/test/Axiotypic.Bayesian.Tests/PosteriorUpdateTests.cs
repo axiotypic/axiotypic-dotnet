@@ -313,8 +313,8 @@ public sealed class PosteriorUpdateTests
         var first = prior.Reweight(d => -d["scale"], cancellationToken: token);
         var update = first.BeginUpdate();
         var oldScale = update.Retain("scale");
-        var axis = new Axis("groups", 2);
-        var group = update.Parameter("effect", new Normal(0, oldScale), axis);
+        var dimension = new Dimension("groups", 2);
+        var group = update.Parameter("effect", new Normal(0, oldScale), dimension);
         var mean = update.Deterministic("mu", Functions.Sum(group));
         update.Observe("new", new Normal(mean, 1), [0.5]);
         var a = update.Update(3, 454, cancellationToken: token);
@@ -322,7 +322,7 @@ public sealed class PosteriorUpdateTests
         Assert.Equal(200, a.UpdateDiagnostics.InputDraws);
         Assert.Equal(600, a.UpdateDiagnostics.OutputDraws);
         Assert.Equal(454UL, a.UpdateDiagnostics.Seed);
-        Assert.Same(axis, a["effect"].Axis);
+        Assert.Same(dimension, a["effect"].Dimension);
         Assert.Equal(a["effect"].Draws(1), b["effect"].Draws(1));
         Assert.Equal(a.Weights(), b.Weights());
         Assert.NotEqual(a["effect"].Draws()[0], a["effect"].Draws()[1]);
@@ -337,7 +337,7 @@ public sealed class PosteriorUpdateTests
 
         var next = a.BeginUpdate();
         var saved = next.Retain("scale");
-        next.Parameter("other", new Normal(0, saved), axis);
+        next.Parameter("other", new Normal(0, saved), dimension);
         var third = next.Update(seed: 454, cancellationToken: token);
         Assert.NotEqual(a["effect"].Draws()[0], third["other"].Draws()[0]);
         Assert.Equal(a.Weights(), third.Weights());

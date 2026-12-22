@@ -70,7 +70,7 @@ public static class Effects
     public static VaryingEffect AtScale<T>(ModelScope scope, GroupIndex<T> groups, Expr scale)
         where T : notnull, IEquatable<T>
     {
-        var z = scope.Parameter("z", new Normal(0, 1), Axis.ForGroups(groups));
+        var z = scope.Parameter("z", new Normal(0, 1), Dimension.ForGroups(groups));
         var effect = scope.Deterministic("effect", scale * z);
         return new(scale, effect, Functions.ByRow(groups, effect));
     }
@@ -91,7 +91,7 @@ public static class Effects
 }
 ```
 
-The result record makes each axis explicit. `ByGroup` has three values, recorded as `effect`.
+The result record makes each dimension explicit. `ByGroup` has three values, recorded as `effect`.
 `ByRow` gathers those values into six positions. Rows 0 and 3 both depend on the same school B
 deviation. Their derivatives accumulate at the same coordinate. Recording the group vector avoids
 saving a second copy of the effect for every row belonging to the same school.
@@ -156,7 +156,7 @@ coordinates.
 static VaryingEffect Centred(ModelScope scope, GroupIndex<string> groups, double priorScale)
 {
     var scale = scope.HalfNormal("scale", priorScale);
-    var effect = scope.Parameter("effect", new Normal(0, scale), Axis.ForGroups(groups));
+    var effect = scope.Parameter("effect", new Normal(0, scale), Dimension.ForGroups(groups));
     return new(scale, effect, Functions.ByRow(groups, effect));
 }
 
@@ -164,7 +164,7 @@ var centred = Line(x, s => Centred(s, schools, 1), s => Centred(s, schools, 0.5)
 var centredModel = Build(spec, centred);
 ```
 
-Each `effect` is now a parameter. Its posterior name and school axis are unchanged. The `z` variables
+Each `effect` is now a parameter. Its posterior name and school dimension are unchanged. The `z` variables
 are absent. The caller can also choose a different implementation for each coefficient. Compare the
 two parameterizations on the scale of the school effects and predictions.
 
@@ -306,6 +306,6 @@ Keep formula operators for statistical terms and `Expr` arithmetic for graph ope
   direct F# and `bayes`. Compare full names, key order, parameter order, logits, log density and gradients.
   Check identical seeded draws in a fixed numerical environment for identical parameterizations.
 - Check fresh builds, seven coordinates for `Paired`, a duplicate path, a foreign symbol, wrong group
-  axes of equal size and a nonzero offset. Keep the original graph usable after creating a child scope.
+  dimensions of equal size and a nonzero offset. Keep the original graph usable after creating a child scope.
 - Exercise both directions of the delegate bridge with the same school model. Require identical names
   and results after nested scopes. Check a pure C# consumer with no F# dependencies separately.

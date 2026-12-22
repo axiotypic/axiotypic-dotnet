@@ -29,7 +29,7 @@ public sealed class PosteriorVariable
     }
 
     internal PosteriorVariable EmptyCopy(int draws)
-        => new(Chains, draws, Name, Length, Axis, Schema, IsDeterministic) { Origin = Origin };
+        => new(Chains, draws, Name, Length, Dimension, Schema, IsDeterministic) { Origin = Origin };
 
     internal void CopyRowFrom(PosteriorVariable source, int index, int chain, int draw)
     {
@@ -66,11 +66,11 @@ public sealed class PosteriorVariable
     // Keep the original log coordinate. Taking log(exp(z)) can lose information on replay.
     private double[][]? _logPositions;
 
-    internal PosteriorVariable(int chains, int draws, string name, int length, Axis? axis, DesignSchema? schema, bool derived)
+    internal PosteriorVariable(int chains, int draws, string name, int length, Dimension? dimension, DesignSchema? schema, bool derived)
     {
         Name = name;
         Length = length;
-        Axis = axis;
+        Dimension = dimension;
         Schema = schema;
         IsDeterministic = derived;
         DrawsPerChain = draws;
@@ -117,8 +117,8 @@ public sealed class PosteriorVariable
     public string Name { get; }
     /// <summary>Gets the number of elements per draw, one for scalars.</summary>
     public int Length { get; }
-    /// <summary>Gets the optional declared axis.</summary>
-    public Axis? Axis { get; }
+    /// <summary>Gets the optional declared dimension.</summary>
+    public Dimension? Dimension { get; }
     /// <summary>Gets the design and its column labels for a coefficient block.</summary>
     public DesignSchema? Schema { get; }
     /// <summary>Whether this variable was derived from the sampled parameters.</summary>
@@ -258,7 +258,7 @@ public sealed class PosteriorVariable
         var values = Draws(element);
         var matrix = new ReadOnlyTensorSpan<double>(values, [Chains, DrawsPerChain]);
         var label = Schema is not null ? $"{Name}[{Schema.Columns[element].DisplayName}]"
-            : Length == 1 && Axis is null ? Name : $"{Name}[{element}]";
+            : Length == 1 && Dimension is null ? Name : $"{Name}[{element}]";
         var tail = (1 - level) / 2;
         if (_weights is not null)
         {

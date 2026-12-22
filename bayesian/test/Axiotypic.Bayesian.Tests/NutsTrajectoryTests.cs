@@ -193,7 +193,7 @@ public sealed class NutsTrajectoryTests
         const int Dimension = 100;
         const int Count = 2000;
         var model = new Model();
-        model.Parameter("x", new Normal(0, 1), new Axis("coordinate", Dimension));
+        model.Parameter("x", new Normal(0, 1), new Dimension("coordinate", Dimension));
         var integrator = new LeapfrogIntegrator(model.Compile());
         var nuts = new NutsTrajectory(integrator, 0.42);
         var rng = new Philox(51);

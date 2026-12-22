@@ -13,7 +13,7 @@ internal enum Operation
 public sealed class Expr
 {
     internal Expr(Operation operation, int length, Expr? left = null, Expr? right = null,
-        double[]? data = null, int[]? indices = null, object? owner = null, int offset = 0, Axis? axis = null)
+        double[]? data = null, int[]? indices = null, object? owner = null, int offset = 0, Dimension? dimension = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
         if (left?.Owner is not null && right?.Owner is not null && left.Owner != right.Owner)
@@ -21,7 +21,7 @@ public sealed class Expr
             throw new ArgumentException("Expressions belong to different models.");
         }
 
-        GroupAxis = axis?.Groups is null ? null : axis;
+        GroupDimension = dimension?.Groups is null ? null : dimension;
         Operation = operation;
         Length = length;
         Left = left;
@@ -35,7 +35,7 @@ public sealed class Expr
     /// <summary>Gets the number of values in this expression.</summary>
     public int Length { get; }
 
-    internal Axis? GroupAxis { get; }
+    internal Dimension? GroupDimension { get; }
     internal Operation Operation { get; }
     internal GaussianProcessNode? Process { get; init; }
     internal Expr? Left { get; }
@@ -101,7 +101,7 @@ public sealed class Expr
     {
         ArgumentNullException.ThrowIfNull(value);
         return new Expr(op, op == Operation.Sum ? 1 : value.Length, value,
-            axis: op == Operation.Sum ? null : value.GroupAxis);
+            dimension: op == Operation.Sum ? null : value.GroupDimension);
     }
 
     private static Expr Binary(Operation op, Expr left, Expr right)
@@ -113,13 +113,13 @@ public sealed class Expr
             throw new ArgumentException("Only a single value can broadcast to a different length.");
         }
 
-        var axis = left.GroupAxis ?? right.GroupAxis;
-        if (left.GroupAxis is { } a && right.GroupAxis is { } b && !a.Groups!.SharesAxis(b.Groups!))
+        var dimension = left.GroupDimension ?? right.GroupDimension;
+        if (left.GroupDimension is { } a && right.GroupDimension is { } b && !a.Groups!.SharesAxis(b.Groups!))
         {
-            throw new ArgumentException("Expressions belong to different group axes.");
+            throw new ArgumentException("Expressions belong to different group dimensions.");
         }
 
         return new Expr(op, Math.Max(left.Length, right.Length), left, right,
-            axis: axis?.Length == Math.Max(left.Length, right.Length) ? axis : null);
+            dimension: dimension?.Length == Math.Max(left.Length, right.Length) ? dimension : null);
     }
 }

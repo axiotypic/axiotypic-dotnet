@@ -41,8 +41,8 @@ module ModelProgram =
 
     /// A scalar Gaussian parameter.
     val parameter: name: string -> prior: Normal -> Step<Expr>
-    /// Independent Gaussian parameters on a named axis.
-    val parameterOn: name: string -> axis: Axis -> prior: Normal -> Step<Expr>
+    /// Independent Gaussian parameters on a named dimension.
+    val parameterOn: name: string -> dimension: Dimension -> prior: Normal -> Step<Expr>
     /// A parameter per fitted group, in key order.
     val parameterBy: name: string -> groups: GroupIndex -> prior: Normal -> Step<Expr>
     /// A positive scalar with a half-normal prior and the core log transform.

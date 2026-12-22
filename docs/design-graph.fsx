@@ -293,7 +293,7 @@ module SchoolLines =
             Array.iter2 (check "school line") (design.RowSpan(i).ToArray()) (block.Design.RowSpan(i).ToArray())
     printfn "F# varying intercept and slope bindings passed."
 
-    // The formula and a component built on the group axis use the same coordinates.
+    // The formula and a component built on the group dimension use the same coordinates.
     let buildSchool (bound: RegressionSpec) (prior: GaussianGroupPrior) =
         let graph = Model()
         let beta = graph.Coefficients("beta", bound.Design.Schema, Normal(0., 1.))
@@ -318,7 +318,7 @@ module SchoolLines =
     let keys = GroupIndex.Create(school)
     let deviation (scope: ModelScope) scale =
         let sd = scope.HalfNormal("scale", scale)
-        let z = scope.Parameter("z", Normal(0., 1.), Axis.ForGroups(keys))
+        let z = scope.Parameter("z", Normal(0., 1.), Dimension.ForGroups(keys))
         let effect = scope.Deterministic("effect", sd * z)
         Functions.ByRow(keys, effect)
 

@@ -13,20 +13,20 @@ public sealed class GroupEffectTests
         GroupIndex.Create(Series.Create(["B", "A", "B"], name: "school"), ["A", "B", "C"]);
 
     [Fact]
-    public void FittedAxesDistinguishEqualLengthsAndSurviveDeterministicAndUpdate()
+    public void FittedDimensionsDistinguishEqualLengthsAndSurviveDeterministicAndUpdate()
     {
         var groups = Groups();
         var model = new Model();
         var sd = model.HalfNormal("sd", 1);
-        var z = model.Parameter("z", new Normal(0, 1), Axis.ForGroups(groups));
+        var z = model.Parameter("z", new Normal(0, 1), Dimension.ForGroups(groups));
         var effect = model.Deterministic("effect", sd * z);
         Assert.Throws<ArgumentException>(() => Functions.ByRow(Groups(), effect));
         Assert.Throws<ArgumentException>(() => Functions.ByRow(groups, Expr.Constant([1d, 2, 3])));
-        var other = model.Parameter("other", new Normal(0, 1), Axis.ForGroups(Groups()));
+        var other = model.Parameter("other", new Normal(0, 1), Dimension.ForGroups(Groups()));
         Assert.Throws<ArgumentException>(() => Expr.Add(effect, other));
         var token = TestContext.Current.CancellationToken;
         var prior = model.SamplePrior(16, 143, token);
-        Assert.Same(groups, prior["effect"].Axis!.Groups);
+        Assert.Same(groups, prior["effect"].Dimension!.Groups);
         var next = prior.BeginUpdate();
         var selected = Functions.ByRow(groups.Map(["C", "A", "C"]), next.Retain("effect"));
         next.Outcome("next", new Normal(selected, 1), 3);
@@ -66,7 +66,7 @@ public sealed class GroupEffectTests
         var terms = target.LogLikelihood(fit, "score", token).AsTensorSpan();
         Assert.Equal(predicted["future"].Draws(0), predicted["future"].Draws(2));
         Assert.NotEqual(simulated["future"].Draws(0), simulated["future"].Draws(2));
-        Assert.Same(groups, fit["school.intercept.effect"].Axis!.Groups);
+        Assert.Same(groups, fit["school.intercept.effect"].Dimension!.Groups);
         for (var c = 0; c < fit.Chains; c++)
         {
             for (var d = 0; d < fit.Draws; d++)
@@ -167,8 +167,8 @@ public sealed class GroupEffectTests
     public void InvalidGaussianPriorLeavesTheGraphAndParameterNameAvailable(bool mismatchInMean)
     {
         var model = new Model();
-        var schools = Axis.ForGroups(Groups());
-        var sites = Axis.ForGroups(Groups());
+        var schools = Dimension.ForGroups(Groups());
+        var sites = Dimension.ForGroups(Groups());
         var a = model.Parameter("a", new Normal(0, 1), schools);
         var wrong = mismatchInMean ? new Normal(a, 1) : new Normal(0, Functions.Exp(a));
         Assert.Throws<ArgumentException>(() => model.Parameter("b", wrong, sites));
@@ -181,13 +181,13 @@ public sealed class GroupEffectTests
     public void IncompatibleMeanAndScaleCannotRegisterAnOutcomeOrLikelihood()
     {
         var model = new Model();
-        var schools = Axis.ForGroups(Groups());
+        var schools = Dimension.ForGroups(Groups());
         var a = model.Parameter("a", new Normal(0, 1), schools);
-        var b = model.Parameter("b", new Normal(0, 1), Axis.ForGroups(Groups()));
+        var b = model.Parameter("b", new Normal(0, 1), Dimension.ForGroups(Groups()));
         var wrong = new Normal(a, Functions.Exp(b));
         Assert.Throws<ArgumentException>(() => model.Outcome("next", wrong, 3));
         Assert.Throws<ArgumentException>(() => model.Observe("y", wrong, [1d, 2, 3]));
-        Assert.Throws<ArgumentException>(() => model.Parameter("c", wrong, new Axis("other", 3)));
+        Assert.Throws<ArgumentException>(() => model.Parameter("c", wrong, new Dimension("other", 3)));
         var valid = new Normal(a, Functions.Exp(a));
         model.Outcome("next", valid, 3);
         model.Observe("y", valid, [1d, 2, 3]);

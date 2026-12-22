@@ -40,14 +40,14 @@ public static class Functions
     /// <summary>Sums all elements into a single value.</summary>
     public static Expr Sum(Expr value) => Expr.Unary(Operation.Sum, value);
 
-    /// <summary>Looks up one value per observation using a fitted group axis, allowing repeated keys.</summary>
+    /// <summary>Looks up one value per observation using a fitted group dimension, allowing repeated keys.</summary>
     public static Expr ByRow(GroupIndex groups, Expr effect)
     {
         ArgumentNullException.ThrowIfNull(groups);
         ArgumentNullException.ThrowIfNull(effect);
-        if (effect.GroupAxis?.Groups is not { } axis || !axis.SharesAxis(groups))
+        if (effect.GroupDimension?.Groups is not { } dimension || !dimension.SharesAxis(groups))
         {
-            throw new ArgumentException("Use an effect on the fitted group axis.", nameof(effect));
+            throw new ArgumentException("Use an effect on the fitted group dimension.", nameof(effect));
         }
 
         return Gather(effect, groups.Codes);

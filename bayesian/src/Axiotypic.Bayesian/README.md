@@ -290,15 +290,15 @@ observation belongs to group 0. Both group effects share one positive scale.
 var varying = new Model();
 var population = varying.Coefficients("beta", design.Schema, new Normal(0, 1));
 var scale = varying.HalfNormal("scale", 1);
-var z = varying.Parameter("z", new Normal(0, 1), new Axis("group", 2));
+var z = varying.Parameter("z", new Normal(0, 1), new Dimension("group", 2));
 var byRow = Functions.Gather(scale * z, [1, 0, 1]);
 varying.Observe("y", spec, population, standardDeviation: 1, additionalPredictor: byRow);
 var compiled = varying.Compile(); // beta[0], beta[1], log(scale), z[0], z[1]
 ```
 
-Each block in `compiled.Parameters` records its coordinate transform and optional named `Axis`.
+Each block in `compiled.Parameters` records its coordinate transform and optional named `Dimension`.
 For coefficient blocks, `Schema.Columns` supplies the column labels in parameter order.
-`compiled.Dimension` counts all unconstrained coordinates.
+`compiled.Dimension` is a plain count of all unconstrained coordinates.
 
 `HalfNormal` transforms the unconstrained position u to exp(u). Its log factor includes both the
 half-normal normalization and the log Jacobian u. The reverse pass sums derivatives at repeated group
@@ -501,7 +501,7 @@ The raw sampler still permits inspection of the underlying positions.
 Use `GetDraw(chain, draw)` or `Probability` for joint events. `Keep("beta", "mu")`
 shares the selected immutable buffers and preserves their alignment. Coefficient blocks
 retain their training schema and column labels. Vector variables retain their declared
-axis. Sampling diagnostics in `Statistics(chain)`, `Divergences` and `MaximumDepthHits`
+dimension. Sampling diagnostics in `Statistics(chain)`, `Divergences` and `MaximumDepthHits`
 exclude warm-up.
 
 | Operation | Axes | Ownership |
@@ -703,7 +703,7 @@ Use `updated.BeginUpdate()` for the following batch. The original draws and esti
 unchanged. You can also start with `SamplePrior` for importance sampling from the prior.
 
 - `Fitted(name)` reads a scalar or vector on its declared scale. `Retain(name)` also keeps it in
-  the result, including any axis and coefficient labels. `RetainAll()` carries all variables forward.
+  the result, including any dimension and coefficient labels. `RetainAll()` carries all variables forward.
   `FittedCoefficients` checks the design schema when used in a regression. Only expressions from
   the new graph can be combined. Declare a fresh name for each new variable.
 - `Observe` supports Gaussian, grouped binomial and Poisson observations. Use

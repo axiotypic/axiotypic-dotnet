@@ -6,10 +6,10 @@ using Axiotypic.Modelling;
 namespace Axiotypic.Bayesian;
 
 /// <summary>A named positive vector length.</summary>
-public sealed class Axis
+public sealed class Dimension
 {
-    /// <summary>Creates a named axis.</summary>
-    public Axis(string name, int length)
+    /// <summary>Creates a named dimension.</summary>
+    public Dimension(string name, int length)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
@@ -17,17 +17,17 @@ public sealed class Axis
         Length = length;
     }
 
-    /// <summary>Creates a named axis tied to the exact lookup used by the supplied groups.</summary>
-    public static Axis ForGroups(GroupIndex groups)
+    /// <summary>Creates a named dimension tied to the exact lookup used by the supplied groups.</summary>
+    public static Dimension ForGroups(GroupIndex groups)
     {
         ArgumentNullException.ThrowIfNull(groups);
-        return new Axis(groups.Name, groups.Count) { Groups = groups };
+        return new Dimension(groups.Name, groups.Count) { Groups = groups };
     }
 
-    /// <summary>Gets the fitted membership for group axes.</summary>
+    /// <summary>Gets the fitted membership for group dimensions.</summary>
     public GroupIndex? Groups { get; private init; }
 
-    /// <summary>Gets the axis name.</summary>
+    /// <summary>Gets the dimension name.</summary>
     public string Name { get; }
     /// <summary>Gets the number of elements.</summary>
     public int Length { get; }
@@ -43,7 +43,7 @@ public enum ParameterTransform
 }
 
 /// <summary>A block in declaration order. Coefficient blocks retain their design schema and column labels.</summary>
-public sealed record ParameterBlock(string Name, int Offset, int Length, Axis? Axis,
+public sealed record ParameterBlock(string Name, int Offset, int Length, Dimension? Dimension,
     ParameterTransform Transform, DesignSchema? Schema);
 
 /// <summary>Symbolic coefficients tied to one design schema.</summary>
@@ -84,10 +84,10 @@ public sealed class Normal
     internal Expr Mean => _mean;
     internal Expr StandardDeviation => _sd;
 
-    internal void Validate(object owner, int count, Axis? axis = null)
+    internal void Validate(object owner, int count, Dimension? dimension = null)
     {
         // Validate the whole distribution before reserving a parameter or outcome name.
-        var groups = axis?.Groups;
+        var groups = dimension?.Groups;
         foreach (var input in new[] { _mean, _sd })
         {
             if (input.Owner is not null && input.Owner != owner)
@@ -100,12 +100,12 @@ public sealed class Normal
                 throw new ArgumentException("The distribution must match the number of values.");
             }
 
-            if (input.GroupAxis?.Groups is { } inputGroups)
+            if (input.GroupDimension?.Groups is { } inputGroups)
             {
                 groups ??= inputGroups;
                 if (!groups.SharesAxis(inputGroups))
                 {
-                    throw new ArgumentException("Use the same fitted group axis for the parameter, mean and scale.");
+                    throw new ArgumentException("Use the same fitted group dimension for the parameter, mean and scale.");
                 }
             }
         }
@@ -136,17 +136,17 @@ public sealed partial class Model
     private readonly List<ObservedFactor> _observations = [];
 
     /// <summary>Declares unconstrained real coordinates. Supply their log density explicitly.</summary>
-    public Expr Parameter(string name, Axis? axis = null) => Declare(name, axis, ParameterTransform.Identity);
+    public Expr Parameter(string name, Dimension? dimension = null) => Declare(name, dimension, ParameterTransform.Identity);
 
     /// <summary>Declares real coordinates with independent Gaussian priors.</summary>
-    public Expr Parameter(string name, Normal prior, Axis? axis = null) =>
-        GaussianParameter(name, prior, axis, null);
+    public Expr Parameter(string name, Normal prior, Dimension? dimension = null) =>
+        GaussianParameter(name, prior, dimension, null);
 
-    private Expr GaussianParameter(string name, Normal prior, Axis? axis, DesignSchema? schema)
+    private Expr GaussianParameter(string name, Normal prior, Dimension? dimension, DesignSchema? schema)
     {
         ArgumentNullException.ThrowIfNull(prior);
-        prior.Validate(_owner, axis?.Length ?? 1, axis);
-        var values = Declare(name, axis, ParameterTransform.Identity, schema, prior);
+        prior.Validate(_owner, dimension?.Length ?? 1, dimension);
+        var values = Declare(name, dimension, ParameterTransform.Identity, schema, prior);
         AddFactor(prior.LogDensity(values));
         return values;
     }
@@ -170,7 +170,7 @@ public sealed partial class Model
     public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior)
     {
         ArgumentNullException.ThrowIfNull(schema);
-        var values = GaussianParameter(name, prior, new Axis("coefficient", schema.ColumnCount), schema);
+        var values = GaussianParameter(name, prior, new Dimension("coefficient", schema.ColumnCount), schema);
         return new CoefficientExpr(schema, values);
     }
 
@@ -331,7 +331,7 @@ public sealed partial class Model
     }
 
     /// <summary>Records an expression to evaluate on each retained joint draw, outside the density.</summary>
-    public Expr Deterministic(string name, Expr value, Axis? axis = null)
+    public Expr Deterministic(string name, Expr value, Dimension? dimension = null)
     {
         ArgumentNullException.ThrowIfNull(value);
         if (value.Owner is not null && value.Owner != _owner)
@@ -339,19 +339,19 @@ public sealed partial class Model
             throw new ArgumentException("Use an expression from this model.", nameof(value));
         }
 
-        if (axis is not null && axis.Length != value.Length)
+        if (dimension is not null && dimension.Length != value.Length)
         {
-            throw new ArgumentException("The output must have one element per axis entry.", nameof(axis));
+            throw new ArgumentException("The output must have as many elements as its dimension.", nameof(dimension));
         }
 
-        if (axis?.Groups is { } groups && (value.GroupAxis is null || !groups.SharesAxis(value.GroupAxis.Groups!)))
+        if (dimension?.Groups is { } groups && (value.GroupDimension is null || !groups.SharesAxis(value.GroupDimension.Groups!)))
         {
-            throw new ArgumentException("The output belongs to a different group axis.", nameof(axis));
+            throw new ArgumentException("The output belongs to a different group dimension.", nameof(dimension));
         }
 
-        axis ??= value.GroupAxis;
+        dimension ??= value.GroupDimension;
         Reserve(name);
-        _outputs.Add(new NamedOutput(name, value, axis));
+        _outputs.Add(new NamedOutput(name, value, dimension));
         return value;
     }
 
@@ -372,15 +372,15 @@ public sealed partial class Model
             _hasCustomDensity ? null : [.. _priors], [.. _outcomes], [.. _observations], _densityId);
     }
 
-    private Expr Declare(string name, Axis? axis, ParameterTransform transform, DesignSchema? schema = null,
+    private Expr Declare(string name, Dimension? dimension, ParameterTransform transform, DesignSchema? schema = null,
         Normal? prior = null, double[]? shapes = null)
     {
-        var length = axis?.Length ?? 1;
+        var length = dimension?.Length ?? 1;
         var next = checked(_count + length);
         Reserve(name);
-        var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count, axis: axis);
+        var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count, dimension: dimension);
         _priors.Add(new ParameterPrior(prior, shapes));
-        _parameters.Add(new ParameterBlock(name, _count, length, axis, transform, schema));
+        _parameters.Add(new ParameterBlock(name, _count, length, dimension, transform, schema));
         _count = next;
         return node;
     }
@@ -406,4 +406,4 @@ public sealed partial class Model
 
 internal readonly record struct ParameterPrior(Normal? Gaussian, double[]? PartialShapes);
 
-internal sealed record NamedOutput(string Name, Expr Expression, Axis? Axis);
+internal sealed record NamedOutput(string Name, Expr Expression, Dimension? Dimension);

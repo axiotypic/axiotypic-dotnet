@@ -29,7 +29,7 @@ public sealed class GraphTests
         Assert.Equal("beta", block.Name);
         Assert.Equal(0, block.Offset);
         Assert.Equal(2, block.Length);
-        Assert.Equal("coefficient", block.Axis?.Name);
+        Assert.Equal("coefficient", block.Dimension?.Name);
         Assert.Same(design.Schema, block.Schema);
         Assert.Equal(ParameterTransform.Identity, block.Transform);
     }
@@ -57,7 +57,7 @@ public sealed class GraphTests
     {
         var model = new Model();
         var scale = model.Parameter("scale");
-        var z = model.Parameter("z", new Axis("school", 3));
+        var z = model.Parameter("z", new Dimension("school", 3));
         int[] groups = [1, 0, 1, 0, 1];
         var effects = Gather(scale * z, groups);
         model.AddLogDensity(Sum(effects * effects) + Sum(effects));
@@ -78,7 +78,7 @@ public sealed class GraphTests
         var model = new Model();
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 2));
         var sd = model.HalfNormal("sd", 1);
-        var z = model.Parameter("z", new Normal(0, 1), new Axis("group", 2));
+        var z = model.Parameter("z", new Normal(0, 1), new Dimension("group", 2));
         var offsets = Gather(sd * z, [1, 0, 1]);
         var x = DesignColumn(design, design.Schema.Columns[1]);
         var eta = Dot(design, beta) + offsets + (x * offsets);
@@ -95,7 +95,7 @@ public sealed class GraphTests
         // The matrix column sums to 2e308, which overflows on its own. Added one product at a time to the
         // adjoint that the other term has already left, -1e308, it stays finite.
         var model = new Model();
-        var x = model.Parameter("x", new Normal(0, 1), new Axis("coefficient", 1));
+        var x = model.Parameter("x", new Normal(0, 1), new Dimension("coefficient", 1));
         var matrix = new ReadOnlyTensorSpan<double>([1e308, 1e308], [2, 1]);
         model.AddLogDensity(Sum(Dot(matrix, x)) - (1e308 * x));
         var target = model.Compile();
@@ -111,7 +111,7 @@ public sealed class GraphTests
         double[] data = [1, 1, 1, double.NaN, -1, 0, 1];
         var observations = GaussianExample.Y.ToArray();
         var model = new Model();
-        var beta = model.Parameter("beta", new Normal(0, 1), new Axis("coefficient", 2));
+        var beta = model.Parameter("beta", new Normal(0, 1), new Dimension("coefficient", 2));
         var predictor = Dot(new ReadOnlyTensorSpan<double>(data, [3, 2], [1, 4]), beta);
         model.Observe("y", new Normal(predictor, 1), observations);
         Array.Clear(data);
@@ -296,7 +296,7 @@ public sealed class GraphTests
     {
         var model = new Model();
         var x = model.Parameter("x");
-        var y = model.Parameter("y", new Axis("group", 2));
+        var y = model.Parameter("y", new Dimension("group", 2));
         model.AddLogDensity(Sum((x / y) - (x - y)));
         CheckGradient(model.Compile(), [2, 0.5, 3]);
     }

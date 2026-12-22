@@ -26,7 +26,7 @@ public abstract class PredictiveGroup
     public GroupEffect Effect { get; }
     /// <summary>Gets the transformed local prediction rows.</summary>
     public DesignMatrix Design { get; }
-    /// <summary>Gets the prediction axis. New keys follow the entire fitted axis, including unused levels.</summary>
+    /// <summary>Gets the prediction dimension. New keys follow the entire fitted dimension, including unused levels.</summary>
     public GroupIndex Groups { get; }
 
     internal abstract GroupEffect Bind(PredictionLayout layout, ReadOnlySpan<PredictiveGroup> previous);
@@ -45,10 +45,10 @@ internal sealed class PredictiveGroup<T>(GroupEffect effect, DesignMatrix design
                 continue;
             }
 
-            // Two independently extended axes can have equal codes for different new keys.
+            // Two independently extended dimensions can have equal codes for different new keys.
             if (other.Groups is not GroupIndex<T> earlier || earlier.RowCount != Groups.RowCount)
             {
-                throw new ArgumentException("Conflicting prediction group axes.");
+                throw new ArgumentException("Conflicting prediction group dimensions.");
             }
 
             for (var i = 0; i < mapped.RowCount; i++)
@@ -147,14 +147,14 @@ public sealed partial class GroupEffect
     {
         var standard = new Expr[Effects.Count];
         var combined = new Expr[Effects.Count];
-        var axis = Axis.ForGroups(groups);
+        var dimension = Dimension.ForGroups(groups);
         for (var j = 0; j < Effects.Count; j++)
         {
             var column = j;
             var slots = Array.ConvertAll(starts, start => start + column);
             standard[j] = new Expr(Operation.PredictiveNormal, slots.Length, indices: slots, owner: Contribution.Owner);
             var added = Transform(j, standard, _scales, _factor);
-            combined[j] = new Expr(Operation.Concat, groups.Count, Effects[j], added, axis: axis);
+            combined[j] = new Expr(Operation.Concat, groups.Count, Effects[j], added, dimension: dimension);
         }
 
         return new GroupEffect(Block, design, groups, Array.AsReadOnly(combined), _scales, _factor) { IsMapped = true };

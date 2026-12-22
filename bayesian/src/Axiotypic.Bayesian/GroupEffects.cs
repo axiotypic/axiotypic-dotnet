@@ -218,7 +218,7 @@ public sealed partial class Model
             CheckAvailable($"{paths[i]}.effect");
         }
 
-        var axis = Axis.ForGroups(block.Groups);
+        var dimension = Dimension.ForGroups(block.Groups);
         var scales = new Expr[q];
         var standard = new Expr[q];
         var effects = new Expr[q];
@@ -238,9 +238,9 @@ public sealed partial class Model
         for (var i = 0; i < q; i++)
         {
             scales[i] ??= HalfNormal($"{paths[i]}.scale", prior.Scales[i].Scale);
-            standard[i] = Parameter($"{paths[i]}.z", new Normal(0, 1), axis);
+            standard[i] = Parameter($"{paths[i]}.z", new Normal(0, 1), dimension);
             var value = GroupEffect.Transform(i, standard, scales, omega?.Cholesky);
-            effects[i] = Deterministic($"{paths[i]}.effect", value, axis);
+            effects[i] = Deterministic($"{paths[i]}.effect", value, dimension);
         }
 
         return new GroupEffect(block, design, block.Groups, Array.AsReadOnly(effects), scales, omega?.Cholesky);

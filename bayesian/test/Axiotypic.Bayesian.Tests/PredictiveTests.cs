@@ -16,7 +16,7 @@ public sealed class PredictiveTests
         var model = new Model();
         var location = model.Parameter("mu", new Normal(3, 2));
         var scale = model.HalfNormal("sigma", 0.5);
-        var groups = new Axis("group", 2);
+        var groups = new Dimension("group", 2);
         var effects = model.Parameter("effect", new Normal(location, scale), groups);
         model.Deterministic("logSigma", Functions.Log(scale));
         var earlier = model.Compile();
@@ -24,7 +24,7 @@ public sealed class PredictiveTests
         var draws = model.SamplePrior(64, 812, token);
         Assert.Equal(1, draws.Chains);
         Assert.Equal(64, draws.Draws);
-        Assert.Same(groups, draws["effect"].Axis);
+        Assert.Same(groups, draws["effect"].Dimension);
         Assert.Equal(earlier.SamplePrior(64, 812, token)["effect"].Draws(1), draws["effect"].Draws(1));
         var expected = model.Predict(draws, token);
         Assert.Equal(draws["logSigma"].Draws(), expected["logSigma"].Draws());

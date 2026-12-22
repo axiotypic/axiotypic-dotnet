@@ -25,7 +25,7 @@ public sealed class Posterior : ParameterDraws
         foreach (var block in model.Parameters)
         {
             variables[i++] = new PosteriorVariable(options.Chains, options.Draws, block.Name, block.Length,
-                block.Axis, block.Schema, false);
+                block.Dimension, block.Schema, false);
         }
 
         model.AllocateOutputs(variables, i, options.Chains, options.Draws);

@@ -184,10 +184,10 @@ let ``A shared scale and Gaussian mixed likelihood use the same coordinates as t
     Assert.Equal<float * float array>(evaluate direct q, evaluate (build program) q)
 
 [<Fact>]
-let ``Named axes and a standalone correlation matrix register in the current scope`` () =
+let ``Named dimensions and a standalone correlation matrix register in the current scope`` () =
     let part =
         bayes {
-            let! z = parameterOn "z" (Axis("feature", 2)) prior
+            let! z = parameterOn "z" (Dimension("feature", 2)) prior
             let! omega = correlationMatrix "omega" 2 (CorrelationPrior.Lkj(2.))
             do! observeValues "y" (Normal(z, Expr.FromDouble 1.)) [| 1.; 0. |]
             return omega

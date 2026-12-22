@@ -48,8 +48,8 @@ module ModelProgram =
     let scope name (program: Step<'T>) = Step(fun context -> program.Run(context.Scope(name)))
 
     let parameter name prior = Step(fun context -> context.Parameter(name, prior))
-    let parameterOn name axis prior = Step(fun context -> context.Parameter(name, prior, axis))
-    let parameterBy name groups prior = Step(fun context -> context.Parameter(name, prior, Axis.ForGroups(groups)))
+    let parameterOn name dimension prior = Step(fun context -> context.Parameter(name, prior, dimension))
+    let parameterBy name groups prior = Step(fun context -> context.Parameter(name, prior, Dimension.ForGroups(groups)))
     let halfNormal name scale = Step(fun context -> context.HalfNormal(name, scale))
     let deterministic name value = Step(fun context -> context.Deterministic(name, value))
 
