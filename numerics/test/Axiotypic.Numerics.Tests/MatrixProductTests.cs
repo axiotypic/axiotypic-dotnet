@@ -188,6 +188,47 @@ public sealed class MatrixProductTests
         Assert.Equal([6, 12, 17, 13], output);
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(8)]
+    [InlineData(19)]
+    public void VectorProductsAgreeForEitherStorageOrder(int columns)
+    {
+        // Read one matrix by its adjacent rows, and its transpose by adjacent columns.
+        const int Rows = 6;
+        var pitch = columns + 1;
+        var data = new double[Rows * pitch];
+        Array.Fill(data, double.NaN);
+        double[] weights = [2, -1, 0, 3, 1, -2];
+        var expected = new double[columns];
+        for (var i = 0; i < Rows; i++)
+        {
+            for (var j = 0; j < columns; j++)
+            {
+                data[i * pitch + j] = 2 * i * i - 3 * j;
+                expected[j] += weights[i] * data[i * pitch + j];
+            }
+        }
+
+        var matrix = new ReadOnlyTensorSpan<double>(data, [Rows, columns], [pitch, 1]);
+        var transposed = new ReadOnlyTensorSpan<double>(data, [columns, Rows], [1, pitch]);
+        foreach (var beta in new[] { 0.0, -2.0 })
+        {
+            var x = Enumerable.Range(0, columns + 1).Select(j => (double)j).ToArray();
+            var y = x.ToArray();
+            Matrix.MultiplyVector(matrix, weights, x, 3, beta, transpose: true);
+            Matrix.MultiplyVector(transposed, weights, y, 3, beta);
+            for (var j = 0; j < columns; j++)
+            {
+                Assert.Equal(3 * expected[j] + beta * j, x[j]);
+            }
+
+            // The element after the result is unused.
+            Assert.Equal(columns, x[columns]);
+            Assert.Equal(x, y);
+        }
+    }
+
     [Fact]
     public void ZeroCoefficientsSkipNonfiniteValues()
     {

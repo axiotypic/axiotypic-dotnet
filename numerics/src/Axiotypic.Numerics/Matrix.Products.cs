@@ -229,12 +229,22 @@ public static partial class Matrix
             return;
         }
 
+        // With fewer than eight results the calls cost more than they save.
+        var dimension = transpose ? 0 : 1;
+        var adjacent = matrix.Strides[dimension] == 1;
+        if (rows >= 8 && !adjacent && matrix.Strides[1 - dimension] == 1 &&
+            TryGetStorage(matrix, transpose, out var values, out _, out var step))
+        {
+            AddMultiples(values, step, vector, destination, alpha, beta);
+            return;
+        }
+
         for (var i = 0; i < rows; i++)
         {
             var sum = T.Zero;
-            if (!transpose && matrix.Strides[1] == 1)
+            if (adjacent)
             {
-                sum = TensorPrimitives.Dot(matrix.GetSpan([i, 0], inner), vector);
+                sum = TensorPrimitives.Dot(ReadVector(matrix, dimension, i, []), vector);
             }
             else
             {
@@ -245,6 +255,31 @@ public static partial class Matrix
             }
 
             WriteProduct(ref destination[i], sum, alpha, beta);
+        }
+    }
+
+    // Adds a multiple of each of the adjacent vectors in turn, rather than read across them for each dot product.
+    // Every sum has the same terms in the same order. Previous output stays in place until it has been scaled.
+    private static void AddMultiples<T>(ReadOnlySpan<T> values, int step, ReadOnlySpan<T> vector,
+        Span<T> destination, T alpha, T beta) where T : struct, IFloatingPointIeee754<T>
+    {
+        var length = destination.Length;
+        var rented = beta == T.Zero ? null : ArrayPool<T>.Shared.Rent(length);
+        var sums = rented is null ? destination : rented.AsSpan(0, length);
+        sums.Clear();
+        for (var k = 0; k < vector.Length; k++)
+        {
+            TensorPrimitives.MultiplyAdd(values.Slice(k * step, length), vector[k], sums, sums);
+        }
+
+        for (var i = 0; i < length; i++)
+        {
+            WriteProduct(ref destination[i], sums[i], alpha, beta);
+        }
+
+        if (rented is not null)
+        {
+            ArrayPool<T>.Shared.Return(rented, RuntimeHelpers.IsReferenceOrContainsReferences<T>());
         }
     }
 

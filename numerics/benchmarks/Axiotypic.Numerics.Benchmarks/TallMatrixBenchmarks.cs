@@ -17,6 +17,7 @@ public class TallMatrixBenchmarks
     private readonly double[] _square = new double[Columns * Columns];
     private readonly double[] _narrow = new double[Columns * 7];
     private double[] _matrix = [];
+    private double[] _column = [];
 
     [Params(100, 1_000, 200_000, 600_000)]
     public int Rows { get; set; }
@@ -41,11 +42,19 @@ public class TallMatrixBenchmarks
             Check(_square[i], product[i]);
         }
 
+        _column = new double[Rows];
+        for (var i = 0; i < Rows; i++)
+        {
+            _column[i] = _matrix[i * Columns];
+        }
+
         // The leading columns of the input are also the right operand.
         ThreeColumns();
         CheckNarrow(3);
         SevenColumns();
         CheckNarrow(7);
+        Vector();
+        CheckNarrow(1);
     }
 
     private void CheckNarrow(int columns)
@@ -75,6 +84,9 @@ public class TallMatrixBenchmarks
 
     [Benchmark]
     public void SevenColumns() => MultiplyNarrow(7);
+
+    [Benchmark]
+    public void Vector() => Matrix.MultiplyVector(Input, _column, _narrow, 1, 0, transpose: true);
 
     private void MultiplyNarrow(int columns)
         => Matrix.Multiply(Input, new ReadOnlyTensorSpan<double>(_matrix, [Rows, columns], [Columns, 1]),
