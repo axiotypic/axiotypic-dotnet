@@ -121,6 +121,113 @@ public sealed class ResamplerTests
             [double.NaN, 3.0], DailyMeans([double.NegativeInfinity, double.PositiveInfinity], [2.0, 4.0]));
     }
 
+    [Theory]
+    [InlineData(ResamplingFrequency.Daily)]
+    [InlineData(ResamplingFrequency.Weekly)]
+    [InlineData(ResamplingFrequency.Monthly)]
+    [InlineData(ResamplingFrequency.Yearly)]
+    public void Resample_GroupsRandomDatesLikeAPeriodFoundForEachRow(ResamplingFrequency frequency)
+    {
+        var instants = SortedInstants(new Pcg64Dxsm(2718));
+
+        AssertGroups(
+            Array.ConvertAll(instants, ticks => new DateTime(ticks)),
+            date => date, start => start, frequency);
+        AssertGroups(
+            instants.Select(WithOffset).ToArray(),
+            date => date.UtcDateTime, start => new DateTimeOffset(start, TimeSpan.Zero), frequency);
+        AssertGroups(
+            Array.ConvertAll(instants, ticks => new DateTime64(new DateTimeOffset(ticks, TimeSpan.Zero))),
+            date => date.UtcDateTime, start => new DateTime64(new DateTimeOffset(start, TimeSpan.Zero)), frequency);
+    }
+
+    // Both ends of the range, leap years, repeated instants, and the first and last tick of many days.
+    private static long[] SortedInstants(Pcg64Dxsm rng)
+    {
+        var last = DateTime.MaxValue.Ticks;
+        List<long> instants = [0, 0, 1, last - 1, last, last];
+        long[] centers =
+        [
+            0, new DateTime(1900, 2, 28).Ticks, new DateTime(2000, 2, 28).Ticks, new DateTime(2023, 12, 31).Ticks, last,
+        ];
+
+        foreach (var center in centers)
+        {
+            foreach (var days in new[] { 3, 60, 1500 })
+            {
+                for (var i = 0; i < 150; i++)
+                {
+                    var ticks = center + rng.NextInt64(-days * TimeSpan.TicksPerDay, days * TimeSpan.TicksPerDay);
+                    var midnight = ticks - (ticks % TimeSpan.TicksPerDay);
+                    instants.AddRange([ticks, ticks, midnight - 1, midnight]);
+                }
+            }
+        }
+
+        return [.. instants.Where(ticks => ticks >= 0 && ticks <= last).Order()];
+    }
+
+    private static DateTimeOffset WithOffset(long ticks, int index)
+    {
+        // The local time must also be in range.
+        var offset = TimeSpan.FromMinutes((index * 37 % 1681) - 840);
+        return ticks + offset.Ticks >= 0 && ticks + offset.Ticks <= DateTime.MaxValue.Ticks
+            ? new DateTimeOffset(ticks, TimeSpan.Zero).ToOffset(offset)
+            : new DateTimeOffset(ticks, TimeSpan.Zero);
+    }
+
+    private static void AssertGroups<TDate>(
+        TDate[] dates, Func<TDate, DateTime> toUtc, Func<DateTime, TDate> toPeriod, ResamplingFrequency frequency)
+        where TDate : IEquatable<TDate>
+    {
+        // The row numbers of the first and last value show exactly which rows each period holds.
+        var rows = Enumerable.Range(0, dates.Length).ToArray();
+        var groups = rows.GroupBy(row => PeriodStart(toUtc(dates[row]), frequency)).ToArray();
+
+        var first = Resample(ResamplingMethod.First);
+        var last = Resample(ResamplingMethod.Last);
+
+        Assert.Equal(
+            groups.Select(group => toPeriod(group.Key)),
+            Assert.IsType<ReadOnlySeries<TDate>>(first[Resampler.PeriodSeriesName]).ToArray());
+        Assert.Equal(
+            groups.Select(group => group.First()),
+            Assert.IsType<ReadOnlySeries<int>>(first[Resampler.ValueSeriesName]).ToArray());
+        Assert.Equal(
+            groups.Select(group => group.Last()),
+            Assert.IsType<ReadOnlySeries<int>>(last[Resampler.ValueSeriesName]).ToArray());
+
+        ReadOnlyDataFrame Resample(ResamplingMethod method) => dates switch
+        {
+            DateTime[] values => Resampler.Resample<int>(values, rows, frequency, method),
+            DateTimeOffset[] values => Resampler.Resample<int>(values, rows, frequency, method),
+            DateTime64[] values => Resampler.Resample<int>(values, rows, frequency, method),
+            _ => throw new ArgumentException("Unexpected date type.", nameof(dates)),
+        };
+    }
+
+    private static DateTime PeriodStart(DateTime date, ResamplingFrequency frequency)
+    {
+        var start = DateTime.SpecifyKind(date.Date, DateTimeKind.Unspecified);
+
+        // Step back a day at a time, stopping at the first date that can be represented.
+        while (start > DateTime.MinValue && !StartsPeriod(start))
+        {
+            start = start.AddDays(-1);
+        }
+
+        return start;
+
+        bool StartsPeriod(DateTime day) => frequency switch
+        {
+            ResamplingFrequency.Daily => true,
+            ResamplingFrequency.Weekly => day.DayOfWeek == DayOfWeek.Sunday,
+            ResamplingFrequency.Monthly => day.Day == 1,
+            ResamplingFrequency.Yearly => day.DayOfYear == 1,
+            _ => throw new ArgumentOutOfRangeException(nameof(frequency)),
+        };
+    }
+
     private static T[] DailyMeans<T>(params T[][] days)
         where T : struct, INumber<T>
     {
