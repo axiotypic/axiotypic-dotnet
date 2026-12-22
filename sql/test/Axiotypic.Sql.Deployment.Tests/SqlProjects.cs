@@ -40,8 +40,8 @@ public sealed class SqlProjects : IAsyncLifetime
 
     private const string NoteCheck = "constraint ck_widget_note check (note is null or len(note) >= 5)";
     private const string HugeNumbers = """
-        note varchar(200) null constraint ck_widget_note check (note is null or len(note) > 99999999999),
-            mass float null constraint ck_widget_mass check (mass < 1 and mass > -99999999999999999999999999999999 or mass > 79228162514264337593543950335)
+        note varchar(200) null constraint ck_widget_note check ([note] IS NULL OR len([note])>(99999999999.)),
+            mass float null constraint ck_widget_mass check ([mass]<(1) AND [mass]>(-99999999999999999999999999999999.) OR [mass]>(79228162514264337593543950335.))
         """;
 
     private const string ShortNotes = "update dbo.widget set note = 'x' where note is null;";
