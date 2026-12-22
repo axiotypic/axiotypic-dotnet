@@ -83,7 +83,7 @@ cross-platform shaping and rendering in place of code we would own. The
 | | Fully managed, as proposed | HarfBuzzSharp for shaping | SkiaSharp for drawing as well |
 | --- | --- | --- | --- |
 | Difficult shaping runs matched | 33 of 56 today, with 23 [cases to close](typography-shaping-work.md#case-register) | 56 of 56 | 56 of 56 |
-| Code we own | A forked shaper, a rasterizer, strokes, compositing and PNG framing | The rasterizer and PNG framing | Adapters and the SVG writer |
+| Code we own | A font reader, a forked shaper, a rasterizer, strokes, compositing and PNG framing | The font reader, the rasterizer and PNG framing | Adapters and the SVG writer |
 | Upstream | One young single-maintainer project, forked once, and one established one | The HarfBuzz binding in the `dotnet/SkiaSharp` repository | The Skia binding in the same repository |
 | Native files per desktop platform | None | 2.5 to 3.7 MiB | A further 10.8 to 15.4 MiB |
 | Browser download, Brotli, over a bare client | 0.30 MB for OpenFontSharp and Unicode data, before the shaper. Not measured with our own reader | 0.24 MB | 1.24 MB with HarfBuzz |
@@ -113,8 +113,8 @@ These are the costs accepted with that choice. Record them and do not let them d
 
 * The first preview [qualifies a narrow repertoire](typography.md#what-the-first-preview-qualifies)
   and declines the rest with a diagnostic.
-* The text engine around the forked shaper and the rasterizer are ours to build and maintain.
-  The estimates are 7 to 14 and 4 to 8 engineer-weeks before any upkeep.
+* The font reader, the text engine around the forked shaper and the rasterizer are ours to build and
+  maintain. The estimates are 2 to 3, 7 to 14 and 4 to 8 engineer-weeks before any upkeep.
 * Managed rasterizing in the browser interpreter has not been timed. Time it before promising
   bitmap output there. SVG needs no rasterizer, and a browser draws it natively.
 
