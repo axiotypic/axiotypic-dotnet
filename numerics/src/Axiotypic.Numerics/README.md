@@ -687,6 +687,8 @@ types that are not numbers, such as `string` and `bool`.
 `NaInt<T>` reserves `T.MaxValue` for NA, so it cannot hold that value. The constructor and `Parse` reject it with
 `ArgumentOutOfRangeException`. Arithmetic or a checked conversion that reaches it throws `OverflowException`.
 
+`CopySign` returns NA when the value or the sign is NA. With a plain `double`, it copies the sign bit of a NaN.
+
 `==` is false when either side is NA, but `Equals` treats two NA values as equal. `<` and `>` are also false for NA in
 `NaInt<T>` and `NaFloat<T>`, while `NaValue<T>` orders NA before every other value.
 

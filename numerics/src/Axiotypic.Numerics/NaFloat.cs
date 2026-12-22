@@ -398,6 +398,12 @@ public readonly struct NaFloat<T>
         return T.MinMagnitudeNumber(x._value, y._value);
     }
 
+    // NA has no sign to copy, although the NaN that holds it has a sign bit.
+    static NaFloat<T> INumber<NaFloat<T>>.CopySign(NaFloat<T> value, NaFloat<T> sign)
+    {
+        return sign.IsNa ? Na : new(T.CopySign(value._value, sign._value));
+    }
+
     /// <summary>Parses a value from <paramref name="s"/> using the given styles and provider.</summary>
     public static NaFloat<T> Parse(ReadOnlySpan<char> s, NumberStyles style, IFormatProvider? provider)
     {

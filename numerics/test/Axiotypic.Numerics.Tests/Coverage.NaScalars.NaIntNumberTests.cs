@@ -176,6 +176,37 @@ public class NaScalarsNaIntNumberTests
         _ = Assert.Throws<OverflowException>(() => NaInt<int>.Abs(NaInt<int>.MinValue));
     }
 
+    [Fact]
+    public void CopySign_TakesTheSignOfTheSecondValue_PropagatesNa_AndThrowsWhenNotRepresentable()
+    {
+        NaInt<int> five = 5;
+        NaInt<int> minusFive = -5;
+        var na = NaInt<int>.Na;
+
+        Assert.Equal(minusFive, NaScalarsMath.CopySign(five, minusFive));
+        Assert.Equal(five, NaScalarsMath.CopySign(minusFive, five));
+        Assert.Equal(five, NaScalarsMath.CopySign(minusFive, NaInt<int>.Zero));
+        Assert.Equal(NaInt<int>.MinValue, NaScalarsMath.CopySign(NaInt<int>.MinValue, minusFive));
+        Assert.True(NaScalarsMath.CopySign(five, na).IsNa);
+        Assert.True(NaScalarsMath.CopySign(minusFive, na).IsNa);
+        Assert.True(NaScalarsMath.CopySign(na, minusFive).IsNa);
+        Assert.True(NaScalarsMath.CopySign(NaInt<uint>.Na, 5u).IsNa);
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.CopySign(NaInt<int>.MinValue, five));
+
+        // The positive value is the one that stands for NA.
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.CopySign(-int.MaxValue, five));
+    }
+
+    [Fact]
+    public void CopySign_OfASeries_PropagatesNa()
+    {
+        var na = NaInt<int>.Na;
+        var x = Series.Create<NaInt<int>>([5, -5, na, 7]);
+
+        Assert.Equal([-5, 5, na, na], x.CopySign(Series.Create<NaInt<int>>([-1, 0, 1, na])).AsReadOnlySpan());
+        Assert.Equal([na, na, na, na], x.CopySign(na).AsReadOnlySpan());
+    }
+
     [Theory]
     [InlineData(0b1011, 3, 0, 4)]
     [InlineData(8, 1, 3, 4)]

@@ -619,6 +619,17 @@ public readonly struct NaInt<T>
         return new(T.MinMagnitudeNumber(x._value, y._value), false);
     }
 
+    // NA has no sign to copy. The default implementation would read it as positive.
+    static NaInt<T> INumber<NaInt<T>>.CopySign(NaInt<T> value, NaInt<T> sign)
+    {
+        if (value.IsNa | sign.IsNa)
+        {
+            return Na;
+        }
+
+        return IsNegative(value) == IsNegative(sign) ? value : checked(-value);
+    }
+
     /// <summary>Parses a value from <paramref name="s"/> using the given styles and provider.</summary>
     public static NaInt<T> Parse(ReadOnlySpan<char> s, NumberStyles style, IFormatProvider? provider)
     {

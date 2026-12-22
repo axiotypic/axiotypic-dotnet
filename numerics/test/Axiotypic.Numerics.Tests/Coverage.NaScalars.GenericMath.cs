@@ -70,6 +70,8 @@ internal static class NaScalarsMath
 
     public static T MinMagnitudeNumber<T>(T x, T y) where T : INumberBase<T> => T.MinMagnitudeNumber(x, y);
 
+    public static T CopySign<T>(T value, T sign) where T : INumber<T> => T.CopySign(value, sign);
+
     public static TTo CreateChecked<TTo, TFrom>(TFrom value)
         where TTo : INumberBase<TTo>
         where TFrom : INumberBase<TFrom> => TTo.CreateChecked(value);
