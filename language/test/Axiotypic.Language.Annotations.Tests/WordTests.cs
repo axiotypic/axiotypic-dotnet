@@ -144,4 +144,13 @@ public class WordTests
         var word = Word.Parse(EmptyRow, CultureInfo.InvariantCulture);
         Assert.Throws<ArgumentOutOfRangeException>(() => word with { Index = index });
     }
+
+    [Theory]
+    [InlineData("1\tword\tword\tNOUN\t_\t_\tx\troot\t_\t_", "Cannot parse Word. HEAD 'x' is not valid.")]
+    [InlineData("1\tword", "Cannot parse Word. Expected 10 columns separated by tabs, but found 2.")]
+    [InlineData("", "Cannot parse Word. Expected 10 columns separated by tabs, but found 1.")]
+    public void ParseSaysWhyTheRowIsNotValid(string row, string message)
+    {
+        Assert.Equal(message, Assert.Throws<FormatException>(() => Word.Parse(row, CultureInfo.InvariantCulture)).Message);
+    }
 }

@@ -422,7 +422,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     /// Parses one <see cref="Sentence"/> from a CoNLL-U formatted string.
     /// </summary>
     /// <exception cref="FormatException">A row is not valid, the words are not numbered in order from 1, or
-    /// there is more than one sentence.</exception>
+    /// there is more than one sentence. The message gives the line and, for a field, its name and value.</exception>
     public static Sentence FromConllu(string conlluDefinition)
     {
         ArgumentNullException.ThrowIfNull(conlluDefinition);
@@ -432,12 +432,16 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
         string? text = null;
         var comments = new List<string>();
         var rows = new List<string>();
+        var rowLines = new List<int>();
+        var lineNumber = 0;
         var hasRows = false;
         var hasEnded = false;
         var remaining = conlluDefinition.AsSpan().TrimStart('\uFEFF'); // byte order mark
 
         while (ConlluText.TryReadLine(ref remaining, out var line))
         {
+            lineNumber++;
+
             // Trailing spaces belong to the final MISC value.
             line = line.TrimStart();
 
@@ -447,7 +451,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
             }
             else if (hasEnded)
             {
-                throw new FormatException("A blank line ends a sentence. Parse one sentence at a time.");
+                throw CreateLineException(lineNumber, "A blank line ends a sentence. Parse one sentence at a time.");
             }
             else if (line[0] != '#')
             {
@@ -456,6 +460,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
                 if (!IsEmptyNode(line))
                 {
                     rows.Add(line.ToString());
+                    rowLines.Add(lineNumber);
                 }
             }
             else if (TryReadComment(line, "sent_id", out var value))
@@ -478,7 +483,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
             }
         }
 
-        var tokens = ParseTokens([.. rows]).ToArray();
+        var tokens = ParseTokens([.. rows], rowLines).ToArray();
 
         return new Sentence
         {
@@ -513,43 +518,39 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
         return text.ToString();
     }
 
-    private static IEnumerable<Token> ParseTokens(string[] lines)
+    private static FormatException CreateLineException(int lineNumber, string message)
+    {
+        return new(string.Create(CultureInfo.InvariantCulture, $"Line {lineNumber}: {message}"));
+    }
+
+    private static IEnumerable<Token> ParseTokens(string[] lines, List<int> lineNumbers)
     {
         var nextIndex = 1;
 
         for (var i = 0; i < lines.Length; i++)
         {
+            var firstRow = i;
             var line = lines[i];
             var tabIndex = line.IndexOf('\t', StringComparison.Ordinal);
             if (tabIndex > 0
                 && TokenIndex.TryParse(line.AsSpan(0, tabIndex), CultureInfo.InvariantCulture, out var tokenIndex)
                 && tokenIndex.IsMultiwordIndex)
             {
-                var wordCount = (long)tokenIndex.End - tokenIndex.Start + 1;
-                if (wordCount > lines.Length - 1 - i)
-                {
-                    throw new FormatException($"Invalid token format: {line}");
-                }
-
-                var wordCountInt = (int)wordCount;
-                line = string.Join('\n', lines.AsSpan(i, wordCountInt + 1));
-                i += wordCountInt;
+                // If too few rows are left, the token parser reports the word that is missing.
+                var wordCount = (int)Math.Min((long)tokenIndex.End - tokenIndex.Start + 1, lines.Length - 1 - i);
+                line = string.Join('\n', lines.AsSpan(i, wordCount + 1));
+                i += wordCount;
             }
 
-            Token token;
-
-            try
+            if (!Token.TryParse(line, CultureInfo.InvariantCulture, out var token, out var error))
             {
-                token = Token.ParseInvariant(line);
-            }
-            catch (FormatException ex)
-            {
-                throw new FormatException($"Invalid token format: {line}", ex);
+                throw CreateLineException(lineNumbers[firstRow + error.Line], error.Describe(line));
             }
 
             if (token.Words[0].Index != nextIndex)
             {
-                throw new FormatException($"Expected word {nextIndex}: {line}");
+                error = new(ConlluFieldIndex.Id, ExpectedWord: nextIndex);
+                throw CreateLineException(lineNumbers[firstRow], error.Describe(line));
             }
 
             nextIndex += token.Words.Count;

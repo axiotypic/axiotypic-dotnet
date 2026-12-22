@@ -258,6 +258,50 @@ public class SentenceTests
         Assert.Throws<FormatException>(() => Sentence.FromConllu(Lines("# text = Hi", Row("1", "Hi"), "", next)));
     }
 
+    [Theory]
+    [InlineData(0, "x", "ID")]
+    [InlineData(1, "", "FORM")]
+    [InlineData(2, "", "LEMMA")]
+    [InlineData(3, "NOUM", "UPOS")]
+    [InlineData(3, "_", "UPOS")]
+    [InlineData(4, "名詞", "XPOS")]
+    [InlineData(5, "Number", "FEATS")]
+    [InlineData(6, "-1", "HEAD")]
+    [InlineData(7, "subject", "DEPREL")]
+    [InlineData(9, "Entity=a|Entity=b", "MISC")]
+    public void FromConlluNamesTheLineColumnAndValueThatAreNotValid(int column, string value, string name)
+    {
+        var fields = Row("2", "b").Split('\t');
+        fields[column] = value;
+        var row = string.Join('\t', fields);
+        var expected = $"{name} '{value}' is not valid.";
+
+        // Comments, blank lines and skipped rows count as lines.
+        const string emptyNode = "1.1\t_\t_\tPRON\t_\t_\t_\t_\t_\t_";
+        var exception = Assert.Throws<FormatException>(
+            () => Sentence.FromConllu(Lines("", "# text = a b", Row("1", "a"), emptyNode, row, Row("3", "c"))));
+        Assert.Equal("Line 5: " + expected, exception.Message);
+
+        exception = Assert.Throws<FormatException>(
+            () => Sentence.FromConllu(Lines("1-3\tabc\t_\t_\t_\t_\t_\t_\t_\t_", Row("1", "a"), emptyNode, row, Row("3", "c"))));
+        Assert.Equal("Line 4: " + expected, exception.Message);
+    }
+
+    [Theory]
+    [InlineData("1 a a NOUN _ _ 0 root _ _", "Line 1: Expected 10 columns separated by tabs, but found 1.")]
+    [InlineData("1\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_\t_", "Line 1: Expected 10 columns separated by tabs, but found 11.")]
+    [InlineData("1\ta\ta\tX\t\t_\t_\t_\t_\t_", "Line 1: XPOS '' is not valid.")]
+    [InlineData("1-2\t\t_\t_\t_\t_\t_\t_\t_\t_", "Line 1: FORM '' is not valid.")]
+    [InlineData("1-2\tab\t_\t_\t_\t_\t_\t_\t_\t=x", "Line 1: MISC '=x' is not valid.")]
+    [InlineData("2\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_", "Line 1: ID '2' is not valid. Expected word 1.")]
+    [InlineData("1-2\tab\t_\t_\t_\t_\t_\t_\t_\t_\n2\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_", "Line 2: ID '2' is not valid. Expected word 1.")]
+    [InlineData("1-2\tab\t_\t_\t_\t_\t_\t_\t_\t_\n1\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_", "Line 1: ID '1-2' is not valid. Expected word 2.")]
+    [InlineData("1\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_\n\n2", "Line 3: A blank line ends a sentence. Parse one sentence at a time.")]
+    public void FromConlluSaysWhyARowIsNotValid(string conllu, string message)
+    {
+        Assert.Equal(message, Assert.Throws<FormatException>(() => Sentence.FromConllu(conllu)).Message);
+    }
+
     [Fact]
     public void FromConlluAllowsBlankLinesRoundASentence()
     {

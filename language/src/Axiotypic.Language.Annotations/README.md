@@ -43,7 +43,8 @@ token keeps its own row and attributes separate from its words.
 ## Scope
 
 - Pass one sentence at a time to `Sentence.FromConllu`. It throws a `FormatException`
-  for a second sentence, or for words that are not numbered in order from 1.
+  for a second sentence, for a row that is not valid, or for words that are not numbered in order
+  from 1. The message gives the line, the column and the value.
 - The `# sent_id`, `# lang` and `# text` comments become `Id`, `Language` and `Text`.
   `Comments` keeps the other comments, which are written after `# text`.
 - Without a `# text` comment, the reader joins the token texts with spaces, except after

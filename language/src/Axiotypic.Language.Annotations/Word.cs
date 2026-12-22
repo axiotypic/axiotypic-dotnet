@@ -128,13 +128,13 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
     /// <inheritdoc/>
     public static Word Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {
-        if (TryParse(s, provider, out var token))
+        if (TryParse(s, provider, out var token, out var field))
         {
             return token;
         }
 
         return ThrowHelper.ThrowFormatException<Word>(
-            $"Failed to parse {s} as Word.");
+            $"Cannot parse {nameof(Word)}. {new ConlluError(field).Describe(s)}");
     }
 
     /// <summary>
@@ -158,6 +158,20 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out Word result)
     {
+        return TryParse(s, provider, out result, out _);
+    }
+
+    /// <summary>
+    /// Parses a row. <paramref name="field"/> is the last field that was read, for <see cref="ConlluError"/>.
+    /// </summary>
+    internal static bool TryParse(
+        ReadOnlySpan<char> s,
+        IFormatProvider? provider,
+        [MaybeNullWhen(false)] out Word result,
+        out int field)
+    {
+        field = -1;
+
         if (s.Length < 19)
         {
             return Fail(out result);
@@ -172,15 +186,23 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
             return Fail(out result);
         }
 
-        if (!(TokenIndex.TryParseNumber(s[fields[ConlluFieldIndex.Id]], out var index)
-            && index > 0
-            && TokenText.TryParse(s[fields[ConlluFieldIndex.Form]], provider, out var word)))
+        field = ConlluFieldIndex.Id;
+
+        if (!TokenIndex.TryParseNumber(s[fields[field]], out var index) || index == 0)
         {
             return Fail(out result);
         }
 
+        field = ConlluFieldIndex.Form;
+
+        if (!TokenText.TryParse(s[fields[field]], provider, out var word))
+        {
+            return Fail(out result);
+        }
+
+        field = ConlluFieldIndex.Lemma;
         TokenText? lemma;
-        var lemmaSpan = s[fields[ConlluFieldIndex.Lemma]];
+        var lemmaSpan = s[fields[field]];
 
         if (lemmaSpan.Length == 1 && lemmaSpan[0] == '_')
         {
@@ -198,8 +220,9 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
             }
         }
 
+        field = ConlluFieldIndex.Pos;
         UniversalPosTag? pos;
-        var posSpan = s[fields[ConlluFieldIndex.Pos]];
+        var posSpan = s[fields[field]];
 
         if (UniversalPosTag.TryParse(posSpan, provider, out var posValue))
         {
@@ -210,8 +233,9 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
             return Fail(out result);
         }
 
+        field = ConlluFieldIndex.AltPos;
         PosTag? xpos;
-        var xposSpan = s[fields[ConlluFieldIndex.AltPos]];
+        var xposSpan = s[fields[field]];
 
         if (xposSpan.Length == 1 && xposSpan[0] == '_')
         {
@@ -229,7 +253,8 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
             }
         }
 
-        var featuresSpan = s[fields[ConlluFieldIndex.Features]];
+        field = ConlluFieldIndex.Features;
+        var featuresSpan = s[fields[field]];
         ReadOnlyWordFeatureValueCollection features;
 
         if (featuresSpan.Length == 1 && featuresSpan[0] == '_')
@@ -248,8 +273,9 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
             }
         }
 
+        field = ConlluFieldIndex.Head;
         int? head;
-        var headSpan = s[fields[ConlluFieldIndex.Head]];
+        var headSpan = s[fields[field]];
 
         if (headSpan.Length == 1 && headSpan[0] == '_')
         {
@@ -267,8 +293,9 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
             }
         }
 
+        field = ConlluFieldIndex.Relation;
         UniversalRelationTag? relation;
-        var relationSpan = s[fields[ConlluFieldIndex.Relation]];
+        var relationSpan = s[fields[field]];
         if (relationSpan.Length == 1 && relationSpan[0] == '_')
         {
             relation = null;
@@ -289,7 +316,8 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
             }
         }
 
-        var miscSpan = s[fields[ConlluFieldIndex.Misc]];
+        field = ConlluFieldIndex.Misc;
+        var miscSpan = s[fields[field]];
         ReadOnlyAttributeValueCollection misc;
 
         if (miscSpan.Length == 1 && miscSpan[0] == '_')

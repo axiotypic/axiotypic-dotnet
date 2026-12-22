@@ -101,13 +101,13 @@ public record Token
     /// <inheritdoc/>
     public static Token Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {
-        if (TryParse(s, provider, out var token))
+        if (TryParse(s, provider, out var token, out var error))
         {
             return token;
         }
 
-        ThrowHelper.ThrowFormatException($"Failed to parse {nameof(Token)}.");
-        return null; // unreachable
+        return ThrowHelper.ThrowFormatException<Token>(string.Create(
+            CultureInfo.InvariantCulture, $"Cannot parse {nameof(Token)}. Line {error.Line + 1}: {error.Describe(s)}"));
     }
 
     /// <summary>
@@ -130,14 +130,7 @@ public record Token
     public static Token Parse(string s, IFormatProvider? provider)
     {
         ArgumentNullException.ThrowIfNull(s);
-
-        if (TryParse(s, provider, out var token))
-        {
-            return token;
-        }
-
-        ThrowHelper.ThrowFormatException($"Failed to parse {nameof(Token)}.");
-        return null; // unreachable
+        return Parse(s.AsSpan(), provider);
     }
 
     /// <inheritdoc/>
@@ -146,9 +139,19 @@ public record Token
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out Token result)
     {
+        return TryParse(s, provider, out result, out _);
+    }
+
+    internal static bool TryParse(
+        ReadOnlySpan<char> s,
+        IFormatProvider? provider,
+        [MaybeNullWhen(false)] out Token result,
+        out ConlluError error)
+    {
         var words = new List<Word>(2);
         var multiword = false;
         var lineIndex = 0;
+        error = new(ConlluFieldIndex.Id);
 
         (TokenIndex Index, TokenText Text, ReadOnlyAttributeValueCollection Attributes) tokenData = default;
 
@@ -207,6 +210,7 @@ public record Token
 
                 if (count != 10)
                 {
+                    error = new(-1);
                     result = default;
                     return false;
                 }
@@ -228,6 +232,7 @@ public record Token
                 }
                 else
                 {
+                    error = new(ConlluFieldIndex.Form);
                     result = default;
                     return false;
                 }
@@ -246,6 +251,7 @@ public record Token
                     }
                     else
                     {
+                        error = new(ConlluFieldIndex.Misc);
                         result = default;
                         return false;
                     }
@@ -253,10 +259,16 @@ public record Token
             }
             else
             {
-                if (!Word.TryParse(line, provider, out var word)
-                    || (!multiword && words.Count != 0)
-                    || (multiword && word.Index != (long)tokenData.Index.Start + words.Count))
+                if (!Word.TryParse(line, provider, out var word, out var field))
                 {
+                    error = new(field, lineIndex);
+                    result = default;
+                    return false;
+                }
+
+                if (multiword ? word.Index != (long)tokenData.Index.Start + words.Count : words.Count != 0)
+                {
+                    error = new(ConlluFieldIndex.Id, lineIndex, multiword ? tokenData.Index.Start + words.Count : 0);
                     result = default;
                     return false;
                 }
@@ -267,9 +279,11 @@ public record Token
             lineIndex++;
         }
 
-        if (words.Count == 0
-            || (multiword && words.Count != tokenData.Index.End - tokenData.Index.Start + 1))
+        var wordCount = multiword ? tokenData.Index.End - tokenData.Index.Start + 1 : 1;
+
+        if (words.Count != wordCount)
         {
+            error = new(ConlluFieldIndex.Id, 0, words.Count < wordCount ? tokenData.Index.Start + words.Count : 0);
             result = default;
             return false;
         }
