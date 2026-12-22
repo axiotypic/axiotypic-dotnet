@@ -13,10 +13,10 @@ Bitmaps and PNG follow in the next increment.
 
 1. Name the C# and F# reviewers for the Plot contracts. Every row in [decisions and owners](#decisions-and-owners)
    has an owner.
-2. Merge C1, the empty families. Every other code change needs it.
-3. Start three pieces of work side by side: the reader trial (T1), the test fonts (T2) and the geometry types
-   (D1). None waits for another.
-4. Hold the contract review (C2) before anyone builds on a type from another family.
+2. Start four pieces of work side by side: the test fonts (T2), the unchanged shaping source (T3), the geometry
+   types (D1) and the typed columns (P1). None waits for another.
+
+The empty families (C1), the contract review (C2) and the reader trial (T1) are merged.
 
 ## What the trials showed
 
@@ -75,11 +75,11 @@ further, because there is no measurement to split them with.
 | --- | --- | --- | --- |
 | C1 | `build: add the typography, drawing and plot families`. Give each family one library, C# and F# test projects, a README and a solution filter. Plot also gets its F# library. Add the projects to `Axiotypic.slnx` and the README's family table. Add `RequireDocumentation`. Pull request [3](https://github.com/axiotypic/axiotypic-dotnet/pull/3). | Nothing | CI passes on every runner. `dotnet pack Axiotypic.slnx` produces the same packages as before. |
 | C2 | `docs(plot): settle the shared contracts`. Compile the [paired examples](plotting-api.md#one-fit-in-two-languages) against [stub signatures](plotting-contracts/README.md) and settle the [open contract points](#contract-points-to-settle-in-c2). Pull request [14](https://github.com/axiotypic/axiotypic-dotnet/pull/14). | C1 | The C# and F# examples compile. An owner of each family has approved the types that cross its boundary. |
-| T1 | The [reader trial](typography-shaping-comparison.md#a-reader-trial-before-the-first-change), one week. Compare with HarfBuzz as well as OpenFontSharp. The code stays out of the solution. Merge only the recorded result. Pull request [5](https://github.com/axiotypic/axiotypic-dotnet/pull/5). | Nothing | The comparison page says whether we own the reader or use OpenFontSharp, with the counts. |
+| T1 | The [reader trial](typography-shaping-comparison.md#a-reader-trial-before-the-first-change), one week. Compare with HarfBuzz as well as OpenFontSharp. The code stays out of the solution. Merge only the recorded result. The trial chose [our own reader](typography-shaping-comparison.md#result-of-the-reader-trial). Pull request [5](https://github.com/axiotypic/axiotypic-dotnet/pull/5). | Nothing | The comparison page says whether we own the reader or use OpenFontSharp, with the counts. |
 
 The one week for T1 is outside the stage estimate.
 
-C1 is ready to start. It contains:
+C1 contains:
 
 * `typography/`, `drawing/` and `plot/`, each with `src`, `test`, a README and a solution filter that includes the
   projects it references;
@@ -89,11 +89,11 @@ C1 is ready to start. It contains:
 * the `RequireDocumentation` condition in `Directory.Build.targets`;
 * entries in `Axiotypic.slnx` and the README's family table, marked as in development with no package yet.
 
-It adds no outside package and no public type beyond what the tests need.
+It adds no outside package and no public type.
 
 ### Stage 2: a line of text, 7 to 14 weeks
 
-If T1 ends with our own reader, add 2 to 4 weeks.
+[Our own reader](typography-shaping-comparison.md#result-of-the-reader-trial) adds 2 to 3 weeks to this estimate.
 
 | ID | Change | Needs | Done when |
 | --- | --- | --- | --- |
@@ -225,16 +225,17 @@ flowchart LR
     T12 --> R
 ```
 
-B2 needs only T8, so figures get real labels while the harder text cases are still open. T9 to T11 can run side by
-side, and so can P6 to P9. The changes that hold up the most later work are C2, T8 and P4. Review those first.
+Of the text changes, B2 needs only T8, so figures get real labels while the harder text cases are still open. T9 to
+T11 can run side by side, and so can P6 to P9. The changes that hold up the most later work are T8 and P4. Review
+those first.
 
 | People | Split | Total from the accepted plan |
 | --- | --- | --- |
 | Three | One on T, then B and R. One on D, then helping with P. One on P | 11 to 22 weeks |
 | Two | One on T and B. One on D, then P. Both on R | 14 to 25 weeks |
-| One | C, D, T, B, P, R | 22 to 41 weeks, or 23 to 42 with the reader trial |
+| One | C, D, T, B, P, R | 22 to 41 weeks |
 
-These totals exclude the possible 2 to 4 weeks for our own reader. Only the text estimate rests on a prototype.
+These totals exclude the 2 to 3 weeks for our own reader. Only the text estimate rests on a prototype.
 
 The stage 2 estimate adds two rows of the [shaping comparison](typography-shaping-comparison.md#what-we-would-have-to-build):
 3 to 6 weeks of common work and 4 to 8 weeks to maintain the adapted source. Those rows already count automated
@@ -277,8 +278,7 @@ code. The types were approved on the same day, with
 | Named colors | The [Drawing example](drawing.md#a-standalone-drawing) uses `Colors.White` and `Colors.Gray`, which no page defines. | A short `Colors` class with the CSS values, which SVG also uses. |
 | Heat maps and images | The [feature table](plotting-plan.md#feature-priorities) puts heat maps in the next increments. The [Drawing page](drawing.md#delivery-and-verification) leaves placing a bitmap until later. | This can wait until that increment is planned. Small heat maps can use rectangles. Large ones probably need an image. |
 
-D1 needs only C1, so it can merge before C2. The rows on displacements, bounds with no ink, corners, unset transforms
-and circles shape the types that it adds.
+The rows on displacements, bounds with no ink, corners, unset transforms and circles shape the types that D1 adds.
 
 ## Decisions and owners
 
@@ -294,7 +294,7 @@ Plot contracts are not named yet. Dates follow once the staffing is known.
 | Drawing contracts | C2 | Frank Buckley |
 | Plot contracts, with one C# and one F# reviewer | C2 | Frank Buckley |
 | How the default face package states its license | B1 | Frank Buckley |
-| [Checkpoint](drawing-typography-plan.md#when-to-reconsider-native-libraries): shaping quality and cost | T12, or once stage 2 has taken 14 weeks (16 to 18 with our own reader) | Frank Buckley |
+| [Checkpoint](drawing-typography-plan.md#when-to-reconsider-native-libraries): shaping quality and cost | T12, or once stage 2 has taken 16 to 17 weeks, which includes our own reader | Frank Buckley |
 | Checkpoint: raster speed | The first dense plot in the bitmap increment | Frank Buckley |
 | Checkpoint: age of each outside source | R4, then every six months | Frank Buckley |
 | Whether to wait for one more upstream release before the first preview | Decided: do not wait | Frank Buckley |

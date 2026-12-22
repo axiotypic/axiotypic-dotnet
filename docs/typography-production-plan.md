@@ -9,7 +9,8 @@ layout, diagnostics and public C# and F# contracts. Drawing.Text consumes positi
 outlines. Plot is the first integration. A headless report is the second client and proves that
 measuring text needs no drawing assembly.
 The [prototype](typography-hybrid/README.md) establishes feasibility. This document records
-the implementation plan. No production project or vendored source has been added yet.
+the implementation plan. The library project exists, with no public API. The forked source has not
+been added yet.
 Treat the [known shaping gaps](typography-shaping-work.md#case-register) as managed implementation
 work. Apply the [native dependency criteria](drawing-typography-plan.md#when-to-reconsider-native-libraries)
 if a required case proves impractical to support.
