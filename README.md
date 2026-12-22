@@ -8,6 +8,7 @@ General-purpose .NET libraries.
 | --- | --- |
 | `bayesian/` | [Bayesian inference](bayesian/src/Axiotypic.Bayesian/README.md) (in development, no package yet) |
 | `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
+| `drawing/` | [2D pictures and SVG](drawing/src/Axiotypic.Drawing/README.md) (in development, no package yet) |
 | `globalization/` | [Language tags and ISO language and country codes](globalization/src/Axiotypic.Globalization/README.md) |
 | `language/` | [Linguistic annotations, Universal Dependencies, CoNLL-U and JSON](language/src/Axiotypic.Language.Annotations/README.md) |
 | `language-efcore/` | [EF Core value converters for linguistic annotations](language-efcore/src/Axiotypic.Language.Annotations.EntityFrameworkCore/README.md) |
@@ -16,6 +17,8 @@ General-purpose .NET libraries.
 | [`measurements/`](measurements/README.md) | [Variable definitions, measurement scales, domains and catalogs](measurements/src/Axiotypic.Measurements/README.md), [observations, missing results and batches](measurements/src/Axiotypic.Observations/README.md) and [projections to Numerics](measurements/src/Axiotypic.Measurements.Numerics/README.md) |
 | `numerics/` | [Ranges](numerics/src/Axiotypic.Numerics.Ranges/README.md), [labeled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md), [F# measured reductions](numerics/src/Axiotypic.Numerics.FSharp/README.md), [tensor reductions](numerics/Tensor-reductions.md), [dense linear algebra](numerics/Linear-algebra.md), [least squares](numerics/Least-squares.md), [interpolation](numerics/Interpolation.md), [integration](numerics/Integration.md), [Fourier transforms and signal processing](numerics/Signal-processing.md), [resampling](numerics/Statistical-resampling.md) and [optimization](numerics/Optimization.md). [Reverse-mode differentiation](numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md), [design matrices and formulas](numerics/src/Axiotypic.Modelling/README.md) and [regression models](numerics/src/Axiotypic.Numerics.Regression/README.md) (in development, no packages yet) |
 | `outcomes/` | [Operation outcomes as C# unions](outcomes/src/Axiotypic.Outcomes/README.md), [notifications and diagnostic codes](outcomes/src/Axiotypic.Notifications/README.md) |
+| `plot/` | [Statistical figures](plot/src/Axiotypic.Plot/README.md) and [F# functions for composing them](plot/src/Axiotypic.Plot.FSharp/README.md) (in development, no package yet) |
+| `typography/` | [Font reading, text shaping and line layout](typography/src/Axiotypic.Typography/README.md) (in development, no package yet) |
 | `values/` | [Primitives](values/src/Axiotypic.Values.Primitives/README.md), [value types and quantities](values/src/Axiotypic.Values/README.md), [F# units of measure](values/src/Axiotypic.Values.FSharp/README.md), [abstractions](values/src/Axiotypic.Values.Abstractions/README.md) and [source generators](values/src/Axiotypic.Values.Generators/README.md) |
 
 ### Layout of a family
