@@ -14,7 +14,7 @@ namespace Axiotypic.Notifications;
 public sealed record Notification : INotification
 {
     /// <summary>
-    /// Initialises a new <see cref="Notification"/>. The <paramref name="code"/> string is
+    /// Initializes a new <see cref="Notification"/>. The <paramref name="code"/> string is
     /// parsed as a <see cref="DiagnosticCode"/>.
     /// </summary>
     /// <param name="code">The diagnostic code as a string.</param>
@@ -31,7 +31,7 @@ public sealed record Notification : INotification
     }
 
     /// <summary>
-    /// Initialises a new <see cref="Notification"/>.
+    /// Initializes a new <see cref="Notification"/>.
     /// </summary>
     /// <param name="code">The <see cref="DiagnosticCode"/> identifying the notification.</param>
     /// <param name="level">The severity of the notification.</param>
@@ -48,7 +48,7 @@ public sealed record Notification : INotification
     }
 
     /// <summary>
-    /// Initialises a <see cref="Notification"/> read from JSON. Use the other constructors in code.
+    /// Initializes a <see cref="Notification"/> read from JSON. Use the other constructors in code.
     /// </summary>
     /// <param name="level">The severity of the notification.</param>
     /// <param name="message">The message.</param>
