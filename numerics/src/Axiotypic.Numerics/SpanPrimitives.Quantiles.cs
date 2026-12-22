@@ -28,9 +28,9 @@ public static partial class SpanPrimitives
     /// <typeparamref name="TResult"/>. With the default method, a probability of 0.5 gives the median.
     /// </summary>
     /// <remarks>
-    /// Sorts a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>. If a value is missing, the
-    /// result is NaN. A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in
-    /// <see cref="double"/> and converted.
+    /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>, without sorting all of it. If a
+    /// value is missing, the result is NaN. A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/>
+    /// result is computed in <see cref="double"/> and converted.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The probability is NaN or outside 0 to 1, or the method is
@@ -73,7 +73,7 @@ public static partial class SpanPrimitives
     /// elements receives the quartiles.
     /// </summary>
     /// <remarks>
-    /// Sorts a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>.
+    /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>.
     /// The destination may overlap the input. If a value is missing, every cut point is NaN.
     /// A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in <see cref="double"/>
     /// and converted.
@@ -120,7 +120,7 @@ public static partial class SpanPrimitives
     /// position in <paramref name="destination"/>, computed in <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
-    /// Sorts a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>. The destination may overlap
+    /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>. The destination may overlap
     /// the input but not the probabilities. If a value is missing, every result is NaN.
     /// A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in <see cref="double"/>
     /// and converted.
@@ -190,7 +190,7 @@ public static partial class SpanPrimitives
         where TWork : struct, IFloatingPointIeee754<TWork>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
-        var rented = RentSorted<T, TWork>(span);
+        var rented = RentConverted<T, TWork>(span);
 
         if (rented is null)
         {
@@ -200,16 +200,28 @@ public static partial class SpanPrimitives
 
         try
         {
-            ReadOnlySpan<TWork> sorted = rented.AsSpan(0, span.Length);
+            var values = rented.AsSpan(0, span.Length);
+
+            if (destination.Length > 1)
+            {
+                values.Sort();
+            }
 
             for (var i = 0; i < destination.Length; i++)
             {
                 // The probability of a cut point stays a fraction, so that one that falls on a value is exact.
-                var quantile = probabilities.IsEmpty
-                    ? QuantileOfSorted(sorted, i + 1.0, destination.Length + 1.0, method)
-                    : QuantileOfSorted(sorted, probabilities[i], 1.0, method);
+                var index = probabilities.IsEmpty
+                    ? QuantileIndex(values.Length, i + 1.0, destination.Length + 1.0, method)
+                    : QuantileIndex(values.Length, probabilities[i], 1.0, method);
 
-                destination[i] = TResult.CreateChecked(quantile);
+                if (destination.Length == 1)
+                {
+                    // One quantile needs only its two neighbors in place, which takes less time than a sort.
+                    var (lower, upper) = Neighbors(index, values.Length);
+                    Selection.Place(values, lower, upper);
+                }
+
+                destination[i] = TResult.CreateChecked(InterpolateAt<TWork>(values, index));
             }
         }
         finally
@@ -219,16 +231,16 @@ public static partial class SpanPrimitives
     }
 
     /// <summary>
-    /// Converts and sorts a copy of <paramref name="span"/>, or returns null as soon as a missing value
-    /// rules out every quantile. The array can be longer than the input and must go back through
+    /// Converts a copy of <paramref name="span"/>, or returns null as soon as a missing value rules out every
+    /// quantile. The array can be longer than the input and must go back through
     /// <see cref="ReturnRented{T}(T[])"/>.
     /// </summary>
-    private static TResult[]? RentSorted<T, TResult>(ReadOnlySpan<T> span)
+    private static TResult[]? RentConverted<T, TResult>(ReadOnlySpan<T> span)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
         var rented = ArrayPool<TResult>.Shared.Rent(span.Length);
-        var sorted = false;
+        var converted = false;
 
         try
         {
@@ -243,13 +255,12 @@ public static partial class SpanPrimitives
                 rented[i] = value;
             }
 
-            rented.AsSpan(0, span.Length).Sort();
-            sorted = true;
+            converted = true;
             return rented;
         }
         finally
         {
-            if (!sorted)
+            if (!converted)
             {
                 ReturnRented(rented);
             }
@@ -262,70 +273,69 @@ public static partial class SpanPrimitives
         ArrayPool<T>.Shared.Return(rented, clearArray: RuntimeHelpers.IsReferenceOrContainsReferences<T>());
     }
 
-    /// <summary>
-    /// Gets the quantile at the probability <c>numerator / denominator</c> of a non-empty sorted sample.
-    /// </summary>
-    private static T QuantileOfSorted<T>(
-        ReadOnlySpan<T> sorted,
-        double numerator,
-        double denominator,
-        QuantileMethod method)
+    /// <summary>Gets the quantile at a probability of a non-empty sorted sample.</summary>
+    private static T QuantileOfSorted<T>(ReadOnlySpan<T> sorted, double probability, QuantileMethod method)
         where T : struct, IFloatingPointIeee754<T>
     {
-        // The position is found in double, and only the interpolation is in T.
-        var length = (double)sorted.Length;
+        return InterpolateAt(sorted, QuantileIndex(sorted.Length, probability, 1.0, method));
+    }
+
+    /// <summary>
+    /// Gets the position in a sorted sample of the quantile at the probability <c>numerator / denominator</c>.
+    /// Between two whole numbers, the fraction is the weight of the upper value. A position can be outside the
+    /// sample.
+    /// </summary>
+    private static double QuantileIndex(double length, double numerator, double denominator, QuantileMethod method)
+    {
+        // The position is found in double, whatever the type of the interpolation.
         var share = numerator * length / denominator;
 
         switch (method)
         {
             case QuantileMethod.InvertedCdf:
-                return ValueAt(sorted, Math.Ceiling(share) - 1.0);
+                return Math.Ceiling(share) - 1.0;
 
             case QuantileMethod.AveragedInvertedCdf:
                 var whole = Math.Floor(share);
-                return share == whole
-                    ? Interpolate(ValueAt(sorted, whole - 1.0), ValueAt(sorted, whole), 0.5)
-                    : ValueAt(sorted, whole);
+                return share == whole ? whole - 0.5 : whole;
 
             case QuantileMethod.ClosestObservation:
                 // The even position counts from one, so the subtraction comes after the rounding.
-                return ValueAt(sorted, Math.Round(share, MidpointRounding.ToEven) - 1.0);
+                return Math.Round(share, MidpointRounding.ToEven) - 1.0;
 
             case QuantileMethod.InterpolatedInvertedCdf:
-                return InterpolateAt(sorted, share - 1.0);
+                return share - 1.0;
 
             case QuantileMethod.Hazen:
-                return InterpolateAt(sorted, share - 0.5);
+                return share - 0.5;
 
             case QuantileMethod.Weibull:
-                return InterpolateAt(sorted, (numerator * (length + 1.0) / denominator) - 1.0);
+                return (numerator * (length + 1.0) / denominator) - 1.0;
 
             case QuantileMethod.MedianUnbiased:
                 // A third is not exact, so the whole expression is over three. A position on a value stays there.
-                return InterpolateAt(
-                    sorted,
-                    ((((3.0 * length) + 1.0) * numerator) - (2.0 * denominator)) / (3.0 * denominator));
+                return ((((3.0 * length) + 1.0) * numerator) - (2.0 * denominator)) / (3.0 * denominator);
 
             case QuantileMethod.NormalUnbiased:
-                return InterpolateAt(sorted, (numerator * (length + 0.25) / denominator) - 0.625);
+                return (numerator * (length + 0.25) / denominator) - 0.625;
 
             default:
-                return InterpolateAt(sorted, numerator * (length - 1.0) / denominator);
+                return numerator * (length - 1.0) / denominator;
         }
     }
 
-    private static T ValueAt<T>(ReadOnlySpan<T> sorted, double index)
+    private static (int Lower, int Upper) Neighbors(double index, int length)
     {
-        return sorted[(int)Math.Clamp(index, 0.0, sorted.Length - 1.0)];
+        // Outside the sample both neighbors are the same end of it.
+        var whole = Math.Floor(index);
+        return ((int)Math.Clamp(whole, 0.0, length - 1.0), (int)Math.Clamp(whole + 1.0, 0.0, length - 1.0));
     }
 
     private static T InterpolateAt<T>(ReadOnlySpan<T> sorted, double index)
         where T : struct, IFloatingPointIeee754<T>
     {
-        var whole = Math.Floor(index);
-
-        // Outside the sample both neighbours are the same end of it.
-        return Interpolate(ValueAt(sorted, whole), ValueAt(sorted, whole + 1.0), index - whole);
+        var (lower, upper) = Neighbors(index, sorted.Length);
+        return Interpolate(sorted[lower], sorted[upper], index - Math.Floor(index));
     }
 
     private static T Interpolate<T>(T a, T b, double fraction)
