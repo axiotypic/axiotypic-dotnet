@@ -160,7 +160,8 @@ internal static partial class OnceOnlyStepChecks
             script.Runs.SkipWhile(path => !path.Equals(relative, StringComparison.OrdinalIgnoreCase))
                 .FirstOrDefault(path => !path.StartsWith(stepDirectory + "/", StringComparison.OrdinalIgnoreCase)) is { } later)
         {
-            add($"{script.Name} runs statements of '{later}' after this step. Post steps go last, so that they run over the data every other script writes.");
+            add($"{script.Name} runs statements of '{later}' after this step. Post steps go last, so that they run over the data every other script writes. " +
+                $"A statement that has to follow a step, such as one that cannot run in its transaction, goes in a file of its own in {stepDirectory}.");
         }
     }
 

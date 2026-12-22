@@ -128,7 +128,8 @@ directly or through another script, and declare the variable that it journals th
 </ItemGroup>
 ```
 
-In the post-deployment script, steps go last, after every other statement.
+In the post-deployment script, steps go last, after every other statement. A statement that has to follow a step, such as
+one that cannot run in the step's transaction, goes in a file of its own in `deploy-steps`, outside `pre` and `post`.
 
 A pre-deployment step runs before the publish that creates the journal, so it cannot be recorded then. On a database
 that has rows, publish a release that adds the journal first, and the step in a release after it. An empty database has

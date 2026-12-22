@@ -168,18 +168,26 @@ public sealed class SqlProjectFilesTests
     [InlineData(":r ./deploy-steps/post/{0}.sql\ngo\nprint 'after';\ngo\n", "PostDeployment.sql")]
     [InlineData("print 'before';\ngo\n:r ./deploy-steps/post/{0}.sql\ngo\n/* Nothing\nmore */\n-- here\n", null)]
     [InlineData(":r ./wrapper.sql\n", "wrapper.sql")]
+    [InlineData(":r ./deploy-steps/post/{0}.sql\ngo\n:r ./deploy-steps/after.sql\n", null)]
     public async Task A_statement_after_a_post_step_in_the_script_that_includes_it_is_a_problem(string script, string? expected)
     {
         ArgumentNullException.ThrowIfNull(script);
         using var project = await ProjectAsync();
+        await project.WriteAsync("deploy-steps/after.sql", "drop fulltext catalog notes;\n");
         await project.WriteAsync("wrapper.sql", $":r ./deploy-steps/post/{StepId}.sql\nprint 'after';\n");
         await project.WriteAsync("PostDeployment.sql", script.Replace("{0}", StepId, StringComparison.Ordinal));
 
         var problems = await CheckAsync(project);
 
-        Assert.Equal(
-            expected is null ? [] : [$"PostDeployment.sql runs statements of '{expected}' after this step. Post steps go last, so that they run over the data every other script writes."],
-            problems.Select(problem => problem.Message));
+        if (expected is null)
+        {
+            Assert.Empty(problems);
+            return;
+        }
+
+        var message = Assert.Single(problems).Message;
+        Assert.StartsWith($"PostDeployment.sql runs statements of '{expected}' after this step. Post steps go last", message, StringComparison.Ordinal);
+        Assert.EndsWith("goes in a file of its own in deploy-steps.", message, StringComparison.Ordinal);
     }
 
     [Theory]
