@@ -111,6 +111,18 @@ public sealed class ValueTypeSchemaTests
     }
 
     [Fact]
+    public async Task Feature_with_several_values_can_be_longer_than_its_types_usual_maximum()
+    {
+        var values = "ABCD".Select(letter => new AlphaNumericCode(new string(letter, 32)));
+        var written = JsonSerializer.SerializeToNode(new WordFeature(new AlphaNumericCode("Case"), values))?.GetValue<string>();
+        var document = await s_document.Value.ConfigureAwait(true);
+
+        Assert.Equal(136, written?.Length);
+        Assert.True(written?.Length > WordFeature.MaxSerializedCharLength);
+        Assert.Null(document.GetProperty<Model>("features")["items"]?["maxLength"]);
+    }
+
+    [Fact]
     public async Task Year_date_can_be_a_number_or_a_string()
     {
         var document = await s_document.Value.ConfigureAwait(true);
