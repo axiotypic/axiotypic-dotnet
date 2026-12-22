@@ -1,7 +1,7 @@
 # Workplan
 
-**Order agreed on 22 December 2026.** Owners and the [decisions below](#decisions-needed) are still open. This page puts
-the work in all the plans into one order and divides it into streams and tasks that can be assigned. The
+**Order agreed on 22 December 2026.** Some owners and the [decisions below](#decisions-needed) are still open. This page
+puts the work in all the plans into one order and divides it into streams and tasks that can be assigned. The
 [detailed plans](#where-the-detail-lives) say what to build and how to check it. Where this page and a plan disagree on
 design, the plan wins.
 
@@ -11,7 +11,7 @@ design, the plan wins.
 | --- | --- |
 | Released in 0.20.0 | Collections, Globalization, Language, Localization, Measurements, Observations, Numerics, Ranges, Outcomes, Notifications and Values, with their F# companions and generators |
 | Built and tested, no package | Modelling, Regression, Bayesian and its F# companion, Learning, Learning Gaussian processes, and the Numerics libraries for Gaussian processes and automatic differentiation |
-| Accepted, just started | [Typography, Drawing and Plot](plotting-implementation-plan.md), 35 pull requests in six stages. C1 is merged and T1 is [in review](#tasks-under-way) |
+| Accepted, just started | [Typography, Drawing and Plot](plotting-implementation-plan.md), 35 pull requests in six stages. C1 and T1 are merged, and the [choices for C2](plotting-implementation-plan.md#contract-points-to-settle-in-c2) are accepted |
 | Proposed, not accepted | [Validation](numerical-validation.md) in five parts, and the [documentation site](documentation-site.md) in five steps |
 
 At 0.20.0 the solution builds with no warnings and all 18,236 tests pass on Windows x64.
@@ -24,8 +24,8 @@ Three findings shape the order below.
    only for the [API lists](../README.md#public-api-baselines).
 2. **Several streams need the same things.** Four libraries plan a saved file format, and every stream that ships a
    package needs to test it from a separate consumer. Settle each once, in the [foundations](#foundations).
-3. **Decisions and review limit progress more than coding does.** No plan has a named owner yet. Assign owners before
-   tasks, and limit how much waits for one reviewer.
+3. **Decisions and review limit progress more than coding does.** Only Typography, Drawing and Plot have a named
+   owner. Assign owners before tasks, and limit how much waits for one reviewer.
 
 ## Order of work
 
@@ -74,12 +74,11 @@ Its contract change C2 belongs to the owner of P. Its release changes R1 to R4 b
 
 | Task | Pull request | Next step |
 | --- | --- | --- |
-| **T1** | [Record the font reader trial](https://github.com/axiotypic/axiotypic-dotnet/pull/5) | Decide whether to own the reader. T5 waits for the answer. |
+| **Part of N6** | [Rename `Axis` to `Dimension` in Bayesian](https://github.com/axiotypic/axiotypic-dotnet/pull/8) | Review and merge. Plot has an `Axis` of its own, so this must land before Bayesian is published. |
 
 ## Tasks ready to assign
 
-None of these waits for another task. V and W need only the first [decision](#decisions-needed). C2
-can start now, but it needs an owner for each of its three families before it can finish. Sizes are relative:
+None of these waits for another task. V and W need only the first [decision](#decisions-needed). Sizes are relative:
 **S** is one pull request, **M** is two to four, and **L** needs dividing again before anyone starts.
 
 | Task | What to do | Size | Done when |
@@ -97,10 +96,10 @@ can start now, but it needs an owner for each of its three families before it ca
 | **V2** | Compare with six [published posteriors](numerical-validation.md#2-published-posteriors) | M | All six pass with fixed seeds and thresholds chosen in advance |
 | **V3** | Add the [remaining NIST datasets](numerical-validation.md#3-the-remaining-nist-datasets) | M | All 26 have a test |
 | **V4** | Write [R and ArviZ reference values](numerical-validation.md#4-reproducible-r-and-arviz-fixtures) to JSON from locked scripts | M | No expected value from either exists only as a constant in a test |
-| **C2** | Settle the [contracts](plotting-implementation-plan.md#contract-points-to-settle-in-c2) that Typography, Drawing and Plot share | S | The C# and F# examples compile, and an owner of each family has approved the types that cross its boundary |
+| **C2** | Apply the [accepted contract choices](plotting-implementation-plan.md#contract-points-to-settle-in-c2) to the design pages, and compile the paired examples | S | The C# and F# examples compile, and the owner has approved the types that cross a family boundary |
 | **T2** | Commit the [test fonts and recorded glyph runs](plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) | S | Tests check every hash offline, and the generator reports no difference |
 | **T3** | Copy in the [SharpAstro shaping source](typography-upstream.md) unchanged | S | A reviewer has matched all 20 hashes with the manifest, and the change holds nothing else |
-| **D1** | Add [geometry, transforms and paths](plotting-implementation-plan.md#stage-3-pictures-and-svg-3-to-5-weeks) to Drawing | S | Transform order and curve bounds are tested, and invalid sizes are rejected |
+| **D1** | Add [geometry, transforms and paths](plotting-implementation-plan.md#stage-3-pictures-and-svg-3-to-5-weeks) to Drawing, with the five accepted choices that shape them | S | Transform order and curve bounds are tested, and invalid sizes are rejected |
 | **W1** | Build the [site prototype](documentation-site.md#work-plan) locally | M | The prototype meets its four success criteria |
 
 If there are too few people for all of them, start with F3, F4, S1, V1 and C2. Those hold up the most later work.
@@ -117,7 +116,7 @@ If there are too few people for all of them, start with F3, F4, S1, V1 and C2. T
 | **S6** | Report the estimable contrasts of an aliased design | M | S1, a [decision](#decisions-needed) on rank tolerance |
 | **N4** | Save and reload posterior draws | M | F4, S4 |
 | **N5** | Import the NetMC baseline files | M | N4, the [license decision](#decisions-needed) |
-| **N6** | Review the public API of Bayesian, including its 12 overloads, and publish it with its F# companion | M | F3, S3, V1, V2 |
+| **N6** | Review the public API of Bayesian, including its 12 overloads, and publish it with its F# companion | M | F3, S3, V1, V2, the [rename](#tasks-under-way) |
 | **N7** | Convert the three NetMC samples and write the guide from the old API to the new | L | N2, N3, N5 |
 | **L2** | Save and reload a fitted pipeline in the [native format](machine-learning-execution.md#persistence) | M | F4 |
 | **L3** | Publish Learning, and correct the plan, which says that it is already packable | S | F3, F5, L2 |
@@ -130,7 +129,9 @@ If there are too few people for all of them, start with F3, F4, S1, V1 and C2. T
 
 For Plot, follow the [order and staffing](plotting-implementation-plan.md#order-and-staffing) in its own plan.
 C2, T2, T3 and D1 can run side by side. C2, T8 and P4 hold up the most later work, so review those first. R1 builds on
-F3, and R2 builds on F5.
+F3, and R2 builds on F5. T5 waits for C2 and T2. It builds
+[our own font reader](typography-shaping-comparison.md#result-of-the-reader-trial), which the trial chose over
+OpenFontSharp. The pages that describe OpenFontSharp still need an update.
 
 Leave these until a user asks or the work above is done: neural training, trees, approximate Gaussian processes, GPU
 support and the WinUI trial. The [machine learning plan](machine-learning-plan.md#feature-priorities) keeps the full list.
@@ -169,7 +170,7 @@ Keep changes to them small and merge them quickly.
 | --- | --- | --- |
 | Accept the validation and site proposals? | V, W | Accept both. V1 is needed before Bayesian ships. |
 | Can Modelling and Regression ship before schemas can be saved? | S3 | Yes. Saving adds to the API and should not break it. State the limit in both READMEs. |
-| Who owns each stream, and who is the second reviewer? | All | Name them before assigning tasks. The [plotting plan](plotting-implementation-plan.md#decisions-and-owners) lists ten more rows to fill. |
+| Who owns streams F, S, N, L, V and W, and who is the second reviewer for each stream? | All | Name them before assigning tasks. Frank Buckley owns the decisions for T, D and P, so a second reviewer matters most there. |
 | May NetMC code and test files be reused here under MIT? | N5 | The copyright holders record permission, as the [migration plan](statistical-modelling-plan.md#establish-provenance-before-importing-code) requires. |
 | Should posterior summaries correct the mean for rounding? | The MCMC part of V3 | Yes, using the [second pass](numerical-validation.md#the-mean-loses-digits-at-large-offsets) that already runs. |
 | Where do the classic regression datasets come from? | V5 | Transcribe them from the original publications, as the [proposal](numerical-validation.md#licensing) recommends. |
@@ -198,8 +199,8 @@ the review of T8 and P4.
 | Five | F with S and L. N with V. T. D, then P with its owner. W with the citation audit. |
 
 The plotting plan estimates [22 to 41 weeks](plotting-implementation-plan.md#order-and-staffing) for one person and 11 to
-22 for three. Only its text estimate rests on a prototype. The other plans have no estimates. Measure the first few
-tasks in each stream before promising dates.
+22 for three. Our own font reader adds 2 to 3 weeks. Only the text estimate rests on a prototype. The other plans have
+no estimates. Measure the first few tasks in each stream before promising dates.
 
 ## Where the detail lives
 
