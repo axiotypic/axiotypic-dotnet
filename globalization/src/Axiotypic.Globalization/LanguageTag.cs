@@ -330,12 +330,19 @@ public readonly partial struct LanguageTag
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Use an empty format for the value unchanged, <c>N</c> or <c>n</c> for the casing that RFC 5646 recommends,
+    /// <c>L</c> or <c>l</c> for lowercase, or <c>U</c> or <c>u</c> for uppercase.
+    /// </remarks>
+    /// <exception cref="FormatException">The format is unsupported.</exception>
     public bool TryFormat(
         Span<byte> utf8Destination,
         out int bytesWritten,
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
+        EnsureValidFormat(format);
+
         if (format is not ("N" or "n"))
         {
             return _value.TryFormat(utf8Destination, out bytesWritten, format, provider);
@@ -353,41 +360,31 @@ public readonly partial struct LanguageTag
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Use an empty format for the value unchanged, <c>N</c> or <c>n</c> for the casing that RFC 5646 recommends,
+    /// <c>L</c> or <c>l</c> for lowercase, or <c>U</c> or <c>u</c> for uppercase.
+    /// </remarks>
+    /// <exception cref="FormatException">The format is unsupported.</exception>
     public bool TryFormat(
         Span<char> destination,
         out int charsWritten,
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
+        EnsureValidFormat(format);
+
+        if (format is not ("N" or "n"))
+        {
+            return _value.TryFormat(destination, out charsWritten, format, provider);
+        }
+
         if (destination.Length < _value.Length)
         {
             charsWritten = 0;
             return false;
         }
 
-        // No formatting
-        if (format.IsEmpty)
-        {
-            return _value.TryFormat(destination, out charsWritten, format, provider);
-        }
-
-        if (format.Length != 1)
-        {
-            ThrowHelper.ThrowFormatException($"Invalid format string '{format}'");
-        }
-
-        switch (format[0] | 0x20)
-        {
-            case 'n':
-                FormatNormalized(_value, destination);
-                break;
-            case 'l' or 'u':
-                return _value.TryFormat(destination, out charsWritten, format, provider);
-            default:
-                ThrowHelper.ThrowFormatException($"Invalid format string '{format}'");
-                break;
-        }
-
+        FormatNormalized(_value, destination);
         charsWritten = _value.Length;
         return true;
 
@@ -430,6 +427,15 @@ public readonly partial struct LanguageTag
                 previousSingleton = length == 1;
                 start += length + 1;
             }
+        }
+    }
+
+    // Both overloads check the format before the buffer, so false always means that a longer buffer will do.
+    private static void EnsureValidFormat(ReadOnlySpan<char> format)
+    {
+        if (format is not ("" or "N" or "n" or "L" or "l" or "U" or "u"))
+        {
+            ThrowHelper.ThrowFormatException("Expected an empty format, N, n, L, l, U or u.");
         }
     }
 

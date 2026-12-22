@@ -591,6 +591,22 @@ public class LanguageTagTests
         Assert.Equal(0, charsWritten);
     }
 
+    [Theory]
+    [InlineData("X")]
+    [InlineData("NN")]
+    public void TryFormat_WithUnknownFormat_ThrowsWhateverTheBufferLength(string format)
+    {
+        foreach (var length in new[] { 0, 1, LanguageTag.MaxLength })
+        {
+            var characters = Assert.Throws<FormatException>(
+                () => LanguageTag.EnglishUk.TryFormat(new char[length], out _, format, null));
+            var bytes = Assert.Throws<FormatException>(
+                () => LanguageTag.EnglishUk.TryFormat(new byte[length], out _, format, null));
+
+            Assert.Equal(characters.Message, bytes.Message);
+        }
+    }
+
     [Fact]
     public void TryFormat_WithValidBuffer_ShouldFormatCorrectly()
     {
