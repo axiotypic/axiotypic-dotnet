@@ -6,7 +6,7 @@ can decide where to wrap or align text without a surface. A formatter can examin
 coverage without drawing. [Drawing.Text](drawing.md#text-bridge) is the first renderer integration.
 See the [family plan](drawing-typography-plan.md) for the dependency boundary and the
 [provider evaluation](typography-evaluation.md) for measured results and the replay script.
-The [production plan](typography-production-plan.md) proposes the [hybrid implementation](typography-hybrid/README.md).
+The accepted [production plan](typography-production-plan.md) builds on the [hybrid prototype](typography-hybrid/README.md).
 Use [our own reader](typography-shaping-comparison.md#result-of-the-reader-trial) for supplied
 faces, the [forked SharpAstro subset](typography-upstream.md) for lookup execution and Meziantou
 for Unicode. Keep them internal so the same C# and F# contracts survive a change of component.

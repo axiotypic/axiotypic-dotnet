@@ -125,9 +125,10 @@ only after copying results. Use per-operation scratch space and bounded per-face
 Test concurrent cold reads before sharing lazily initialized reader state. A cache eviction or
 a failed layout must leave previously returned lines valid.
 
-Provide ordinary strings, arrays, streams and simple overloads usable from C# and F#. Pair
-throwing APIs with a typed result carrying error code, source range and relevant face, table
-or feature. Test F# type inference, pattern matching on outcomes and pipeline use before
+Provide ordinary strings, arrays, streams and simple overloads usable from C# and F#. Pair a
+throwing layout call with a `Try` call, as the [contract signatures](plotting-contracts/README.md)
+show. Both report typed diagnostics with a code, a message and a source range. Name the face, table
+or feature in the message. Test F# type inference, pattern matching on outcomes and pipeline use before
 freezing the API. Keep .NET provider types, mutable arrays, HarfBuzz syntax and boolean
 direction switches out of the public contract. Add an F# companion only where the compiled
 consumer demonstrates a concrete need.
