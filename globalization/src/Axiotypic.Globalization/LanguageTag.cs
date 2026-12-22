@@ -68,6 +68,9 @@ public readonly partial struct LanguageTag
     /// Creates a <see cref="LanguageTag"/> from the specified string.
     /// </summary>
     /// <param name="languageTag">The language tag string.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="languageTag"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="languageTag"/> is ASCII but not a valid language tag.</exception>
+    /// <exception cref="FormatException"><paramref name="languageTag"/> contains a character that is not ASCII.</exception>
     public static LanguageTag FromString(string languageTag)
     {
         ArgumentNullException.ThrowIfNull(languageTag);
@@ -78,6 +81,8 @@ public readonly partial struct LanguageTag
     /// Creates a <see cref="LanguageTag"/> from the specified UTF-8 byte span.
     /// </summary>
     /// <param name="languageTag">The language tag bytes.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="languageTag"/> is ASCII but not a valid language tag.</exception>
+    /// <exception cref="FormatException"><paramref name="languageTag"/> contains a byte that is not ASCII.</exception>
     public static LanguageTag FromByteSpan(ReadOnlySpan<byte> languageTag)
     {
         return new(AsciiString.Parse(languageTag, null));
@@ -87,6 +92,8 @@ public readonly partial struct LanguageTag
     /// Creates a <see cref="LanguageTag"/> from the specified character span.
     /// </summary>
     /// <param name="languageTag">The language tag characters.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="languageTag"/> is ASCII but not a valid language tag.</exception>
+    /// <exception cref="FormatException"><paramref name="languageTag"/> contains a character that is not ASCII.</exception>
     public static LanguageTag FromCharSpan(ReadOnlySpan<char> languageTag)
     {
         return new(AsciiString.Parse(languageTag, CultureInfo.InvariantCulture));

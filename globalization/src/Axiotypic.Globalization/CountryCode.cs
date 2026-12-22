@@ -142,6 +142,7 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// Creates a <see cref="CountryCode"/> from the specified <see cref="AsciiChar2"/> value.
     /// </summary>
     /// <param name="value">The two-character ASCII value.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not an assigned code.</exception>
     public static CountryCode FromAsciiChar2(AsciiChar2 value)
     {
         return new(value);
@@ -150,6 +151,8 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// <summary>
     /// Parses an assigned two-letter country code without regard to case.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="code"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="code"/> is not an assigned code.</exception>
     public static CountryCode FromString(string code)
     {
         return Parse(code, CultureInfo.InvariantCulture);
@@ -159,6 +162,8 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// Explicitly converts a string to a <see cref="CountryCode"/>.
     /// </summary>
     /// <param name="code">The string to convert.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="code"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="code"/> is not an assigned code.</exception>
     public static explicit operator CountryCode(string code)
     {
         return FromString(code);
@@ -295,6 +300,8 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// <see cref="RegionInfo.TwoLetterISORegionName"/> of the specified <see cref="RegionInfo"/>.
     /// </summary>
     /// <param name="regionInfo">The <see cref="RegionInfo"/> to convert.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="regionInfo"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException">The region has no assigned two-letter code, such as 001 (world).</exception>
     public static CountryCode FromRegionInfo(RegionInfo regionInfo)
     {
         return regionInfo is null
