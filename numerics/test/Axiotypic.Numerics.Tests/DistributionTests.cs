@@ -73,19 +73,19 @@ public sealed class DistributionTests
     [InlineData(1.0, 5.5511151231257827e-17, 1.7439342490043159e-16)]
     [InlineData(10.0, 1e-9, 2.5699781049089891e-9)]
     [InlineData(1e6, 9.9920072216264089e-15, 2.5046254083608641e-14)]
-    public void StudentTQuantile_NearTheCentre_KeepsItsDigits(
-        double degreesOfFreedom, double fromCentre, double expected)
+    public void StudentTQuantile_NearTheCenter_KeepsItsDigits(
+        double degreesOfFreedom, double fromCenter, double expected)
     {
         // A tail this close to a half can't tell such small values apart. The references are mpmath's, for the
         // probability that the subtraction rounds to.
         var t = new StudentTDistribution(degreesOfFreedom);
 
-        AssertRelative(expected, t.UpperQuantile(0.5 - fromCentre), 1e-14);
-        Assert.Equal(-t.UpperQuantile(0.5 - fromCentre), t.Quantile(0.5 - fromCentre));
+        AssertRelative(expected, t.UpperQuantile(0.5 - fromCenter), 1e-14);
+        Assert.Equal(-t.UpperQuantile(0.5 - fromCenter), t.Quantile(0.5 - fromCenter));
     }
 
     [Fact]
-    public void CauchyQuantile_NearTheCentre_MatchesItsClosedForm()
+    public void CauchyQuantile_NearTheCenter_MatchesItsClosedForm()
     {
         var cauchy = new StudentTDistribution(1);
 

@@ -147,7 +147,7 @@ A trial stage can leave the domain of an equation, such as one with a square
 root or logarithm, while the solution stays inside. An adaptive method rejects
 that trial and shortens the step. It stops with `NonFiniteDerivative` only if the
 derivative at the initial point or the shortest permitted trial fails. When the
-solution itself reaches the end of the domain, the steps shrink towards that
+solution itself reaches the end of the domain, the steps shrink toward that
 point. Depending on the last trial, the solver stops there with either
 `NonFiniteDerivative` or `StepSizeUnderflow`. A fixed-step method cannot shorten
 a step, so it stops at the first failure.

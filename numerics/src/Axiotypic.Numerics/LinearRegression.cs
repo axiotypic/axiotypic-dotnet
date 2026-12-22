@@ -38,19 +38,19 @@ public static class LinearRegression
             NumericsArgumentException.Throw("A fit needs two samples of equal length with at least two pairs.");
         }
 
-        var centreX = new SampleCentre<TX, double>(x, aboutZero: !includeIntercept);
-        var centreY = new SampleCentre<TY, double>(y, aboutZero: !includeIntercept);
+        var centerX = new SampleCenter<TX, double>(x, aboutZero: !includeIntercept);
+        var centerY = new SampleCenter<TY, double>(y, aboutZero: !includeIntercept);
         var squaresX = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         var squaresY = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         var products = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         var lostPrecision = false;
         for (var i = 0; i < x.Length; i++)
         {
-            var xi = centreX.GetValue(x[i]);
-            var yi = centreY.GetValue(y[i]);
-            lostPrecision |= Underflows(xi, x[i], centreX) || Underflows(yi, y[i], centreY);
-            var dx = xi - centreX.MeanOffset;
-            var dy = yi - centreY.MeanOffset;
+            var xi = centerX.GetValue(x[i]);
+            var yi = centerY.GetValue(y[i]);
+            lostPrecision |= Underflows(xi, x[i], centerX) || Underflows(yi, y[i], centerY);
+            var dx = xi - centerX.MeanOffset;
+            var dy = yi - centerY.MeanOffset;
             squaresX.Add(dx * dx);
             squaresY.Add(dy * dy);
             products.Add(dx * dy);
@@ -68,7 +68,7 @@ public static class LinearRegression
 
         var degrees = x.Length - (includeIntercept ? 2 : 1);
         var slope = double.IsFinite(xx) && double.IsFinite(yy) ? xy / xx : double.NaN;
-        var slopeExponent = centreY.Exponent - centreX.Exponent;
+        var slopeExponent = centerY.Exponent - centerX.Exponent;
         var correlation = Math.Clamp(xy / Math.Sqrt(xx * yy), -1.0, 1.0);
 
         // A near-perfect fit can lose all the significant digits in the residuals. Scaling can also
@@ -89,16 +89,16 @@ public static class LinearRegression
             var offsets = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
             for (var i = 0; i < x.Length; i++)
             {
-                offsets.Add(Math.FusedMultiplyAdd(-slope, centreX.GetValue(x[i]), centreY.GetValue(y[i])));
+                offsets.Add(Math.FusedMultiplyAdd(-slope, centerX.GetValue(x[i]), centerY.GetValue(y[i])));
             }
 
             offset = offsets.GetSum() / x.Length;
-            var (originX, restX) = GetOrigin(centreX);
-            var (originY, restY) = GetOrigin(centreY);
+            var (originX, restX) = GetOrigin(centerX);
+            var (originY, restY) = GetOrigin(centerY);
             var originDifference = Math.FusedMultiplyAdd(-slope, originX, originY);
             var remainder = Math.FusedMultiplyAdd(-slope, restX, restY);
-            intercept = Math.ScaleB(originDifference + (remainder + offset), centreY.Exponent);
-            var meanX = originX + centreX.MeanOffset;
+            intercept = Math.ScaleB(originDifference + (remainder + offset), centerY.Exponent);
+            var meanX = originX + centerX.MeanOffset;
             interceptFactor = double.Hypot(1.0 / Math.Sqrt(x.Length), meanX / Math.Sqrt(xx));
         }
 
@@ -106,7 +106,7 @@ public static class LinearRegression
         var errors = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         for (var i = 0; i < x.Length; i++)
         {
-            var error = Math.FusedMultiplyAdd(-slope, centreX.GetValue(x[i]), centreY.GetValue(y[i])) - offset;
+            var error = Math.FusedMultiplyAdd(-slope, centerX.GetValue(x[i]), centerY.GetValue(y[i])) - offset;
             errors.Add(error * error);
         }
 
@@ -119,9 +119,9 @@ public static class LinearRegression
             SlopeStandardError = Math.ScaleB(slopeError, slopeExponent),
             HasIntercept = includeIntercept,
             Intercept = intercept,
-            InterceptStandardError = Math.ScaleB(residual * interceptFactor, centreY.Exponent),
+            InterceptStandardError = Math.ScaleB(residual * interceptFactor, centerY.Exponent),
             Correlation = correlation,
-            ResidualStandardDeviation = Math.ScaleB(residual, centreY.Exponent),
+            ResidualStandardDeviation = Math.ScaleB(residual, centerY.Exponent),
             Alternative = alternative,
             DegreesOfFreedom = degrees,
             Statistic = statistic,
@@ -191,18 +191,18 @@ public static class LinearRegression
         return Fit(x.AsReadOnlySpan(), y.AsReadOnlySpan(), alternative, includeIntercept);
     }
 
-    private static bool Underflows<T>(double scaled, T value, SampleCentre<T, double> centre)
+    private static bool Underflows<T>(double scaled, T value, SampleCenter<T, double> center)
         where T : struct, INumberBase<T>
     {
-        return centre.Exponent > 0 && (double.IsSubnormal(scaled) || (scaled == 0.0 && value != centre.Origin));
+        return center.Exponent > 0 && (double.IsSubnormal(scaled) || (scaled == 0.0 && value != center.Origin));
     }
 
     // Preserve the low bits of a large integer origin when the two origins nearly cancel in the intercept.
-    private static (double Value, double Remainder) GetOrigin<T>(SampleCentre<T, double> centre)
+    private static (double Value, double Remainder) GetOrigin<T>(SampleCenter<T, double> center)
         where T : struct, INumberBase<T>
     {
-        var origin = NumericsNumberHelper.ConvertInputChecked<T, double>(centre.Origin);
-        var remainder = NumericsNumberHelper.GetDistance(centre.Origin, origin, 1.0);
-        return (Math.ScaleB(origin, -centre.Exponent), Math.ScaleB(remainder, -centre.Exponent));
+        var origin = NumericsNumberHelper.ConvertInputChecked<T, double>(center.Origin);
+        var remainder = NumericsNumberHelper.GetDistance(center.Origin, origin, 1.0);
+        return (Math.ScaleB(origin, -center.Exponent), Math.ScaleB(remainder, -center.Exponent));
     }
 }

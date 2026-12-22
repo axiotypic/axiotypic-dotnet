@@ -207,7 +207,7 @@ public sealed class FormulaTests
     }
 
     [Fact]
-    public void DeclaredLevelOrderIsCopiedAndConflictsNeverDisappearInNormalisation()
+    public void DeclaredLevelOrderIsCopiedAndConflictsNeverDisappearInNormalization()
     {
         var response = Formula.Gaussian("y");
         string[] levels = ["B", "A"];

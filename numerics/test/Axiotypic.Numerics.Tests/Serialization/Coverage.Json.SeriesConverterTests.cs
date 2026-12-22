@@ -95,7 +95,7 @@ public class CoverageJsonSeriesConverterTests
     }
 
     [Fact]
-    public void Read_EmptyCategoriesAndLabels_ReadsANonCategoricalUnlabelledSeries()
+    public void Read_EmptyCategoriesAndLabels_ReadsANonCategoricalUnlabeledSeries()
     {
         const string json =
             "{\"cat\":{\"d\":\"int32\",\"l\":0,\"v\":[]},\"lbl\":{\"d\":\"int32\",\"l\":0},\"vec\":{\"d\":\"int32\",\"l\":0,\"v\":[]}}";

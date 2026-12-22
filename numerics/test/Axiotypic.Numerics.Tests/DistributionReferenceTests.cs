@@ -63,7 +63,7 @@ public sealed class DistributionReferenceTests
 
             if (probability > 0.25 && distribution is NormalDistribution or StudentTDistribution)
             {
-                // Near the centre the quantile comes from the probability between it and zero, on both sides.
+                // Near the center the quantile comes from the probability between it and zero, on both sides.
                 slope *= 2.0 * probability / (1.0 - (2.0 * probability));
             }
 

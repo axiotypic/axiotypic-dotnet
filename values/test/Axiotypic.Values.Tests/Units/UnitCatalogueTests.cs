@@ -23,7 +23,7 @@ public class UnitCatalogueTests
     }
 
     [Fact]
-    public void NullAndUninitialisedCodesAreInvalid()
+    public void NullAndUninitializedCodesAreInvalid()
     {
         Assert.False(UnitCode.TryParse(null, out var code));
         Assert.Throws<ArgumentNullException>(() => UnitCode.Parse(null!));

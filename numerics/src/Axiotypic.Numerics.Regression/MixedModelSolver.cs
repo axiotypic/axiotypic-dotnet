@@ -330,7 +330,7 @@ internal sealed class MixedModelSolver
 
     private MixedSystem? FindMode()
     {
-        // A fresh origin makes evaluations independent of the optimiser's trial order.
+        // A fresh origin makes evaluations independent of the optimizer's trial order.
         Array.Clear(_u);
         var step = new double[_d];
         var trial = new double[_d];

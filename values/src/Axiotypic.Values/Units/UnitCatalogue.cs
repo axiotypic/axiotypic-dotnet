@@ -18,13 +18,13 @@ public sealed class UnitCatalogue
 
     private UnitCatalogue() { }
 
-    /// <summary>The catalogue containing the definitions in <see cref="KnownUnits"/>.</summary>
+    /// <summary>The catalog containing the definitions in <see cref="KnownUnits"/>.</summary>
     public static UnitCatalogue Default { get; } = new();
 
     /// <summary>Finds the definition for the given quantity kind and unit code.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The kind is unspecified or unknown.</exception>
-    /// <exception cref="ArgumentException">The code is uninitialised or belongs to another kind.</exception>
-    /// <exception cref="NotSupportedException">The catalogue does not contain this code.</exception>
+    /// <exception cref="ArgumentException">The code is uninitialized or belongs to another kind.</exception>
+    /// <exception cref="NotSupportedException">The catalog does not contain this code.</exception>
     public UnitDefinition Resolve(QuantityKind kind, UnitCode code)
     {
         if (TryResolve(kind, code, out var definition, out var error))
@@ -34,12 +34,12 @@ public sealed class UnitCatalogue
 
         throw error == UnitResolutionError.WrongKind
             ? new ArgumentException($"Unit '{code}' does not express {kind}.", nameof(code))
-            : new NotSupportedException($"Unit '{code}' is not in the catalogue.");
+            : new NotSupportedException($"Unit '{code}' is not in the catalog.");
     }
 
     /// <summary>Looks up a code and distinguishes unsupported codes from incompatible kinds.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The kind is unspecified or unknown.</exception>
-    /// <exception cref="ArgumentException">The code is uninitialised.</exception>
+    /// <exception cref="ArgumentException">The code is uninitialized.</exception>
     public bool TryResolve(QuantityKind kind, UnitCode code,
         [NotNullWhen(true)] out UnitDefinition? definition, out UnitResolutionError error)
     {
@@ -50,7 +50,7 @@ public sealed class UnitCatalogue
 
         if (code == default)
         {
-            throw new ArgumentException("Expected an initialised unit code.", nameof(code));
+            throw new ArgumentException("Expected an initialized unit code.", nameof(code));
         }
 
         error = UnitResolutionError.UnsupportedCode;

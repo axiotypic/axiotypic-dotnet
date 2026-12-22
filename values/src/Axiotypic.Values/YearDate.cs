@@ -40,7 +40,7 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
     public static readonly YearDate Empty;
 
     /// <summary>
-    /// Initialises a new value with a year value only.
+    /// Initializes a new value with a year value only.
     /// </summary>
     /// <param name="year">The year, from 1 through 9999.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="year"/> is outside the range 1 through 9999.</exception>
@@ -51,7 +51,7 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
     }
 
     /// <summary>
-    /// Initialises a new value with a year, month and day.
+    /// Initializes a new value with a year, month and day.
     /// </summary>
     /// <param name="year">The year, from 1 through 9999.</param>
     /// <param name="month">The month, from 1 through 12.</param>
@@ -64,7 +64,7 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
     }
 
     /// <summary>
-    /// Initialises a new value with the year, month and day configured from the <see cref="DateOnly"/> value.
+    /// Initializes a new value with the year, month and day configured from the <see cref="DateOnly"/> value.
     /// </summary>
     public YearDate(DateOnly date)
     {
@@ -73,7 +73,7 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
     }
 
     /// <summary>
-    /// Initialises a new value with the year, month and day configured from the <see cref="DateTime"/> value.
+    /// Initializes a new value with the year, month and day configured from the <see cref="DateTime"/> value.
     /// </summary>
     public YearDate(DateTime date)
     {

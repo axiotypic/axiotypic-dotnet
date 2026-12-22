@@ -161,17 +161,17 @@ public sealed class DefaultGuardGenerationTests : ValueTypeGenerationTests
         var assembly = CompilationHelper.EmitAndLoad(result.NewCompilation);
 
         var oneBased = assembly.GetType("Guards.OneBased", throwOnError: true)!;
-        var uninitialised = Activator.CreateInstance(oneBased)!;
+        var uninitialized = Activator.CreateInstance(oneBased)!;
         var one = Invoke(oneBased, "FromValue", 1);
 
-        Assert.IsType<InvalidOperationException>(Unwrap(() => uninitialised.ToString()));
-        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(oneBased, "op_Implicit", uninitialised)));
-        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(oneBased, "op_Addition", uninitialised, one)));
-        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(oneBased, "op_Increment", uninitialised)));
-        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(oneBased, "op_Decrement", uninitialised)));
-        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(oneBased, "op_UnaryNegation", uninitialised)));
-        Assert.True((bool)Invoke(oneBased, "op_Equality", uninitialised, Activator.CreateInstance(oneBased)!));
-        _ = uninitialised.GetHashCode();
+        Assert.IsType<InvalidOperationException>(Unwrap(() => uninitialized.ToString()));
+        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(oneBased, "op_Implicit", uninitialized)));
+        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(oneBased, "op_Addition", uninitialized, one)));
+        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(oneBased, "op_Increment", uninitialized)));
+        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(oneBased, "op_Decrement", uninitialized)));
+        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(oneBased, "op_UnaryNegation", uninitialized)));
+        Assert.True((bool)Invoke(oneBased, "op_Equality", uninitialized, Activator.CreateInstance(oneBased)!));
+        _ = uninitialized.GetHashCode();
         Assert.Equal("1", one.ToString());
         Assert.Equal(2, Invoke(oneBased, "op_Implicit", Invoke(oneBased, "op_Addition", one, one)));
 
@@ -211,11 +211,11 @@ public sealed class DefaultGuardGenerationTests : ValueTypeGenerationTests
         var assembly = CompilationHelper.EmitAndLoad(result.NewCompilation);
         var myId = assembly.GetType("Guards.MyId", throwOnError: true)!;
         var probe = assembly.GetType("Guards.Probe", throwOnError: true)!;
-        var uninitialised = Activator.CreateInstance(myId)!;
+        var uninitialized = Activator.CreateInstance(myId)!;
 
-        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(probe, "AsAscii", uninitialised)));
-        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(probe, "ToAscii", uninitialised)));
-        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(probe, "TryFormatUtf8", uninitialised)));
+        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(probe, "AsAscii", uninitialized)));
+        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(probe, "ToAscii", uninitialized)));
+        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(probe, "TryFormatUtf8", uninitialized)));
     }
 
     [Fact]

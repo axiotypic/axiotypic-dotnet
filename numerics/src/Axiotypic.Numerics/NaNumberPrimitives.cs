@@ -192,7 +192,7 @@ public static class NaNumberPrimitives
     /// </summary>
     /// <remarks>
     /// The sum wraps as <typeparamref name="T"/>'s does. Only the final sum is checked against
-    /// the sentinel, because the vectorised sum adds in no fixed order.
+    /// the sentinel, because the vectorized sum adds in no fixed order.
     /// </remarks>
     /// <exception cref="OverflowException">The sum equals <see cref="NaInt{T}.Sentinel"/>.</exception>
     public static NaInt<T> Sum<T>(ReadOnlySpan<NaInt<T>> sequence)

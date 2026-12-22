@@ -31,7 +31,7 @@ public sealed class NaReductionTests
     private static void CheckReductions<T>(T missing) where T : struct, INumberBase<T>
     {
         T[] values = [T.One, T.CreateChecked(4), T.CreateChecked(7)];
-        var centre = T.CreateChecked(2);
+        var center = T.CreateChecked(2);
         Assert.Equal(12.0, SpanPrimitives.SumChecked<T, double>(values));
         Assert.Equal(4.0, Sequence.Mean<T, double>(values));
         Assert.Equal(9.0, SpanPrimitives.Variance<T, double>(values));
@@ -41,7 +41,7 @@ public sealed class NaReductionTests
         }
 
         Assert.Equal(6.0, SpanPrimitives.PopulationVariance<T, double>(values));
-        Assert.Equal(15.0, SpanPrimitives.Variance<T, double>(values, centre));
+        Assert.Equal(15.0, SpanPrimitives.Variance<T, double>(values, center));
         Assert.Equal(3.0, SpanPrimitives.StandardDeviation<T, double>(values));
         Assert.True(double.IsNaN(SpanPrimitives.Variance<T, double>(values, missing)));
 
@@ -53,7 +53,7 @@ public sealed class NaReductionTests
             Assert.True(SpanPrimitives.SumChecked<T, NaFloat<Half>>(values).IsNa);
             Assert.True(SpanPrimitives.Mean<T, NaFloat<double>>(values).IsNa);
             Assert.True(float.IsNaN(SpanPrimitives.Variance<T, float>(values)));
-            Assert.True(SpanPrimitives.PopulationVariance<T, NaFloat<float>>(values, centre).IsNa);
+            Assert.True(SpanPrimitives.PopulationVariance<T, NaFloat<float>>(values, center).IsNa);
             Assert.True(double.IsNaN(SpanPrimitives.StandardDeviation<T, double>(values)));
             Assert.True(Half.IsNaN(SpanPrimitives.PopulationStandardDeviation<T, Half>(values)));
             values[i] = previous;
@@ -141,7 +141,7 @@ public sealed class NaReductionTests
     }
 
     [Fact]
-    public void Variance_OfAdjacentLargeIntegers_KeepsDifferencesWithAndWithoutACentre()
+    public void Variance_OfAdjacentLargeIntegers_KeepsDifferencesWithAndWithoutACenter()
     {
         const ulong origin = ulong.MaxValue - 3;
         NaInt<ulong>[] values = [origin, origin + 1, origin + 2];

@@ -7,7 +7,7 @@ namespace Axiotypic.Numerics;
 
 public static partial class SpanPrimitives
 {
-    /// <summary>Summarises a non-empty sequence of numbers.</summary>
+    /// <summary>Summarizes a non-empty sequence of numbers.</summary>
     /// <inheritdoc cref="Describe{T, TResult}(ReadOnlySpan{T}, QuantileMethod)"/>
     public static DescriptiveStatistics<T> Describe<T>(
         ReadOnlySpan<T> span,
@@ -18,7 +18,7 @@ public static partial class SpanPrimitives
     }
 
     /// <summary>
-    /// Summarises a non-empty sequence of numbers, computed in <typeparamref name="TResult"/>.
+    /// Summarizes a non-empty sequence of numbers, computed in <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
     /// The method applies to the quartiles and the median. See <see cref="DescriptiveStatistics{T}"/> for small

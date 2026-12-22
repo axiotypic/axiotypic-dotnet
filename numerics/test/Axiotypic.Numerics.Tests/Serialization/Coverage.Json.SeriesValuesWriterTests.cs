@@ -154,7 +154,7 @@ public class CoverageJsonSeriesValuesWriterTests
     }
 
     [Fact]
-    public void WriteValues_SeriesLongerThanTheSerialisationLimit_ThrowsJsonException()
+    public void WriteValues_SeriesLongerThanTheSerializationLimit_ThrowsJsonException()
     {
         var atLimit = Series.Create(new byte[CoverageJson.MaximumSerializedLength]);
         var overLimit = Series.Create(new byte[CoverageJson.MaximumSerializedLength + 1]);

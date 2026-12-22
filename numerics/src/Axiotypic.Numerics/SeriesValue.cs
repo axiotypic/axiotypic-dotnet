@@ -1066,7 +1066,7 @@ public readonly struct SeriesValue
             SeriesDataType.UInt8 => ToUInt8().ToString(CultureInfo.InvariantCulture),
             // Na* numeric branches mirror their non-Na siblings by formatting with
             // CultureInfo.InvariantCulture; NaInt<T>.ToString(format, provider) and
-            // NaFloat<T>.ToString(format, provider) honour IsNa internally and emit
+            // NaFloat<T>.ToString(format, provider) honor IsNa internally and emit
             // NaValue.NaValueLabel themselves.
             SeriesDataType.NaBool => ToNaBoolean().ToString(),
             SeriesDataType.NaChar => ToNaChar().ToString(),

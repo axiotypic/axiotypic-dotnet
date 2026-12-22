@@ -153,15 +153,15 @@ each school deviation, conditional on the scale. It represents the same statisti
 coordinates.
 
 ```csharp
-static VaryingEffect Centred(ModelScope scope, GroupIndex<string> groups, double priorScale)
+static VaryingEffect Centered(ModelScope scope, GroupIndex<string> groups, double priorScale)
 {
     var scale = scope.HalfNormal("scale", priorScale);
     var effect = scope.Parameter("effect", new Normal(0, scale), Dimension.ForGroups(groups));
     return new(scale, effect, Functions.ByRow(groups, effect));
 }
 
-var centred = Line(x, s => Centred(s, schools, 1), s => Centred(s, schools, 0.5));
-var centredModel = Build(spec, centred);
+var centered = Line(x, s => Centered(s, schools, 1), s => Centered(s, schools, 0.5));
+var centeredModel = Build(spec, centered);
 ```
 
 Each `effect` is now a parameter. Its posterior name and school dimension are unchanged. The `z` variables

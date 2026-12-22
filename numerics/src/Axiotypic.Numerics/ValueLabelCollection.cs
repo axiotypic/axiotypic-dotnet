@@ -39,7 +39,7 @@ public abstract class ValueLabelCollection : IReadOnlyValueLabelCollection
 /// attached to. The series does not subscribe to changes, so removing labels,
 /// clearing the collection, or replacing a label via remove-and-add does not
 /// invalidate any series that still references the collection. (The collection
-/// does not support in-place relabelling of an existing value; setting the
+/// does not support in-place relabeling of an existing value; setting the
 /// indexer for a value that already has a label throws.) Pass <c>copy: true</c>
 /// to <see cref="Series{T}.Slice(int, int, bool)"/> to take an isolated copy.
 /// </remarks>

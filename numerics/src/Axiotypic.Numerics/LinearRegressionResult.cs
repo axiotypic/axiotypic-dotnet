@@ -16,12 +16,12 @@ public readonly record struct LinearRegressionResult
     public required bool HasIntercept { get; init; }
 
     /// <summary>
-    /// Gets Pearson's r. With a fixed zero intercept this is the uncentred correlation, the cosine of the angle
+    /// Gets Pearson's r. With a fixed zero intercept this is the uncentered correlation, the cosine of the angle
     /// between the two vectors. A zero denominator gives NaN.
     /// </summary>
     public required double Correlation { get; init; }
 
-    /// <summary>Gets the coefficient of determination, uncentred for a fit through the origin.</summary>
+    /// <summary>Gets the coefficient of determination, uncentered for a fit through the origin.</summary>
     public double RSquared => Correlation * Correlation;
 
     /// <summary>Gets the estimated standard deviation of the errors.</summary>

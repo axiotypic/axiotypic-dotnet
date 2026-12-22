@@ -13,7 +13,7 @@ namespace Axiotypic.Numerics;
 /// <see cref="INaNumber{TSelf, T}"/> implements <see cref="INumber{TSelf}"/> - typically, forwarding to the
 /// existing <see cref="INumber{T}"/> implementation of the underlying value type <typeparamref name="T"/>.
 /// By implication, <see cref="INaNumber{TSelf, T}"/> therefore also implements <see cref="IEquatable{TSelf}"/>.
-/// Implementors should follow the behaviour of <see langword="float"/> (<c>float.NaN == float.NaN</c> returns
+/// Implementors should follow the behavior of <see langword="float"/> (<c>float.NaN == float.NaN</c> returns
 /// <see langword="false"/> and <c>float.NaN.Equals(float.NaN)</c> returns <see langword="true"/>) when handling
 /// equality tests.
 /// <para><see cref="ITernaryEquatable{T}"/> provides additional methods for explicit three-valued logic

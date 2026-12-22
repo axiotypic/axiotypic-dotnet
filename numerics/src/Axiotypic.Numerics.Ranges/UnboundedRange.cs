@@ -20,7 +20,7 @@ public readonly record struct UnboundedRange<T>
     public static readonly UnboundedRange<T> Infinite;
 
     /// <summary>
-    /// Initialises a <see cref="UnboundedRange{T}"/> value.
+    /// Initializes a <see cref="UnboundedRange{T}"/> value.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="start"/> is greater than <paramref name="end"/>, or either bound is a floating-point NaN.</exception>
     [JsonConstructor]

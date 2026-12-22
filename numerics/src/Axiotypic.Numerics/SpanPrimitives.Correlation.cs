@@ -41,10 +41,10 @@ public static partial class SpanPrimitives
             return TResult.CreateChecked(PearsonCorrelation<TX, TY, double>(x, y));
         }
 
-        var centreX = new SampleCentre<TX, TResult>(x);
-        var centreY = new SampleCentre<TY, TResult>(y);
+        var centerX = new SampleCenter<TX, TResult>(x);
+        var centerY = new SampleCenter<TY, TResult>(y);
 
-        if (centreX.IsConstant || centreY.IsConstant)
+        if (centerX.IsConstant || centerY.IsConstant)
         {
             return TResult.NaN;
         }
@@ -55,8 +55,8 @@ public static partial class SpanPrimitives
 
         for (var i = 0; i < x.Length; i++)
         {
-            var deviationX = centreX.GetDeviation(x[i]);
-            var deviationY = centreY.GetDeviation(y[i]);
+            var deviationX = centerX.GetDeviation(x[i]);
+            var deviationY = centerY.GetDeviation(y[i]);
             squaresX += deviationX * deviationX;
             squaresY += deviationY * deviationY;
             products += deviationX * deviationY;

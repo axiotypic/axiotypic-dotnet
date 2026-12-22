@@ -41,7 +41,7 @@ public readonly record struct Range<T> : ISpanFormattable, ISpanParsable<Range<T
     private readonly bool _hasValue;
 
     /// <summary>
-    /// Initialises a new <see cref="Range{T}"/> with the inclusive <paramref name="start"/> and inclusive <paramref name="end"/>.
+    /// Initializes a new <see cref="Range{T}"/> with the inclusive <paramref name="start"/> and inclusive <paramref name="end"/>.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="start"/> is greater than <paramref name="end"/>, or either bound is <c>NaN</c>.</exception>
     [JsonConstructor]

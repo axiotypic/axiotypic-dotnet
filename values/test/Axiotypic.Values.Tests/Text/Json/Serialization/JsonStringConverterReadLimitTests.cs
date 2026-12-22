@@ -40,7 +40,7 @@ public class JsonStringConverterReadLimitTests
     }
 
     [Fact]
-    public void White_space_around_a_value_counts_towards_the_limit()
+    public void White_space_around_a_value_counts_toward_the_limit()
     {
         AssertPadded(JsonStringAgeInMonthsConverter.Default, "12:06");
         AssertPadded(JsonStringCodeConverter.Default, "ABC");

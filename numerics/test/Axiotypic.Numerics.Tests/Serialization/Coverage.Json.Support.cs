@@ -21,7 +21,7 @@ internal static class CoverageJson
     public const string Reflected = "reflected";
     public const string SourceGenerated = "source-generated";
 
-    /// <summary>The limit on the declared and actual length of a serialised series.</summary>
+    /// <summary>The limit on the declared and actual length of a serialized series.</summary>
     public const int MaximumSerializedLength = 1024 * 1024;
 
     private static readonly Dictionary<string, CoverageJsonTypeCase> s_cases =

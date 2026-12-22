@@ -83,7 +83,7 @@ public readonly record struct EmailAddress
     }
 
     /// <summary>
-    /// Initialises a new <see cref="EmailAddress"/> after trimming whitespace.
+    /// Initializes a new <see cref="EmailAddress"/> after trimming whitespace.
     /// </summary>
     /// <exception cref="ArgumentException">The span is empty or contains only whitespace.</exception>
     /// <exception cref="FormatException">The span does not contain a valid email address.</exception>
@@ -92,7 +92,7 @@ public readonly record struct EmailAddress
     }
 
     /// <summary>
-    /// Initialises a new <see cref="EmailAddress"/> by parsing the supplied string after trimming whitespace.
+    /// Initializes a new <see cref="EmailAddress"/> by parsing the supplied string after trimming whitespace.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="email"/> is <see langword="null"/>, empty, or whitespace.</exception>
     /// <exception cref="FormatException"><paramref name="email"/> is not a valid email address.</exception>

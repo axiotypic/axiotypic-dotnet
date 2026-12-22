@@ -24,7 +24,7 @@ public abstract class AsciiChar3Comparer : IComparer<AsciiChar3>, IEqualityCompa
     public static readonly AsciiChar3Comparer IgnoreCase = new AsciiCharSequenceComparerIgnoreCase();
 
     /// <summary>
-    /// Initialises the base comparer. Intended for derived-class use only.
+    /// Initializes the base comparer. Intended for derived-class use only.
     /// </summary>
     protected AsciiChar3Comparer()
     {

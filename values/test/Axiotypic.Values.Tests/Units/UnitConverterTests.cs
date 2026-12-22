@@ -93,7 +93,7 @@ public class UnitConverterTests
     [Fact]
     public void AnIdentityOnlyReadingCannotAcquireAnImplicitScaleFactor()
     {
-        // Simulate a second temperature unit without adding it to the public catalogue.
+        // Simulate a second temperature unit without adding it to the public catalog.
         var another = new UnitDefinition(QuantityKind.Temperature, "K", 1, ConversionKind.Linear);
         CheckFailure<NotSupportedException>(0m, KnownUnits.Celsius, another, ConversionError.UnsupportedConversion);
         CheckFailure<NotSupportedException>(0m, another, KnownUnits.Celsius, ConversionError.UnsupportedConversion);

@@ -62,16 +62,16 @@ internal static class NormalFunctions
     /// </summary>
     public static double UpperQuantile(double probability)
     {
-        var fromCentre = 0.5 - probability;
+        var fromCenter = 0.5 - probability;
 
-        if (Math.Abs(fromCentre) <= 0.375)
+        if (Math.Abs(fromCenter) <= 0.375)
         {
-            var scaled = ((fromCentre * fromCentre) - 0.0703125) / 0.0703125;
-            return fromCentre * Chebyshev(DistributionCoefficients.CentralNormalQuantile, scaled);
+            var scaled = ((fromCenter * fromCenter) - 0.0703125) / 0.0703125;
+            return fromCenter * Chebyshev(DistributionCoefficients.CentralNormalQuantile, scaled);
         }
 
         // One less a probability over 0.5 is exact.
-        return fromCentre < 0.0 ? -TailQuantile(1.0 - probability) : TailQuantile(probability);
+        return fromCenter < 0.0 ? -TailQuantile(1.0 - probability) : TailQuantile(probability);
     }
 
     private static double TailQuantile(double probability)

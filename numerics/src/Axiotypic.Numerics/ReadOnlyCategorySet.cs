@@ -13,7 +13,7 @@ public static class ReadOnlyCategorySet
     /// Creates a read-only category set wrapping <paramref name="set"/>. Returns
     /// <paramref name="set"/> itself when it is already a <see cref="ReadOnlyCategorySet{T}"/>.
     /// An empty unordered set yields the shared empty set unless it has a sort order,
-    /// a recognised non-default equality comparer or an explicitly supplied comparer.
+    /// a recognized non-default equality comparer or an explicitly supplied comparer.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="set"/> is <see langword="null"/>.</exception>
     public static ReadOnlyCategorySet<T> Create<T>(IReadOnlySet<T> set)

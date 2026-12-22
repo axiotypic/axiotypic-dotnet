@@ -219,7 +219,7 @@ public sealed class DescriptiveStatisticsTests
     // -------- Describe --------
 
     [Fact]
-    public void Describe_OfIntegers_SummarisesTheSample()
+    public void Describe_OfIntegers_SummarizesTheSample()
     {
         var summary = Series.Create([4, 1, 3, 2]).Describe<int, double>();
 
@@ -446,7 +446,7 @@ public sealed class DescriptiveStatisticsTests
     [Fact]
     public void Statistics_CloseLargeIntegers_MatchSmallOnes()
     {
-        // Neighbouring integers this large become the same double.
+        // Neighboring integers this large become the same double.
         AssertMatchesSmall<long>(1L << 60);
         AssertMatchesSmall<long>(long.MinValue);
         AssertMatchesSmall<long>(long.MaxValue - 10);

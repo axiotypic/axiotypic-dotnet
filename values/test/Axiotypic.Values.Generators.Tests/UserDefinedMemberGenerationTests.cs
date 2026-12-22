@@ -112,7 +112,7 @@ public sealed class UserDefinedMemberGenerationTests : ValueTypeGenerationTests
     [InlineData("System.ReadOnlySpan<char>", "System.IFormatProvider?", "string", "Sample")]
     [InlineData("global::System.ReadOnlySpan<System.Char>", "IFormatProvider", "System.String", "global::Members.Sample")]
     [InlineData("CharSpan", "Provider", "Text", "Self")]
-    public void Declared_members_are_recognised_however_their_types_are_spelled(
+    public void Declared_members_are_recognized_however_their_types_are_spelled(
         string charSpan, string provider, string text, string self)
     {
         var type = GenerateAndLoad(
@@ -157,7 +157,7 @@ public sealed class UserDefinedMemberGenerationTests : ValueTypeGenerationTests
     }
 
     [Fact]
-    public void Declared_utf8_members_are_recognised_however_their_types_are_spelled()
+    public void Declared_utf8_members_are_recognized_however_their_types_are_spelled()
     {
         _ = GenerateAndLoad(
             """

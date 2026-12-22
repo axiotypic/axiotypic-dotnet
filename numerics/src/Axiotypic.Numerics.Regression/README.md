@@ -206,7 +206,7 @@ var wald = fit.WaldTest(Contrast.ForTerm(group).EqualTo());
 The mean count is exposure times exp(Xβ). For a unit change in x at fixed g, exp(βₓ)
 is the rate ratio. Supply new positive exposures when predicting. The log link uses
 the same iteration and convergence controls as logistic regression. A separating direction
-can send fitted counts for some zero rows towards zero while keeping all positive rows fixed.
+can send fitted counts for some zero rows toward zero while keeping all positive rows fixed.
 Inspect `Status` before using estimates. Poisson dispersion is fixed at one.
 
 Both count fits expose `PearsonResiduals`, `DevianceResiduals` and `Leverage`. The first use

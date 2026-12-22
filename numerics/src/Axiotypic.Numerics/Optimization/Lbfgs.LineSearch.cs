@@ -17,7 +17,7 @@ public static partial class Lbfgs
         const double curvature = 0.9;
 
         trialValue = double.NaN;
-        // Low is the best sufficient-decrease step so far. Its derivative points towards
+        // Low is the best sufficient-decrease step so far. Its derivative points toward
         // high, which can lie on either side of low after a slope reversal.
         var low = new Sample(0, value, slope);
         var high = default(Sample);

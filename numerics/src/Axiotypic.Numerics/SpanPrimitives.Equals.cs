@@ -9,7 +9,7 @@ namespace Axiotypic.Numerics;
 /// <summary>
 /// Span kernels that the BCL does not provide: descriptive statistics with stated tie-breaking, divisor
 /// and result-type rules, checked sums, and element-wise equality by operator. A result goes to a
-/// caller's span or comes back as a scalar. For element-wise maths over spans, call
+/// caller's span or comes back as a scalar. For element-wise math over spans, call
 /// <see cref="System.Numerics.Tensors.TensorPrimitives"/> directly.
 /// </summary>
 /// <remarks>

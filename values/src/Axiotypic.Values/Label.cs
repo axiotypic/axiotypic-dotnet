@@ -44,7 +44,7 @@ public readonly partial struct Label : IComparableValue<Label, CharSequence>, IR
     public static readonly Label Empty;
 
     /// <summary>
-    /// Initialises a new <see cref="Label"/> from the supplied string, validating its contents.
+    /// Initializes a new <see cref="Label"/> from the supplied string, validating its contents.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="label"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="label"/> is empty or contains only whitespace.</exception>
@@ -59,7 +59,7 @@ public readonly partial struct Label : IComparableValue<Label, CharSequence>, IR
     }
 
     /// <summary>
-    /// Initialises a new <see cref="Label"/> from the supplied character span, validating its contents.
+    /// Initializes a new <see cref="Label"/> from the supplied character span, validating its contents.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="label"/> is not a valid <see cref="Label"/>.

@@ -12,7 +12,7 @@ namespace Axiotypic.Values.Primitives.Hashing;
 
 /// <summary>
 /// Computes 64-bit hash codes that are stable across processes and platforms. Multi-byte values
-/// are normalised to little-endian before hashing so that results are independent of host endianness.
+/// are normalized to little-endian before hashing so that results are independent of host endianness.
 /// </summary>
 public abstract class RepeatableHash64Provider
 {

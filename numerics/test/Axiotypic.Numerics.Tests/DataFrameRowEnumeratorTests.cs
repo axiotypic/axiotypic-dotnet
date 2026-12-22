@@ -4,7 +4,7 @@
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Behavioural and allocation-shape coverage for the struct enumerators on
+/// Behavioral and allocation-shape coverage for the struct enumerators on
 /// <see cref="DataFrameRow"/>, <see cref="DataFrameRowCollection"/>,
 /// <see cref="ReadOnlyDataFrameRow"/> and <see cref="ReadOnlyDataFrameRowCollection"/>.
 /// These tests confirm the order and values of iteration, and that the public
@@ -69,7 +69,7 @@ public class DataFrameRowEnumeratorTests
     public void RowCollection_LinqInterop_StillWorks()
     {
         // LINQ (Count, ToList, etc.) goes through IEnumerable<T>, which boxes the
-        // struct enumerator. Behaviour-wise it must be identical to the foreach path.
+        // struct enumerator. Behavior-wise it must be identical to the foreach path.
         var frame = BuildSampleFrame();
         var asList = System.Linq.Enumerable.ToList(frame.Rows);
         Assert.Equal(3, asList.Count);

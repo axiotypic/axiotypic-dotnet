@@ -36,7 +36,7 @@ public class NaScalarsHelperTests
     [InlineData(typeof(Trilean), false, false)]
     [InlineData(typeof(NaValue<int>), false, false)]
     [InlineData(typeof(object), false, false)]
-    public void TypeClassification_RecognisesTheKnownTypes(
+    public void TypeClassification_RecognizesTheKnownTypes(
         Type type,
         bool isNumber,
         bool isFloatingPointIeee754)

@@ -39,7 +39,7 @@ public readonly record struct DateMonthOnly : ISpanFormattable, ISpanParsable<Da
     public static readonly DateMonthOnly MaxValue = new(DateOnly.MaxValue);
 
     /// <summary>
-    /// Initialises a new <see cref="DateMonthOnly"/> from a <see cref="DateOnly"/>, retaining only the year and month.
+    /// Initializes a new <see cref="DateMonthOnly"/> from a <see cref="DateOnly"/>, retaining only the year and month.
     /// </summary>
     public DateMonthOnly(DateOnly date)
     {

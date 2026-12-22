@@ -382,7 +382,7 @@ public class NaScalarsDateTime64Tests
     [InlineData("1.619.827.200.000", NumberStyles.AllowThousands, "de-DE", Sample)]
     [InlineData("FF", NumberStyles.HexNumber, "", 255L)]
     [InlineData("(42)", NumberStyles.AllowParentheses, "", -42L)]
-    public void ParseAndTryParse_WithStylesAndCulture_HonourBoth(
+    public void ParseAndTryParse_WithStylesAndCulture_HonorBoth(
         string text,
         NumberStyles style,
         string cultureName,

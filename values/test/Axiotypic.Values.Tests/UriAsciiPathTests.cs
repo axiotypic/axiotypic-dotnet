@@ -288,7 +288,7 @@ public class UriAsciiPathTests
         Assert.Equal(expected, appended.ToString());
     }
 
-#pragma warning disable CS0618 // Type or member is obsolete — UriPath is being phased out in favour of UriSlug
+#pragma warning disable CS0618 // Type or member is obsolete — UriPath is being phased out in favor of UriSlug
     [Fact]
     public void ToUriPath_WithEmpty_ShouldReturnEmptyUriPath()
     {

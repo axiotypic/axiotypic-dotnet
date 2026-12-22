@@ -496,7 +496,7 @@ public class CoverageJsonSeriesValuesReaderTests
     [InlineData(int.MinValue)]
     [InlineData(CoverageJson.MaximumSerializedLength + 1)]
     [InlineData(int.MaxValue)]
-    public void TypedReaders_LengthOutsideTheSerialisationLimit_ThrowsJsonException(int length)
+    public void TypedReaders_LengthOutsideTheSerializationLimit_ThrowsJsonException(int length)
     {
         var exception = Assert.Throws<JsonException>(
             () => CoverageJson.Read("[]", (ref reader) => SeriesValuesJsonReader.ReadNumberValues<int>(ref reader, length)));

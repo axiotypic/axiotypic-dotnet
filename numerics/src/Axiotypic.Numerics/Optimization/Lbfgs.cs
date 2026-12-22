@@ -11,12 +11,12 @@ namespace Axiotypic.Numerics.Optimization;
 /// <param name="gradient">Write each partial derivative in parameter order, replacing every entry.</param>
 public delegate double ObjectiveGradient(ReadOnlySpan<double> point, Span<double> gradient);
 
-/// <summary>Unconstrained local minimisation by limited-memory BFGS.</summary>
+/// <summary>Unconstrained local minimization by limited-memory BFGS.</summary>
 public static partial class Lbfgs
 {
     private static readonly LbfgsOptions s_default = new();
 
-    /// <summary>Minimises a smooth objective using its first derivatives and a strong Wolfe line search.</summary>
+    /// <summary>Minimizes a smooth objective using its first derivatives and a strong Wolfe line search.</summary>
     /// <param name="objective">A deterministic function supplying the value and gradient together.</param>
     /// <param name="initialPoint">Non-empty finite parameter vector. The search takes its own copy.</param>
     /// <param name="options">Optional work limits and absolute gradient tolerance.</param>

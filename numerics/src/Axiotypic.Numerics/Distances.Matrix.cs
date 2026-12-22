@@ -93,7 +93,7 @@ public static partial class Distances
         }
     }
 
-    // For cosine and correlation, scaling and centring are properties of a row, independent of its
+    // For cosine and correlation, scaling and centering are properties of a row, independent of its
     // partner. Store the squared length after the row to keep the same arithmetic as the span kernels.
     private static bool TryComputeAngles<T>(in MatrixLanes<T> a, in MatrixLanes<T> b, Span<double> destination,
         DistanceMetric metric, bool triangular) where T : struct, INumberBase<T>
@@ -149,16 +149,16 @@ public static partial class Distances
         for (var i = 0; i < matrix.Count; i++)
         {
             var row = matrix.Get(i);
-            var centre = new SampleCentre<T, double>(row, aboutZero: metric == DistanceMetric.Cosine);
+            var center = new SampleCenter<T, double>(row, aboutZero: metric == DistanceMetric.Cosine);
             double squares = 0;
             foreach (var item in row)
             {
-                var value = centre.GetDeviation(item);
+                var value = center.GetDeviation(item);
                 output[index++] = value;
                 squares += value * value;
             }
 
-            output[index++] = metric == DistanceMetric.Correlation && centre.IsConstant ? double.NaN : squares;
+            output[index++] = metric == DistanceMetric.Correlation && center.IsConstant ? double.NaN : squares;
         }
     }
 

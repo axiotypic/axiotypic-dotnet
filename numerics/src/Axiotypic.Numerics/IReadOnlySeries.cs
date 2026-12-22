@@ -5,7 +5,7 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// A serializable, contiguous, fixed-length sequence of read-only values.
-/// Optionally named, labelled or categorised for use with
+/// Optionally named, labeled or categorized for use with
 /// a <see cref="IReadOnlyDataFrame"/>.
 /// </summary>
 public interface IReadOnlySeries
@@ -74,7 +74,7 @@ public interface IReadOnlySeries
 
     /// <summary>
     /// Provides labels for data values in the series. There is no guarantee that every data value is
-    /// labelled, nor that every label is associated with a data value.
+    /// labeled, nor that every label is associated with a data value.
     /// </summary>
     IReadOnlyValueLabelCollection ValueLabels { get; }
 

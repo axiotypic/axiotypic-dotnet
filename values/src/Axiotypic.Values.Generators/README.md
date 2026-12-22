@@ -190,7 +190,7 @@ Stored text that is not a valid value throws `FormatException` from `Parse`.
 1. `SyntaxProvider.ForAttributeWithMetadataName` — registers an incremental pipeline for each of the four marker
    attributes (`EquatableValueAttribute`, `ComparableValueAttribute`, `AddableValueAttribute` and
    `DivisibleValueAttribute`).
-2. `Analyse` checks the markers and resolves the required interface for the annotated struct. `GetValueTypeSpec` reads
+2. `Analyze` checks the markers and resolves the required interface for the annotated struct. `GetValueTypeSpec` reads
    attribute arguments and inspects members across partial declarations to build a value-equatable `ValueTypeSpec`.
 3. `Emitter.GenerateValueStruct` — writes one source file per value type via `RegisterSourceOutput`.
    Its hint combines the namespace and containing-type metadata identity with a stable digest, so

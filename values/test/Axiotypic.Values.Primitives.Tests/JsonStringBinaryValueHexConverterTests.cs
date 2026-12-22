@@ -17,8 +17,8 @@ public class JsonStringBinaryValueHexConverterTests
         var json = JsonSerializer.Serialize(value, s_options);
         Assert.Equal("\"deadbeef\"", json);
 
-        var deserialised = JsonSerializer.Deserialize<BinaryValue>(json, s_options);
-        Assert.Equal(value, deserialised);
+        var deserialized = JsonSerializer.Deserialize<BinaryValue>(json, s_options);
+        Assert.Equal(value, deserialized);
     }
 
     [Theory]

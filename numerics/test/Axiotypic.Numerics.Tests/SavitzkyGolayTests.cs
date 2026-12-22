@@ -6,7 +6,7 @@ namespace Axiotypic.Numerics;
 public sealed class SavitzkyGolayTests
 {
     [Fact]
-    public void FivePointQuadraticHasTheClassicalCentredWeights()
+    public void FivePointQuadraticHasTheClassicalCenteredWeights()
     {
         var filter = SavitzkyGolay.Create(5, 2);
         Assert.Equal(5, filter.WindowLength);
@@ -127,7 +127,7 @@ public sealed class SavitzkyGolayTests
     }
 
     [Fact]
-    public void OddDerivativesIgnoreTheUnpairedCentreAtExtremeScales()
+    public void OddDerivativesIgnoreTheUnpairedCenterAtExtremeScales()
     {
         double[] samples = [0, 1e300, 1];
         var slope = SavitzkyGolay.Create(3, 1, derivative: 1);

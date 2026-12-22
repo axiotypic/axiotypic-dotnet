@@ -40,7 +40,7 @@ public class NaScalarsTrileanAndTernaryTests
     [InlineData("10")]
     [InlineData("maybe")]
     [InlineData("yes")]
-    public void ParseAndTryParse_UnrecognisedText_ThrowFormatExceptionOrReturnFalse(string text)
+    public void ParseAndTryParse_UnrecognizedText_ThrowFormatExceptionOrReturnFalse(string text)
     {
         var exception = Assert.Throws<FormatException>(() => Trilean.Parse(text, s_invariant));
         Assert.Equal("Invalid Trilean value.", exception.Message);

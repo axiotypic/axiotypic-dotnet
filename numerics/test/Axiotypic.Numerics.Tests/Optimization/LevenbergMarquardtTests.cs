@@ -144,7 +144,7 @@ public sealed class LevenbergMarquardtTests
     }
 
     [Fact]
-    public void RejectedNonFiniteTrialsDoNotCorruptTheLinearisation()
+    public void RejectedNonFiniteTrialsDoNotCorruptTheLinearization()
     {
         var invalid = 0;
         var fit = LevenbergMarquardt.Minimize((x, r, j) =>

@@ -14,7 +14,7 @@ public static partial class SpanPrimitives
     /// <param name="span">The sequence of elements to use for the calculation.</param>
     /// <param name="mean">An optional precomputed arithmetic mean. When supplied, the
     /// first pass over <paramref name="span"/> is skipped and the supplied value is
-    /// used as the centre of the squared deviations.</param>
+    /// used as the center of the squared deviations.</param>
     public static T PopulationVariance<T>(ReadOnlySpan<T> span, T? mean = default)
         where T : struct, INumberBase<T>
     {

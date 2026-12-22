@@ -71,7 +71,7 @@ public class AgeInMonthsTests
     }
 
     [Fact]
-    public void Arithmetic_rejects_overflow_and_allows_cancelling_components()
+    public void Arithmetic_rejects_overflow_and_allows_canceling_components()
     {
         _ = Assert.Throws<OverflowException>(() => new AgeInMonths(int.MaxValue, 0));
         _ = Assert.Throws<OverflowException>(() => new AgeInMonths(int.MinValue, 0));
@@ -83,7 +83,7 @@ public class AgeInMonthsTests
     }
 
     [Fact]
-    public void ToString_honours_long_negative_signs()
+    public void ToString_honors_long_negative_signs()
     {
         var provider = new NumberFormatInfo { NegativeSign = "minus" };
         var age = new AgeInMonths(int.MinValue);

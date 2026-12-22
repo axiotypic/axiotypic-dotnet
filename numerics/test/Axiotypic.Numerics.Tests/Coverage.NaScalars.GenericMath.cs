@@ -7,7 +7,7 @@ using System.Numerics;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Generic-maths helpers that reach the static and explicitly implemented interface members of the
+/// Generic-math helpers that reach the static and explicitly implemented interface members of the
 /// NA scalar types, as generic library code does.
 /// </summary>
 internal static class NaScalarsMath
@@ -212,7 +212,7 @@ internal interface INaScalarsConvertProbe<TProbe> : INumberBase<TProbe>
 }
 
 /// <summary>
-/// Calls the protected <c>TryConvert*</c> members of a generic-maths type through
+/// Calls the protected <c>TryConvert*</c> members of a generic-math type through
 /// <see cref="INaScalarsConvertProbe{TProbe}"/>.
 /// </summary>
 internal static class NaScalarsConvert

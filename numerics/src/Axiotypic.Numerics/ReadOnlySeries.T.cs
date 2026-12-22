@@ -12,7 +12,7 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// A serializable, contiguous, fixed-length sequence of read-only values of data type
-/// <typeparamref name="T"/>. Optionally named, labelled or categorised for use with
+/// <typeparamref name="T"/>. Optionally named, labeled or categorized for use with
 /// a <see cref="IReadOnlyDataFrame"/>.
 /// </summary>
 /// <typeparam name="T">

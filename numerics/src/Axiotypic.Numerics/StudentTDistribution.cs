@@ -13,7 +13,7 @@ public sealed class StudentTDistribution : ContinuousDistribution
     private readonly BetaFunction _beta;
     private readonly double _peak;
 
-    // Only quantiles near the centre need this, and most t-tests ask for none.
+    // Only quantiles near the center need this, and most t-tests ask for none.
     private FDistribution? _square;
 
     /// <summary>Initializes a t distribution from its degrees of freedom, which can be a fraction.</summary>
@@ -87,7 +87,7 @@ public sealed class StudentTDistribution : ContinuousDistribution
     }
 
     /// <summary>
-    /// Gets the distance from zero that a value is within, with <paramref name="probability"/>. Near the centre this
+    /// Gets the distance from zero that a value is within, with <paramref name="probability"/>. Near the center this
     /// probability keeps the digits that a tail close to a half loses. The square of t has an F distribution.
     /// </summary>
     private double GetCentralQuantile(double probability)

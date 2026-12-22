@@ -29,7 +29,7 @@ public enum QuantileMethod
     InvertedCdf,
 
     /// <summary>
-    /// As <see cref="InvertedCdf"/>, with the mean of two neighbours where <c>np</c> is whole (type 2).
+    /// As <see cref="InvertedCdf"/>, with the mean of two neighbors where <c>np</c> is whole (type 2).
     /// </summary>
     AveragedInvertedCdf,
 

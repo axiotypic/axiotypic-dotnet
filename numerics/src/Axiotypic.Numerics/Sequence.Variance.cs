@@ -9,7 +9,7 @@ public static partial class Sequence
 {
     /// <summary>
     /// Returns the sample variance of <paramref name="sequence"/>. When
-    /// <paramref name="mean"/> is supplied the centring pass is skipped.
+    /// <paramref name="mean"/> is supplied the centering pass is skipped.
     /// </summary>
     public static T Variance<T>(IEnumerable<T> sequence, T? mean = default)
         where T : struct, INumberBase<T>

@@ -19,7 +19,7 @@ public class ScalarMinimizationBenchmarks
     {
         if (!Quadratic().Converged || !Exponential().Converged || !Cusp().Converged || !Endpoint().Converged)
         {
-            throw new InvalidOperationException("The scalar minimisation benchmark failed to converge.");
+            throw new InvalidOperationException("The scalar minimization benchmark failed to converge.");
         }
     }
 

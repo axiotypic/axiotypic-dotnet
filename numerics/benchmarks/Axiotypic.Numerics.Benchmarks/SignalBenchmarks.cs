@@ -31,7 +31,7 @@ public class SignalBenchmarks
             _y[i] = Math.Sin(0.12 * i) - Math.Cos(0.25 * i);
         }
 
-        // Spot-check the extremes and centre with independent scalar sums.
+        // Spot-check the extremes and center with independent scalar sums.
         Convolve();
         var middle = 0.0;
         for (var i = 0; i < Length; i++)

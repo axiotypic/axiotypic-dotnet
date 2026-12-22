@@ -9,14 +9,14 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// An immutable 2-D point with X and Y coordinates of type <typeparamref name="T"/>.
-/// JSON-serialised as <c>{ "x": …, "y": … }</c>.
+/// JSON-serialized as <c>{ "x": …, "y": … }</c>.
 /// </summary>
 /// <typeparam name="T">The numeric type used for both coordinates.</typeparam>
 public readonly record struct DataPoint<T> : IDataPoint<T>
     where T : struct, INumber<T>
 {
     /// <summary>
-    /// Initialises a new <see cref="DataPoint{T}"/> with the specified coordinates.
+    /// Initializes a new <see cref="DataPoint{T}"/> with the specified coordinates.
     /// </summary>
     /// <param name="x">The X coordinate.</param>
     /// <param name="y">The Y coordinate.</param>

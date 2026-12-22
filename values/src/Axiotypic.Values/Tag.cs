@@ -59,7 +59,7 @@ public readonly partial struct Tag
     public static readonly Tag Empty;
 
     /// <summary>
-    /// Initialises a new <see cref="Tag"/> from the supplied string, validating its contents.
+    /// Initializes a new <see cref="Tag"/> from the supplied string, validating its contents.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="tag"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -70,7 +70,7 @@ public readonly partial struct Tag
     }
 
     /// <summary>
-    /// Initialises a new <see cref="Tag"/> from the supplied character span, validating its contents.
+    /// Initializes a new <see cref="Tag"/> from the supplied character span, validating its contents.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="tag"/> is not a valid <see cref="Tag"/>.

@@ -92,7 +92,7 @@ public sealed class NistNonlinearTests
     public void BoundedFitMatchesCertificateForPositiveParameters(string name)
     {
         var model = new NistNonlinearModel(name);
-        // Optimise in units of the published starting values. Both the box and
+        // Optimize in units of the published starting values. Both the box and
         // the objective scaling are independent of the certified solution.
         var scales = model.SecondStart;
         var n = scales.Length;

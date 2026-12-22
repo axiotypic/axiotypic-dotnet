@@ -14,7 +14,7 @@ namespace Axiotypic.Numerics;
 /// <b>[Experimental]</b> A read-only matrix of numbers.
 /// </summary>
 /// <remarks>This is an <b>experimental</b> exploration of a matrix type implemented over
-/// <see cref="ReadOnlyMemory2D{T}"/> and utilising <see cref="TensorPrimitives"/>.
+/// <see cref="ReadOnlyMemory2D{T}"/> and utilizing <see cref="TensorPrimitives"/>.
 /// </remarks>
 public readonly struct ReadOnlyNumericMatrix<T> : IEquatable<ReadOnlyNumericMatrix<T>>
     where T : struct, INumber<T>
@@ -24,7 +24,7 @@ public readonly struct ReadOnlyNumericMatrix<T> : IEquatable<ReadOnlyNumericMatr
     /// <summary>The shared empty backing storage for default-initialized read-only matrices.</summary>
     public static readonly ReadOnlyNumericMatrix<T> Empty;
 
-    /// <summary>Creates a read-only matrix of the given dimensions backed by a fresh zero-initialised <c>T[rows*columns]</c>.</summary>
+    /// <summary>Creates a read-only matrix of the given dimensions backed by a fresh zero-initialized <c>T[rows*columns]</c>.</summary>
     public ReadOnlyNumericMatrix(int rows, int columns)
         : this(CreateMemory(rows, columns))
     {

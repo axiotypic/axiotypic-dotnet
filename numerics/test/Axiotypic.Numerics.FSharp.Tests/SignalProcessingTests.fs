@@ -24,10 +24,10 @@ let ``a real plan preserves the original odd length`` () =
 let ``complex transforms and shifts round trip with orthonormal scaling`` () =
     let samples = [| Complex.One; Complex.ImaginaryOne; Complex.Zero |]
     let bins = Fourier.Forward(ReadOnlySpan<Complex>(samples), FourierNormalization.Ortho)
-    let centred = Fourier.Shift<Complex>(ReadOnlySpan<Complex>(bins))
-    Assert.Equal(bins[0], centred[1])
-    Fourier.InverseShift<Complex>(ReadOnlySpan<Complex>(centred), Span<Complex>(centred))
-    let restored = Fourier.Inverse(ReadOnlySpan<Complex>(centred), FourierNormalization.Ortho)
+    let centered = Fourier.Shift<Complex>(ReadOnlySpan<Complex>(bins))
+    Assert.Equal(bins[0], centered[1])
+    Fourier.InverseShift<Complex>(ReadOnlySpan<Complex>(centered), Span<Complex>(centered))
+    let restored = Fourier.Inverse(ReadOnlySpan<Complex>(centered), FourierNormalization.Ortho)
     Array.iter2 (fun x y -> Assert.InRange(Complex.Abs(x - y), 0.0, 1e-13)) samples restored
 
 [<Fact>]

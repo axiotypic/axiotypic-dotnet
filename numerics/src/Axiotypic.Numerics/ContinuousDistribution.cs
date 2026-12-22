@@ -131,7 +131,7 @@ public abstract class ContinuousDistribution
     private protected abstract double GetDensity(double x);
 
     /// <summary>
-    /// Gets a positive <paramref name="x"/> times its density, times <paramref name="whole"/>. Far from the centre the
+    /// Gets a positive <paramref name="x"/> times its density, times <paramref name="whole"/>. Far from the center the
     /// density alone can be too small for a <see cref="double"/>.
     /// </summary>
     private protected virtual double GetScaledDensity(double x, double whole)
@@ -161,7 +161,7 @@ public abstract class ContinuousDistribution
     /// <summary>
     /// Finds the positive value with <paramref name="probability"/> in one tail, by Newton's method on the logarithms
     /// of both, between limits that each step tightens. Both tails are close to a power of the value far from the
-    /// centre, which makes the logarithms close to a straight line. A value too small for a normal number gives
+    /// center, which makes the logarithms close to a straight line. A value too small for a normal number gives
     /// zero, and one too large for a <see cref="double"/> gives infinity.
     /// </summary>
     /// <param name="probability">The probability in the tail, from 0 to 0.5.</param>

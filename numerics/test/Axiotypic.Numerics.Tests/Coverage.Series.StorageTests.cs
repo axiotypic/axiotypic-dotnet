@@ -313,7 +313,7 @@ public sealed class SeriesStorageCoverageTests
     }
 
     [Fact]
-    public void Indexer_OfAnUncategorisedSeries_AcceptsAnyValue()
+    public void Indexer_OfAnUncategorizedSeries_AcceptsAnyValue()
     {
         var series = new Series<int>(2);
         _ = series.Categories;
@@ -678,11 +678,11 @@ public sealed class SeriesStorageCoverageTests
         var labels = ReadOnlyLabels(2, "two");
         var series = new ReadOnlySeries<int>([1, 2, 3], "r", categories);
 
-        var labelled = series.WithValueLabels(labels);
+        var labeled = series.WithValueLabels(labels);
 
-        Assert.Same(categories, labelled.Categories);
-        Assert.Same(labels, labelled.ValueLabels);
-        Assert.Equal("r", labelled.Name);
+        Assert.Same(categories, labeled.Categories);
+        Assert.Same(labels, labeled.ValueLabels);
+        Assert.Equal("r", labeled.Name);
         Assert.False(series.HasValueLabels);
     }
 

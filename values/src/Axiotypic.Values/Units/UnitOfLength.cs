@@ -33,7 +33,7 @@ public sealed class UnitOfLength : UnitOfMeasure<double>, IRepeatableHash64
     /// <summary>
     /// Parses the abbreviation of a unit of length (for example, "mm", "cm", "m" or "km").
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a recognised abbreviation.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a recognized abbreviation.</exception>
     public static UnitOfLength Parse(string abbreviation)
     {
         if (TryParse(abbreviation, out var unitOfLength))
@@ -47,7 +47,7 @@ public sealed class UnitOfLength : UnitOfMeasure<double>, IRepeatableHash64
     /// <summary>
     /// Parses the abbreviation of a unit of length (for example, "mm", "cm", "m" or "km").
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a recognised abbreviation.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a recognized abbreviation.</exception>
     public static UnitOfLength Parse(ReadOnlySpan<char> abbreviation)
     {
         if (TryParse(abbreviation, out var unitOfLength))

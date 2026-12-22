@@ -14,7 +14,7 @@ public static partial class SpanPrimitives
     /// <param name="span">The sequence of elements to use for the calculation.</param>
     /// <param name="mean">An optional precomputed arithmetic mean. When supplied, the
     /// first pass over <paramref name="span"/> is skipped and the supplied value is
-    /// used as the centre of the squared deviations.</param>
+    /// used as the center of the squared deviations.</param>
     public static T Variance<T>(ReadOnlySpan<T> span, T? mean = default)
         where T : struct, INumberBase<T>
     {
@@ -30,7 +30,7 @@ public static partial class SpanPrimitives
     /// <param name="span">The sequence of elements to use for the calculation.</param>
     /// <param name="mean">An optional precomputed arithmetic mean. When supplied, the
     /// first pass over <paramref name="span"/> is skipped and the supplied value is
-    /// used as the centre of the squared deviations.</param>
+    /// used as the center of the squared deviations.</param>
     /// <remarks>
     /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/> or <see cref="BFloat16"/> result, with or
     /// without NA, is computed in <see cref="double"/>. Small differences between large values are kept even with a
@@ -61,7 +61,7 @@ public static partial class SpanPrimitives
             return TResult.CreateChecked(variance.GetVariance());
         }
 
-        var centre = mean.HasValue
+        var center = mean.HasValue
             ? NumericsNumberHelper.ConvertInputChecked<T, TResult>(mean.Value)
             : Mean<T, TResult>(span);
 
@@ -74,9 +74,9 @@ public static partial class SpanPrimitives
             var value = NumericsNumberHelper.ConvertInputChecked<T, TResult>(item);
             checked
             {
-                var diff = unsigned && TResult.MaxMagnitude(value, centre) == centre
-                    ? centre - value
-                    : value - centre;
+                var diff = unsigned && TResult.MaxMagnitude(value, center) == center
+                    ? center - value
+                    : value - center;
                 sumSquaredDeviations += diff * diff;
             }
         }

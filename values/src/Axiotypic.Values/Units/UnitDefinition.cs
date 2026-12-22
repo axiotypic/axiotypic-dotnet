@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Values.Units;
 
-/// <summary>A catalogue unit identified by its quantity kind and case-sensitive code.</summary>
+/// <summary>A catalog unit identified by its quantity kind and case-sensitive code.</summary>
 public sealed record UnitDefinition
 {
     internal UnitDefinition(QuantityKind kind, string code, int factor, ConversionKind conversionKind, string? symbol = null)
@@ -27,7 +27,7 @@ public sealed record UnitDefinition
     /// <summary>The operation supported by this unit.</summary>
     public ConversionKind ConversionKind { get; }
 
-    // Number of the catalogue's smallest units of this kind per unit.
+    // Number of the catalog's smallest units of this kind per unit.
     internal int Factor { get; }
 
     /// <inheritdoc/>

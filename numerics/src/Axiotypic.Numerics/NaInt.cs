@@ -125,7 +125,7 @@ public readonly struct NaInt<T>
     /// <summary>
     /// Returns <see langword="true"/> when this value and <paramref name="other"/>
     /// have the same underlying value, <b>or</b> when both are NA. (Mirrors the
-    /// <see cref="IEquatable{T}"/> behaviour expected by .NET dictionaries; the
+    /// <see cref="IEquatable{T}"/> behavior expected by .NET dictionaries; the
     /// <c>==</c> operator instead uses NaN-style "Na is unequal to itself"
     /// semantics.)
     /// </summary>

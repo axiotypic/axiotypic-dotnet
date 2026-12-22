@@ -729,7 +729,7 @@ throws `EmptySequenceException`.
 `CategoryCodes` gives the position of each element's category, and NA for a missing element. `CategoryCounts` counts
 the elements in the order the set lists its categories. It skips missing elements unless an unordered set
 explicitly lists the missing value. Even if a comparer treats NaN as equal to zero, NaN has no rank
-and does not count towards zero. Counts and copies preserve the comparers of the built-in hash,
+and does not count toward zero. Counts and copies preserve the comparers of the built-in hash,
 frozen and sorted sets, including immutable sets. A sorted set's iteration order does not make it ordinal.
 `Median`, `Quantile` and the other numeric statistics ignore categories.
 

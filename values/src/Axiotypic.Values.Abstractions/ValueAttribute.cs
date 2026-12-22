@@ -36,7 +36,7 @@ public abstract class ValueAttribute : Attribute
     /// </summary>
     /// <remarks>
     /// Set it on a type whose <c>IsValidValue</c> rejects the default underlying value, so that an
-    /// uninitialised instance cannot be written out. Generated conversions to the underlying value,
+    /// uninitialized instance cannot be written out. Generated conversions to the underlying value,
     /// formatting, <c>AsAsciiString()</c> and arithmetic then throw <see cref="InvalidOperationException"/>
     /// for an instance that holds the default underlying value when <c>IsValidValue</c> rejects it. A type
     /// that wraps a reference type throws whenever its field is <see langword="null"/>, without calling

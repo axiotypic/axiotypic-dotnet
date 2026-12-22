@@ -23,15 +23,15 @@ public static partial class LevenbergMarquardt
 {
     private static readonly LevenbergMarquardtOptions s_default = new();
 
-    /// <summary>Locally minimises half the sum of squared residuals using an analytic Jacobian.</summary>
+    /// <summary>Locally minimizes half the sum of squared residuals using an analytic Jacobian.</summary>
     /// <param name="function">Deterministic callback that fills both destination spans on every call.</param>
     /// <param name="initialPoint">Nonempty, finite starting vector. The fit takes its own copy.</param>
     /// <param name="residualCount">Number of residuals returned by the callback.</param>
     /// <param name="options">Optional stopping tolerances and work limits.</param>
     /// <returns>The last accepted point and its residuals. Inspect <see cref="LevenbergMarquardtResult.Status"/>.</returns>
     /// <remarks>
-    /// Jacobian column norms scale the trust region. A pivoted QR factorisation and orthogonal updates
-    /// solve the damped linearised problem. Dependent columns may give non-unique parameter estimates.
+    /// Jacobian column norms scale the trust region. A pivoted QR factorization and orthogonal updates
+    /// solve the damped linearized problem. Dependent columns may give non-unique parameter estimates.
     /// Non-finite trial evaluations shrink the region. Callback exceptions propagate.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The function is null.</exception>
@@ -44,13 +44,13 @@ public static partial class LevenbergMarquardt
         return Fit(function, null, initialPoint, residualCount, options ?? s_default);
     }
 
-    /// <summary>Locally minimises half the sum of squared residuals using numerical derivatives.</summary>
+    /// <summary>Locally minimizes half the sum of squared residuals using numerical derivatives.</summary>
     /// <param name="function">Deterministic callback that fills the residual span on every call.</param>
     /// <param name="initialPoint">Nonempty, finite starting vector. The fit takes its own copy.</param>
     /// <param name="residualCount">Number of residuals returned by the callback.</param>
     /// <param name="options">Optional stopping tolerances, difference step and work limits.</param>
     /// <remarks>
-    /// Central differences normally use two extra evaluations per parameter at each linearisation.
+    /// Central differences normally use two extra evaluations per parameter at each linearization.
     /// A small nonzero parameter with zero estimated sensitivity gets a second pair of probes
     /// at the absolute difference step. If one side leaves the finite domain, the derivative
     /// uses the other side.
@@ -176,7 +176,7 @@ public static partial class LevenbergMarquardt
                     }
                 }
 
-                // The linearised model uses residuals of unit norm. Its trust radius
+                // The linearized model uses residuals of unit norm. Its trust radius
                 // and step are in units of ||r||, independent of the scale of the loss.
                 TensorPrimitives.Divide(residuals, -norm, _scratch);
                 var cosine = ScaleColumns(_scratch);

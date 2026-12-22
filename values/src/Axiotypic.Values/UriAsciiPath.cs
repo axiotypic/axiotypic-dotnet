@@ -56,7 +56,7 @@ public readonly partial struct UriAsciiPath
     public static int MaxSerializedCharLength => MaxLength;
 
     /// <summary>
-    /// Initialises a new <see cref="UriAsciiPath"/> from the supplied <see cref="AsciiString"/>, validating its contents.
+    /// Initializes a new <see cref="UriAsciiPath"/> from the supplied <see cref="AsciiString"/>, validating its contents.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="path"/> is not a valid <see cref="UriAsciiPath"/>.
@@ -66,7 +66,7 @@ public readonly partial struct UriAsciiPath
     }
 
     /// <summary>
-    /// Initialises a new <see cref="UriAsciiPath"/> by parsing the supplied string as ASCII.
+    /// Initializes a new <see cref="UriAsciiPath"/> by parsing the supplied string as ASCII.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -78,7 +78,7 @@ public readonly partial struct UriAsciiPath
     }
 
     /// <summary>
-    /// Initialises a new <see cref="UriAsciiPath"/> from the supplied ASCII memory region, validating its contents.
+    /// Initializes a new <see cref="UriAsciiPath"/> from the supplied ASCII memory region, validating its contents.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="path"/> is not a valid <see cref="UriAsciiPath"/>.

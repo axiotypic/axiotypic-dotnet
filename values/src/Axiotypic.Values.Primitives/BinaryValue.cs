@@ -23,14 +23,14 @@ public readonly partial record struct BinaryValue : ISpanFormattable, IUtf8SpanF
     public static readonly BinaryValue Empty;
 
     /// <summary>
-    /// Initialises a new <see cref="BinaryValue"/> with a copy of an array of bytes.
+    /// Initializes a new <see cref="BinaryValue"/> with a copy of an array of bytes.
     /// </summary>
     public BinaryValue(byte[] value) : this(value.AsSpan())
     {
     }
 
     /// <summary>
-    /// Initialises a new <see cref="BinaryValue"/> with a copy of a span of bytes.
+    /// Initializes a new <see cref="BinaryValue"/> with a copy of a span of bytes.
     /// </summary>
     public BinaryValue(ReadOnlySpan<byte> value)
     {

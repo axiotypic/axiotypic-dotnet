@@ -35,7 +35,7 @@ public class CatalogueEncodingTests
     }
 
     [Fact]
-    public void ALeadingBomCountsTowardsTheLimitAndIsNotWrittenBack()
+    public void ALeadingBomCountsTowardTheLimitAndIsNotWrittenBack()
     {
         byte[] bytes = [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(Empty)];
         using var stream = new MemoryStream(bytes);

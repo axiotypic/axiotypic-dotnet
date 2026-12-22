@@ -146,7 +146,7 @@ public sealed class FixedStepTests
     }
 
     [Fact]
-    public void Rk4PreservesFiniteUpdatesWhenTheUnnormalisedSumOverflows()
+    public void Rk4PreservesFiniteUpdatesWhenTheUnnormalizedSumOverflows()
     {
         var options = new OdeOptions { Method = OdeMethod.RK4, InitialStep = 0.25 };
         var result = Ode.Solve(static (_, _) => double.MaxValue, 0, 0, 0.25, options);

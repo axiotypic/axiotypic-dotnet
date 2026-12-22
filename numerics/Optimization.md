@@ -220,7 +220,7 @@ bracket has barely shrunk. An objective can therefore return infinity or NaN out
 Far from a minimum, the saved pairs can describe the wrong curvature. When a line search
 along a quasi-Newton direction fails, the solver drops the pairs and tries steepest descent
 once from the same point. A second failure in a row ends the search. The extra trials count
-towards `MaxEvaluations`.
+toward `MaxEvaluations`.
 
 | Option | Default | Effect |
 | --- | ---: | --- |
@@ -317,7 +317,7 @@ cost two extra calls per parameter at each linearization. When only one perturbe
 point gives finite residuals, the solver uses a one-sided difference.
 For a nonzero parameter smaller in magnitude than `DifferenceStep`, rounding can erase
 every difference. The solver then tries the absolute `DifferenceStep` once. All probes
-count towards the evaluation budget.
+count toward the evaluation budget.
 
 ```csharp
 void Residuals(ReadOnlySpan<double> point, Span<double> residuals)

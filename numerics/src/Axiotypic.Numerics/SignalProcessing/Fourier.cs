@@ -7,7 +7,7 @@ namespace Axiotypic.Numerics.SignalProcessing;
 
 /// <summary>One-dimensional discrete Fourier transforms and spectrum utilities.</summary>
 /// <remarks>
-/// The forward transform uses a negative exponent. The default normalisation divides only the inverse
+/// The forward transform uses a negative exponent. The default normalization divides only the inverse
 /// by the input length. Reuse a <see cref="FourierPlan"/> for repeated complex transforms of the same length.
 /// </remarks>
 public static partial class Fourier

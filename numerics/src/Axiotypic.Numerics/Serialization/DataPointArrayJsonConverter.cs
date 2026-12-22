@@ -8,7 +8,7 @@ using System.Text.Json.Serialization;
 namespace Axiotypic.Numerics.Serialization;
 
 /// <summary>
-/// JSON converter that serialises a <see cref="DataPoint{T}"/> as a two-element
+/// JSON converter that serializes a <see cref="DataPoint{T}"/> as a two-element
 /// array <c>[x, y]</c>.
 /// </summary>
 /// <remarks>

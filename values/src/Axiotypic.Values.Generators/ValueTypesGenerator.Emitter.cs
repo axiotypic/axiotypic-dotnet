@@ -22,7 +22,7 @@ public partial class ValueTypesGenerator
             var writer = new SourceWriter();
 
             // Only conversions, formatting and arithmetic use the guard. Equality and comparison
-            // must still work for an uninitialised instance.
+            // must still work for an uninitialized instance.
             var readValue = spec.RejectDefault ? GuardedValueMethodName + "()" : "_value";
 
             // A type can implement a generic-math interface explicitly and need not support arithmetic with int.

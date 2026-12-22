@@ -12,7 +12,7 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// A serializable sequence of values of known length of type <typeparamref name="T"/>,
-/// optionally named, labelled or categorised for use with a <see cref="DataFrame"/>.
+/// optionally named, labeled or categorized for use with a <see cref="DataFrame"/>.
 /// </summary>
 /// <typeparam name="T">
 /// One of the element types that <see cref="SeriesDataType"/> tags. The constraint cannot list
@@ -421,7 +421,7 @@ public class Series<T>
     /// <param name="start">Start index of the slice.</param>
     /// <param name="length">Length of the slice.</param>
     /// <param name="copy">
-    /// When <see langword="false"/> (the default behaviour of
+    /// When <see langword="false"/> (the default behavior of
     /// <see cref="Slice(int, int)"/>), the returned slice shares its
     /// <see cref="Categories"/> and <see cref="ValueLabels"/> references with the
     /// source. When <see langword="true"/>, the slice receives deep copies so that

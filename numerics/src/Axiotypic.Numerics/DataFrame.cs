@@ -10,8 +10,8 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// A set of related data, organised as a collection of columns (<see cref="Series"/>) of equal length,
-/// optimised for serialization.
+/// A set of related data, organized as a collection of columns (<see cref="Series"/>) of equal length,
+/// optimized for serialization.
 /// </summary>
 [JsonConverter(typeof(DataFrameJsonConverter))]
 [CollectionBuilder(typeof(DataFrame), nameof(Create))]

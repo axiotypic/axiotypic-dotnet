@@ -9,7 +9,7 @@ public enum UnitResolutionError
     /// <summary>The unit was found.</summary>
     None = 0,
 
-    /// <summary>The catalogue does not contain the code.</summary>
+    /// <summary>The catalog does not contain the code.</summary>
     UnsupportedCode = 1,
 
     /// <summary>The code is known only for another quantity kind.</summary>

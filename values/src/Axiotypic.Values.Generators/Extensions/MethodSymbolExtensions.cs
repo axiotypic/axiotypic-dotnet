@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis;
 namespace Axiotypic.Values.Generators.Extensions;
 
 /// <summary>
-/// Recognises the members a value type can declare for itself. Matching uses resolved types, so aliases,
+/// Recognizes the members a value type can declare for itself. Matching uses resolved types, so aliases,
 /// qualified names and nullable annotations make no difference, as they make none to a C# signature.
 /// </summary>
 internal static class MethodSymbolExtensions

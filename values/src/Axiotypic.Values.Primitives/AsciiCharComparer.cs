@@ -24,7 +24,7 @@ public abstract class AsciiCharComparer : IComparer<AsciiChar>, IEqualityCompare
     public static readonly AsciiCharComparer IgnoreCase = new AsciiCharComparerIgnoreCase();
 
     /// <summary>
-    /// Initialises the base comparer. Intended for derived-class use only.
+    /// Initializes the base comparer. Intended for derived-class use only.
     /// </summary>
     protected AsciiCharComparer()
     {

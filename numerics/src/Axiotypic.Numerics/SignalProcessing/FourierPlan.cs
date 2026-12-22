@@ -136,7 +136,7 @@ public sealed class FourierPlan
             _ => throw new ArgumentOutOfRangeException(nameof(normalization)),
         };
 
-    // Exact powers of two leave headroom for unnormalised intermediate sums,
+    // Exact powers of two leave headroom for unnormalized intermediate sums,
     // and lift subnormal signals into the normal range before multiplying by roots.
     internal static double InputScale(double maximum) => maximum > 1e260 ? Math.ScaleB(1, -160)
         : maximum is > 0 and < 1e-260 ? Math.ScaleB(1, 160) : 1;

@@ -10,7 +10,7 @@ namespace Axiotypic.Numerics;
 /// <summary>
 /// A 2-D data point augmented with <see cref="High"/> and <see cref="Low"/>
 /// values describing a range around it — for example, an OHLC candle, an
-/// error bar, or a confidence interval. JSON-serialised as
+/// error bar, or a confidence interval. JSON-serialized as
 /// <c>{ "x": …, "y": …, "h": …, "l": … }</c>. All four properties are required when reading.
 /// </summary>
 /// <typeparam name="T">The numeric type used for all four values.</typeparam>
@@ -18,7 +18,7 @@ public readonly record struct HighLowDataPoint<T> : IHighLowDataPoint<T>
     where T : struct, INumber<T>
 {
     /// <summary>
-    /// Initialises a new <see cref="HighLowDataPoint{T}"/>.
+    /// Initializes a new <see cref="HighLowDataPoint{T}"/>.
     /// </summary>
     /// <param name="x">The X coordinate.</param>
     /// <param name="y">The Y coordinate.</param>

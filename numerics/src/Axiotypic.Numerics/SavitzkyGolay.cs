@@ -31,7 +31,7 @@ public enum SavitzkyGolayMode
 /// <summary>A reusable local polynomial smoother or differentiator for equally spaced samples.</summary>
 /// <remarks>
 /// One pivoted Householder QR factorization supplies the coefficients and both end fits.
-/// Odd windows centre on the current sample. Even windows centre half a step to its right.
+/// Odd windows center on the current sample. Even windows center half a step to its right.
 /// </remarks>
 public sealed class SavitzkyGolay
 {
@@ -52,14 +52,14 @@ public sealed class SavitzkyGolay
         PolynomialOrder = polynomialOrder;
         Derivative = derivative;
         Delta = delta;
-        _radius = Math.Max(1, Centre);
+        _radius = Math.Max(1, Center);
 
         // The coordinates lie in [-1, 1] regardless of sampling interval.
         var columns = polynomialOrder + 1;
         var design = new double[checked(windowLength * columns)];
         for (var i = 0; i < windowLength; i++)
         {
-            var t = (i - Centre) / _radius;
+            var t = (i - Center) / _radius;
             var power = 1.0;
             for (var j = 0; j < columns; j++)
             {
@@ -93,8 +93,8 @@ public sealed class SavitzkyGolay
         }
 
         _derivativeScale = scale;
-        _weights = Weights(Centre);
-        // Reflection fixes the parity exactly, including a zero centre for odd derivatives.
+        _weights = Weights(Center);
+        // Reflection fixes the parity exactly, including a zero center for odd derivatives.
         for (var i = 0; i < windowLength / 2; i++)
         {
             var j = windowLength - 1 - i;
@@ -126,10 +126,10 @@ public sealed class SavitzkyGolay
     /// <summary>Spacing between successive samples.</summary>
     public double Delta { get; }
 
-    /// <summary>Centred coefficients in dot-product order, from the oldest to the newest sample.</summary>
+    /// <summary>Centered coefficients in dot-product order, from the oldest to the newest sample.</summary>
     public ReadOnlySpan<double> Coefficients => _coefficients;
 
-    private double Centre => (WindowLength - 1) * 0.5;
+    private double Center => (WindowLength - 1) * 0.5;
 
     /// <summary>Fits a filter with a positive window length and a nonnegative degree smaller than the window.</summary>
     /// <remarks>Spacing must be finite and positive. A derivative above the degree gives zero.</remarks>
@@ -156,7 +156,7 @@ public sealed class SavitzkyGolay
             throw new ArgumentOutOfRangeException(nameof(position));
         }
 
-        return position == Centre || Derivative >= PolynomialOrder
+        return position == Center || Derivative >= PolynomialOrder
             ? Coefficients.ToArray() : ScaleCoefficients(Weights(position));
     }
 
@@ -182,7 +182,7 @@ public sealed class SavitzkyGolay
 
         // For A P = Q R and derivative functional f, the dot weights are
         // Q R⁻ᵀ Pᵀ f. Apply the stored reflectors to the zero-padded solution.
-        var t = (position - Centre) / _radius;
+        var t = (position - Center) / _radius;
         for (var j = 0; j <= PolynomialOrder; j++)
         {
             var degree = _qr.ColumnPermutation[j];
@@ -320,16 +320,16 @@ public sealed class SavitzkyGolay
             var i = first;
             if (Vector256.IsHardwareAccelerated && Fma.IsSupported)
             {
-                i = CentreValues256(values, destination, first, end, left, checkScale);
+                i = CenterValues256(values, destination, first, end, left, checkScale);
             }
             else if (Vector128.IsHardwareAccelerated && (Fma.IsSupported || AdvSimd.Arm64.IsSupported))
             {
-                i = CentreValues128(values, destination, first, end, left, checkScale);
+                i = CenterValues128(values, destination, first, end, left, checkScale);
             }
 
             for (; i < end; i++)
             {
-                destination[i] = CentreValue(values.Slice(i - left, WindowLength), checkScale);
+                destination[i] = CenterValue(values.Slice(i - left, WindowLength), checkScale);
             }
         }
 
@@ -382,7 +382,7 @@ public sealed class SavitzkyGolay
             return window[0];
         }
 
-        return CentreValue(window, checkScale: true);
+        return CenterValue(window, checkScale: true);
 
         static long Modulo(long x, long period) => ((x % period) + period) % period;
 
@@ -401,7 +401,7 @@ public sealed class SavitzkyGolay
 
     // Subtract a local origin before applying the filter. A constant signal
     // then has exactly zero derivative, even at very large offsets.
-    private double CentreValue(ReadOnlySpan<double> window, bool checkScale)
+    private double CenterValue(ReadOnlySpan<double> window, bool checkScale)
     {
         var exponent = 0;
         if (checkScale)
@@ -431,8 +431,8 @@ public sealed class SavitzkyGolay
         {
             if (int.IsOddInteger(Derivative))
             {
-                // Subtracting a very large centre sample can erase both
-                // neighbours. In an odd window its weight is exactly zero.
+                // Subtracting a very large center sample can erase both
+                // neighbors. In an odd window its weight is exactly zero.
                 var dot = SpectralProduct.Dot(_weights, window);
                 return ScaleDerivative(dot.Value, dot.Exponent);
             }
@@ -501,11 +501,11 @@ public sealed class SavitzkyGolay
     }
 
     // Evaluates successive complete windows in the lanes of two vectors and returns the first output not
-    // written. Each lane repeats the unscaled sums of CentreValue, with the same fused multiply-adds in the
-    // same order, so it gives the same bits. When CentreValue might rescale any of the windows or sum it
-    // without an origin, Finish evaluates each of them again with CentreValue. Two independent sums keep
+    // written. Each lane repeats the unscaled sums of CenterValue, with the same fused multiply-adds in the
+    // same order, so it gives the same bits. When CenterValue might rescale any of the windows or sum it
+    // without an origin, Finish evaluates each of them again with CenterValue. Two independent sums keep
     // both multiply-add units busy.
-    private int CentreValues256(ReadOnlySpan<double> values, Span<double> destination, int first, int end, int left,
+    private int CenterValues256(ReadOnlySpan<double> values, Span<double> destination, int first, int end, int left,
         bool checkScale)
     {
         var count = Vector256<double>.Count;
@@ -556,8 +556,8 @@ public sealed class SavitzkyGolay
         return i;
     }
 
-    // The 128-bit form of CentreValues256.
-    private int CentreValues128(ReadOnlySpan<double> values, Span<double> destination, int first, int end, int left,
+    // The 128-bit form of CenterValues256.
+    private int CenterValues128(ReadOnlySpan<double> values, Span<double> destination, int first, int end, int left,
         bool checkScale)
     {
         var count = Vector128<double>.Count;
@@ -611,7 +611,7 @@ public sealed class SavitzkyGolay
     // Completes the outputs of the windows that start in the first results.Length samples. The samples
     // span every window, so their magnitude range bounds the range of each one. When that range needs
     // neither a scaled sum nor one without an origin, no window does, and only the derivative scale remains.
-    // Otherwise CentreValue evaluates each window again.
+    // Otherwise CenterValue evaluates each window again.
     private void Finish(ReadOnlySpan<double> samples, Span<double> results, bool checkScale)
     {
         if (checkScale)
@@ -621,7 +621,7 @@ public sealed class SavitzkyGolay
             {
                 for (var j = 0; j < results.Length; j++)
                 {
-                    results[j] = CentreValue(samples.Slice(j, WindowLength), checkScale: true);
+                    results[j] = CenterValue(samples.Slice(j, WindowLength), checkScale: true);
                 }
 
                 return;
@@ -734,7 +734,7 @@ public sealed class SavitzkyGolay
         _qr.Solve(window, polynomial);
         for (var i = 0; i < destination.Length; i++)
         {
-            var t = (i + start - Centre) / _radius;
+            var t = (i + start - Center) / _radius;
             var y = 0.0;
             for (var j = PolynomialOrder; j >= Derivative; j--)
             {

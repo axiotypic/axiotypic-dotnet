@@ -51,7 +51,7 @@ public sealed class UnitOfVolume : UnitOfMeasure<double>, IRepeatableHash64
     /// Parses the name of a unit of volume, such as "litre" or "cubic meter", or a symbol, such as "L", "mL", "cm³", "cc" or
     /// "m3". Case is ignored in a name but not in a symbol, except that the litre can be "L" or "l".
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a recognised unit.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a recognized unit.</exception>
     public static UnitOfVolume Parse(string nameOrAbbreviation)
     {
         ArgumentException.ThrowIfNullOrEmpty(nameOrAbbreviation);

@@ -143,7 +143,7 @@ internal struct ExactProductSum
         _sum = quotient;
     }
 
-    // Truncate the scaled quotient towards zero, without rounding either
+    // Truncate the scaled quotient toward zero, without rounding either
     // operand to double first. The divisor must be nonzero.
     internal readonly BigInteger DivideToFixedPoint(in ExactProductSum divisor, int fractionalBits)
     {

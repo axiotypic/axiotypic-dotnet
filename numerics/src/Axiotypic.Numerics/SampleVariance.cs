@@ -21,20 +21,20 @@ internal readonly struct SampleVariance
     }
 
     /// <summary>Divides the sum of the squared deviations of a non-empty sample by <paramref name="divisor"/>.</summary>
-    public static SampleVariance Create<T>(ReadOnlySpan<T> span, double divisor, T? centre = null)
+    public static SampleVariance Create<T>(ReadOnlySpan<T> span, double divisor, T? center = null)
         where T : struct, INumberBase<T>
     {
-        return FloatingReduction.Apply<T, SampleVariance, Variance<T>>(span, new(divisor, centre));
+        return FloatingReduction.Apply<T, SampleVariance, Variance<T>>(span, new(divisor, center));
     }
 
-    private readonly struct Variance<TSource>(double divisor, TSource? centre) : FloatingReduction.IOperation<SampleVariance>
+    private readonly struct Variance<TSource>(double divisor, TSource? center) : FloatingReduction.IOperation<SampleVariance>
         where TSource : struct, INumberBase<TSource>
     {
         public SampleVariance Missing => new(double.NaN, 0);
 
         public SampleVariance Invoke<T>(ReadOnlySpan<T> values) where T : struct, INumberBase<T>
         {
-            if (centre is not { } value)
+            if (center is not { } value)
             {
                 return CreateCore(values, divisor);
             }
@@ -80,43 +80,43 @@ internal readonly struct SampleVariance
         }
 
         // This takes several more passes, so it serves only the samples that need it.
-        var centre = new SampleCentre<T, double>(span);
+        var center = new SampleCenter<T, double>(span);
         squares = 0.0;
 
         foreach (var item in span)
         {
-            var deviation = centre.GetDeviation(item);
+            var deviation = center.GetDeviation(item);
             squares += deviation * deviation;
         }
 
-        return new(squares / divisor, centre.Exponent);
+        return new(squares / divisor, center.Exponent);
     }
 
-    /// <summary>Uses the supplied centre, so the deviations need not add up to zero.</summary>
-    private static SampleVariance CreateCore<T>(ReadOnlySpan<T> span, double divisor, T centre)
+    /// <summary>Uses the supplied center, so the deviations need not add up to zero.</summary>
+    private static SampleVariance CreateCore<T>(ReadOnlySpan<T> span, double divisor, T center)
         where T : struct, INumberBase<T>
     {
-        var squares = SumSquares(span, centre, 1.0);
+        var squares = SumSquares(span, center, 1.0);
 
         // A factor of 2³² in the squares covers every possible span length. At the other end, 2⁶⁴
         // brings any square that can affect the result out of the subnormal range.
         if (double.IsPositiveInfinity(squares))
         {
-            return new(SumSquares(span, centre, 1.0 / (1 << 16)) / divisor, 16);
+            return new(SumSquares(span, center, 1.0 / (1 << 16)) / divisor, 16);
         }
 
         return squares < 1e-280
-            ? new(SumSquares(span, centre, 1L << 32) / divisor, -32)
+            ? new(SumSquares(span, center, 1L << 32) / divisor, -32)
             : new(squares / divisor, 0);
     }
 
-    private static double SumSquares<T>(ReadOnlySpan<T> span, T centre, double scale)
+    private static double SumSquares<T>(ReadOnlySpan<T> span, T center, double scale)
         where T : struct, INumberBase<T>
     {
-        var mean = NumericsNumberHelper.ConvertInputChecked<T, double>(centre);
+        var mean = NumericsNumberHelper.ConvertInputChecked<T, double>(center);
         if (double.IsNaN(mean))
         {
-            // Subtracting a non-real centre before conversion could cancel its imaginary part.
+            // Subtracting a non-real center before conversion could cancel its imaginary part.
             return double.NaN;
         }
 
@@ -129,8 +129,8 @@ internal readonly struct SampleVariance
         foreach (var item in span)
         {
             var difference = !NumericsNumberHelper.ConvertsExactlyToDouble<T>()
-                && T.IsNegative(item) == T.IsNegative(centre)
-                ? NumericsNumberHelper.SubtractSameSign(item, centre)
+                && T.IsNegative(item) == T.IsNegative(center)
+                ? NumericsNumberHelper.SubtractSameSign(item, center)
                 : NumericsNumberHelper.ConvertInputChecked<T, double>(item) - mean;
             var deviation = difference * scale;
             squares += deviation * deviation;

@@ -27,7 +27,7 @@ public readonly record struct AgeInMonths : ISpanFormattable, ISpanParsable<AgeI
     public static readonly AgeInMonths Zero;
 
     /// <summary>
-    /// Initialises a new <see cref="AgeInMonths"/> from a number of years and additional months.
+    /// Initializes a new <see cref="AgeInMonths"/> from a number of years and additional months.
     /// </summary>
     /// <exception cref="OverflowException">The total number of months is outside the range of <see cref="int"/>.</exception>
     public AgeInMonths(int years, int months) : this(checked((int)((years * 12L) + months)))
@@ -35,7 +35,7 @@ public readonly record struct AgeInMonths : ISpanFormattable, ISpanParsable<AgeI
     }
 
     /// <summary>
-    /// Initialises a new <see cref="AgeInMonths"/> from a total number of months.
+    /// Initializes a new <see cref="AgeInMonths"/> from a total number of months.
     /// </summary>
     public AgeInMonths(int totalMonths)
     {

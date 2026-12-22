@@ -9,14 +9,14 @@ namespace Axiotypic.Numerics;
 /// Measures how far each value of a sample lies from the mean, divided by a power of two that brings the largest
 /// values near one. Skewness, kurtosis and correlation do not depend on the scale, and their powers stay in range.
 /// </summary>
-internal readonly struct SampleCentre<T, TResult>
+internal readonly struct SampleCenter<T, TResult>
     where T : struct, INumberBase<T>
     where TResult : struct, IFloatingPointIeee754<TResult>
 {
     private readonly T _origin;
     private readonly TResult _mean;
 
-    public SampleCentre(ReadOnlySpan<T> span, bool aboutZero = false)
+    public SampleCenter(ReadOnlySpan<T> span, bool aboutZero = false)
     {
         _origin = T.Zero;
         Exponent = 0;

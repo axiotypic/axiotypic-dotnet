@@ -25,9 +25,9 @@ internal readonly struct BetaFunction
 
     /// <summary>Gets <c>xᵃ yᵇ / B(a, b)</c> times a factor and over a divisor.</summary>
     /// <param name="x">The argument.</param>
-    /// <param name="y">One less <paramref name="x"/>, which the caller can calculate without cancelling.</param>
+    /// <param name="y">One less <paramref name="x"/>, which the caller can calculate without canceling.</param>
     /// <param name="excess">
-    /// <c>b x - a y</c>, which the caller can calculate without cancelling when the argument is close to its mean.
+    /// <c>b x - a y</c>, which the caller can calculate without canceling when the argument is close to its mean.
     /// </param>
     /// <param name="factor">The factor.</param>
     /// <param name="divisor">The divisor.</param>
@@ -70,9 +70,9 @@ internal readonly struct BetaFunction
 
     /// <summary>Gets the lower and the upper regularized incomplete beta function.</summary>
     /// <param name="x">The argument, between 0 and 1.</param>
-    /// <param name="y">One less <paramref name="x"/>, which the caller can calculate without cancelling.</param>
+    /// <param name="y">One less <paramref name="x"/>, which the caller can calculate without canceling.</param>
     /// <param name="excess">
-    /// <c>b x - a y</c>, which the caller can calculate without cancelling when the argument is close to its mean.
+    /// <c>b x - a y</c>, which the caller can calculate without canceling when the argument is close to its mean.
     /// </param>
     /// <param name="whole">What the two add up to, which is one or a power of two.</param>
     public (double Lower, double Upper) Tails(double x, double y, double excess, double whole)

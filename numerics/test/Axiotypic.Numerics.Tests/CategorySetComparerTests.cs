@@ -62,9 +62,9 @@ public sealed class CategorySetComparerTests
     }
 
     private static readonly IEqualityComparer<double> ZeroForMissing = EqualityComparer<double>.Create(
-        (x, y) => Normalise(x) == Normalise(y), x => Normalise(x).GetHashCode());
+        (x, y) => Normalize(x) == Normalize(y), x => Normalize(x).GetHashCode());
 
-    private static double Normalise(double x) => double.IsNaN(x) ? 0.0 : x;
+    private static double Normalize(double x) => double.IsNaN(x) ? 0.0 : x;
 
     private sealed class NumericStages(IEqualityComparer<double> comparer) : HashSet<double>(comparer), IReadOnlyCategorySet<double>
     {
@@ -144,7 +144,7 @@ public sealed class CategorySetComparerTests
     }
 
     [Fact]
-    public void WithoutAnOptIn_UnrecognisedSetsStillCopyWithDefaultEquality()
+    public void WithoutAnOptIn_UnrecognizedSetsStillCopyWithDefaultEquality()
     {
         var source = new ThirdPartySet { "low", "high" };
         var set = new CategorySet<string>(source);

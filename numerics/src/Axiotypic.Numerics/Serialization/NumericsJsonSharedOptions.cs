@@ -10,7 +10,7 @@ namespace Axiotypic.Numerics.Serialization;
 
 /// <summary>
 /// Pre-configured <see cref="JsonSerializerOptions"/> sets for Numerics JSON
-/// serialization. Two flavours: a reflection-based one that uses runtime
+/// serialization. Two flavors: a reflection-based one that uses runtime
 /// converters, and a source-generated one (<see cref="SourceGenerated"/>) that
 /// is AOT-safe.
 /// </summary>

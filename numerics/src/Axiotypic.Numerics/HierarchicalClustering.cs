@@ -7,11 +7,11 @@ using System.Numerics.Tensors;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Builds an agglomerative hierarchy using a nearest-neighbour chain and a condensed distance matrix.
+/// Builds an agglomerative hierarchy using a nearest-neighbor chain and a condensed distance matrix.
 /// </summary>
 /// <remarks>
 /// Each row is one observation. Distances must be finite and nonnegative. Time and space are quadratic
-/// in the number of observations. On ties the previous neighbour in the chain is preferred, then the
+/// in the number of observations. On ties the previous neighbor in the chain is preferred, then the
 /// lowest active slot. The merged cluster keeps the higher slot.
 /// </remarks>
 public static class HierarchicalClustering
@@ -77,7 +77,7 @@ public static class HierarchicalClustering
                 chain[length++] = Array.FindIndex(sizes, static size => size != 0);
             }
 
-            // Extend until the last two clusters are mutual nearest neighbours. Keeping the prefix
+            // Extend until the last two clusters are mutual nearest neighbors. Keeping the prefix
             // avoids rediscovering the whole chain after each merge.
             int a, b;
             double height;
