@@ -156,8 +156,8 @@ vectors it produced. A picture replays through any renderer that can fill a path
 
 1. **Plot first.** Lay out the irregular scatter and the ordered bars from the
    [plotting examples](plotting-plan.md#check-the-inputs-today). Measure labels, choose ticks and
-   project points in Plot. Return a `Picture` alongside the chart's own table, transforms and hit
-   index. Write that picture as SVG and replay it through the raster prototype without preparing
+   project points in Plot. Return a `Picture` alongside the chart's own table and transforms.
+   Write that picture as SVG and replay it through the raster prototype without preparing
    another figure.
 2. **A report label.** Fit a name and a right-aligned value inside a fixed rectangle, draw a rule
    and an icon, then place the same label at two translations. This tests baseline alignment,
