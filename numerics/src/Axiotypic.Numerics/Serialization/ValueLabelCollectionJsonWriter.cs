@@ -15,124 +15,21 @@ internal static class ValueLabelCollectionJsonWriter
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(labels);
 
-        switch (labels)
+        // The interface does not name the value type, so ask each codec.
+        foreach (var codec in SeriesJsonCodec.All)
         {
-            case IReadOnlyValueLabelCollection<int> intValueLabel:
-                WriteCollection(writer, intValueLabel, options);
+            if (codec.TryWriteLabels(writer, labels, options))
+            {
                 return;
-            case IReadOnlyValueLabelCollection<long> longValueLabel:
-                WriteCollection(writer, longValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<float> floatValueLabel:
-                WriteCollection(writer, floatValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<double> doubleValueLabel:
-                WriteCollection(writer, doubleValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<decimal> decimalValueLabel:
-                WriteCollection(writer, decimalValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<Half> halfValueLabel:
-                WriteCollection(writer, halfValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<uint> uintValueLabel:
-                WriteCollection(writer, uintValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<ulong> ulongValueLabel:
-                WriteCollection(writer, ulongValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<DateTime64> dateTime64ValueLabel:
-                WriteCollection(writer, dateTime64ValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<short> shortValueLabel:
-                WriteCollection(writer, shortValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<ushort> ushortValueLabel:
-                WriteCollection(writer, ushortValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<sbyte> sbyteValueLabel:
-                WriteCollection(writer, sbyteValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<byte> byteValueLabel:
-                WriteCollection(writer, byteValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<Int128>:
-                throw JsonExceptionHelper.WideIntegerNotSupported();
-            case IReadOnlyValueLabelCollection<UInt128>:
-                throw JsonExceptionHelper.WideIntegerNotSupported();
-            case IReadOnlyValueLabelCollection<string> stringValueLabel:
-                WriteCollection(writer, stringValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<char> charValueLabel:
-                WriteCollection(writer, charValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<bool> boolValueLabel:
-                WriteCollection(writer, boolValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<DateTime> dateTimeValueLabel:
-                WriteCollection(writer, dateTimeValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<DateTimeOffset> dateTimeOffsetValueLabel:
-                WriteCollection(writer, dateTimeOffsetValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<NaInt<int>> naIntValueLabel:
-                WriteCollection(writer, naIntValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<NaInt<long>> naLongValueLabel:
-                WriteCollection(writer, naLongValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<NaFloat<float>> naFloatValueLabel:
-                WriteCollection(writer, naFloatValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<NaFloat<double>> naDoubleValueLabel:
-                WriteCollection(writer, naDoubleValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<NaFloat<Half>> naHalfValueLabel:
-                WriteCollection(writer, naHalfValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<NaInt<uint>> naUIntValueLabel:
-                WriteCollection(writer, naUIntValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<NaInt<ulong>> naULongValueLabel:
-                WriteCollection(writer, naULongValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<NaInt<DateTime64>> naDateTime64ValueLabel:
-                WriteCollection(writer, naDateTime64ValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<NaInt<short>> naShortValueLabel:
-                WriteCollection(writer, naShortValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<NaInt<ushort>> naUShortValueLabel:
-                WriteCollection(writer, naUShortValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<NaInt<sbyte>> naSByteValueLabel:
-                WriteCollection(writer, naSByteValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<NaInt<byte>> naByteValueLabel:
-                WriteCollection(writer, naByteValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<NaInt<Int128>>:
-                throw JsonExceptionHelper.WideIntegerNotSupported();
-            case IReadOnlyValueLabelCollection<NaInt<UInt128>>:
-                throw JsonExceptionHelper.WideIntegerNotSupported();
-            case IReadOnlyValueLabelCollection<NaValue<string>> naStringValueLabel:
-                WriteCollection(writer, naStringValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<NaValue<char>> naCharValueLabel:
-                WriteCollection(writer, naCharValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<NaValue<bool>> naBoolValueLabel:
-                WriteCollection(writer, naBoolValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<NaValue<DateTime>> naDateTimeValueLabel:
-                WriteCollection(writer, naDateTimeValueLabel, options);
-                return;
-            case IReadOnlyValueLabelCollection<NaValue<DateTimeOffset>> naDateTimeOffsetValueLabel:
-                WriteCollection(writer, naDateTimeOffsetValueLabel, options);
-                return;
-            default:
-                throw new JsonException("Unsupported series type");
+            }
         }
+
+        throw labels is IReadOnlyValueLabelCollection<Int128>
+                or IReadOnlyValueLabelCollection<UInt128>
+                or IReadOnlyValueLabelCollection<NaInt<Int128>>
+                or IReadOnlyValueLabelCollection<NaInt<UInt128>>
+            ? JsonExceptionHelper.WideIntegerNotSupported()
+            : new JsonException("Unsupported series type");
     }
 
     public static void WriteCollection<T>(

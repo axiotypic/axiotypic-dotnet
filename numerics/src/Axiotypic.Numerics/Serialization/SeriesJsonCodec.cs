@@ -2,12 +2,14 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Frozen;
+using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Text.Json;
 
 namespace Axiotypic.Numerics.Serialization;
 
-/// <summary>Reads the parts of a series, and one value, for the element type that a data-type tag names.</summary>
+/// <summary>Reads and writes the parts of a series, and one value, for one element type.</summary>
 internal abstract class SeriesJsonCodec
 {
     // Every element type that JSON supports. Naming each closed type lets trimming and native
@@ -55,13 +57,22 @@ internal abstract class SeriesJsonCodec
 
     protected abstract SeriesDataType DataType { get; }
 
+    /// <summary>Gets a codec for each element type that JSON supports.</summary>
+    public static ImmutableArray<SeriesJsonCodec> All => s_codecs.Values;
+
     /// <summary>Gets the codec for <paramref name="dataType"/>.</summary>
     /// <exception cref="JsonException">JSON does not support the type.</exception>
     public static SeriesJsonCodec Get(SeriesDataType dataType)
     {
-        return s_codecs.TryGetValue(dataType, out var codec)
+        return TryGet(dataType, out var codec)
             ? codec
             : throw new JsonException($"Unsupported data type: {dataType}");
+    }
+
+    /// <summary>Gets the codec for <paramref name="dataType"/>, if JSON supports the type.</summary>
+    public static bool TryGet(SeriesDataType dataType, [NotNullWhen(true)] out SeriesJsonCodec? codec)
+    {
+        return s_codecs.TryGetValue(dataType, out codec);
     }
 
     /// <summary>Gets the codec for the type that the tag <paramref name="label"/> names.</summary>
@@ -76,6 +87,17 @@ internal abstract class SeriesJsonCodec
     public abstract SeriesValue ReadValue(ref Utf8JsonReader reader);
 
     public abstract void WriteValue(Utf8JsonWriter writer, SeriesValue value, JsonSerializerOptions options);
+
+    /// <summary>Writes <paramref name="series"/> if this codec is for its element type.</summary>
+    public abstract bool TryWriteValues(Utf8JsonWriter writer, IReadOnlySeries series, JsonSerializerOptions options);
+
+    /// <summary>Writes <paramref name="categorySet"/> if this codec is for its element type.</summary>
+    public abstract bool TryWriteCategorySet(
+        Utf8JsonWriter writer, IReadOnlyCategorySet categorySet, JsonSerializerOptions options);
+
+    /// <summary>Writes <paramref name="labels"/> if this codec is for their value type.</summary>
+    public abstract bool TryWriteLabels(
+        Utf8JsonWriter writer, IReadOnlyValueLabelCollection labels, JsonSerializerOptions options);
 
     public abstract Series ReadValues(ref Utf8JsonReader reader, int length, SeriesJsonFormat format);
 
@@ -121,6 +143,41 @@ internal sealed class SeriesJsonCodec<T>(
     public override void WriteValue(Utf8JsonWriter writer, SeriesValue value, JsonSerializerOptions options)
     {
         SeriesValuesJsonWriter.WriteValue(writer, getValue(value), options);
+    }
+
+    public override bool TryWriteValues(Utf8JsonWriter writer, IReadOnlySeries series, JsonSerializerOptions options)
+    {
+        if (series is not IReadOnlySeries<T> typed)
+        {
+            return false;
+        }
+
+        SeriesValuesJsonWriter.WriteValues(writer, typed, options);
+        return true;
+    }
+
+    public override bool TryWriteCategorySet(
+        Utf8JsonWriter writer, IReadOnlyCategorySet categorySet, JsonSerializerOptions options)
+    {
+        if (categorySet is not IReadOnlyCategorySet<T> typed)
+        {
+            return false;
+        }
+
+        CategorySetJsonWriter.WriteCategorySet(writer, typed, options);
+        return true;
+    }
+
+    public override bool TryWriteLabels(
+        Utf8JsonWriter writer, IReadOnlyValueLabelCollection labels, JsonSerializerOptions options)
+    {
+        if (labels is not IReadOnlyValueLabelCollection<T> typed)
+        {
+            return false;
+        }
+
+        ValueLabelCollectionJsonWriter.WriteCollection(writer, typed, options);
+        return true;
     }
 
     public override Series ReadValues(ref Utf8JsonReader reader, int length, SeriesJsonFormat format)
