@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -27,11 +28,21 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// </remarks>
 public sealed class ChangeFeedBatchProcessor
 {
+    // Cosmos refuses an item with more than 128 levels of objects and arrays. The record around the document
+    // is one of them.
+    private const int MaxQuarantinedDocumentLevels = 127;
+
+    // Cosmos refuses an item of more than 2 MB. This leaves room for the properties that it adds.
+    private const int MaxRecordBytes = 2_000_000;
+
+    // Limits the text that a record copies from an exception or from the document's type.
+    private const int MaxTextLength = 1024;
+
     private readonly string _processorName;
     private readonly ChangeFeedHostOptions _options;
     private readonly IChangeFeedQuarantineStore _quarantineStore;
     private readonly IChangeFeedFailureClassifier _classifier;
-    private readonly IChangeFeedMetrics _metrics;
+    private readonly GuardedChangeFeedMetrics _metrics;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger _logger;
 
@@ -66,7 +77,7 @@ public sealed class ChangeFeedBatchProcessor
         _options = options;
         _quarantineStore = quarantineStore;
         _classifier = classifier;
-        _metrics = metrics;
+        _metrics = new GuardedChangeFeedMetrics(metrics, processorName, logger);
         _timeProvider = timeProvider;
         _logger = logger;
     }
@@ -155,10 +166,10 @@ public sealed class ChangeFeedBatchProcessor
 
         for (var attempt = 1; ; attempt++)
         {
-            try
-            {
-                await itemProcessor.ProcessAsync(item, cancellationToken).ConfigureAwait(false);
+            var exception = await TryProcessAsync(itemProcessor, item, cancellationToken).ConfigureAwait(false);
 
+            if (exception is null)
+            {
                 _metrics.RecordProcessed(_processorName);
 
                 if (provenance.Timestamp is { } timestamp)
@@ -173,66 +184,84 @@ public sealed class ChangeFeedBatchProcessor
 
                 return;
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+
+            // The item processor's own classification comes before the classifier's.
+            var kind = exception is ChangeFeedItemException classified
+                ? classified.Kind
+                : _classifier.Classify(exception);
+
+            attempts ??= [];
+            attempts.Add(new ChangeFeedProcessingAttempt
             {
-                throw;
+                Attempt = attempt,
+                At = _timeProvider.GetUtcNow(),
+                Kind = kind,
+                ErrorType = exception.GetType().FullName ?? exception.GetType().Name,
+                Error = BoundedMessage(exception.Message),
+            });
+
+            if (kind == ChangeFeedItemFailureKind.Permanent)
+            {
+                ChangeFeedLog.QuarantiningPermanentFailure(
+                    _logger, _processorName, provenance.Id, Shorten(provenance.DocumentType) ?? "(none)", exception);
+
+                await QuarantineAsync(
+                    document,
+                    provenance,
+                    attempts,
+                    reason: BoundedMessage(exception.Message),
+                    reasonKind: "permanent",
+                    documentHash: QuarantinedChangeFeedItem.ComputeDocumentHash(document),
+                    cancellationToken).ConfigureAwait(false);
+
+                return;
             }
-#pragma warning disable CA1031 // Do not catch general exception types
-            // The item processor can throw anything. The classifier decides what to do about it.
-            catch (Exception exception)
+
+            if (attempt >= _options.MaxAttempts)
+            {
+                ChangeFeedLog.BatchFailedAfterRetries(_logger, _processorName, provenance.Id, attempt);
+
+                throw new ChangeFeedBatchFailedException(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Processor '{_processorName}' could not project item '{provenance.Id}' after {attempt} attempts. The batch was not checkpointed and will be redelivered."),
+                    exception);
+            }
+
+            _metrics.RecordRetry(_processorName);
+
+            var delay = NextRetryDelay(attempt);
+
+            ChangeFeedLog.RetryingItem(_logger, _processorName, provenance.Id, attempt, delay, exception);
+
+            if (delay > TimeSpan.Zero)
+            {
+                await Task.Delay(delay, _timeProvider, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    // Returns what the item processor threw. Nothing else belongs in the try block, because a failure there
+    // would be recorded as the item's.
+    private static async ValueTask<Exception?> TryProcessAsync(
+        IChangeFeedItemProcessor itemProcessor,
+        ChangeFeedItem item,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await itemProcessor.ProcessAsync(item, cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // Do not catch general exception types. The item processor can throw anything.
+        catch (Exception exception)
 #pragma warning restore CA1031
-            {
-                var kind = _classifier.Classify(exception);
-
-                attempts ??= [];
-                attempts.Add(new ChangeFeedProcessingAttempt
-                {
-                    Attempt = attempt,
-                    At = _timeProvider.GetUtcNow(),
-                    Kind = kind,
-                    ErrorType = exception.GetType().FullName ?? exception.GetType().Name,
-                    Error = BoundedMessage(exception.Message),
-                });
-
-                if (kind == ChangeFeedItemFailureKind.Permanent)
-                {
-                    ChangeFeedLog.QuarantiningPermanentFailure(
-                        _logger, _processorName, provenance.Id, provenance.DocumentType ?? "(none)", exception);
-
-                    await QuarantineAsync(
-                        document,
-                        provenance,
-                        attempts,
-                        reason: BoundedMessage(exception.Message),
-                        reasonKind: "permanent",
-                        documentHash: QuarantinedChangeFeedItem.ComputeDocumentHash(document),
-                        cancellationToken).ConfigureAwait(false);
-
-                    return;
-                }
-
-                if (attempt >= _options.MaxAttempts)
-                {
-                    ChangeFeedLog.BatchFailedAfterRetries(_logger, _processorName, provenance.Id, attempt);
-
-                    throw new ChangeFeedBatchFailedException(
-                        string.Create(
-                            CultureInfo.InvariantCulture,
-                            $"Processor '{_processorName}' could not project item '{provenance.Id}' after {attempt} attempts. The batch was not checkpointed and will be redelivered."),
-                        exception);
-                }
-
-                _metrics.RecordRetry(_processorName);
-
-                var delay = NextRetryDelay(attempt);
-
-                ChangeFeedLog.RetryingItem(_logger, _processorName, provenance.Id, attempt, delay, exception);
-
-                if (delay > TimeSpan.Zero)
-                {
-                    await Task.Delay(delay, _timeProvider, cancellationToken).ConfigureAwait(false);
-                }
-            }
+        {
+            return exception;
         }
     }
 
@@ -246,15 +275,30 @@ public sealed class ChangeFeedBatchProcessor
         CancellationToken cancellationToken)
     {
         var now = _timeProvider.GetUtcNow();
-        var keepDocument = CanKeepDocument(document);
+        var source = ShortenDocumentType(provenance);
 
-        var record = new QuarantinedChangeFeedItem
+        var record = CreateRecord(CanKeepDocument(document));
+
+        // The document can be larger in the record than it was in the feed, because more of its text is escaped.
+        if (!record.DocumentTruncated && GetSize(record) > MaxRecordBytes)
+        {
+            record = CreateRecord(keepDocument: false);
+        }
+
+        // A failure here must fail the batch. Otherwise the feed would skip the item without a record of it.
+        await _quarantineStore.QuarantineAsync(record, cancellationToken).ConfigureAwait(false);
+
+        _metrics.RecordQuarantined(_processorName, reasonKind);
+
+        ChangeFeedLog.QuarantinedItem(_logger, _processorName, provenance.Id, record.Id, reason);
+
+        QuarantinedChangeFeedItem CreateRecord(bool keepDocument) => new()
         {
             Id = QuarantinedChangeFeedItem.CreateId(_processorName, provenance),
             Partition = provenance.Partition,
             Processor = _processorName,
             ProcessorVersion = _options.ProcessorVersion,
-            Source = provenance,
+            Source = source,
             Reason = reason,
             FirstFailure = attempts.Count > 0 ? attempts[0].At : now,
             LastFailure = attempts.Count > 0 ? attempts[^1].At : now,
@@ -263,17 +307,39 @@ public sealed class ChangeFeedBatchProcessor
             Document = keepDocument ? document : null,
             DocumentTruncated = !keepDocument,
             DocumentHash = documentHash,
+            DeliveredDocument = document,
+
+            // Without a ttl, the record would expire with the container's DefaultTimeToLive if it has one.
             TimeToLive = _options.QuarantineTimeToLive is { } timeToLive
                 ? (int)Math.Ceiling(timeToLive.TotalSeconds)
-                : null,
+                : QuarantinedChangeFeedItem.NeverExpires,
         };
+    }
 
-        // A failure here must fail the batch. Otherwise the feed would skip the item without a record of it.
-        await _quarantineStore.QuarantineAsync(record, cancellationToken).ConfigureAwait(false);
+    private static int GetSize(QuarantinedChangeFeedItem record)
+    {
+        return JsonSerializer
+            .SerializeToUtf8Bytes(record, ChangeFeedJsonContext.Shared.QuarantinedChangeFeedItem)
+            .Length;
+    }
 
-        _metrics.RecordQuarantined(_processorName, reasonKind);
-
-        ChangeFeedLog.QuarantinedItem(_logger, _processorName, provenance.Id, record.Id, reason);
+    // Cosmos limits the length of an id and a partition key value, but the type can be any text.
+    private static ChangeFeedItemProvenance ShortenDocumentType(ChangeFeedItemProvenance provenance)
+    {
+        return provenance.DocumentType is not { Length: > MaxTextLength }
+            ? provenance
+            : new ChangeFeedItemProvenance
+            {
+                DatabaseName = provenance.DatabaseName,
+                ContainerName = provenance.ContainerName,
+                Partition = provenance.Partition,
+                Id = provenance.Id,
+                ETag = provenance.ETag,
+                Timestamp = provenance.Timestamp,
+                DocumentType = Shorten(provenance.DocumentType),
+                DocumentVersion = provenance.DocumentVersion,
+                LeaseToken = provenance.LeaseToken,
+            };
     }
 
     private bool CanKeepDocument(JsonElement document)
@@ -286,6 +352,11 @@ public sealed class ChangeFeedBatchProcessor
 
         var raw = document.GetRawText();
         if (Encoding.UTF8.GetByteCount(raw) > _options.MaxQuarantinedDocumentBytes)
+        {
+            return false;
+        }
+
+        if (IsNestedDeeperThan(document, MaxQuarantinedDocumentLevels))
         {
             return false;
         }
@@ -306,6 +377,43 @@ public sealed class ChangeFeedBatchProcessor
         }
 
         return true;
+    }
+
+    // Goes no deeper than the limit, however deep the document is.
+    private static bool IsNestedDeeperThan(JsonElement element, int levels)
+    {
+        if (element.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
+        {
+            return false;
+        }
+
+        if (levels == 0)
+        {
+            return true;
+        }
+
+        if (element.ValueKind is JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                if (IsNestedDeeperThan(item, levels - 1))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        foreach (var property in element.EnumerateObject())
+        {
+            if (IsNestedDeeperThan(property.Value, levels - 1))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private ChangeFeedItemProvenance CreateMalformedProvenance(string hash, string? leaseToken)
@@ -352,25 +460,24 @@ public sealed class ChangeFeedBatchProcessor
 
     private static string BoundedMessage(string? message)
     {
-        const int MaxMessageLength = 1024;
+        return string.IsNullOrEmpty(message) ? "(no message)" : Shorten(message);
+    }
 
-        if (string.IsNullOrEmpty(message))
+    [return: NotNullIfNotNull(nameof(text))]
+    private static string? Shorten(string? text)
+    {
+        if (text is null || text.Length <= MaxTextLength)
         {
-            return "(no message)";
+            return text;
         }
 
-        if (message.Length <= MaxMessageLength)
-        {
-            return message;
-        }
+        var length = MaxTextLength;
 
-        var length = MaxMessageLength;
-
-        if (char.IsHighSurrogate(message[length - 1]) && char.IsLowSurrogate(message[length]))
+        if (char.IsHighSurrogate(text[length - 1]) && char.IsLowSurrogate(text[length]))
         {
             length--;
         }
 
-        return message[..length];
+        return text[..length];
     }
 }

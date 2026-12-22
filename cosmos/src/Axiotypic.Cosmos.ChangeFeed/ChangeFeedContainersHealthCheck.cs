@@ -55,22 +55,28 @@ internal sealed class ChangeFeedContainersHealthCheck : IHealthCheck
         var source = await ReadContainerAsync(database, options.SourceContainerName, failures, cancellationToken)
             .ConfigureAwait(false);
 
-        _ = await ReadContainerAsync(database, options.LeaseContainerName, failures, cancellationToken)
+        var leases = await ReadContainerAsync(database, options.LeaseContainerName, failures, cancellationToken)
             .ConfigureAwait(false);
 
-        var quarantine = await ReadContainerAsync(database, options.QuarantineContainerName, failures, cancellationToken)
-            .ConfigureAwait(false);
+        ContainerProperties? quarantine = null;
 
-        await VerifyQuarantineReadAsync(database, options.QuarantineContainerName, failures, cancellationToken)
-            .ConfigureAwait(false);
+        if (!_serviceProvider.HasQuarantineStore(_optionsName))
+        {
+            quarantine = await ReadContainerAsync(database, options.QuarantineContainerName, failures, cancellationToken)
+                .ConfigureAwait(false);
+
+            await VerifyQuarantineReadAsync(database, options.QuarantineContainerName, failures, cancellationToken)
+                .ConfigureAwait(false);
+        }
 
         if (source is not null)
         {
-            if (!string.Equals(source.PartitionKeyPath, options.SourcePartitionKeyPath, StringComparison.Ordinal))
+            if (source.PartitionKeyPaths is not [var sourcePath]
+                || !string.Equals(sourcePath, options.SourcePartitionKeyPath, StringComparison.Ordinal))
             {
                 failures.Add(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Container '{options.SourceContainerName}' has partition key path '{source.PartitionKeyPath}', but the processor reads partitions from '{options.SourcePartitionKeyPath}'."));
+                    $"Container '{options.SourceContainerName}' has partition key path '{Describe(source.PartitionKeyPaths)}', but the processor reads partitions from '{options.SourcePartitionKeyPath}'."));
             }
 
             if (options.ExpectedSourceDefaultTimeToLive is { } expectedTtl
@@ -80,6 +86,24 @@ internal sealed class ChangeFeedContainersHealthCheck : IHealthCheck
                     CultureInfo.InvariantCulture,
                     $"Container '{options.SourceContainerName}' has DefaultTimeToLive '{source.DefaultTimeToLive?.ToString(CultureInfo.InvariantCulture) ?? "(none)"}', expected '{expectedTtl}'."));
             }
+        }
+
+        // The SDK refuses to start with any other path. It accepts '/partitionKey' for accounts that cannot
+        // partition by id, such as those with the Gremlin API.
+        if (leases is not null && leases.PartitionKeyPaths is not ["/id" or "/partitionKey"])
+        {
+            failures.Add(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Container '{options.LeaseContainerName}' has partition key path '{Describe(leases.PartitionKeyPaths)}', but leases need '/id'."));
+        }
+
+        // With any other path, Cosmos refuses every record, because the partition key value that it is sent with
+        // is not the one at that path. Trying to read an item, as above, does not find this.
+        if (quarantine is not null && quarantine.PartitionKeyPaths is not ["/partition"])
+        {
+            failures.Add(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Container '{options.QuarantineContainerName}' has partition key path '{Describe(quarantine.PartitionKeyPaths)}', but quarantine records need '/partition'."));
         }
 
         // Cosmos ignores an item's ttl in a container without a default, so the records would never expire.
@@ -93,6 +117,12 @@ internal sealed class ChangeFeedContainersHealthCheck : IHealthCheck
         return failures.Count == 0
             ? HealthCheckResult.Healthy()
             : HealthCheckResult.Unhealthy(string.Join(" ", failures));
+    }
+
+    // Not PartitionKeyPath, which throws for a container with a hierarchical partition key.
+    private static string Describe(IReadOnlyList<string>? partitionKeyPaths)
+    {
+        return string.Join(", ", partitionKeyPaths ?? []);
     }
 
     private static async Task<ContainerProperties?> ReadContainerAsync(

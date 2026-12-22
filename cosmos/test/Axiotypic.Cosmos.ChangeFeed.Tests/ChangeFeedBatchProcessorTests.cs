@@ -314,8 +314,26 @@ public sealed class ChangeFeedBatchProcessorTests
         Assert.Equal("order-1", record.Source.Id);
     }
 
+    [Theory]
+    [InlineData(127, "object", true)]
+    [InlineData(127, "array", true)]
+    [InlineData(128, "object", false)]
+    [InlineData(128, "array", false)]
+    public async Task LeavesOutADocumentTooDeepToFitInARecord(int levels, string kind, bool kept)
+    {
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        var document = TestDocuments.Nested("deep", levels, arrays: kind is "array");
+
+        await RunAsync(document);
+
+        var record = Assert.Single(_quarantine.Items);
+        Assert.Equal(kept, record.Document.HasValue);
+        Assert.Equal(!kept, record.DocumentTruncated);
+        Assert.Equal(QuarantinedChangeFeedItem.ComputeDocumentHash(document), record.DocumentHash);
+    }
+
     [Fact]
-    public async Task LeavesOutTheTimeToLiveUnlessItIsSet()
+    public async Task KeepsTheRecordForeverUnlessATimeToLiveIsSet()
     {
         _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
 
@@ -323,8 +341,9 @@ public sealed class ChangeFeedBatchProcessorTests
 
         var record = Assert.Single(_quarantine.Items);
 
-        Assert.Null(record.TimeToLive);
-        Assert.False(JsonSerializer.SerializeToElement(record).TryGetProperty("ttl", out _));
+        // The container's default would apply to a record without a ttl.
+        Assert.Equal(-1, record.TimeToLive);
+        Assert.Equal(-1, JsonSerializer.SerializeToElement(record).GetProperty("ttl").GetInt32());
     }
 
     [Fact]
@@ -384,6 +403,89 @@ public sealed class ChangeFeedBatchProcessorTests
     }
 
     [Fact]
+    public async Task PrefersTheProcessorsOwnClassificationToTheClassifiers()
+    {
+        _ = _itemProcessor
+            .ThenThrows(ChangeFeedItemException.Transient("Busy."))
+            .ThenSucceeds()
+            .ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+
+        var classifier = new Contrary();
+        await CreateBatchProcessor(classifier).ProcessBatchAsync(
+            _itemProcessor,
+            LeaseToken,
+            [TestDocuments.Order("order-1"), TestDocuments.Order("order-2")],
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal("order-1", Assert.Single(_itemProcessor.Processed).Provenance.Id);
+        Assert.Equal("order-2", Assert.Single(_quarantine.Items).Source.Id);
+        Assert.Equal(0, classifier.Calls);
+    }
+
+    [Fact]
+    public async Task KeepsTheOutcomeOfAnItemWhenMetricsCannotBeRecorded()
+    {
+        _ = _itemProcessor
+            .ThenSucceeds()
+            .ThenThrows(new TimeoutException())
+            .ThenSucceeds()
+            .ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+
+        await CreateBatchProcessor(metrics: new FailingMetrics()).ProcessBatchAsync(
+            _itemProcessor,
+            LeaseToken,
+            [
+                TestDocuments.Order("processed", timestamp: 1_700_000_000),
+                TestDocuments.Order("retried"),
+                TestDocuments.Order("quarantined"),
+            ],
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(["processed", "retried"], _itemProcessor.Processed.Select(item => item.Provenance.Id));
+        Assert.Equal("quarantined", Assert.Single(_quarantine.Items).Source.Id);
+        Assert.Equal(4, _itemProcessor.Attempts);
+    }
+
+    [Fact]
+    public async Task KeepsTheFailureOfABatchWhenMetricsCannotBeRecorded()
+    {
+        _itemProcessor.Fallback = _ => new TimeoutException();
+
+        _ = await Assert.ThrowsAsync<ChangeFeedBatchFailedException>(() =>
+            CreateBatchProcessor(metrics: new FailingMetrics()).ProcessBatchAsync(
+                _itemProcessor,
+                LeaseToken,
+                [TestDocuments.Order("order-1")],
+                TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(1024, 1024)]
+    [InlineData(1025, 1024)]
+    public async Task ShortensALongDocumentTypeInTheRecordOnly(int length, int expected)
+    {
+        _ = _itemProcessor.ThenSucceeds().ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        var type = new string('t', length);
+
+        await RunAsync(
+            TestDocuments.Order("order-1", type: type),
+            TestDocuments.Order("order-2", partition: "customer-2", type: type, etag: "\"abc\"", timestamp: 1));
+
+        Assert.Equal(type, Assert.Single(_itemProcessor.Processed).Provenance.DocumentType);
+
+        var source = Assert.Single(_quarantine.Items).Source;
+        Assert.Equal(type[..expected], source.DocumentType);
+        Assert.Equal("order-2", source.Id);
+        Assert.Equal("customer-2", source.Partition);
+        Assert.Equal("\"abc\"", source.ETag);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1), source.Timestamp);
+        Assert.Equal(1, source.DocumentVersion);
+        Assert.Equal(LeaseToken, source.LeaseToken);
+        Assert.Equal("shop", source.DatabaseName);
+        Assert.Equal("orders", source.ContainerName);
+    }
+
+    [Fact]
     public async Task UsesTheClassifierItIsGiven()
     {
         _itemProcessor.Fallback = _ => new NotSupportedException("This document cannot be mapped.");
@@ -401,16 +503,69 @@ public sealed class ChangeFeedBatchProcessorTests
             _itemProcessor, LeaseToken, documents, TestContext.Current.CancellationToken);
     }
 
-    private ChangeFeedBatchProcessor CreateBatchProcessor(IChangeFeedFailureClassifier? classifier = null)
+    private ChangeFeedBatchProcessor CreateBatchProcessor(
+        IChangeFeedFailureClassifier? classifier = null,
+        IChangeFeedMetrics? metrics = null)
     {
         return new ChangeFeedBatchProcessor(
             ProcessorName,
             _options,
             _quarantine,
             classifier ?? ChangeFeedFailureClassifier.Default,
-            _metrics,
+            metrics ?? _metrics,
             TimeProvider.System,
             NullLogger.Instance);
+    }
+
+    private sealed class Contrary : IChangeFeedFailureClassifier
+    {
+        public int Calls { get; private set; }
+
+        public ChangeFeedItemFailureKind Classify(Exception exception)
+        {
+            Calls++;
+            return exception is ChangeFeedItemException { Kind: ChangeFeedItemFailureKind.Transient }
+                ? ChangeFeedItemFailureKind.Permanent
+                : ChangeFeedItemFailureKind.Transient;
+        }
+    }
+
+    private sealed class FailingMetrics : IChangeFeedMetrics
+    {
+        public void RecordProcessed(string processorName)
+        {
+            throw new JsonException();
+        }
+
+        public void RecordRetry(string processorName)
+        {
+            throw new JsonException();
+        }
+
+        public void RecordQuarantined(string processorName, string reasonKind)
+        {
+            throw new JsonException();
+        }
+
+        public void RecordBatchFailed(string processorName)
+        {
+            throw new JsonException();
+        }
+
+        public void RecordBatchProcessed(string processorName, int itemCount)
+        {
+            throw new JsonException();
+        }
+
+        public void RecordProcessedTimestamp(string processorName, DateTimeOffset timestamp)
+        {
+            throw new JsonException();
+        }
+
+        public void RecordEstimatedPendingItems(string processorName, long pendingItems)
+        {
+            throw new JsonException();
+        }
     }
 
     private sealed class NotSupportedIsPermanent : ChangeFeedFailureClassifier

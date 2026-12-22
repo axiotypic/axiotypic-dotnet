@@ -133,4 +133,10 @@ internal static partial class ChangeFeedLog
         Level = LogLevel.Warning,
         Message = "Failed to stop change feed processor '{ProcessorName}'")]
     public static partial void StopProcessorFailed(ILogger logger, string processorName, Exception exception);
+
+    [LoggerMessage(
+        EventId = 15,
+        Level = LogLevel.Warning,
+        Message = "Processor '{ProcessorName}' could not record a metric")]
+    public static partial void RecordMetricFailed(ILogger logger, string processorName, Exception exception);
 }

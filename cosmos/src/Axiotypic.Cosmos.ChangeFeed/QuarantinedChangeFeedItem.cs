@@ -36,6 +36,11 @@ public sealed class QuarantinedChangeFeedItem
     /// </summary>
     private const int MaxPrefixLength = 64;
 
+    /// <summary>
+    /// The <see cref="TimeToLive"/> of a record that is kept whatever the container's default is.
+    /// </summary>
+    internal const int NeverExpires = -1;
+
     private static readonly char[] s_forbiddenIdCharacters = ['/', '\\', '?', '#', '"'];
 
     /// <summary>
@@ -71,7 +76,7 @@ public sealed class QuarantinedChangeFeedItem
     public required string ProcessorVersion { get; init; }
 
     /// <summary>
-    /// Gets where the source document came from.
+    /// Gets where the source document came from. It keeps up to 1,024 characters of the document's type.
     /// </summary>
     [JsonPropertyName("source")]
     public required ChangeFeedItemProvenance Source { get; init; }
@@ -117,8 +122,8 @@ public sealed class QuarantinedChangeFeedItem
 
     /// <summary>
     /// Gets whether the record leaves out the source document, because it was larger than
-    /// <see cref="ChangeFeedHostOptions.MaxQuarantinedDocumentBytes"/>, was missing or could not be
-    /// written as JSON.
+    /// <see cref="ChangeFeedHostOptions.MaxQuarantinedDocumentBytes"/>, would have made the record larger or
+    /// more deeply nested than Cosmos accepts, was missing or could not be written as JSON.
     /// </summary>
     [JsonPropertyName("document_truncated")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -135,9 +140,16 @@ public sealed class QuarantinedChangeFeedItem
     public string? DocumentHash { get; init; }
 
     /// <summary>
+    /// Gets the source document as the feed delivered it, even when <see cref="Document"/> leaves it out.
+    /// It is not stored. <see cref="CosmosChangeFeedQuarantineStore"/> compares it with an earlier record.
+    /// </summary>
+    [JsonIgnore]
+    internal JsonElement? DeliveredDocument { get; init; }
+
+    /// <summary>
     /// Gets how many seconds Cosmos keeps the record after it was written, from
-    /// <see cref="ChangeFeedHostOptions.QuarantineTimeToLive"/>, or <see langword="null"/> to keep it
-    /// until something deletes it.
+    /// <see cref="ChangeFeedHostOptions.QuarantineTimeToLive"/>, or <c>-1</c> to keep it until something
+    /// deletes it. If it is <see langword="null"/>, the container's <c>DefaultTimeToLive</c> applies.
     /// </summary>
     [JsonPropertyName("ttl")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

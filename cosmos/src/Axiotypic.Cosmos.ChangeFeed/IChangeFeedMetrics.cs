@@ -10,6 +10,7 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// The default implementation publishes the instruments named here on a
 /// <see cref="System.Diagnostics.Metrics.Meter"/>. Each name starts with
 /// <see cref="ChangeFeedMetricsOptions.InstrumentPrefix"/>, and each measurement has a <c>processor</c> tag.
+/// An exception from an implementation is logged, and does not change what happens to an item or a batch.
 /// </remarks>
 public interface IChangeFeedMetrics
 {

@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Net;
-using System.Text.Json;
 using Microsoft.Azure.Cosmos;
 
 namespace Axiotypic.Cosmos.ChangeFeed;
@@ -14,8 +13,14 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// <remarks>
 /// <para>
 /// It checks the exception and then its inner exceptions. A <see cref="ChangeFeedItemException"/> is
-/// classified as it says. A <see cref="JsonException"/> is permanent, and so is a
-/// <see cref="CosmosException"/> with status 400, 413 or 415. Everything else is transient.
+/// classified as it says. A <see cref="CosmosException"/> with status 400, 413 or 415 is permanent.
+/// Everything else is transient.
+/// </para>
+/// <para>
+/// That includes a <see cref="System.Text.Json.JsonException"/>, which can come from the response of a
+/// system that the processor calls as well as from the item. Read the item with
+/// <see cref="ChangeFeedItem.Deserialize{T}(System.Text.Json.Serialization.Metadata.JsonTypeInfo{T})"/>, which
+/// throws a permanent failure.
 /// </para>
 /// <para>
 /// Treating a permanent failure as transient stalls the feed, which is visible, and leaves the items
@@ -41,10 +46,6 @@ public class ChangeFeedFailureClassifier : IChangeFeedFailureClassifier
             {
                 case ChangeFeedItemException classified:
                     return classified.Kind;
-
-                // The document is not the shape the processor expects. Delivering it again cannot change that.
-                case JsonException:
-                    return ChangeFeedItemFailureKind.Permanent;
 
                 case CosmosException cosmosException when IsPermanentCosmosStatus(cosmosException.StatusCode):
                     return ChangeFeedItemFailureKind.Permanent;

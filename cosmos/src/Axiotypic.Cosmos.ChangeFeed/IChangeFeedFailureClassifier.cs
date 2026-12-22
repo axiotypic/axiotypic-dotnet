@@ -7,6 +7,7 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// Decides whether a failure to process an item is worth retrying.
 /// </summary>
 /// <remarks>
+/// It is not asked about a <see cref="ChangeFeedItemException"/>, which already says.
 /// Register an implementation to use what you know about the systems your processor writes to, such as
 /// a database's error numbers. A keyed service whose key is the processor name applies to that
 /// processor. An unkeyed service applies to every processor without one. Otherwise the host uses
@@ -17,7 +18,8 @@ public interface IChangeFeedFailureClassifier
     /// <summary>
     /// Classifies <paramref name="exception"/>.
     /// </summary>
-    /// <param name="exception">The exception that an <see cref="IChangeFeedItemProcessor"/> threw.</param>
+    /// <param name="exception">The exception that an <see cref="IChangeFeedItemProcessor"/> threw, which is
+    /// never a <see cref="ChangeFeedItemException"/>. An inner exception can be one.</param>
     /// <returns>Whether the failure is transient or permanent.</returns>
     ChangeFeedItemFailureKind Classify(Exception exception);
 }

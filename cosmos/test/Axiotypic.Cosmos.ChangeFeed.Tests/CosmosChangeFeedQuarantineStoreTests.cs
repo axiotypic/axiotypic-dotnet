@@ -5,6 +5,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Azure.Cosmos;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Axiotypic.Cosmos.ChangeFeed.Tests;
 
@@ -126,6 +127,80 @@ public sealed class CosmosChangeFeedQuarantineStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task AcceptsARewrittenDocumentAfterTheSizeLimitIsLowered()
+    {
+        var document = JsonElement.Parse("""{ "id": "order-1", "partition": "customer-1", "note": "caf\u00e9" }""");
+        var options = new ChangeFeedHostOptions { DatabaseName = "shop", SourceContainerName = "orders" };
+
+        await QuarantineAsync(document, options);
+
+        var stored = Assert.Single(_gateway.Read("quarantine"));
+        Assert.NotEqual((string)stored["document_sha256"]!, Hash(stored["document"]!.ToJsonString()));
+
+        options.MaxQuarantinedDocumentBytes = 16;
+        await QuarantineAsync(document, options);
+
+        Assert.Equal(stored.ToJsonString(), Assert.Single(_gateway.Read("quarantine")).ToJsonString());
+    }
+
+    // Each of these characters is 4 bytes in the feed and 12 in a record, where it is escaped.
+    [Theory]
+    [InlineData("note", 100_000, int.MaxValue, true)]
+    [InlineData("note", 200_000, int.MaxValue, false)]
+    [InlineData("_t", 200_000, int.MaxValue, false)]
+    [InlineData("_t", 200_000, ChangeFeedHostOptions.DefaultMaxQuarantinedDocumentBytes, false)]
+    public async Task StoresARecordOfADocumentThatGrowsWhenItIsWritten(
+        string property, int characters, int maxDocumentBytes, bool kept)
+    {
+        var text = string.Concat(Enumerable.Repeat("\U0001F600", characters));
+        var document = JsonElement.Parse(
+            $$"""{ "id": "order-1", "partition": "customer-1", "{{property}}": "{{text}}" }""");
+
+        await QuarantineAsync(document, new ChangeFeedHostOptions
+        {
+            DatabaseName = "shop",
+            SourceContainerName = "orders",
+            MaxQuarantinedDocumentBytes = maxDocumentBytes,
+        });
+
+        var stored = Assert.Single(_gateway.Read("quarantine"));
+        Assert.Equal(kept, stored.ContainsKey("document"));
+        Assert.Equal(!kept, stored.ContainsKey("document_truncated"));
+        Assert.Equal(QuarantinedChangeFeedItem.ComputeDocumentHash(document), (string)stored["document_sha256"]!);
+    }
+
+    [Fact]
+    public async Task StoresARecordOfTheMostAttemptsAndTheLongestMessages()
+    {
+        // Every character of the messages takes six bytes.
+        var message = new string('\u0001', 5000);
+        var processor = new ScriptedItemProcessor
+        {
+            Fallback = _ => ChangeFeedItemException.Permanent(message),
+        };
+
+        for (var attempt = 1; attempt < 100; attempt++)
+        {
+            _ = processor.ThenThrows(new TimeoutException(message));
+        }
+
+        await QuarantineAsync(
+            TestDocuments.Order("order-1", type: string.Concat(Enumerable.Repeat(@"\u0001", 5000))),
+            new ChangeFeedHostOptions
+            {
+                DatabaseName = "shop",
+                SourceContainerName = "orders",
+                MaxAttempts = 100,
+                RetryDelay = TimeSpan.Zero,
+            },
+            processor);
+
+        var stored = Assert.Single(_gateway.Read("quarantine"));
+        Assert.Equal(100, stored["attempts"]!.AsArray().Count);
+        Assert.True(stored.ContainsKey("document"));
+    }
+
+    [Fact]
     public async Task RefusesEquivalentJsonWithADifferentHash()
     {
         await QuarantineAsync(Record("café", day: 1, leaseToken: "0"));
@@ -141,10 +216,12 @@ public sealed class CosmosChangeFeedQuarantineStoreTests : IDisposable
         await AssertRefusesAsync(Record("plain", day: 2, leaseToken: "0"));
     }
 
-    [Fact]
-    public async Task RefusesAMatchingHashBesideADifferentDocument()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RefusesAMatchingHashBesideADifferentDocument(bool leaveOutDocument)
     {
-        var candidate = Record("plain", day: 2, leaseToken: "0");
+        var candidate = Record("plain", day: 2, leaseToken: "0", leaveOutDocument: leaveOutDocument);
         await QuarantineAsync(Record("different", day: 1, leaseToken: "0", hash: candidate.DocumentHash));
 
         await AssertRefusesAsync(candidate);
@@ -189,6 +266,27 @@ public sealed class CosmosChangeFeedQuarantineStoreTests : IDisposable
     private static string Hash(string json)
     {
         return QuarantinedChangeFeedItem.ComputeDocumentHash(JsonElement.Parse(json));
+    }
+
+    private async Task QuarantineAsync(
+        JsonElement document,
+        ChangeFeedHostOptions options,
+        ScriptedItemProcessor? processor = null)
+    {
+        processor ??= new ScriptedItemProcessor { Fallback = _ => ChangeFeedItemException.Permanent("Unknown type.") };
+
+        var batches = new ChangeFeedBatchProcessor(
+            "orders-search",
+            options,
+            _store,
+            ChangeFeedFailureClassifier.Default,
+            new RecordingChangeFeedMetrics(),
+            TimeProvider.System,
+            NullLogger.Instance);
+
+        await batches
+            .ProcessBatchAsync(processor, "0", [document], TestContext.Current.CancellationToken)
+            .ConfigureAwait(false);
     }
 
     private static QuarantinedChangeFeedItem Record(
@@ -241,6 +339,7 @@ public sealed class CosmosChangeFeedQuarantineStoreTests : IDisposable
             Document = leaveOutDocument ? null : document,
             DocumentTruncated = leaveOutDocument,
             DocumentHash = hash ?? QuarantinedChangeFeedItem.ComputeDocumentHash(document),
+            DeliveredDocument = document,
         };
     }
 }

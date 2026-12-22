@@ -17,10 +17,12 @@ public static class ChangeFeedHealthChecksBuilderExtensions
     /// </summary>
     /// <remarks>
     /// <para>
-    /// It is unhealthy unless the source, lease and quarantine containers exist, the source container has the
-    /// partition key path and time to live that the options expect, and the client can read items in the
-    /// quarantine container. If <see cref="ChangeFeedHostOptions.QuarantineTimeToLive"/> is set, the
-    /// quarantine container must also have a <c>DefaultTimeToLive</c>.
+    /// It is unhealthy unless the source, lease and quarantine containers exist with the partition key paths
+    /// that the processor needs, the source container has the time to live that the options expect, and the
+    /// client can read items in the quarantine container. If
+    /// <see cref="ChangeFeedHostOptions.QuarantineTimeToLive"/> is set, the quarantine container must also
+    /// have a <c>DefaultTimeToLive</c>. A processor with an <see cref="IChangeFeedQuarantineStore"/> of its own
+    /// needs no quarantine container.
     /// </para>
     /// <para>
     /// It does not check that the client can write to the lease and quarantine containers. A processor that

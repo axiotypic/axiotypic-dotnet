@@ -77,6 +77,59 @@ public sealed class ChangeFeedContainersHealthCheckTests : IDisposable
     }
 
     [Theory]
+    [InlineData("leases", "/leaseId", "'/id'")]
+    [InlineData("quarantine", "/id", "'/partition'")]
+    public async Task IsUnhealthyWhenAPartitionKeyPathIsUnsupported(string container, string path, string expected)
+    {
+        AddContainers(except: container);
+        _ = _gateway.AddContainer(container, path);
+
+        await AssertUnhealthyAsync($"Container '{container}' has partition key path '{path}'", expected);
+    }
+
+    [Theory]
+    [InlineData("orders", "/partition")]
+    [InlineData("leases", "/id")]
+    [InlineData("quarantine", "/partition")]
+    public async Task IsUnhealthyWhenAPartitionKeyIsHierarchical(string container, string firstPath)
+    {
+        AddContainers(except: container);
+        _ = _gateway.AddContainer(container, [firstPath, "/region"]);
+
+        await AssertUnhealthyAsync($"Container '{container}' has partition key path '{firstPath}, /region'");
+    }
+
+    [Fact]
+    public async Task IsHealthyWithoutAQuarantineContainerWhenTheProcessorHasAStoreOfItsOwn()
+    {
+        AddContainers(except: "quarantine");
+
+        using var client = _gateway.CreateClient();
+        using var host = TestHost.Create(
+            client,
+            options => options.QuarantineContainerName = string.Empty,
+            services =>
+            {
+                _ = services.AddKeyedSingleton<IChangeFeedQuarantineStore, FakeQuarantineStore>(TestHost.ProcessorName);
+                _ = services.AddHealthChecks().AddCosmosChangeFeedContainers("containers", TestHost.ProcessorName);
+            });
+
+        var report = await host.Services.GetRequiredService<HealthCheckService>()
+            .CheckHealthAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HealthStatus.Healthy, report.Status);
+    }
+
+    [Fact]
+    public async Task IsHealthyWithTheOtherLeasePathThatTheSdkAccepts()
+    {
+        AddContainers(except: "leases");
+        _ = _gateway.AddContainer("leases", "/partitionKey");
+
+        await AssertHealthyAsync();
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData(86_400)]
     public async Task IsUnhealthyWhenTheSourceTimeToLiveDiffers(int? defaultTimeToLive)

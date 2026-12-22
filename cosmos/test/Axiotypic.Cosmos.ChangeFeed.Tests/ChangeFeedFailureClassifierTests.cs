@@ -32,9 +32,10 @@ public sealed class ChangeFeedFailureClassifierTests
     }
 
     [Fact]
-    public void TreatsMalformedJsonAsPermanent()
+    public void TreatsMalformedJsonAsTransient()
     {
-        Assert.Equal(ChangeFeedItemFailureKind.Permanent, _classifier.Classify(new JsonException()));
+        // It can come from the response of a system that is failing.
+        Assert.Equal(ChangeFeedItemFailureKind.Transient, _classifier.Classify(new JsonException()));
     }
 
     [Theory]

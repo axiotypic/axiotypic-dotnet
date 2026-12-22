@@ -57,6 +57,8 @@ Axiotypic.Cosmos.ChangeFeed.ChangeFeedHostOptions.StartTime.get -> System.DateTi
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedHostOptions.StartTime.set -> void
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItem
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItem.ChangeFeedItem(System.Text.Json.JsonElement document, Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance! provenance) -> void
+Axiotypic.Cosmos.ChangeFeed.ChangeFeedItem.Deserialize<T>(System.Text.Json.JsonSerializerOptions? options) -> T
+Axiotypic.Cosmos.ChangeFeed.ChangeFeedItem.Deserialize<T>(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>! jsonTypeInfo) -> T
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItem.Document.get -> System.Text.Json.JsonElement
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItem.Provenance.get -> Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance!
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemException

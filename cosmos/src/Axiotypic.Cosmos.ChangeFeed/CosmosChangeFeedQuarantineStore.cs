@@ -115,10 +115,11 @@ public sealed class CosmosChangeFeedQuarantineStore : IChangeFeedQuarantineStore
 
         // Storing a document can remove white space and change how its strings are escaped, so its hash no
         // longer matches the body beside it. Accept it if the original hashes match and both bodies are the
-        // same once written by the same writer.
+        // same once written by the same writer. The new record can leave its document out, for example after
+        // the size limit was lowered, so compare the one that was delivered.
         return !existing.DocumentTruncated
             && existing.Document is { } stored
-            && candidate.Document is { } delivered
+            && (candidate.Document ?? candidate.DeliveredDocument) is { } delivered
             && string.Equals(existing.DocumentHash, candidateHash, StringComparison.Ordinal)
             && SerializeDocument(stored).Span.SequenceEqual(SerializeDocument(delivered).Span);
     }

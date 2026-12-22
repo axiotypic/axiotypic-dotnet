@@ -20,6 +20,12 @@ internal sealed class InMemoryCosmosGateway : HttpMessageHandler
 {
     public const string DatabaseName = "shop";
 
+    // Cosmos refuses an item with more bytes of UTF-8 than this.
+    private const int MaxItemBytes = 2 * 1024 * 1024;
+
+    // Cosmos refuses an item with more levels of objects and arrays than this.
+    private const int MaxLevels = 128;
+
     // Deep enough for any document that Cosmos accepts.
     private static readonly JsonDocumentOptions s_parsing = new() { MaxDepth = 256 };
     private static readonly JsonSerializerOptions s_writing = new() { MaxDepth = 256 };
@@ -41,11 +47,16 @@ internal sealed class InMemoryCosmosGateway : HttpMessageHandler
 
     public InMemoryCosmosGateway AddContainer(string name, string partitionKeyPath, int? defaultTimeToLive = null)
     {
+        return AddContainer(name, [partitionKeyPath], defaultTimeToLive);
+    }
+
+    public InMemoryCosmosGateway AddContainer(string name, string[] partitionKeyPaths, int? defaultTimeToLive = null)
+    {
         lock (_lock)
         {
             // Bit 7 of the fifth byte marks the resource ID of a container.
             var rid = Convert.ToBase64String([1, 0, 0, 1, 0x80, 0, 0, (byte)(_containers.Count + 1)]);
-            _containers.Add(name, new FakeContainer(rid, partitionKeyPath, defaultTimeToLive));
+            _containers.Add(name, new FakeContainer(rid, partitionKeyPaths, defaultTimeToLive));
         }
 
         return this;
@@ -157,9 +168,31 @@ internal sealed class InMemoryCosmosGateway : HttpMessageHandler
     {
         var document = Parse(body);
 
+        if (Encoding.UTF8.GetByteCount(body) > MaxItemBytes)
+        {
+            return Respond(
+                HttpStatusCode.RequestEntityTooLarge,
+                """{ "code": "RequestEntityTooLarge", "message": "Too large." }""");
+        }
+
+        if (CountLevels(document) > MaxLevels)
+        {
+            return Respond(HttpStatusCode.BadRequest, """{ "code": "BadRequest", "message": "Too deep." }""");
+        }
+
         return container.Documents.ContainsKey((string)document["id"]!)
             ? Respond(HttpStatusCode.Conflict, """{ "code": "Conflict", "message": "The id exists." }""")
             : RespondWithDocument(HttpStatusCode.Created, container, container.Write(document, id: null));
+    }
+
+    private static int CountLevels(JsonNode? node)
+    {
+        return node switch
+        {
+            JsonObject value => 1 + value.Select(property => CountLevels(property.Value)).DefaultIfEmpty().Max(),
+            JsonArray value => 1 + value.Select(CountLevels).DefaultIfEmpty().Max(),
+            _ => 0,
+        };
     }
 
     private static HttpResponseMessage Replace(
@@ -364,7 +397,7 @@ internal sealed class InMemoryCosmosGateway : HttpMessageHandler
             """;
     }
 
-    private sealed class FakeContainer(string rid, string partitionKeyPath, int? defaultTimeToLive)
+    private sealed class FakeContainer(string rid, string[] partitionKeyPaths, int? defaultTimeToLive)
     {
         public string Rid { get; } = rid;
 
@@ -398,8 +431,8 @@ internal sealed class InMemoryCosmosGateway : HttpMessageHandler
                 ["_ts"] = 1,
                 ["partitionKey"] = new JsonObject
                 {
-                    ["paths"] = new JsonArray(partitionKeyPath),
-                    ["kind"] = "Hash",
+                    ["paths"] = new JsonArray([.. partitionKeyPaths.Select(path => (JsonNode)path)]),
+                    ["kind"] = partitionKeyPaths.Length == 1 ? "Hash" : "MultiHash",
                     ["version"] = 2,
                 },
                 ["defaultTtl"] = defaultTimeToLive,

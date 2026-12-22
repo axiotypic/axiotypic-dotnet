@@ -7,7 +7,7 @@ container, so that it does not block the items after it.
 
 ## Process a container
 
-Create three containers in the same database. The library does not create them.
+Create three separate containers in the same database. The library does not create them.
 
 | Container | Partition key path | Holds |
 | --- | --- | --- |
@@ -26,8 +26,7 @@ public sealed class OrderIndexer(ISearchIndex index) : IChangeFeedItemProcessor
 {
     public async ValueTask ProcessAsync(ChangeFeedItem item, CancellationToken cancellationToken)
     {
-        var order = item.Document.Deserialize<Order>(JsonSerializerOptions.Web)
-            ?? throw ChangeFeedItemException.Permanent("The document is null.");
+        var order = item.Deserialize<Order>(JsonSerializerOptions.Web);
 
         await index.SaveAsync(order, cancellationToken);
     }
@@ -77,10 +76,14 @@ services. To run several processors, call `AddCosmosChangeFeedProcessor` again w
 | The quarantine record cannot be stored | The feed delivers the whole batch again. |
 
 Throw `ChangeFeedItemException.Permanent` or `ChangeFeedItemException.Transient` to say which kind a
-failure is. For other exceptions, `ChangeFeedFailureClassifier` treats a `JsonException` and a
-`CosmosException` with status 400, 413 or 415 as permanent, and everything else as transient. To
-change this, register an `IChangeFeedFailureClassifier`, either for every processor or as a keyed
-service whose key is the processor name.
+failure is. `ChangeFeedItem.Deserialize` throws a permanent failure for a document that does not fit
+the type.
+
+For other exceptions, `ChangeFeedFailureClassifier` treats a `CosmosException` with status 400, 413 or
+415 as permanent, and everything else as transient. That includes a `JsonException`, which can come
+from the response of a system that you call. To change this, register an
+`IChangeFeedFailureClassifier`, either for every processor or as a keyed service whose key is the
+processor name.
 
 A transient failure that lasts holds up the items after it. Alert on `batches.failed` and
 `estimated_pending_items`.
@@ -121,7 +124,8 @@ A record holds the source document, where it came from, the reason and each fail
     }
   ],
   "document": { "id": "order-1", "partition": "customer-1" },
-  "document_sha256": "03af051475064de4f135f271266a54521727f9640f57b2a3def4554bd65ad234"
+  "document_sha256": "03af051475064de4f135f271266a54521727f9640f57b2a3def4554bd65ad234",
+  "ttl": -1
 }
 ```
 
@@ -130,16 +134,19 @@ A record holds the source document, where it came from, the reason and each fail
 - `partition` is the partition key value of the source document, or `_unknown` if it is missing or
   is not a string.
 - `document_type` and `document_version` come from the source document's `_t` and `v` properties, if
-  it has them.
-- `document` is left out if it is larger than `MaxQuarantinedDocumentBytes` (64 KiB). The record then
+  it has them. The type is cut to 1,024 characters.
+- `document` is left out if it is larger than `MaxQuarantinedDocumentBytes` (64 KiB), or if it would
+  make the record larger (2 MB) or more deeply nested (128 levels) than Cosmos accepts. The record then
   has `"document_truncated": true`.
+- `ttl` is `-1`, which keeps the record until you delete it, even if the container has a positive
+  `DefaultTimeToLive`.
 
-Records contain the source data, so protect the container as you would the source. They are kept
-until you delete them. To expire them, set `QuarantineTimeToLive` and give the container a
-`DefaultTimeToLive`, where `-1` leaves other items in place.
+Records contain the source data, so protect the container as you would the source. To expire them, set
+`QuarantineTimeToLive` and give the container a `DefaultTimeToLive`, where `-1` leaves other items in
+place.
 
 To store records elsewhere, register an `IChangeFeedQuarantineStore` as a keyed service whose key is
-the processor name.
+the processor name. The processor then needs no quarantine container.
 
 ## Leases, names and start positions
 
@@ -164,8 +171,8 @@ the processor name.
 With Microsoft Entra ID, the client's identity needs the
 [permissions for the source and lease containers](https://learn.microsoft.com/azure/cosmos-db/change-feed-processor#role-based-access-requirements).
 It also needs `items/create` and `items/read` on the quarantine container. The health check reads the
-metadata of all three containers and tries to read an item in the quarantine container. It does not
-check that the identity can write.
+metadata of all three containers, checks their partition key paths and tries to read an item in the
+quarantine container. It does not check that the identity can write.
 
 ## Metrics
 

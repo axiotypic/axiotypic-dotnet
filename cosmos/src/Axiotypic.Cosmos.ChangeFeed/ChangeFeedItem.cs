@@ -1,7 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Axiotypic.Cosmos.ChangeFeed;
 
@@ -11,8 +14,9 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// <remarks>
 /// The host never deserializes the feed as a typed document. The Cosmos SDK deserializes a whole batch
 /// before it calls its handler, so a single document that does not fit the type would fail the batch
-/// and stall the feed. An <see cref="IChangeFeedItemProcessor"/> deserializes what it recognizes and
-/// throws <see cref="ChangeFeedItemException"/> for what it cannot process.
+/// and stall the feed. An <see cref="IChangeFeedItemProcessor"/> deserializes what it recognizes, with
+/// <see cref="Deserialize{T}(JsonTypeInfo{T})"/>, and throws <see cref="ChangeFeedItemException"/> for what
+/// it cannot process.
 /// </remarks>
 public sealed class ChangeFeedItem
 {
@@ -38,4 +42,59 @@ public sealed class ChangeFeedItem
     /// Gets where the document came from.
     /// </summary>
     public ChangeFeedItemProvenance Provenance { get; }
+
+    /// <summary>
+    /// Deserializes <see cref="Document"/>. A document that does not fit <typeparamref name="T"/> is a
+    /// permanent failure, so the item is quarantined.
+    /// </summary>
+    /// <typeparam name="T">The type to deserialize the document as.</typeparam>
+    /// <param name="jsonTypeInfo">The metadata of the type.</param>
+    /// <returns>The deserialized document.</returns>
+    /// <exception cref="ChangeFeedItemException">The document does not fit the type.</exception>
+    public T Deserialize<T>(JsonTypeInfo<T> jsonTypeInfo)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(jsonTypeInfo);
+
+        try
+        {
+            return Document.Deserialize(jsonTypeInfo) ?? throw CreateUnreadable<T>(null);
+        }
+        catch (JsonException exception)
+        {
+            throw CreateUnreadable<T>(exception);
+        }
+    }
+
+    /// <summary>
+    /// Deserializes <see cref="Document"/>. A document that does not fit <typeparamref name="T"/> is a
+    /// permanent failure, so the item is quarantined.
+    /// </summary>
+    /// <typeparam name="T">The type to deserialize the document as.</typeparam>
+    /// <param name="options">The serializer options, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The deserialized document.</returns>
+    /// <exception cref="ChangeFeedItemException">The document does not fit the type.</exception>
+    [RequiresUnreferencedCode("Deserializing without JsonTypeInfo can need types that trimming removes.")]
+    [RequiresDynamicCode("Deserializing without JsonTypeInfo can need code that is generated at run time.")]
+    public T Deserialize<T>(JsonSerializerOptions? options)
+        where T : notnull
+    {
+        try
+        {
+            return Document.Deserialize<T>(options) ?? throw CreateUnreadable<T>(null);
+        }
+        catch (JsonException exception)
+        {
+            throw CreateUnreadable<T>(exception);
+        }
+    }
+
+    private static ChangeFeedItemException CreateUnreadable<T>(JsonException? exception)
+    {
+        return ChangeFeedItemException.Permanent(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"The document cannot be read as {typeof(T).Name}: {exception?.Message ?? "it is null."}"),
+            exception);
+    }
 }

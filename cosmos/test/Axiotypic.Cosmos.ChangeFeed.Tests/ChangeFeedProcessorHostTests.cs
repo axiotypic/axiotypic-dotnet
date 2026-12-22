@@ -50,7 +50,9 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
         _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
         using (var host = TestHost.Create(_client))
         {
-            _ = await RunUntilAsync(host, r => r.Items.Count == 1);
+            // The item is recorded before the SDK stores the position after it. The restart needs the position,
+            // so wait for it rather than rely on how the SDK shuts down.
+            _ = await RunUntilAsync(host, r => r.Items.Count == 1 && Lease()["ContinuationToken"] is not null);
         }
 
         _gateway.Write("orders", """{ "id": "order-2", "partition": "customer-1" }""");
@@ -114,11 +116,12 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
         Assert.Equal(86_400, (int)record["ttl"]!);
     }
 
-    [Fact]
-    public async Task QuarantinesADocumentNestedAsDeeplyAsCosmosAllows()
+    [Theory]
+    [InlineData(127, true)]
+    [InlineData(128, false)]
+    public async Task QuarantinesADocumentNestedAsDeeplyAsCosmosAllows(int levels, bool kept)
     {
-        var nested = string.Concat(Enumerable.Repeat("""{"a":""", 126)) + "1" + new string('}', 126);
-        _gateway.Write("orders", $$"""{ "id": "deep", "partition": "customer-1", "value": {{nested}} }""");
+        _gateway.Write("orders", TestDocuments.Nested("deep", levels).GetRawText());
 
         using var host = TestHost.Create(_client);
         host.Services.GetRequiredService<ItemRecorder>().Handle =
@@ -127,8 +130,9 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
         _ = await RunUntilAsync(host, _ => _gateway.Read("quarantine").Count == 1);
 
         var record = Assert.Single(_gateway.Read("quarantine"));
-        Assert.False(record.ContainsKey("document_truncated"));
-        Assert.Equal("deep", (string)record["document"]!["id"]!);
+        Assert.Equal("deep", (string)record["source"]!["id"]!);
+        Assert.Equal(kept, record.ContainsKey("document"));
+        Assert.Equal(!kept, record.ContainsKey("document_truncated"));
     }
 
     [Theory]

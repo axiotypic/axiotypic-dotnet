@@ -109,13 +109,14 @@ public sealed class ChangeFeedHostOptions
 
     /// <summary>
     /// Gets or sets the container that holds the leases. It must already exist, with the partition key
-    /// path <c>/id</c>.
+    /// path <c>/id</c>, and cannot be the source container.
     /// </summary>
     public string LeaseContainerName { get; set; } = string.Empty;
 
     /// <summary>
     /// Gets or sets the container that holds the quarantine records. It must already exist, with the
-    /// partition key path <c>/partition</c>.
+    /// partition key path <c>/partition</c>, and cannot be the source container. A processor with an
+    /// <see cref="IChangeFeedQuarantineStore"/> of its own does not use it.
     /// </summary>
     public string QuarantineContainerName { get; set; } = string.Empty;
 
@@ -124,9 +125,10 @@ public sealed class ChangeFeedHostOptions
     /// <see langword="null"/> (the default) to keep it until something deletes it.
     /// </summary>
     /// <remarks>
-    /// Each record then has a <c>ttl</c> of its own, in whole seconds, rounded up. Cosmos ignores it
-    /// unless the quarantine container has a <c>DefaultTimeToLive</c>, which the health check then
-    /// requires. <c>-1</c> leaves records without a <c>ttl</c> in place.
+    /// Each record has a <c>ttl</c> of its own, so the quarantine container's <c>DefaultTimeToLive</c>
+    /// never decides when it expires. It is in whole seconds, rounded up, or <c>-1</c> to keep the
+    /// record. Cosmos ignores it unless the container has a <c>DefaultTimeToLive</c>, which the health
+    /// check requires when this is set. A default of <c>-1</c> leaves items without a <c>ttl</c> in place.
     /// </remarks>
     public TimeSpan? QuarantineTimeToLive { get; set; }
 
@@ -155,19 +157,20 @@ public sealed class ChangeFeedHostOptions
 
     /// <summary>
     /// Gets or sets how long to wait before asking an idle feed for changes again, or
-    /// <see langword="null"/> (the default) for the Cosmos SDK's default.
+    /// <see langword="null"/> (the default) for the Cosmos SDK's default. It must be at least one
+    /// millisecond.
     /// </summary>
     public TimeSpan? PollInterval { get; set; }
 
     /// <summary>
-    /// Gets or sets how often to refresh the estimate of pending items. The default is one minute. Each
-    /// estimate costs requests to the source and lease containers.
+    /// Gets or sets how often to refresh the estimate of pending items. The default is one minute, and the
+    /// shortest is one millisecond. Each estimate costs requests to the source and lease containers.
     /// </summary>
     public TimeSpan LagEstimateInterval { get; set; } = TimeSpan.FromMinutes(1);
 
     /// <summary>
-    /// Gets or sets how many times to attempt an item that fails transiently before the batch fails. The
-    /// default is <see cref="DefaultMaxAttempts"/>.
+    /// Gets or sets how many times to attempt an item that fails transiently before the batch fails, up to
+    /// 100. The default is <see cref="DefaultMaxAttempts"/>.
     /// </summary>
     public int MaxAttempts { get; set; } = DefaultMaxAttempts;
 
@@ -188,6 +191,10 @@ public sealed class ChangeFeedHostOptions
     /// UTF-8. A record for a larger one leaves it out and says so. The default is
     /// <see cref="DefaultMaxQuarantinedDocumentBytes"/>.
     /// </summary>
+    /// <remarks>
+    /// Whatever the limit, a record also leaves out a document that would make it larger than the 2 MB that
+    /// Cosmos accepts.
+    /// </remarks>
     public int MaxQuarantinedDocumentBytes { get; set; } = DefaultMaxQuarantinedDocumentBytes;
 
     /// <summary>

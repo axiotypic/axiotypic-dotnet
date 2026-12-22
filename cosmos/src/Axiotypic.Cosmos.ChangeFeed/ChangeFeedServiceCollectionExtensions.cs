@@ -80,4 +80,13 @@ public static class ChangeFeedServiceCollectionExtensions
             ? serviceProvider.GetRequiredKeyedService<CosmosClient>(key)
             : serviceProvider.GetRequiredService<CosmosClient>();
     }
+
+    /// <summary>
+    /// Gets whether the processor has a quarantine store of its own, without creating the store.
+    /// </summary>
+    internal static bool HasQuarantineStore(this IServiceProvider serviceProvider, string processorName)
+    {
+        return serviceProvider.GetService<IServiceProviderIsKeyedService>()
+            ?.IsKeyedService(typeof(IChangeFeedQuarantineStore), processorName) is true;
+    }
 }
