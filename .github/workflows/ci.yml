@@ -42,8 +42,8 @@ jobs:
              git diff --quiet HEAD^1 HEAD -- '*AnalyzerReleases.*.md'; then
             echo 'prose-only=true' >> "$GITHUB_OUTPUT"
           fi
-          # Trial only: skip the builds, to see the names of the skipped checks.
-          echo 'prose-only=true' >> "$GITHUB_OUTPUT"
+          # Trial only: fail, to see that the builds still run.
+          exit 1
 
   build:
     needs: changes
