@@ -98,7 +98,7 @@ operation once per run and reports its seed. Assign each new operation a permane
 | --- | --- | --- |
 | Seed bits 0–63 | User seed | `FitOptions.Seed` |
 | Bits 64–95 | Update number | Run index, zero for the initial run |
-| Bits 96–127 | Fit 1, update 2, move 3, prior 4, predict 5, resample 6, update prediction 7, new-group draws 8, new-group observation noise 9 | Split 256. Proposed initialization 257, shuffle 258, bootstrap 259, dropout 260 |
+| Bits 96–127 | Fit 1, update 2, move 3, prior 4, predict 5, resample 6, update prediction 7, new-group draws 8, new-group observation noise 9, Gaussian process predictions 10 | Split 256. Proposed initialization 257, shuffle 258, bootstrap 259, dropout 260 |
 | Philox child index | Chain or prediction row | Stable logical job index within the operation |
 
 Assign child indices by a checked enumeration of the relevant dimensions, such as fold,
