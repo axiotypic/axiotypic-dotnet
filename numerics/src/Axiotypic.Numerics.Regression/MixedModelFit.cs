@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -29,7 +29,7 @@ public sealed class FittedGroupEffects
     {
         ArgumentNullException.ThrowIfNull(design);
         ArgumentNullException.ThrowIfNull(groups);
-        if (design.Schema != Block.Design.Schema || groups.RowCount != design.RowCount || !Block.Groups.SharesAxis(groups))
+        if (design.Schema != Block.Design.Schema || groups.RowCount != design.RowCount || !Block.Groups.SharesLevels(groups))
         {
             throw new ArgumentException("Use the fitted local schema and one mapped group per prediction row.");
         }
@@ -152,7 +152,7 @@ public sealed partial class MixedModelFit
     public ReadOnlyTensorSpan<double> Covariance => new(Estimates.Covariance, [Rank, Rank]);
     /// <summary>Gets the estimated Gaussian residual variance, or one for counts.</summary>
     public double Dispersion => Estimates.Dispersion;
-    /// <summary>Gets the normalised marginal log likelihood, restricted for REML and approximate for Laplace.</summary>
+    /// <summary>Gets the normalized marginal log likelihood, restricted for REML and approximate for Laplace.</summary>
     public double LogLikelihood => Estimates.LogLikelihood;
     /// <summary>Gets fitted effects in specification order.</summary>
     public IReadOnlyList<FittedGroupEffects> Varying => Estimates.Varying;

@@ -37,6 +37,7 @@ overrides:
       - metre->meter
       - metres->meters
       - modelled->modeled
+      - modelling->modeling
     ignoreRegExpList:
       - /^\s*```[\s\S]*?^\s*```/gm
       - /`[^`\n]+`/g

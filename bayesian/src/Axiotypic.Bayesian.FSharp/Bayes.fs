@@ -4,7 +4,7 @@
 namespace Axiotypic.Bayesian.FSharp
 
 open System
-open Axiotypic.Modelling
+open Axiotypic.Modeling
 open Axiotypic.Bayesian
 
 [<Sealed>]

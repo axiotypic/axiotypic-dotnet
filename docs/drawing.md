@@ -61,12 +61,14 @@ label. Drawing has no opinion on that choice.
 
 | Type or operation | Contract to test |
 | --- | --- |
-| `PointD`, `SizeD`, `RectD`, `Affine2D` | Immutable double-precision values in logical coordinates. Separate points, displacements and sizes. Define rectangle arguments as x, y, width, height. Reject non-finite inputs and negative sizes. |
-| `Rgba32`, `Pen` | Straight sRGB bytes in RGBA order. A pen carries color, width, join, cap, miter limit and an optional copied dash pattern with phase. Start with solids. |
-| `PathBuilder` → `Path2D` | Move, line, quadratic, cubic and close. Multiple contours, explicit fill rule and deterministic treatment of open paths. Preserve curves until a renderer needs edges. |
+| `PointD`, `VectorD`, `SizeD`, `RectD` | Immutable double-precision values in logical coordinates. Subtracting one point from another gives a `VectorD`. `RectD` takes x, y, width and height. `RectD.FromCorners` takes two opposite corners in any order, which suits a bar below zero or on a reversed axis. Reject non-finite inputs and negative sizes. |
+| `Affine2D` | A translation moves a point and leaves a vector unchanged. `first.Then(second)` applies `first`, then `second`. `RotationDegrees` takes degrees, so quarter turns are exact. Start from `Affine2D.Identity`. In C#, `default(Affine2D)` holds only zeros and has no inverse. |
+| `Rgba32`, `Colors`, `Pen` | `Rgba32` holds four sRGB bytes in RGBA order, with straight alpha. `Colors` is a short list of names with their CSS values. A pen carries color, width, join, cap, miter limit and an optional copied dash pattern with phase. Start with solids. |
+| `PathBuilder` → `Path2D` | Move, line, quadratic, cubic and close. `AddEllipse` adds eight cubic curves, which miss a circle of radius 300 by 0.0013 units. Multiple contours, each started by a move, a fill rule given to the builder and deterministic treatment of open paths. Preserve curves until a renderer needs edges. |
 | `PictureBuilder` → `Picture` | Ordered fills, strokes, polylines, symbol batches, clipped subpictures and text via an extension. `Build` snapshots the current state. Further edits cannot alter earlier pictures. |
-| `DrawPicture(picture, transform, clip)` | Nest a frozen picture at an affine transform. State changes stay local. Define a child clip in child coordinates and intersect with the parent clip after transformation. |
-| `DrawSymbols(symbol, positions)` | Store one immutable geometry and a copied run of positions. Support arrays and synchronous span overloads. Avoid one managed object per marker. |
+| `FillRectangles(rectangles, color)` | Fill many rectangles as one path. A browser smooths the edges of each shape separately, so a faint line can show between two shapes that meet partway across a pixel. |
+| `DrawPicture(picture, transform, clip)` | Nest a frozen picture at an affine transform. Reject a transform that has no inverse. State changes stay local. Define a child clip in child coordinates and intersect with the parent clip after transformation. |
+| `DrawSymbols(symbol, positions, fill, outline)` | Store one immutable `Path2D` and a copied run of positions. Each batch has one fill and an optional outline. Add overloads with a color or size for each point later. Support arrays and synchronous span overloads. Avoid one managed object per marker. |
 | `SvgWriter.Write(picture, stream)` | Standalone vector output. Stable ordering and IDs, exact outlines by default, text elements on request and explicit metadata. |
 | `Rasterizer.Render`, `RenderInto` and `PngWriter.Write` | Second increment. Separate the owned bitmap, caller-supplied destination and encoded stream use cases. All consume the same `Picture`. |
 
@@ -80,12 +82,73 @@ Build paths from contiguous command and coordinate buffers. Give public callers 
 span overloads, distinct names for scalar and batch operations and one unambiguous constructor for
 each common shape. F# callers can build reusable values with ordinary functions. Compile both
 consumer suites in every release. Add an F# composition module when examples identify repeated
-boilerplate. Keep the mutable builder local and single-threaded. Frozen pictures are shareable
+boilerplate. Builder methods return nothing, so F# can call one on each line without discarding a
+result. Keep the mutable builder local and single-threaded. Frozen pictures are shareable
 across threads. Never retain a borrowed span or invoke caller code during replay.
+
+The library has the geometry, transform and path types. The [contract
+signatures](plotting-contracts/README.md) hold the others as C# that compiles, with the members that the
+examples and the other families use.
+
+### Shapes that touch or repeat
+
+Draw three bars, one of them below zero, and put a disc at the end of each. Then place the
+picture twice, once upright and once after a quarter turn.
+
+```csharp
+double[] heights = [3, -1, 2];
+var bars = new RectD[heights.Length];
+var ends = new PointD[heights.Length];
+for (int i = 0; i < heights.Length; i++)
+{
+    double top = 60 - 15 * heights[i];
+    bars[i] = RectD.FromCorners(new PointD(30 * i, 60), new PointD(30 * (i + 1), top));
+    ends[i] = new PointD(30 * i + 15, top);
+}
+
+var disc = new PathBuilder();
+disc.AddEllipse(new PointD(0, 0), 4, 4);
+
+var builder = new PictureBuilder(new SizeD(90, 90));
+builder.FillRectangles(bars, Colors.SteelBlue);
+builder.DrawSymbols(disc.Build(), ends, Colors.White, new Pen(Colors.Black, 1));
+var chart = builder.Build();
+
+var page = new PictureBuilder(new SizeD(200, 100));
+page.DrawPicture(chart, Affine2D.Translation(5, 5));
+page.DrawPicture(chart, Affine2D.RotationDegrees(90).Then(Affine2D.Translation(195, 5)));
+var twice = page.Build();
+```
+
+```fsharp
+let tops = [| 3.; -1.; 2. |] |> Array.map (fun height -> 60. - 15. * height)
+let bars =
+    tops
+    |> Array.mapi (fun i top ->
+        RectD.FromCorners(PointD(30. * float i, 60.), PointD(30. * float (i + 1), top)))
+let ends = tops |> Array.mapi (fun i top -> PointD(30. * float i + 15., top))
+
+let disc = PathBuilder()
+disc.AddEllipse(PointD(0., 0.), 4., 4.)
+
+let builder = PictureBuilder(SizeD(90., 90.))
+builder.FillRectangles(bars, Colors.SteelBlue)
+builder.DrawSymbols(disc.Build(), ends, Colors.White, Pen(Colors.Black, 1.))
+let chart = builder.Build()
+
+let page = PictureBuilder(SizeD(200., 100.))
+page.DrawPicture(chart, Affine2D.Translation(5., 5.))
+page.DrawPicture(chart, Affine2D.RotationDegrees(90.).Then(Affine2D.Translation(195., 5.)))
+let twice = page.Build()
+```
+
+The rotation sends (x, y) to (−y, x), so the turned copy covers x from 105 to 195.
 
 ### Bounds, clips and strokes
 
 Distinguish the layout extent of a picture, its geometric bounds and conservative ink bounds.
+Return bounds as `RectD?`, with no value when nothing is painted. A zero rectangle at the origin
+would stretch any bounds that it is combined with to the corner of the page.
 Include curve extrema between endpoints. Stroke bounds account for caps, joins, miter limits and
 transforms. Cull only if the conservative bound misses the clip. A zero-area fill can still have a
 visible stroke. Convert very large off-screen segments to a bounded device representation before
@@ -100,10 +163,12 @@ wait for a concrete use such as cutting a diagram shape into regions.
 ### Text bridge
 
 `Axiotypic.Drawing.Text` supplies `DrawText` for a positioned line. Use the first baseline origin
-as the anchor. Resolve each distinct font instance and glyph once into a local path definition.
-Record placements, original text, styling and accessible labels alongside the geometry. A space
-advances the pen without painting. The [glyph placement contract](typography.md#coordinates-and-metrics)
-handles the y-axis change. Neither exporter remeasures glyphs.
+as the anchor. Typography cannot return a `RectD`, so its ink bounds arrive as a
+[`TextBounds`](typography.md#public-values) and the bridge converts them. Resolve each distinct
+font instance and glyph once into a local path definition. Record placements, original text,
+styling and accessible labels alongside the geometry. A space advances the pen without painting.
+The [glyph placement contract](typography.md#coordinates-and-metrics) handles the y-axis change.
+Neither exporter remeasures glyphs.
 
 Keep the frozen picture independent of the original parser, font stream and caches. Give repeated
 glyphs one path definition per picture or shared immutable subpicture. A picture containing glyph
@@ -115,9 +180,20 @@ to emit the outlines or request text rendering in the viewer. Respect the face's
 ### SVG
 
 Use `XmlWriter` with escaped content, stable identifiers, a view box, clips, title and description.
-Write path coordinates in invariant culture using `TryFormat`. Choose precision against the
-requested logical error bound. Avoid rounding nearby coordinates into one. Reuse symbol definitions
-and keep output free of scripts and external resources.
+Reuse symbol definitions and keep output free of scripts and external resources.
+
+Write numbers in the invariant culture with `TryFormat`, by these rules.
+
+* Use three decimals for a position and nine for a rotation or scale factor. With three decimals for
+  the factors, the far corner of a rotated 1200 × 800 group would move by up to 1 unit.
+* Give a shape that is drawn enlarged more decimals, so that enlarging it does not enlarge the
+  rounding error on the page.
+* Never put a minus sign on zero. .NET writes a tiny negative number as `-0.000`.
+* Use exact values for quarter turns in place of sine and cosine.
+
+The rules remove the last-digit differences between platforms except for a value on a rounding boundary.
+
+The writer carries labels in one of these ways.
 
 * **Outlines** are the default. They use the recorded paths and placements, with one definition
   for each distinct glyph. Put the original string in a title on each label's group, and in the
