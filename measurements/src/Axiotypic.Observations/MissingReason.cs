@@ -6,7 +6,7 @@ namespace Axiotypic.Observations;
 /// <summary>Why a recorded observation has no value.</summary>
 public enum MissingReason
 {
-    /// <summary>An uninitialised reason. Invalid for a missing result.</summary>
+    /// <summary>An uninitialized reason. Invalid for a missing result.</summary>
     Unspecified = 0,
 
     /// <summary>The reason for the absence is unknown.</summary>

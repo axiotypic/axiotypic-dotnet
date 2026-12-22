@@ -3,10 +3,10 @@
 
 namespace Axiotypic.Measurements;
 
-/// <summary>A category for untyped catalogue inspection.</summary>
+/// <summary>A category for untyped catalog inspection.</summary>
 public sealed record CategoryDescription(string Key, object Code, string Label);
 
-/// <summary>A read-only description of a variable's domain for catalogue browsers.</summary>
+/// <summary>A read-only description of a variable's domain for catalog browsers.</summary>
 public sealed class DomainDescription
 {
     internal DomainDescription(DomainKind kind, object? minimum = null, object? maximum = null,

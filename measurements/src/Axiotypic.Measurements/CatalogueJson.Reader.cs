@@ -10,7 +10,7 @@ namespace Axiotypic.Measurements;
 
 public static partial class CatalogueJson
 {
-    /// <summary>Reads one complete UTF-8 catalogue within the specified limits, leaving the stream open.</summary>
+    /// <summary>Reads one complete UTF-8 catalog within the specified limits, leaving the stream open.</summary>
     /// <exception cref="JsonException">The input is invalid, unsupported, conflicting or exceeds a reader limit.</exception>
     public static VariableCatalogue Read(Stream source, CatalogueJsonLimits limits)
     {
@@ -21,7 +21,7 @@ public static partial class CatalogueJson
         root.CheckObject("format", "definitions");
         if (root.Required("format").Int32() != Format)
         {
-            throw Error("$.format", "Unsupported catalogue format.");
+            throw Error("$.format", "Unsupported catalog format.");
         }
 
         return ReadDefinitions(root.Required("definitions").Value, limits.MaxDefinitions, limits.MaxCategories);

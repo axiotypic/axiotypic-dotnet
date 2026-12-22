@@ -7,7 +7,7 @@ using static Axiotypic.Measurements.JsonField;
 
 namespace Axiotypic.Measurements;
 
-/// <summary>Reads and writes version 1 catalogue-only JSON using a closed set of portable types.</summary>
+/// <summary>Reads and writes version 1 catalog-only JSON using a closed set of portable types.</summary>
 public static partial class CatalogueJson
 {
     private const int Format = 1;
@@ -41,10 +41,10 @@ public static partial class CatalogueJson
         if (type == typeof(int)) return "int32";
         if (type == typeof(ulong)) return "uint64";
         if (type == typeof(decimal)) return "decimal";
-        throw new NotSupportedException("UnsupportedDomain. The stored type has no portable catalogue codec.");
+        throw new NotSupportedException("UnsupportedDomain. The stored type has no portable catalog codec.");
     }
 
-    /// <summary>Writes an explicit catalogue export, leaving the destination stream open.</summary>
+    /// <summary>Writes an explicit catalog export, leaving the destination stream open.</summary>
     /// <exception cref="NotSupportedException">A domain or stored type has no portable codec.</exception>
     /// <exception cref="JsonException">A text field contains an unpaired surrogate.</exception>
     public static void Write(Stream destination, VariableCatalogue catalogue)

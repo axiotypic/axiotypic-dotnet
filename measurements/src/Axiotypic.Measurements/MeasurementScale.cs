@@ -6,7 +6,7 @@ namespace Axiotypic.Measurements;
 /// <summary>The strongest interpretation justified by a variable's measurement protocol.</summary>
 public enum MeasurementScale
 {
-    /// <summary>Uninitialised. Invalid for a variable.</summary>
+    /// <summary>Uninitialized. Invalid for a variable.</summary>
     Unspecified = 0,
 
     /// <summary>Category membership.</summary>

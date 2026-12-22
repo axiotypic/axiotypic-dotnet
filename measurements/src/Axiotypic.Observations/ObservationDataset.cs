@@ -5,7 +5,7 @@ using Axiotypic.Measurements;
 
 namespace Axiotypic.Observations;
 
-/// <summary>A portable catalogue and ordered batches that refer to its exact definitions.</summary>
+/// <summary>A portable catalog and ordered batches that refer to its exact definitions.</summary>
 public sealed class ObservationDataset
 {
     internal ObservationDataset(VariableCatalogue catalogue, IObservationBatch[] batches)
@@ -14,7 +14,7 @@ public sealed class ObservationDataset
         Batches = Array.AsReadOnly(batches);
     }
 
-    /// <summary>The catalogue, including any definitions with no recorded rows.</summary>
+    /// <summary>The catalog, including any definitions with no recorded rows.</summary>
     public VariableCatalogue Catalogue { get; }
 
     /// <summary>The ordered batches. Match each entry against ObservationBatch of the required type.</summary>

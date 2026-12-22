@@ -32,7 +32,7 @@ public static partial class ObservationJson
         WriteBatch(writer, batch, standalone: true);
     }
 
-    /// <summary>Reads one batch against an existing catalogue, resolving the exact ID and stored type.</summary>
+    /// <summary>Reads one batch against an existing catalog, resolving the exact ID and stored type.</summary>
     /// <exception cref="JsonException">The document is invalid, incompatible or exceeds a reader limit.</exception>
     public static ObservationBatch<T> ReadBatch<T>(Stream source, VariableCatalogue catalogue, ObservationJsonLimits limits)
         where T : notnull

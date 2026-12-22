@@ -42,7 +42,7 @@ public sealed class VariableCatalogue
         Definitions = definitions.AsReadOnly();
     }
 
-    /// <summary>Returns a catalogue containing the supplied definitions.</summary>
+    /// <summary>Returns a catalog containing the supplied definitions.</summary>
     public static VariableCatalogue Create(params IVariableDefinition[] definitions) => new(null, definitions);
 
     /// <summary>Registered definitions, retaining the first presentation of each identifier.</summary>

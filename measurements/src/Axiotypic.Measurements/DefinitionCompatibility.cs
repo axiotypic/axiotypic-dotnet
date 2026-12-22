@@ -16,7 +16,7 @@ public static class DefinitionCompatibility
 
         if (left is not ICatalogueEntry entry || right is not ICatalogueEntry)
         {
-            differences.Add(new ValidationIssue("UnsupportedDomain", "domain", "Unrecognised definition implementation."));
+            differences.Add(new ValidationIssue("UnsupportedDomain", "domain", "Unrecognized definition implementation."));
             return new CompatibilityReport(sameId, differences);
         }
 
