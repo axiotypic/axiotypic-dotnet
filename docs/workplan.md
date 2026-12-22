@@ -11,7 +11,7 @@ design, the plan wins.
 | --- | --- |
 | Released in 0.20.0 | Collections, Globalization, Language, Localization, Measurements, Observations, Numerics, Ranges, Outcomes, Notifications and Values, with their F# companions and generators |
 | Built and tested, no package | Modeling, Regression, Bayesian and its F# companion, Learning, Learning Gaussian processes, and the Numerics libraries for Gaussian processes and automatic differentiation |
-| Accepted, just started | [Typography, Drawing and Plot](plotting-implementation-plan.md), 35 pull requests in six stages. C1 and T1 are merged, and the [choices for C2](plotting-implementation-plan.md#contract-points-to-settle-in-c2) and the types that the families share are accepted |
+| Accepted, just started | [Typography, Drawing and Plot](plotting-implementation-plan.md), 35 pull requests in six stages. C1, C2 and T1 are merged, so the [contracts between the families](plotting-contracts/README.md) are settled |
 | Proposed, not accepted | [Validation](numerical-validation.md) in five parts, and the [documentation site](documentation-site.md) in five steps |
 
 At 0.20.0 the solution builds with no warnings and all 18,236 tests pass on Windows x64.
@@ -19,9 +19,9 @@ At 0.20.0 the solution builds with no warnings and all 18,236 tests pass on Wind
 Three findings shape the order below.
 
 1. **Eight working libraries have no package.** Built as if they were packages, they lack XML documentation on only five
-   public members, all in automatic differentiation. An API compatibility rule (RS0026) rejects 28 overloads: 12 in
-   Modeling, 12 in Bayesian and 4 in Regression. Settle those before each first release. Beyond that, the build asks
-   only for the [API lists](../README.md#public-api-baselines).
+   public members, all in automatic differentiation. An API compatibility rule (RS0026) rejected 28 overloads.
+   S1 settled the 16 in Modeling and Regression, and drafted their [API lists](../README.md#public-api-baselines). Settle
+   the 12 in Bayesian before its first release. Beyond that, the build asks only for the lists of the other libraries.
 2. **Several streams need the same things.** Four libraries plan a saved file format, and every stream that ships a
    package needs to test it from a separate consumer. Settle each once, in the [foundations](#foundations).
 3. **Decisions and review limit progress more than coding does.** Only Typography, Drawing and Plot have a named
@@ -74,8 +74,7 @@ Its contract change C2 belongs to the owner of P. Its release changes R1 to R4 b
 
 | Task | Pull request | Next step |
 | --- | --- | --- |
-| **S1** | [Review the public API of Modeling and Regression](https://github.com/axiotypic/axiotypic-dotnet/pull/15) | Review the API changes and the new package name, `Axiotypic.Modeling` |
-| **C2** | [Settle the shared contracts](https://github.com/axiotypic/axiotypic-dotnet/pull/14) | Merge it. The [shared types](plotting-contracts/README.md#shared-types) are approved. T4, T5, T6, D2 and P1 wait for this. |
+| None | | Move a task here when its pull request opens |
 
 ## Tasks ready to assign
 
@@ -99,8 +98,9 @@ None of these waits for another task. V and W need only the first [decision](#de
 | **T3** | Copy in the [SharpAstro shaping source](typography-upstream.md) unchanged | S | A reviewer has matched all 20 hashes with the manifest, and the change holds nothing else |
 | **D1** | Add [geometry, transforms and paths](plotting-implementation-plan.md#stage-3-pictures-and-svg-3-to-5-weeks) to Drawing, with the five accepted choices that shape them | S | Transform order and curve bounds are tested, and invalid sizes are rejected |
 | **W1** | Build the [site prototype](documentation-site.md#work-plan) locally | M | The prototype meets its four success criteria |
+| **P1** | Add [typed columns](plotting-implementation-plan.md#stage-5-figures-8-to-14-weeks) to Plot, each a snapshot of its input with validity and source rows | S | Changing the caller's array afterwards has no effect, and only `Column.Share` avoids a copy |
 
-If there are too few people for all of them, start with F3, F4 and V1, and merge C2. Those hold up the most later work.
+If there are too few people for all of them, start with F3, F4 and V1. Those hold up the most later work.
 
 ## Tasks that follow
 
@@ -108,10 +108,10 @@ If there are too few people for all of them, start with F3, F4 and V1, and merge
 | --- | --- | --- | --- |
 | **F5** | Add a CI job that publishes trimmed and Native AOT clients in C# and F# | M | F3 |
 | **S2** | Test Modeling and Regression from packages, using the [shared Gaussian case](statistical-modelling-plan.md#shared-gaussian-acceptance-test) | S | F3 |
-| **S3** | Publish Modeling and Regression | S | S1, S2 |
+| **S3** | Publish Modeling and Regression | S | S2 |
 | **S4** | Save and reload a design schema | M | F4 |
 | **S5** | Save and reload regression fits | M | S4 |
-| **S6** | Report the estimable contrasts of an aliased design | M | S1, a [decision](#decisions-needed) on rank tolerance |
+| **S6** | Report the estimable contrasts of an aliased design | M | A [decision](#decisions-needed) on rank tolerance |
 | **N4** | Save and reload posterior draws | M | F4, S4 |
 | **N5** | Import the NetMC baseline files | M | N4, the [license decision](#decisions-needed) |
 | **N6** | Review the public API of Bayesian, including its 12 overloads, and publish it with its F# companion | M | F3, S3, V1, V2 |
@@ -126,8 +126,8 @@ If there are too few people for all of them, start with F3, F4 and V1, and merge
 | **W4** | Move the guides to the site, one family at a time | L | W1 |
 
 For Plot, follow the [order and staffing](plotting-implementation-plan.md#order-and-staffing) in its own plan.
-C2, T2, T3 and D1 can run side by side. C2, T8 and P4 hold up the most later work, so review those first. R1 builds on
-F3, and R2 builds on F5. T5 waits for C2 and T2. It builds
+T2, T3, D1 and P1 can run side by side. T8 and P4 hold up the most later work, so review those first. R1 builds on
+F3, and R2 builds on F5. T5 waits for T2. It builds
 [our own font reader](typography-shaping-comparison.md#result-of-the-reader-trial), which the trial chose over
 OpenFontSharp. The pages that describe OpenFontSharp still need an update.
 
@@ -185,7 +185,7 @@ Keep changes to them small and merge them quickly.
 5. Link the merged pull requests from the issue, and update the plan in the same pull request when its scope changes.
 
 An AI agent can carry out a task, but a person owns it, reviews it and answers for it. The tasks that suit an agent best
-have an exact check: F3, L1, V2, V3, V4 and T3. Keep people closest to the work that sets a contract: F4, S1, C2 and
+have an exact check: F3, L1, V2, V3, V4 and T3. Keep people closest to the work that sets a contract: F4 and
 the review of T8 and P4.
 
 ### Dividing the streams
