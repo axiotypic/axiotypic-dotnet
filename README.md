@@ -46,6 +46,8 @@ General-purpose .NET libraries.
 
 ## Design proposals
 
+The [workplan](docs/workplan.md) puts the work in these plans into one order and divides it into tasks to assign.
+
 The [statistical modeling proposal](docs/statistical-modelling.md) describes how regression and Bayesian models
 share design matrices, terms, contrasts and responses. The [F# guide](docs/statistical-modelling-fsharp.md)
 shows how to use the builder and formulas. The Bayesian API pages use the same hierarchical model
