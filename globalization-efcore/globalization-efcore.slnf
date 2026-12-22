@@ -1,0 +1,14 @@
+{
+  "solution": {
+    "path": "../Axiotypic.slnx",
+    "projects": [
+      "values/src/Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj",
+      "values/src/Axiotypic.Values.Abstractions/Axiotypic.Values.Abstractions.csproj",
+      "values/src/Axiotypic.Values.Generators/Axiotypic.Values.Generators.csproj",
+      "values/src/Axiotypic.Values/Axiotypic.Values.csproj",
+      "globalization/src/Axiotypic.Globalization/Axiotypic.Globalization.csproj",
+      "globalization-efcore/src/Axiotypic.Globalization.EntityFrameworkCore/Axiotypic.Globalization.EntityFrameworkCore.csproj",
+      "globalization-efcore/test/Axiotypic.Globalization.EntityFrameworkCore.Tests/Axiotypic.Globalization.EntityFrameworkCore.Tests.csproj"
+    ]
+  }
+}
