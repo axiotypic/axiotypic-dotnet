@@ -268,77 +268,17 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
 
     static bool INumberBase<DateTime64>.TryConvertToChecked<TOther>(DateTime64 value, out TOther result)
     {
-        return TryConvertInt64ToChecked(value.TotalMilliseconds, out result);
+        return INumberConversion<long>.ToChecked(value.TotalMilliseconds, out result!);
     }
 
     static bool INumberBase<DateTime64>.TryConvertToSaturating<TOther>(DateTime64 value, out TOther result)
     {
-        return TryConvertInt64ToSaturating(value.TotalMilliseconds, out result);
+        return INumberConversion<long>.ToSaturating(value.TotalMilliseconds, out result!);
     }
 
     static bool INumberBase<DateTime64>.TryConvertToTruncating<TOther>(DateTime64 value, out TOther result)
     {
-        return TryConvertInt64ToTruncating(value.TotalMilliseconds, out result);
-    }
-
-    // Mirrors the BCL's CreateChecked: one side of each pair of types implements the conversion.
-    private static bool TryConvertInt64ToChecked<TOther>(long value, out TOther result)
-        where TOther : INumberBase<TOther>
-    {
-        if (typeof(TOther) == typeof(long))
-        {
-            result = (TOther)(object)value;
-            return true;
-        }
-
-        return TOther.TryConvertFromChecked(value, out result!) || InvokeTryConvertToChecked<long, TOther>(value, out result!);
-    }
-
-    private static bool InvokeTryConvertToChecked<TSource, TOther>(TSource value, out TOther result)
-        where TSource : INumberBase<TSource>
-        where TOther : INumberBase<TOther>
-    {
-        return TSource.TryConvertToChecked(value, out result!);
-    }
-
-    // Mirrors the BCL's CreateSaturating: one side of each pair of types implements the conversion.
-    private static bool TryConvertInt64ToSaturating<TOther>(long value, out TOther result)
-        where TOther : INumberBase<TOther>
-    {
-        if (typeof(TOther) == typeof(long))
-        {
-            result = (TOther)(object)value;
-            return true;
-        }
-
-        return TOther.TryConvertFromSaturating(value, out result!) || InvokeTryConvertToSaturating<long, TOther>(value, out result!);
-    }
-
-    private static bool InvokeTryConvertToSaturating<TSource, TOther>(TSource value, out TOther result)
-        where TSource : INumberBase<TSource>
-        where TOther : INumberBase<TOther>
-    {
-        return TSource.TryConvertToSaturating(value, out result!);
-    }
-
-    // Mirrors the BCL's CreateTruncating: one side of each pair of types implements the conversion.
-    private static bool TryConvertInt64ToTruncating<TOther>(long value, out TOther result)
-        where TOther : INumberBase<TOther>
-    {
-        if (typeof(TOther) == typeof(long))
-        {
-            result = (TOther)(object)value;
-            return true;
-        }
-
-        return TOther.TryConvertFromTruncating(value, out result!) || InvokeTryConvertToTruncating<long, TOther>(value, out result!);
-    }
-
-    private static bool InvokeTryConvertToTruncating<TSource, TOther>(TSource value, out TOther result)
-        where TSource : INumberBase<TSource>
-        where TOther : INumberBase<TOther>
-    {
-        return TSource.TryConvertToTruncating(value, out result!);
+        return INumberConversion<long>.ToTruncating(value.TotalMilliseconds, out result!);
     }
 
     /// <summary>Attempts to parse the specified character span as the millisecond count for a <see cref="DateTime64"/>.</summary>

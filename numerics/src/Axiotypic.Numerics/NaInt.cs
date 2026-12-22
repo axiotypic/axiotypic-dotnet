@@ -767,19 +767,9 @@ public readonly struct NaInt<T>
             return true;
         }
 
-        if (value.IsNa)
-        {
-            return TryConvertDoubleToChecked(double.NaN, out result);
-        }
-
-        if (typeof(TOther) == typeof(T))
-        {
-            result = (TOther)(object)value._value;
-            return true;
-        }
-
-        return T.TryConvertToChecked(value._value, out result)
-            || TOther.TryConvertFromChecked(value._value, out result);
+        return value.IsNa
+            ? INumberConversion<double>.ToChecked(double.NaN, out result)
+            : INumberConversion<T>.ToChecked(value._value, out result);
     }
 
     /// <summary>Tries to convert this value to <typeparamref name="TOther"/>, saturating on overflow.</summary>
@@ -794,19 +784,9 @@ public readonly struct NaInt<T>
             return true;
         }
 
-        if (value.IsNa)
-        {
-            return TryConvertDoubleToSaturating(double.NaN, out result);
-        }
-
-        if (typeof(TOther) == typeof(T))
-        {
-            result = (TOther)(object)value._value;
-            return true;
-        }
-
-        return T.TryConvertToSaturating(value._value, out result)
-            || TOther.TryConvertFromSaturating(value._value, out result);
+        return value.IsNa
+            ? INumberConversion<double>.ToSaturating(double.NaN, out result)
+            : INumberConversion<T>.ToSaturating(value._value, out result);
     }
 
     /// <summary>Tries to convert this value to <typeparamref name="TOther"/>, truncating on overflow.</summary>
@@ -821,79 +801,9 @@ public readonly struct NaInt<T>
             return true;
         }
 
-        if (value.IsNa)
-        {
-            return TryConvertDoubleToTruncating(double.NaN, out result);
-        }
-
-        if (typeof(TOther) == typeof(T))
-        {
-            result = (TOther)(object)value._value;
-            return true;
-        }
-
-        return T.TryConvertToTruncating(value._value, out result)
-            || TOther.TryConvertFromTruncating(value._value, out result);
-    }
-
-    private static bool TryConvertDoubleToChecked<TDest>(double value, [MaybeNullWhen(false)] out TDest result)
-        where TDest : INumberBase<TDest>
-    {
-        if (typeof(TDest) == typeof(double))
-        {
-            result = (TDest)(object)value;
-            return true;
-        }
-
-        return InvokeTryConvertToChecked<double, TDest>(value, out result)
-            || TDest.TryConvertFromChecked(value, out result);
-    }
-
-    private static bool TryConvertDoubleToSaturating<TDest>(double value, [MaybeNullWhen(false)] out TDest result)
-        where TDest : INumberBase<TDest>
-    {
-        if (typeof(TDest) == typeof(double))
-        {
-            result = (TDest)(object)value;
-            return true;
-        }
-
-        return InvokeTryConvertToSaturating<double, TDest>(value, out result)
-            || TDest.TryConvertFromSaturating(value, out result);
-    }
-
-    private static bool TryConvertDoubleToTruncating<TDest>(double value, [MaybeNullWhen(false)] out TDest result)
-        where TDest : INumberBase<TDest>
-    {
-        if (typeof(TDest) == typeof(double))
-        {
-            result = (TDest)(object)value;
-            return true;
-        }
-
-        return InvokeTryConvertToTruncating<double, TDest>(value, out result)
-            || TDest.TryConvertFromTruncating(value, out result);
-    }
-
-    private static bool InvokeTryConvertToChecked<TSource, TDest>(TSource value, [MaybeNullWhen(false)] out TDest result)
-        where TSource : INumberBase<TSource>
-        where TDest : INumberBase<TDest>
-    {
-        return TSource.TryConvertToChecked(value, out result);
-    }
-
-    private static bool InvokeTryConvertToSaturating<TSource, TDest>(TSource value, [MaybeNullWhen(false)] out TDest result)
-        where TSource : INumberBase<TSource>
-        where TDest : INumberBase<TDest>
-    {
-        return TSource.TryConvertToSaturating(value, out result);
-    }
-
-    private static bool InvokeTryConvertToTruncating<TSource, TDest>(TSource value, [MaybeNullWhen(false)] out TDest result)
-        where TSource : INumberBase<TSource>
-        where TDest : INumberBase<TDest>
-    {
-        return TSource.TryConvertToTruncating(value, out result);
+        return value.IsNa
+            ? INumberConversion<double>.ToTruncating(double.NaN, out result)
+            : INumberConversion<T>.ToTruncating(value._value, out result);
     }
 
     /// <summary>Attempts to parse a value from <paramref name="s"/>.</summary>
