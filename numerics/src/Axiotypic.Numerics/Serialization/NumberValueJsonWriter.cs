@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
@@ -110,8 +111,16 @@ internal static class NumberValueJsonWriter
         {
             writer.WriteNumberValue(decimalVal);
         }
-        // A finite floating-point coordinate can be integral without fitting in a long.
+        // A finite floating-point coordinate can be integral without fitting in 128 bits.
         // Write the underlying type to preserve its shortest spelling and the sign of zero.
+        else if (value is BFloat16 brainVal)
+        {
+            writer.WriteNumberValue((float)brainVal);
+        }
+        else if (value is NFloat nativeVal)
+        {
+            writer.WriteNumberValue((double)nativeVal);
+        }
         else if (value is NaFloat<double> naDouble)
         {
             writer.WriteNumberValue((double)naDouble);
@@ -123,6 +132,14 @@ internal static class NumberValueJsonWriter
         else if (value is NaFloat<Half> naHalf)
         {
             writer.WriteNumberValue((float)(Half)naHalf);
+        }
+        else if (value is NaFloat<BFloat16> naBrain)
+        {
+            writer.WriteNumberValue((float)(BFloat16)naBrain);
+        }
+        else if (value is NaFloat<NFloat> naNative)
+        {
+            writer.WriteNumberValue((double)(NFloat)naNative);
         }
         else if (T.IsInteger(value))
         {
