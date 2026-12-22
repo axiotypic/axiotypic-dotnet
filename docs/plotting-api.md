@@ -214,6 +214,24 @@ it will never write again can wrap it once with `ImmutableCollectionsMarshal.AsI
 That call is the caller's promise, and the name says so. Do not add a sharing overload for a
 plain array or `Memory<T>`.
 
+### Two columns from a frame
+
+Assume a frame with two numeric columns, `dose` and `response`. The axis titles come from the column names.
+
+```csharp
+var source = Source.FromFrame(frame);
+var dose = source.Column<double>("dose");
+var response = source.Column<double>("response");
+var figure = Figure.Single(Plot.Points(dose, response));
+```
+
+```fsharp
+let source = Source.ofFrame frame
+let dose = Source.column<float> "dose" source
+let response = Source.column<float> "response" source
+let figure = Plot.pointsColumns dose response |> Figure.single
+```
+
 ### Ordered counts
 
 ```csharp
