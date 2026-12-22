@@ -83,8 +83,8 @@ span overloads, distinct names for scalar and batch operations and one unambiguo
 each common shape. F# callers can build reusable values with ordinary functions. Compile both
 consumer suites in every release. Add an F# composition module when examples identify repeated
 boilerplate. Builder methods return nothing, so F# can call one on each line without discarding a
-result. A method that takes a span accepts an array in both languages, but F# does not convert an array written
-inside the call. Give the array a name first. Keep the mutable builder local and single-threaded. Frozen pictures are shareable
+result. A method that takes a span has an overload that takes an array, because F# does not convert an array written
+inside the call to a span. Keep the mutable builder local and single-threaded. Frozen pictures are shareable
 across threads. Never retain a borrowed span or invoke caller code during replay.
 
 The library has the geometry, transform, path, color, pen and picture types. The [contract

@@ -69,6 +69,39 @@ public class PictureTests
     }
 
     [Fact]
+    public void AnArrayAndASpanRecordTheSame()
+    {
+        RectD[] rectangles = [new(0, 0, 1, 1), new(2, 0, 1, 3)];
+        PointD[] points = [new(0, 0), new(1, 1), new(5, 2)];
+        var disc = Disc(1);
+        var pen = new Pen(Colors.Black, 1);
+        var arrays = new PictureBuilder(s_page);
+        arrays.FillRectangles(rectangles, Colors.Red);
+        arrays.DrawPolyline(points, pen);
+        arrays.DrawSymbols(disc, points, Colors.Red);
+        arrays.DrawSymbols(disc, points, Colors.Red, pen);
+        var spans = new PictureBuilder(s_page);
+        spans.FillRectangles(rectangles.AsSpan(), Colors.Red);
+        spans.DrawPolyline(points.AsSpan(), pen);
+        spans.DrawSymbols(disc, points.AsSpan(), Colors.Red);
+        spans.DrawSymbols(disc, points.AsSpan(), Colors.Red, pen);
+
+        Assert.Equal(spans.Build().Commands.Select(Describe), arrays.Build().Commands.Select(Describe));
+
+        static string Describe(PictureCommand command)
+        {
+            return command switch
+            {
+                PictureCommand.Fill fill => $"fill {string.Join(' ', fill.Path.Points.ToArray())} {fill.Color}",
+                PictureCommand.Stroke stroke => $"stroke {string.Join(' ', stroke.Path.Points.ToArray())} {stroke.Pen.Width}",
+                PictureCommand.Symbols symbols =>
+                    $"symbols {string.Join(' ', symbols.Positions)} {symbols.FillColor} {symbols.Outline?.Width}",
+                _ => throw new ArgumentOutOfRangeException(nameof(command)),
+            };
+        }
+    }
+
+    [Fact]
     public void MarksKeepTheirOrder()
     {
         var path = Disc(5);
@@ -257,6 +290,10 @@ public class PictureTests
         _ = Assert.Throws<ArgumentNullException>("pen", () => builder.DrawPath(Disc(1), null!));
         _ = Assert.Throws<ArgumentNullException>("pen", () => builder.DrawLine(default, new(1, 1), null!));
         _ = Assert.Throws<ArgumentNullException>("pen", () => builder.DrawPolyline([], null!));
+        _ = Assert.Throws<ArgumentNullException>("rectangles", () => builder.FillRectangles(null!, Colors.Red));
+        _ = Assert.Throws<ArgumentNullException>("points", () => builder.DrawPolyline(null!, pen));
+        _ = Assert.Throws<ArgumentNullException>("positions", () => builder.DrawSymbols(Disc(1), null!, Colors.Red));
+        _ = Assert.Throws<ArgumentNullException>("positions", () => builder.DrawSymbols(Disc(1), null!, Colors.Red, pen));
         _ = Assert.Throws<ArgumentNullException>("symbol", () => builder.DrawSymbols(null!, [], Colors.Red));
         _ = Assert.Throws<ArgumentNullException>("symbol", () => builder.DrawSymbols(null!, [], Colors.Red, pen));
         _ = Assert.Throws<ArgumentNullException>("outline", () => builder.DrawSymbols(Disc(1), [], Colors.Red, null!));

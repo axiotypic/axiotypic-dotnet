@@ -120,8 +120,6 @@ let ink = page.Build().InkBounds // x 4, y 16.5, width 196, height 165.5
 - **Ink bounds.** `Picture.InkBounds` holds everything painted, but it can be larger. A pen with pointed corners counts
   as reaching its miter limit, which is four times half its width unless you change it. Set `Join` to `LineJoin.Round`
   for closer bounds.
-- **Arrays in F#.** Give an array a name before you pass it. F# does not convert an array written inside the call to a
-  span.
 
 See the [drawing design](../../../docs/drawing.md) for the proposed API and its scope.
 

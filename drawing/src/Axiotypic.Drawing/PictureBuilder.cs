@@ -9,6 +9,9 @@ namespace Axiotypic.Drawing;
 /// Later marks cover earlier ones. The builder copies the points and rectangles that it is given. It records nothing
 /// for a mark that would paint nothing, such as an empty path, a transparent color or a pen with no width.
 /// </para>
+/// <para>
+/// A method that takes a span has an overload that takes an array. F# needs it for an array written inside the call.
+/// </para>
 /// <para>Use a builder from one thread at a time. A call that throws an exception records nothing.</para>
 /// </remarks>
 public sealed class PictureBuilder
@@ -26,7 +29,7 @@ public sealed class PictureBuilder
 
     /// <summary>Fills a rectangle.</summary>
     /// <remarks>
-    /// Use <see cref="FillRectangles"/> for rectangles that touch. Drawn one at a time, a faint line can show between
+    /// Use <see cref="FillRectangles(RectD[], Rgba32)"/> for rectangles that touch. Drawn one at a time, a faint line can show between
     /// them.
     /// </remarks>
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
@@ -55,6 +58,14 @@ public sealed class PictureBuilder
         }
 
         FillPath(path.Build(), color);
+    }
+
+    /// <inheritdoc cref="FillRectangles(ReadOnlySpan{RectD}, Rgba32)"/>
+    public void FillRectangles(RectD[] rectangles, Rgba32 color)
+    {
+        ArgumentNullException.ThrowIfNull(rectangles);
+
+        FillRectangles(rectangles.AsSpan(), color);
     }
 
     /// <summary>Fills a path by its <see cref="Path2D.FillRule"/>. An open contour is filled as if it were closed.</summary>
@@ -100,6 +111,14 @@ public sealed class PictureBuilder
         }
     }
 
+    /// <inheritdoc cref="DrawPolyline(ReadOnlySpan{PointD}, Pen)"/>
+    public void DrawPolyline(PointD[] points, Pen pen)
+    {
+        ArgumentNullException.ThrowIfNull(points);
+
+        DrawPolyline(points.AsSpan(), pen);
+    }
+
     /// <summary>Fills a copy of one shape at each position.</summary>
     /// <remarks>
     /// The origin of the shape goes to each position. The picture holds the shape once, however many positions there are.
@@ -110,6 +129,14 @@ public sealed class PictureBuilder
         ArgumentNullException.ThrowIfNull(symbol);
 
         AddSymbols(symbol, positions, fill, null);
+    }
+
+    /// <inheritdoc cref="DrawSymbols(Path2D, ReadOnlySpan{PointD}, Rgba32)"/>
+    public void DrawSymbols(Path2D symbol, PointD[] positions, Rgba32 fill)
+    {
+        ArgumentNullException.ThrowIfNull(positions);
+
+        DrawSymbols(symbol, positions.AsSpan(), fill);
     }
 
     /// <summary>Fills and outlines a copy of one shape at each position.</summary>
@@ -125,6 +152,14 @@ public sealed class PictureBuilder
         ArgumentNullException.ThrowIfNull(outline);
 
         AddSymbols(symbol, positions, fill, outline);
+    }
+
+    /// <inheritdoc cref="DrawSymbols(Path2D, ReadOnlySpan{PointD}, Rgba32, Pen)"/>
+    public void DrawSymbols(Path2D symbol, PointD[] positions, Rgba32 fill, Pen outline)
+    {
+        ArgumentNullException.ThrowIfNull(positions);
+
+        DrawSymbols(symbol, positions.AsSpan(), fill, outline);
     }
 
     /// <summary>Places another picture in this one.</summary>

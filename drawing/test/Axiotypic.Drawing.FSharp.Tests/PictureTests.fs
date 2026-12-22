@@ -37,16 +37,32 @@ let ``A pen takes its options by name`` () =
 let ``A picture stays the same after its builder changes`` () =
     let builder = PictureBuilder(SizeD(100., 100.))
     let empty = builder.Build()
-
-    // F# converts a named array to a span, but not an array written inside the call.
-    let points = [| PointD(10., 10.); PointD(30., 10.) |]
-    builder.DrawPolyline(points, Pen(Colors.Black, 2.))
+    builder.DrawPolyline([| PointD(10., 10.); PointD(30., 10.) |], Pen(Colors.Black, 2.))
     let line = builder.Build()
     builder.FillRectangle(RectD(50., 50., 10., 10.), Colors.Red)
 
     Assert.Equal(None, Option.ofNullable empty.InkBounds)
     Assert.Equal(Some(RectD(9., 9., 22., 2.)), Option.ofNullable line.InkBounds)
     Assert.Equal(Some(RectD(9., 9., 51., 51.)), Option.ofNullable (builder.Build().InkBounds))
+
+[<Fact>]
+let ``An array can be written inside the call`` () =
+    let disc = PathBuilder()
+    disc.AddEllipse(PointD(0., 0.), 1., 1.)
+    let builder = PictureBuilder(SizeD(100., 100.))
+    builder.FillRectangles([| RectD(10., 10., 5., 5.); RectD(15., 10., 5., 8.) |], Colors.Red)
+    builder.DrawSymbols(disc.Build(), [| PointD(30., 5.) |], Colors.Red)
+    builder.DrawSymbols(disc.Build(), [| PointD(5., 30.) |], Colors.Red, Pen(Colors.Black, 2., Join = LineJoin.Round))
+
+    Assert.Equal(Nullable(RectD(3., 4., 28., 28.)), builder.Build().InkBounds)
+
+[<Fact>]
+let ``A span can be passed too`` () =
+    let points = [| PointD(0., 0.); PointD(10., 10.); PointD(30., 10.) |]
+    let builder = PictureBuilder(SizeD(100., 100.))
+    builder.DrawPolyline(ReadOnlySpan(points, 1, 2), Pen(Colors.Black, 2.))
+
+    Assert.Equal(Nullable(RectD(9., 9., 22., 2.)), builder.Build().InkBounds)
 
 [<Fact>]
 let ``A transform with no inverse is rejected`` () =
