@@ -11,7 +11,7 @@ design, the plan wins.
 | --- | --- |
 | Released in 0.20.0 | Collections, Globalization, Language, Localization, Measurements, Observations, Numerics, Ranges, Outcomes, Notifications and Values, with their F# companions and generators |
 | Built and tested, no package | Modeling, Regression, Bayesian and its F# companion, Learning, Learning Gaussian processes, and the Numerics libraries for Gaussian processes and automatic differentiation |
-| Accepted, just started | [Typography, Drawing and Plot](plotting-implementation-plan.md), 35 pull requests in six stages. C1, C2, D1 and T1 are merged. The [contracts between the families](plotting-contracts/README.md) are settled, and Drawing has its geometry, transforms and paths |
+| Accepted, just started | [Typography, Drawing and Plot](plotting-implementation-plan.md), 35 pull requests in six stages. C1, C2, D1, D2 and T1 are merged. The [contracts between the families](plotting-contracts/README.md) are settled, and Drawing can record pictures |
 | Proposed, not accepted | [Validation](numerical-validation.md) in five parts, of which V1 has finished the first, and the [documentation site](documentation-site.md) in five steps |
 
 At 0.20.0 the solution builds with no warnings and all 18,236 tests pass on Windows x64.
@@ -74,7 +74,7 @@ Its contract change C2 belongs to the owner of P. Its release changes R1 to R4 b
 
 | Task | Pull request | Next step |
 | --- | --- | --- |
-| **D2** | [Record pictures in Drawing](https://github.com/axiotypic/axiotypic-dotnet/pull/23) | Review the choices that it lists, then merge it. D3 and D4 wait for this. |
+| None | | Move a task here when its pull request opens |
 
 ## Tasks ready to assign
 
@@ -99,6 +99,8 @@ the first [decision](#decisions-needed), and N3 needs the one on response famili
 | **V4** | Write [R and ArviZ reference values](numerical-validation.md#4-reproducible-r-and-arviz-fixtures) to JSON from locked scripts | M | No expected value from either exists only as a constant in a test |
 | **T2** | Commit the [test fonts and recorded glyph runs](plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) | S | Tests check every hash offline, and the generator reports no difference |
 | **T3** | Copy in the [SharpAstro shaping source](typography-upstream.md) unchanged | S | A reviewer has matched all 20 hashes with the manifest, and the change holds nothing else |
+| **D3** | Write a picture as [SVG](plotting-implementation-plan.md#stage-3-pictures-and-svg-3-to-5-weeks) | S | The file is the same on every run and in every culture, and every point is within 0.002 units of its exact place |
+| **D4** | Draw a picture as [pixels](plotting-implementation-plan.md#stage-3-pictures-and-svg-3-to-5-weeks), inside the test project only | S | The same picture at 1× and 2× puts every mark in the same place, and nothing in `src` references it |
 | **W1** | Build the [site prototype](documentation-site.md#work-plan) locally | M | The prototype meets its four success criteria |
 | **P1** | Add [typed columns](plotting-implementation-plan.md#stage-5-figures-8-to-14-weeks) to Plot, each a snapshot of its input with validity and source rows | S | Changing the caller's array afterwards has no effect, and only `Column.Share` avoids a copy |
 
@@ -132,7 +134,7 @@ If there are too few people for all of them, start with F3 and F4. Those hold up
 | **W4** | Move the guides to the site, one family at a time | L | W1 |
 
 For Plot, follow the [order and staffing](plotting-implementation-plan.md#order-and-staffing) in its own plan.
-T2, T3, D2 and P1 can run side by side. T8 and P4 hold up the most later work, so review those first. R1 builds on
+T2, T3, D3, D4 and P1 can run side by side. T8 and P4 hold up the most later work, so review those first. R1 builds on
 F3, and R2 builds on F5. T5 waits for T2. It builds
 [our own font reader](typography-shaping-comparison.md#result-of-the-reader-trial), which the trial chose over
 OpenFontSharp. The pages that describe OpenFontSharp still need an update.
