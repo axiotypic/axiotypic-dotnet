@@ -94,7 +94,7 @@ before fitting or applying a transformation.
 ## Use measured results in F#
 
 The same adapter accepts F# arrays and observation batches. This example adds
-`Axiotypic.Values.FSharp` `0.3.0` and `Axiotypic.Numerics.FSharp` `0.17.0` to check the
+`Axiotypic.Values.FSharp` and `Axiotypic.Numerics.FSharp` at the same version to check the
 runtime unit and recover measured seconds before computing a mean. The result is `None`
 when no recorded durations remain after omitting missing responses.
 

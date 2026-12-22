@@ -78,7 +78,7 @@ let toMinutes (elapsed: decimal<s>) =
 let minutes = toMinutes 90M<s> // 1.5M
 ```
 
-With the optional `Axiotypic.Values.FSharp` `0.3.0` package, use
+With the optional `Axiotypic.Values.FSharp` package at the same version, use
 `UnitBindings.ofDecimal UnitBindings.seconds elapsed` to construct the input with a checked
 binding. Handle inexact conversions explicitly with the Values conversion API.
 

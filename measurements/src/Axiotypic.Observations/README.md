@@ -70,7 +70,7 @@ for row in responses do
 ```
 
 F# can call the shared API directly. For a statically checked quantity, the optional
-`Axiotypic.Values.FSharp` `0.3.0` package supplies bindings such as
+`Axiotypic.Values.FSharp` package at the same version supplies bindings such as
 `UnitBindings.ofDecimal UnitBindings.seconds 90M<s>`. Pass the resulting runtime quantity
 to `Observation.RecordQuantity`.
 
@@ -96,7 +96,7 @@ their values requires a rule from the recording protocol.
 
 ## Project a batch for analysis
 
-With the optional `Axiotypic.Measurements.Numerics` `0.3.0` package, pass a batch directly to
+With the optional `Axiotypic.Measurements.Numerics` package at the same version, pass a batch directly to
 `MeasuredColumn.Project(batch, "practice", MissingPolicy.Omit)`. Each output position maps
 back to the original observation through `SourceIndices`. Look up a missing reason or a
 target in the source batch. Decide which cases and attempts belong together before combining

@@ -40,7 +40,7 @@ the solution. Their build settings leave transitive versions to NuGet.
 | Definitions.Tests | Catalog exchange, units, bounds and ordinal categories without recording or Numerics |
 | Recording.Tests | Exact conversions, missing responses, attempts and timestamps with full trimming and JSON reflection off |
 | Projection.Tests | Categories, exact decimals, missing values and frame mapping without Observations |
-| Analysis.FSharp.Tests | Measured mean, missing rows and conversion from seconds into minutes. |
+| Analysis.FSharp.Tests | Measured mean, missing rows and conversion from seconds into minutes |
 
 A separate F# build must reject seconds passed to the minutes binding with FS0001.
 
