@@ -117,10 +117,11 @@ which now accompany the original-scale diagnostics.
 1. **Persistence and updates.** Import the baseline files and save draws. Verify
    [updates](../bayesian/src/Axiotypic.Bayesian/README.md#update-a-posterior-with-new-evidence) on imported draws
    before migrating saved analyses. Report sampler, update and estimate diagnostics separately. Never attach
-   original trajectories to new rows. When the weights fail, NetMC resamples and moves by itself, tunes the step
-   size and keeps the chains apart, so its moved draws still have R-hat. `ResampleAndMove` is a separate call with a
-   fixed step size, and R-hat is undefined for its draws. [Decide](workplan.md#decisions-needed) which behavior to
-   keep before importing the moved files, because the importer must preserve the warning in the ten-move file.
+   original trajectories to new rows. When the weights fail and the update adds parameters, NetMC resamples and
+   moves by itself. It tunes the step size, learns the scale of each new parameter and keeps the chains apart, so
+   its moved draws still have R-hat. `ResampleAndMove` is a separate call with a fixed step size and unit mass, and
+   R-hat is undefined for its draws. [Decide](workplan.md#decisions-needed) which behavior to keep before importing
+   the moved files, because the importer must preserve the warning in the ten-move file.
 2. **Application examples.** Cover the existing normal, half-normal, log-normal, beta, binomial and
    beta-binomial models, custom densities and the Hilbert space Gaussian process approximation. Convert
    QuickStart and GrowthCurve. Include a [new group](../bayesian/src/Axiotypic.Bayesian/README.md#add-a-new-group),
@@ -133,11 +134,14 @@ which now accompany the original-scale diagnostics.
    expression, where ours needs a `RegressionSpec`. It also accepts distributions that the caller defines.
    `AddLogDensity` covers those for fitting, but gives no prior draws, simulated outcomes or pointwise log
    likelihood. Check that a caller's copy of a built-in distribution gives the same density, gradient, draws and
-   LOO as the original.
+   LOO as the original. LOO also needs a response family. `Family` in Modeling has only Gaussian, binomial and
+   Poisson, and `PointwiseLogLikelihood.Family` always returns one of them. Settle how to describe beta-binomial
+   data and a caller's distribution before Bayesian is published.
 4. **Starting points.** Every chain starts at zero unless the caller passes `initialPositions`, and sampling stops
-   if the density is not finite there. R-hat can say more when the chains start apart. NetMC draws each coordinate
-   between −2 and 2, and tries up to 100 points. A new default changes the draws for every seed, so make it before
-   the first release and record it with the [random streams](../bayesian/src/Axiotypic.Bayesian/README.md#random-streams).
+   if the density or its gradient is not finite there. R-hat can say more when the chains start apart. NetMC draws
+   each coordinate between −2 and 2, and tries up to 100 points. A new default changes the draws for every seed, so
+   make it before the first release and record it with the
+   [random streams](../bayesian/src/Axiotypic.Bayesian/README.md#random-streams).
 
 ### Random streams and files
 
