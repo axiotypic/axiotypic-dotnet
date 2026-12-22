@@ -74,7 +74,7 @@ Its contract change C2 belongs to the owner of P. Its release changes R1 to R4 b
 
 | Task | Pull request | Next step |
 | --- | --- | --- |
-| None | | Move a task here when its pull request opens |
+| **D1** | [Add geometry, transforms and paths to Drawing](https://github.com/axiotypic/axiotypic-dotnet/pull/11) | Merge it. The choices that the plan did not settle are accepted. D2 waits for this. |
 
 ## Tasks ready to assign
 
@@ -97,7 +97,6 @@ None of these waits for another task. V and W need only the first [decision](#de
 | **V4** | Write [R and ArviZ reference values](numerical-validation.md#4-reproducible-r-and-arviz-fixtures) to JSON from locked scripts | M | No expected value from either exists only as a constant in a test |
 | **T2** | Commit the [test fonts and recorded glyph runs](plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) | S | Tests check every hash offline, and the generator reports no difference |
 | **T3** | Copy in the [SharpAstro shaping source](typography-upstream.md) unchanged | S | A reviewer has matched all 20 hashes with the manifest, and the change holds nothing else |
-| **D1** | Add [geometry, transforms and paths](plotting-implementation-plan.md#stage-3-pictures-and-svg-3-to-5-weeks) to Drawing, with the five accepted choices that shape them | S | Transform order and curve bounds are tested, and invalid sizes are rejected |
 | **W1** | Build the [site prototype](documentation-site.md#work-plan) locally | M | The prototype meets its four success criteria |
 | **P1** | Add [typed columns](plotting-implementation-plan.md#stage-5-figures-8-to-14-weeks) to Plot, each a snapshot of its input with validity and source rows | S | Changing the caller's array afterwards has no effect, and only `Column.Share` avoids a copy |
 
