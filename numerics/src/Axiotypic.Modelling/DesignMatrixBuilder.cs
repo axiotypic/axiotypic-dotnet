@@ -40,6 +40,9 @@ public sealed class DesignMatrixBuilder
         return this;
     }
 
+    // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them.
+    // Here the required parameters decide first: a name and a span, a series, or a name and a series.
+#pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
     /// <summary>Copies a numeric predictor and learns any requested transformation.</summary>
     public DesignMatrixBuilder Continuous<T>(string name, ReadOnlySpan<T> values,
         Center center = default, Scale scale = default) where T : struct, INumberBase<T>
@@ -86,6 +89,7 @@ public sealed class DesignMatrixBuilder
         var input = new CategoricalInput<T>(name, Levels(name, series, levels), coding ?? Coding.Default);
         return Add(input, input.Snapshot(series.AsReadOnlySpan()), series);
     }
+#pragma warning restore RS0026
 
     internal static CategoryLookup<T> Levels<T>(string name, IReadOnlySeries<T> series, T[]? levels)
         where T : notnull, IEquatable<T>

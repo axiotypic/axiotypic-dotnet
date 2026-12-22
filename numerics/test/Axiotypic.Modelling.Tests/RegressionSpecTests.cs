@@ -195,8 +195,6 @@ public sealed class RegressionSpecTests
         Assert.Throws<ArgumentException>(() => spec.PredictMean(beta));
         Assert.Throws<ArgumentException>(() => spec.PredictMean(other, schema.BindCoefficients([1, 2])));
         Assert.Throws<ArgumentException>(() => row.Evaluate(beta));
-        Assert.Throws<ArgumentException>(() => Contrast.ForColumn(schema.Columns[0] with { Index = 1 }));
-        Assert.Throws<ArgumentException>(() => Contrast.ForTerm(schema.Terms[0] with { Id = 1 }));
         Assert.Throws<ArgumentException>(() => Contrast.Stack());
         Assert.Throws<ArgumentException>(() => Contrast.Stack(row, Contrast.ForColumn(other.Schema.Columns[0])));
         Assert.Throws<ArgumentException>(() => Contrast.Stack(Contrast.Stack(row, row)));

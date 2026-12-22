@@ -40,7 +40,7 @@ check "permutation tail" 0.1 permutation.PValue
 let residuals =
     RegressionPermutationTest.Compare(
         reduced,
-        fit,
+        fit.Specification,
         permutations = 6,
         seed = 17UL,
         scheme = PermutationScheme.FreedmanLane

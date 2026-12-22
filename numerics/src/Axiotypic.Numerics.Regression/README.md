@@ -340,6 +340,8 @@ The full logistic fit separates. The score statistic still exists because only t
 fit needs finite estimates. The observed score is 6. Of 720 possible row orders, 72 give a
 score at least that large, so p = 0.100. Repeated outcomes keep their multiplicity.
 
+If you have already fitted the full model, pass `fit.Specification`.
+
 Choose the permutation scheme from the study design.
 
 - **Exchangeable responses** (default) shuffle entire outcomes within each block. Supply
@@ -362,10 +364,9 @@ machine epsilons of zero relative to the reduced norm as perfect. If the reduced
 norm is zero, the comparison is undefined.
 
 Binomial and Poisson comparisons use Rao's score statistic. The null fit and information
-matrix stay fixed under the allowed shuffles. Pass either the full specification or a fit
-of it. With an intercept the score calculation removes common predictor offsets before
-scaling. Without an intercept, shifting a predictor changes the model, and a large origin
-relative to its spread can obscure ties. Large decimal Gaussian responses with a small
+matrix stay fixed under the allowed shuffles. With an intercept the score calculation removes
+common predictor offsets before scaling. Without an intercept, shifting a predictor changes
+the model, and a large origin relative to its spread can obscure ties. Large decimal Gaussian responses with a small
 spread can also lose precision. Choose a suitable origin before converting to `double`
 where the model permits it.
 

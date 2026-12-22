@@ -548,7 +548,7 @@ refers to centered age and its second to the treatment coding column for B. This
 coefficient even if the source data uses numeric group keys and the display labels change.
 
 - **Identity.** Require unique, nonblank input names. Compare names using ordinal, case-sensitive equality.
-  Term and column IDs are scoped to a schema. A term records its constituent inputs. Each column records the
+  Term IDs and column indices are scoped to a schema. A term records its constituent inputs. Each column records the
   contributing input and coding column for every component. Never parse `DisplayName` to recover identity.
   Treat a name such as `age:group` literally. Look up a product by its operands.
 - **Order.** Put the intercept first, followed by terms in declaration order. Column and row indices start

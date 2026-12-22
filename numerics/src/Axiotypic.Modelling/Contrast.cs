@@ -42,12 +42,6 @@ public sealed class Contrast
     {
         ArgumentNullException.ThrowIfNull(column);
         var schema = column.Owner;
-        if (schema is null || column.Index < 0 || column.Index >= schema.ColumnCount ||
-            !ReferenceEquals(schema.Columns[column.Index], column))
-        {
-            throw new ArgumentException("Select a column from a design schema.", nameof(column));
-        }
-
         var weights = new double[schema.ColumnCount];
         weights[column.Index] = 1;
         return new Contrast(schema, weights, [column.DisplayName]);
@@ -58,11 +52,6 @@ public sealed class Contrast
     {
         ArgumentNullException.ThrowIfNull(term);
         var schema = term.Owner;
-        if (schema is null || term.Id < 0 || term.Id >= schema.Terms.Count || !ReferenceEquals(schema.Terms[term.Id], term))
-        {
-            throw new ArgumentException("Select a term from a design schema.", nameof(term));
-        }
-
         var labels = new string[term.ColumnIndices.Count];
         var weights = new double[checked(labels.Length * schema.ColumnCount)];
         for (var i = 0; i < labels.Length; i++)

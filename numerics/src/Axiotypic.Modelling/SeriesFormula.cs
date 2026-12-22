@@ -47,8 +47,9 @@ public sealed class GaussianSeries
     }
 
     /// <summary>Binds a single predictor without an intercept.</summary>
-    public RegressionSpec On<T>(IReadOnlySeries<T> series, Link link = Link.Identity, Offset? offset = null)
-        where T : notnull, IEquatable<T> => On(SeriesFormula.Effect(series), link, offset);
+    /// <remarks>To add an offset, wrap the series in <see cref="SeriesFormula.Effect{T}"/>.</remarks>
+    public RegressionSpec On<T>(IReadOnlySeries<T> series) where T : notnull, IEquatable<T> =>
+        On(SeriesFormula.Effect(series));
 }
 
 /// <summary>A binomial response read when the predictors are bound.</summary>
@@ -66,8 +67,9 @@ public sealed class BinomialSeries
     }
 
     /// <summary>Binds a single predictor without an intercept.</summary>
-    public RegressionSpec On<T>(IReadOnlySeries<T> series, Link link = Link.Logit, Offset? offset = null)
-        where T : notnull, IEquatable<T> => On(SeriesFormula.Effect(series), link, offset);
+    /// <remarks>To add an offset, wrap the series in <see cref="SeriesFormula.Effect{T}"/>.</remarks>
+    public RegressionSpec On<T>(IReadOnlySeries<T> series) where T : notnull, IEquatable<T> =>
+        On(SeriesFormula.Effect(series));
 }
 
 /// <summary>A Poisson response read when the predictors are bound.</summary>
@@ -85,8 +87,9 @@ public sealed class PoissonSeries
     }
 
     /// <summary>Binds a single predictor without an intercept.</summary>
-    public RegressionSpec On<T>(IReadOnlySeries<T> series, Link link = Link.Log, Offset? offset = null)
-        where T : notnull, IEquatable<T> => On(SeriesFormula.Effect(series), link, offset);
+    /// <remarks>To add an offset, wrap the series in <see cref="SeriesFormula.Effect{T}"/>.</remarks>
+    public RegressionSpec On<T>(IReadOnlySeries<T> series) where T : notnull, IEquatable<T> =>
+        On(SeriesFormula.Effect(series));
 }
 
 /// <summary>Opt-in formula factories and operators on typed series.</summary>

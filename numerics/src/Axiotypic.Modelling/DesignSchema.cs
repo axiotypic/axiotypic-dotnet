@@ -20,22 +20,62 @@ public enum TermKind
 }
 
 /// <summary>A term and its zero-based column assignment within one schema.</summary>
-public sealed record Term(int Id, TermKind Kind, string Name, IReadOnlyList<DesignInput> Inputs,
-    IReadOnlyList<int> ColumnIndices)
+/// <remarks>Only a <see cref="DesignSchema"/> creates terms, so each one identifies the schema that it came from.</remarks>
+public sealed class Term
 {
-    internal DesignSchema? Owner { get; init; }
+    internal Term(DesignSchema owner, int id, TermKind kind, string name, IReadOnlyList<DesignInput> inputs,
+        IReadOnlyList<int> columnIndices) =>
+        (Owner, Id, Kind, Name, Inputs, ColumnIndices) = (owner, id, kind, name, inputs, columnIndices);
+
+    internal DesignSchema Owner { get; }
+
+    /// <summary>Gets the position of this term in <see cref="DesignSchema.Terms"/>.</summary>
+    public int Id { get; }
+    /// <summary>Gets the role of this term.</summary>
+    public TermKind Kind { get; }
+    /// <summary>Gets the predictor name, or both names joined by a colon for an interaction.</summary>
+    public string Name { get; }
+    /// <summary>Gets the source predictors: none for an intercept and two for an interaction.</summary>
+    public IReadOnlyList<DesignInput> Inputs { get; }
+    /// <summary>Gets the columns of this term in the design.</summary>
+    public IReadOnlyList<int> ColumnIndices { get; }
+
+    /// <summary>Returns <see cref="Name"/>.</summary>
+    public override string ToString() => Name;
 }
 
 /// <summary>Identifies a column of an encoded input before any interaction.</summary>
-public sealed record ColumnComponent(DesignInput Input, int CodingColumn);
+public sealed record ColumnComponent
+{
+    internal ColumnComponent(DesignInput input, int codingColumn) => (Input, CodingColumn) = (input, codingColumn);
+
+    /// <summary>Gets the source predictor.</summary>
+    public DesignInput Input { get; }
+    /// <summary>Gets the zero-based column within the encoding of <see cref="Input"/>.</summary>
+    public int CodingColumn { get; }
+}
 
 /// <summary>A schema-local coordinate and the input encodings that generate it.</summary>
-public sealed record DesignColumn(int Index, int TermId, IReadOnlyList<ColumnComponent> Components, string DisplayName)
+/// <remarks>Only a <see cref="DesignSchema"/> creates columns, so each one identifies the schema that it came from.</remarks>
+public sealed class DesignColumn
 {
-    internal DesignSchema? Owner { get; init; }
+    internal DesignColumn(DesignSchema owner, int index, int termId, IReadOnlyList<ColumnComponent> components,
+        string displayName) =>
+        (Owner, Index, TermId, Components, DisplayName) = (owner, index, termId, components, displayName);
 
-    /// <summary>Gets the column ID within this schema.</summary>
-    public int Id => Index;
+    internal DesignSchema Owner { get; }
+
+    /// <summary>Gets the zero-based position of this column in the design and in the coefficients.</summary>
+    public int Index { get; }
+    /// <summary>Gets the <see cref="Term.Id"/> of the term that this column belongs to.</summary>
+    public int TermId { get; }
+    /// <summary>Gets the encoded inputs whose product gives this column: none for an intercept and two for an interaction.</summary>
+    public IReadOnlyList<ColumnComponent> Components { get; }
+    /// <summary>Gets the label of this column, such as the predictor and its level.</summary>
+    public string DisplayName { get; }
+
+    /// <summary>Returns <see cref="DisplayName"/>.</summary>
+    public override string ToString() => DisplayName;
 }
 
 /// <summary>Immutable encoding rules learned on the training observations.</summary>
@@ -52,12 +92,9 @@ public sealed class DesignSchema
         var assignments = new List<Term>();
         if (intercept)
         {
-            columns.Add(new(0, 0, Array.Empty<ColumnComponent>(), "Intercept") { Owner = this });
+            columns.Add(new(this, 0, 0, Array.Empty<ColumnComponent>(), "Intercept"));
             assignments.Add(
-                new(0, TermKind.Intercept, "Intercept", Array.Empty<DesignInput>(), Array.AsReadOnly<int>([0]))
-                {
-                    Owner = this,
-                });
+                new(this, 0, TermKind.Intercept, "Intercept", Array.Empty<DesignInput>(), Array.AsReadOnly<int>([0])));
         }
 
         // A formula may declare a product before its main effects. Resolve every input's
@@ -83,14 +120,11 @@ public sealed class DesignSchema
                 for (var j = 0; j < a.ColumnCount; j++)
                 {
                     var components = Array.AsReadOnly<ColumnComponent>([new(a, j)]);
-                    columns.Add(new(columns.Count, id, components, a.Label(j)) { Owner = this });
+                    columns.Add(new(this, columns.Count, id, components, a.Label(j)));
                 }
 
                 assignments.Add(
-                    new(id, a.TermKind, a.Name, Array.AsReadOnly([a]), Indices(start, a.ColumnCount))
-                    {
-                        Owner = this,
-                    });
+                    new(this, id, a.TermKind, a.Name, Array.AsReadOnly([a]), Indices(start, a.ColumnCount)));
             }
             else
             {
@@ -102,20 +136,13 @@ public sealed class DesignSchema
                     {
                         var components = Array.AsReadOnly<ColumnComponent>([new(a, j), new(b, k)]);
                         _products.Add((columns.Count, _starts[left] + j, _starts[right] + k));
-                        columns.Add(
-                            new(columns.Count, id, components, $"{a.Label(j)}:{b.Label(k)}")
-                            {
-                                Owner = this,
-                            });
+                        columns.Add(new(this, columns.Count, id, components, $"{a.Label(j)}:{b.Label(k)}"));
                     }
                 }
 
                 assignments.Add(
-                    new(id, TermKind.Interaction, $"{a.Name}:{b.Name}", Array.AsReadOnly([a, b]),
-                        Indices(start, count))
-                    {
-                        Owner = this,
-                    });
+                    new(this, id, TermKind.Interaction, $"{a.Name}:{b.Name}", Array.AsReadOnly([a, b]),
+                        Indices(start, count)));
             }
         }
 
@@ -140,7 +167,7 @@ public sealed class DesignSchema
     internal DesignSchema Without(Term term, out int[] retained)
     {
         ArgumentNullException.ThrowIfNull(term);
-        if (term.Owner != this || term.Id < 0 || term.Id >= Terms.Count || !ReferenceEquals(Terms[term.Id], term))
+        if (term.Owner != this)
         {
             throw new ArgumentException("Select a term from this design.", nameof(term));
         }
