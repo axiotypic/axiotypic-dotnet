@@ -60,6 +60,8 @@ public readonly record struct RectD
             length = Math.BitIncrement(length);
         }
 
-        return (start, Finite.Result(length));
+        // An infinite length makes the far edge infinite too, so this checks both.
+        _ = Finite.Result(start + length);
+        return (start, length);
     }
 }

@@ -134,6 +134,49 @@ public class Affine2DTests
     }
 
     [Fact]
+    public void AFlatStepLeavesNoInverseHoweverManyTurnsSurroundIt()
+    {
+        // On paper each of these is flat. Rounding builds up with each step.
+        var numbers = new GeneratedNumbers(20261222);
+        for (var i = 0; i < 20_000; i++)
+        {
+            var transform = Turn().Then(Stretch()).Then(Turn()).Then(Affine2D.Scaling(1, 0)).Then(Turn())
+                .Then(Stretch()).Then(Turn());
+
+            Assert.False(transform.TryInvert(out _));
+        }
+
+        Affine2D Turn()
+        {
+            return Affine2D.RotationDegrees(numbers.Next(0, 360));
+        }
+
+        Affine2D Stretch()
+        {
+            return Affine2D.Scaling(numbers.Next(0.1, 2), numbers.Next(0.1, 2));
+        }
+    }
+
+    [Theory]
+    [InlineData(1e-150)]
+    [InlineData(1e-153)]
+    [InlineData(1e-155)]
+    [InlineData(1e-158)]
+    [InlineData(1e-161)]
+    [InlineData(2e-162)]
+    public void AVerySmallScaleHasAnAccurateInverseOrNone(double factor)
+    {
+        var transform = Affine2D.Scaling(factor);
+
+        // The product of the factors is a normal double down to about 1.5e-154.
+        Assert.Equal(factor > 1.5e-154, transform.TryInvert(out var inverse));
+        if (inverse != default)
+        {
+            Assert.Equal(1, inverse.Transform(transform.Transform(new PointD(1, 1))).X, 1e-14);
+        }
+    }
+
+    [Fact]
     public void ATransformWithNumbersOutOfRangeHasNoInverse()
     {
         Assert.False(Affine2D.Scaling(1e-200).TryInvert(out _));

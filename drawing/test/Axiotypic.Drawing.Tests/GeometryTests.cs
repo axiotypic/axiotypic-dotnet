@@ -164,5 +164,10 @@ public class GeometryTests
         var high = new PointD(double.MaxValue, 0);
 
         _ = Assert.Throws<OverflowException>(() => RectD.FromCorners(low, high));
+
+        // This width fits in a double, but no width puts the right edge exactly on the corner. The next one up is infinite.
+        var near = new PointD(Math.ScaleB(1, 970), 0);
+        _ = Assert.Throws<OverflowException>(() => RectD.FromCorners(near, high));
+        _ = Assert.Throws<OverflowException>(() => RectD.FromCorners(new(0, near.X), new(0, high.X)));
     }
 }

@@ -16,8 +16,12 @@ namespace Axiotypic.Drawing;
 /// </remarks>
 public readonly record struct Affine2D
 {
-    // Each element is rounded, so a determinant this small beside its two products could be nothing but rounding.
-    private const double DeterminantTolerance = 1e-15;
+    // Each element is rounded, and a chain of transforms adds to the error. A determinant this small beside its two
+    // products is probably nothing but rounding. Above it, the inverse has about five correct digits or more.
+    private const double DeterminantTolerance = 1e-10;
+
+    // Below this, a double holds fewer digits.
+    private const double SmallestNormal = 2.2250738585072014e-308;
 
     /// <summary>Creates a transform from its six numbers.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A number is not finite.</exception>
@@ -118,6 +122,10 @@ public readonly record struct Affine2D
     }
 
     /// <summary>Finds the transform that undoes this one.</summary>
+    /// <remarks>
+    /// This sees only the six numbers. After a long chain of transforms, rounding can very rarely make a flat one look
+    /// like a thin one that has an inverse.
+    /// </remarks>
     /// <returns>
     /// <see langword="false"/> if this transform flattens the plane to a line or a point, comes so close that rounding
     /// decides the answer, or has numbers too large or small to invert. <paramref name="inverse"/> is then all zeros.
@@ -130,7 +138,8 @@ public readonly record struct Affine2D
         var determinant = down - up;
 
         // Written so that a product too large for a double, which makes either side infinite or NaN, also fails.
-        if (!(Math.Abs(determinant) > DeterminantTolerance * (Math.Abs(down) + Math.Abs(up))))
+        if (!(Math.Abs(determinant) > DeterminantTolerance * (Math.Abs(down) + Math.Abs(up)))
+            || Math.Abs(determinant) < SmallestNormal)
         {
             return false;
         }
