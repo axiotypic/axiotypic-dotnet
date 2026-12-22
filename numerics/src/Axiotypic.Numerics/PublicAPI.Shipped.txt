@@ -42,6 +42,7 @@ Axiotypic.Numerics.BootstrapResult.Upper.init -> void
 Axiotypic.Numerics.CategoryLookup<T>
 Axiotypic.Numerics.CategoryLookup<T>.CategoryLookup(Axiotypic.Numerics.IReadOnlyCategorySet<T>! categories, System.ReadOnlySpan<T> keys) -> void
 Axiotypic.Numerics.CategoryLookup<T>.CategoryLookup(System.ReadOnlySpan<T> keys, System.Collections.Generic.IEqualityComparer<T>? comparer = null) -> void
+Axiotypic.Numerics.CategoryLookup<T>.Extend(System.ReadOnlySpan<T> values) -> Axiotypic.Numerics.CategoryLookup<T>!
 Axiotypic.Numerics.CategoryLookup<T>.IndexOf(T key) -> int
 Axiotypic.Numerics.CategoryLookup<T>.Keys.get -> System.Collections.Generic.IReadOnlyList<T>!
 Axiotypic.Numerics.CategorySet
@@ -73,9 +74,15 @@ Axiotypic.Numerics.ChiSquaredTestResult.Statistic.get -> double
 Axiotypic.Numerics.ChiSquaredTestResult.Statistic.init -> void
 Axiotypic.Numerics.CholeskyFactorization
 Axiotypic.Numerics.CholeskyFactorization.GetL() -> double[]!
+Axiotypic.Numerics.CholeskyFactorization.GetLDiagonal(int index) -> double
+Axiotypic.Numerics.CholeskyFactorization.LogDeterminant() -> double
 Axiotypic.Numerics.CholeskyFactorization.Order.get -> int
 Axiotypic.Numerics.CholeskyFactorization.Solve(System.ReadOnlySpan<double> rightHandSide) -> double[]!
 Axiotypic.Numerics.CholeskyFactorization.Solve(System.ReadOnlySpan<double> rightHandSide, System.Span<double> destination) -> void
+Axiotypic.Numerics.CholeskyFactorization.SolveLower(System.ReadOnlySpan<double> rightHandSide, System.Span<double> destination, bool transpose = false) -> void
+Axiotypic.Numerics.CholeskyFactorization.SolveLowerMany(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> rightHandSide, in System.Numerics.Tensors.TensorSpan<double> destination, bool transpose = false) -> void
+Axiotypic.Numerics.CholeskyFactorization.SolveMany(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> rightHandSide, in System.Numerics.Tensors.TensorSpan<double> destination) -> void
+Axiotypic.Numerics.CholeskyFactorization.SolveScaled(System.ReadOnlySpan<double> rightHandSide) -> Axiotypic.Numerics.ScaledLinearSolution!
 Axiotypic.Numerics.ClusterMerge
 Axiotypic.Numerics.ClusterMerge.ClusterMerge() -> void
 Axiotypic.Numerics.ClusterMerge.ClusterMerge(int Left, int Right, double Distance, int Count) -> void
@@ -554,6 +561,7 @@ Axiotypic.Numerics.LuFactorization.RowCount.get -> int
 Axiotypic.Numerics.LuFactorization.RowPermutation.get -> System.ReadOnlySpan<int>
 Axiotypic.Numerics.LuFactorization.Solve(System.ReadOnlySpan<double> rightHandSide) -> double[]!
 Axiotypic.Numerics.LuFactorization.Solve(System.ReadOnlySpan<double> rightHandSide, System.Span<double> destination) -> void
+Axiotypic.Numerics.LuFactorization.SolveMany(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> rightHandSide, in System.Numerics.Tensors.TensorSpan<double> destination) -> void
 Axiotypic.Numerics.Matrix
 Axiotypic.Numerics.MatrixExtensions
 Axiotypic.Numerics.MatrixIndex
@@ -575,6 +583,11 @@ Axiotypic.Numerics.MemoryEnumerator<T>.MoveNext() -> bool
 Axiotypic.Numerics.MemoryEnumerator<T>.Reset() -> void
 Axiotypic.Numerics.MovingAverage
 Axiotypic.Numerics.MultipleLinearRegression
+Axiotypic.Numerics.MultipleLinearRegressionPredictor
+Axiotypic.Numerics.MultipleLinearRegressionPredictor.HasIntercept.get -> bool
+Axiotypic.Numerics.MultipleLinearRegressionPredictor.Intercept.get -> double
+Axiotypic.Numerics.MultipleLinearRegressionPredictor.Predict(System.ReadOnlySpan<double> predictors) -> double
+Axiotypic.Numerics.MultipleLinearRegressionPredictor.Slopes.get -> System.ReadOnlySpan<double>
 Axiotypic.Numerics.MultipleLinearRegressionResult
 Axiotypic.Numerics.MultipleLinearRegressionResult.AdjustedRSquared.get -> double
 Axiotypic.Numerics.MultipleLinearRegressionResult.ApplyCovarianceFactor(System.ReadOnlySpan<double> weights, System.Span<double> destination) -> void
@@ -721,7 +734,26 @@ Axiotypic.Numerics.Optimization.LevenbergMarquardtResult.Point.get -> System.Rea
 Axiotypic.Numerics.Optimization.LevenbergMarquardtResult.ResidualNorm.get -> double
 Axiotypic.Numerics.Optimization.LevenbergMarquardtResult.Residuals.get -> System.ReadOnlyMemory<double>
 Axiotypic.Numerics.Optimization.LevenbergMarquardtResult.Status.get -> Axiotypic.Numerics.Optimization.SolverStatus
+Axiotypic.Numerics.Optimization.Losses
+Axiotypic.Numerics.Optimization.LossReduction
+Axiotypic.Numerics.Optimization.LossReduction.Mean = 0 -> Axiotypic.Numerics.Optimization.LossReduction
+Axiotypic.Numerics.Optimization.LossReduction.Sum = 1 -> Axiotypic.Numerics.Optimization.LossReduction
 Axiotypic.Numerics.Optimization.ObjectiveGradient
+Axiotypic.Numerics.Optimization.Optimizers
+Axiotypic.Numerics.Optimization.OptimizerState<T>
+Axiotypic.Numerics.Optimization.OptimizerState<T>.Copy() -> Axiotypic.Numerics.Optimization.OptimizerState<T>!
+Axiotypic.Numerics.Optimization.OptimizerState<T>.Parameters.get -> System.ReadOnlySpan<T>
+Axiotypic.Numerics.Optimization.OptimizerState<T>.Step(System.ReadOnlySpan<T> gradient, double? learningRate = null, double? maxGradientNorm = null) -> double
+Axiotypic.Numerics.Optimization.OptimizerState<T>.StepCount.get -> long
+Axiotypic.Numerics.Optimization.ParameterBlock
+Axiotypic.Numerics.Optimization.ParameterBlock.Deconstruct(out int Length, out bool Frozen) -> void
+Axiotypic.Numerics.Optimization.ParameterBlock.Equals(Axiotypic.Numerics.Optimization.ParameterBlock other) -> bool
+Axiotypic.Numerics.Optimization.ParameterBlock.Frozen.get -> bool
+Axiotypic.Numerics.Optimization.ParameterBlock.Frozen.init -> void
+Axiotypic.Numerics.Optimization.ParameterBlock.Length.get -> int
+Axiotypic.Numerics.Optimization.ParameterBlock.Length.init -> void
+Axiotypic.Numerics.Optimization.ParameterBlock.ParameterBlock() -> void
+Axiotypic.Numerics.Optimization.ParameterBlock.ParameterBlock(int Length, bool Frozen = false) -> void
 Axiotypic.Numerics.Optimization.ResidualFunction
 Axiotypic.Numerics.Optimization.ResidualJacobian
 Axiotypic.Numerics.Optimization.RootFinding
@@ -767,6 +799,9 @@ Axiotypic.Numerics.Optimization.SolverStatus.LineSearchFailed = 6 -> Axiotypic.N
 Axiotypic.Numerics.Optimization.SolverStatus.NonFiniteValue = 4 -> Axiotypic.Numerics.Optimization.SolverStatus
 Axiotypic.Numerics.Optimization.SolverStatus.NotStarted = 0 -> Axiotypic.Numerics.Optimization.SolverStatus
 Axiotypic.Numerics.Optimization.SolverStatus.Stagnation = 7 -> Axiotypic.Numerics.Optimization.SolverStatus
+Axiotypic.Numerics.Optimization.StochasticOptimizer
+Axiotypic.Numerics.Optimization.StochasticOptimizer.LearningRate.get -> double
+Axiotypic.Numerics.Optimization.StochasticOptimizer.Start<T>(System.ReadOnlySpan<T> initial, System.ReadOnlySpan<Axiotypic.Numerics.Optimization.ParameterBlock> blocks = default(System.ReadOnlySpan<Axiotypic.Numerics.Optimization.ParameterBlock>)) -> Axiotypic.Numerics.Optimization.OptimizerState<T>!
 Axiotypic.Numerics.Pcg64Dxsm
 Axiotypic.Numerics.Pcg64Dxsm.Advance(System.UInt128 words) -> void
 Axiotypic.Numerics.Pcg64Dxsm.Pcg64Dxsm() -> void
@@ -795,6 +830,7 @@ Axiotypic.Numerics.Philox.Philox(int seed, uint? stream = null) -> void
 Axiotypic.Numerics.Philox.Philox(System.UInt128 seed, uint? stream = null) -> void
 Axiotypic.Numerics.Philox.Seed.get -> System.UInt128
 Axiotypic.Numerics.Philox.Stream.get -> uint?
+Axiotypic.Numerics.PhiloxStreams
 Axiotypic.Numerics.QrFactorization
 Axiotypic.Numerics.QrFactorization.ApplyQ(System.ReadOnlySpan<double> vector, System.Span<double> destination, bool transpose = false) -> void
 Axiotypic.Numerics.QrFactorization.ColumnCount.get -> int
@@ -804,6 +840,7 @@ Axiotypic.Numerics.QrFactorization.GetR(bool full = false) -> double[]!
 Axiotypic.Numerics.QrFactorization.RowCount.get -> int
 Axiotypic.Numerics.QrFactorization.Solve(System.ReadOnlySpan<double> rightHandSide) -> double[]!
 Axiotypic.Numerics.QrFactorization.Solve(System.ReadOnlySpan<double> rightHandSide, System.Span<double> destination) -> void
+Axiotypic.Numerics.QrFactorization.SolveMany(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> rightHandSide, in System.Numerics.Tensors.TensorSpan<double> destination) -> void
 Axiotypic.Numerics.QuantileMethod
 Axiotypic.Numerics.QuantileMethod.AveragedInvertedCdf = 2 -> Axiotypic.Numerics.QuantileMethod
 Axiotypic.Numerics.QuantileMethod.ClosestObservation = 3 -> Axiotypic.Numerics.QuantileMethod
@@ -819,6 +856,19 @@ Axiotypic.Numerics.RandomSource.DiscardBufferedBits() -> void
 Axiotypic.Numerics.RandomSource.NextUInt32() -> uint
 Axiotypic.Numerics.RandomSource.RandomSource() -> void
 Axiotypic.Numerics.RandomSourceExtensions
+Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.BayesianFit = 1 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.BayesianGaussianProcess = 10 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.BayesianMove = 3 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.BayesianNewGroup = 8 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.BayesianNewGroupObservation = 9 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.BayesianPredict = 5 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.BayesianPrior = 4 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.BayesianResample = 6 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.BayesianUpdate = 2 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.BayesianUpdatePredict = 7 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.LearningSplit = 256 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.None = 0 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.ReadOnlyCategorySet
 Axiotypic.Numerics.ReadOnlyCategorySet<T>
 Axiotypic.Numerics.ReadOnlyCategorySet<T>.Compare(T x, T y) -> int
@@ -956,6 +1006,11 @@ Axiotypic.Numerics.SavitzkyGolayMode.Interpolate = 0 -> Axiotypic.Numerics.Savit
 Axiotypic.Numerics.SavitzkyGolayMode.Mirror = 1 -> Axiotypic.Numerics.SavitzkyGolayMode
 Axiotypic.Numerics.SavitzkyGolayMode.Nearest = 2 -> Axiotypic.Numerics.SavitzkyGolayMode
 Axiotypic.Numerics.SavitzkyGolayMode.Wrap = 3 -> Axiotypic.Numerics.SavitzkyGolayMode
+Axiotypic.Numerics.ScaledLinearSolution
+Axiotypic.Numerics.ScaledLinearSolution.Dot(System.ReadOnlySpan<double> vector) -> double
+Axiotypic.Numerics.ScaledLinearSolution.Dot(System.ReadOnlySpan<double> vector, double scale) -> double
+Axiotypic.Numerics.ScaledLinearSolution.GetComponent(int index) -> (double Value, int Exponent)
+Axiotypic.Numerics.ScaledLinearSolution.Length.get -> int
 Axiotypic.Numerics.Sequence
 Axiotypic.Numerics.Serialization.CategorySetJsonReader
 Axiotypic.Numerics.Serialization.CategorySetJsonWriter
@@ -1259,6 +1314,7 @@ Axiotypic.Numerics.ValueLabelCollection<T>.TryGetValue(string! label, out T valu
 Axiotypic.Numerics.ValueLabelCollection<T>.ValueLabelCollection() -> void
 Axiotypic.Numerics.ValueLabelCollection<T>.ValueLabelCollection(System.Collections.Generic.IEnumerable<Axiotypic.Numerics.ValueLabel<T>>! dataLabels) -> void
 const Axiotypic.Numerics.NaValue.NaValueLabel = "NA" -> string!
+const Axiotypic.Numerics.PhiloxStreams.Scheme = "philox4x64-10-v1" -> string!
 const Axiotypic.Numerics.Resampler.PeriodSeriesName = "period" -> string!
 const Axiotypic.Numerics.Resampler.ValueSeriesName = "value" -> string!
 const Axiotypic.Numerics.SeriesDataTypeLabel.Bool = "bool" -> string!
@@ -1349,6 +1405,7 @@ override Axiotypic.Numerics.Optimization.LbfgsOptions.ToString() -> string!
 override Axiotypic.Numerics.Optimization.LevenbergMarquardtOptions.Equals(object? obj) -> bool
 override Axiotypic.Numerics.Optimization.LevenbergMarquardtOptions.GetHashCode() -> int
 override Axiotypic.Numerics.Optimization.LevenbergMarquardtOptions.ToString() -> string!
+override Axiotypic.Numerics.Optimization.ParameterBlock.GetHashCode() -> int
 override Axiotypic.Numerics.Optimization.ScalarSolverOptions.Equals(object? obj) -> bool
 override Axiotypic.Numerics.Optimization.ScalarSolverOptions.GetHashCode() -> int
 override Axiotypic.Numerics.Optimization.ScalarSolverOptions.ToString() -> string!
@@ -1457,6 +1514,7 @@ static Axiotypic.Numerics.ChiSquaredTest.Independence<T>(System.Numerics.Tensors
 static Axiotypic.Numerics.ChiSquaredTestResult.operator !=(Axiotypic.Numerics.ChiSquaredTestResult left, Axiotypic.Numerics.ChiSquaredTestResult right) -> bool
 static Axiotypic.Numerics.ChiSquaredTestResult.operator ==(Axiotypic.Numerics.ChiSquaredTestResult left, Axiotypic.Numerics.ChiSquaredTestResult right) -> bool
 static Axiotypic.Numerics.CholeskyFactorization.Create<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix) -> Axiotypic.Numerics.CholeskyFactorization!
+static Axiotypic.Numerics.CholeskyFactorization.CreatePivoted<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, double relativeTolerance) -> (Axiotypic.Numerics.CholeskyFactorization! Factor, int[]! Permutation)
 static Axiotypic.Numerics.ClusterMerge.operator !=(Axiotypic.Numerics.ClusterMerge left, Axiotypic.Numerics.ClusterMerge right) -> bool
 static Axiotypic.Numerics.ClusterMerge.operator ==(Axiotypic.Numerics.ClusterMerge left, Axiotypic.Numerics.ClusterMerge right) -> bool
 static Axiotypic.Numerics.DataFrame.Create(Axiotypic.Collections.Generic.ListCollection<Axiotypic.Numerics.Series!>! columns) -> Axiotypic.Numerics.DataFrame!
@@ -1586,6 +1644,12 @@ static Axiotypic.Numerics.Matrix.Create<T>(System.Numerics.Tensors.ReadOnlyTenso
 static Axiotypic.Numerics.Matrix.Create<T>(System.Numerics.Tensors.TensorSpan<T> source) -> Axiotypic.Numerics.NumericMatrix<T>
 static Axiotypic.Numerics.Matrix.Create<T>(System.ReadOnlySpan<T> source, int rows, int columns) -> Axiotypic.Numerics.NumericMatrix<T>
 static Axiotypic.Numerics.Matrix.Create<T>(System.Span<T> source, int rows, int columns) -> Axiotypic.Numerics.NumericMatrix<T>
+static Axiotypic.Numerics.Matrix.Gram<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, in System.Numerics.Tensors.TensorSpan<T> destination, bool transpose = false) -> void
+static Axiotypic.Numerics.Matrix.Multiply<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> left, in System.Numerics.Tensors.ReadOnlyTensorSpan<T> right, in System.Numerics.Tensors.TensorSpan<T> destination) -> void
+static Axiotypic.Numerics.Matrix.Multiply<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> left, in System.Numerics.Tensors.ReadOnlyTensorSpan<T> right, in System.Numerics.Tensors.TensorSpan<T> destination, T alpha, T beta, bool transposeLeft = false, bool transposeRight = false) -> void
+static Axiotypic.Numerics.Matrix.MultiplyVector<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, System.ReadOnlySpan<T> vector, System.Span<T> destination) -> void
+static Axiotypic.Numerics.Matrix.MultiplyVector<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, System.ReadOnlySpan<T> vector, System.Span<T> destination, T alpha, T beta, bool transpose = false) -> void
+static Axiotypic.Numerics.Matrix.SymmetricRankK<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, in System.Numerics.Tensors.TensorSpan<T> destination, T alpha, T beta, Axiotypic.Numerics.Triangle triangle = Axiotypic.Numerics.Triangle.Lower, bool transpose = false) -> void
 static Axiotypic.Numerics.MatrixExtensions.Contains<T>(this Axiotypic.Numerics.NumericMatrix<T> matrix, T value) -> bool
 static Axiotypic.Numerics.MatrixExtensions.Contains<T>(this Axiotypic.Numerics.ReadOnlyNumericMatrix<T> matrix, T value) -> bool
 static Axiotypic.Numerics.MatrixExtensions.ContainsAny<T>(this Axiotypic.Numerics.NumericMatrix<T> matrix, System.ReadOnlySpan<T> values) -> bool
@@ -1610,6 +1674,10 @@ static Axiotypic.Numerics.MovingAverage.Simple(System.ReadOnlySpan<double> value
 static Axiotypic.Numerics.MovingAverage.Simple(System.ReadOnlySpan<double> values, int window, System.Span<double> destination) -> void
 static Axiotypic.Numerics.MultipleLinearRegression.Fit<TX, TY>(in System.Numerics.Tensors.ReadOnlyTensorSpan<TX> predictors, in System.Numerics.Tensors.ReadOnlyTensorSpan<TY> response, bool includeIntercept = true) -> Axiotypic.Numerics.MultipleLinearRegressionResult!
 static Axiotypic.Numerics.MultipleLinearRegression.Fit<TX, TY>(in System.Numerics.Tensors.ReadOnlyTensorSpan<TX> predictors, System.ReadOnlySpan<TY> response, bool includeIntercept = true) -> Axiotypic.Numerics.MultipleLinearRegressionResult!
+static Axiotypic.Numerics.MultipleLinearRegression.FitPredictor<TX, TY>(in System.Numerics.Tensors.ReadOnlyTensorSpan<TX> predictors, in System.Numerics.Tensors.ReadOnlyTensorSpan<TY> response) -> Axiotypic.Numerics.MultipleLinearRegressionPredictor!
+static Axiotypic.Numerics.MultipleLinearRegression.FitPredictor<TX, TY>(in System.Numerics.Tensors.ReadOnlyTensorSpan<TX> predictors, in System.Numerics.Tensors.ReadOnlyTensorSpan<TY> response, bool includeIntercept) -> Axiotypic.Numerics.MultipleLinearRegressionPredictor!
+static Axiotypic.Numerics.MultipleLinearRegression.FitPredictor<TX, TY>(in System.Numerics.Tensors.ReadOnlyTensorSpan<TX> predictors, System.ReadOnlySpan<TY> response) -> Axiotypic.Numerics.MultipleLinearRegressionPredictor!
+static Axiotypic.Numerics.MultipleLinearRegression.FitPredictor<TX, TY>(in System.Numerics.Tensors.ReadOnlyTensorSpan<TX> predictors, System.ReadOnlySpan<TY> response, bool includeIntercept) -> Axiotypic.Numerics.MultipleLinearRegressionPredictor!
 static Axiotypic.Numerics.NaFloat<T>.FromValue(T value) -> Axiotypic.Numerics.NaFloat<T>
 static Axiotypic.Numerics.NaFloat<T>.implicit operator Axiotypic.Numerics.NaFloat<T>(T value) -> Axiotypic.Numerics.NaFloat<T>
 static Axiotypic.Numerics.NaFloat<T>.implicit operator Axiotypic.Numerics.NaFloat<T>(T? value) -> Axiotypic.Numerics.NaFloat<T>
@@ -1799,6 +1867,13 @@ static Axiotypic.Numerics.Optimization.LevenbergMarquardt.Minimize(Axiotypic.Num
 static Axiotypic.Numerics.Optimization.LevenbergMarquardt.Minimize(Axiotypic.Numerics.Optimization.ResidualJacobian! function, System.ReadOnlySpan<double> initialPoint, int residualCount, Axiotypic.Numerics.Optimization.LevenbergMarquardtOptions? options = null) -> Axiotypic.Numerics.Optimization.LevenbergMarquardtResult!
 static Axiotypic.Numerics.Optimization.LevenbergMarquardtOptions.operator !=(Axiotypic.Numerics.Optimization.LevenbergMarquardtOptions? left, Axiotypic.Numerics.Optimization.LevenbergMarquardtOptions? right) -> bool
 static Axiotypic.Numerics.Optimization.LevenbergMarquardtOptions.operator ==(Axiotypic.Numerics.Optimization.LevenbergMarquardtOptions? left, Axiotypic.Numerics.Optimization.LevenbergMarquardtOptions? right) -> bool
+static Axiotypic.Numerics.Optimization.Losses.BinaryCrossEntropyFromLogits<T>(System.ReadOnlySpan<T> logits, System.ReadOnlySpan<int> labels, System.Span<T> gradient, Axiotypic.Numerics.Optimization.LossReduction reduction = Axiotypic.Numerics.Optimization.LossReduction.Mean) -> double
+static Axiotypic.Numerics.Optimization.Losses.CrossEntropyFromLogits<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> logits, System.ReadOnlySpan<int> labels, in System.Numerics.Tensors.TensorSpan<T> gradient, Axiotypic.Numerics.Optimization.LossReduction reduction = Axiotypic.Numerics.Optimization.LossReduction.Mean) -> double
+static Axiotypic.Numerics.Optimization.Losses.HalfSquaredError<T>(System.ReadOnlySpan<T> predictions, System.ReadOnlySpan<T> targets, System.Span<T> gradient, Axiotypic.Numerics.Optimization.LossReduction reduction = Axiotypic.Numerics.Optimization.LossReduction.Mean) -> double
+static Axiotypic.Numerics.Optimization.Optimizers.Adam(double learningRate = 0.001, double beta1 = 0.9, double beta2 = 0.999, double epsilon = 1E-08) -> Axiotypic.Numerics.Optimization.StochasticOptimizer!
+static Axiotypic.Numerics.Optimization.Optimizers.Sgd(double learningRate, double momentum = 0) -> Axiotypic.Numerics.Optimization.StochasticOptimizer!
+static Axiotypic.Numerics.Optimization.ParameterBlock.operator !=(Axiotypic.Numerics.Optimization.ParameterBlock left, Axiotypic.Numerics.Optimization.ParameterBlock right) -> bool
+static Axiotypic.Numerics.Optimization.ParameterBlock.operator ==(Axiotypic.Numerics.Optimization.ParameterBlock left, Axiotypic.Numerics.Optimization.ParameterBlock right) -> bool
 static Axiotypic.Numerics.Optimization.RootFinding.Bisection(System.Func<double, double>! function, double lowerBound, double upperBound, Axiotypic.Numerics.Optimization.ScalarSolverOptions? options = null) -> Axiotypic.Numerics.Optimization.ScalarSolverResult
 static Axiotypic.Numerics.Optimization.RootFinding.Brent(System.Func<double, double>! function, double lowerBound, double upperBound, Axiotypic.Numerics.Optimization.ScalarSolverOptions? options = null) -> Axiotypic.Numerics.Optimization.ScalarSolverResult
 static Axiotypic.Numerics.Optimization.ScalarMinimization.Brent(System.Func<double, double>! function, double lowerBound, double upperBound, Axiotypic.Numerics.Optimization.ScalarSolverOptions? options = null) -> Axiotypic.Numerics.Optimization.ScalarSolverResult
@@ -1817,6 +1892,7 @@ static Axiotypic.Numerics.PermutationTest.TwoSample<T>(System.Numerics.Tensors.R
 static Axiotypic.Numerics.PermutationTest.TwoSample<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y, System.Func<System.ReadOnlySpan<T>, System.ReadOnlySpan<T>, double>! statistic, int iterations, Axiotypic.Numerics.IRandomSource! rng, Axiotypic.Numerics.AlternativeHypothesis alternative = Axiotypic.Numerics.AlternativeHypothesis.TwoSided) -> Axiotypic.Numerics.PermutationTestResult
 static Axiotypic.Numerics.PermutationTestResult.operator !=(Axiotypic.Numerics.PermutationTestResult left, Axiotypic.Numerics.PermutationTestResult right) -> bool
 static Axiotypic.Numerics.PermutationTestResult.operator ==(Axiotypic.Numerics.PermutationTestResult left, Axiotypic.Numerics.PermutationTestResult right) -> bool
+static Axiotypic.Numerics.PhiloxStreams.Create(ulong seed, Axiotypic.Numerics.RandomStreamOperation operation, long run = 0, long job = 0) -> Axiotypic.Numerics.Philox!
 static Axiotypic.Numerics.QrFactorization.Create<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, bool pivotColumns = false) -> Axiotypic.Numerics.QrFactorization!
 static Axiotypic.Numerics.RandomSource.FromRandom(System.Random! random) -> Axiotypic.Numerics.RandomSource!
 static Axiotypic.Numerics.RandomSourceExtensions.Fill(this Axiotypic.Numerics.IRandomSource! rng, System.Numerics.Tensors.TensorSpan<double> destination) -> void
@@ -2333,6 +2409,7 @@ static Axiotypic.Numerics.Ternary.Equals<T>(T left, T right) -> Axiotypic.Numeri
 static Axiotypic.Numerics.Ternary.Equals<T>(T? left, T? right) -> Axiotypic.Numerics.Trilean
 static Axiotypic.Numerics.Ternary.Equals<TSelf, T>(TSelf left, TSelf right) -> Axiotypic.Numerics.Trilean
 static Axiotypic.Numerics.Triangular.Solve<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, System.ReadOnlySpan<double> rightHandSide, System.Span<double> destination, Axiotypic.Numerics.Triangle triangle, bool transpose = false, bool unitDiagonal = false) -> void
+static Axiotypic.Numerics.Triangular.SolveMany<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> rightHandSide, in System.Numerics.Tensors.TensorSpan<double> destination, Axiotypic.Numerics.Triangle triangle, bool transpose = false, bool unitDiagonal = false) -> void
 static Axiotypic.Numerics.Trilean.Equals(Axiotypic.Numerics.Trilean left, bool right) -> bool
 static Axiotypic.Numerics.Trilean.explicit operator bool(Axiotypic.Numerics.Trilean t) -> bool
 static Axiotypic.Numerics.Trilean.FromBoolean(bool value) -> Axiotypic.Numerics.Trilean
@@ -2570,6 +2647,8 @@ virtual Axiotypic.Numerics.SeriesBase.IsCategorical.get -> bool
 ~override Axiotypic.Numerics.LinearRegressionResult.ToString() -> string
 ~override Axiotypic.Numerics.MatrixIndex.Equals(object obj) -> bool
 ~override Axiotypic.Numerics.MatrixIndex.ToString() -> string
+~override Axiotypic.Numerics.Optimization.ParameterBlock.Equals(object obj) -> bool
+~override Axiotypic.Numerics.Optimization.ParameterBlock.ToString() -> string
 ~override Axiotypic.Numerics.Optimization.ScalarSolverResult.Equals(object obj) -> bool
 ~override Axiotypic.Numerics.Optimization.ScalarSolverResult.ToString() -> string
 ~override Axiotypic.Numerics.PermutationTestResult.Equals(object obj) -> bool

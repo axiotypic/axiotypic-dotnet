@@ -2,6 +2,8 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Dense regression, fitted transforms and model evaluation on .NET tensors.</Description>
+    <!-- Hold the first release until fitted pipelines can be saved and reloaded. See docs/machine-learning-plan.md. -->
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
