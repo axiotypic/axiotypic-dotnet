@@ -83,7 +83,6 @@ None of these waits for another task. V and W need only the first [decision](#de
 
 | Task | What to do | Size | Done when |
 | --- | --- | --- | --- |
-| **F1** | Protect `main`. Needs a repository administrator. | S | A change needs a pull request, passing checks and a squash merge |
 | **F2** | Add a contributor guide, a security policy, a pull request template and a task issue form | S | Someone new can take a task from issue to merge using only these files |
 | **F3** | Make the [Measurements package checks](../measurements/eng/README.md) work for any family | M | Measurements passes unchanged, and another family joins by adding only data and consumers |
 | **F4** | Agree on [rules for saved files](#rules-for-saved-files) | S | The owners of S, N and L have approved one short page |
