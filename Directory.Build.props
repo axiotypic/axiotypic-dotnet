@@ -25,7 +25,8 @@
     <!-- The build checks the code style in .editorconfig. dotnet format applies it. -->
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <!-- The compiler reports unnecessary usings (IDE0005) only in projects that parse documentation
-         comments. Directory.Build.targets exempts projects that are not packaged from CS1591. -->
+         comments. Directory.Build.targets exempts projects that are not packaged from CS1591, unless they
+         set RequireDocumentation. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Deterministic>true</Deterministic>
     <NuGetAuditMode>all</NuGetAuditMode>

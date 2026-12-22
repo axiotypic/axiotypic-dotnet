@@ -1,0 +1,17 @@
+{
+  "solution": {
+    "path": "../Axiotypic.slnx",
+    "projects": [
+      "collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj",
+      "values/src/Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj",
+      "numerics/src/Axiotypic.Numerics.Ranges/Axiotypic.Numerics.Ranges.csproj",
+      "numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj",
+      "typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj",
+      "drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj",
+      "plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj",
+      "plot/src/Axiotypic.Plot.FSharp/Axiotypic.Plot.FSharp.fsproj",
+      "plot/test/Axiotypic.Plot.Tests/Axiotypic.Plot.Tests.csproj",
+      "plot/test/Axiotypic.Plot.FSharp.Tests/Axiotypic.Plot.FSharp.Tests.fsproj"
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "solution": {
+    "path": "../Axiotypic.slnx",
+    "projects": [
+      "typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj",
+      "typography/test/Axiotypic.Typography.Tests/Axiotypic.Typography.Tests.csproj",
+      "typography/test/Axiotypic.Typography.FSharp.Tests/Axiotypic.Typography.FSharp.Tests.fsproj"
+    ]
+  }
+}

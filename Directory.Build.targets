@@ -28,8 +28,9 @@
   </PropertyGroup>
 
   <!-- CS1591: tests, benchmarks and test helpers are public for their runners, not as an API, so they need
-       no XML documentation. Packages still need it. -->
-  <PropertyGroup Condition=" '$(IsPackable)' != 'true' ">
+       no XML documentation. Packages still need it. A library in development sets RequireDocumentation to
+       true, so its API is documented before it ships. -->
+  <PropertyGroup Condition=" '$(IsPackable)' != 'true' and '$(RequireDocumentation)' != 'true' ">
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 

@@ -9,6 +9,11 @@
     <Project Path="collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
     <Project Path="collections/test/Axiotypic.Collections.Tests/Axiotypic.Collections.Tests.csproj" />
   </Folder>
+  <Folder Name="/Drawing/">
+    <Project Path="drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj" />
+    <Project Path="drawing/test/Axiotypic.Drawing.Tests/Axiotypic.Drawing.Tests.csproj" />
+    <Project Path="drawing/test/Axiotypic.Drawing.FSharp.Tests/Axiotypic.Drawing.FSharp.Tests.fsproj" />
+  </Folder>
   <Folder Name="/Globalization/">
     <Project Path="globalization/src/Axiotypic.Globalization/Axiotypic.Globalization.csproj" />
     <Project Path="globalization/test/Axiotypic.Globalization.Tests/Axiotypic.Globalization.Tests.csproj" />
@@ -71,6 +76,17 @@
     <Project Path="outcomes/src/Axiotypic.Outcomes/Axiotypic.Outcomes.csproj" />
     <Project Path="outcomes/test/Axiotypic.Notifications.Tests/Axiotypic.Notifications.Tests.csproj" />
     <Project Path="outcomes/test/Axiotypic.Outcomes.Tests/Axiotypic.Outcomes.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Plot/">
+    <Project Path="plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
+    <Project Path="plot/src/Axiotypic.Plot.FSharp/Axiotypic.Plot.FSharp.fsproj" />
+    <Project Path="plot/test/Axiotypic.Plot.Tests/Axiotypic.Plot.Tests.csproj" />
+    <Project Path="plot/test/Axiotypic.Plot.FSharp.Tests/Axiotypic.Plot.FSharp.Tests.fsproj" />
+  </Folder>
+  <Folder Name="/Typography/">
+    <Project Path="typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
+    <Project Path="typography/test/Axiotypic.Typography.Tests/Axiotypic.Typography.Tests.csproj" />
+    <Project Path="typography/test/Axiotypic.Typography.FSharp.Tests/Axiotypic.Typography.FSharp.Tests.fsproj" />
   </Folder>
   <Folder Name="/Values/">
     <Project Path="values/src/Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj" />

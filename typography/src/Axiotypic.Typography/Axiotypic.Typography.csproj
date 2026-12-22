@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Font reading, text shaping and single-line layout in managed .NET.</Description>
+    <!-- Hold the first release until Typography, Drawing and Plot can ship together. See docs/plotting-implementation-plan.md. -->
+    <IsPackable>false</IsPackable>
+    <RequireDocumentation>true</RequireDocumentation>
+  </PropertyGroup>
+</Project>
