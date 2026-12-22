@@ -61,9 +61,9 @@ label. Drawing has no opinion on that choice.
 
 | Type or operation | Contract to test |
 | --- | --- |
-| `PointD`, `SizeD`, `RectD`, `Affine2D` | Immutable double-precision values in logical coordinates. Separate points, displacements and sizes. Define rectangle arguments as x, y, width, height. Reject non-finite inputs and negative sizes. |
+| `PointD`, `VectorD`, `SizeD`, `RectD`, `Affine2D` | Immutable double-precision values in logical coordinates. Separate points, displacements and sizes. Define rectangle arguments as x, y, width, height. Reject non-finite inputs and negative sizes. `first.Then(second)` applies `first`, then `second`. |
 | `Rgba32`, `Pen` | Straight sRGB bytes in RGBA order. A pen carries color, width, join, cap, miter limit and an optional copied dash pattern with phase. Start with solids. |
-| `PathBuilder` → `Path2D` | Move, line, quadratic, cubic and close. Multiple contours, explicit fill rule and deterministic treatment of open paths. Preserve curves until a renderer needs edges. |
+| `PathBuilder` → `Path2D` | Move, line, quadratic, cubic and close, and an ellipse of eight curves. Multiple contours, each started by a move, explicit fill rule and deterministic treatment of open paths. Preserve curves until a renderer needs edges. |
 | `PictureBuilder` → `Picture` | Ordered fills, strokes, polylines, symbol batches, clipped subpictures and text via an extension. `Build` snapshots the current state. Further edits cannot alter earlier pictures. |
 | `DrawPicture(picture, transform, clip)` | Nest a frozen picture at an affine transform. State changes stay local. Define a child clip in child coordinates and intersect with the parent clip after transformation. |
 | `DrawSymbols(symbol, positions)` | Store one immutable geometry and a copied run of positions. Support arrays and synchronous span overloads. Avoid one managed object per marker. |

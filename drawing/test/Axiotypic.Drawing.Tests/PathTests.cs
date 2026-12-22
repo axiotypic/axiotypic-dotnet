@@ -1,0 +1,355 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Drawing.Tests;
+
+public class PathTests
+{
+    [Fact]
+    public void CommandsAndPointsKeepTheirOrder()
+    {
+        var builder = new PathBuilder();
+        builder.MoveTo(new(0, 0));
+        builder.LineTo(new(1, 0));
+        builder.QuadraticTo(new(2, 0), new(2, 1));
+        builder.CubicTo(new(2, 2), new(1, 3), new(0, 3));
+        builder.Close();
+        builder.MoveTo(new(5, 5));
+        builder.LineTo(new(6, 6));
+        var path = builder.Build();
+
+        Assert.Equal(
+            [
+                PathCommand.Move, PathCommand.Line, PathCommand.Quadratic, PathCommand.Cubic, PathCommand.Close,
+                PathCommand.Move, PathCommand.Line,
+            ],
+            path.Commands.ToArray());
+        Assert.Equal(
+            [
+                new(0, 0), new(1, 0), new(2, 0), new(2, 1), new(2, 2), new(1, 3), new(0, 3),
+                new(5, 5), new(6, 6),
+            ],
+            path.Points.ToArray());
+    }
+
+    [Fact]
+    public void AnEmptyPathHasNoBounds()
+    {
+        Assert.Null(new PathBuilder().Build().Bounds);
+    }
+
+    [Fact]
+    public void AMoveWithNothingAfterItLeavesNoTrace()
+    {
+        var builder = new PathBuilder();
+        builder.MoveTo(new(-100, -100));
+        Assert.True(builder.Build().Commands.IsEmpty);
+        Assert.Null(builder.Build().Bounds);
+
+        builder.MoveTo(new(1, 1));
+        builder.LineTo(new(2, 3));
+        builder.MoveTo(new(500, 500));
+        var path = builder.Build();
+
+        Assert.Equal([PathCommand.Move, PathCommand.Line], path.Commands.ToArray());
+        Assert.Equal(new RectD(1, 1, 1, 2), path.Bounds);
+    }
+
+    [Fact]
+    public void AMoveStillCountsAfterBuild()
+    {
+        var builder = new PathBuilder();
+        builder.MoveTo(new(1, 1));
+        _ = builder.Build();
+        builder.LineTo(new(2, 2));
+
+        Assert.Equal(new RectD(1, 1, 1, 1), builder.Build().Bounds);
+    }
+
+    [Fact]
+    public void ABuiltPathDoesNotChange()
+    {
+        var builder = new PathBuilder();
+        builder.MoveTo(new(0, 0));
+        builder.LineTo(new(1, 1));
+        var before = builder.Build();
+        builder.LineTo(new(9, 9));
+        var after = builder.Build();
+
+        Assert.Equal(2, before.Points.Length);
+        Assert.Equal(new RectD(0, 0, 1, 1), before.Bounds);
+        Assert.Equal(new RectD(0, 0, 9, 9), after.Bounds);
+    }
+
+    [Fact]
+    public void EachContourNeedsAMove()
+    {
+        Action<PathBuilder>[] steps =
+        [
+            builder => builder.LineTo(new(1, 1)),
+            builder => builder.QuadraticTo(new(1, 1), new(2, 2)),
+            builder => builder.CubicTo(new(1, 1), new(2, 2), new(3, 3)),
+            builder => builder.Close(),
+        ];
+
+        Assert.All(steps, step =>
+        {
+            var builder = new PathBuilder();
+            _ = Assert.Throws<InvalidOperationException>(() => step(builder));
+            Assert.True(builder.Build().Commands.IsEmpty);
+
+            builder.MoveTo(new(0, 0));
+            builder.LineTo(new(1, 0));
+            builder.Close();
+            _ = Assert.Throws<InvalidOperationException>(() => step(builder));
+            Assert.Equal(3, builder.Build().Commands.Length);
+            Assert.Equal(2, builder.Build().Points.Length);
+        });
+    }
+
+    [Fact]
+    public void ClosingAfterAMoveRecordsADot()
+    {
+        var builder = new PathBuilder();
+        builder.MoveTo(new(3, 4));
+        builder.Close();
+
+        Assert.Equal(new RectD(3, 4, 0, 0), builder.Build().Bounds);
+    }
+
+    [Fact]
+    public void FillRuleIsKept()
+    {
+        Assert.Equal(FillRule.NonZero, new PathBuilder().Build().FillRule);
+        Assert.Equal(FillRule.EvenOdd, new PathBuilder(FillRule.EvenOdd).Build().FillRule);
+        _ = Assert.Throws<ArgumentOutOfRangeException>("fillRule", () => new PathBuilder((FillRule)2));
+    }
+
+    [Fact]
+    public void QuadraticBoundsReachTheTurn()
+    {
+        var bounds = Quadratic(new(0, 0), new(50, 100), new(100, 0)).Bounds;
+
+        // Halfway along, the curve is halfway to its control point.
+        Assert.Equal(new RectD(0, 0, 100, 50), bounds);
+    }
+
+    [Fact]
+    public void CubicBoundsReachBothTurns()
+    {
+        var bounds = Cubic(new(0, 0), new(10, 100), new(20, -100), new(30, 0)).Bounds!.Value;
+
+        // Y is 300 t (1 - t) (1 - 2 t), which turns at 100 √3 / 6 on each side of zero.
+        var turn = 100 * Math.Sqrt(3) / 6;
+        Assert.Equal((0, 30), (bounds.X, bounds.Width));
+        Assert.Equal(-turn, bounds.Y, 1e-12);
+        Assert.Equal(turn, bounds.Bottom, 1e-12);
+    }
+
+    [Fact]
+    public void CubicWithASlopeThatIsALineReachesItsTurn()
+    {
+        // This is the quadratic with control point (50, 100), written as a cubic. Its slope has no squared term.
+        var bounds = Cubic(new(0, 0), new(100 / 3.0, 200 / 3.0), new(200 / 3.0, 200 / 3.0), new(100, 0)).Bounds!.Value;
+
+        Assert.Equal(50, bounds.Bottom, 1e-12);
+    }
+
+    [Fact]
+    public void ControlPointsOutsideTheCurveDoNotEnlargeTheBounds()
+    {
+        var bounds = Cubic(new(0, 0), new(0, 100), new(100, 100), new(100, 0)).Bounds;
+
+        Assert.Equal(new RectD(0, 0, 100, 75), bounds);
+    }
+
+    [Fact]
+    public void BoundsHoldForVeryLargeAndVerySmallCurves()
+    {
+        double[] scales = [1e300, 1e-300, double.Epsilon];
+        Assert.All(scales, scale =>
+        {
+            var turn = 100 * Math.Sqrt(3) / 6 * scale;
+            var cubic = Cubic(new(0, 0), new(0, 100 * scale), new(0, -100 * scale), new(0, 0)).Bounds!.Value;
+            var quadratic = Quadratic(new(scale, 0), new(0, 0), new(scale, 0)).Bounds!.Value;
+
+            Assert.Equal(turn, cubic.Bottom, Math.Max(turn * 1e-12, 100 * double.Epsilon));
+            Assert.Equal(-turn, cubic.Y, Math.Max(turn * 1e-12, 100 * double.Epsilon));
+            Assert.InRange(quadratic.X, 0, scale);
+            Assert.InRange(quadratic.Right, scale, 2 * scale);
+        });
+    }
+
+    [Fact]
+    public void APathTooWideForFiniteBoundsOverflows()
+    {
+        var builder = new PathBuilder();
+        builder.MoveTo(new(-double.MaxValue, 0));
+        builder.LineTo(new(double.MaxValue, 0));
+
+        _ = Assert.Throws<OverflowException>(builder.Build);
+    }
+
+    [Fact]
+    public void BoundsMatchPointsAlongRandomCurves()
+    {
+        const int Steps = 1000;
+        var numbers = new GeneratedNumbers(20261222);
+        for (var i = 0; i < 500; i++)
+        {
+            var (start, control1, control2, end) = (Point(), Point(), Point(), Point());
+            Check(Cubic(start, control1, control2, end), t => CubicAt(start, control1, control2, end, t));
+
+            // The same curve as a cubic has its control points two thirds of the way to the quadratic's.
+            Check(
+                Quadratic(start, control1, end),
+                t => CubicAt(start, start + ((control1 - start) * (2 / 3.0)), end + ((control1 - end) * (2 / 3.0)), end, t));
+        }
+
+        PointD Point()
+        {
+            return new(numbers.Next(-100, 100), numbers.Next(-100, 100));
+        }
+
+        static void Check(Path2D path, Func<double, PointD> at)
+        {
+            var points = Enumerable.Range(0, Steps + 1).Select(step => at((double)step / Steps)).ToArray();
+            var bounds = path.Bounds!.Value;
+
+            // No sample is outside. The gap to the nearest sample shrinks with the square of the step, so it is small.
+            Assert.InRange(points.Min(p => p.X) - bounds.X, -1e-12, 1e-3);
+            Assert.InRange(points.Min(p => p.Y) - bounds.Y, -1e-12, 1e-3);
+            Assert.InRange(bounds.Right - points.Max(p => p.X), -1e-12, 1e-3);
+            Assert.InRange(bounds.Bottom - points.Max(p => p.Y), -1e-12, 1e-3);
+        }
+    }
+
+    [Fact]
+    public void AnEllipseIsOneClosedContourOfEightCurves()
+    {
+        var builder = new PathBuilder();
+        builder.AddEllipse(new(10, 20), 3, 4);
+        var path = builder.Build();
+
+        Assert.Equal(
+            [PathCommand.Move, .. Enumerable.Repeat(PathCommand.Cubic, 8), PathCommand.Close],
+            path.Commands.ToArray());
+        Assert.Equal(new PointD(13, 20), path.Points[0]);
+        Assert.Equal(path.Points[0], path.Points[^1]);
+        Assert.Equal(new RectD(7, 16, 6, 8), path.Bounds);
+
+        // Clockwise on the page: right, bottom, left, top.
+        Assert.Equal(new PointD(10, 24), path.Points[6]);
+        Assert.Equal(new PointD(7, 20), path.Points[12]);
+        Assert.Equal(new PointD(10, 16), path.Points[18]);
+    }
+
+    [Fact]
+    public void ACircleStaysWithinItsStatedError()
+    {
+        const double Radius = 300;
+        var builder = new PathBuilder();
+        builder.AddEllipse(default, Radius, Radius);
+        var points = builder.Build().Points.ToArray();
+
+        var largest = 0.0;
+        for (var curve = 0; curve < 8; curve++)
+        {
+            var from = 3 * curve;
+            for (var step = 0; step <= 100; step++)
+            {
+                var point = CubicAt(points[from], points[from + 1], points[from + 2], points[from + 3], step / 100.0);
+                largest = Math.Max(largest, Math.Abs((point - default(PointD)).Length - Radius));
+            }
+        }
+
+        // The plan gives 0.0013 units at this radius. The documentation promises 0.0005%, which is 0.0015.
+        Assert.InRange(largest, 0.0012, 0.0013);
+    }
+
+    [Fact]
+    public void AnEllipseIsSeparateFromTheContoursAroundIt()
+    {
+        var builder = new PathBuilder(FillRule.EvenOdd);
+        builder.MoveTo(new(0, 0));
+        builder.LineTo(new(20, 0));
+        builder.AddEllipse(new(5, 5), 1, 1);
+
+        Assert.Equal(12, builder.Build().Commands.Length);
+        _ = Assert.Throws<InvalidOperationException>(() => builder.LineTo(new(1, 1)));
+    }
+
+    [Fact]
+    public void AnEllipseRejectsBadRadiiAndAddsNothing()
+    {
+        var builder = new PathBuilder();
+        builder.MoveTo(new(0, 0));
+        builder.LineTo(new(1, 1));
+
+        _ = Assert.Throws<ArgumentOutOfRangeException>("radiusX", () => builder.AddEllipse(default, -1, 1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("radiusY", () => builder.AddEllipse(default, 1, -1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("radiusX", () => builder.AddEllipse(default, double.NaN, 1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("radiusY", () => builder.AddEllipse(default, 1, double.NaN));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(
+            "radiusX",
+            () => builder.AddEllipse(new(-double.MaxValue, 0), double.MaxValue, 1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(
+            "radiusY",
+            () => builder.AddEllipse(new(0, double.MaxValue), 1, double.MaxValue));
+
+        builder.LineTo(new(2, 2));
+        Assert.Equal(3, builder.Build().Commands.Length);
+    }
+
+    [Fact]
+    public void AnEllipseCanHaveNoSize()
+    {
+        var builder = new PathBuilder();
+        builder.AddEllipse(new(1, 2), 0, 0);
+
+        Assert.Equal(new RectD(1, 2, 0, 0), builder.Build().Bounds);
+    }
+
+    [Fact]
+    public void TheReadmeWasherHasTheStatedBoundsAndPosition()
+    {
+        var path = Washer(new PointD(0, 0), 10, 4);
+        var place = Affine2D.RotationDegrees(90).Then(Affine2D.Translation(50, 20));
+
+        Assert.Equal(new RectD(-10, -10, 20, 20), path.Bounds);
+        Assert.Equal(new PointD(50, 30), place.Transform(path.Points[0]));
+
+        static Path2D Washer(PointD center, double outer, double inner)
+        {
+            var builder = new PathBuilder(FillRule.EvenOdd);
+            builder.AddEllipse(center, outer, outer);
+            builder.AddEllipse(center, inner, inner);
+            return builder.Build();
+        }
+    }
+
+    private static Path2D Quadratic(PointD start, PointD control, PointD end)
+    {
+        var builder = new PathBuilder();
+        builder.MoveTo(start);
+        builder.QuadraticTo(control, end);
+        return builder.Build();
+    }
+
+    private static Path2D Cubic(PointD start, PointD control1, PointD control2, PointD end)
+    {
+        var builder = new PathBuilder();
+        builder.MoveTo(start);
+        builder.CubicTo(control1, control2, end);
+        return builder.Build();
+    }
+
+    private static PointD CubicAt(PointD start, PointD control1, PointD control2, PointD end, double t)
+    {
+        var u = 1 - t;
+        var (a, b, c, d) = (u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t);
+        return new(
+            (a * start.X) + (b * control1.X) + (c * control2.X) + (d * end.X),
+            (a * start.Y) + (b * control1.Y) + (c * control2.Y) + (d * end.Y));
+    }
+}
