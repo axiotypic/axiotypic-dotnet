@@ -121,7 +121,8 @@ which now accompany the original-scale diagnostics.
    moves by itself. It tunes the step size, learns the scale of each new parameter and keeps the chains apart, so
    its moved draws still have R-hat. `ResampleAndMove` is a separate call with a fixed step size and unit mass, and
    R-hat is undefined for its draws. [Decide](workplan.md#decisions-needed) which behavior to keep before importing
-   the moved files, because the importer must preserve the warning in the ten-move file.
+   the moved files. Whatever is decided for new draws, the importer must keep the chains of those files apart and
+   report R-hat, to preserve the warning in the ten-move file.
 2. **Application examples.** Cover the existing normal, half-normal, log-normal, beta, binomial and
    beta-binomial models, custom densities and the Hilbert space Gaussian process approximation. Convert
    QuickStart and GrowthCurve. Include a [new group](../bayesian/src/Axiotypic.Bayesian/README.md#add-a-new-group),
@@ -129,14 +130,20 @@ which now accompany the original-scale diagnostics.
    interval and coefficient order with its draws, so that an update or a saved file can rebuild it. Publish the
    old-to-new API guide with the candidate package.
 3. **Distributions.** Keep numeric distribution functions in Numerics separate from the differentiable
-   expressions in Bayesian. Close three gaps with NetMC. Its half-normal prior can have an estimated scale and
+   expressions in Bayesian. Close two gaps with NetMC. Its half-normal prior can have an estimated scale and
    many values, where ours has a fixed scale and one value. Its binomial likelihood accepts any probability
-   expression, where ours needs a `RegressionSpec`. It also accepts distributions that the caller defines.
-   `AddLogDensity` covers those for fitting, but gives no prior draws, simulated outcomes or pointwise log
-   likelihood. Check that a caller's copy of a built-in distribution gives the same density, gradient, draws and
-   LOO as the original. LOO also needs a response family. `Family` in Modeling has only Gaussian, binomial and
-   Poisson, and `PointwiseLogLikelihood.Family` always returns one of them. Settle how to describe beta-binomial
-   data and a caller's distribution before Bayesian is published.
+   expression, where ours needs a `RegressionSpec`.
+
+   NetMC also accepts distributions that the caller defines, but only their density and support. It cannot draw
+   from them. `AddLogDensity` and `AddLogLikelihood` already cover the density here, so the switch does not wait for
+   more. As an extension, let a caller's distribution also give prior draws, simulated outcomes and a pointwise log
+   likelihood. Check that a caller's copy of a built-in distribution gives the same density, gradient, draws and LOO
+   as the original.
+
+   LOO needs a response family. `Family` in Modeling has only Gaussian, binomial and Poisson, and
+   `PointwiseLogLikelihood.Family` always returns one of them. Settle how to describe beta-binomial data and a
+   caller's distribution before Bayesian is published. If the answer changes `Family`, make that change before
+   Modeling is published, which comes first.
 4. **Starting points.** Every chain starts at zero unless the caller passes `initialPositions`, and sampling stops
    if the density or its gradient is not finite there. R-hat can say more when the chains start apart. NetMC draws
    each coordinate between −2 and 2, and tries up to 100 points. A new default changes the draws for every seed, so

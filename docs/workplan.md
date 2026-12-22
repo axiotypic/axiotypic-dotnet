@@ -80,7 +80,7 @@ Its contract change C2 belongs to the owner of P. Its release changes R1 to R4 b
 
 None of these waits for another task, except that N8 comes before V2, because it changes the draws that V2 checks with
 fixed seeds. N3, N8 and N9 change the same files, so give them to one person or take them in turn. V and W need only
-the first [decision](#decisions-needed). Sizes are relative:
+the first [decision](#decisions-needed), and N3 needs the one on response families. Sizes are relative:
 **S** is one pull request, **M** is two to four, and **L** needs dividing again before anyone starts.
 
 | Task | What to do | Size | Done when |
@@ -111,17 +111,18 @@ If there are too few people for all of them, start with F3 and F4. Those hold up
 | --- | --- | --- | --- |
 | **F5** | Add a CI job that publishes trimmed and Native AOT clients in C# and F# | M | F3 |
 | **S2** | Test Modeling and Regression from packages, using the [shared Gaussian case](statistical-modelling-plan.md#shared-gaussian-acceptance-test) | S | F3 |
-| **S3** | Publish Modeling and Regression | S | S2 |
+| **S3** | Publish Modeling and Regression | S | S2, and the [decision](#decisions-needed) on response families |
 | **S4** | Save and reload a design schema | M | F4 |
 | **S5** | Save and reload regression fits | M | S4 |
 | **S6** | Report the estimable contrasts of an aliased design | M | A [decision](#decisions-needed) on rank tolerance |
 | **N4** | Save and reload posterior draws, in a format that can also hold a curve's interval | M | F4, S4 |
-| **N5** | Import the NetMC baseline files | M | N4, the [decisions](#decisions-needed) on the license and on moves |
+| **N5** | Import the NetMC baseline files | M | N4, the [license decision](#decisions-needed), and N12 for the two moved files |
 | **N6** | Review the public API of Bayesian, including its 12 overloads and its [response families](statistical-modelling-plan.md#remaining-bayesian-work), and publish it with its F# companion | M | F3, S3, V2, N8, N12 |
 | **N7** | Convert the three NetMC samples and write the guide from the old API to the new | L | N5, N9, N10, N11 |
-| **N10** | Observe binomial counts with any probability expression, and accept [distributions that callers define](statistical-modelling-plan.md#remaining-bayesian-work), in a fit and in an update | M | N3 |
+| **N10** | Observe binomial counts with [any probability expression](statistical-modelling-plan.md#remaining-bayesian-work), in a fit and in an update | S | N3 |
 | **N11** | Add the [approximate Gaussian process curve](gaussian-processes.md#bayesian-curves) to Bayesian, and rebuild a fitted curve from posterior draws in an update | M | N2 |
 | **N12** | Improve [`ResampleAndMove`](statistical-modelling-plan.md#remaining-bayesian-work): tune its step size, learn the scale of each new parameter, and treat the chains as decided | M | The [decision](#decisions-needed) on moves |
+| **N13** | Accept [distributions that callers define](statistical-modelling-plan.md#remaining-bayesian-work), with prior draws, simulated outcomes and LOO. NetMC has none of these, so the switch does not wait for them. | M | N3 |
 | **L2** | Save and reload a fitted pipeline in the [native format](machine-learning-execution.md#persistence) | M | F4 |
 | **L3** | Publish Learning, and correct the plan, which says that it is already packable | S | F3, F5, L2 |
 | **L4** | Publish the Gaussian process packages | S | L1, L3 |
@@ -178,6 +179,7 @@ Keep changes to them small and merge them quickly.
 | Who owns streams F, S, N, L, V and W, and who is the second reviewer for each stream? | All | Name them before assigning tasks. Frank Buckley owns the decisions for T, D and P, so a second reviewer matters most there. |
 | May NetMC code and test files be reused here under MIT? | N5, and copying NetMC code in any other task | The copyright holders record permission, as the [migration plan](statistical-modelling-plan.md#establish-provenance-before-importing-code) requires. Until then, the other N tasks work from published methods and copy nothing. |
 | Should an update resample and move by itself when its weights fail, and should moved draws keep separate chains? NetMC does [both](statistical-modelling-plan.md#remaining-bayesian-work). | N5, N12 | Keep the call explicit, but let it tune its step size and learn the scale of each new parameter, as NetMC does. Let the owner of N choose how to treat the chains, because R-hat needs them kept apart. |
+| Must `Family` in Modeling change to describe [beta-binomial data and callers' distributions](statistical-modelling-plan.md#remaining-bayesian-work)? | S3, N3 | No. Describe them in Bayesian, so that Modeling can ship as it is. |
 | Should posterior summaries correct the mean for rounding? | The MCMC part of V3 | Yes, using the [second pass](numerical-validation.md#the-mean-loses-digits-at-large-offsets) that already runs. |
 | Where do the classic regression datasets come from? | V5 | Transcribe them from the original publications, as the [proposal](numerical-validation.md#licensing) recommends. |
 | What rank tolerance applies to aliased designs? | S6 | Let the owner of S propose one, with examples. |
