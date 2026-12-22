@@ -43,7 +43,7 @@ Given a binomial or Poisson specification with one correlated intercept and slop
 use one scale prior per local column and a joint correlation prior.
 
 ```fsharp
-open Axiotypic.Modelling
+open Axiotypic.Modeling
 
 let schools (spec: RegressionSpec) =
     bayes {

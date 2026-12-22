@@ -42,6 +42,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # The release rules ask MSBuild which libraries a release publishes.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
       - name: Test the release rules
         run: ./eng/packages/Test-PackageRelease.ps1
 

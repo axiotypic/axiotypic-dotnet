@@ -2,9 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
-using Axiotypic.Modelling;
-using Axiotypic.Modelling.Reference;
-using static Axiotypic.Modelling.Formulas.SeriesFormula;
+using Axiotypic.Modeling;
+using Axiotypic.Modeling.Reference;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 namespace Axiotypic.Numerics.Regression;
 

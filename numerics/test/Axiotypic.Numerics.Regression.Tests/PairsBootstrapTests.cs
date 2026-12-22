@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -15,7 +15,7 @@ public sealed class PairsBootstrapTests
     {
         var token = TestContext.Current.CancellationToken;
         var x = Enumerable.Range(1, 16).Select(i => (double)i).ToArray();
-        var design = new DesignMatrixBuilder().Intercept().Continuous("x", x, centre: Centre.Mean).Build();
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", x, center: Center.Mean).Build();
         var offset = Offset.Fixed(x);
         var values = x.Select(v => 4 + 3 * v + v % 3).ToArray();
         var spec = new RegressionSpec(design, Response.Gaussian(values), Link.Identity, offset);
