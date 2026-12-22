@@ -11,7 +11,7 @@ namespace Axiotypic.Values.Primitives.Text.Json.Serialization;
 
 /// <summary>
 /// Base implementation for a <see cref="JsonConverter"/> that reads and writes values
-/// from <see cref="char"/> buffers.
+/// from <see cref="char"/> buffers. Also supports use as a JSON property name.
 /// </summary>
 public abstract class CharWritingJsonConverter<TValue> : JsonConverter<TValue>
 {
@@ -39,7 +39,18 @@ public abstract class CharWritingJsonConverter<TValue> : JsonConverter<TValue>
     /// <inheritdoc/>
     public override TValue Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        if (reader.TokenType != JsonTokenType.String)
+        return ReadCore(ref reader, JsonTokenType.String);
+    }
+
+    /// <inheritdoc/>
+    public override TValue ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        return ReadCore(ref reader, JsonTokenType.PropertyName);
+    }
+
+    private TValue ReadCore(ref Utf8JsonReader reader, JsonTokenType expected)
+    {
+        if (reader.TokenType != expected)
         {
             ThrowCannotRead();
         }
@@ -94,13 +105,24 @@ public abstract class CharWritingJsonConverter<TValue> : JsonConverter<TValue>
     /// <inheritdoc/>
     public override void Write(Utf8JsonWriter writer, TValue value, JsonSerializerOptions options)
     {
+        WriteCore(writer, value, asPropertyName: false);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteAsPropertyName(Utf8JsonWriter writer, [DisallowNull] TValue value, JsonSerializerOptions options)
+    {
+        WriteCore(writer, value, asPropertyName: true);
+    }
+
+    private void WriteCore(Utf8JsonWriter writer, TValue value, bool asPropertyName)
+    {
         ArgumentNullException.ThrowIfNull(writer);
 
         var charCount = GetMaxCharCountToWrite(value);
 
         if (charCount < 1)
         {
-            writer.WriteStringValue(string.Empty);
+            WriteText(writer, [], asPropertyName);
             return;
         }
 
@@ -114,12 +136,24 @@ public abstract class CharWritingJsonConverter<TValue> : JsonConverter<TValue>
         {
             if (TryFormat(value, output, out var charsWritten))
             {
-                writer.WriteStringValue(output[..charsWritten]);
+                WriteText(writer, output[..charsWritten], asPropertyName);
             }
             else
             {
                 ThrowHelper.ThrowFormatException($"Could not convert {typeof(TValue).Name} value.");
             }
+        }
+    }
+
+    private static void WriteText(Utf8JsonWriter writer, ReadOnlySpan<char> text, bool asPropertyName)
+    {
+        if (asPropertyName)
+        {
+            writer.WritePropertyName(text);
+        }
+        else
+        {
+            writer.WriteStringValue(text);
         }
     }
 }

@@ -1,1 +1,3 @@
 #nullable enable
+override Axiotypic.Values.Primitives.Text.Json.Serialization.CharWritingJsonConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Primitives.Text.Json.Serialization.CharWritingJsonConverter<TValue>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void

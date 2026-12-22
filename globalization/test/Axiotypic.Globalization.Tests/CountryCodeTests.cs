@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using Axiotypic.Globalization.Text.Json;
 using Axiotypic.Values.Primitives;
 
 namespace Axiotypic.Globalization.Tests;
@@ -52,6 +53,17 @@ public class CountryCodeTests
         Assert.Equal("""{"GB":"United Kingdom"}""", json);
         Assert.Equal(names, JsonSerializer.Deserialize<Dictionary<CountryCode, string>>(json));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Dictionary<CountryCode, string>>("""{"JJ":""}"""));
+    }
+
+    [Fact]
+    public void CanBeAJsonPropertyNameWithItsStringConverterInTheOptions()
+    {
+        var options = new JsonSerializerOptions { Converters = { JsonStringCountryCodeConverter.Default } };
+        var names = new Dictionary<CountryCode, string> { [CountryCode.UnitedKingdom] = "United Kingdom" };
+        var json = JsonSerializer.Serialize(names, options);
+        Assert.Equal("""{"GB":"United Kingdom"}""", json);
+        Assert.Equal(names, JsonSerializer.Deserialize<Dictionary<CountryCode, string>>(json, options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Dictionary<CountryCode, string>>("""{"JJ":""}""", options));
     }
 
     [Fact]

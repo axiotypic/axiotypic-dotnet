@@ -1,7 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Axiotypic.Values.Primitives;
+using Axiotypic.Values.Text.Json.Serialization;
 
 namespace Axiotypic.Values;
 
@@ -557,5 +559,17 @@ public class IdentifierTests
         Assert.Equal(expected, Identifier.TryParse(text, null, out _));
         Assert.Equal(expected, Identifier.IsValid(text));
         Assert.Equal(expected, Identifier.TryParse("ab_" + text, null, out _));
+    }
+
+    [Fact]
+    public void Is_a_dictionary_key_when_its_string_converter_is_in_the_options()
+    {
+        var options = new JsonSerializerOptions { Converters = { JsonStringIdentifierConverter.Default } };
+        var counts = new Dictionary<Identifier, int> { [Identifier.New("id")] = 1 };
+
+        var json = JsonSerializer.Serialize(counts, options);
+
+        Assert.Equal(JsonSerializer.Serialize(counts), json);
+        Assert.Equal(counts, JsonSerializer.Deserialize<Dictionary<Identifier, int>>(json, options));
     }
 }
