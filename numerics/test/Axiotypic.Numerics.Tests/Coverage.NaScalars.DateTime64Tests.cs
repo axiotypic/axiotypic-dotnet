@@ -202,6 +202,37 @@ public class NaScalarsDateTime64Tests
         _ = Assert.Throws<OverflowException>(() => NaScalarsMath.Multiply(value, value));
     }
 
+    [Theory]
+    [InlineData("+", MaxMilliseconds, 1L)]
+    [InlineData("Add", MaxMilliseconds, 1L)]
+    [InlineData("-", MinMilliseconds, 1L)]
+    [InlineData("*", MaxMilliseconds, 2L)]
+    [InlineData("&", MinMilliseconds, -(1L << 45))]
+    [InlineData("|", MaxMilliseconds, long.MaxValue >> 16)]
+    [InlineData("^", MaxMilliseconds, -1L)]
+    public void BinaryOperator_WithAResultOutsideTheSupportedRange_ThrowsOverflowException(string op, long left, long right)
+    {
+        _ = Assert.Throws<OverflowException>(() => Apply(op, new DateTime64(left), new DateTime64(right)));
+    }
+
+    [Fact]
+    public void UnaryOperatorAndShift_WithAResultOutsideTheSupportedRange_ThrowOverflowException()
+    {
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.Negate(DateTime64.MaxValue));
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.OnesComplement(DateTime64.MaxValue));
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.Increment(DateTime64.MaxValue));
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.Decrement(DateTime64.MinValue));
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.ShiftLeft(DateTime64.MaxValue, 1));
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.ShiftRightUnsigned(new DateTime64(-1), 1));
+    }
+
+    [Fact]
+    public void ArithmeticThroughOtherTypes_OutsideTheSupportedRange_ThrowsOverflowException()
+    {
+        _ = Assert.Throws<OverflowException>(() => NaInt<DateTime64>.MaxValue + new DateTime64(2));
+        _ = Assert.Throws<OverflowException>(() => Series.Create([DateTime64.MaxValue, DateTime64.One]).Sum());
+    }
+
     [Fact]
     public void DivisionAndRemainder_ByZero_ThrowDivideByZeroException()
     {
@@ -422,6 +453,17 @@ public class NaScalarsDateTime64Tests
         _ = Assert.Throws<OverflowException>(() => DateTime64.Parse("99999999999999999999", s_invariant));
         _ = Assert.Throws<OverflowException>(
             () => DateTime64.Parse("99999999999999999999".AsSpan(), NumberStyles.Integer, s_invariant));
+    }
+
+    [Theory]
+    [InlineData("253402300800000")]
+    [InlineData("-62135596800001")]
+    public void Parse_NumberOutsideTheSupportedRange_ThrowsOverflowException(string text)
+    {
+        _ = Assert.Throws<OverflowException>(() => DateTime64.Parse(text, s_invariant));
+        _ = Assert.Throws<OverflowException>(() => DateTime64.Parse(text.AsSpan(), s_invariant));
+        _ = Assert.Throws<OverflowException>(() => DateTime64.Parse(text, NumberStyles.Integer, s_invariant));
+        _ = Assert.Throws<OverflowException>(() => DateTime64.Parse(text.AsSpan(), NumberStyles.Integer, s_invariant));
     }
 
     [Theory]
