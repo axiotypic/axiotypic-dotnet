@@ -81,6 +81,7 @@ internal sealed partial class SqlProjectSchema
                     DefiningTable(element, tables, declared)?.ForeignKeys.Add(new(
                         [.. References(element, "Columns").Select(ColumnName)],
                         ObjectKey(References(element, "ForeignTable").Single()),
+                        [.. References(element, "ForeignColumns").Select(ColumnName)],
                         Property(element, "OnDeleteAction") switch
                         {
                             "1" => ReferentialAction.Cascade,
@@ -275,8 +276,8 @@ internal sealed partial class SqlProjectSchema
     /// <summary>The columns in which a check rejects NULL: those with a NOT NULL test that every row must pass.</summary>
     /// <remarks>
     /// In <c>status is not null and status between 0 and 5</c>, the first test is false for NULL, so the whole check
-    /// is. An OR at the top level could let NULL through, so such a check requires nothing. The AND of a BETWEEN also
-    /// splits the text, but leaves parts that are not tests.
+    /// is. An OR could let NULL through, so what it joins requires nothing. A test within parentheses counts as one
+    /// outside them does. The AND of a BETWEEN also splits the text, but leaves parts that are not tests.
     /// </remarks>
     internal static IEnumerable<string> NotNullCheckColumns(string expression)
     {
@@ -322,10 +323,9 @@ internal sealed partial class SqlProjectSchema
 
         conjuncts.Add(expression[start..]);
 
-        return conjuncts
-            .Select(conjunct => NotNullCheck().Match(conjunct.Trim()))
-            .Where(match => match.Success)
-            .Select(match => match.Groups["column"].Value);
+        return conjuncts.Count > 1
+            ? conjuncts.SelectMany(NotNullCheckColumns)
+            : NotNullCheck().Match(expression) is { Success: true } match ? [match.Groups["column"].Value] : [];
     }
 
     private static string? TopLevelKeyword(string expression, int index)
@@ -360,10 +360,19 @@ internal sealed partial class SqlProjectSchema
         static int ClosingParenthesis(string expression)
         {
             var depth = 0;
+            var quoted = false;
 
             for (var i = 0; i < expression.Length; i++)
             {
-                if (expression[i] == '(')
+                if (expression[i] == '\'')
+                {
+                    quoted = !quoted;
+                }
+                else if (quoted)
+                {
+                    continue;
+                }
+                else if (expression[i] == '(')
                 {
                     depth++;
                 }

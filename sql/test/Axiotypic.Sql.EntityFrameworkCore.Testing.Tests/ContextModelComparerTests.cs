@@ -342,6 +342,55 @@ public class ContextModelComparerTests
         Assert.Equal("EF references shop.account, no SQL constraint", difference.Detail);
     }
 
+    [Fact]
+    public void A_foreign_key_to_another_column_of_the_same_table_differs()
+    {
+        var difference = Assert.Single(Compare(ShopModel.Sql(customerForeignKey: false).ForeignKey("shop.order", ["customer_id"], "shop.customer", ["legacy_id"], onDeleteAction: 1)));
+
+        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id)"), (difference.Rule, difference.ObjectName));
+        Assert.Equal("EF references shop.customer(id), SQL references shop.customer(legacy_id)", difference.Detail);
+    }
+
+    [Theory]
+    [InlineData("shelf_row, shelf_level", "row, level", null)]
+    [InlineData("shelf_level, shelf_row", "level, row", null)]
+    [InlineData("shelf_row, shelf_level", "level, row", "EF references shop.shelf(row, level), SQL references shop.shelf(level, row)")]
+    [InlineData("shelf_level, shelf_row", "row, level", "EF references shop.shelf(row, level), SQL references shop.shelf(level, row)")]
+    public void A_composite_foreign_key_matches_by_which_column_references_which(string columns, string principalColumns, string? expected)
+    {
+        ArgumentNullException.ThrowIfNull(columns);
+        ArgumentNullException.ThrowIfNull(principalColumns);
+        var sql = ShopModel.Sql()
+            .Table("shop.shelf", new TestColumn("row"), new TestColumn("level"))
+            .PrimaryKey("shop.shelf", "row", "level")
+            .Table("shop.box", new TestColumn("id") { IsIdentity = true }, new TestColumn("shelf_row"), new TestColumn("shelf_level"))
+            .PrimaryKey("shop.box", "id")
+            .ForeignKey("shop.box", columns.Split(", "), "shop.shelf", principalColumns.Split(", "), onDeleteAction: 1);
+
+        var differences = Compare(sql, MapShelves);
+
+        Assert.Equal(expected is null ? [] : [expected], differences.Select(difference => difference.Detail));
+        Assert.All(differences, difference => Assert.Equal(ModelDifferenceRule.ForeignKey, difference.Rule));
+    }
+
+    private static void MapShelves(ModelBuilder ef)
+    {
+        _ = ef.Entity<Shelf>(shelf =>
+        {
+            _ = shelf.ToTable("shelf", "shop").HasKey(s => new { s.Row, s.Level });
+            _ = shelf.Property(s => s.Row).HasColumnName("row");
+            _ = shelf.Property(s => s.Level).HasColumnName("level");
+        });
+        _ = ef.Entity<Box>(box =>
+        {
+            _ = box.ToTable("box", "shop");
+            _ = box.Property(b => b.Id).HasColumnName("id");
+            _ = box.Property(b => b.ShelfRow).HasColumnName("shelf_row");
+            _ = box.Property(b => b.ShelfLevel).HasColumnName("shelf_level");
+            _ = box.HasOne<Shelf>().WithMany().HasForeignKey(b => new { b.ShelfRow, b.ShelfLevel });
+        });
+    }
+
     // The shop with shop.account, and a constraint on shop.order(customer_id) to each of the principals.
     private static ModelXmlBuilder WithAccount(bool accountFirst, params string[] principals)
     {

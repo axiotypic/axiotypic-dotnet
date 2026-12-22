@@ -146,6 +146,22 @@ internal sealed class Account
     public int Id { get; set; }
 }
 
+internal sealed class Shelf
+{
+    public int Row { get; set; }
+
+    public int Level { get; set; }
+}
+
+internal sealed class Box
+{
+    public int Id { get; set; }
+
+    public int ShelfRow { get; set; }
+
+    public int ShelfLevel { get; set; }
+}
+
 internal sealed class Order
 {
     public int Id { get; set; }

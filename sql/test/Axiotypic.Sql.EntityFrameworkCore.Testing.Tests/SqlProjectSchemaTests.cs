@@ -85,6 +85,7 @@ public class SqlProjectSchemaTests
         var foreignKey = Assert.Single(order.ForeignKeys);
         Assert.Equal(["customer_id"], foreignKey.Columns);
         Assert.Equal("sales.customer", foreignKey.PrincipalTable);
+        Assert.Equal(["id"], foreignKey.PrincipalColumns);
         Assert.Equal(ReferentialAction.SetNull, foreignKey.OnDelete);
         Assert.True(order.Columns["status"].HasDefault);
         Assert.False(order.Columns["id"].HasDefault);
@@ -115,11 +116,17 @@ public class SqlProjectSchemaTests
     [InlineData("other > 0 and (rank is not null)", true)]
     [InlineData("rank is not null and rank between 1 and 4", true)]
     [InlineData("rank is not null and other <> 'or'", true)]
+    [InlineData("(rank is not null and rank > 0) and other > 0", true)]
+    [InlineData("other > 0 and ((rank > 0 and (rank is not null)) and rank < 9)", true)]
+    [InlineData("(other <> ')' and rank is not null) and other > 0", true)]
     [InlineData("[other] IS NOT NULL", false)]
     [InlineData("rank is not null or other is not null", false)]
     [InlineData("rank is not null and other > 0 or other is null", false)]
     [InlineData("(rank is not null or other is null) and other > 0", false)]
     [InlineData("not rank is not null and other > 0", false)]
+    [InlineData("not (rank is not null and rank > 0) and other > 0", false)]
+    [InlineData("((rank is not null and rank > 0) or other is null) and other > 0", false)]
+    [InlineData("(rank is not null and rank > 0) or other > 0", false)]
     [InlineData("other = 'x and rank is not null'", false)]
     public void A_not_null_test_makes_a_column_required_as_a_top_level_conjunct(string expression, bool required)
     {

@@ -214,6 +214,16 @@ internal static class ContextModelComparer
                 continue;
             }
 
+            if (!SamePairs(sqlKey, foreignKey, names))
+            {
+                var referenced = columns.Select(column => sqlKey.PrincipalColumns.ElementAtOrDefault(
+                    sqlKey.Columns.ToList().FindIndex(sqlColumn => names.Equals(sqlColumn, column))) ?? "?");
+                differences.Add(new(ModelDifferenceRule.ForeignKey, keyName,
+                    $"EF references {principal}({Join(foreignKey.PrincipalColumns.Select(column => column.Name))}), "
+                    + $"SQL references {sqlKey.PrincipalTable}({Join(referenced)})"));
+                continue;
+            }
+
             // SQL Server has no RESTRICT; EF Core creates Restrict as NO ACTION.
             var onDelete = foreignKey.OnDeleteAction == ReferentialAction.Restrict
                 ? ReferentialAction.NoAction
@@ -239,8 +249,15 @@ internal static class ContextModelComparer
     }
 
     private static bool IsFor(SqlForeignKeySchema sqlKey, IForeignKeyConstraint foreignKey, StringComparer names) =>
-        names.Equals(sqlKey.PrincipalTable, Name(foreignKey.PrincipalTable))
-        && SameColumns(foreignKey.Columns.Select(column => column.Name), sqlKey.Columns, names);
+        names.Equals(sqlKey.PrincipalTable, Name(foreignKey.PrincipalTable)) && SamePairs(sqlKey, foreignKey, names);
+
+    // Whether each dependent column references the same principal column. The order of the pairs means nothing.
+    private static bool SamePairs(SqlForeignKeySchema sqlKey, IForeignKeyConstraint foreignKey, StringComparer names) =>
+        sqlKey.Columns.Count == foreignKey.Columns.Count
+        && sqlKey.PrincipalColumns.Count == sqlKey.Columns.Count
+        && foreignKey.Columns.Zip(foreignKey.PrincipalColumns).All(pair =>
+            sqlKey.Columns.Zip(sqlKey.PrincipalColumns).Any(sqlPair =>
+                names.Equals(sqlPair.First, pair.First.Name) && names.Equals(sqlPair.Second, pair.Second.Name)));
 
     // A relationship declared with ExcludeForeignKeyFromMigrations() deliberately has no constraint.
     private static bool IsExcludedFromMigrations(IForeignKeyConstraint foreignKey)

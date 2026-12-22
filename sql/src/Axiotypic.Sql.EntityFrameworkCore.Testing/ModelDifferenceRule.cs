@@ -36,8 +36,8 @@ public enum ModelDifferenceRule
     PrimaryKey,
 
     /// <summary>
-    /// A foreign key in the model has no constraint on the same columns and principal table, or one that the model
-    /// excludes from migrations has a constraint.
+    /// A foreign key in the model has no constraint that references the same columns of the same table, or one that the
+    /// model excludes from migrations has a constraint.
     /// </summary>
     ForeignKey,
 

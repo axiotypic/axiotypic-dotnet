@@ -40,7 +40,8 @@ To build the DACPAC with the tests, reference the SQL project from the test proj
 ## What is compared
 
 For each table that the model maps: that it and its columns exist, each column's type, length, precision, nullability
-and identity, the primary key, and the foreign keys. A `check ([column] is not null)` constraint counts as nullability.
+and identity, the primary key, and the foreign keys with the columns that they reference. A
+`check ([column] is not null)` constraint counts as nullability.
 For a view, only that it and its columns exist.
 
 Four rules are reported and do not fail the test by default:
