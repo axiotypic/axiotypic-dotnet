@@ -431,7 +431,7 @@ public partial class ValueTypesGenerator
                             : "new string(buffer[..charsWritten])";
 
                     var fallbackStatement = !spec.EmitTryFormatMethod
-                        ? "throw new global::System.FormatException($\"Format '{format}' is invalid or exceeded the maximum buffer length.\");"
+                        ? $"throw new {GlobalTypes.FormatException}($\"Format '{{format}}' is invalid or exceeded the maximum buffer length.\");"
                         : spec.UseGetStringSpan
                             ? $"return GetString({GlobalTypes.MemoryExtensions}.AsSpan({formattedValue}));"
                             : $"return GetString({formattedValue});";
