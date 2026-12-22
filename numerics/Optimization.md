@@ -213,6 +213,10 @@ gradient has almost vanished. If the predicted decrease and absolute change are 
 within `2^-50 * abs(previous loss)`, a trial can also pass the decrease test by halving the
 gradient infinity norm. The curvature condition still applies.
 
+After a trial overshoots, interpolation chooses the next step between the best step so far and the
+overshoot. The search bisects that bracket instead if the overshoot gave a non-finite value or the
+bracket has barely shrunk. An objective can therefore return infinity or NaN outside its domain.
+
 Far from a minimum, the saved pairs can describe the wrong curvature. When a line search
 along a quasi-Newton direction fails, the solver drops the pairs and tries steepest descent
 once from the same point. A second failure in a row ends the search. The extra trials count

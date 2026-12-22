@@ -757,11 +757,11 @@ public sealed partial class MixedModelTests
 
     // A search over seeds found these. If the Laplace objective adds its row losses without
     // compensation, the first replicate of each stops short of convergence with either factor.
-    // About one replicate in 300 does so, which is why arbitrary seeds need many replicates.
+    // Fewer than one replicate in 300 does so, which is why arbitrary seeds need many replicates.
+    // A change to the line search can call for new seeds.
     [Theory]
-    [InlineData(Family.Poisson, 21)]
     [InlineData(Family.Poisson, 142)]
-    [InlineData(Family.Binomial, 640)]
+    [InlineData(Family.Poisson, 709)]
     [InlineData(Family.Binomial, 793)]
     public void CountBootstrapCompletesNearStationaryRefits(Family family, ulong seed)
     {

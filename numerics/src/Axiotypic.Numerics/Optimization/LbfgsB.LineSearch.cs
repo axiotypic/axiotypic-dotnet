@@ -45,6 +45,7 @@ public static partial class LbfgsB
             var high = double.NaN;
             var highValue = double.NaN;
             var haveFiniteTrial = false;
+            var width = double.PositiveInfinity;
             for (var i = 0; i < options.MaxLineSearchEvaluations; i++)
             {
                 if (evaluations == options.MaxEvaluations)
@@ -108,10 +109,8 @@ public static partial class LbfgsB
                 }
                 else
                 {
-                    var width = high - low;
-                    var linear = lowSlope * width * divisor;
-                    var fraction = -0.5 * linear / (highValue - lowValue - linear);
-                    step = low + width * (double.IsFinite(fraction) ? Math.Clamp(fraction, 0.1, 0.9) : 0.5);
+                    step = Lbfgs.Interpolate(new(low, lowValue, lowSlope), new(high, highValue, double.NaN), divisor,
+                        ref width);
                 }
 
                 if (step == low || step == high)

@@ -61,6 +61,83 @@ public sealed class StatisticalObjectiveTests
         }
     }
 
+    [Theory]
+    [InlineData("log barrier", false)]
+    [InlineData("log barrier", true)]
+    [InlineData("gamma rate", false)]
+    [InlineData("gamma rate", true)]
+    [InlineData("normal scale", false)]
+    [InlineData("normal scale", true)]
+    [InlineData("steep wall", false)]
+    [InlineData("steep wall", true)]
+    public void SearchFindsAMinimumCloseToAWall(string name, bool bounded)
+    {
+        // The first trial that overshoots lands far up the wall, and the minimum lies just in front of it.
+        (ObjectiveGradient Objective, double[] Start, double[] Expected) model = name switch
+        {
+            "log barrier" => (LogBarrier, [1000], [1]),
+            "gamma rate" => (GammaRate, [1000], [1.5]),
+            "normal scale" => (NormalScale, [0, 300], [2, 2]),
+            _ => (SteepWall, [100], [1 + Math.Log(20) / 20]),
+        };
+
+        SolverStatus status;
+        ReadOnlyMemory<double> point;
+        if (bounded)
+        {
+            // With no finite bound, L-BFGS-B would hand over to L-BFGS.
+            var lower = new double[model.Start.Length];
+            var upper = new double[model.Start.Length];
+            Array.Fill(lower, -1e6);
+            Array.Fill(upper, 1e6);
+            var fit = LbfgsB.Minimize(model.Objective, model.Start, lower, upper);
+            (status, point) = (fit.Status, fit.Point);
+        }
+        else
+        {
+            var fit = Lbfgs.Minimize(model.Objective, model.Start);
+            (status, point) = (fit.Status, fit.Point);
+        }
+
+        Assert.Equal(SolverStatus.Converged, status);
+        for (var i = 0; i < model.Expected.Length; i++)
+        {
+            Assert.Equal(model.Expected[i], point.Span[i], 1e-6);
+        }
+
+        static double LogBarrier(ReadOnlySpan<double> x, Span<double> gradient)
+        {
+            gradient[0] = 1 - 1 / x[0];
+            return x[0] > 0 ? x[0] - Math.Log(x[0]) : double.PositiveInfinity;
+        }
+
+        // Negative log likelihood of 50 gamma observations with shape 3 and mean 2.
+        static double GammaRate(ReadOnlySpan<double> rate, Span<double> gradient)
+        {
+            gradient[0] = 50 * (2 - 3 / rate[0]);
+            return rate[0] > 0 ? 50 * (2 * rate[0] - 3 * Math.Log(rate[0])) : double.PositiveInfinity;
+        }
+
+        // Negative log likelihood of 50 normal observations with mean 2 and standard deviation 2.
+        static double NormalScale(ReadOnlySpan<double> point, Span<double> gradient)
+        {
+            var shift = point[0] - 2;
+            var sigma = point[1];
+            var square = 4 + shift * shift;
+            gradient[0] = 50 * shift / (sigma * sigma);
+            gradient[1] = 50 / sigma - 50 * square / (sigma * sigma * sigma);
+            return sigma > 0 ? 50 * (Math.Log(sigma) + square / (2 * sigma * sigma)) : double.PositiveInfinity;
+        }
+
+        // Smooth and convex, and finite at every trial.
+        static double SteepWall(ReadOnlySpan<double> x, Span<double> gradient)
+        {
+            var wall = Math.Exp(20 * (1 - x[0]));
+            gradient[0] = 1 - 20 * wall;
+            return x[0] + wall;
+        }
+    }
+
     [Fact]
     public void ProfileLikelihoodAndScoreGiveTheSameGaussianScale()
     {

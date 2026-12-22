@@ -7,7 +7,7 @@ namespace Axiotypic.Numerics.Optimization;
 
 public static partial class Lbfgs
 {
-    private readonly record struct Sample(double Step, double Value, double Slope);
+    internal readonly record struct Sample(double Step, double Value, double Slope);
 
     private static SolverStatus Search(ObjectiveGradient objective, LbfgsOptions options,
         ReadOnlySpan<double> point, double value, double norm, ReadOnlySpan<double> direction, double slope, double step,
@@ -23,6 +23,7 @@ public static partial class Lbfgs
         var high = default(Sample);
         var bracketed = false;
         var haveFiniteTrial = false;
+        var width = double.PositiveInfinity;
         for (var i = 0; i < options.MaxLineSearchEvaluations; i++)
         {
             if (evaluations == options.MaxEvaluations)
@@ -82,7 +83,7 @@ public static partial class Lbfgs
 
             if (bracketed)
             {
-                step = Interpolate(low, high);
+                step = Interpolate(low, high, 1, ref width);
                 if (step == low.Step || step == high.Step)
                 {
                     return SolverStatus.Stagnation;
@@ -107,13 +108,17 @@ public static partial class Lbfgs
         return haveFiniteTrial ? SolverStatus.LineSearchFailed : SolverStatus.NonFiniteValue;
     }
 
-    private static double Interpolate(Sample low, Sample high)
+    // Fit a quadratic to the two values and the slope at low, where divisor restores the scale of the
+    // slope. A steep or infinite value at high puts every vertex next to low, so the bracket would shrink
+    // by only a tenth each time. Bisect instead when it has barely shrunk.
+    internal static double Interpolate(Sample low, Sample high, double divisor, ref double width)
     {
-        // Fit a quadratic to the two values and the slope at low. Safeguard the
-        // interpolation against slow progress, cancellation and non-finite trials.
-        var width = high.Step - low.Step;
-        var linear = low.Slope * width;
+        var previous = width;
+        var signed = high.Step - low.Step;
+        width = Math.Abs(signed);
+        var linear = low.Slope * signed * divisor;
         var fraction = -0.5 * linear / (high.Value - low.Value - linear);
-        return low.Step + width * (double.IsFinite(fraction) ? Math.Clamp(fraction, 0.1, 0.9) : 0.5);
+        var bisect = width > 0.66 * previous || !double.IsFinite(high.Value) || !double.IsFinite(fraction);
+        return low.Step + signed * (bisect ? 0.5 : Math.Clamp(fraction, 0.1, 0.9));
     }
 }
