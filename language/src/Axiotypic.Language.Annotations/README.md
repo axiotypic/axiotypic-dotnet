@@ -66,9 +66,8 @@ token keeps its own row and attributes separate from its words.
   An item without `=`, such as `Compound`, is a flag: it has a name and no values. The reader
   rejects a sentence with an empty or repeated name, although Universal Dependencies allows both.
 - Token forms and lemmas use `TokenText`, which accepts 1 to 1,024 UTF-16 code units.
-  Language-specific tags (the `XPOS` column) use `PosTag`, which accepts 1 to 64 ASCII
-  characters. The reader rejects a sentence with any other tag, so it cannot read a treebank
-  such as UD Japanese-PUD, whose tags are not ASCII.
+  Language-specific tags (the `XPOS` column) use `PosTag`, which accepts 1 to 64 UTF-16 code
+  units in any script, such as `名詞-普通名詞-一般`.
 - `IAnnotator` is the interface for supplying an annotation service. The package
   does not include a trained language model.
 

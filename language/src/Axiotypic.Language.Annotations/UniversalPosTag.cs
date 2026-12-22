@@ -94,7 +94,7 @@ public readonly partial struct UniversalPosTag
     public static implicit operator PosTag(UniversalPosTag value)
 #pragma warning restore CA2225 // Operator overloads have named alternates
     {
-        return new(value._value);
+        return new(CharSequence.FromAsciiString(value._value));
     }
 
     /// <summary><c>ADJ</c>: adjective.</summary>

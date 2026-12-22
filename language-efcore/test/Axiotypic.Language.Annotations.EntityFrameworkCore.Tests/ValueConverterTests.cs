@@ -37,6 +37,7 @@ public sealed class ValueConverterTests
     public void TagsPreserveCaseAndRelationSubtype()
     {
         AssertStored(PosTagToStringConverter.Default, new PosTag("NN"), "NN");
+        AssertStored(PosTagToStringConverter.Default, new PosTag("n,名詞,人,姓氏"), "n,名詞,人,姓氏");
         AssertStored(TreebankPosTagToStringConverter.Default, new TreebankPosTag("VBD"), "VBD");
         AssertStored(UniversalPosTagToStringConverter.Default, new UniversalPosTag("VERB"), "VERB");
         AssertStored(UniversalRelationTagToStringConverter.Default, UniversalRelationTag.ParseInvariant("nmod:gen"), "nmod:gen");

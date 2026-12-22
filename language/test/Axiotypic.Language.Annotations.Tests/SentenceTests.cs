@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Axiotypic.Globalization;
 
 namespace Axiotypic.Language.Annotations;
@@ -284,7 +285,7 @@ public class SentenceTests
     [InlineData(2, "", "LEMMA")]
     [InlineData(3, "NOUM", "UPOS")]
     [InlineData(3, "_", "UPOS")]
-    [InlineData(4, "名詞", "XPOS")]
+    [InlineData(4, "", "XPOS")]
     [InlineData(5, "Number", "FEATS")]
     [InlineData(6, "-1", "HEAD")]
     [InlineData(7, "subject", "DEPREL")]
@@ -460,6 +461,35 @@ public class SentenceTests
         AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { HeadIndex = -5 }] });
         AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Relation = default(UniversalRelationTag) }] });
         AssertCannotBeWritten(new Token { Text = default, Words = [word, word with { Index = 2 }] });
+    }
+
+    // The rows have the form that UD Japanese-GSD and UD Classical Chinese-Kyoto use.
+    [Theory]
+    [InlineData(
+        "# sent_id = 1\n" +
+        "# text = 鳥が鳴かない。\n" +
+        "# newdoc id = example\n" +
+        "1\t鳥\t鳥\tNOUN\t名詞-普通名詞-一般\t_\t3\tnsubj\t_\tBunsetuPositionType=SEM_HEAD|LUWPOS=名詞-普通名詞-一般|SpaceAfter=No\n" +
+        "2\tが\tが\tADP\t助詞-格助詞\t_\t1\tcase\t_\tLUWPOS=助詞-格助詞|SpaceAfter=No|UnidicInfo=ガ,が,が,が,ガ,,,ガ,ガ,が\n" +
+        "3\t鳴か\t鳴く\tVERB\t動詞-一般-五段-カ行\t_\t0\troot\t_\tSpaceAfter=No\n" +
+        "4\tない\tない\tAUX\t助動詞-助動詞-ナイ\tPolarity=Neg\t3\taux\t_\tSpaceAfter=No\n" +
+        "5\t。\t。\tPUNCT\t補助記号-句点\t_\t3\tpunct\t_\tUnidicInfo=,。,。,。,,,,,,。")]
+    [InlineData(
+        "# sent_id = 1\n" +
+        "# text = 顏淵不是君子\n" +
+        "# 顏淵 is a name\n" +
+        "1\t顏\t顏\tPROPN\tn,名詞,人,姓氏\tNameType=Sur\t5\tnsubj\t_\tGloss=[surname]|SpaceAfter=No\n" +
+        "2\t淵\t淵\tPROPN\tn,名詞,人,名\tNameType=Giv\t1\tflat\t_\tGloss=[given name]|SpaceAfter=No\n" +
+        "3\t不\t不\tADV\tv,副詞,否定,無界\tPolarity=Neg\t5\tadvmod\t_\tGloss=don't|SpaceAfter=No\n" +
+        "4\t是\t是\tAUX\tv,動詞,存在,存在\tVerbType=Cop\t5\tcop\t_\tGloss=be|SpaceAfter=No\n" +
+        "5\t君子\t君子\tNOUN\tn,名詞,人,役割\t_\t0\troot\t_\tSpacesAfter=\\n")]
+    public void ReadsJapaneseAndClassicalChineseTreebanks(string conllu)
+    {
+        var sentence = Sentence.FromConllu(conllu);
+
+        Assert.Equal(5, sentence.Words.Count);
+        Assert.Equal(conllu, sentence.ToString().TrimEnd());
+        Assert.Equal(sentence, JsonSerializer.Deserialize<Sentence>(JsonSerializer.Serialize(sentence)));
     }
 
     private static void AssertCannotBeWritten(Token token)

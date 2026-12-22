@@ -1,1 +1,19 @@
 #nullable enable
+*REMOVED*Axiotypic.Language.Annotations.PosTag.PosTag(Axiotypic.Values.Primitives.AsciiString value) -> void
+*REMOVED*Axiotypic.Language.Annotations.PosTag.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+*REMOVED*Axiotypic.Language.Annotations.PosTag.Value.get -> Axiotypic.Values.Primitives.AsciiString
+*REMOVED*static Axiotypic.Language.Annotations.PosTag.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.PosTag
+*REMOVED*static Axiotypic.Language.Annotations.PosTag.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+*REMOVED*static Axiotypic.Language.Annotations.PosTag.MaxSerializedByteLength.get -> int
+*REMOVED*static Axiotypic.Language.Annotations.PosTag.Parse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.PosTag
+*REMOVED*static Axiotypic.Language.Annotations.PosTag.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Language.Annotations.PosTag result) -> bool
+*REMOVED*static Axiotypic.Language.Annotations.PosTag.TryParse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.PosTag result) -> bool
+*REMOVED*static Axiotypic.Language.Annotations.PosTag.explicit operator Axiotypic.Language.Annotations.PosTag(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.PosTag
+*REMOVED*static Axiotypic.Language.Annotations.PosTag.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Language.Annotations.PosTag value) -> Axiotypic.Values.Primitives.AsciiString
+Axiotypic.Language.Annotations.PosTag.PosTag(Axiotypic.Values.Primitives.CharSequence value) -> void
+Axiotypic.Language.Annotations.PosTag.Value.get -> Axiotypic.Values.Primitives.CharSequence
+static Axiotypic.Language.Annotations.PosTag.FromValue(Axiotypic.Values.Primitives.CharSequence value) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.PosTag.IsValidValue(Axiotypic.Values.Primitives.CharSequence value) -> bool
+static Axiotypic.Language.Annotations.PosTag.TryFromValue(Axiotypic.Values.Primitives.CharSequence value, out Axiotypic.Language.Annotations.PosTag result) -> bool
+static Axiotypic.Language.Annotations.PosTag.explicit operator Axiotypic.Language.Annotations.PosTag(Axiotypic.Values.Primitives.CharSequence value) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.PosTag.implicit operator Axiotypic.Values.Primitives.CharSequence(Axiotypic.Language.Annotations.PosTag value) -> Axiotypic.Values.Primitives.CharSequence

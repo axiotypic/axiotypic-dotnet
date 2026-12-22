@@ -72,6 +72,8 @@ public sealed class PosTagTests
         var a = PosTag.ParseInvariant("NOUN");
         var b = PosTag.ParseInvariant("NOUN");
         Assert.Equal(a.GetRepeatableHashCode(), b.GetRepeatableHashCode());
+        Assert.Equal(UniversalPosTag.Noun.GetRepeatableHashCode(), a.GetRepeatableHashCode());
+        Assert.Equal(new TreebankPosTag("NN").GetRepeatableHashCode(), new PosTag("NN").GetRepeatableHashCode());
     }
 
     // The Polish Dependency Bank joins a tag and its values, as in "adj:pl:loc:m3:pos".
@@ -84,5 +86,25 @@ public sealed class PosTagTests
         var longest = new string('x', 64);
         Assert.Equal(longest, PosTag.ParseInvariant(longest).ToString());
         Assert.False(PosTag.TryParse(longest + "x", CultureInfo.InvariantCulture, out _));
+    }
+
+    [Theory]
+    [InlineData("動詞-非自立可能-上一段-ア行")]
+    [InlineData("n,名詞,人,姓氏")]
+    public void Reads_tags_in_any_script(string value)
+    {
+        var tag = PosTag.ParseInvariant(value);
+
+        Assert.Equal(value, tag.ToString());
+        Assert.Equal(tag, new PosTag(value));
+        Assert.Equal(tag, JsonSerializer.Deserialize<PosTag>(JsonSerializer.Serialize(tag)));
+        Assert.False(tag.IsValidUniversalPosTag);
+        Assert.False(tag.IsValidTreebankTag);
+        Assert.Throws<ArgumentOutOfRangeException>(() => tag.ToUniversalPosTag());
+        Assert.Throws<ArgumentOutOfRangeException>(() => tag.ToTreebankPosTag());
+
+        var longest = new string('詞', PosTag.MaxSerializedCharLength);
+        Assert.NotEqual(tag.GetRepeatableHashCode(), PosTag.ParseInvariant(longest).GetRepeatableHashCode());
+        Assert.False(PosTag.TryParse(longest + "詞", CultureInfo.InvariantCulture, out _));
     }
 }
