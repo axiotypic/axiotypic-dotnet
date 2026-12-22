@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -20,7 +21,7 @@ namespace Axiotypic.Numerics.Serialization;
 /// </remarks>
 public static class NumericsJsonSharedOptions
 {
-    private static readonly Lazy<JsonSerializerOptions> s_reflected = new(Create);
+    private static readonly Lazy<JsonSerializerOptions> s_reflected = new(CreateReflected);
 
     private static readonly Lazy<JsonSerializerOptions> s_sourceGenerated = new(() =>
     {
@@ -31,7 +32,7 @@ public static class NumericsJsonSharedOptions
     });
 
     /// <summary>
-    /// Reflection-based options. Not AOT-safe. They are shared: to add a converter, add it to a copy,
+    /// Reflection-based options. Not AOT-safe. They are shared and read-only: to add a converter, add it to a copy,
     /// such as <c>new JsonSerializerOptions(NumericsJsonSharedOptions.Reflected)</c>.
     /// </summary>
     public static JsonSerializerOptions Reflected => s_reflected.Value;
@@ -41,6 +42,27 @@ public static class NumericsJsonSharedOptions
 
     /// <summary>Alias for <see cref="SourceGenerated"/>.</summary>
     public static JsonSerializerOptions Default => SourceGenerated;
+
+    private static JsonSerializerOptions CreateReflected()
+    {
+        var options = Create();
+
+        // Without reflection, as in a trimmed application, there is no resolver to make these options read-only
+        // with. A copy can add one.
+        if (JsonSerializer.IsReflectionEnabledByDefault)
+        {
+            MakeReadOnlyWithReflection(options);
+        }
+
+        return options;
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Runs only when reflection is enabled.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Runs only when reflection is enabled.")]
+    private static void MakeReadOnlyWithReflection(JsonSerializerOptions options)
+    {
+        options.MakeReadOnly(populateMissingResolver: true);
+    }
 
     private static JsonSerializerOptions Create()
     {

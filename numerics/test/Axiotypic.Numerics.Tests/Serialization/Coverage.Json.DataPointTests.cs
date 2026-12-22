@@ -197,5 +197,6 @@ public class CoverageJsonDataPointTests
         Assert.Same(NumericsJsonSharedOptions.SourceGenerated, NumericsJsonSharedOptions.Default);
         Assert.NotSame(NumericsJsonSharedOptions.Reflected, NumericsJsonSharedOptions.Default);
         Assert.True(NumericsJsonSharedOptions.Default.IsReadOnly);
+        Assert.True(NumericsJsonSharedOptions.Reflected.IsReadOnly);
     }
 }
