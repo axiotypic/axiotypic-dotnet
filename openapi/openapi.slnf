@@ -1,0 +1,15 @@
+{
+  "solution": {
+    "path": "../Axiotypic.slnx",
+    "projects": [
+      "values/src/Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj",
+      "values/src/Axiotypic.Values.Abstractions/Axiotypic.Values.Abstractions.csproj",
+      "values/src/Axiotypic.Values.Generators/Axiotypic.Values.Generators.csproj",
+      "values/src/Axiotypic.Values/Axiotypic.Values.csproj",
+      "globalization/src/Axiotypic.Globalization/Axiotypic.Globalization.csproj",
+      "outcomes/src/Axiotypic.Notifications/Axiotypic.Notifications.csproj",
+      "openapi/src/Axiotypic.OpenApi/Axiotypic.OpenApi.csproj",
+      "openapi/test/Axiotypic.OpenApi.Tests/Axiotypic.OpenApi.Tests.csproj"
+    ]
+  }
+}
