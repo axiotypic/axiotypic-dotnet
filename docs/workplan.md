@@ -11,10 +11,10 @@ design, the plan wins.
 | --- | --- |
 | Released in 0.20.0 | Collections, Globalization, Language, Localization, Measurements, Observations, Numerics, Ranges, Outcomes, Notifications and Values, with their F# companions and generators |
 | Built and tested, no package | Modelling, Regression, Bayesian and its F# companion, Learning, Learning Gaussian processes, and the Numerics libraries for Gaussian processes and automatic differentiation |
-| Accepted, just started | [Typography, Drawing and Plot](plotting-implementation-plan.md), 35 pull requests in six stages. The first two are [in review](#tasks-under-way) |
+| Accepted, just started | [Typography, Drawing and Plot](plotting-implementation-plan.md), 35 pull requests in six stages. C1 is merged and T1 is [in review](#tasks-under-way) |
 | Proposed, not accepted | [Validation](numerical-validation.md) in five parts, and the [documentation site](documentation-site.md) in five steps |
 
-The solution builds with no warnings and all 18,236 tests pass on Windows x64.
+At 0.20.0 the solution builds with no warnings and all 18,236 tests pass on Windows x64.
 
 Three findings shape the order below.
 
@@ -68,18 +68,18 @@ can own several streams.
 | **W. Website** | `site/` | The site is live and each released method cites its source | Quarto, technical writing |
 
 T, D and P keep the task numbers in the [plotting implementation plan](plotting-implementation-plan.md#the-pull-requests).
-Its contract changes C1 and C2 belong to the owner of P. Its release changes R1 to R4 belong to F and P together.
+Its contract change C2 belongs to the owner of P. Its release changes R1 to R4 belong to F and P together.
 
 ## Tasks under way
 
 | Task | Pull request | Next step |
 | --- | --- | --- |
-| **C1** | [Add the typography, drawing and plot families](https://github.com/axiotypic/axiotypic-dotnet/pull/3) | Review and merge. Most of the Plot work waits for it. |
 | **T1** | [Record the font reader trial](https://github.com/axiotypic/axiotypic-dotnet/pull/5) | Decide whether to own the reader. T5 waits for the answer. |
 
 ## Tasks ready to assign
 
-None of these waits for another task. V and W need only the first [decision](#decisions-needed). Sizes are relative:
+None of these waits for another task. V and W need only the first [decision](#decisions-needed). C2
+can start now, but it needs an owner for each of its three families before it can finish. Sizes are relative:
 **S** is one pull request, **M** is two to four, and **L** needs dividing again before anyone starts.
 
 | Task | What to do | Size | Done when |
@@ -97,9 +97,13 @@ None of these waits for another task. V and W need only the first [decision](#de
 | **V2** | Compare with six [published posteriors](numerical-validation.md#2-published-posteriors) | M | All six pass with fixed seeds and thresholds chosen in advance |
 | **V3** | Add the [remaining NIST datasets](numerical-validation.md#3-the-remaining-nist-datasets) | M | All 26 have a test |
 | **V4** | Write [R and ArviZ reference values](numerical-validation.md#4-reproducible-r-and-arviz-fixtures) to JSON from locked scripts | M | No expected value from either exists only as a constant in a test |
+| **C2** | Settle the [contracts](plotting-implementation-plan.md#contract-points-to-settle-in-c2) that Typography, Drawing and Plot share | S | The C# and F# examples compile, and an owner of each family has approved the types that cross its boundary |
+| **T2** | Commit the [test fonts and recorded glyph runs](plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) | S | Tests check every hash offline, and the generator reports no difference |
+| **T3** | Copy in the [SharpAstro shaping source](typography-upstream.md) unchanged | S | A reviewer has matched all 20 hashes with the manifest, and the change holds nothing else |
+| **D1** | Add [geometry, transforms and paths](plotting-implementation-plan.md#stage-3-pictures-and-svg-3-to-5-weeks) to Drawing | S | Transform order and curve bounds are tested, and invalid sizes are rejected |
 | **W1** | Build the [site prototype](documentation-site.md#work-plan) locally | M | The prototype meets its four success criteria |
 
-If there are too few people for all of them, start with F3, F4, S1 and V1. Those hold up the most later work.
+If there are too few people for all of them, start with F3, F4, S1, V1 and C2. Those hold up the most later work.
 
 ## Tasks that follow
 
@@ -124,9 +128,9 @@ If there are too few people for all of them, start with F3, F4, S1 and V1. Those
 | **W3** | Audit citations, one area at a time. This divides well among several people. | L | W1 |
 | **W4** | Move the guides to the site, one family at a time | L | W1 |
 
-For Plot, follow the [order and staffing](plotting-implementation-plan.md#order-and-staffing) in its own plan. After C1,
-start C2, T2, T3 and D1 side by side. C2, T8 and P4 hold up the most later work, so review those first. R1 builds on F3,
-and R2 builds on F5.
+For Plot, follow the [order and staffing](plotting-implementation-plan.md#order-and-staffing) in its own plan.
+C2, T2, T3 and D1 can run side by side. C2, T8 and P4 hold up the most later work, so review those first. R1 builds on
+F3, and R2 builds on F5.
 
 Leave these until a user asks or the work above is done: neural training, trees, approximate Gaussian processes, GPU
 support and the WinUI trial. The [machine learning plan](machine-learning-plan.md#feature-priorities) keeps the full list.
