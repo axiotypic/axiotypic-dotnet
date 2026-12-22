@@ -452,7 +452,7 @@ for a custom target that requires serial evaluation. The seed and chain index de
 Philox stream. A chain continues the stream used during its own warm-up. Changing the worker limit
 preserves chain ordering and results for a deterministic target on the same runtime and hardware.
 Pass a cancellation token to stop between leapfrog steps. A canceled run returns no partial sample.
-An exception thrown while a chain runs arrives inside an `AggregateException`.
+An exception thrown while a chain runs stops the other chains and arrives inside an `AggregateException`.
 
 `NutsWarmup.RunAdaptive` exposes the same warm-up on one starting state. It estimates the diagonal
 **inverse mass** from the marginal variances of unconstrained positions. A wider coordinate gets a
