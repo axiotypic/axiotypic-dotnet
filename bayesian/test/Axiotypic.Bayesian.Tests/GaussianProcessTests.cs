@@ -261,6 +261,27 @@ public sealed class GaussianProcessTests
         }
     }
 
+    [Fact]
+    public void FailedConditioningNamesTheProcessAndTheDraw()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var noise = model.Parameter("noise", new Normal(0, 1));
+        model.ObserveGaussianProcess("noisy", [0, 1], [0, 1], 1, 1, noise);
+        model.ObserveGaussianProcess("smooth", [0, 1e-12], [0, 1], 1, 1, 0);
+        var prior = model.SamplePrior(40, 91, token);
+        var negative = Array.FindIndex(prior["noise"].Draws(), value => value < 0);
+        Assert.InRange(negative, 1, prior.Draws - 1);
+        foreach (var (name, draw) in new[] { ("noisy", negative), ("smooth", 0) })
+        {
+            var error = Assert.Throws<ArithmeticException>(() => model.PredictGaussianProcess(name, prior, [0.5], cancellationToken: token));
+            Assert.Contains($"'{name}'", error.Message, StringComparison.Ordinal);
+            Assert.Contains("jitter", error.Message, StringComparison.Ordinal);
+            Assert.Contains($"chain 0, draw {draw}.", error.Message, StringComparison.Ordinal);
+            Assert.NotNull(error.InnerException);
+        }
+    }
+
     [Theory]
     [InlineData(20, 0.2, 25, 0.0, 1.0)]
     [InlineData(10, 0.5, 200, -0.5, 1.5)]

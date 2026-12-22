@@ -157,8 +157,9 @@ positive observation noise or explicit jitter. Jitter adjusts the training diago
 only. A latent curve applies jitter once per distinct support point. Smooth kernels
 on dense grids often need explicit jitter, especially with a prior on the length scale.
 A failed factorization rejects a proposed position during sampling. It stops NUTS
-initialization, fixed conditioning or `SamplePrior` for a latent curve. Check the named
-process and choose jitter in variance units relative to the kernel variance.
+initialization, fixed conditioning, `SamplePrior` for a latent curve and
+`PredictGaussianProcess` at a prior draw. The error names the process, except in fixed
+conditioning. Choose jitter in variance units relative to the kernel variance.
 
 `ClampedVariances` counts negative prediction variances rounded to zero within the
 estimated roundoff bound. This bound accounts for amplification by the interpolation

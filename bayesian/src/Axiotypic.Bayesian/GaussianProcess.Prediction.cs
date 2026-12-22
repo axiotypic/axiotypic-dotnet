@@ -90,9 +90,19 @@ public sealed partial class CompiledModel
                 }
 
                 var parameters = workspace.AsSpan(offsets[1], 3);
-                var kernel = new StationaryCovariance(parameters[0], parameters[1], process.Kernel);
-                var fit = new ConditionedGaussianProcess(process.Inputs, workspace.AsSpan(offsets[0], residual.Length),
-                    kernel, parameters[2], process.Jitter, 0);
+                ConditionedGaussianProcess fit;
+                try
+                {
+                    var kernel = new StationaryCovariance(parameters[0], parameters[1], process.Kernel);
+                    fit = new ConditionedGaussianProcess(process.Inputs, workspace.AsSpan(offsets[0], residual.Length),
+                        kernel, parameters[2], process.Jitter, 0);
+                }
+                catch (Exception error) when (error is ArgumentException or InvalidOperationException or ArithmeticException)
+                {
+                    // A prior draw can hold parameters that sampling would have rejected.
+                    throw new ArithmeticException($"{process.FailureMessage} Failed at chain {chain}, draw {draw}.", error);
+                }
+
                 var prediction = fit.PredictCore(query, seed.HasValue, false, workspace.AsSpan(offsets[2], mean.Length));
                 means.Store(chain, draw, prediction.Mean, ParameterTransform.Identity);
                 latentVariance.Store(chain, draw, prediction.Variance, ParameterTransform.Identity);
