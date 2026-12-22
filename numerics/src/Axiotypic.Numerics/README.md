@@ -424,7 +424,7 @@ on the supplied implementation and runtime. Use these APIs for simulation only.
 
 ### Reproducing a stream
 
-The 0.7.0 stream convention follows NumPy's [PCG64DXSM](https://numpy.org/doc/stable/reference/random/bit_generators/pcg64dxsm.html)
+The streams follow NumPy's [PCG64DXSM](https://numpy.org/doc/stable/reference/random/bit_generators/pcg64dxsm.html)
 and [Philox4x64-10](https://numpy.org/doc/stable/reference/random/bit_generators/philox.html).
 For a child stream, the equivalent NumPy seed is `np.random.SeedSequence(seed, spawn_key=(stream,))`.
 The raw words, uniform draws, bounded integers and one-dimensional shuffle have exact reference
@@ -676,7 +676,8 @@ Supply one timestamp per value in nondecreasing order. Equal times retain their 
 `DateTimeOffset` and `DateTime64` use UTC periods. `DateTime` uses the supplied wall-clock times.
 The result has `period` and `value` columns and skips periods that contain no observations.
 Values keep their type, and the mean of a period is the one that `SpanPrimitives.Mean` gives. An integer mean
-drops its fraction, so resample `double` values to keep it.
+drops its fraction, so resample `double` values to keep it. An integer sum wraps on overflow, so widen narrow
+integers first.
 
 ## Missing values
 
