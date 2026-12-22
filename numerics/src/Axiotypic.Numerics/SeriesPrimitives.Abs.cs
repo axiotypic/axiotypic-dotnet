@@ -8,10 +8,10 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// Operations over <see cref="IReadOnlySeries{T}"/>. An element-wise member allocates a new
-/// <see cref="Series{T}"/> for the result, calls the matching <see cref="TensorPrimitives"/> method and
-/// carries the name across; categories and value labels are dropped. The statistics call the
-/// <see cref="SpanPrimitives"/> kernels. To write into an existing buffer or to work in place, call
-/// <see cref="TensorPrimitives"/> with the spans of the series.
+/// <see cref="Series{T}"/> for the result and calls the matching <see cref="TensorPrimitives"/> method. The
+/// result has the name of the series, or of the left one of two. It has no categories or value labels, which
+/// need not fit the new values. The statistics call the <see cref="SpanPrimitives"/> kernels. To write into an
+/// existing buffer or to work in place, call <see cref="TensorPrimitives"/> with the spans of the series.
 /// </summary>
 public static partial class SeriesPrimitives
 {
@@ -19,9 +19,6 @@ public static partial class SeriesPrimitives
     public static Series<T> Abs<T>(this IReadOnlySeries<T> x)
         where T : struct, INumberBase<T>
     {
-        ArgumentNullException.ThrowIfNull(x);
-        var result = new T[x.Length];
-        ElementwiseKernels.Unary<T, ElementwiseKernels.Abs>(x.AsReadOnlySpan(), result);
-        return WrapUnary(result, x);
+        return Map(x, ElementwiseKernels.Unary<T, ElementwiseKernels.Abs>);
     }
 }

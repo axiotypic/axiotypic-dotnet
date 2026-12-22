@@ -24,7 +24,7 @@ public static partial class SeriesPrimitives
             TensorPrimitives.Sigmoid(x.AsReadOnlySpan(), result);
         }
 
-        return WrapUnary(result, x);
+        return new Series<T>(result, x.Name);
     }
 
     /// <summary>
@@ -43,6 +43,6 @@ public static partial class SeriesPrimitives
             TensorPrimitives.SoftMax(x.AsReadOnlySpan(), result);
         }
 
-        return WrapUnary(result, x);
+        return new Series<T>(result, x.Name);
     }
 }

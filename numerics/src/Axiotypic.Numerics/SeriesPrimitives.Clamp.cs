@@ -30,6 +30,6 @@ public static partial class SeriesPrimitives
             ElementwiseKernels.Clamp(values, min, max, result);
         }
 
-        return WrapUnary(result, x);
+        return new Series<T>(result, x.Name);
     }
 }

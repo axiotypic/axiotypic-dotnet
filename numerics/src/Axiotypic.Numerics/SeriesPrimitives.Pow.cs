@@ -12,21 +12,13 @@ public static partial class SeriesPrimitives
     public static Series<T> Pow<T>(this IReadOnlySeries<T> x, IReadOnlySeries<T> y)
         where T : struct, IPowerFunctions<T>
     {
-        ArgumentNullException.ThrowIfNull(x);
-        ArgumentNullException.ThrowIfNull(y);
-        NumericsArgumentException.ThrowIfNot(x.Length == y.Length);
-        var result = new T[x.Length];
-        TensorPrimitives.Pow(x.AsReadOnlySpan(), y.AsReadOnlySpan(), result);
-        return WrapBinary(result, x, y);
+        return Map(x, y, TensorPrimitives.Pow);
     }
 
     /// <summary>Element-wise <c>x^y</c>.</summary>
     public static Series<T> Pow<T>(this IReadOnlySeries<T> x, T y)
         where T : struct, IPowerFunctions<T>
     {
-        ArgumentNullException.ThrowIfNull(x);
-        var result = new T[x.Length];
-        TensorPrimitives.Pow(x.AsReadOnlySpan(), y, result);
-        return WrapUnary(result, x);
+        return Map(x, y, TensorPrimitives.Pow);
     }
 }

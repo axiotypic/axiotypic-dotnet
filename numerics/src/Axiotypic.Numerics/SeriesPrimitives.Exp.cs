@@ -12,9 +12,6 @@ public static partial class SeriesPrimitives
     public static Series<T> Exp<T>(this IReadOnlySeries<T> x)
         where T : struct, IExponentialFunctions<T>
     {
-        ArgumentNullException.ThrowIfNull(x);
-        var result = new T[x.Length];
-        TensorPrimitives.Exp(x.AsReadOnlySpan(), result);
-        return WrapUnary(result, x);
+        return Map(x, TensorPrimitives.Exp);
     }
 }

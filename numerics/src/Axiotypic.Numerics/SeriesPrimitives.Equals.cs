@@ -27,7 +27,7 @@ public static partial class SeriesPrimitives
         NumericsArgumentException.ThrowIfNot(x.Length == y.Length);
         var result = new bool[x.Length];
         SpanPrimitives.Equals(x.AsReadOnlySpan(), y.AsReadOnlySpan(), result);
-        return WrapTypeChange(result, x);
+        return new Series<bool>(result, x.Name);
     }
 
     /// <summary>Element-wise <c>x == y</c> comparison.</summary>
@@ -38,7 +38,7 @@ public static partial class SeriesPrimitives
         var span = x.AsReadOnlySpan();
         var result = new bool[x.Length];
         SpanPrimitives.Equals(in span, in y, result);
-        return WrapTypeChange(result, x);
+        return new Series<bool>(result, x.Name);
     }
 
     /// <summary>Returns <see langword="true"/> when every element equals the corresponding element of the other sequence (or scalar).</summary>

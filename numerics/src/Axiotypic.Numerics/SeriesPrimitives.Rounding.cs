@@ -14,10 +14,7 @@ public static partial class SeriesPrimitives
     public static Series<T> Floor<T>(this IReadOnlySeries<T> x)
         where T : struct, IFloatingPoint<T>
     {
-        ArgumentNullException.ThrowIfNull(x);
-        var result = new T[x.Length];
-        TensorPrimitives.Floor(x.AsReadOnlySpan(), result);
-        return WrapUnary(result, x);
+        return Map(x, TensorPrimitives.Floor);
     }
 
     // -------- Ceiling --------
@@ -26,10 +23,7 @@ public static partial class SeriesPrimitives
     public static Series<T> Ceiling<T>(this IReadOnlySeries<T> x)
         where T : struct, IFloatingPoint<T>
     {
-        ArgumentNullException.ThrowIfNull(x);
-        var result = new T[x.Length];
-        TensorPrimitives.Ceiling(x.AsReadOnlySpan(), result);
-        return WrapUnary(result, x);
+        return Map(x, TensorPrimitives.Ceiling);
     }
 
     // -------- Round --------
@@ -38,10 +32,7 @@ public static partial class SeriesPrimitives
     public static Series<T> Round<T>(this IReadOnlySeries<T> x)
         where T : struct, IFloatingPoint<T>
     {
-        ArgumentNullException.ThrowIfNull(x);
-        var result = new T[x.Length];
-        TensorPrimitives.Round(x.AsReadOnlySpan(), result);
-        return WrapUnary(result, x);
+        return Map(x, TensorPrimitives.Round);
     }
 
     // -------- Truncate --------
@@ -50,9 +41,6 @@ public static partial class SeriesPrimitives
     public static Series<T> Truncate<T>(this IReadOnlySeries<T> x)
         where T : struct, IFloatingPoint<T>
     {
-        ArgumentNullException.ThrowIfNull(x);
-        var result = new T[x.Length];
-        TensorPrimitives.Truncate(x.AsReadOnlySpan(), result);
-        return WrapUnary(result, x);
+        return Map(x, TensorPrimitives.Truncate);
     }
 }

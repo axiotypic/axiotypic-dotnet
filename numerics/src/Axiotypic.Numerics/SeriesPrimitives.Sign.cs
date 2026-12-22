@@ -12,10 +12,7 @@ public static partial class SeriesPrimitives
     public static Series<T> CopySign<T>(this IReadOnlySeries<T> x, T sign)
         where T : struct, INumber<T>
     {
-        ArgumentNullException.ThrowIfNull(x);
-        var result = new T[x.Length];
-        TensorPrimitives.CopySign(x.AsReadOnlySpan(), sign, result);
-        return WrapUnary(result, x);
+        return Map(x, sign, TensorPrimitives.CopySign);
     }
 
     /// <summary>Element-wise <c>CopySign</c>: returns <paramref name="x"/> with the sign of <paramref name="sign"/>.</summary>
@@ -27,7 +24,7 @@ public static partial class SeriesPrimitives
         NumericsArgumentException.ThrowIfNot(x.Length == sign.Length);
         var result = new T[x.Length];
         TensorPrimitives.CopySign(x.AsReadOnlySpan(), sign.AsReadOnlySpan(), result);
-        return WrapBinary(result, x, sign);
+        return new Series<T>(result, x.Name);
     }
 
     /// <summary>Element-wise sign (-1, 0, or 1).</summary>
@@ -38,6 +35,6 @@ public static partial class SeriesPrimitives
         ArgumentNullException.ThrowIfNull(x);
         var result = new int[x.Length];
         TensorPrimitives.Sign(x.AsReadOnlySpan(), result);
-        return WrapTypeChange(result, x);
+        return new Series<int>(result, x.Name);
     }
 }
