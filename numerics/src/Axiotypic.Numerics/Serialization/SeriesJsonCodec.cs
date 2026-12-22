@@ -5,6 +5,7 @@ using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 namespace Axiotypic.Numerics.Serialization;
@@ -29,12 +30,26 @@ internal abstract class SeriesJsonCodec
         Number(static value => value.ToInt8()),
         Number(static value => value.ToUInt8()),
         Number(static value => value.ToDateTime64()),
-        new SeriesJsonCodec<DateTime>(SeriesJsonScalar.ReadDateTime, static value => value.ToDateTime()),
-        new SeriesJsonCodec<DateTimeOffset>(SeriesJsonScalar.ReadDateTimeOffset, static value => value.ToDateTimeOffset()),
-        new SeriesJsonCodec<bool>(SeriesJsonScalar.ReadBoolean, static value => value.ToBoolean()),
-        new SeriesJsonCodec<char>(SeriesJsonScalar.ReadChar, static value => value.ToChar()),
+        new SeriesJsonCodec<DateTime>(
+            SeriesJsonScalar.ReadDateTime,
+            static value => value.ToDateTime(),
+            static (writer, value) => writer.WriteStringValue(value)),
+        new SeriesJsonCodec<DateTimeOffset>(
+            SeriesJsonScalar.ReadDateTimeOffset,
+            static value => value.ToDateTimeOffset(),
+            static (writer, value) => writer.WriteStringValue(value)),
+        new SeriesJsonCodec<bool>(
+            SeriesJsonScalar.ReadBoolean,
+            static value => value.ToBoolean(),
+            static (writer, value) => writer.WriteBooleanValue(value)),
+        new SeriesJsonCodec<char>(
+            SeriesJsonScalar.ReadChar,
+            static value => value.ToChar(),
+            static (writer, value) => writer.WriteCharValue(value)),
         new SeriesJsonCodec<string>(
-            SeriesJsonScalar.ReadString, static value => value.Text ?? throw JsonExceptionHelper.NullString()),
+            SeriesJsonScalar.ReadString,
+            static value => value.Text ?? throw JsonExceptionHelper.NullString(),
+            static (writer, value) => writer.WriteTextValue(value)),
         NaNumber<NaFloat<double>, double>(static value => value.ToNaFloat64()),
         NaNumber<NaFloat<float>, float>(static value => value.ToNaFloat32()),
         NaNumber<NaFloat<Half>, Half>(static value => value.ToNaFloat16()),
@@ -47,12 +62,26 @@ internal abstract class SeriesJsonCodec
         NaNumber<NaInt<sbyte>, sbyte>(static value => value.ToNaInt8()),
         NaNumber<NaInt<byte>, byte>(static value => value.ToNaUInt8()),
         NaNumber<NaInt<DateTime64>, DateTime64>(static value => value.ToNaDateTime64()),
-        new SeriesJsonCodec<NaValue<DateTime>>(SeriesJsonScalar.ReadNaDateTime, static value => value.ToNaDateTime()),
+        new SeriesJsonCodec<NaValue<DateTime>>(
+            SeriesJsonScalar.ReadNaDateTime,
+            static value => value.ToNaDateTime(),
+            static (writer, value) => WriteNaValue(writer, value, static (writer, value) => writer.WriteStringValue(value))),
         new SeriesJsonCodec<NaValue<DateTimeOffset>>(
-            SeriesJsonScalar.ReadNaDateTimeOffset, static value => value.ToNaDateTimeOffset()),
-        new SeriesJsonCodec<NaValue<bool>>(SeriesJsonScalar.ReadNaBoolean, static value => value.ToNaBoolean()),
-        new SeriesJsonCodec<NaValue<char>>(SeriesJsonScalar.ReadNaChar, static value => value.ToNaChar()),
-        new SeriesJsonCodec<NaValue<string>>(SeriesJsonScalar.ReadNaString, static value => value.ToNaString()),
+            SeriesJsonScalar.ReadNaDateTimeOffset,
+            static value => value.ToNaDateTimeOffset(),
+            static (writer, value) => WriteNaValue(writer, value, static (writer, value) => writer.WriteStringValue(value))),
+        new SeriesJsonCodec<NaValue<bool>>(
+            SeriesJsonScalar.ReadNaBoolean,
+            static value => value.ToNaBoolean(),
+            static (writer, value) => WriteNaValue(writer, value, static (writer, value) => writer.WriteBooleanValue(value))),
+        new SeriesJsonCodec<NaValue<char>>(
+            SeriesJsonScalar.ReadNaChar,
+            static value => value.ToNaChar(),
+            static (writer, value) => WriteNaValue(writer, value, static (writer, value) => writer.WriteCharValue(value))),
+        new SeriesJsonCodec<NaValue<string>>(
+            SeriesJsonScalar.ReadNaString,
+            static value => value.ToNaString(),
+            static (writer, value) => WriteNaValue(writer, value, static (writer, value) => writer.WriteTextValue(value))),
     }.ToFrozenDictionary(static codec => codec.DataType);
 
     protected abstract SeriesDataType DataType { get; }
@@ -86,7 +115,7 @@ internal abstract class SeriesJsonCodec
 
     public abstract SeriesValue ReadValue(ref Utf8JsonReader reader);
 
-    public abstract void WriteValue(Utf8JsonWriter writer, SeriesValue value, JsonSerializerOptions options);
+    public abstract void WriteValue(Utf8JsonWriter writer, SeriesValue value);
 
     /// <summary>Writes <paramref name="series"/> if this codec is for its element type.</summary>
     public abstract bool TryWriteValues(Utf8JsonWriter writer, IReadOnlySeries series, JsonSerializerOptions options);
@@ -112,23 +141,70 @@ internal abstract class SeriesJsonCodec
     private static SeriesJsonCodec<T> Number<T>(Func<SeriesValue, T> getValue)
         where T : struct, INumber<T>
     {
-        return new(SeriesJsonScalar.ReadNumber<T>, getValue);
+        return new(
+            SeriesJsonScalar.ReadNumber<T>, getValue, static (writer, value) => writer.WriteNumberValue(value, true));
     }
 
     private static SeriesJsonCodec<TSelf> NaNumber<TSelf, T>(Func<SeriesValue, TSelf> getValue)
         where T : struct, INumber<T>, IMinMaxValue<T>
         where TSelf : struct, INaNumber<TSelf, T>
     {
-        return new(SeriesJsonScalar.ReadNaNumber<TSelf, T>, getValue, SeriesJsonScalar.ReadNaNumberLabel<TSelf, T>);
+        return new(
+            SeriesJsonScalar.ReadNaNumber<TSelf, T>,
+            getValue,
+            static (writer, value) => writer.WriteNullableNumberValue<TSelf, T>(value, true),
+            SeriesJsonScalar.ReadNaNumberLabel<TSelf, T>);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void WriteNaValue<T>(Utf8JsonWriter writer, NaValue<T> value, JsonValueWriter<T> writeValue)
+        where T : IEquatable<T>, IComparable<T>, ISpanParsable<T>
+    {
+        if (value.HasValue)
+        {
+            writeValue(writer, value.Value);
+        }
+        else
+        {
+            writer.WriteNullValue();
+        }
+    }
+}
+
+/// <summary>Finds the codec for an element type that is known at compile time.</summary>
+/// <remarks>
+/// The codec class cannot hold this field: it could be set while the table is still being built, and so stay null.
+/// </remarks>
+internal static class SeriesJsonCodecOf<T>
+    where T : IEquatable<T>
+{
+    private static readonly SeriesJsonCodec<T>? s_codec = SeriesJsonCodec.All.OfType<SeriesJsonCodec<T>>().FirstOrDefault();
+
+    /// <summary>Gets the codec. The exception message calls the type a <paramref name="role"/> type.</summary>
+    /// <exception cref="JsonException">JSON does not support the type.</exception>
+    /// <exception cref="NotSupportedException">The type is a 128-bit integer.</exception>
+    public static SeriesJsonCodec<T> Get(string role)
+    {
+        return s_codec ?? throw CreateException(role);
+    }
+
+    private static Exception CreateException(string role)
+    {
+        return typeof(T) == typeof(Int128) || typeof(T) == typeof(UInt128)
+            || typeof(T) == typeof(NaInt<Int128>) || typeof(T) == typeof(NaInt<UInt128>)
+            ? JsonExceptionHelper.WideIntegerNotSupported()
+            : new JsonException($"Unsupported {role} type: {typeof(T)}");
     }
 }
 
 /// <param name="readValue">Reads an element or a category.</param>
 /// <param name="getValue">Gets the element that a <see cref="SeriesValue"/> of this type holds.</param>
-/// <param name="readLabelValue">Reads a labelled value, when its errors differ from those of an element.</param>
+/// <param name="writeValue">Writes an element, a category or a labeled value.</param>
+/// <param name="readLabelValue">Reads a labeled value, when its errors differ from those of an element.</param>
 internal sealed class SeriesJsonCodec<T>(
     JsonValueReader<T> readValue,
     Func<SeriesValue, T> getValue,
+    JsonValueWriter<T> writeValue,
     JsonValueReader<T>? readLabelValue = null)
     : SeriesJsonCodec
     where T : IEquatable<T>
@@ -140,9 +216,22 @@ internal sealed class SeriesJsonCodec<T>(
         return SeriesValue.FromValue(readValue(ref reader));
     }
 
-    public override void WriteValue(Utf8JsonWriter writer, SeriesValue value, JsonSerializerOptions options)
+    public override void WriteValue(Utf8JsonWriter writer, SeriesValue value)
     {
-        SeriesValuesJsonWriter.WriteValue(writer, getValue(value), options);
+        writeValue(writer, getValue(value));
+    }
+
+    public void WriteValue(Utf8JsonWriter writer, T value)
+    {
+        writeValue(writer, value);
+    }
+
+    public void WriteValues(Utf8JsonWriter writer, ReadOnlySpan<T> values)
+    {
+        foreach (var value in values)
+        {
+            writeValue(writer, value);
+        }
     }
 
     public override bool TryWriteValues(Utf8JsonWriter writer, IReadOnlySeries series, JsonSerializerOptions options)
