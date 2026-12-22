@@ -219,8 +219,8 @@ public sealed class PredictiveTests
         other.Observe("y", new Normal(free, 1), [1d]);
         Assert.Throws<ArgumentException>(() => other.Predict(prior, token));
         Assert.Throws<InvalidOperationException>(() => other.SamplePrior(2, 1, token));
-        var cancelled = new CancellationToken(true);
-        Assert.Throws<OperationCanceledException>(() => model.SamplePrior(2, 1, cancelled));
-        Assert.Throws<OperationCanceledException>(() => model.Simulate(prior, 1, cancelled));
+        var canceled = new CancellationToken(true);
+        Assert.Throws<OperationCanceledException>(() => model.SamplePrior(2, 1, canceled));
+        Assert.Throws<OperationCanceledException>(() => model.Simulate(prior, 1, canceled));
     }
 }

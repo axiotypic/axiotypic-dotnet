@@ -8,7 +8,7 @@ namespace Axiotypic.Bayesian;
 
 /// <summary>Reliability of the current importance ratios aggregated by original draw across all chains.</summary>
 /// <param name="EffectiveSampleSize">Inverse sum of squared source masses, before accounting for serial dependence.</param>
-/// <param name="MaximumWeight">Largest total normalised weight of one original draw and its descendants.</param>
+/// <param name="MaximumWeight">Largest total normalized weight of one original draw and its descendants.</param>
 /// <param name="ParetoK">Tail shape, negative infinity for constant ratios, NaN for a shared maximum across the tail and positive infinity for an unresolved tail.</param>
 /// <param name="Threshold">Sample-size dependent warning threshold.</param>
 /// <param name="Smoothed">Whether a fitted Pareto tail was used for estimates.</param>
@@ -89,12 +89,12 @@ public abstract partial class ParameterDraws
         return new UpdatedPosterior(this, Variables.ToArray(), Parameters, raw, Seed, smooth, cancellationToken);
     }
 
-    // A finite log weight can recover even if its normalised weight rounded to zero.
+    // A finite log weight can recover even if its normalized weight rounded to zero.
     internal bool IsExcluded(int chain, int draw) => Importance?.Raw[chain * Draws + draw] == double.NegativeInfinity;
 
     // Recoverable rows still have conditional means, but cannot contribute to a simulation.
     internal bool SkipPrediction(int chain, int draw, bool simulate) =>
-        IsExcluded(chain, draw) || simulate && Importance?.Normalised[chain * Draws + draw] == 0;
+        IsExcluded(chain, draw) || simulate && Importance?.Normalized[chain * Draws + draw] == 0;
 
     internal double Accumulate(int chain, int draw, double increment)
     {
@@ -163,7 +163,7 @@ public sealed partial class UpdatedPosterior : ParameterDraws
 internal sealed class ImportanceWeights
 {
     internal double[] Raw { get; }
-    internal double[] Normalised { get; }
+    internal double[] Normalized { get; }
     internal WeightCheck Check { get; }
 
     internal int OriginalDraws { get; }
@@ -248,7 +248,7 @@ internal sealed class ImportanceWeights
             HasTiedMaximum = tied,
         };
 
-        Normalised = conditional ?? weights;
+        Normalized = conditional ?? weights;
         if (conditional is not null)
         {
             // Only the source mass is smoothed. Keep the raw relative weights within each family.
@@ -364,7 +364,7 @@ internal sealed class ImportanceWeights
             return (0, 0);
         }
 
-        var centre = 0.0;
+        var center = 0.0;
         var mass = 0.0;
         var sum = 0.0;
         for (var i = 0; i < values.Length; i++)
@@ -373,13 +373,13 @@ internal sealed class ImportanceWeights
             if (w > 0)
             {
                 var value = values[i] / scale;
-                var delta = value - centre;
+                var delta = value - center;
                 mass += w;
-                centre += (w / mass) * delta;
-                sum += w * delta * (value - centre);
+                center += (w / mass) * delta;
+                sum += w * delta * (value - center);
             }
         }
 
-        return (centre * scale, Math.Sqrt(Math.Max(0, sum / mass)) * scale);
+        return (center * scale, Math.Sqrt(Math.Max(0, sum / mass)) * scale);
     }
 }

@@ -63,9 +63,9 @@ public sealed class ModelComparisonTests
         Assert.Throws<ArgumentException>(() => model.LogLikelihood(fit.Keep("mu"), "y", token));
         Assert.Throws<ArgumentException>(() => ll.ByGroup([1, 2]));
         Assert.Throws<ArgumentException>(() => group.ByGroup([1, 2]));
-        var cancelled = new CancellationToken(true);
-        Assert.Throws<OperationCanceledException>(() => ll.Loo(cancelled));
-        Assert.Throws<OperationCanceledException>(() => target.LogLikelihood(fit, "other", cancelled));
+        var canceled = new CancellationToken(true);
+        Assert.Throws<OperationCanceledException>(() => ll.Loo(canceled));
+        Assert.Throws<OperationCanceledException>(() => target.LogLikelihood(fit, "other", canceled));
         model.AddLogDensity(x * 0.1);
         Assert.Throws<ArgumentException>(() => model.LogLikelihood(fit, "y", token));
         Assert.Equal(3, target.LogLikelihood(fit, "y", token).Units.Count);
@@ -207,8 +207,8 @@ public sealed class ModelComparisonTests
                 }
             }
 
-            var centre = column.Average();
-            var penalty = column.Sum(x => (x - centre) * (x - centre)) / (column.Count - 1);
+            var center = column.Average();
+            var penalty = column.Sum(x => (x - center) * (x - center)) / (column.Count - 1);
             var expected = Math.Log(column.Average(Math.Exp)) - penalty;
             Assert.Equal(expected, a.Pointwise[i].Elpd, 12);
             Assert.Equal(penalty, a.Pointwise[i].EffectiveParameters, 12);

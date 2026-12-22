@@ -72,7 +72,7 @@ public sealed class GraphTests
     }
 
     [Fact]
-    public void NonCentredHierarchyMatchesCentralDifferences()
+    public void NonCenteredHierarchyMatchesCentralDifferences()
     {
         var design = Design();
         var model = new Model();

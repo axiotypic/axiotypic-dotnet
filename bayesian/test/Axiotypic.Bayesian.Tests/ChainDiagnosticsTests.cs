@@ -34,7 +34,7 @@ public sealed class ChainDiagnosticsTests
             }
         }
 
-        // The centred example truncates at its second pair.
+        // The centered example truncates at its second pair.
         Assert.Equal(0.9354143466934853, ChainDiagnostics.SplitRHat(chains), 12);
         Assert.Equal(20.926898108947217, ChainDiagnostics.EffectiveSampleSize(chains), 10);
     }

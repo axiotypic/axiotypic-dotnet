@@ -9,7 +9,7 @@ namespace Axiotypic.Bayesian;
 public sealed class NutsSamplerTests
 {
     [Fact]
-    public void WindowsDiscardBuffersResetMomentsAndRegulariseEachCoordinate()
+    public void WindowsDiscardBuffersResetMomentsAndRegularizeEachCoordinate()
     {
         var mass = new MassAdaptation(2, 1000);
         int[] ends = [100, 150, 250, 450, 950];
@@ -201,7 +201,7 @@ public sealed class NutsSamplerTests
     public void CancellationInterruptsLongFlatTrajectories()
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var target = new CancellingTarget(stop);
+        var target = new CancelingTarget(stop);
         var options = new NutsOptions(99) { Chains = 1, InitialStepSize = 0.1, MaxDepth = 30 };
         Assert.ThrowsAny<OperationCanceledException>(() => NutsSampler.Sample(target, options, cancellationToken: stop.Token));
         Assert.Equal(8, target.Calls);
@@ -282,7 +282,7 @@ public sealed class NutsSamplerTests
         }
     }
 
-    private sealed class CancellingTarget(CancellationTokenSource stop) : ILogDensity
+    private sealed class CancelingTarget(CancellationTokenSource stop) : ILogDensity
     {
         public int CoordinateCount => 1;
         internal int Calls { get; private set; }

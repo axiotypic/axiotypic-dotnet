@@ -11,7 +11,7 @@ internal sealed record ObservedFactor(string Name, Family Family, Expr Terms, do
 
 public sealed partial class Model
 {
-    /// <summary>Evaluates one named observation factor at every posterior draw, including normalising constants.</summary>
+    /// <summary>Evaluates one named observation factor at every posterior draw, including normalizing constants.</summary>
     public PointwiseLogLikelihood LogLikelihood(Posterior source, string name,
         CancellationToken cancellationToken = default) => Compile().LogLikelihood(source, name, cancellationToken);
 }

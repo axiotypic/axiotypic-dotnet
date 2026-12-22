@@ -67,13 +67,13 @@ public sealed class PredictiveScore
     internal ScoringTarget Target { get; }
     /// <summary>Gets the estimation method.</summary>
     public PredictiveCriterion Criterion { get; }
-    /// <summary>Gets the sum of expected log predictive densities. Larger values favour the model.</summary>
+    /// <summary>Gets the sum of expected log predictive densities. Larger values favor the model.</summary>
     public double Elpd { get; }
     /// <summary>Gets the estimated standard error of total ELPD, or NaN for a single unit.</summary>
     public double StandardError { get; }
     /// <summary>Gets the effective number of parameters.</summary>
     public double EffectiveParameters { get; }
-    /// <summary>Gets LOOIC or WAIC on the deviance scale. Smaller values favour the model.</summary>
+    /// <summary>Gets LOOIC or WAIC on the deviance scale. Smaller values favor the model.</summary>
     public double InformationCriterion => -2 * Elpd;
     /// <summary>Gets the number of units with unreliable or potentially unstable estimates.</summary>
     public int WarningCount { get; }
@@ -85,7 +85,7 @@ public sealed class PredictiveScore
 
     internal static double Total(ReadOnlySpan<double> values)
     {
-        // Model differences often have cancelling terms. Accumulate their rounding errors too.
+        // Model differences often have canceling terms. Accumulate their rounding errors too.
         var result = 0.0;
         var correction = 0.0;
         foreach (var x in values)
@@ -111,7 +111,7 @@ public sealed class ModelComparison
         HasWarnings = hasWarnings;
     }
 
-    /// <summary>Gets candidate minus reference ELPD. Positive values favour the candidate.</summary>
+    /// <summary>Gets candidate minus reference ELPD. Positive values favor the candidate.</summary>
     public double ElpdDifference { get; }
     /// <summary>Gets the standard error of the paired difference, or NaN for one unit.</summary>
     public double StandardError { get; }

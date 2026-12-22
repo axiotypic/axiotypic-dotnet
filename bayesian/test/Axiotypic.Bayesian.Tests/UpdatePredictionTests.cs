@@ -36,7 +36,7 @@ public sealed class UpdatePredictionTests
         Assert.InRange(Math.Abs(Math.Pow(expected["future"].Summary().StandardDeviation, 2) - 2.0 / 3), 0, 0.05);
         Assert.InRange(Math.Abs(Math.Pow(replicated["future"].Summary().StandardDeviation, 2) - 5.0 / 3), 0, 0.09);
         Assert.Throws<ArgumentException>(() => group.Predict(prior, token));
-        group.Outcome("requiresCentre", new Normal(group.Fitted("c"), 1), 1);
+        group.Outcome("requiresCenter", new Normal(group.Fitted("c"), 1), 1);
         Assert.Throws<ArgumentException>(() => group.Simulate(weighted, 53, token));
     }
 

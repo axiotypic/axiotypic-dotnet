@@ -726,13 +726,13 @@ population draw. Reweight the population parameters and the new effect together.
 
 ```csharp
 var population = new Model();
-var centre = population.Parameter("centre", new Normal(0, 2));
+var center = population.Parameter("center", new Normal(0, 2));
 var spread = population.HalfNormal("spread", 1);
-population.Observe("previous", new Normal(centre, spread), [0.1, -0.4, 0.8, 0.2]);
+population.Observe("previous", new Normal(center, spread), [0.1, -0.4, 0.8, 0.2]);
 var original = population.Sample(new NutsOptions(91));
 
 var group = original.BeginUpdate();
-var effect = group.Parameter("effect", new Normal(group.Retain("centre"), group.Retain("spread")));
+var effect = group.Parameter("effect", new Normal(group.Retain("center"), group.Retain("spread")));
 group.Observe("visits", new Normal(effect, 1), [0.6, 0.8]);
 group.Outcome("nextVisit", new Normal(effect, 1), count: 1);
 var expanded = group.Update(drawsEach: 8, seed: 129);

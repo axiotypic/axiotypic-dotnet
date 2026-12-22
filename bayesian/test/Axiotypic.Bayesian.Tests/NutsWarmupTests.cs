@@ -136,8 +136,8 @@ public sealed class NutsWarmupTests
             cancellationToken: TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentOutOfRangeException>(() => NutsWarmup.Run(start, rng, 10, maxEnergyIncrease: double.NaN,
             cancellationToken: TestContext.Current.CancellationToken));
-        var cancelled = new CancellationToken(canceled: true);
-        Assert.Throws<OperationCanceledException>(() => NutsWarmup.Run(start, rng, 10, cancellationToken: cancelled));
+        var canceled = new CancellationToken(canceled: true);
+        Assert.Throws<OperationCanceledException>(() => NutsWarmup.Run(start, rng, 10, cancellationToken: canceled));
         Assert.Equal(new Philox(15).NextUInt64(), rng.NextUInt64());
     }
 

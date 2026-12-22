@@ -124,7 +124,7 @@ public static class NutsWarmup
     }
 
     // Keep position, momentum and initial Hamiltonian fixed while bracketing acceptance 1/2.
-    // A failed trial counts as rejection. Never use a failed proposal to initialise a trajectory.
+    // A failed trial counts as rejection. Never use a failed proposal to initialize a trajectory.
     internal static double FindStepSize(LeapfrogState start, CancellationToken cancellationToken)
     {
         var trial = start.Copy();
@@ -159,7 +159,7 @@ public static class NutsWarmup
 /// <summary>Dual averaging for log step size with γ = 0.05, t₀ = 10 and κ = 0.75.</summary>
 internal sealed class DualAveraging(double initial, double target)
 {
-    private readonly double _centre = Math.Log(initial) + Math.Log(10);
+    private readonly double _center = Math.Log(initial) + Math.Log(10);
     private int _iteration;
     private double _errorSum;
     private double _logAverage;
@@ -172,7 +172,7 @@ internal sealed class DualAveraging(double initial, double target)
         _iteration++;
         _errorSum += target - acceptance;
         var meanError = _errorSum / (_iteration + 10.0);
-        var logStep = _centre - Math.Sqrt(_iteration) * meanError / 0.05;
+        var logStep = _center - Math.Sqrt(_iteration) * meanError / 0.05;
         var weight = Math.Pow(_iteration, -0.75);
         _logAverage += weight * (logStep - _logAverage);
         StepSize = Math.Exp(logStep);

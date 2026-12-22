@@ -20,7 +20,7 @@ public abstract class DrawSet
         ParticleRows = particleRows;
         if (importance is not null || particleRows)
         {
-            variables = Array.ConvertAll(variables, v => v.WithEstimation(importance?.Normalised, particleRows));
+            variables = Array.ConvertAll(variables, v => v.WithEstimation(importance?.Normalized, particleRows));
         }
 
         Variables = Array.AsReadOnly(variables);
@@ -66,7 +66,7 @@ public abstract class DrawSet
         {
             for (var d = 0; d < Draws; d++)
             {
-                var weight = Importance?.Normalised[c * Draws + d] ?? 1;
+                var weight = Importance?.Normalized[c * Draws + d] ?? 1;
                 if (weight > 0 && predicate(new PosteriorDraw(this, c, d)))
                 {
                     count += weight;
@@ -77,16 +77,16 @@ public abstract class DrawSet
         return Importance is null ? count / ((double)Chains * Draws) : Math.Clamp(count, 0, 1);
     }
 
-    /// <summary>Summarises all elements with equal-tailed intervals and diagnostics for the current weights.</summary>
+    /// <summary>Summarizes all elements with equal-tailed intervals and diagnostics for the current weights.</summary>
     public IReadOnlyList<ElementSummary> Summary(double level = 0.9) =>
         Variables.SelectMany(v => v.Summaries(level)).ToArray();
 
-    /// <summary>Exports normalised weights in chain-major order.</summary>
+    /// <summary>Exports normalized weights in chain-major order.</summary>
     public double[] Weights()
     {
         if (Importance is not null)
         {
-            return Importance.Normalised.ToArray();
+            return Importance.Normalized.ToArray();
         }
 
         var weights = new double[checked(Chains * Draws)];
@@ -94,7 +94,7 @@ public abstract class DrawSet
         return weights;
     }
 
-    /// <summary>Writes normalised weights to a [chain, draw] tensor.</summary>
+    /// <summary>Writes normalized weights to a [chain, draw] tensor.</summary>
     public void CopyWeightsTo(TensorSpan<double> destination)
     {
         PosteriorVariable.ValidateDestination(destination, [Chains, Draws]);
@@ -103,7 +103,7 @@ public abstract class DrawSet
         {
             for (var j = 0; j < Draws; j++)
             {
-                destination[i, j] = Importance?.Normalised[i * Draws + j] ?? weight;
+                destination[i, j] = Importance?.Normalized[i * Draws + j] ?? weight;
             }
         }
     }

@@ -45,7 +45,7 @@ public sealed class ModelScope
     public CorrelationExpr CorrelationMatrix(string name, int order, CorrelationPrior prior) =>
         _model.CorrelationMatrix(Qualify(name), order, prior);
 
-    /// <summary>Declares a block of non-centred deviations in this scope.</summary>
+    /// <summary>Declares a block of non-centered deviations in this scope.</summary>
     public GroupEffect GroupEffects(string name, VaryingBlock block, GaussianGroupPrior prior) =>
         _model.GroupEffects(Qualify(name), block, prior);
 
