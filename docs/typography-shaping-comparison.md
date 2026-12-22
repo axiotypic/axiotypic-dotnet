@@ -224,7 +224,9 @@ that. Record the result here either way.
 
 ### Result of the reader trial
 
-**Recommendation: own the reader.** The other pages describe OpenFontSharp until this is accepted.
+**Own the reader.** The trial meets both conditions above. The prototype reaches parity on every
+test face, and we estimate the remaining work at 2 to 3 weeks, the lower half of the 2 to 4. The
+pages that describe OpenFontSharp will be updated separately.
 
 The trial ran on 22 December 2026 on Linux x64, with the five pinned faces and Inter. The prototype
 is one file with 284 lines of code. It uses no package and no unsafe code, and its source is in the
@@ -254,8 +256,8 @@ The prototype has no open defects against these checks. T5 settles two choices.
   font with one damaged glyph therefore loads, and only that glyph fails.
 
 Before the reader can ship, it needs a public API with documentation, an engineering review, a test
-suite with the constructed font and damaged files, and runs on every supported platform. We estimate
-2 to 3 weeks, the lower half of the range above. Owning the reader also means maintaining it,
+suite with the constructed font and damaged files, and runs on every supported platform. The
+estimate covers that work and is not a measurement. Owning the reader also means maintaining it,
 including any later support for variable, CFF or color fonts.
 
 The narrow prototype is small because it delegates lookups and leaves hard cases visible. A
