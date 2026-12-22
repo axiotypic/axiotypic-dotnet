@@ -854,7 +854,8 @@ the same rules, as a coordinate or as a property of another type: a value is a n
 
 `NaValue<T>` is written as the plain value and `Trilean` as `true` or `false`. NA is `null` in both, so a
 nullable `NaValue<T>?` or `Trilean?` that holds NA reads back as null. A `SeriesValue` carries its data-type
-tag, as in `{"d":"int32","v":5}`, and the tag comes first. It writes a date in UTC.
+tag, as in `{"d":"int32","v":5}`, and the tag comes first. It keeps the ticks of a `DateTime` but not its kind,
+and writes them as UTC, so convert a local time first.
 
 A series or a `SeriesValue` can hold `Int128`, `UInt128` and their `NaInt<T>` forms, but JSON excludes them.
 Writing one throws `NotSupportedException`, and a payload naming one of their tags fails with

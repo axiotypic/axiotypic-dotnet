@@ -6,10 +6,10 @@ using System.Text.Json.Serialization;
 namespace Axiotypic.Numerics.Serialization;
 
 /// <summary>
-/// Source-generated <see cref="JsonSerializerContext"/> for the Numerics public
-/// types. Add entries here (and rebuild) to expose new types through the
-/// AOT-safe serialization path used by <see cref="NumericsJsonSharedOptions.SourceGenerated"/>.
+/// Source-generated <see cref="JsonSerializerContext"/> for the Numerics types.
+/// <see cref="NumericsJsonSharedOptions.SourceGenerated"/> uses it.
 /// </summary>
+// Add an entry here for each new type.
 [JsonSourceGenerationOptions(
     UseStringEnumConverter = true,
     NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
