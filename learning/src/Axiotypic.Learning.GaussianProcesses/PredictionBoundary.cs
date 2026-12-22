@@ -97,6 +97,7 @@ internal static class PredictionBoundary
             AddTrainingTerm(tail, tail.Column, tail.Row);
         }
 
+        // A margin that stays undecided counts as overflow.
         var sign = Resolve(margin, rows, d, left, right, trainingTails);
         return Math.CopySign(sign > 0 ? double.MaxValue : double.PositiveInfinity, value);
 

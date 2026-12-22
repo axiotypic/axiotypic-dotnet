@@ -65,6 +65,9 @@ internal struct ExactProductSum
     internal readonly int MagnitudeExponent => _sum.IsZero
         ? int.MinValue : _exponent + (int)BigInteger.Abs(_sum).GetBitLength() - 1;
 
+    // The storage that the digits need, for bounding a cache of sums.
+    internal readonly int ByteCount => _sum.GetByteCount();
+
     private void Add(BigInteger value, int exponent)
     {
         if (value.IsZero)

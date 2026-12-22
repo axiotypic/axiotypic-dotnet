@@ -16,14 +16,14 @@ internal sealed class KernelProjection
     private readonly ExactProductSum[] _residual;
     private readonly ExactProductSum[] _negativeWeights;
 
-    internal KernelProjection(Kernel kernel, in ReadOnlyTensorSpan<double> training, CholeskyFactorization factor,
-        double noise, in ReadOnlyTensorSpan<double> queries, int row)
+    internal KernelProjection(Kernel kernel, in ReadOnlyTensorSpan<double> training, TrainingCovariances covariances,
+        CholeskyFactorization factor, double noise, in ReadOnlyTensorSpan<double> queries, int row)
     {
         _cross = Cross(kernel, training, queries, row);
         _residual = (ExactProductSum[])_cross.Clone();
         _negativeWeights = new ExactProductSum[factor.Order];
         var prior = kernel.ExactCovariance(queries, row, queries, row);
-        Refine(kernel, training, factor, noise, _residual, prior, this);
+        Refine(kernel, training, covariances.AtLeast(0), factor, noise, _residual, prior, this);
     }
 
     private static ExactProductSum[] Cross(Kernel kernel, in ReadOnlyTensorSpan<double> training,
@@ -39,8 +39,8 @@ internal sealed class KernelProjection
     }
 
     internal static double RefineMean(Kernel kernel, in ReadOnlyTensorSpan<double> training,
-        CholeskyFactorization factor, double noise, in ReadOnlyTensorSpan<double> queries, int row,
-        ReadOnlySpan<double> targets, int targetNormPower)
+        TrainingCovariances covariances, CholeskyFactorization factor, double noise,
+        in ReadOnlyTensorSpan<double> queries, int row, ReadOnlySpan<double> targets, int targetNormPower)
     {
         var coefficients = new ExactProductSum[targets.Length];
         var smallestPivotPower = int.MaxValue;
@@ -57,15 +57,15 @@ internal sealed class KernelProjection
         var queryNormPower = kernel.ExactCovariance(queries, row, queries, row).MagnitudeExponent;
         var weightPower = Math.Max(0, (targetNormPower >> 1) + 25 - smallestPivotPower)
             + Math.Max(0, (queryNormPower >> 1) + 25 - smallestPivotPower);
-        var (value, near) = Refine(kernel, training, factor, noise, Cross(kernel, training, queries, row, weightPower),
-            default, null, coefficients, targetNormPower, weightPower);
+        var (value, near) = Refine(kernel, training, covariances.AtLeast(weightPower), factor, noise,
+            Cross(kernel, training, queries, row, weightPower), default, null, coefficients, targetNormPower);
         return near ? PredictionBoundary.Round(value, kernel, training, noise, queries, row,
             weightPower: weightPower, targets: targets) : value;
     }
 
     internal static double RefineLogLikelihood(Kernel kernel, in ReadOnlyTensorSpan<double> training,
-        CholeskyFactorization factor, double noise, ReadOnlySpan<double> targets, double logNormalization,
-        CancellationToken cancellationToken)
+        TrainingCovariances covariances, CholeskyFactorization factor, double noise, ReadOnlySpan<double> targets,
+        double logNormalization, CancellationToken cancellationToken)
     {
         // Refine A w = y. Keep the quadratic separate so a near tie can
         // use the determinant directly instead of a rounded normalization.
@@ -78,15 +78,15 @@ internal sealed class KernelProjection
         }
 
         // Near overflow (y/2)ᵀA⁻¹(y/2) < 2^1024.
-        return Refine(kernel, training, factor, noise, residual, default, null, coefficients,
+        return Refine(kernel, training, covariances.AtLeast(0), factor, noise, residual, default, null, coefficients,
             normPower: 1024, logNormalization: logNormalization, cancellationToken: cancellationToken).Value;
     }
 
     // Refine k(x,z) - w_xᵀ b_z directly, with -b_z in place of the responses.
     // For a noisy diagonal include the new observation's variance before rounding.
     internal static double RefineCovariance(Kernel kernel, in ReadOnlyTensorSpan<double> training,
-        CholeskyFactorization factor, double noise, in ReadOnlyTensorSpan<double> queries, int first, int second,
-        double queryNoise = 0)
+        TrainingCovariances covariances, CholeskyFactorization factor, double noise,
+        in ReadOnlyTensorSpan<double> queries, int first, int second, double queryNoise = 0)
     {
         var coefficients = Cross(kernel, training, queries, second);
         var residual = first == second ? (ExactProductSum[])coefficients.Clone()
@@ -100,7 +100,8 @@ internal sealed class KernelProjection
         prior.AddProduct(queryNoise, 1);
         var normPower = first == second ? prior.MagnitudeExponent
             : kernel.ExactCovariance(queries, second, queries, second).MagnitudeExponent;
-        var (value, near) = Refine(kernel, training, factor, noise, residual, prior, null, coefficients, normPower);
+        var (value, near) = Refine(kernel, training, covariances.AtLeast(0), factor, noise, residual, prior, null,
+            coefficients, normPower);
         return near && first == second && queryNoise > 0
             ? PredictionBoundary.Round(value, kernel, training, noise, queries, first, prior) : value;
     }
@@ -108,16 +109,12 @@ internal sealed class KernelProjection
     // Either retain a projection for reuse across a joint prediction, or refine
     // a single scalar result plus the product of the weights and coefficients.
     private static (double Value, bool Near) Refine(Kernel kernel, in ReadOnlyTensorSpan<double> training,
-        CholeskyFactorization factor, double noise, ExactProductSum[] residual, ExactProductSum result,
-        KernelProjection? projection, ReadOnlySpan<ExactProductSum> coefficients = default,
-        int normPower = 0, int weightPower = 0, double? logNormalization = null,
-        CancellationToken cancellationToken = default)
+        TrainingCovariances.Table covariances, CholeskyFactorization factor, double noise, ExactProductSum[] residual,
+        ExactProductSum result, KernelProjection? projection, ReadOnlySpan<ExactProductSum> coefficients = default,
+        int normPower = 0, double? logNormalization = null, CancellationToken cancellationToken = default)
     {
         var n = factor.Order;
         var solver = new ProjectionSolver(factor);
-        // Retain at most 2,048 off-diagonal entries across passes. This fits
-        // a 64-row triangle and keeps temporary storage bounded for large fits.
-        ExactProductSum?[]? entries = null;
         for (var pass = 0; ; pass++)
         {
             int negligiblePower;
@@ -151,8 +148,8 @@ internal sealed class KernelProjection
                 if (projection is null && NearOverflowMidpoint(result)
                     && (logNormalization.HasValue || Array.Exists(residual, static term => term.Sign != 0)))
                 {
-                    return FinishScalar(kernel, training, noise, residual, coefficients, result, weightPower,
-                        logNormalization.HasValue, cancellationToken);
+                    return FinishScalar(kernel, training, noise, residual, coefficients, result,
+                        covariances.WeightPower, logNormalization.HasValue, cancellationToken);
                 }
 
                 if (logNormalization is double normalization)
@@ -164,16 +161,13 @@ internal sealed class KernelProjection
             }
 
             // Refine w by solving A δ = b - A w with the cached factor.
-            entries ??= new ExactProductSum?[Math.Min(n * (n - 1) / 2, 2048)];
             for (var i = 0; i < n; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var (value, exponent) = correction.GetComponent(i);
                 exponent += shift;
 
-                // A is symmetric. Evaluate the high-precision kernel once for
-                // each pair and use the same entry in both rows of A δ.
-                var offset = i * (i - 1) / 2;
+                // A is symmetric. Use the entry for each pair in both rows of A δ.
                 for (var j = 0; j < i; j++)
                 {
                     var (other, otherExponent) = correction.GetComponent(j);
@@ -182,10 +176,7 @@ internal sealed class KernelProjection
                         continue;
                     }
 
-                    var index = offset + j;
-                    var entry = index < entries.Length
-                        ? entries[index] ??= kernel.ExactCovariance(training, i, training, j, weightPower)
-                        : kernel.ExactCovariance(training, i, training, j, weightPower);
+                    var entry = covariances.Get(i, j);
                     var transposed = entry;
                     entry.Multiply(-value, exponent);
                     residual[j].Add(entry);
@@ -198,7 +189,7 @@ internal sealed class KernelProjection
                     continue;
                 }
 
-                var diagonal = kernel.ExactCovariance(training, i, training, i, weightPower);
+                var diagonal = covariances.Get(i, i);
                 diagonal.Multiply(-value, exponent);
                 residual[i].Add(diagonal);
                 residual[i].AddProduct(-value, noise, exponent);

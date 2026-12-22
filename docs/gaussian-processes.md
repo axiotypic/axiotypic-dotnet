@@ -259,8 +259,8 @@ kernel operation. Compute the full covariance only on explicit request.
   retains the original kernel terms in `r = b − A w`. It solves for corrections using
   the cached factor and computes the covariance as `k(u,v) − wᵤᵀbᵥ − rᵤᵀwᵥ`.
   This formula makes the remaining projection error second order. Each pass evaluates
-  at most one triangle of the training kernel and reuses up to 2,048 off-diagonal
-  entries across passes. This bounds the cache size independently of the training set.
+  at most one triangle of the training kernel. The fitted model keeps up to 64 MiB of
+  the entries for later passes and predictions.
   Both refinement paths rescale the right-hand side, stop when the correction is
   negligible and report nonconvergence after 256 passes. They can allocate temporary
   integer and array storage. Joint prediction reuses refined projections within the call.
