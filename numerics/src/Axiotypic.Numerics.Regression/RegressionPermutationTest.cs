@@ -3,7 +3,7 @@
 
 
 using System.Numerics.Tensors;
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -70,11 +70,6 @@ public sealed class RegressionPermutationTest
     public static RegressionPermutationTest Compare(RegressionFit reduced, RegressionSpec full, int permutations,
         ulong seed, ReadOnlySpan<int> blocks = default, PermutationScheme scheme = PermutationScheme.ExchangeableResponses,
         int maxDegreeOfParallelism = -1, CancellationToken cancellationToken = default)
-        => Run(reduced, full, null, permutations, seed, blocks, scheme, maxDegreeOfParallelism, cancellationToken);
-
-    private static RegressionPermutationTest Run(RegressionFit reduced, RegressionSpec full, GaussianFit? fitted,
-        int permutations, ulong seed, ReadOnlySpan<int> blocks, PermutationScheme scheme,
-        int maxDegreeOfParallelism, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(reduced);
         ArgumentNullException.ThrowIfNull(full);
@@ -114,7 +109,7 @@ public sealed class RegressionPermutationTest
         else
         {
             var small = (GaussianFit)reduced;
-            var large = fitted ?? GeneralizedLinearModel.FitGaussian(full);
+            var large = GeneralizedLinearModel.FitGaussian(full);
             if (!large.HasResidualVariance)
             {
                 throw new ArgumentException("The full design needs independent columns and residual degrees of freedom.", nameof(full));
@@ -162,16 +157,6 @@ public sealed class RegressionPermutationTest
         });
 
         return new RegressionPermutationTest(observed, scheme, seed, total.HasValue, statistics);
-    }
-
-    /// <summary>Tests the terms added in a full fit. Count tests use only its specification.</summary>
-    public static RegressionPermutationTest Compare(RegressionFit reduced, RegressionFit full, int permutations,
-        ulong seed, ReadOnlySpan<int> blocks = default, PermutationScheme scheme = PermutationScheme.ExchangeableResponses,
-        int maxDegreeOfParallelism = -1, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(full);
-        return Run(reduced, full.Specification, full as GaussianFit, permutations, seed, blocks, scheme,
-            maxDegreeOfParallelism, cancellationToken);
     }
 
     private static int[][] Partition(RegressionSpec spec, ReadOnlySpan<int> blocks, bool residuals)

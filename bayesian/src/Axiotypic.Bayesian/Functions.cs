@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 
 namespace Axiotypic.Bayesian;
 
@@ -45,7 +45,7 @@ public static class Functions
     {
         ArgumentNullException.ThrowIfNull(groups);
         ArgumentNullException.ThrowIfNull(effect);
-        if (effect.GroupDimension?.Groups is not { } dimension || !dimension.SharesAxis(groups))
+        if (effect.GroupDimension?.Groups is not { } dimension || !dimension.SharesLevels(groups))
         {
             throw new ArgumentException("Use an effect on the fitted group dimension.", nameof(effect));
         }

@@ -45,16 +45,42 @@ $commit = 'a' * 40
 $output = Join-Path $root 'artifacts/release-tests'
 $work = (New-Item -Type Directory -Path "$output/$([IO.Path]::GetRandomFileName())").FullName
 
-# A release ships every library's API changes.
+# A release ships the API changes of every library that it publishes, and leaves a draft API alone. The value that
+# counts is the one that MSBuild gives a Release build, whatever the project file says on its face.
 $api = "$work/api/values/src"
-foreach ($library in 'Axiotypic.Values', 'Axiotypic.Values.Primitives') {
+$packable = [ordered]@{
+  'Axiotypic.Values' = ''
+  'Axiotypic.Values.DebugOnly' = '<IsPackable Condition="''$(Configuration)'' == ''Debug''">false</IsPackable>'
+  'Axiotypic.Values.Draft' = '<IsPackable>false</IsPackable>'
+  'Axiotypic.Values.DraftByProperty' = '<Publish>false</Publish><IsPackable>$(Publish)</IsPackable>'
+  'Axiotypic.Values.Primitives' = '<IsPackable>true</IsPackable>'
+}
+$drafts = @($packable.Keys -like '*.Draft*')
+$published = @($packable.Keys -notlike '*.Draft*')
+foreach ($library in $packable.Keys) {
   $null = New-Item -Type Directory -Path "$api/$library"
+  Set-Content -LiteralPath "$api/$library/$library.csproj" `
+    -Value "<Project><PropertyGroup>$($packable[$library])</PropertyGroup></Project>"
+  Set-Content -LiteralPath "$api/$library/PublicAPI.Shipped.txt" -Value '#nullable enable'
   Set-Content -LiteralPath "$api/$library/PublicAPI.Unshipped.txt" -Value '#nullable enable', ''
 }
+foreach ($library in $drafts) {
+  Add-Content -LiteralPath "$api/$library/PublicAPI.Unshipped.txt" -Value "$library.Example"
+}
 Assert-ApiShipped "$work/api"
-Add-Content -LiteralPath "$api/Axiotypic.Values/PublicAPI.Unshipped.txt" -Value 'Axiotypic.Values.Example'
-Assert-Rejected 'Run eng/api/Set-ShippedApi.ps1 to ship the API changes in Axiotypic.Values.' {
+foreach ($library in $published) {
+  Add-Content -LiteralPath "$api/$library/PublicAPI.Unshipped.txt" -Value "$library.Example"
+}
+Assert-Rejected "Run eng/api/Set-ShippedApi.ps1 to ship the API changes in $($published -join ', ')." {
   Assert-ApiShipped "$work/api"
+}
+$null = & "$root/eng/api/Set-ShippedApi.ps1" -Root "$work/api"
+Assert-ApiShipped "$work/api"
+foreach ($library in $packable.Keys) {
+  $list = if ($library -in $drafts) { 'Unshipped' } else { 'Shipped' }
+  if ("$library.Example" -cnotin (Get-Content -LiteralPath "$api/$library/PublicAPI.$list.txt")) {
+    throw "Set-ShippedApi.ps1 did not leave the API of $library in the $($list.ToLowerInvariant()) list."
+  }
 }
 
 function Write-Archive {

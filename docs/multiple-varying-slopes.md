@@ -25,9 +25,9 @@ different study slope. Those slopes can vary together even after accounting for 
 
 ```csharp
 using Axiotypic.Bayesian;
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 using Axiotypic.Numerics;
-using static Axiotypic.Modelling.Formulas.SeriesFormula;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 var study = Series.Create([-1d, 1, 1, 1, -1, -1], name: "study");
 var terms = Intercept + age10 + study;
@@ -47,10 +47,10 @@ model.Observe("successes", spec, beta, varying: [u]);
 
 ```fsharp
 open Axiotypic.Numerics
-open Axiotypic.Modelling
+open Axiotypic.Modeling
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
-open type Axiotypic.Modelling.Formulas.SeriesFormula
+open type Axiotypic.Modeling.Formulas.SeriesFormula
 
 let study = Series.Create([| -1.; 1.; 1.; 1.; -1.; -1. |], name = "study")
 let terms = Intercept + Effect age10 + Effect study
@@ -237,7 +237,7 @@ on the log prior, multiply its derivative by that multiplier. No dense Jacobian 
 
 | Project | Proposed responsibilities |
 | --- | --- |
-| `Axiotypic.Modelling` | Bind the group index, encoded local design, column order and covariance choice. |
+| `Axiotypic.Modeling` | Bind the group index, encoded local design, column order and covariance choice. |
 | `Axiotypic.Numerics` | Concrete factor transforms, log-beta calculations, LKJ density and prior sampling. |
 | `Axiotypic.Bayesian` | Symbolic factor, reverse pass, group effects, likelihood, diagnostics and saved axes. |
 | `Axiotypic.Bayesian.FSharp` | Delegate `correlationMatrix` and `groupEffects` to the same graph. |

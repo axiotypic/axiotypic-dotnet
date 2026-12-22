@@ -1,7 +1,7 @@
 # Axiotypic.Numerics.Regression
 
 Fit Gaussian identity-link, binomial logit-link and Poisson log-link models using the shared
-[specification](../Axiotypic.Modelling/README.md), [QR solver](../../Least-squares.md)
+[specification](../Axiotypic.Modeling/README.md), [QR solver](../../Least-squares.md)
 and [SVD](../../Linear-algebra.md). Packaging remains disabled.
 
 `GeneralizedLinearModel.Fit(spec)` returns a `RegressionFit` with status, rank, coefficients,
@@ -20,10 +20,10 @@ The builder, series formula and named frame formula all return a `RegressionSpec
 The same specification can be used in the [Bayesian graph](../../../bayesian/src/Axiotypic.Bayesian/README.md).
 
 ```csharp
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Regression;
-using static Axiotypic.Modelling.Formulas.SeriesFormula;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 var x = Series.Create([-1d, 0, 1], name: "x");
 var y = Series.Create([2d, 3, 6], name: "score");
@@ -115,7 +115,7 @@ var age = Series.Create([8d, 10, 12, 8, 10, 12, 8, 10, 12], name: "age");
 var group = Series.Create(["A", "A", "A", "B", "B", "B", "C", "C", "C"],
     name: "group", categories: new CategorySet<string>(["A", "B", "C"]));
 var hits = Series.Create([2, 3, 4, 3, 5, 7, 4, 6, 8], name: "hits");
-var counts = Binomial(hits, 10).On(Intercept + Continuous(age, Centre.Mean) * Categorical(group));
+var counts = Binomial(hits, 10).On(Intercept + Continuous(age, Center.Mean) * Categorical(group));
 var full = GeneralizedLinearModel.Fit(counts);
 if (full.Status != FitStatus.Success)
 {
@@ -340,6 +340,8 @@ The full logistic fit separates. The score statistic still exists because only t
 fit needs finite estimates. The observed score is 6. Of 720 possible row orders, 72 give a
 score at least that large, so p = 0.100. Repeated outcomes keep their multiplicity.
 
+If you have already fitted the full model, pass `fit.Specification`.
+
 Choose the permutation scheme from the study design.
 
 - **Exchangeable responses** (default) shuffle entire outcomes within each block. Supply
@@ -362,10 +364,9 @@ machine epsilons of zero relative to the reduced norm as perfect. If the reduced
 norm is zero, the comparison is undefined.
 
 Binomial and Poisson comparisons use Rao's score statistic. The null fit and information
-matrix stay fixed under the allowed shuffles. Pass either the full specification or a fit
-of it. With an intercept the score calculation removes common predictor offsets before
-scaling. Without an intercept, shifting a predictor changes the model, and a large origin
-relative to its spread can obscure ties. Large decimal Gaussian responses with a small
+matrix stay fixed under the allowed shuffles. With an intercept the score calculation removes
+common predictor offsets before scaling. Without an intercept, shifting a predictor changes
+the model, and a large origin relative to its spread can obscure ties. Large decimal Gaussian responses with a small
 spread can also lose precision. Choose a suitable origin before converting to `double`
 where the model permits it.
 
@@ -400,10 +401,10 @@ a diagonal or unstructured covariance. Blocks can be crossed. For nested groups,
 that identifies each nested group uniquely. This example fits a random intercept.
 
 ```csharp
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Regression;
-using static Axiotypic.Modelling.Formulas.SeriesFormula;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 var score = Series.Create([0d, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8], name: "score");
 var school = Series.Create([1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4], name: "school",

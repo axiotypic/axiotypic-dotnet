@@ -1,0 +1,54 @@
+name: Calibration
+
+# Fits 4,000 simulated datasets to check the Bayesian library, then confirms that the check catches deliberate errors.
+# CI runs a smaller version for every pull request. See docs/numerical-validation.md.
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  # A change to the check itself also runs the long version.
+  pull_request:
+    paths:
+      - 'bayesian/test/Axiotypic.Bayesian.Tests/CalibrationTests.cs'
+      - '.github/workflows/calibration.yml'
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: The seed that a failed run reported, to repeat it. The default is the number of this run.
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  calibration:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      PROJECT: bayesian/test/Axiotypic.Bayesian.Tests/Axiotypic.Bayesian.Tests.csproj
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build "$PROJECT" --configuration Release
+
+      # The report of each check, including its seed, is in the log whether it passes or fails.
+      - name: Run the long checks
+        env:
+          CALIBRATION_SEED: ${{ inputs.seed || github.run_number }}
+        run: >
+          dotnet test --project "$PROJECT" --no-build --configuration Release --explicit only
+          --filter-class Axiotypic.Bayesian.CalibrationTests --output Detailed --show-stdout All

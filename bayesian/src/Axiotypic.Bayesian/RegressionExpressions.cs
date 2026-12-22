@@ -1,11 +1,11 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Modelling;
+using Axiotypic.Modeling;
 
 namespace Axiotypic.Bayesian;
 
-/// <summary>Differentiable versions of the modelling operations for regression.</summary>
+/// <summary>Differentiable versions of the modeling operations for regression.</summary>
 public static class RegressionExpressions
 {
     /// <summary>Evaluates all rows of Lβ in the contrast's label order.</summary>
