@@ -10,7 +10,7 @@ identifier, and never commit a secret.
   reword to avoid it.
 - **Families:** follow the [layout](README.md#layout-of-a-family). Name test projects `*.Tests`.
 - **Packages:** put versions in `Directory.Packages.props`, never in a project.
-- **Public API:** the build checks each published library against its
+- **Public API:** the build checks each published library, and any that drafts its API, against an
   [API baseline](README.md#public-api-baselines). Record every change there. Only a release edits
   `PublicAPI.Shipped.txt`.
 - **Python:** use uv, with a `pyproject.toml` and a committed `uv.lock`. Never use pip or a

@@ -45,16 +45,34 @@ $commit = 'a' * 40
 $output = Join-Path $root 'artifacts/release-tests'
 $work = (New-Item -Type Directory -Path "$output/$([IO.Path]::GetRandomFileName())").FullName
 
-# A release ships every library's API changes.
+# A release ships the API changes of every library that it publishes, and leaves a draft API alone.
 $api = "$work/api/values/src"
-foreach ($library in 'Axiotypic.Values', 'Axiotypic.Values.Primitives') {
+$packable = [ordered]@{
+  'Axiotypic.Values' = ''
+  'Axiotypic.Values.Draft' = '<IsPackable>false</IsPackable>'
+  'Axiotypic.Values.Primitives' = '<IsPackable>true</IsPackable>'
+}
+foreach ($library in $packable.Keys) {
   $null = New-Item -Type Directory -Path "$api/$library"
+  Set-Content -LiteralPath "$api/$library/$library.csproj" `
+    -Value "<Project><PropertyGroup>$($packable[$library])</PropertyGroup></Project>"
+  Set-Content -LiteralPath "$api/$library/PublicAPI.Shipped.txt" -Value '#nullable enable'
   Set-Content -LiteralPath "$api/$library/PublicAPI.Unshipped.txt" -Value '#nullable enable', ''
 }
+Add-Content -LiteralPath "$api/Axiotypic.Values.Draft/PublicAPI.Unshipped.txt" -Value 'Axiotypic.Values.Draft.Example'
 Assert-ApiShipped "$work/api"
-Add-Content -LiteralPath "$api/Axiotypic.Values/PublicAPI.Unshipped.txt" -Value 'Axiotypic.Values.Example'
-Assert-Rejected 'Run eng/api/Set-ShippedApi.ps1 to ship the API changes in Axiotypic.Values.' {
-  Assert-ApiShipped "$work/api"
+foreach ($library in 'Axiotypic.Values', 'Axiotypic.Values.Primitives') {
+  Add-Content -LiteralPath "$api/$library/PublicAPI.Unshipped.txt" -Value "$library.Example"
+}
+Assert-Rejected ('Run eng/api/Set-ShippedApi.ps1 to ship the API changes in ' +
+    'Axiotypic.Values, Axiotypic.Values.Primitives.') { Assert-ApiShipped "$work/api" }
+$null = & "$root/eng/api/Set-ShippedApi.ps1" -Root "$work/api"
+Assert-ApiShipped "$work/api"
+foreach ($library in $packable.Keys) {
+  $list = if ($library -eq 'Axiotypic.Values.Draft') { 'Unshipped' } else { 'Shipped' }
+  if ("$library.Example" -cnotin (Get-Content -LiteralPath "$api/$library/PublicAPI.$list.txt")) {
+    throw "Set-ShippedApi.ps1 did not leave the API of $library in the $($list.ToLowerInvariant()) list."
+  }
 }
 
 function Write-Archive {

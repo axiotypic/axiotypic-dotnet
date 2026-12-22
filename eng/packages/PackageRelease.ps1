@@ -45,10 +45,21 @@ function Assert-VersionAdvance {
   }
 }
 
+function Get-UnshippedApiList {
+  # The unshipped lists of the libraries that a release publishes. A library in development can draft its API before
+  # its first release. Its project sets IsPackable to false, so a release leaves its lists alone.
+  param([string] $Root)
+  foreach ($file in Get-ChildItem -Path "$Root/*/src/*/PublicAPI.Unshipped.txt") {
+    $project = [xml](Get-Content -LiteralPath "$($file.DirectoryName)/$($file.Directory.Name).csproj" -Raw)
+    $packable = $project.SelectSingleNode('/Project/PropertyGroup/IsPackable')
+    if (!$packable -or $packable.InnerText.Trim() -ne 'false') { $file }
+  }
+}
+
 function Assert-ApiShipped {
   # The release pull request runs eng/api/Set-ShippedApi.ps1, which leaves each unshipped list with its header alone.
   param([string] $Root)
-  $pending = foreach ($file in Get-ChildItem -Path "$Root/*/src/*/PublicAPI.Unshipped.txt") {
+  $pending = foreach ($file in Get-UnshippedApiList $Root) {
     if (@(Get-Content -LiteralPath $file.FullName | Where-Object { $_ -and $_ -cne '#nullable enable' }).Count) {
       $file.Directory.Name
     }

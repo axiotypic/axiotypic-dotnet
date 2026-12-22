@@ -118,9 +118,17 @@ To remove a shipped API, copy its line to `PublicAPI.Unshipped.txt` and put `*RE
 type or nullability is a removal and an addition, and so is a renamed parameter. These changes can break callers, so
 explain them in the pull request. To remove an API that has not shipped, delete its line.
 
-F# libraries declare their public API in signature files, and source generators have none. A library that is not
-published has no lists. Before you publish one, add both files with the single line `#nullable enable`, then record
-its API.
+F# libraries declare their public API in signature files, and source generators have none.
+
+A library in development, with `IsPackable` set to `false`, needs no lists. To review its API before the first release,
+draft them:
+
+1. Set `TrackPublicApi` and `RequireDocumentation` to `true` in the project. The build then checks the API and its
+   documentation as it would for a package.
+2. Add both files with the single line `#nullable enable`, then record the API as above.
+
+Everything stays in `PublicAPI.Unshipped.txt`. A release leaves that list alone until `IsPackable` is `true`. Remove
+both properties when you publish the library.
 
 ### Check spelling and lint
 
