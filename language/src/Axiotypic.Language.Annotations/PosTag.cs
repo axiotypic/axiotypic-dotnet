@@ -11,8 +11,8 @@ using Axiotypic.Values.Text.Json.Serialization;
 namespace Axiotypic.Language.Annotations;
 
 /// <summary>
-/// A language-specific part-of-speech tag, the CoNLL-U <c>XPOS</c> field. Allows any ASCII text up to
-/// <see cref="MaxSerializedCharLength"/>, because each treebank defines its own tags.
+/// A language-specific part-of-speech tag, the CoNLL-U <c>XPOS</c> field. Each treebank defines its own tags.
+/// This type holds ASCII tags up to <see cref="MaxSerializedCharLength"/>, not tags in other scripts.
 /// </summary>
 [EquatableValue]
 [StructLayout(LayoutKind.Sequential)]

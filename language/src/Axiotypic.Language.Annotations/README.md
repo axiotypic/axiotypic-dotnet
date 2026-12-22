@@ -52,6 +52,10 @@ token keeps its own row and attributes separate from its words.
 - The reader supports basic Universal Dependencies and multiword tokens. It skips
   enhanced dependencies (the `DEPS` column), empty-node rows, and features on the row
   of a multiword token, such as `Typo=Yes`.
+- The reader does not check that each `HEAD` is a word in the sentence, or that the heads form a tree.
+- `_` in `LEMMA` or `XPOS` is read as no value, even if the lemma is an underscore. `UPOS` must have
+  a value.
+- The writer keeps features in the order you give. Universal Dependencies requires alphabetical order.
 - Writing throws a `FormatException` for content that CoNLL-U cannot represent, such as an
   empty field, a tab or line break in a field, a negative head, or a token without
   consecutive words. A line break in `Text` is written as a space.
@@ -59,10 +63,12 @@ token keeps its own row and attributes separate from its words.
   such as `nmod:gen`. The reader checks the syntax and the 32-character limit.
   The treebank defines the meaning of each subtype.
 - A name in the `MISC` column can be any text without `=`, `|`, tabs or line breaks.
-  An item without `=`, such as `Compound`, is a flag: it has a name and no values.
+  An item without `=`, such as `Compound`, is a flag: it has a name and no values. The reader
+  rejects a sentence with an empty or repeated name, although Universal Dependencies allows both.
 - Token forms and lemmas use `TokenText`, which accepts 1 to 1,024 UTF-16 code units.
   Language-specific tags (the `XPOS` column) use `PosTag`, which accepts 1 to 64 ASCII
-  characters.
+  characters. The reader rejects a sentence with any other tag, so it cannot read a treebank
+  such as UD Japanese-PUD, whose tags are not ASCII.
 - `IAnnotator` is the interface for supplying an annotation service. The package
   does not include a trained language model.
 
