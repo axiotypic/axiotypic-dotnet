@@ -1,8 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Numerics;
 using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
@@ -80,31 +82,101 @@ public static partial class Matrix
             return;
         }
 
-        if (right.Strides[transposeRight ? 0 : 1] == 1 && destination.Strides[1] == 1 &&
-            Vector.IsHardwareAccelerated && Vector<T>.IsSupported && columns >= Vector<T>.Count &&
-            TryGetStorage(left, transposeLeft, out var a, out var leftStride, out var step) &&
-            TryGetStorage(right, transposeRight, out var b, out var rightStride, out _))
+        var stored = TryGetStorage(left, transposeLeft, out var a, out var leftStride, out var leftStep) &
+            TryGetStorage(right, transposeRight, out var b, out var rightStride, out var rightStep);
+        var covered = 0;
+        if (stored && rightStep == 1 && destination.Strides[1] == 1 &&
+            Vector.IsHardwareAccelerated && Vector<T>.IsSupported && columns >= Vector<T>.Count)
         {
-            MultiplyDense(a, b, destination, rows, columns, inner, alpha, beta, leftStride, step, rightStride);
+            covered = MultiplyDense(a, b, destination, rows, columns, inner, alpha, beta, leftStride, leftStep,
+                rightStride);
+        }
+
+        // Copying costs more than it saves for the smallest products.
+        if (stored && (long)rows * inner * (columns - covered) < 32)
+        {
+            MultiplySmall(a, b, destination, rows, covered, inner, alpha, beta, leftStride, leftStep, rightStride,
+                rightStep);
             return;
         }
 
-        // Portable path for narrow products and noncontiguous rows.
+        const int PanelWidth = 32;
+        for (; covered < columns; covered += PanelWidth)
+        {
+            MultiplyColumns(left, right, destination, covered, Math.Min(PanelWidth, columns - covered), alpha, beta,
+                transposeLeft ? 0 : 1, transposeRight ? 1 : 0);
+        }
+    }
+
+    private static void MultiplySmall<T>(ReadOnlySpan<T> left, ReadOnlySpan<T> right, in TensorSpan<T> destination,
+        int rows, int first, int inner, T alpha, T beta, int leftStride, int leftStep, int rightStride, int rightStep)
+        where T : struct, IFloatingPointIeee754<T>
+    {
         for (var i = 0; i < rows; i++)
         {
-            for (var j = 0; j < columns; j++)
+            for (var j = first; j < destination.Lengths[1]; j++)
             {
                 var sum = T.Zero;
                 for (var k = 0; k < inner; k++)
                 {
-                    var x = transposeLeft ? left[k, i] : left[i, k];
-                    var y = transposeRight ? right[j, k] : right[k, j];
-                    sum += x * y;
+                    sum += left[i * leftStride + k * leftStep] * right[k * rightStride + j * rightStep];
                 }
 
                 WriteProduct(ref destination[i, j], sum, alpha, beta);
             }
         }
+    }
+
+    // Writes a few columns that the dense kernel leaves: too few to fill a vector, or not adjacent in memory. Both
+    // operands are copied to adjacent storage a block at a time, so that each entry is a sum of vectorized dot
+    // products. The workspace is at most BlockLength entries of each column and of one row. Only a longer inner
+    // dimension also needs partial sums, one for each result: less than 1/32 of the entries of the left operand.
+    // The dimensions are those to sum over.
+    private static void MultiplyColumns<T>(in ReadOnlyTensorSpan<T> left, in ReadOnlyTensorSpan<T> right,
+        in TensorSpan<T> destination, int first, int width, T alpha, T beta, int leftDimension, int rightDimension)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        var rows = (int)destination.Lengths[0];
+        var inner = (int)left.Lengths[leftDimension];
+        var stride = Math.Min(inner, BlockLength);
+        var copied = (width + 1) * stride;
+        var buffer = ArrayPool<T>.Shared.Rent(inner == stride ? copied : checked(copied + rows * width));
+        for (var start = 0; start < inner;)
+        {
+            var end = start + Math.Min(stride, inner - start);
+            var block = Block(right, rightDimension, start, end - start);
+            for (var j = 0; j < width; j++)
+            {
+                CopyVector(block, rightDimension, first + j, buffer.AsSpan(j * stride, end - start));
+            }
+
+            block = Block(left, leftDimension, start, end - start);
+            for (var i = 0; i < rows; i++)
+            {
+                var row = ReadVector(block, leftDimension, i, buffer.AsSpan(width * stride, end - start));
+                for (var j = 0; j < width; j++)
+                {
+                    var sum = TensorPrimitives.Dot(row, buffer.AsSpan(j * stride, end - start));
+                    if (start > 0)
+                    {
+                        sum += buffer[copied + i * width + j];
+                    }
+
+                    if (end < inner)
+                    {
+                        buffer[copied + i * width + j] = sum;
+                    }
+                    else
+                    {
+                        WriteProduct(ref destination[i, first + j], sum, alpha, beta);
+                    }
+                }
+            }
+
+            start = end;
+        }
+
+        ArrayPool<T>.Shared.Return(buffer, RuntimeHelpers.IsReferenceOrContainsReferences<T>());
     }
 
     /// <summary>Writes the product of a matrix and a vector.</summary>

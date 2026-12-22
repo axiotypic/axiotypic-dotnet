@@ -62,10 +62,10 @@ public static partial class Matrix
             // Adjacent rows or columns can be read directly, even on padded views.
             for (var i = 0; i < order; i++)
             {
-                var left = GramVector(matrix, dimension, i, []);
+                var left = ReadVector(matrix, dimension, i, []);
                 for (var j = 0; j <= i; j++)
                 {
-                    var right = GramVector(matrix, dimension, j, []);
+                    var right = ReadVector(matrix, dimension, j, []);
                     StoreSymmetric(destination, i, j, alpha * TensorPrimitives.Dot(left, right), beta, triangle);
                 }
             }
@@ -76,7 +76,15 @@ public static partial class Matrix
         }
     }
 
-    private static ReadOnlySpan<T> GramVector<T>(scoped in ReadOnlyTensorSpan<T> matrix,
+    // The number of entries of each vector to copy and multiply at a time.
+    private const int BlockLength = 1024;
+
+    private static ReadOnlyTensorSpan<T> Block<T>(in ReadOnlyTensorSpan<T> matrix, int dimension, int start,
+        int length)
+        => length == matrix.Lengths[dimension] ? matrix
+            : dimension == 0 ? matrix[start..(start + length), ..] : matrix[.., start..(start + length)];
+
+    private static ReadOnlySpan<T> ReadVector<T>(scoped in ReadOnlyTensorSpan<T> matrix,
         int dimension, int index, Span<T> scratch)
     {
         Span<nint> coordinates = [0, 0];
@@ -87,7 +95,7 @@ public static partial class Matrix
     private static void CopyVector<T>(in ReadOnlyTensorSpan<T> matrix, int dimension, int index, Span<T> destination)
     {
         // Adjacent entries, or a single one, come back as a view of the matrix.
-        var vector = GramVector(matrix, dimension, index, destination);
+        var vector = ReadVector(matrix, dimension, index, destination);
         if (vector != destination)
         {
             vector.CopyTo(destination);
@@ -102,7 +110,6 @@ public static partial class Matrix
         int order, int length, int dimension, T alpha, T beta, Triangle triangle)
         where T : struct, IFloatingPointIeee754<T>
     {
-        const int BlockLength = 1024;
         const int TileOrder = 32;
         var width = Math.Min(length, BlockLength);
         var buffer = ArrayPool<T>.Shared.Rent(checked(order * (width + 1)));
@@ -112,8 +119,7 @@ public static partial class Matrix
             for (var start = 0; start < length;)
             {
                 var end = start + Math.Min(width, length - start);
-                var block = width == length ? matrix
-                    : dimension == 0 ? matrix[start..end, ..] : matrix[.., start..end];
+                var block = Block(matrix, dimension, start, end - start);
                 for (var i = 0; i < order; i++)
                 {
                     CopyVector(block, dimension, i, buffer.AsSpan(i * width, end - start));

@@ -10,7 +10,8 @@ public static partial class Matrix
 {
     // Each tile accumulates four rows by one vector of columns. Reuse the right vector
     // across four independent sums and apply the scales only after the whole inner product.
-    private static void MultiplyDense<T>(ReadOnlySpan<T> left, ReadOnlySpan<T> right, TensorSpan<T> destination,
+    // Returns the number of leading columns that fill whole vectors, which are the ones written.
+    private static int MultiplyDense<T>(ReadOnlySpan<T> left, ReadOnlySpan<T> right, TensorSpan<T> destination,
         int rows, int columns, int inner, T alpha, T beta, int rowStride, int step, int rightStride)
         where T : struct, IFloatingPointIeee754<T>
     {
@@ -62,24 +63,7 @@ public static partial class Matrix
             }
         }
 
-        if (covered == columns)
-        {
-            return;
-        }
-
-        for (i = 0; i < rows; i++)
-        {
-            for (var j = covered; j < columns; j++)
-            {
-                var sum = T.Zero;
-                for (var k = 0; k < inner; k++)
-                {
-                    sum += left[i * rowStride + k * step] * right[k * rightStride + j];
-                }
-
-                WriteProduct(ref destination[i, j], sum, alpha, beta);
-            }
-        }
+        return covered;
     }
 
     private static void WriteBlock<T>(Span<T> output, Vector<T> sum, T alpha, T beta)

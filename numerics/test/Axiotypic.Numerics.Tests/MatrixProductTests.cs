@@ -112,6 +112,57 @@ public sealed class MatrixProductTests
         }
     }
 
+    [Theory]
+    [InlineData(5, 1)]
+    [InlineData(5, 3)]
+    [InlineData(5, 32)]
+    [InlineData(5, 70)]
+    [InlineData(2049, 3)]
+    public void StridedOperandsOfAnyShapeMatchTheScalarProduct(int inner, int columns)
+    {
+        // Every second element of each view is padding. Small integers keep every sum exact.
+        const int Rows = 3;
+        var a = new double[2 * Rows * inner];
+        var b = new double[2 * inner * columns];
+        var c = new double[2 * Rows * columns];
+        Array.Fill(a, double.NaN);
+        Array.Fill(b, double.NaN);
+        Array.Fill(c, double.NaN);
+        nint step = columns == 1 ? 0 : 2;
+        var left = new TensorSpan<double>(a, [Rows, inner], [2 * inner, 2]);
+        var right = new TensorSpan<double>(b, [inner, columns], [2 * columns, step]);
+        var output = new TensorSpan<double>(c, [Rows, columns], [2 * columns, step]);
+        for (var k = 0; k < inner; k++)
+        {
+            for (var i = 0; i < Rows; i++)
+            {
+                left[i, k] = i - 2 * k;
+            }
+
+            for (var j = 0; j < columns; j++)
+            {
+                right[k, j] = 3 * k - j;
+            }
+        }
+
+        Matrix.Multiply<double>(left, right, output);
+        Matrix.Multiply<double>(left, right, output, 3, -1);
+        for (var i = 0; i < Rows; i++)
+        {
+            for (var j = 0; j < columns; j++)
+            {
+                var sum = 0.0;
+                for (var k = 0; k < inner; k++)
+                {
+                    sum += (i - 2 * k) * (3 * k - j);
+                }
+
+                Assert.Equal(2 * sum, output[i, j]);
+                Assert.True(double.IsNaN(c[2 * (i * columns + j) + 1]));
+            }
+        }
+    }
+
     [Fact]
     public void StridedAndBroadcastViewsUseOnlyTheLogicalEntries()
     {
@@ -174,7 +225,7 @@ public sealed class MatrixProductTests
     }
 
     [Fact]
-    public void GenericScalarFallbackHandlesHalfPrecision()
+    public void ProductsHandleHalfPrecision()
     {
         var left = new ReadOnlyTensorSpan<Half>([(Half)1, (Half)2], [1, 2]);
         var right = new ReadOnlyTensorSpan<Half>([(Half)3, (Half)4], [2, 1]);
