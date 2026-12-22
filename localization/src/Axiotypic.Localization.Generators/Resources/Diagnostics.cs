@@ -82,76 +82,158 @@ internal sealed class Diagnostics(string prefix)
 
     public Diagnostic FailedToReadFile(string path)
     {
-        var d = new DiagnosticDescriptor(
+        return Create(
             FailedToReadFileDiagnosticId,
             "Failed to read file",
             "Failed to read file '{0}'. Are you missing an AdditionalFile in your project file? Some operating systems are case-sensitive.",
-            Category,
             DiagnosticSeverity.Warning,
-            isEnabledByDefault: true
-        );
-
-        return Diagnostic.Create(d, Location.None, path);
+            Location.None,
+            path);
     }
 
-    internal Diagnostic EmptyHole(Location location)
+    public Diagnostic EmptyHole(string path, TextLine line, int start, int end)
     {
-        var d = new DiagnosticDescriptor(
+        return Create(
             EmptyHoleDiagnosticId,
             "Empty resource string value hole",
             "A hole in a resource string value must not be empty.",
-            Category,
             DiagnosticSeverity.Error,
-            isEnabledByDefault: true
-        );
-
-        return Diagnostic.Create(d, location);
+            CreateLocation(path, line, start, end));
     }
 
-    internal Diagnostic EmptyHole(string path, TextLine line, int start, int end)
+    public Diagnostic NoNameInHole(string path, TextLine line, int start, int end)
     {
-        var location = CreateLocation(path, line, start, end);
-        return EmptyHole(location);
-    }
-
-    internal Diagnostic NoNameInHole(Location location)
-    {
-        var d = new DiagnosticDescriptor(
+        return Create(
             NoNameInHoleDiagnosticId,
             "Resource string value hole is missing an identifier",
             "All holes in resource string values must have a valid (non-empty and not \":\") identifier.",
-            Category,
             DiagnosticSeverity.Error,
-            isEnabledByDefault: true
-        );
-
-        return Diagnostic.Create(d, location);
+            CreateLocation(path, line, start, end));
     }
 
-    internal Diagnostic NoNameInHole(string path, TextLine line, int start, int end)
+    public Diagnostic NoTypeInHole(string path, TextLine line, int start, int end)
     {
-        var location = CreateLocation(path, line, start, end);
-        return NoNameInHole(location);
-    }
-
-    internal Diagnostic NoTypeInHole(Location location)
-    {
-        var d = new DiagnosticDescriptor(
+        return Create(
             NoTypeInHoleDiagnosticId,
             "Resource string value hole is missing a type",
             "Resource string value is missing a type. Either add one, or remove the \":\" delimiter.",
-            Category,
             DiagnosticSeverity.Error,
-            isEnabledByDefault: true
-        );
-
-        return Diagnostic.Create(d, location);
+            CreateLocation(path, line, start, end));
     }
 
-    internal Diagnostic NoTypeInHole(string path, TextLine line, int start, int end)
+    public Diagnostic DuplicateKey(string path, TextLine line, string key)
     {
-        var location = CreateLocation(path, line, start, end);
-        return NoTypeInHole(location);
+        return Create(
+            DuplicateKeyDiagnosticId,
+            "Duplicate resource key",
+            "Duplicate key '{0}' found. Keys that differ only by case are duplicates.",
+            DiagnosticSeverity.Error,
+            CreateLocation(path, line, 0, key.Length),
+            key);
+    }
+
+    public Diagnostic InvalidKey(string path, TextLine line, string key)
+    {
+        return Create(
+            InvalidKeyDiagnosticId,
+            "Invalid resource key",
+            "Key '{0}' must be a valid C# identifier distinct from the provider name and its reserved members.",
+            DiagnosticSeverity.Error,
+            CreateLocation(path, line, 0, key.Length),
+            key);
+    }
+
+    public Diagnostic ResourceFileNotFound(string path)
+    {
+        return Create(
+            ResourceFileNotFoundDiagnosticId,
+            "No suitable resource file found",
+            "No suitable resource file found for '{0}'.",
+            DiagnosticSeverity.Warning,
+            Location.None,
+            path);
+    }
+
+    public Diagnostic ConflictingTypeConstraint(string path, TextLine line, int start, int end, string name)
+    {
+        return Create(
+            ConflictingTypeConstraintDiagnosticId,
+            "Conflicting type constraint",
+            "Conflicting type constraint for resource hole with name '{0}'.",
+            DiagnosticSeverity.Error,
+            CreateLocation(path, line, start, end),
+            name);
+    }
+
+    public Diagnostic UnclosedHole(string path, TextLine line, int start, int end)
+    {
+        return Create(
+            UnclosedHoleDiagnosticId,
+            "Unclosed resource string value hole",
+            "A hole in a resource string value is missing a closing '}'.",
+            DiagnosticSeverity.Error,
+            CreateLocation(path, line, start, end));
+    }
+
+    public Diagnostic UnescapedClosingBrace(string path, TextLine line, int start, int end)
+    {
+        return Create(
+            UnescapedClosingBraceDiagnosticId,
+            "Unescaped closing brace in resource string value",
+            "Closing '}' in a resource string value must be escaped as '}}'.",
+            DiagnosticSeverity.Error,
+            CreateLocation(path, line, start, end));
+    }
+
+    public Diagnostic InvalidHoleName(string path, TextLine line, int start, int end, string name)
+    {
+        return Create(
+            InvalidHoleNameDiagnosticId,
+            "Invalid resource string value hole identifier",
+            "Hole identifier '{0}' is not a valid C# identifier or non-negative integer index.",
+            DiagnosticSeverity.Error,
+            CreateLocation(path, line, start, end),
+            name);
+    }
+
+    public Diagnostic InvalidHoleType(string path, TextLine line, int start, int end, string type)
+    {
+        return Create(
+            InvalidHoleTypeDiagnosticId,
+            "Invalid resource string value hole type",
+            "Hole type '{0}' is not a valid C# type name.",
+            DiagnosticSeverity.Error,
+            CreateLocation(path, line, start, end),
+            type);
+    }
+
+    public Diagnostic InvalidDiagnosticPrefix(string prefix)
+    {
+        return Create(
+            InvalidDiagnosticPrefixDiagnosticId,
+            "Invalid diagnostic prefix",
+            "The diagnostic prefix '{0}' set by ResourceProviderDiagnosticPrefix is not an ASCII letter followed by letters, digits or underscores. The default prefix is used instead.",
+            DiagnosticSeverity.Warning,
+            Location.None,
+            prefix);
+    }
+
+    public Diagnostic UnsupportedProvider(Location location, string name)
+    {
+        return Create(
+            UnsupportedProviderDiagnosticId,
+            "Unsupported resource provider declaration",
+            "Declare '{0}' as a non-generic partial class. Providers cannot be records, abstract, static, file-local or inside a file-local type.",
+            DiagnosticSeverity.Error,
+            location,
+            name);
+    }
+
+    private static Diagnostic Create(
+        string id, string title, string message, DiagnosticSeverity severity, Location location, params object[] arguments)
+    {
+        var descriptor = new DiagnosticDescriptor(id, title, message, Category, severity, isEnabledByDefault: true);
+        return Diagnostic.Create(descriptor, location, arguments);
     }
 
     private static Location CreateLocation(string path, TextLine line, int start, int end)
@@ -163,180 +245,5 @@ internal sealed class Diagnostics(string prefix)
         var endPos = new LinePosition(line.LineNumber, clampedEnd);
         var pos = new LinePositionSpan(startPos, endPos);
         return Location.Create(path, textSpan, pos);
-    }
-
-    internal Diagnostic DuplicateKey(Location location, string key)
-    {
-        var d = new DiagnosticDescriptor(
-            DuplicateKeyDiagnosticId,
-            "Duplicate resource key",
-            "Duplicate key '{0}' found. Keys that differ only by case are duplicates.",
-            Category,
-            DiagnosticSeverity.Error,
-            isEnabledByDefault: true
-        );
-
-        return Diagnostic.Create(d, location, key);
-    }
-
-    internal Diagnostic DuplicateKey(string path, TextLine line, string key)
-    {
-        var location = CreateLocation(path, line, 0, key.Length);
-        return DuplicateKey(location, key);
-    }
-
-    internal Diagnostic InvalidKey(Location location, string key)
-    {
-        var d = new DiagnosticDescriptor(
-            InvalidKeyDiagnosticId,
-            "Invalid resource key",
-            "Key '{0}' must be a valid C# identifier distinct from the provider name and its reserved members.",
-            Category,
-            DiagnosticSeverity.Error,
-            isEnabledByDefault: true
-        );
-
-        return Diagnostic.Create(d, location, key);
-    }
-
-    internal Diagnostic InvalidKey(string path, TextLine line, string key)
-    {
-        var location = CreateLocation(path, line, 0, key.Length);
-        return InvalidKey(location, key);
-    }
-
-    internal Diagnostic ResourceFileNotFound(string path)
-    {
-        var d = new DiagnosticDescriptor(
-            ResourceFileNotFoundDiagnosticId,
-            "No suitable resource file found",
-            "No suitable resource file found for '{0}'.",
-            Category,
-            DiagnosticSeverity.Warning,
-            isEnabledByDefault: true
-        );
-
-        return Diagnostic.Create(d, Location.None, path);
-    }
-
-    public Diagnostic ConflictingTypeConstraint(Location location, string name)
-    {
-        var d = new DiagnosticDescriptor(
-            ConflictingTypeConstraintDiagnosticId,
-            "Conflicting type constraint",
-            "Conflicting type constraint for resource hole with name '{0}'.",
-            Category,
-            DiagnosticSeverity.Error,
-            isEnabledByDefault: true
-        );
-
-        return Diagnostic.Create(d, location, name);
-    }
-
-    public Diagnostic ConflictingTypeConstraint(string path, TextLine line, int start, int end, string name)
-    {
-        var location = CreateLocation(path, line, start, end);
-        return ConflictingTypeConstraint(location, name);
-    }
-
-    public Diagnostic UnclosedHole(Location location)
-    {
-        var d = new DiagnosticDescriptor(
-            UnclosedHoleDiagnosticId,
-            "Unclosed resource string value hole",
-            "A hole in a resource string value is missing a closing '}'.",
-            Category,
-            DiagnosticSeverity.Error,
-            isEnabledByDefault: true
-        );
-
-        return Diagnostic.Create(d, location);
-    }
-
-    public Diagnostic UnclosedHole(string path, TextLine line, int start, int end)
-    {
-        var location = CreateLocation(path, line, start, end);
-        return UnclosedHole(location);
-    }
-
-    public Diagnostic UnescapedClosingBrace(Location location)
-    {
-        var d = new DiagnosticDescriptor(
-            UnescapedClosingBraceDiagnosticId,
-            "Unescaped closing brace in resource string value",
-            "Closing '}' in a resource string value must be escaped as '}}'.",
-            Category,
-            DiagnosticSeverity.Error,
-            isEnabledByDefault: true
-        );
-
-        return Diagnostic.Create(d, location);
-    }
-
-    public Diagnostic UnescapedClosingBrace(string path, TextLine line, int start, int end)
-    {
-        var location = CreateLocation(path, line, start, end);
-        return UnescapedClosingBrace(location);
-    }
-
-    public Diagnostic InvalidHoleName(Location location, string name)
-    {
-        var d = new DiagnosticDescriptor(
-            InvalidHoleNameDiagnosticId,
-            "Invalid resource string value hole identifier",
-            "Hole identifier '{0}' is not a valid C# identifier or non-negative integer index.",
-            Category,
-            DiagnosticSeverity.Error,
-            isEnabledByDefault: true
-        );
-
-        return Diagnostic.Create(d, location, name);
-    }
-
-    public Diagnostic InvalidHoleName(string path, TextLine line, int start, int end, string name)
-    {
-        var location = CreateLocation(path, line, start, end);
-        return InvalidHoleName(location, name);
-    }
-
-    public Diagnostic InvalidHoleType(string path, TextLine line, int start, int end, string type)
-    {
-        var d = new DiagnosticDescriptor(
-            InvalidHoleTypeDiagnosticId,
-            "Invalid resource string value hole type",
-            "Hole type '{0}' is not a valid C# type name.",
-            Category,
-            DiagnosticSeverity.Error,
-            isEnabledByDefault: true
-        );
-
-        return Diagnostic.Create(d, CreateLocation(path, line, start, end), type);
-    }
-
-    public Diagnostic InvalidDiagnosticPrefix(string prefix)
-    {
-        var d = new DiagnosticDescriptor(
-            InvalidDiagnosticPrefixDiagnosticId,
-            "Invalid diagnostic prefix",
-            "The diagnostic prefix '{0}' set by ResourceProviderDiagnosticPrefix is not an ASCII letter followed by letters, digits or underscores. The default prefix is used instead.",
-            Category,
-            DiagnosticSeverity.Warning,
-            isEnabledByDefault: true
-        );
-
-        return Diagnostic.Create(d, Location.None, prefix);
-    }
-
-    public Diagnostic UnsupportedProvider(Location location, string name)
-    {
-        var descriptor = new DiagnosticDescriptor(
-            UnsupportedProviderDiagnosticId,
-            "Unsupported resource provider declaration",
-            "Declare '{0}' as a non-generic partial class. Providers cannot be records, abstract, static, file-local or inside a file-local type.",
-            Category,
-            DiagnosticSeverity.Error,
-            isEnabledByDefault: true);
-
-        return Diagnostic.Create(descriptor, location, name);
     }
 }
