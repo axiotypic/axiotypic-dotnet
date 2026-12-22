@@ -11,7 +11,8 @@ Bitmaps and PNG follow in the next increment.
 
 ## What to do first
 
-1. Name an owner for each row in [decisions and owners](#decisions-and-owners). Nobody is named yet.
+1. Name the C# and F# reviewers for the Plot contracts. Every row in [decisions and owners](#decisions-and-owners)
+   has an owner.
 2. Merge C1, the empty families. Every other code change needs it.
 3. Start three pieces of work side by side: the reader trial (T1), the test fonts (T2) and the geometry types
    (D1). None waits for another.
@@ -73,7 +74,7 @@ further, because there is no measurement to split them with.
 | ID | Change | Needs | Done when |
 | --- | --- | --- | --- |
 | C1 | `build: add the typography, drawing and plot families`. Give each family one library, C# and F# test projects, a README and a solution filter. Plot also gets its F# library. Add the projects to `Axiotypic.slnx` and the README's family table. Add `RequireDocumentation`. Pull request [3](https://github.com/axiotypic/axiotypic-dotnet/pull/3). | Nothing | CI passes on every runner. `dotnet pack Axiotypic.slnx` produces the same packages as before. |
-| C2 | `docs(plot): settle the shared contracts`. Compile the [paired examples](plotting-api.md#one-fit-in-two-languages) against stub signatures and settle the [open contract points](#contract-points-to-settle-in-c2). | C1 | The C# and F# examples compile. An owner of each family has approved the types that cross its boundary. |
+| C2 | `docs(plot): settle the shared contracts`. Compile the [paired examples](plotting-api.md#one-fit-in-two-languages) against [stub signatures](plotting-contracts/README.md) and settle the [open contract points](#contract-points-to-settle-in-c2). Pull request [14](https://github.com/axiotypic/axiotypic-dotnet/pull/14). | C1 | The C# and F# examples compile. An owner of each family has approved the types that cross its boundary. |
 | T1 | The [reader trial](typography-shaping-comparison.md#a-reader-trial-before-the-first-change), one week. Compare with HarfBuzz as well as OpenFontSharp. The code stays out of the solution. Merge only the recorded result. Pull request [5](https://github.com/axiotypic/axiotypic-dotnet/pull/5). | Nothing | The comparison page says whether we own the reader or use OpenFontSharp, with the counts. |
 
 The one week for T1 is outside the stage estimate.
@@ -135,11 +136,11 @@ vocalized Arabic, which the preview declines.
 | P2 | `feat(plot): compose layers, panels and figures`. Add the factories, keys, axes and the matching F# modules, with their signature files. | P1 | The convenience call and the explicit composition give equal figures. F# and C# exchange a `Figure`. Replacing a layer by key leaves the first figure unchanged. |
 | P3 | `feat(plot): prepare points and lines`. Add `Prepare`, `TryPrepare`, linear scales, exact tables, the prepared panel and the [table emitter](plotting-rendering.md#a-second-consumer-for-tests) in the tests. | P2 | The emitter's text for the fit matches the expected file: intercept 1, slope 2, end points (0, 1) and (10, 21). A figure with two faults reports both, each with its code. A text column on a linear axis names the axis, layer and types. |
 | P4 | `feat(plot): lay out a panel and write SVG`. Add ticks, margins and `PlotLayout`, with a fixed-metric text measurer for tests. | P3, D3 | **First end-to-end change.** The point at x = 1 sits 30 units into a 300-unit plot area. Layout reads only prepared panels. Domains that end on or beside a power of ten get the same ticks on every CI runner. No label ink yet. |
-| P5 | `feat(plot): label figures with real text`. Add the default style, titles, culture, `PlotSvg` and the typed label diagnostics. | P4, B1, B2 | With no installed font, SVG bytes agree on every CI runner. A label in a declined script writes no output. A page too small for its labels returns a layout diagnostic. |
+| P5 | `feat(plot): label figures with real text`. Add the default style, titles, culture, `PlotSvg` and the typed label diagnostics. | P4, B1, B2 | With no installed font, SVG bytes agree on every CI runner. A label in a declined script writes no output. With replacement on, `PlotLayout.Diagnostics` lists each replaced label with its text and range. A page too small for its labels returns a layout diagnostic. |
 | P6 | `feat(plot): add bars, counts, rules and histograms`. | P4 | The stage chart shows 1, 0, 2 in declared order. Edges 0, 1, 4 give counts 1 and 4, densities 1/5 and 4/15 and a total area of one. Histogram bars of one color are filled as one path. |
 | P7 | `feat(plot): keep exact values through scales and ticks`. Cover large integers, decimals, extreme doubles, reversed axes, constant data, clipped segments and inverse mapping. | P4 | 2⁵³ and 2⁵³ + 1 land in different places and have different labels. Decimal seconds keep a mean of 1.00000000000000005. A position maps back to its value within a stated tolerance. |
 | P8 | `feat(plot): handle missing and empty data`. Add masks, nullable values, F# options and gaps. | P4 | Every kind of missing value breaks the line in the same place and keeps its source row. No usable rows gives an empty state with no invented limits. |
-| P9 | `feat(plot): accept frames, tensors and measured limits`. | P3 | The [frame example](plotting-api.md#two-columns-from-a-frame) runs from C# and F#. Strided and contiguous tensors give the same table. An absent or mistyped frame column fails when it is bound. A limit in the wrong F# unit fails to compile. |
+| P9 | `feat(plot): accept frames, tensors and measured limits`. | P3 | The [frame example](plotting-api.md#two-columns-from-a-frame) runs from C# and F#. Strided and contiguous tensors give the same table. An absent or mistyped frame column fails when it is bound. A limit in the wrong F# unit fails to compile. Measured limits and titles, set in either order, both reach the axis. |
 | P10 | `feat(plot): add legends, themes and accessible text`. | P5, P6 | Light and dark themes change no data or position. Repeated layers share one legend entry. Each SVG has a title and description. |
 | P11 | `docs(plot): add the paired gallery`. | P7, P8, P9, P10 | Every row of the [coverage table](#coverage-of-the-first-release) for Plot has a figure that runs from C# and F# with equal tables and SVG bytes. |
 
@@ -249,21 +250,22 @@ order, the scope or a check edits this page in the same pull request and says wh
 
 ## Contract points to settle in C2
 
-The sketches left these open. All nineteen choices below were accepted on 22 December 2026. Three things remain for C2:
-apply them to the design pages, compile the paired examples and have each family's owner approve the types that cross
-its boundary. Until C2 merges, a choice here wins where a design page differs.
+The sketches left these open. All nineteen choices below were accepted on 22 December 2026. The design pages now follow
+them, and this table keeps the reasons. The [contract signatures](plotting-contracts/README.md) write the shared types as
+code. The types were approved on the same day, with
+[nine smaller choices](plotting-contracts/README.md#choices-made-while-writing-the-signatures) that no page had settled.
 
 | Point | Why it matters | Accepted choice |
 | --- | --- | --- |
 | Bounds in Typography | `TextLine` reports ink bounds, but Typography must not reference Drawing, which owns `RectD`. | A small `TextBounds` value in Typography. It holds left, top, right and bottom, measured from the start of the baseline with y pointing down. The bridge converts it. |
 | `Plot` inside other Axiotypic namespaces | There, `Plot` means the namespace, as the [API page](plotting-api.md#small-public-surface) records. | Accept it, and repeat the `using` advice in the README. |
-| `Axis` in two families | `Axiotypic.Bayesian` has a public `Axis` class for a named length. The Bayesian examples use `Axis.ForGroups` and the first plot example uses `Axis.Linear`. A C# file that imports both libraries does not compile once it names `Axis` without a qualifier. Bayesian is unpublished, so it can still change. | Rename the Bayesian class to `Dimension` in its own pull request, before Bayesian is published. Plot keeps `Axis`. |
+| `Axis` in two families | `Axiotypic.Bayesian` had a public `Axis` class for a named length. The Bayesian examples used `Axis.ForGroups` and the first plot example uses `Axis.Linear`. A C# file that imports both libraries does not compile once it names `Axis` without a qualifier. Bayesian is unpublished, so it can still change. | Rename the Bayesian class to `Dimension` before Bayesian is published. Plot keeps `Axis`. Done in pull request [8](https://github.com/axiotypic/axiotypic-dotnet/pull/8). |
 | Repeated layer keys | `result.Table(key)` is ambiguous when two panels use the same key. | Report the ambiguity, as the API page now says. The first release has one panel, so this can wait. |
 | Hit regions in `PlotLayout` | The [API page](plotting-api.md#small-public-surface) lists them, but hover and selection belong to a later increment. | Ship the picture and the transforms. Add hit regions with their first user. |
 | Numbers in SVG | Tests compare bytes across platforms, and Windows and Linux differ in the last digit of some functions. .NET also writes a tiny negative number as `-0.000`. Rotation factors need more digits than positions: with three decimals, the far corner of a rotated 1200 × 800 group moves by up to 1 unit. | A fixed culture. Three decimals for positions and nine for rotation and scale factors. A shape drawn enlarged gets more decimals, so that enlarging it does not enlarge the rounding error on the page. Zero never has a minus sign. Quarter turns use exact values in place of sine and cosine. A value on a rounding boundary can still differ, so P5 keeps its byte comparison. |
 | A frame example for the first release | The [facet example](plotting-api.md#grouping-and-small-multiples) uses a frame, but dates and facets come later. | The API page now has [one with two numeric columns](plotting-api.md#two-columns-from-a-frame). F# gets `Plot.pointsColumns`, to match `Mark.lineColumns`. |
 | Axis limits that are not numbers | `Range<T>` accepts only number types, so it cannot hold dates. | Keep `Range<T>` for `Axis.Linear`. Give date axes their own factory later, so nothing has to change. |
-| Diagnostics | Typography, Plot and Drawing each report typed errors. A `Notification` names one field, but a plot error needs the panel, layer, channel and row. | Separate types that carry the inner one. Each has a code, so a caller never matches message text. Do not take a dependency on Notifications for this. |
+| Diagnostics | Typography, Plot and Drawing each report typed errors. A `Notification` names one field, but a plot error needs the panel, layer, channel and row. | Separate types that carry the inner one. Each has a code, so a caller never matches message text. Drawing adds its type with the first failure that is not an argument error. Do not take a dependency on Notifications for this. |
 | Displacements in Drawing | The [Drawing page](drawing.md#a-small-recording-api) separates points, displacements and sizes, but names no type for a displacement. Subtracting two points must return something, and changing that type later would break callers. | Add `VectorD`. `PointD - PointD` returns it. A translation moves a point and leaves a vector unchanged. |
 | Bounds with no ink | A line of spaces has no ink. A zero rectangle at the origin would be wrong, because combining it with other bounds stretches them to the page corner. | Return `RectD?` and `TextBounds?`, with no value when there is no ink. |
 | Corners in any order | `RectD` rejects negative sizes. A bar below zero, or on a reversed axis, can give its corners in the opposite order. | Add `RectD.FromCorners`, which takes two opposite corners in any order. |
@@ -280,23 +282,25 @@ and circles shape the types that it adds.
 
 ## Decisions and owners
 
-An owner answers for the row and reviews changes to it. Dates follow once the staffing is known.
+An owner answers for the row and reviews changes to it. The owners were
+[confirmed](https://github.com/axiotypic/axiotypic-dotnet/issues/4) on 22 December 2026. The C# and F# reviewers for the
+Plot contracts are not named yet. Dates follow once the staffing is known.
 
 | Item | Decide by | Owner |
 | --- | --- | --- |
-| Typography contracts, and the face reader or OpenFontSharp | C2, T1 | Not assigned |
-| The forked shaping source | T3 | Not assigned |
-| The Unicode provider | T4 | Not assigned |
-| Drawing contracts | C2 | Not assigned |
-| Plot contracts, with one C# and one F# reviewer | C2 | Not assigned |
-| How the default face package states its license | B1 | Not assigned |
-| [Checkpoint](drawing-typography-plan.md#when-to-reconsider-native-libraries): shaping quality and cost | T12, or once stage 2 has taken 14 weeks (16 to 18 with our own reader) | Not assigned |
-| Checkpoint: raster speed | The first dense plot in the bitmap increment | Not assigned |
-| Checkpoint: age of each outside source | R4, then every six months | Not assigned |
-| Whether to wait for one more upstream release before the first preview | R4 | Not assigned |
+| Typography contracts, and [our own face reader](typography-shaping-comparison.md#result-of-the-reader-trial) | C2. T1 settled the reader. | Frank Buckley |
+| The forked shaping source | T3 | Frank Buckley |
+| The Unicode provider | T4 | Frank Buckley |
+| Drawing contracts | C2 | Frank Buckley |
+| Plot contracts, with one C# and one F# reviewer | C2 | Frank Buckley |
+| How the default face package states its license | B1 | Frank Buckley |
+| [Checkpoint](drawing-typography-plan.md#when-to-reconsider-native-libraries): shaping quality and cost | T12, or once stage 2 has taken 14 weeks (16 to 18 with our own reader) | Frank Buckley |
+| Checkpoint: raster speed | The first dense plot in the bitmap increment | Frank Buckley |
+| Checkpoint: age of each outside source | R4, then every six months | Frank Buckley |
+| Whether to wait for one more upstream release before the first preview | Decided: do not wait | Frank Buckley |
 
-The last row comes from the plan's review and was not settled there. The suggested answer is to read whatever
-upstream has released by R4, take the fixes we need and not hold the release if there is nothing new.
+For the last row, read whatever upstream has released by R4 and take the fixes we need. Do not hold the release for
+more.
 
 ## Risks to watch
 
