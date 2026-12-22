@@ -50,8 +50,9 @@ Writing the signatures raised the points below, which no page had settled. All n
 22 December 2026.
 
 The geometry, transform and path types came with D1, in pull request
-[11](https://github.com/axiotypic/axiotypic-dotnet/pull/11). They have no stub here, and the check uses the real
-library. D1 chose `first.Then(second)`, angles in degrees and a fill rule given to the `PathBuilder` constructor, and
+[11](https://github.com/axiotypic/axiotypic-dotnet/pull/11). The color, pen and picture types came with D2, in pull
+request [23](https://github.com/axiotypic/axiotypic-dotnet/pull/23). None of them has a stub here, and the check uses the
+real library. D1 chose `first.Then(second)`, angles in degrees and a fill rule given to the `PathBuilder` constructor, and
 the examples here use all three.
 
 | Point | Accepted choice | Reason |
