@@ -273,6 +273,9 @@ schema and the column indices of reduced models even when a category disappears.
   all levels. Use it for at most one factor, without an intercept or interactions involving that factor.
   Two full sets each sum to one, and interacting a full set with another main effect reproduces that
   effect when summed. A fit still needs to check rank for dependencies in the observed data.
+- Treatment and sum coding leave out a column even when the formula has no intercept. `Gaussian(y).On(group)`
+  then fits a mean of zero for the reference level, and sum coding makes the level effects add to zero. R gives
+  the first factor all its levels in this case. Add `Intercept` or use `Coding.Indicators()` to estimate every level.
 - Missing input values retain their row and appear in `design.Missing`. Learning a center or scale requires
   complete training values and a finite result. With fixed transforms, a missing numeric observation
   affects only its own row. A missing category gives
