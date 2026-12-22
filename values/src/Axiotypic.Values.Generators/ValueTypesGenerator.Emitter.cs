@@ -26,6 +26,7 @@ public partial class ValueTypesGenerator
             var readValue = spec.RejectDefault ? GuardedValueMethodName + "()" : "_value";
 
             // A type can implement a generic-math interface explicitly and need not support arithmetic with int.
+            // The operators are checked, because a wrapped result can be a valid value and so pass validation.
             void WriteGenericOperator(string operatorToken, string name, string constraint, string summary, bool binary = false)
             {
                 var parameters = binary
@@ -42,7 +43,7 @@ public partial class ValueTypesGenerator
                                     public static {{spec.ValueTypeName}} operator {{operatorToken}}({{parameters}})
                                     {
                                         return ({{spec.ValueTypeName}})__{{name}}({{arguments}});
-                                        static __T __{{name}}<__T>({{operands}}) where __T : {{constraint}} => {{expression}};
+                                        static __T __{{name}}<__T>({{operands}}) where __T : {{constraint}} => checked({{expression}});
                                     }
                                     """);
             }
@@ -850,7 +851,7 @@ public partial class ValueTypesGenerator
                          /// <summary>
                          /// {summary}
                          /// </summary>
-                         public static {spec.ValueTypeName} operator {token}({spec.ValueTypeName} left, {spec.ValueTypeName} right) => ({spec.ValueTypeName})(left.{readValue} {token} right.{readValue});
+                         public static {spec.ValueTypeName} operator {token}({spec.ValueTypeName} left, {spec.ValueTypeName} right) => ({spec.ValueTypeName})checked(left.{readValue} {token} right.{readValue});
                          """);
                 }
             }

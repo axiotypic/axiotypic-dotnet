@@ -340,7 +340,7 @@ public readonly partial struct UInt64Count
     public static UInt64Count operator +(UInt64Count left, UInt64Count right)
     {
         return (UInt64Count)__Add(left._value, right._value);
-        static __T __Add<__T>(__T x, __T y) where __T : global::System.Numerics.IAdditionOperators<__T, __T, __T> => x + y;
+        static __T __Add<__T>(__T x, __T y) where __T : global::System.Numerics.IAdditionOperators<__T, __T, __T> => checked(x + y);
     }
 
     /// <summary>
@@ -349,7 +349,7 @@ public readonly partial struct UInt64Count
     public static UInt64Count operator --(UInt64Count value)
     {
         return (UInt64Count)__Decrement(value._value);
-        static __T __Decrement<__T>(__T operand) where __T : global::System.Numerics.IDecrementOperators<__T> => --operand;
+        static __T __Decrement<__T>(__T operand) where __T : global::System.Numerics.IDecrementOperators<__T> => checked(--operand);
     }
 
     /// <summary>
@@ -358,7 +358,7 @@ public readonly partial struct UInt64Count
     public static UInt64Count operator ++(UInt64Count value)
     {
         return (UInt64Count)__Increment(value._value);
-        static __T __Increment<__T>(__T operand) where __T : global::System.Numerics.IIncrementOperators<__T> => ++operand;
+        static __T __Increment<__T>(__T operand) where __T : global::System.Numerics.IIncrementOperators<__T> => checked(++operand);
     }
 
     /// <summary>
@@ -367,7 +367,7 @@ public readonly partial struct UInt64Count
     public static UInt64Count operator -(UInt64Count left, UInt64Count right)
     {
         return (UInt64Count)__Subtract(left._value, right._value);
-        static __T __Subtract<__T>(__T x, __T y) where __T : global::System.Numerics.ISubtractionOperators<__T, __T, __T> => x - y;
+        static __T __Subtract<__T>(__T x, __T y) where __T : global::System.Numerics.ISubtractionOperators<__T, __T, __T> => checked(x - y);
     }
 
     /// <summary>
@@ -376,7 +376,7 @@ public readonly partial struct UInt64Count
     public static UInt64Count operator +(UInt64Count value)
     {
         return (UInt64Count)__Plus(value._value);
-        static __T __Plus<__T>(__T operand) where __T : global::System.Numerics.IUnaryPlusOperators<__T, __T> => +operand;
+        static __T __Plus<__T>(__T operand) where __T : global::System.Numerics.IUnaryPlusOperators<__T, __T> => checked(+operand);
     }
 
     /// <summary>
@@ -390,7 +390,7 @@ public readonly partial struct UInt64Count
     public static UInt64Count operator *(UInt64Count left, UInt64Count right)
     {
         return (UInt64Count)__Multiply(left._value, right._value);
-        static __T __Multiply<__T>(__T x, __T y) where __T : global::System.Numerics.IMultiplyOperators<__T, __T, __T> => x * y;
+        static __T __Multiply<__T>(__T x, __T y) where __T : global::System.Numerics.IMultiplyOperators<__T, __T, __T> => checked(x * y);
     }
 
     /// <summary>
@@ -399,7 +399,7 @@ public readonly partial struct UInt64Count
     public static UInt64Count operator /(UInt64Count left, UInt64Count right)
     {
         return (UInt64Count)__Division(left._value, right._value);
-        static __T __Division<__T>(__T x, __T y) where __T : global::System.Numerics.IDivisionOperators<__T, __T, __T> => x / y;
+        static __T __Division<__T>(__T x, __T y) where __T : global::System.Numerics.IDivisionOperators<__T, __T, __T> => checked(x / y);
     }
 
     /// <summary>
@@ -408,7 +408,7 @@ public readonly partial struct UInt64Count
     public static UInt64Count operator %(UInt64Count left, UInt64Count right)
     {
         return (UInt64Count)__Modulus(left._value, right._value);
-        static __T __Modulus<__T>(__T x, __T y) where __T : global::System.Numerics.IModulusOperators<__T, __T, __T> => x % y;
+        static __T __Modulus<__T>(__T x, __T y) where __T : global::System.Numerics.IModulusOperators<__T, __T, __T> => checked(x % y);
     }
 
 }

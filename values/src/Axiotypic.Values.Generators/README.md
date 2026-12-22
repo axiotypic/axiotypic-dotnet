@@ -89,11 +89,14 @@ These are defined on the `ValueAttribute` base class:
 
 ### Arithmetic operators
 
-Generated arithmetic validates the result of the underlying operation. For `*`, `/` and `%`, a
-public operator taking and returning the underlying type takes precedence over an explicit
-generic-math implementation. Other arithmetic operators use generic math. Negating a
-value that wraps an unsigned type (`byte`, `ushort`, `uint`, `ulong`, `nuint`, `UInt128` or `char`) throws
-`NotImplementedException`.
+Generated arithmetic is checked, whether or not the calling code is: an operation that overflows the underlying type
+throws `OverflowException`. Types that do not overflow, such as `double` and `BigInteger`, give their usual result. An
+underlying type of your own is checked only if it defines `checked` operators. The result is then validated, and one that
+`IsValidValue` rejects throws `ArgumentOutOfRangeException`.
+
+For `*`, `/` and `%`, a public operator taking and returning the underlying type takes precedence over an explicit
+generic-math implementation. Other arithmetic operators use generic math. Negating a value that wraps an unsigned type
+(`byte`, `ushort`, `uint`, `ulong`, `nuint`, `UInt128` or `char`) throws `NotImplementedException`.
 
 ### Default guard
 

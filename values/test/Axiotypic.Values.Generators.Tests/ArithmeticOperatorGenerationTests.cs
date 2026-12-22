@@ -126,6 +126,41 @@ public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
     }
 
     [Theory]
+    [InlineData("byte", "op_Addition", "200", "100")]
+    [InlineData("byte", "op_Subtraction", "5", "6")]
+    [InlineData("byte", "op_Increment", "255")]
+    [InlineData("byte", "op_Decrement", "0")]
+    [InlineData("sbyte", "op_UnaryNegation", "-128")]
+    [InlineData("int", "op_Addition", "2147483647", "1")]
+    [InlineData("int", "op_Multiply", "65536", "65537")]
+    [InlineData("Int128", "op_Multiply", "170141183460469231731687303715884105727", "2")]
+    [InlineData("decimal", "op_Addition", "79228162514264337593543950335", "1")]
+    public void Arithmetic_that_overflows_the_underlying_type_throws(
+        string underlyingType, string operatorName, params string[] operands)
+    {
+        var type = GenerateAndLoad(underlyingType, "true", divisible: true);
+
+        var exception = Assert.Throws<TargetInvocationException>(
+            () => Apply(type, operatorName, [.. operands.Select(operand => Parse(type, operand))]));
+
+        _ = Assert.IsType<OverflowException>(exception.InnerException);
+    }
+
+    [Theory]
+    [InlineData("double", "op_Addition", "1.7976931348623157E+308", "1.7976931348623157E+308", "Infinity")]
+    [InlineData("float", "op_Multiply", "1E+38", "-1E+38", "-Infinity")]
+    [InlineData("double", "op_Division", "1", "0", "Infinity")]
+    [InlineData("BigInteger", "op_Multiply", "18446744073709551616", "2", "36893488147419103232")]
+    [InlineData("decimal", "op_Addition", "0.1", "0.2", "0.3")]
+    public void Arithmetic_on_a_type_that_cannot_wrap_gives_its_own_result(
+        string underlyingType, string operatorName, string left, string right, string expected)
+    {
+        var type = GenerateAndLoad(underlyingType, "true", divisible: true);
+
+        Assert.Equal(expected, Apply(type, operatorName, Parse(type, left), Parse(type, right)));
+    }
+
+    [Theory]
     [InlineData("byte")]
     [InlineData("ushort")]
     [InlineData("uint")]
@@ -180,9 +215,9 @@ public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
         return type.GetMethod("ParseInvariant", [typeof(string)])!.Invoke(null, [value])!;
     }
 
-    private static string Apply(Type type, string operatorName, object value)
+    private static string Apply(Type type, string operatorName, params object[] operands)
     {
-        var result = type.GetMethod(operatorName, [type])!.Invoke(null, [value])!;
+        var result = type.GetMethod(operatorName, [.. operands.Select(_ => type)])!.Invoke(null, operands)!;
         return ((IFormattable)result).ToString(null, CultureInfo.InvariantCulture);
     }
 }
