@@ -1,0 +1,36 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections.Immutable;
+
+namespace Axiotypic.Drawing;
+
+/// <summary>An immutable drawing. Make one with a <see cref="PictureBuilder"/>.</summary>
+/// <remarks>A picture can be a small symbol or a whole page. Threads can share one.</remarks>
+public sealed class Picture
+{
+    internal Picture(SizeD size, RectD? inkBounds, ImmutableArray<PictureCommand> commands)
+    {
+        Size = size;
+        InkBounds = inkBounds;
+        Commands = commands;
+    }
+
+    /// <summary>Gets the size of the page. The page starts at the origin.</summary>
+    /// <remarks>
+    /// This is the size of the output when the picture is written on its own. It does not limit what the picture holds,
+    /// and a picture placed inside another is not cut off at its page.
+    /// </remarks>
+    public SizeD Size { get; }
+
+    /// <summary>Gets a rectangle that holds everything painted, or no value when nothing is.</summary>
+    /// <remarks>
+    /// It can reach outside the page, and it can be larger than the ink. It allows for the longest cap and corner that
+    /// each pen can draw, and a turned picture counts as the rectangle around its own bounds. For the exact size of a
+    /// shape without its stroke, use <see cref="Path2D.Bounds"/>.
+    /// </remarks>
+    public RectD? InkBounds { get; }
+
+    /// <summary>Gets the steps in paint order.</summary>
+    internal ImmutableArray<PictureCommand> Commands { get; }
+}

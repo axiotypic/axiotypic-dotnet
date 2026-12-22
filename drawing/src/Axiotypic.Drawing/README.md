@@ -1,9 +1,8 @@
 # Axiotypic.Drawing
 
 This library will record a 2D picture once and write it as SVG, with no native library.
-The project is in development and has packaging disabled. So far it has geometry, transforms and paths. The
-[implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add pictures and SVG,
-in order.
+The project is in development and has packaging disabled. So far it has geometry, transforms, paths and pictures. The
+[implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add SVG and text, in order.
 
 ## Describe a shape and where it goes
 
@@ -45,6 +44,55 @@ let place = Affine2D.RotationDegrees(90.).Then(Affine2D.Translation(50., 20.))
 let start = place.Transform path.Points[0] // the rightmost point, (10, 0), lands at (50, 30)
 ```
 
+## Record a picture
+
+Draw three bars with a marker on each. Then place the picture twice, once whole and once enlarged with only its left
+part showing.
+
+```csharp
+using Axiotypic.Drawing;
+
+RectD[] bars = [new(10, 40, 20, 50), new(30, 20, 20, 70), new(50, 60, 20, 30)];
+PointD[] ends = [new(20, 40), new(40, 20), new(60, 60)];
+
+var disc = new PathBuilder();
+disc.AddEllipse(new PointD(0, 0), 3, 3);
+var outline = new Pen(Colors.Black, 1) { Join = LineJoin.Round };
+
+var builder = new PictureBuilder(new SizeD(80, 100));
+builder.FillRectangles(bars, Colors.SteelBlue);
+builder.DrawSymbols(disc.Build(), ends, Colors.White, outline);
+builder.DrawLine(new PointD(5, 90), new PointD(75, 90), new Pen(Colors.Black, 2));
+var chart = builder.Build();
+
+var page = new PictureBuilder(new SizeD(260, 200));
+page.DrawPicture(chart, Affine2D.Identity);
+page.DrawPicture(chart, Affine2D.Scaling(2).Then(Affine2D.Translation(100, 0)), new RectD(0, 0, 50, 100));
+var ink = page.Build().InkBounds; // x 4, y 16.5, width 196, height 165.5
+```
+
+```fsharp
+open Axiotypic.Drawing
+
+let bars = [| RectD(10., 40., 20., 50.); RectD(30., 20., 20., 70.); RectD(50., 60., 20., 30.) |]
+let ends = [| PointD(20., 40.); PointD(40., 20.); PointD(60., 60.) |]
+
+let disc = PathBuilder()
+disc.AddEllipse(PointD(0., 0.), 3., 3.)
+let outline = Pen(Colors.Black, 1., Join = LineJoin.Round)
+
+let builder = PictureBuilder(SizeD(80., 100.))
+builder.FillRectangles(bars, Colors.SteelBlue)
+builder.DrawSymbols(disc.Build(), ends, Colors.White, outline)
+builder.DrawLine(PointD(5., 90.), PointD(75., 90.), Pen(Colors.Black, 2.))
+let chart = builder.Build()
+
+let page = PictureBuilder(SizeD(260., 200.))
+page.DrawPicture(chart, Affine2D.Identity)
+page.DrawPicture(chart, Affine2D.Scaling(2.).Then(Affine2D.Translation(100., 0.)), RectD(0., 0., 50., 100.))
+let ink = page.Build().InkBounds // x 4, y 16.5, width 196, height 165.5
+```
+
 ## What to know
 
 - **Coordinates.** X grows to the right and Y grows downward. Every number must be finite. Arithmetic on points,
@@ -59,6 +107,20 @@ let start = place.Transform path.Points[0] // the rightmost point, (10, 0), land
 - **Paths.** Start each contour with `MoveTo`, even after `Close`. A path never changes once it is built.
 - **Bounds.** `Path2D.Bounds` measures the curves, not their control points. It has no value for an empty path, and it
   leaves out the width of a stroke.
+- **Colors.** `Rgba32` is sRGB, and its alpha does not change the other three numbers. `Colors` has the CSS values, so
+  `Colors.Green` is dark.
+- **Pens.** The defaults are those of SVG: pointed corners up to a limit of 4, ends that stop at the last point, and
+  solid lines. A transform that enlarges a picture widens its strokes too.
+- **Pictures.** A picture never changes once it is built, and the builder copies the arrays that it is given. Later
+  marks cover earlier ones. Marks that plainly paint nothing are left out, such as a fill whose points are all in
+  line.
+- **Rectangles that touch.** Fill them in one `FillRectangles` call. Filled one at a time, a viewer can show a faint
+  line between them.
+- **Nested pictures.** A clip is in the coordinates of the picture that it cuts. With no clip, everything shows, even
+  beyond the page of the nested picture. `DrawPicture` rejects a transform that has no inverse.
+- **Ink bounds.** `Picture.InkBounds` holds everything painted, but it can be larger. A pen with pointed corners counts
+  as reaching its miter limit, which is four times half its width unless you change it. Set `Join` to `LineJoin.Round`
+  for closer bounds.
 
 See the [drawing design](../../../docs/drawing.md) for the proposed API and its scope.
 
