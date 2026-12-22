@@ -433,92 +433,28 @@ public record Token
         // an underscore in all the remaining fields except MISC (because the token represents multiple
         // words, each with its own lemma, part-of-speech tag, syntactic head, and so on).
 
-        if (!Index.TryFormat(destination, out var indexChars, default, default))
+        var writer = new ConlluWriter(destination);
+
+        if (!(writer.TryWrite(Index)
+            && writer.TryWrite('\t')
+            && writer.TryWrite(Text)
+            && writer.TryWrite(EmptyFields)
+            && writer.TryWriteField(Attributes)))
         {
-            charsWritten = 0;
             return false;
         }
 
-        charsWritten = indexChars;
+        ConlluText.ThrowIfNotOneRow(writer.Written);
 
-        if (destination.Length <= charsWritten)
+        foreach (var word in Words)
         {
-            charsWritten = 0;
-            return false;
-        }
-
-        destination[charsWritten++] = '\t';
-
-        if (!Text.TryFormat(destination[charsWritten..], out var textChars, format, provider))
-        {
-            charsWritten = 0;
-            return false;
-        }
-
-        charsWritten += textChars;
-
-        if (!EmptyFields.TryCopyTo(destination[charsWritten..]))
-        {
-            charsWritten = 0;
-            return false;
-        }
-
-        charsWritten += EmptyFields.Length;
-
-        if (Attributes.Count > 0)
-        {
-            if (!Attributes.TryFormat(destination[charsWritten..], out var attributeChars, format, provider))
+            if (!(writer.TryWrite('\n') && writer.TryWrite(word)))
             {
-                charsWritten = 0;
                 return false;
             }
-
-            charsWritten += attributeChars;
-        }
-        else
-        {
-            if (destination.Length <= charsWritten)
-            {
-                charsWritten = 0;
-                return false;
-            }
-
-            destination[charsWritten++] = '_';
         }
 
-        if (destination.Length <= charsWritten)
-        {
-            charsWritten = 0;
-            return false;
-        }
-
-        ConlluText.ThrowIfNotOneRow(destination[..charsWritten]);
-        destination[charsWritten++] = '\n';
-
-        for (var i = 0; i < Words.Count; i++)
-        {
-            var word = Words[i];
-
-            if (!word.TryFormat(destination[charsWritten..], out var wordChars2, format, provider))
-            {
-                charsWritten = 0;
-                return false;
-            }
-
-            charsWritten += wordChars2;
-
-            if (i < Words.Count - 1)
-            {
-                if (destination.Length <= charsWritten)
-                {
-                    charsWritten = 0;
-                    return false;
-                }
-
-                destination[charsWritten++] = '\n';
-            }
-        }
-
+        charsWritten = writer.Length;
         return true;
     }
 

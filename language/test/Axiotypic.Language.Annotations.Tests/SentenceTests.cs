@@ -177,6 +177,26 @@ public class SentenceTests
     }
 
     [Fact]
+    public void TryFormatNeedsABufferForTheWholeSentence()
+    {
+        var sentence = Sentence.FromConllu(Lines(
+            "# sent_id = s1", "# lang = en", "# text = ab c", "# note",
+            "1-2\tab\t_\t_\t_\t_\t_\t_\t_\tSpaceAfter=Yes", Row("1", "a"), Row("2", "b"),
+            "3\tc\tc\tNOUN\tNN\tCase=Nom|Number=Sing\t1\tnmod:poss\t_\tA=1|B"));
+        var expected = sentence.ToString();
+
+        for (var length = 0; length < expected.Length; length++)
+        {
+            Assert.False(sentence.TryFormat(new char[length], out var written, default, null));
+            Assert.Equal(0, written);
+        }
+
+        var buffer = new char[expected.Length];
+        Assert.True(sentence.TryFormat(buffer, out var charsWritten, default, null));
+        Assert.Equal(expected, new string(buffer, 0, charsWritten));
+    }
+
+    [Fact]
     public void Sentence_EqualsAndGetHashCode_RemainStableAfterAccessingWords()
     {
         var s1 = Sentence.FromConllu(ExampleSentenceDefinitions.TheCakeWasEatenByTheChildren);

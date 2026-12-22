@@ -220,7 +220,6 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
         IFormatProvider? provider)
     {
         charsWritten = 0;
-        var written = 0;
 
         if (Id.AsSpan().ContainsAny('\t', '\r', '\n'))
         {
@@ -235,156 +234,48 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
         // The text comment has one line, so a line break in the text becomes a space.
         var text = Text.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ');
 
-        if (SentIdPrefix.TryCopyTo(destination))
-        {
-            written += SentIdPrefix.Length;
-        }
-        else
+        var writer = new ConlluWriter(destination);
+
+        if (!(writer.TryWrite(SentIdPrefix)
+            && (Id is null ? writer.TryWrite(Index) : writer.TryWrite(Id))
+            && writer.TryWrite(NewLine)))
         {
             return false;
         }
 
-        if (Id is not null)
-        {
-            if (Id.TryCopyTo(destination[written..]))
-            {
-                written += Id.Length;
-            }
-            else
-            {
-                return false;
-            }
-        }
-        else
-        {
-            if (Index.TryFormat(destination[written..], out var idChars, default, CultureInfo.InvariantCulture))
-            {
-                written += idChars;
-            }
-            else
-            {
-                return false;
-            }
-        }
-
-        if (destination.Length > written)
-        {
-            destination[written++] = NewLine;
-        }
-        else
+        if (Language is { } language
+            && !(writer.TryWrite(LangPrefix) && writer.TryWrite(language) && writer.TryWrite(NewLine)))
         {
             return false;
         }
 
-        if (Language is not null)
-        {
-            if (LangPrefix.TryCopyTo(destination[written..]))
-            {
-                written += LangPrefix.Length;
-            }
-            else
-            {
-                return false;
-            }
-
-            if (Language.Value.TryFormat(destination[written..], out var langChars, default, CultureInfo.InvariantCulture))
-            {
-                written += langChars;
-            }
-            else
-            {
-                return false;
-            }
-
-            if (destination.Length > written)
-            {
-                destination[written++] = NewLine;
-            }
-            else
-            {
-                return false;
-            }
-        }
-
-        if (TextPrefix.TryCopyTo(destination[written..]))
-        {
-            written += TextPrefix.Length;
-        }
-        else
-        {
-            return false;
-        }
-
-        if (text.TryCopyTo(destination[written..]))
-        {
-            written += text.Length;
-        }
-        else
-        {
-            return false;
-        }
-
-        if (destination.Length > written)
-        {
-            destination[written++] = NewLine;
-        }
-        else
+        if (!(writer.TryWrite(TextPrefix) && writer.TryWrite(text) && writer.TryWrite(NewLine)))
         {
             return false;
         }
 
         foreach (var comment in OtherComments)
         {
-            if (comment.TryCopyTo(destination[written..]))
-            {
-                written += comment.Length;
-            }
-            else
-            {
-                return false;
-            }
-
-            if (destination.Length > written)
-            {
-                destination[written++] = NewLine;
-            }
-            else
+            if (!(writer.TryWrite(comment) && writer.TryWrite(NewLine)))
             {
                 return false;
             }
         }
 
-        foreach (var t in Tokens)
+        foreach (var token in Tokens)
         {
-            if (t.TryFormat(destination[written..], out var tChars, default, CultureInfo.InvariantCulture))
-            {
-                written += tChars;
-            }
-            else
-            {
-                return false;
-            }
-
-            if (destination.Length > written)
-            {
-                destination[written++] = NewLine;
-            }
-            else
+            if (!(writer.TryWrite(token) && writer.TryWrite(NewLine)))
             {
                 return false;
             }
         }
 
-        if (destination.Length > written)
-        {
-            destination[written++] = NewLine;
-        }
-        else
+        if (!writer.TryWrite(NewLine))
         {
             return false;
         }
 
-        charsWritten = written;
+        charsWritten = writer.Length;
         return true;
     }
 

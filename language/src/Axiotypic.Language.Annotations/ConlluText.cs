@@ -49,29 +49,17 @@ internal static class ConlluText
         where T : ISpanFormattable
     {
         charsWritten = 0;
+        var writer = new ConlluWriter(destination);
 
         for (var i = 0; i < items.Count; i++)
         {
-            if (i > 0)
+            if ((i > 0 && !writer.TryWrite('|')) || !writer.TryWrite(items[i]))
             {
-                if (destination.Length <= charsWritten)
-                {
-                    charsWritten = 0;
-                    return false;
-                }
-
-                destination[charsWritten++] = '|';
-            }
-
-            if (!items[i].TryFormat(destination[charsWritten..], out var itemChars, default, CultureInfo.InvariantCulture))
-            {
-                charsWritten = 0;
                 return false;
             }
-
-            charsWritten += itemChars;
         }
 
+        charsWritten = writer.Length;
         return true;
     }
 

@@ -423,267 +423,31 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
             throw new FormatException("CoNLL-U cannot represent a negative head.");
         }
 
-        // CoNLL-U has one form in every culture.
-        format = default;
-        provider = CultureInfo.InvariantCulture;
+        var writer = new ConlluWriter(destination);
 
-        // ID
-
-        if (!Index.TryFormat(destination, out var written, format, provider))
+        if (!(writer.TryWrite(Index)
+            && writer.TryWrite('\t')
+            && writer.TryWrite(Form)
+            && writer.TryWrite('\t')
+            && writer.TryWriteField(Lemma)
+            && writer.TryWrite('\t')
+            && writer.TryWrite(Pos)
+            && writer.TryWrite('\t')
+            && writer.TryWriteField(AltPos)
+            && writer.TryWrite('\t')
+            && writer.TryWriteField(Features)
+            && writer.TryWrite('\t')
+            && writer.TryWriteField(HeadIndex)
+            && writer.TryWrite('\t')
+            && writer.TryWriteField(Relation)
+            && writer.TryWrite("\t_\t") // DEPS
+            && writer.TryWriteField(Attributes)))
         {
             return false;
         }
 
-        if (destination.Length > written)
-        {
-            destination[written++] = '\t';
-        }
-        else
-        {
-            return false;
-        }
-
-        // FORM
-
-        if (!Form.TryFormat(destination[written..], out var cwForm, format, provider))
-        {
-            return false;
-        }
-
-        written += cwForm;
-
-        if (destination.Length > written)
-        {
-            destination[written++] = '\t';
-        }
-        else
-        {
-            return false;
-        }
-
-        // LEMMA
-
-        if (Lemma is not null)
-        {
-            if (!Lemma.Value.TryFormat(destination[written..], out var cwLemma, format, provider))
-            {
-                return false;
-            }
-
-            written += cwLemma;
-        }
-        else
-        {
-            if (destination.Length > written)
-            {
-                destination[written++] = '_';
-            }
-            else
-            {
-                return false;
-            }
-        }
-
-        if (destination.Length > written)
-        {
-            destination[written++] = '\t';
-        }
-        else
-        {
-            return false;
-        }
-
-        // UPOS
-
-        if (!Pos.Value.TryFormat(destination[written..], out var cwUpos, format, provider))
-        {
-            return false;
-        }
-
-        written += cwUpos;
-
-        if (destination.Length > written)
-        {
-            destination[written++] = '\t';
-        }
-        else
-        {
-            return false;
-        }
-
-        // XPOS
-
-        if (AltPos is not null)
-        {
-            if (!AltPos.Value.TryFormat(destination[written..], out var cwAltPos, format, provider))
-            {
-                return false;
-            }
-
-            written += cwAltPos;
-        }
-        else
-        {
-            if (destination.Length > written)
-            {
-                destination[written++] = '_';
-            }
-            else
-            {
-                return false;
-            }
-        }
-
-        if (destination.Length > written)
-        {
-            destination[written++] = '\t';
-        }
-        else
-        {
-            return false;
-        }
-
-        // FEATS
-
-        if (Features.Count > 0)
-        {
-            if (!Features.TryFormat(destination[written..], out var cwFeats, format, provider))
-            {
-                return false;
-            }
-
-            written += cwFeats;
-        }
-        else
-        {
-            if (destination.Length > written)
-            {
-                destination[written++] = '_';
-            }
-            else
-            {
-                return false;
-            }
-        }
-
-        if (destination.Length > written)
-        {
-            destination[written++] = '\t';
-        }
-        else
-        {
-            return false;
-        }
-
-        // HEAD
-
-        if (HeadIndex is not null)
-        {
-            if (!HeadIndex.Value.TryFormat(destination[written..], out var cwHead, format, provider))
-            {
-                return false;
-            }
-
-            written += cwHead;
-        }
-        else
-        {
-            if (destination.Length > written)
-            {
-                destination[written++] = '_';
-            }
-            else
-            {
-                return false;
-            }
-        }
-
-        if (destination.Length > written)
-        {
-            destination[written++] = '\t';
-        }
-        else
-        {
-            return false;
-        }
-
-        // DEPREL
-
-        if (Relation is not null)
-        {
-            if (!Relation.Value.TryFormat(destination[written..], out var cwRelation, format, provider))
-            {
-                return false;
-            }
-
-            written += cwRelation;
-        }
-        else
-        {
-            if (destination.Length > written)
-            {
-                destination[written++] = '_';
-            }
-            else
-            {
-                return false;
-            }
-        }
-
-        if (destination.Length > written)
-        {
-            destination[written++] = '\t';
-        }
-        else
-        {
-            return false;
-        }
-
-        // DEPS
-
-        if (destination.Length > written)
-        {
-            destination[written++] = '_';
-        }
-        else
-        {
-            return false;
-        }
-
-        if (destination.Length > written)
-        {
-            destination[written++] = '\t';
-        }
-        else
-        {
-            return false;
-        }
-
-        // MISC
-
-        if (Attributes.Count > 0)
-        {
-            if (!Attributes.TryFormat(destination[written..], out var cwAnnotations, format, provider))
-            {
-                return false;
-            }
-
-            written += cwAnnotations;
-        }
-        else
-        {
-            if (destination.Length > written)
-            {
-                destination[written++] = '_';
-            }
-            else
-            {
-                return false;
-            }
-        }
-
-        ConlluText.ThrowIfNotOneRow(destination[..written]);
-        charsWritten = written;
+        ConlluText.ThrowIfNotOneRow(writer.Written);
+        charsWritten = writer.Length;
         return true;
     }
 
