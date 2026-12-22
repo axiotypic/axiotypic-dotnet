@@ -92,11 +92,12 @@ public sealed class SymmetricProductTests
 
     [Theory]
     [InlineData(7, 5)]
+    [InlineData(1024, 5)]
     [InlineData(262145, 5)]
     [InlineData(524289, 2)]
-    public void RepeatedRowsRespectPanelBoundariesAndApplyBetaOnce(int length, int order)
+    public void RepeatedRowsRespectBlockBoundariesAndApplyBetaOnce(int length, int order)
     {
-        // One panel, multiple panels with a tail, and a vector pair above the packing budget.
+        // Part of a block, a whole one, and many with a last block of one row.
         var matrix = new ReadOnlyTensorSpan<double>([1, 2, 3, 4, 5], [length, order], [0, 1]);
         var result = new double[order * order];
         Array.Fill(result, 3.0);
@@ -107,6 +108,55 @@ public sealed class SymmetricProductTests
             {
                 Assert.Equal(2.0 * length * (i + 1) * (j + 1) - 1.5, result[i * order + j]);
             }
+        }
+    }
+
+    [Theory]
+    [InlineData(Triangle.Lower, false)]
+    [InlineData(Triangle.Upper, false)]
+    [InlineData(Triangle.Lower, true)]
+    [InlineData(Triangle.Upper, true)]
+    public void ManyBlocksReadOnlyTheSelectedTriangle(Triangle triangle, bool transpose)
+    {
+        // Two whole blocks and part of a third, with more vectors than one tile holds. Small integers keep every
+        // sum exact. The same storage serves as X or as its transpose.
+        const int length = 2500;
+        const int order = 35;
+        var data = new double[length * order];
+        for (var i = 0; i < data.Length; i++)
+        {
+            data[i] = (i * 7 + i / order * 5) % 37 - 18;
+        }
+
+        var matrix = transpose ? new ReadOnlyTensorSpan<double>(data, [order, length], [1, order])
+            : new ReadOnlyTensorSpan<double>(data, [length, order]);
+        var result = new double[order * (order + 1)];
+        Array.Fill(result, double.NaN);
+        var destination = new TensorSpan<double>(result, [order, order], [order + 1, 1]);
+        for (var i = 0; i < order; i++)
+        {
+            for (var j = 0; j <= i; j++)
+            {
+                (triangle == Triangle.Lower ? ref destination[i, j] : ref destination[j, i]) = 10 * i + j;
+            }
+        }
+
+        Matrix.SymmetricRankK(matrix, destination, 2, -3, triangle, transpose);
+        for (var i = 0; i < order; i++)
+        {
+            for (var j = 0; j <= i; j++)
+            {
+                var sum = 0.0;
+                for (var k = 0; k < length; k++)
+                {
+                    sum += data[k * order + i] * data[k * order + j];
+                }
+
+                Assert.Equal(2 * sum - 3 * (10 * i + j), destination[i, j]);
+                Assert.Equal(destination[i, j], destination[j, i]);
+            }
+
+            Assert.True(double.IsNaN(result[i * (order + 1) + order]));
         }
     }
 

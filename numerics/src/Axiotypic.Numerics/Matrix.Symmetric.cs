@@ -84,55 +84,64 @@ public static partial class Matrix
         return TensorViews.ReadLane(matrix, coordinates, dimension, scratch);
     }
 
-    // Pack a panel of vectors for reuse, reserving a spare vector for products
-    // outside that panel. A typical strided input is gathered just once.
+    private static void CopyVector<T>(in ReadOnlyTensorSpan<T> matrix, int dimension, int index, Span<T> destination)
+    {
+        // Adjacent entries, or a single one, come back as a view of the matrix.
+        var vector = GramVector(matrix, dimension, index, destination);
+        if (vector != destination)
+        {
+            vector.CopyTo(destination);
+        }
+    }
+
+    // Accumulate the products over blocks of each vector's entries, first copied to adjacent storage, and over
+    // a few vectors at a time so that they stay in cache. The unselected triangle of C is never read, so it holds
+    // the partial sums off the diagonal. That limits the workspace to BlockLength + 1 entries for each row of C:
+    // about a million entries up to order 1,024, and no more than C itself beyond that.
     private static void PackedGram<T>(in ReadOnlyTensorSpan<T> matrix, in TensorSpan<T> destination,
         int order, int length, int dimension, T alpha, T beta, Triangle triangle)
         where T : struct, IFloatingPointIeee754<T>
     {
-        var capacity = Math.Min(order, MatrixLanes<T>.MaxCopiedElements / length);
-        if (capacity < Math.Min(order, 2))
-        {
-            // Even a single pair exceeds the packing budget.
-            for (var i = 0; i < order; i++)
-            {
-                for (var j = 0; j <= i; j++)
-                {
-                    var sum = T.Zero;
-                    for (var k = 0; k < length; k++)
-                    {
-                        sum += dimension == 0 ? matrix[k, i] * matrix[k, j] : matrix[i, k] * matrix[j, k];
-                    }
-
-                    StoreSymmetric(destination, i, j, alpha * sum, beta, triangle);
-                }
-            }
-
-            return;
-        }
-
-        var width = capacity == order ? capacity : capacity - 1;
-        var buffer = ArrayPool<T>.Shared.Rent(capacity * length);
+        const int BlockLength = 1024;
+        const int TileOrder = 32;
+        var width = Math.Min(length, BlockLength);
+        var buffer = ArrayPool<T>.Shared.Rent(checked(order * (width + 1)));
         try
         {
-            for (var start = 0; start < order;)
+            var diagonal = buffer.AsSpan(order * width, order);
+            for (var start = 0; start < length;)
             {
-                var end = start + Math.Min(width, order - start);
-                for (var j = start; j < end; j++)
+                var end = start + Math.Min(width, length - start);
+                var block = width == length ? matrix
+                    : dimension == 0 ? matrix[start..end, ..] : matrix[.., start..end];
+                for (var i = 0; i < order; i++)
                 {
-                    GramVector(matrix, dimension, j, buffer.AsSpan((j - start) * length, length));
+                    CopyVector(block, dimension, i, buffer.AsSpan(i * width, end - start));
                 }
 
-                for (var i = start; i < order; i++)
+                for (var first = 0; first < order; first += TileOrder)
                 {
-                    ReadOnlySpan<T> left = i < end
-                        ? buffer.AsSpan((i - start) * length, length)
-                        : GramVector(matrix, dimension, i, buffer.AsSpan(width * length, length));
-                    var last = Math.Min(i, end - 1);
-                    for (var j = start; j <= last; j++)
+                    for (var i = first; i < order; i++)
                     {
-                        var right = buffer.AsSpan((j - start) * length, length);
-                        StoreSymmetric(destination, i, j, alpha * TensorPrimitives.Dot(left, right), beta, triangle);
+                        var left = buffer.AsSpan(i * width, end - start);
+                        var last = Math.Min(i, first + TileOrder - 1);
+                        for (var j = first; j <= last; j++)
+                        {
+                            var sum = TensorPrimitives.Dot<T>(left, buffer.AsSpan(j * width, end - start));
+                            if (start > 0)
+                            {
+                                sum += PartialSum(destination, diagonal, i, j, triangle);
+                            }
+
+                            if (end < length)
+                            {
+                                PartialSum(destination, diagonal, i, j, triangle) = sum;
+                            }
+                            else
+                            {
+                                StoreSymmetric(destination, i, j, alpha * sum, beta, triangle);
+                            }
+                        }
                     }
                 }
 
@@ -144,6 +153,10 @@ public static partial class Matrix
             ArrayPool<T>.Shared.Return(buffer, RuntimeHelpers.IsReferenceOrContainsReferences<T>());
         }
     }
+
+    private static ref T PartialSum<T>(in TensorSpan<T> destination, Span<T> diagonal, int i, int j,
+        Triangle triangle) =>
+        ref i == j ? ref diagonal[i] : ref triangle == Triangle.Lower ? ref destination[j, i] : ref destination[i, j];
 
     private static void StoreSymmetric<T>(in TensorSpan<T> destination, int i, int j, T product, T beta,
         Triangle triangle) where T : struct, IFloatingPointIeee754<T>
