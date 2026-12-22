@@ -57,6 +57,18 @@ public sealed class RankDiagnosticsTests
         }
     }
 
+    // The chains sit six apart, so the autocorrelations stay positive through every lag of the 250-draw halves.
+    // The references sum each lag directly to 40 digits. Bulk and tail then follow R posterior.
+    [Fact]
+    public void SeparatedChainsUseTheAutocovariancesAtEveryLag()
+    {
+        var chains = Enumerable.Range(0, 4).Select(j => Enumerable.Range(0, 500)
+            .Select(i => (double)((i / 4 + 2 * j) % 13 + (3 * i + j) % 4 + 6 * j)).ToArray()).ToArray();
+        Assert.Equal(5.79589287383857008, ChainDiagnostics.EffectiveSampleSize(chains), 10);
+        Assert.Equal(6.19749908448186663, ChainDiagnostics.BulkEffectiveSampleSize(chains), 10);
+        Assert.Equal(213.083111776564462, ChainDiagnostics.TailEffectiveSampleSize(chains), 10);
+    }
+
     [Theory]
     [InlineData(0, double.Epsilon)]
     [InlineData(1e16, 2)]

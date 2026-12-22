@@ -1,8 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.SignalProcessing;
 
 namespace Axiotypic.Bayesian;
 
@@ -14,6 +16,9 @@ namespace Axiotypic.Bayesian;
 /// </remarks>
 public static partial class ChainDiagnostics
 {
+    // Mixed chains need few lags. Past this many, one transform costs less than summing each lag.
+    private const int DirectLags = 64;
+
     /// <summary>Compares between- and within-chain variation after splitting each chain in half.</summary>
     public static double SplitRHat(ReadOnlyTensorSpan<double> chains) => Calculate(chains, false).RHat;
 
@@ -125,6 +130,7 @@ public static partial class ChainDiagnostics
     {
         // Truncate at the first non-positive pair and monotonise the retained
         // sequence. Keep one positive even lag at the truncation boundary.
+        double[]? all = null;
         double Rho(int lag)
         {
             if (lag == 0)
@@ -133,9 +139,16 @@ public static partial class ChainDiagnostics
             }
 
             var products = 0.0;
-            for (var i = 0; i < data.Length; i += n)
+            if (lag >= DirectLags)
             {
-                products += TensorPrimitives.Dot<double>(data.AsSpan(i, n - lag), data.AsSpan(i + lag, n - lag));
+                products = (all ??= LagProducts(data, n))[lag];
+            }
+            else
+            {
+                for (var i = 0; i < data.Length; i += n)
+                {
+                    products += TensorPrimitives.Dot<double>(data.AsSpan(i, n - lag), data.AsSpan(i + lag, n - lag));
+                }
             }
 
             return 1 - (within - products / data.Length) / variance;
@@ -172,6 +185,30 @@ public static partial class ChainDiagnostics
         }
 
         return data.Length / Math.Max(tau, 1 / Math.Log10(data.Length));
+    }
+
+    // Sums the products of each row with itself at every lag. Chains that disagree keep the autocorrelation
+    // positive to the last lag, where direct sums would take quadratic time.
+    private static double[] LagProducts(double[] data, int n)
+    {
+        // Zeros after each row keep the ends from wrapping around.
+        var plan = RealFourierPlan.Create(checked((int)BitOperations.RoundUpToPowerOf2(2 * (uint)n)));
+        var padded = new double[plan.Length];
+        var spectrum = new Complex[plan.SpectrumLength];
+        var power = new Complex[plan.SpectrumLength];
+        for (var i = 0; i < data.Length; i += n)
+        {
+            data.AsSpan(i, n).CopyTo(padded);
+            plan.Forward(padded, spectrum);
+            for (var k = 0; k < power.Length; k++)
+            {
+                var (real, imaginary) = (spectrum[k].Real, spectrum[k].Imaginary);
+                power[k] += real * real + imaginary * imaginary;
+            }
+        }
+
+        plan.Inverse(power, padded);
+        return padded;
     }
 
     /// <summary>Estimates ESS for a self-normalised weighted mean using one weight per draw.</summary>
