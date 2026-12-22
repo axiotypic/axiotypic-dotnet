@@ -51,9 +51,10 @@ Writing the signatures raised the points below, which no page had settled. All n
 
 The geometry, transform and path types came with D1, in pull request
 [11](https://github.com/axiotypic/axiotypic-dotnet/pull/11). The color, pen and picture types came with D2, in pull
-request [23](https://github.com/axiotypic/axiotypic-dotnet/pull/23), and the SVG writer with D3. None of them has a stub
-here, and the check uses the real library. D1 chose `first.Then(second)`, angles in degrees and a fill rule given to the
-`PathBuilder` constructor, and the examples here use all three.
+request [23](https://github.com/axiotypic/axiotypic-dotnet/pull/23). The SVG writer came with D3, in pull request
+[28](https://github.com/axiotypic/axiotypic-dotnet/pull/28). None of them has a stub here, and the check uses the
+real library. D1 chose `first.Then(second)`, angles in degrees and a fill rule given to the `PathBuilder` constructor,
+and the examples here use all three.
 
 D2 also added to the approved signatures. Each `PictureBuilder` method that takes a span now has an overload that takes
 an array, because F# does not convert an array written inside a call to a span. The owner approved this on
