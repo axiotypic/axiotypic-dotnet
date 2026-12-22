@@ -224,13 +224,11 @@ that. Record the result here either way.
 
 ### Result of the reader trial
 
-**Recommendation: own the reader.** This waits for approval by the owner of the reader decision, who
-is not named yet. Until then the other pages still describe OpenFontSharp.
+**Recommendation: own the reader.** The other pages describe OpenFontSharp until this is accepted.
 
-The trial ran on 22 December 2026 on Linux x64. An AI assistant wrote and tested the reader in
-less than a day, not the planned week, and no engineer has reviewed it. The reader is one file
-with 284 lines of code, no package and no unsafe code. The trial added Inter to the five pinned faces.
-The code is in the description of pull request [5](https://github.com/axiotypic/axiotypic-dotnet/pull/5).
+The trial ran on 22 December 2026 on Linux x64, with the five pinned faces and Inter. The prototype
+is one file with 284 lines of code. It uses no package and no unsafe code, and its source is in the
+description of pull request [5](https://github.com/axiotypic/axiotypic-dotnet/pull/5).
 
 | Check | Result |
 | --- | --- |
@@ -247,7 +245,7 @@ The code is in the description of pull request [5](https://github.com/axiotypic/
 OpenFontSharp is the reference that keeps the code-page tables. The same client without it does
 not contain them.
 
-There are no open defects against these checks. Two choices need a decision in T5.
+The prototype has no open defects against these checks. T5 settles two choices.
 
 * **Scaled component offsets.** Engines disagree about a component whose offset is scaled with it.
   The trial follows HarfBuzz. FreeType and OpenFontSharp both give other positions. None of the
@@ -255,11 +253,10 @@ There are no open defects against these checks. Two choices need a decision in T
 * **Damaged glyphs.** The trial checks the tables on load and each outline when it is requested. A
   font with one damaged glyph therefore loads, and only that glyph fails.
 
-The remaining work is the public API and its documentation, a review by an engineer, the test
-suite with the constructed font and damaged files, and runs on the other platforms. We judge
-that this fits the lower half of the estimate, 2 to 3 weeks. That is a judgment, not a
-measurement. We would also maintain the reader ourselves, including any later variable, CFF or
-color font support.
+Before the reader can ship, it needs a public API with documentation, an engineering review, a test
+suite with the constructed font and damaged files, and runs on every supported platform. We estimate
+2 to 3 weeks, the lower half of the range above. Owning the reader also means maintaining it,
+including any later support for variable, CFF or color fonts.
 
 The narrow prototype is small because it delegates lookups and leaves hard cases visible. A
 general-purpose implementation entails several independently testable workstreams.
