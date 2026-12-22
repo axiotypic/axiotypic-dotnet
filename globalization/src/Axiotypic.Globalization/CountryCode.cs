@@ -13,7 +13,11 @@ namespace Axiotypic.Globalization;
 /// The ISO 3166-1 alpha-2 code for a country. Only officially assigned and
 /// user-assigned codes are valid values.
 /// </summary>
-[ComparableValue]
+/// <remarks>
+/// An instance created with <see langword="default"/> holds no code. Formatting, serializing or converting it throws
+/// an <see cref="InvalidOperationException"/>. Compare a value with <see langword="default"/> to test for one.
+/// </remarks>
+[ComparableValue(RejectDefault = true)]
 [JsonConverter(typeof(JsonUtf8SpanSerializableValueConverter<CountryCode, AsciiChar2>))]
 [StructLayout(LayoutKind.Sequential)]
 public readonly partial struct CountryCode : IComparableValue<CountryCode, AsciiChar2>, IUtf8SpanSerializable<CountryCode>
@@ -97,7 +101,7 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// </summary>
     public char[] ToCharArray()
     {
-        return _value.ToCharArray();
+        return __GetInitializedValue().ToCharArray();
     }
 
     /// <summary>
@@ -105,7 +109,7 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// </summary>
     public string ToStringLower()
     {
-        return _value.ToStringLower();
+        return __GetInitializedValue().ToStringLower();
     }
 
     /// <summary>
@@ -113,7 +117,7 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// </summary>
     public string ToStringUpper()
     {
-        return _value.ToStringUpper();
+        return __GetInitializedValue().ToStringUpper();
     }
 
     /// <summary>
@@ -131,7 +135,7 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// </summary>
     public AsciiChar2 ToAsciiChar2()
     {
-        return _value;
+        return __GetInitializedValue();
     }
 
     /// <summary>

@@ -136,6 +136,21 @@ public class CountryCodeTests
     }
 
     [Fact]
+    public void Default_ThrowsWhenRead()
+    {
+        var code = default(CountryCode);
+
+        _ = Assert.Throws<InvalidOperationException>(() => code.ToString());
+        _ = Assert.Throws<InvalidOperationException>(() => code.ToStringLower());
+        _ = Assert.Throws<InvalidOperationException>(() => code.ToStringUpper());
+        _ = Assert.Throws<InvalidOperationException>(() => code.ToCharArray());
+        _ = Assert.Throws<InvalidOperationException>(() => code.ToAsciiChar2());
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(code));
+        Assert.Equal(default, code);
+        Assert.NotEqual(CountryCode.UnitedKingdom, code);
+    }
+
+    [Fact]
     public void EqualValuesAreEqual()
     {
         var v1 = CountryCode.Parse("GB", CultureInfo.InvariantCulture);

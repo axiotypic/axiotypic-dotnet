@@ -54,6 +54,17 @@ public class CountryCode3Tests
         Assert.Equal(v1, v3);
     }
 
+    [Fact]
+    public void Default_ThrowsWhenRead()
+    {
+        var code = default(CountryCode3);
+
+        _ = Assert.Throws<InvalidOperationException>(() => code.ToString());
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(code));
+        Assert.Equal(default, code);
+        Assert.NotEqual(CountryCode3.UnitedKingdom, code);
+    }
+
     public static TheoryData<AsciiChar3> OfficiallyAssignedAlpha3Codes
     {
         get

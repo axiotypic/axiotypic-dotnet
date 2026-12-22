@@ -58,6 +58,17 @@ public sealed class LanguageCode2Tests
         Assert.Equal(code.GetRepeatableHashCode(), LanguageCode2.English.GetRepeatableHashCode());
     }
 
+    [Fact]
+    public void Default_ThrowsWhenRead()
+    {
+        var code = default(LanguageCode2);
+
+        _ = Assert.Throws<InvalidOperationException>(() => code.ToString());
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(code));
+        Assert.Equal(default, code);
+        Assert.NotEqual(LanguageCode2.English, code);
+    }
+
     [Theory]
     [InlineData("zz")]
     [InlineData("sh")] // Serbo-Croatian, which ISO withdrew
