@@ -198,8 +198,10 @@ public static class HierarchicalClustering
                     throw new OverflowException("The Ward linkage distance exceeds the range of double.");
                 }
 
-                // A mutual nearest-neighbour merge cannot decrease either cluster's minimum distance.
-                return Math.Max(height, distance);
+                // The merged clusters were mutual nearest neighbors, so the exact distance is at least min(x, y).
+                // Rounding can take it lower, even below the height of cluster k, and a parent would then sort
+                // before its child.
+                return Math.Max(Math.Min(x, y), distance);
         }
     }
 }

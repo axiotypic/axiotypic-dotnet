@@ -81,6 +81,41 @@ public sealed class HierarchicalClusteringTests
             new ReadOnlyTensorSpan<double>(values, [3, 1]), LinkageMethod.Ward));
     }
 
+    [Fact]
+    public void WardKeepsParentsAboveTheirChildrenWhenRowsAreNearlyEquidistant()
+    {
+        // The rows are unit vectors, longer by a few rounding steps. Every distance is within a few steps of √2, so
+        // the order of the merges depends on how the linkage distances round.
+        int[] steps =
+        [
+            10, 13, 15, 12, 14, 9, 12, 1, 0, 15, 14, 12, 1, 6, 13, 12, 3, 3, 12, 12, 15, 4, 13, 5, 13, 15, 5, 4,
+        ];
+        var n = steps.Length;
+        var rows = new double[n * n];
+        for (var i = 0; i < n; i++)
+        {
+            rows[i * n + i] = 1 + steps[i] * Math.ScaleB(1, -52);
+        }
+
+        var tree = HierarchicalClustering.Fit(new ReadOnlyTensorSpan<double>(rows, [n, n]), LinkageMethod.Ward);
+        var counts = new int[2 * n - 1];
+        Array.Fill(counts, 1, 0, n);
+        var children = new List<int>();
+        for (var i = 0; i < tree.Merges.Length; i++)
+        {
+            var merge = tree.Merges[i];
+            Assert.InRange(merge.Right, merge.Left + 1, n + i - 1);
+            Assert.Equal(counts[merge.Left] + counts[merge.Right], merge.Count);
+            Assert.True(i == 0 || merge.Distance >= tree.Merges[i - 1].Distance);
+            counts[n + i] = merge.Count;
+            children.AddRange([merge.Left, merge.Right]);
+        }
+
+        // Every node but the root has one parent.
+        Assert.Equal(Enumerable.Range(0, 2 * n - 2), children.Order());
+        Assert.Equal(Enumerable.Range(0, n), tree.Leaves.ToArray().Order());
+    }
+
     [Theory]
     [InlineData(LinkageMethod.Average)]
     [InlineData(LinkageMethod.Weighted)]
