@@ -4,6 +4,7 @@
 namespace Axiotypic.Bayesian.FSharp
 
 open System
+open System.Numerics
 open Axiotypic.Modeling
 open Axiotypic.Bayesian
 
@@ -70,6 +71,10 @@ module ModelProgram =
     let observeValues name (likelihood: Normal) (observed: float array) =
         let data = Array.copy observed
         Step(fun context -> context.Observe(name, likelihood, ReadOnlySpan<float>(data)))
+
+    let observeNumeric name (likelihood: Normal) (observed: 'T array) =
+        let data = Array.copy observed
+        Step(fun context -> context.Observe<'T>(name, likelihood, ReadOnlySpan<'T>(data)))
 
     let observeBetaBinomial name (likelihood: BetaBinomial) (counts: BinomialResponse) =
         Step(fun context -> context.Observe(name, likelihood, counts))
