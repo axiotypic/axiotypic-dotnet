@@ -19,6 +19,7 @@ public sealed class HypothesisTestExactTests
     public static TheoryData<SampleKind> Kinds => [.. Enum.GetValues<SampleKind>()];
 
     [Theory]
+    [Trait("Tier", "Slow")]
     [MemberData(nameof(Kinds))]
     public void OneSample_MatchesTheExactAnswer(SampleKind kind)
     {
@@ -62,6 +63,7 @@ public sealed class HypothesisTestExactTests
     }
 
     [Theory]
+    [Trait("Tier", "Slow")]
     [MemberData(nameof(Kinds))]
     public void TwoSample_MatchesTheExactAnswer(SampleKind kind)
     {

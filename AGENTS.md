@@ -4,7 +4,8 @@ This repository is public. Never add a private feed, package, workflow, URL, iss
 identifier, and never commit a secret.
 
 - **Build and test:** `dotnet build Axiotypic.slnx` and `dotnet test --solution Axiotypic.slnx`, with the
-  SDK that `global.json` names.
+  SDK that `global.json` names. While you work, run the [fast tests](README.md#run-the-fast-tests-while-you-work) of a
+  family, and mark a test that is slow or needs a server or another program.
 - **Spelling and lint:** use US English in documentation, comments and names. Run `pnpm install`, then `pnpm lint`,
   for F# formatting, Markdown, Python, R, YAML and PowerShell. Add a correct word to `cspell.config.yaml` rather than
   reword to avoid it.
@@ -13,12 +14,16 @@ identifier, and never commit a secret.
 - **Public API:** the build checks each published library, and any that drafts its API, against an
   [API baseline](README.md#public-api-baselines). Record every change there. Only a release edits
   `PublicAPI.Shipped.txt`.
+- **Scripts:** write a new script in C# as a [file-based app](README.md#write-a-script), not in PowerShell. Test its
+  logic in `eng/test/Axiotypic.Engineering.Tests`.
 - **Python:** use uv, with a `pyproject.toml` and a committed `uv.lock`. Never use pip or a
   `requirements.txt`. The .NET build and tests must not need Python.
 - **Warnings are errors.** Fix the code rather than suppress a rule. Where a suppression is right, keep it
   narrow and say why.
 - **Formatting:** the build enforces `.editorconfig` for C#, and `pnpm lint` checks F#. Before you commit, run
-  `dotnet format Axiotypic.slnx`, then `dotnet tool restore` and `dotnet fantomas .`.
+  `dotnet build Axiotypic.slnx` in the default Debug configuration, then `dotnet format Axiotypic.slnx`,
+  `dotnet tool restore` and `dotnet fantomas .`. Without the source generators that the build makes, `dotnet format`
+  adds methods that throw.
 - **Tasks:** the [tracking issue](https://github.com/axiotypic/axiotypic-dotnet/issues/32) holds tasks, order and
   status. Do not record progress in `docs/`.
 - **Workflows:** pin each action to a full commit SHA, with its release in a comment:

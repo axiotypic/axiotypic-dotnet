@@ -11,6 +11,7 @@ public class SelectionTests
     private static readonly int[] s_lengths = [1, 2, 3, 31, 32, 33, 34, 63, 100, 101, 1_000, 1_001];
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void Place_PutsTheElementsWhereASortWould()
     {
         foreach (var length in s_lengths)
@@ -46,6 +47,7 @@ public class SelectionTests
     }
 
     [Theory]
+    [Trait("Tier", "Slow")]
     [InlineData(MedianMethod.MeanOfMiddleTwo)]
     [InlineData(MedianMethod.SmallerOfMiddleTwo)]
     [InlineData(MedianMethod.LargerOfMiddleTwo)]

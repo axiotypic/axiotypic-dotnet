@@ -52,6 +52,7 @@ let ``the shared decimal API is callable directly`` () =
     Assert.Equal(0.75M, (nonNull result).Amount)
 
 [<Theory>]
+[<Trait("Tier", "Functional")>]
 [<InlineData("SecondsAsMinutes.fsx", "(8,45): error FS0001")>]
 [<InlineData("MassAsTime.fsx", "(8,45): error FS0001")>]
 [<InlineData("ForgedBinding.fsx", "(8,1): error FS0800")>]

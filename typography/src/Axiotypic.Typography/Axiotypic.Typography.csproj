@@ -6,4 +6,9 @@
     <IsPackable>false</IsPackable>
     <RequireDocumentation>true</RequireDocumentation>
   </PropertyGroup>
+
+  <!-- An unchanged copy of another project's source, which does not compile here on its own. See PROVENANCE.txt there. -->
+  <ItemGroup>
+    <Compile Remove="Internal/SharpAstro/**/*.cs" />
+  </ItemGroup>
 </Project>

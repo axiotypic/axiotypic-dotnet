@@ -51,6 +51,8 @@ module ModelProgram =
     let parameterOn name dimension prior = Step(fun context -> context.Parameter(name, prior, dimension))
     let parameterBy name groups prior = Step(fun context -> context.Parameter(name, prior, Dimension.ForGroups(groups)))
     let halfNormal name scale = Step(fun context -> context.HalfNormal(name, scale))
+    let halfNormalExpr name (scale: Expr) = Step(fun context -> context.HalfNormal(name, scale))
+    let halfNormalOn name dimension (scale: Expr) = Step(fun context -> context.HalfNormal(name, scale, dimension))
     let deterministic name value = Step(fun context -> context.Deterministic(name, value))
 
     let observeValues name (likelihood: Normal) (observed: float array) =

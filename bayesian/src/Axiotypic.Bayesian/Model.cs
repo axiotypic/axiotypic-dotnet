@@ -159,11 +159,30 @@ public sealed partial class Model
             throw new ArgumentOutOfRangeException(nameof(scale));
         }
 
+        return HalfNormal(name, Expr.Constant(scale));
+    }
+
+    /// <summary>Declares independent positive values on the log scale, with a common or elementwise half-normal scale.</summary>
+    /// <remarks>
+    /// The scale can depend on parameters that are already declared. It is the standard deviation of the normal
+    /// distribution before the sign is dropped. Without a dimension this declares one value.
+    /// </remarks>
+    public Expr HalfNormal(string name, Expr scale, Dimension? dimension = null)
+    {
+        ArgumentNullException.ThrowIfNull(scale);
+        if (scale.Operation == Operation.Constant && Array.Exists(scale.Data!, x => x <= 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(scale));
+        }
+
         var prior = new Normal(0, scale);
-        var logValue = Declare(name, null, ParameterTransform.Log, prior: prior);
-        var value = Functions.Exp(logValue);
-        AddFactor(prior.LogDensity(value) + Math.Log(2) + logValue);
-        return value;
+        var count = dimension?.Length ?? 1;
+        prior.Validate(_owner, count, dimension);
+        var logValues = Declare(name, dimension, ParameterTransform.Log, prior: prior);
+        var values = Functions.Exp(logValues);
+        // Each value has its own factor of two and its own change of variables, d exp(u) / du = exp(u).
+        AddFactor(prior.LogDensity(values) + (count * Math.Log(2)) + Functions.Sum(logValues));
+        return values;
     }
 
     /// <summary>Declares a Gaussian coefficient vector in schema order.</summary>

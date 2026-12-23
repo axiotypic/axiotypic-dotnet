@@ -50,4 +50,4 @@ jobs:
 
       # The examples are in Markdown, and CI does not build a change to Markdown alone.
       - name: Compile the plotting examples against the contract signatures
-        run: pwsh docs/plotting-contracts/Check.ps1
+        run: dotnet run --file docs/plotting-contracts/Check.cs

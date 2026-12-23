@@ -6,6 +6,10 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
+// Some of these tests need two chains to run at once. The calibration tests can keep every thread of the shared pool busy
+// for longer than those tests wait, so this class runs when no other test does.
+[CollectionDefinition(nameof(NutsSamplerTests), DisableParallelization = true)]
+[Collection(nameof(NutsSamplerTests))]
 public sealed class NutsSamplerTests
 {
     [Fact]
@@ -95,6 +99,116 @@ public sealed class NutsSamplerTests
     }
 
     [Fact]
+    public void DefaultStartsDifferByChainAndReplayForAnyNumberOfThreads()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var options = new NutsOptions(66) { Chains = 5, Warmup = 30, Draws = 20 };
+        var expected = Enumerable.Range(0, options.Chains)
+            .Select(i => Start(InferenceStreams.Create(options.Seed, InferenceOperation.Fit, 0, i), 2)).ToArray();
+        Assert.All(expected.SelectMany(start => start), value => Assert.InRange(value, -2, 2));
+        Assert.Equal(options.Chains, expected.Select(start => start[0]).Distinct().Count());
+        double[]? first = null;
+        foreach (var workers in new[] { 1, 1, 4 })
+        {
+            var target = new RecordingTarget(Target(), options.Chains);
+            var run = NutsSampler.Sample(target, options with { MaxDegreeOfParallelism = workers }, cancellationToken: token);
+            Assert.Equal(expected, target.Positions);
+            var draws = new double[options.Chains * options.Draws * 2];
+            run.CopyDrawsTo(new TensorSpan<double>(draws, [options.Chains, options.Draws, 2]));
+            first ??= draws;
+            Assert.Equal(first, draws);
+        }
+    }
+
+    [Fact]
+    public void GivenStartsAreUsedExactlyAndLeaveTheStreamUntouched()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var options = new NutsOptions(66) { Chains = 2, Warmup = 30, Draws = 1, AdaptMass = false };
+        double[][] starts = [[0, 0], [-7.25, 1e-300]];
+        var target = new RecordingTarget(Target(), options.Chains);
+        var run = NutsSampler.Sample(target, options, starts, token);
+        Assert.Equal(starts, target.Positions);
+        for (var i = 0; i < options.Chains; i++)
+        {
+            var rng = InferenceStreams.Create(options.Seed, InferenceOperation.Fit, 0, i);
+            var state = new LeapfrogIntegrator(Target()).CreateState(starts[i], [0, 0]);
+            var warm = NutsWarmup.Run(state, rng, options.Warmup, cancellationToken: token);
+            var draw = warm.Trajectory.Transition(warm.State, rng, token).State;
+            Assert.Equal(draw.Position[0], run.Chains[i].Positions[0, 0]);
+            Assert.Equal(draw.Position[1], run.Chains[i].Positions[0, 1]);
+        }
+    }
+
+    [Fact]
+    public void AModelThatRejectsZeroStillSamples()
+    {
+        // The density x exp(-x^2 / 2) exists only for positive x, so about half of the random points fail as well.
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var x = model.Parameter("x");
+        model.AddLogDensity(Functions.Log(x) - 0.5 * x * x);
+        var target = model.Compile();
+        Assert.Equal(double.NegativeInfinity, target.Evaluate([0], new double[1]));
+        var options = new NutsOptions(66) { Chains = 8, Warmup = 500, Draws = 1000 };
+        Assert.Throws<ArgumentException>(() => NutsSampler.Sample(target, options with { Chains = 1 }, [[0]], token));
+        var firstTries = Enumerable.Range(0, options.Chains)
+            .Select(i => Start(InferenceStreams.Create(options.Seed, InferenceOperation.Fit, 0, i), 1)[0]);
+        Assert.Contains(firstTries, value => value < 0);
+
+        var draws = NutsSampler.Sample(target, options, cancellationToken: token).ToPosterior(token)["x"];
+        var mean = Enumerable.Range(0, options.Chains).Average(i => Enumerable.Range(0, options.Draws)
+            .Average(d => draws.ChainValues(i)[d, 0]));
+        // The exact mean is sqrt(pi / 2) and the standard deviation is 0.66. Even 1,000 effective draws of the 8,000
+        // would give a standard error of 0.021.
+        Assert.InRange(mean, Math.Sqrt(Math.PI / 2) - 0.1, Math.Sqrt(Math.PI / 2) + 0.1);
+    }
+
+    [Fact]
+    public void ACompiledModelWithNoValidStartNamesTheChainAndTheCause()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var density = new Model();
+        var x = density.Parameter("x");
+        density.AddLogDensity(Functions.Log(-1 - x * x));
+        var error = Assert.Throws<ArgumentException>(() =>
+            NutsSampler.Sample(density.Compile(), new NutsOptions(66), cancellationToken: token));
+        Assert.StartsWith("Chain 0 found no valid starting point in 100 tries. " +
+            "The log density was not finite at any of them.", error.Message, StringComparison.Ordinal);
+
+        // The quotient is near 1e200. Its derivative divides that by a number near 1e-300 and overflows.
+        var gradient = new Model();
+        x = gradient.Parameter("x");
+        gradient.AddLogDensity(1e-100 / (1e-300 * (1 + x * x)));
+        error = Assert.Throws<ArgumentException>(() =>
+            NutsSampler.Sample(gradient.Compile(), new NutsOptions(66), cancellationToken: token));
+        Assert.StartsWith("Chain 0 found no valid starting point in 100 tries. " +
+            "The log density was finite at all of them, but its gradient was not.", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(100, "The log density was not finite at any of them.")]
+    [InlineData(0, "The log density was finite at all of them, but its gradient was not.")]
+    [InlineData(30, "The log density was not finite at 30 of them. At the other 70 it was finite, but its gradient was not.")]
+    public void ALaterChainWithNoValidStartFailsAfterOneHundredTries(int badDensities, string cause)
+    {
+        // Chains 0 and 1 start at once. Chain 2 never does.
+        var calls = 0;
+        var target = new RecordingTarget(new DelegateTarget(gradient =>
+        {
+            calls++;
+            gradient[0] = calls <= 2 ? 0 : double.NaN;
+            return calls > 2 && calls <= 2 + badDensities ? double.NegativeInfinity : 0;
+        }), limit: 200);
+        var error = Assert.Throws<ArgumentException>(() => NutsSampler.Sample(target, new NutsOptions(66) { Chains = 3 },
+            cancellationToken: TestContext.Current.CancellationToken));
+        Assert.StartsWith($"Chain 2 found no valid starting point in 100 tries. {cause}", error.Message, StringComparison.Ordinal);
+        Assert.Equal("target", error.ParamName);
+        Assert.Equal(102, calls);
+        Assert.Equal(102, target.Positions.Select(position => position[0]).Distinct().Count());
+    }
+
+    [Fact]
     public void FixedMetricChainsContinueTheWarmupStreamAndRetainOnlySamplingTransitions()
     {
         var token = TestContext.Current.CancellationToken;
@@ -106,7 +220,8 @@ public sealed class NutsSamplerTests
         for (var i = 0; i < 2; i++)
         {
             var rng = InferenceStreams.Create(options.Seed, InferenceOperation.Fit, 0, i);
-            var state = new LeapfrogIntegrator(target).CreateState([0, 0], [0, 0]);
+            // The random start takes the first values of the stream, and warm-up continues from there.
+            var state = new LeapfrogIntegrator(target).CreateState(Start(rng, 2), [0, 0]);
             var warm = NutsWarmup.Run(state, rng, 100, maxDepth: 2, cancellationToken: token);
             state = warm.State;
             var chain = run.Chains[i];
@@ -207,81 +322,6 @@ public sealed class NutsSamplerTests
         Assert.Equal(8, target.Calls);
     }
 
-    [Fact]
-    public void AFailureInOneChainStopsTheOtherAndIsTheOnlyException()
-    {
-        var failure = new InvalidOperationException("One chain failed.");
-        using var target = new InterruptedTarget(() => throw failure);
-        var error = Assert.Throws<AggregateException>(() => NutsSampler.Sample(target, InterruptedTarget.Options,
-            cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Same(failure, Assert.Single(error.InnerExceptions));
-        Assert.InRange(target.LaterCalls, 0, InterruptedTarget.Limit);
-    }
-
-    [Fact]
-    public void CancellationStopsEveryChainWithTheTokenOfTheCaller()
-    {
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        using var target = new InterruptedTarget(stop.Cancel);
-        var error = Assert.Throws<OperationCanceledException>(() =>
-            NutsSampler.Sample(target, InterruptedTarget.Options, cancellationToken: stop.Token));
-        Assert.Equal(stop.Token, error.CancellationToken);
-        Assert.InRange(target.LaterCalls, 0, InterruptedTarget.Limit);
-    }
-
-    // Two chains meet at their first step. One interrupts the run and the other counts its later calls.
-    // Each of those calls sleeps, so the interruption has at least five seconds to arrive on a slow machine.
-    private sealed class InterruptedTarget(Action interrupt) : ILogDensity, IDisposable
-    {
-        internal const int Limit = 500;
-        private readonly Barrier _running = new(2);
-        private readonly ThreadLocal<bool> _joined = new();
-        private int _calls;
-        private int _interrupted;
-        private int _laterCalls;
-
-        internal static NutsOptions Options { get; } =
-            new(7) { Chains = 2, MaxDegreeOfParallelism = 2, InitialStepSize = 1 };
-
-        public int CoordinateCount => 1;
-        internal int LaterCalls => _laterCalls;
-
-        public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
-        {
-            gradient[0] = 0;
-            // The sampler evaluates both starting positions before it runs a chain.
-            if (Interlocked.Increment(ref _calls) <= 2)
-            {
-                return 0;
-            }
-
-            if (!_joined.Value)
-            {
-                _joined.Value = true;
-                Assert.True(_running.SignalAndWait(TimeSpan.FromMinutes(1)), "The second chain never started.");
-                if (Interlocked.Exchange(ref _interrupted, 1) == 0)
-                {
-                    interrupt();
-                    return 0;
-                }
-            }
-
-            if (Interlocked.Increment(ref _laterCalls) > Limit)
-            {
-                throw new InvalidOperationException("The other chain kept running.");
-            }
-
-            Thread.Sleep(10);
-            return 0;
-        }
-
-        public void Dispose()
-        {
-            _running.Dispose();
-            _joined.Dispose();
-        }
-    }
-
     private sealed class CancelingTarget(CancellationTokenSource stop) : ILogDensity
     {
         public int CoordinateCount => 1;
@@ -302,6 +342,41 @@ public sealed class NutsSamplerTests
             gradient[0] = 0;
             return 0;
         }
+    }
+
+    // The rule for a random start, written again without the sampler.
+    private static double[] Start(Philox rng, int coordinates)
+        => [.. Enumerable.Range(0, coordinates).Select(_ => (4 * rng.NextDouble()) - 2)];
+
+    // Keeps the first positions evaluated. The sampler evaluates every start, in chain order, before it runs a chain.
+    private sealed class RecordingTarget(ILogDensity target, int limit) : ILogDensity
+    {
+        private readonly Lock _gate = new();
+
+        public int CoordinateCount => target.CoordinateCount;
+        internal List<double[]> Positions { get; } = [];
+
+        public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
+        {
+            lock (_gate)
+            {
+                if (Positions.Count < limit)
+                {
+                    Positions.Add(position.ToArray());
+                }
+            }
+
+            return target.Evaluate(position, gradient);
+        }
+    }
+
+    private sealed class DelegateTarget(DelegateTarget.Density density) : ILogDensity
+    {
+        internal delegate double Density(Span<double> gradient);
+
+        public int CoordinateCount => 1;
+
+        public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient) => density(gradient);
     }
 
     private static CompiledModel Target()

@@ -72,6 +72,7 @@ public sealed class ExactStatisticsTests
     }
 
     [Theory]
+    [Trait("Tier", "Slow")]
     [MemberData(nameof(Kinds))]
     public void Shape_MatchesTheExactAnswer(SampleKind kind)
     {
@@ -118,6 +119,7 @@ public sealed class ExactStatisticsTests
     }
 
     [Theory]
+    [Trait("Tier", "Slow")]
     [MemberData(nameof(Kinds))]
     public void Quantiles_MatchTheirDefinitions(SampleKind kind)
     {
