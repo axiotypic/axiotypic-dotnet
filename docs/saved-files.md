@@ -39,7 +39,9 @@ lists the arrays, then the arrays themselves with no gaps. Our manifest and chec
 arrays go in order of value size, largest first. A program can then read each value in place.
 
 **One reader and one writer.** They belong in `Axiotypic.Numerics`, which all four libraries use, and stay internal.
-Four copies of the code that handles untrusted lengths would drift apart.
+Four copies of the code that handles untrusted lengths would drift apart. Two small types are public, because callers of
+every library need them: `SavedFileLimits` sets the [limits](#limits), and `SavedTrainingData` gives the
+[training data](#training-data) value.
 
 **Checksum.** It finds accidental damage, such as one changed bit in a coefficient. It does not show who wrote the
 file. Other safetensors readers ignore it. If another tool saves the file again, our reader can reject it.
@@ -111,7 +113,8 @@ fit of 16 made-up rows.
 ```
 
 The header of this file lists `coefficients` with shape `[4]`. It lists `covariance` and `covarianceFactor` with shape
-`[4, 4]`. S4 and S5 settle the fields inside `schema` and `content`.
+`[4, 4]`. [Who owns the schema](#who-owns-the-schema) lists the fields inside `schema`. S5 settles the other fields
+inside `content`.
 
 **Strict reading.** The reader rejects an unknown, repeated, missing or null field, a comment, and text that is not
 valid Unicode. The writer leaves out an optional field that has no value. It rejects unpaired surrogates, which are
@@ -145,8 +148,9 @@ predictions could not be equal bit for bit.
   the bytes.
 - **Order of values:** row-major, so the last index changes fastest. Draws have the shape `[chain, draw, element]`.
 - **Shape:** one to eight dimensions, each at least 1. A single number goes in the manifest.
-- **Names:** 1 to 200 ASCII letters, digits, `.`, `-` and `_`, unique in the file. `manifest` and `sha256` are taken. A
-  name is only a label and never a file path. Names that users choose, such as `β`, stay in the manifest.
+- **Names:** 1 to 200 ASCII letters, digits, `.`, `-` and `_`, unique in the file. `manifest`, `sha256` and
+  `__metadata__` are taken. Safetensors gives the last one its own meaning in the header. A name is only a label and
+  never a file path. Names that users choose, such as `β`, stay in the manifest.
 - **References:** `content` refers to an array as `{ "array": "name" }`. Each of the model's arrays is used exactly
   once.
 - **Large integers:** ridge models need integers with no fixed size. A `uint8` array holds their bytes, two's
@@ -239,8 +243,10 @@ defaults also loads with them.
 | Manifest | 16 MiB | About 430,000 keys of 36 characters, the length of a UUID. The parser needs more memory than the text: a trial with the worst case took 192 MiB. |
 | Header | 2 MiB | 4,096 arrays with the longest names and shapes need about 1.4 MiB |
 | Nesting in the manifest | 16 levels | The deepest planned file is a pipeline that embeds a varying block, at 11 levels |
-| Arrays in a file | 4,096 | About 1,000 model variables with four arrays each |
+| Arrays in a file | 4,096, with the manifest and the checksum | About 1,000 model variables with four arrays each |
 | Columns in a design | 100,000 | The covariance of that many coefficients would need 80 GB |
+
+The limit on columns also covers the total width of all varying blocks, because many blocks can share one wide design.
 
 An array also cannot have more elements than a .NET array allows, which is 2,147,483,591.
 
@@ -263,10 +269,18 @@ size, a shift or a number of steps, such as an exponent.
 
 - **Saving** something unsupported throws `NotSupportedException`.
 - **Loading** a bad file throws `FormatException`. Both messages start with a fixed word, as in the catalog format. The
-  words include `UnknownFormat`, `UnknownVersion`, `UnknownField`, `UnknownType`, `UnknownStep`, `UnsupportedComparer`,
-  `LimitExceeded`, `DimensionMismatch`, `Truncated`, `TrailingData` and `Damaged`.
+  table below lists the words.
 - **Using** an operation that needs the training data after a reload throws `InvalidOperationException`. Its message
   starts with `TrainingDataRequired`.
+
+| Problem | Words |
+| --- | --- |
+| Something that this version does not know | `UnknownFormat`, `UnknownVersion`, `UnknownField`, `UnknownType`, `UnknownStep` |
+| Something known that is not supported here | `UnsupportedComparer`, `UnsupportedContent` |
+| A field or key that is absent or given twice | `MissingField`, `RepeatedField`, `RepeatedKey` |
+| A value or part that breaks a rule | `InvalidJson`, `InvalidLayout`, `InvalidReference`, `InvalidText`, `InvalidValue` |
+| Sizes | `LimitExceeded`, `DimensionMismatch` |
+| A file that is not intact | `Truncated`, `TrailingData`, `Damaged` |
 
 `FormatException` lets us add a more specific exception type later without breaking callers. `InvalidDataException`
 does not, because it is sealed. Messages give the place in the manifest, not the keys or values.
@@ -309,6 +323,50 @@ to read it back, and one to check it before saving starts. This is how the catal
 - It can hold groups with no population columns, because a Bayesian model can use groups alone.
 - It saves the column names. The code that builds a name from a key can depend on the current culture.
 - Regression, Bayesian and the later Learning adapter embed it and do not define their own.
+
+**Fields of version 1.** `intercept`, `inputs`, `terms` and `columns` are always present. They describe the population
+columns, and all four are empty or `false` if there are none. Each term gives the position of one input, or of two for
+an interaction. Three lists are optional:
+
+| List | Each item |
+| --- | --- |
+| `groups` | The `name` of a group, with the `type`, `comparer` and `keys` of its category keys |
+| `designs` | The columns of varying blocks that do not use the population columns, in the same four fields. Blocks can share an item. |
+| `varying` | One varying block: the position of its `group`, the position of its `design`, and its `covariance`, which is `unstructured` or `diagonal`. A block with no `design` field uses the population columns. |
+
+This schema has a population line in `x`. The intercept and slope vary by school, and so does a slope in `z`.
+
+```json
+{
+  "format": "axiotypic.design-schema",
+  "version": 1,
+  "intercept": true,
+  "inputs": [{ "name": "x", "kind": "continuous", "type": "float64", "center": 0, "divisor": 1 }],
+  "terms": [[0]],
+  "columns": ["Intercept", "x"],
+  "groups": [{ "name": "school", "type": "int32", "comparer": "default", "keys": [3, 1, 2] }],
+  "designs": [
+    {
+      "intercept": false,
+      "inputs": [{ "name": "z", "kind": "continuous", "type": "float64", "center": 0.5, "divisor": 1 }],
+      "terms": [[0]],
+      "columns": ["z"]
+    }
+  ],
+  "varying": [
+    { "group": 0, "covariance": "unstructured" },
+    { "group": 0, "design": 0, "covariance": "diagonal" }
+  ]
+}
+```
+
+- **Loading a schema alone.** `DesignSchema.Load` rejects a file that has groups or no population columns, with the word
+  `UnsupportedContent`. A `DesignSchema` has no place for groups, and leaving them out would hide a loss. The other
+  libraries read such a schema through internal code.
+- **Coding without an intercept.** The file saves the coding that the model uses. The reader applies the same rule as the
+  builder: at most one input with full indicators, and none with an intercept.
+  [Issue 27](https://github.com/axiotypic/axiotypic-dotnet/issues/27) can change that rule. The reader must then change
+  with it.
 
 ## The rules in each format
 

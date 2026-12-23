@@ -82,6 +82,9 @@ public sealed class CategoryLookup<T> where T : notnull, IEquatable<T>
         Keys = Array.AsReadOnly(snapshot);
     }
 
+    /// <summary>Gets the equality or sort order that decides which keys match.</summary>
+    internal CategoryComparers<T> Comparers => _comparers;
+
     /// <summary>Gets the original keys in position order.</summary>
     public IReadOnlyList<T> Keys { get; }
 

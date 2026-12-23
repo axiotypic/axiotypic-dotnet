@@ -70,6 +70,7 @@
     <Project Path="numerics/test/Axiotypic.Numerics.GaussianProcesses.Tests/Axiotypic.Numerics.GaussianProcesses.Tests.csproj" />
     <Project Path="numerics/src/Axiotypic.Modeling/Axiotypic.Modeling.csproj" />
     <Project Path="numerics/test/Axiotypic.Modeling.Tests/Axiotypic.Modeling.Tests.csproj" />
+    <Project Path="numerics/test/Axiotypic.Modeling.FSharp.Tests/Axiotypic.Modeling.FSharp.Tests.fsproj" />
     <Project Path="numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.Regression.Tests/Axiotypic.Numerics.Regression.Tests.csproj" />
     <Project Path="numerics/src/Axiotypic.Numerics.Ranges/Axiotypic.Numerics.Ranges.csproj" />

@@ -1,4 +1,6 @@
 #nullable enable
+Axiotypic.Modeling.DesignSchema.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
+Axiotypic.Modeling.DesignSchema.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 abstract Axiotypic.Modeling.GroupIndex.Count.get -> int
 abstract Axiotypic.Modeling.GroupIndex.SharesLevels(Axiotypic.Modeling.GroupIndex! other) -> bool
 Axiotypic.Modeling.BinomialColumn
@@ -221,6 +223,7 @@ static Axiotypic.Modeling.Contrast.ForColumn(Axiotypic.Modeling.DesignColumn! co
 static Axiotypic.Modeling.Contrast.ForTerm(Axiotypic.Modeling.Term! term) -> Axiotypic.Modeling.Contrast!
 static Axiotypic.Modeling.Contrast.Linear(Axiotypic.Modeling.DesignSchema! schema, System.ReadOnlySpan<double> weights, string! label = "Linear contrast") -> Axiotypic.Modeling.Contrast!
 static Axiotypic.Modeling.Contrast.Stack(params Axiotypic.Modeling.Contrast![]! rows) -> Axiotypic.Modeling.Contrast!
+static Axiotypic.Modeling.DesignSchema.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Modeling.DesignSchema!
 static Axiotypic.Modeling.Formula.Bernoulli(string! outcomes) -> Axiotypic.Modeling.BinomialColumn!
 static Axiotypic.Modeling.Formula.Binomial(string! successes, int trials) -> Axiotypic.Modeling.BinomialColumn!
 static Axiotypic.Modeling.Formula.Binomial(string! successes, string! trials) -> Axiotypic.Modeling.BinomialColumn!
