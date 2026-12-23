@@ -204,6 +204,10 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
         return explanation is [.., not ('.' or '!' or '?')] ? $"{explanation}." : explanation;
     }
 
+    /// <summary>Whether a run ended with something that could not be stopped, and that may still change the database.</summary>
+    internal static bool MayStillRun(Exception exception) =>
+        exception is ProcessStopException or ProcessCanceledException { Result.IsStopIncomplete: true };
+
     // The arguments that carry a credential go in a response file only its owner can read, not on the command
     // line, where any process on the machine could read them.
     private async Task<(int ExitCode, string Output)> RunAsync(
@@ -240,7 +244,10 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
                     OnLine = line => onLine?.Invoke(line.Content),
                 },
                 cancellationToken).ConfigureAwait(false);
-            return (result.ExitCode, string.Concat(result.Lines.Select(line => line.Content + Environment.NewLine)));
+            // sqlpackage itself can have ended with 0 while something that it started goes on.
+            return result.IsStopIncomplete
+                ? throw new ProcessCanceledException(result, cancellationToken)
+                : (result.ExitCode, string.Concat(result.Lines.Select(line => line.Content + Environment.NewLine)));
         }
         catch (ProcessStartException exception)
         {
@@ -248,7 +255,7 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
                 $"{exception.Message} Install sqlpackage with 'dotnet tool install --global microsoft.sqlpackage', or name it in the settings.",
                 exception);
         }
-        catch (Exception exception) when (exception is ProcessStopException or ProcessCanceledException { Result.IsStopIncomplete: true })
+        catch (Exception exception) when (MayStillRun(exception))
         {
             await log.WriteLineAsync(exception.Message.AsMemory(), CancellationToken.None).ConfigureAwait(false);
             throw;

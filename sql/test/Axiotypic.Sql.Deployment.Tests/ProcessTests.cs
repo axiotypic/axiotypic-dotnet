@@ -17,7 +17,17 @@ public sealed class ProcessTests
         using var directory = new TestDirectory();
         using var cancellation = new CancellationTokenSource();
         await using var log = new StringWriter();
-        var deployer = new SqlDeployer(new SqlDeploymentSettings(), log, new UnstoppableRunner(isCanceled ? cancellation : null));
+        var deployer = new SqlDeployer(new SqlDeploymentSettings(), log, new StandInRunner(async (command, token) =>
+        {
+            var result = new ProcessTextResult(command.Program, -1, []) { IsStopIncomplete = true };
+            if (!isCanceled)
+            {
+                throw new ProcessStopException(result, new IOException("The output broke."));
+            }
+
+            await cancellation.CancelAsync();
+            throw new ProcessCanceledException(result, token);
+        }));
 
         var verdict = await deployer.PublishAsync(
             new PublishRequest
@@ -35,6 +45,22 @@ public sealed class ProcessTests
         Assert.StartsWith(start, verdict.Failure, StringComparison.Ordinal);
         Assert.Contains("could not be stopped and may still be running. First check that it has ended.", verdict.Failure, StringComparison.Ordinal);
         Assert.Contains("could not be stopped", log.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_publish_that_ended_with_0_and_left_something_running_has_not_succeeded()
+    {
+        using var directory = new TestDirectory();
+        await using var log = new StringWriter();
+        var runner = new StandInRunner((command, _) => Task.FromResult(new ProcessTextResult(command.Program, 0, []) { IsStopIncomplete = true }));
+        var sqlPackage = new SqlPackage(new SqlPackageSettings(), log, runner);
+        var target = new SqlServerTarget("nowhere.invalid", "shop", SqlSignIn.FromAccessToken("token"));
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => sqlPackage.PublishAsync(
+            "shop.dacpac", "test.publish.xml", target, [], Path.Combine(directory.FullName, "publish.log"), TestContext.Current.CancellationToken));
+
+        Assert.True(SqlPackage.MayStillRun(exception));
+        Assert.Contains("could not be stopped and may still be running", log.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -122,22 +148,12 @@ public sealed class ProcessTests
     }
 }
 
-/// <summary>Stands in for a program that goes on after the caller has canceled it, or after its output could not be read.</summary>
-internal sealed class UnstoppableRunner(CancellationTokenSource? cancellation) : IProcessRunner
+/// <summary>Runs what a test gives in place of a program.</summary>
+internal sealed class StandInRunner(Func<ProcessCommand, CancellationToken, Task<ProcessTextResult>> run) : IProcessRunner
 {
     public string? Find(string program) => null;
 
-    public async Task<ProcessTextResult> RunAsync(ProcessCommand command, CancellationToken cancellationToken = default)
-    {
-        var result = new ProcessTextResult(command.Program, -1, []) { IsStopIncomplete = true };
-        if (cancellation is null)
-        {
-            throw new ProcessStopException(result, new IOException("The output broke."));
-        }
-
-        await cancellation.CancelAsync();
-        throw new ProcessCanceledException(result, cancellationToken);
-    }
+    public Task<ProcessTextResult> RunAsync(ProcessCommand command, CancellationToken cancellationToken = default) => run(command, cancellationToken);
 
     public Task<ProcessBytesResult> RunForBytesAsync(ProcessCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
