@@ -18,12 +18,14 @@ on:
         description: The seed that a failed run reported, to repeat it. The default is the number of this run.
         required: false
         type: string
+  # The publish workflow runs it before a release, with the number of that run as the seed.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: calibration-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

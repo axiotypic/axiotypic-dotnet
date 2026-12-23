@@ -36,9 +36,9 @@ function Select-ChangedFamilies {
   # The families with package checks that a change to these paths can affect. Paths are relative to the root.
   param([string] $Root, [string[]] $Paths)
   $families = @(Get-PackageFamilies $Root)
-  # Every package builds with these files, and every check runs from eng/ and the two workflows.
+  # Every package builds with these files, and every check runs from eng/ and these workflows.
   $shared = '^(eng/|Directory\.[^/]+$|NuGet\.config$|global\.json$|\.editorconfig$' +
-    '|\.github/workflows/(packages|publish)\.yml$)'
+    '|\.github/workflows/(full|packages|publish)\.yml$)'
   if (@($Paths) -cmatch $shared) { return $families }
   # Another family's tests, benchmarks and package contract cannot change its packages.
   $sources = @($Paths) -cnotmatch '^[^/]+/(benchmarks|eng|test)/' | ForEach-Object { $_.Split('/')[0] }

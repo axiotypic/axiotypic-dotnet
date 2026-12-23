@@ -7,6 +7,7 @@ using Microsoft.CodeAnalysis;
 
 namespace Axiotypic.Values.Generators.Tests;
 
+[Trait("Tier", "Slow")]
 public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
 {
     // Steps by ten. The public product saturates, while generic multiplication does not.
