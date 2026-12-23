@@ -14,7 +14,7 @@ public sealed class PackageValidationTests : IDisposable
 {
     public const string Variable = "AXIOTYPIC_PACKAGE_TESTS";
 
-    private const string Reason = $"Set {Variable} to true. These tests build packages and need nuget.org.";
+    internal const string Reason = $"Set {Variable} to true. These tests build packages and need nuget.org.";
 
     private readonly TemporaryDirectory _directory = new();
 
@@ -40,6 +40,7 @@ public sealed class PackageValidationTests : IDisposable
         await Task.WhenAll(
             CheckAsync(
                 checkout,
+                "check-packages",
                 "widgets",
                 exitCode: 0,
                 "Compared Axiotypic.Widgets with 1.0.0",
@@ -53,6 +54,7 @@ public sealed class PackageValidationTests : IDisposable
                 "Passed Drafts.Tests"),
             CheckAsync(
                 checkout,
+                "check-packages",
                 "gadgets",
                 exitCode: 0,
                 "v1.0.0 did not publish Axiotypic.Widgets.",
@@ -60,6 +62,7 @@ public sealed class PackageValidationTests : IDisposable
                 "Labels checked: 1"),
             CheckAsync(
                 checkout,
+                "check-packages",
                 "starter",
                 exitCode: 0,
                 "v1.0.0 did not publish Axiotypic.Starter",
@@ -79,7 +82,7 @@ public sealed class PackageValidationTests : IDisposable
             SampleRepository.Replace(Path.Combine(library, "PublicAPI.Shipped.txt"), "int count", "long count");
         }).Checkout;
 
-        await CheckAsync(checkout, "widgets", exitCode: 1, "CP0002", "dotnet pack failed");
+        await CheckAsync(checkout, "check-packages", "widgets", exitCode: 1, "CP0002", "dotnet pack failed");
     }
 
     /// <summary>The new text keeps the API, so only a consumer can notice it.</summary>
@@ -91,6 +94,7 @@ public sealed class PackageValidationTests : IDisposable
 
         await CheckAsync(
             checkout,
+            "check-packages",
             "widgets",
             exitCode: 1,
             "Compared Axiotypic.Widgets with 1.0.0",
@@ -98,17 +102,30 @@ public sealed class PackageValidationTests : IDisposable
             "Drafts.Tests failed with exit code");
     }
 
-    private static async Task CheckAsync(Checkout checkout, string family, int exitCode, params string[] expected)
+    /// <summary>The file that stands in for the job summary, so that a sample never reaches the real one.</summary>
+    internal static string SummaryOf(Checkout checkout)
+    {
+        return checkout.PathTo("artifacts", "step-summary.md");
+    }
+
+    /// <summary>Runs a command on a family and asserts its exit code and some of its output.</summary>
+    internal static async Task CheckAsync(
+        Checkout checkout, string command, string family, int exitCode, params string[] expected)
     {
         var program = Path.Combine(AppContext.BaseDirectory, "Axiotypic.Engineering.dll");
-        var result = await Process.RunAndCaptureTextAsync(
-            new ProcessStartInfo("dotnet", [program, "check-packages", family])
-            {
-                WorkingDirectory = checkout.Root,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            },
-            TestContext.Current.CancellationToken);
+        Directory.CreateDirectory(Path.GetDirectoryName(SummaryOf(checkout))!);
+        var start = new ProcessStartInfo("dotnet", [program, command, family])
+        {
+            WorkingDirectory = checkout.Root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        start.Environment["GITHUB_STEP_SUMMARY"] = SummaryOf(checkout);
+
+        // A build process that stays alive keeps files of the temporary package cache open, and Windows cannot delete those.
+        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        start.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
+        var result = await Process.RunAndCaptureTextAsync(start, TestContext.Current.CancellationToken);
         var log = result.StandardOutput + result.StandardError;
         Assert.True(result.ExitStatus.ExitCode == exitCode, $"{family} exited with {result.ExitStatus.ExitCode}. {log}");
         Assert.All(expected, line => Assert.Contains(line, log, StringComparison.Ordinal));

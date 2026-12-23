@@ -56,6 +56,15 @@ public sealed class PackageFamiliesTests : IDisposable
         Assert.Equal(["first", "fourth"], PackageFamilies.List(_checkout));
     }
 
+    [Fact]
+    public void SelectsTheFamiliesWithConsumersToTrim()
+    {
+        AddContract("fourth", """, "trimmedConsumers": ["Sample.Tests"]""");
+
+        Assert.Equal(["fourth"], PackageFamilies.SelectTrimmed(_checkout, ["first", "fourth"]));
+        Assert.Empty(PackageFamilies.SelectTrimmed(_checkout, ["first"]));
+    }
+
     /// <summary>The first family has a contract in both formats, and the third only in the earlier one.</summary>
     [Theory]
     [InlineData("first")]
