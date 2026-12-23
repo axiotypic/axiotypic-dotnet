@@ -117,6 +117,8 @@ public sealed class ProcessOutputTests
         Assert.True(SpinWait.SpinUntil(() => Directory.GetFiles(directory.FullName).Length is 1, TimeSpan.FromSeconds(20)));
         using var left = Process.GetProcessById(int.Parse(Path.GetFileName(Assert.Single(Directory.GetFiles(directory.FullName))), System.Globalization.CultureInfo.InvariantCulture));
         left.Kill();
+        // Windows deletes no file that a program still has open.
+        await left.WaitForExitAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]
