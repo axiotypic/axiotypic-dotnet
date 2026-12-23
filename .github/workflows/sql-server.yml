@@ -64,36 +64,42 @@ jobs:
             --tool-path "$RUNNER_TEMP/sqlpackage"
           echo "$RUNNER_TEMP/sqlpackage" >> "$GITHUB_PATH"
 
-      # In the background, because the build takes longer than the server needs to start. The password is new for each
-      # run and the port is open to this machine only.
-      - name: Start SQL Server
-        run: |
-          password="Aa1-$(openssl rand -hex 16)"
-          echo "::add-mask::$password"
-          server='Server=127.0.0.1;TrustServerCertificate=True'
-          docker run --detach --name sql --publish 127.0.0.1:1433:1433 \
-            --env ACCEPT_EULA=Y --env MSSQL_PID=Developer --env MSSQL_SA_PASSWORD="$password" "$IMAGE"
-          {
-            echo "SQLCMDPASSWORD=$password"
-            echo "AXIOTYPIC_SQL_TESTS_CONNECTION=$server;User ID=sa;Password=$password"
-          } >> "$GITHUB_ENV"
-
       # The analyzers run in the whole build.
       - name: Build
         run: dotnet build "$PROJECT" --configuration Release -p:RunAnalyzers=false
 
-      # A new server does not allow contained database users, and the test of one would be skipped.
-      - name: Wait for SQL Server and allow contained database users
+      # The password is new for each run and the port is open to this machine only. A new server does not allow
+      # contained database users, and the test of one would be skipped. SQL Server crashed in one of its first 12 starts
+      # here, before any test ran, for a reason that is not known. So a server that stops gets two more tries, each with
+      # a warning and the server's own report.
+      - name: Start SQL Server and allow contained database users
+        id: server
         run: |
+          password="Aa1-$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          server='Server=127.0.0.1;TrustServerCertificate=True'
+          echo "AXIOTYPIC_SQL_TESTS_CONNECTION=$server;User ID=sa;Password=$password" >> "$GITHUB_ENV"
+          export MSSQL_SA_PASSWORD="$password" SQLCMDPASSWORD="$password"
           query="exec sp_configure 'contained database authentication', 1; reconfigure;"
           sqlcmd=(docker exec --env SQLCMDPASSWORD sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b)
-          for _ in {1..60}; do
-            if "${sqlcmd[@]}" -Q "$query"; then
-              exit 0
-            fi
-            sleep 2
+          for attempt in 1 2 3; do
+            docker run --detach --name sql --publish 127.0.0.1:1433:1433 \
+              --env ACCEPT_EULA=Y --env MSSQL_PID=Developer --env MSSQL_SA_PASSWORD "$IMAGE"
+            for _ in {1..60}; do
+              if "${sqlcmd[@]}" -Q "$query" 2> /dev/null; then
+                exit 0
+              fi
+              if [ "$(docker inspect --format '{{.State.Running}}' sql)" != true ]; then
+                break
+              fi
+              sleep 2
+            done
+            echo "::warning title=SQL Server did not start::Attempt $attempt of 3. The log of this step has its report."
+            uname --kernel-release
+            grep --max-count 1 'model name' /proc/cpuinfo
+            docker logs sql 2>&1 | grep --invert-match 'Permission denied' | head --lines 200
+            docker rm --force sql
           done
-          docker logs --tail 50 sql
           exit 1
 
       # A skipped test fails here, because this is the only run that has what these tests need.
@@ -104,3 +110,7 @@ jobs:
           set -f
           # shellcheck disable=SC2086 # The filter is several arguments, and set -f keeps its wildcards.
           dotnet test --project "$PROJECT" --no-build --configuration Release --parallel all --fail-skips on $FILTER
+
+      - name: Show the end of the server's log
+        if: failure() && steps.server.outcome == 'success'
+        run: docker logs --tail 100 sql
