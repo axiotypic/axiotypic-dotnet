@@ -1029,6 +1029,23 @@ public readonly struct NaInt<T>
         return new(T.Log2(value._value), true);
     }
 
+    // The default implementation compares, and every comparison with NA is false, so it would return zero.
+    static NaInt<T> IBinaryInteger<NaInt<T>>.Log10(NaInt<T> value)
+    {
+        return value.IsNa ? Na : new(T.Log10(value._value), true);
+    }
+
+    // The default implementations combine two shifts, and one of those alone can equal the reserved value.
+    static NaInt<T> IBinaryInteger<NaInt<T>>.RotateLeft(NaInt<T> value, int rotateAmount)
+    {
+        return value.IsNa ? Na : new(T.RotateLeft(value._value, rotateAmount), false);
+    }
+
+    static NaInt<T> IBinaryInteger<NaInt<T>>.RotateRight(NaInt<T> value, int rotateAmount)
+    {
+        return value.IsNa ? Na : new(T.RotateRight(value._value, rotateAmount), false);
+    }
+
     /// <summary>Less-than-or-equal. NA on either side returns <see langword="false"/>.</summary>
     public static bool operator <=(NaInt<T> left, NaInt<T> right)
     {

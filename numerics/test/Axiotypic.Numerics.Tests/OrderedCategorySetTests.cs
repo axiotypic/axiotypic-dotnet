@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Numerics;
 using System.Text.Json;
 
 namespace Axiotypic.Numerics;
@@ -106,6 +107,8 @@ public sealed class OrderedCategorySetTests
         _ = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered(1.0, double.NaN));
         _ = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered(1.0f, float.NaN));
         _ = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered((Half)1.0f, Half.NaN));
+        _ = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered(BFloat16.One, BFloat16.NaN));
+        Assert.True(CategorySet.IsMissing(BFloat16.NaN));
         _ = Assert.Throws<ArgumentException>(() => ReadOnlyCategorySet.CreateOrdered<NaInt<int>>(NaInt<int>.Na));
 
         var set = CategorySet.CreateOrdered<NaInt<int>>(1, 2);

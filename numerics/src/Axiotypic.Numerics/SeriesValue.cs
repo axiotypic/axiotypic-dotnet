@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Numerics.Serialization;
 
@@ -1111,11 +1112,11 @@ public readonly struct SeriesValue
     }
 
     /// <summary>
-    /// Returns <see langword="true"/> when this value is a <see cref="SeriesDataType.Float64"/>
-    /// equal in bit pattern to <paramref name="other"/>. Note: this is bitwise equality,
-    /// so positive/negative zero are distinct and <see cref="double.NaN"/> only equals NaN
-    /// with the same bit pattern.
+    /// Returns whether this value is a <see cref="SeriesDataType.Float64"/> with the same bits as
+    /// <paramref name="other"/>. Zero and negative zero therefore differ, and NaN equals only a NaN with the same bits.
     /// </summary>
+    // Without the lower priority, value.Equals(1) would convert 1 to a double and so differ from value == 1.
+    [OverloadResolutionPriority(-1)]
     public bool Equals(double other)
     {
         return _kind == SeriesDataType.Float64
