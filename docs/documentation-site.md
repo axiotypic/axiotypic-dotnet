@@ -181,6 +181,7 @@ if it finds any.
 | docfx warnings | Every site build | Broken `cref` values and API links |
 | Bibliography | Every site build | An entry with no DOI or URL, a duplicate DOI, or a DOI in source code or Markdown that has no entry |
 | Method coverage | Every site build | An API named in front matter that does not exist |
+| Links inside the site | Every site build | A link or image whose file does not exist. Quarto does not report a missing HTML page |
 | Crossref metadata | Weekly | A DOI whose title, authors or year differ from the entry |
 | External links | Weekly | Links that no longer resolve |
 
@@ -188,7 +189,7 @@ The bibliography check can convert the file to JSON with `quarto pandoc`, so it 
 use the network and must not block a pull request. No check can confirm that a source supports a claim. That is for
 the reviewer.
 
-`pnpm lint` already checks the spelling of `.qmd` files. Extend the Markdown rules to them as well.
+`pnpm lint` checks the spelling and the Markdown of `.qmd` files.
 
 ## Hosting
 

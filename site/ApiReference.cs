@@ -26,6 +26,10 @@ internal static partial class ApiReference
     [GeneratedRegex(@"warning: Duplicate parameter '\w+' found in comments, the latter one is ignored\.")]
     private static partial Regex InheritedParameter { get; }
 
+    // docfx does not know the pages that Quarto writes. MethodPages.FindBrokenLinks checks that they exist.
+    [GeneratedRegex(@"warning InvalidFileLink: Invalid file link:\(~/\.\./methods/[^)]+\)\.$")]
+    private static partial Regex MethodLink { get; }
+
     /// <summary>
     /// Corrects the documentation IDs of F# functions that take units of measure. F# counts a unit as a type parameter
     /// in the XML file, but the compiled method has none, so docfx would drop the text without a warning.
@@ -67,7 +71,8 @@ internal static partial class ApiReference
     public static IReadOnlyList<string> FindProblems(string output)
     {
         return [.. output.Split('\n', StringSplitOptions.TrimEntries)
-            .Where(static line => Problem.IsMatch(line) && !InheritedParameter.IsMatch(line))];
+            .Where(static line => Problem.IsMatch(line) && !InheritedParameter.IsMatch(line)
+                && !MethodLink.IsMatch(line))];
     }
 
     /// <summary>Maps the full name of each method to whether any method of that name has type parameters.</summary>

@@ -1,0 +1,27 @@
+# Axiotypic {.unnumbered}
+
+Axiotypic is a set of general-purpose .NET libraries. This site explains the numerical, statistical and modeling
+methods in them, and names the source of each one.
+
+This is a prototype. It covers part of the optimization methods in `Axiotypic.Numerics`.
+
+| Library | Contents | Package |
+| --- | --- | --- |
+| [Axiotypic.Numerics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md) | Labeled series, data frames, statistics, linear algebra and optimization | Yes |
+| [Axiotypic.Numerics.FSharp](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.FSharp/README.md) | Reductions of F# arrays that keep units of measure | Yes |
+| [Axiotypic.Bayesian](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md) | Bayesian models and inference | No, it is in development |
+
+The [API reference](api/index.html) describes every public type in these libraries. To install a package, follow
+[use the feed](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/versioning.md#use-the-feed).
+
+## How to read a method page
+
+Each page has the same sections.
+
+- **Definition** states the problem in mathematical notation, with its assumptions.
+- **Algorithm** describes what the code does, and cites the equation or algorithm that each step follows.
+- **Departures** lists each difference from the source, with the reason.
+- **Accuracy and limits** gives valid inputs and known failures.
+- **Validation** names the reference software or published values, and the tolerances.
+
+The page starts with links to the APIs that it describes, and each of those APIs links back to the page.

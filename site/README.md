@@ -1,7 +1,8 @@
 # Documentation site
 
 This directory holds the sources of the documentation site. The [plan](../docs/documentation-site.md) describes its
-design. So far it builds the API reference.
+design. The site has two halves. [Quarto](https://quarto.org/) builds the method pages and the bibliography, and
+[docfx](https://dotnet.github.io/docfx/) builds the API reference in `/api/`.
 
 Build the site from the root of the repository:
 
@@ -9,25 +10,50 @@ Build the site from the root of the repository:
 dotnet run --file site/Build.cs
 ```
 
-The script compiles the libraries, runs the version of [docfx](https://dotnet.github.io/docfx/) that
-`dotnet-tools.json` pins, and writes the site to `artifacts/site`. To read it, serve that directory over HTTP. The search
-and the sidebar do not work when a browser opens the files directly.
+The script writes the site to `artifacts/site`. It uses the version of docfx that `dotnet-tools.json` pins. The first
+time, it downloads the version of Quarto that `QuartoRelease.cs` pins, checks its SHA-256 checksum and keeps it in
+`artifacts/tools`. It does not use a copy of Quarto that you installed.
+
+To read the site, serve that directory over HTTP. The search and the sidebar do not work when a browser opens the files
+directly.
 
 ```shell
 dotnet docfx serve artifacts/site
 ```
 
-Then open `http://localhost:8080/api/`.
+Then open `http://localhost:8080/`.
 
 ## What fails the build
 
-docfx exits with code 0 when a link or a reference is broken, so the script searches its output. The build fails when:
+docfx and Quarto both exit with code 0 when a link or a reference is broken, so the script searches their output. The
+build fails when:
 
 - docfx reports a warning or an error, such as an unknown API name in a page
 - docfx leaves out the documentation of a member of an F# library
+- Quarto reports a warning or an error, such as an unknown citation key, equation or section
+- a work in `references.bib` has no DOI and no URL, or two works have the same DOI
+- a source file, script or page in the repository, outside `eng/`, contains a DOI that is not in `references.bib`
+- a method page lists an API that is not in the API reference
+- a link or an image in the finished site points to a file in the site that does not exist
 
-One warning is allowed. docfx reports a duplicate parameter when `<inheritdoc>` supplies text for a parameter that the
-method already documents. It keeps the method's own text, and the C# compiler rejects real duplicates.
+The last check does not look at the part of a link after `#`, and nothing here checks links to other sites.
+
+Two docfx warnings are allowed:
+
+- **Duplicate parameter.** This appears when `<inheritdoc>` supplies text for a parameter that the method already
+  documents. docfx keeps the method's own text, and the C# compiler rejects real duplicates.
+- **Invalid link to a method page.** docfx does not know the pages that Quarto builds. The check of the finished site
+  covers these links.
+
+## Add a method page
+
+1. Write `methods/<area>/<method>.qmd` with the sections that the
+   [plan](../docs/documentation-site.md#method-pages) lists, and add it to `_quarto.yml`.
+2. List the APIs in the front matter, by the name that docfx gives them. The names are the `uid` values in
+   `artifacts/site/api/xrefmap.yml`. The script links the page to each API and each API to the page.
+3. Add each new work to `references.bib`. Copy the details from the publisher or from Crossref, not from memory.
+4. Write a numbered equation on one line, as in `$$ y = x $$ {#eq-name}`. The Markdown lint reads the longer form as an
+   equation that never ends and then skips the rest of the page.
 
 ## Add a library
 

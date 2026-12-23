@@ -50,11 +50,13 @@ public class ApiReferenceTests
     }
 
     [Fact]
-    public void ListsWarningsAndErrorsButNotInheritedParameters()
+    public void ListsWarningsAndErrorsButNotTheTwoThatAreAllowed()
     {
         const string Output = """
             Processing Axiotypic.Numerics
             warning: Duplicate parameter 'options' found in comments, the latter one is ignored.
+            methods.md(6,1): warning InvalidFileLink: Invalid file link:(~/../methods/area/one.html).
+            index.md(4,1): warning InvalidFileLink: Invalid file link:(~/missing.md).
             warning: InvalidAssemblyReference: Unable to resolve assembly reference A
             index.md(3,1): warning UidNotFound: Invalid cross reference "xref:A.C".
             error: No files are found.
@@ -63,6 +65,7 @@ public class ApiReferenceTests
 
         Assert.Equal(
             [
+                "index.md(4,1): warning InvalidFileLink: Invalid file link:(~/missing.md).",
                 "warning: InvalidAssemblyReference: Unable to resolve assembly reference A",
                 "index.md(3,1): warning UidNotFound: Invalid cross reference \"xref:A.C\".",
                 "error: No files are found.",

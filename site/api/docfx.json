@@ -20,10 +20,14 @@
       { "src": "../obj/api", "files": ["*.yml"], "dest": "reference" },
       { "files": ["index.md", "toc.yml"] }
     ],
+    "overwrite": [
+      { "src": "../obj/links", "files": ["*.md"] }
+    ],
     "output": "../../artifacts/site/api",
     "template": ["default", "modern", "template"],
     "globalMetadata": {
       "_appName": "Axiotypic",
+      "_appLogoUrl": "../index.html",
       "_appTitle": "Axiotypic API",
       "_appFooter": "Made with <a href=\"https://dotnet.github.io/docfx\">docfx</a>",
       "_disableContribution": true,
