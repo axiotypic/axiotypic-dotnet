@@ -5,6 +5,8 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <IsPackable>false</IsPackable>
+    <!-- LibraryImport generates unsafe code. WindowsRights needs it to give up privileges. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

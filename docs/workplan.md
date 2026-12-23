@@ -22,6 +22,8 @@ issue and a plan disagree on design, the plan wins. If they disagree on order, b
 2. **Build Plot beside it.** It is the longest piece of work and shares almost no files with the statistical libraries.
 3. **Gather evidence throughout.** Bayesian should not ship before it passes the comparison with published posteriors.
    The other validation work and the site can fill any gap in the schedule.
+4. **Forecast after the three releases.** It is new work, and they are not. Two of its tasks depend on nothing else and
+   can start sooner.
 
 Two tasks in the foundations hold up the most later work outside text and plots. Every stream that ships a package needs
 to test it from a separate consumer, and four libraries plan a saved file format. Settle each once.
@@ -46,6 +48,7 @@ can own several streams.
 | [P. Plot](https://github.com/axiotypic/axiotypic-dotnet/issues/40) | `plot/` |
 | [R. First release of Typography, Drawing and Plot](https://github.com/axiotypic/axiotypic-dotnet/issues/41) | `eng/`, `.github/`, consumers and benchmarks of the three families |
 | [W. Website](https://github.com/axiotypic/axiotypic-dotnet/issues/42) | `site/` |
+| [E. Forecasting](https://github.com/axiotypic/axiotypic-dotnet/issues/232) | a new `numerics/src/Axiotypic.Forecasting`, and parts of `numerics/` and `globalization/` |
 
 T, D, P and R keep the task numbers in the [plotting implementation
 plan](plotting-implementation-plan.md#the-pull-requests).
@@ -83,7 +86,7 @@ One integrator, normally the owner of F, reviews every change to these files:
 - `Axiotypic.slnx`, the `*.slnf` filters, `Directory.Packages.props` and `Directory.Build.*`;
 - the workflows and `eng/`;
 - the family table in the [README](../README.md) and the word list in `cspell.config.yaml`;
-- the operation numbers in [PhiloxStreams](../numerics/src/Axiotypic.Numerics/PhiloxStreams.cs), which N and L share
+- the operation numbers in [PhiloxStreams](../numerics/src/Axiotypic.Numerics/PhiloxStreams.cs), which N, L and E share
   and which can never be reused.
 
 Keep changes to them small and merge them quickly.
@@ -94,6 +97,7 @@ Keep changes to them small and merge them quickly.
 | --- | --- |
 | Modeling, Regression, Bayesian and NetMC | [Statistical models](statistical-modelling-plan.md) |
 | Learning and Gaussian processes | [Machine learning](machine-learning-plan.md), [execution](machine-learning-execution.md) and [Gaussian processes](gaussian-processes.md) |
+| Forecasting and financial planning | [Forecasting](forecasting-plan.md) |
 | Typography, Drawing and Plot | [Implementation plan](plotting-implementation-plan.md), [plotting](plotting-plan.md) and [drawing and typography](drawing-typography-plan.md) |
 | Reference data and calibration | [Validation](numerical-validation.md) |
 | Public documentation | [Documentation site](documentation-site.md) |

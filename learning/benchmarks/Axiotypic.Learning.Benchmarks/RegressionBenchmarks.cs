@@ -13,7 +13,7 @@ public class RegressionBenchmarks
 {
     private readonly RegressionPipeline<RidgeRegressionModel> _plan =
         Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(3));
-    private readonly FitOptions _options = new(seed: 42);
+    private readonly FitOptions _options = new() { Seed = 42 };
     private Tensor<double> _features = null!;
     private double[] _targets = null!;
     private double[] _destination = null!;

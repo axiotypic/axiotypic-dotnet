@@ -12,19 +12,22 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 
 | Consumer | Checks |
 | --- | --- |
+| GaussianProcesses.Tests | Each kernel matches known values in C# |
+| GaussianProcesses.FSharp.Tests | The same kernels and expected values in F# |
 | Modeling.Tests | The builder and the formulas give the same columns, matrix, counts and predictions in C# |
 | Modeling.FSharp.Tests | The same models and expected values in F# |
 | Regression.Tests | The Regression half of the [shared Gaussian test][gaussian] in C# |
 | Regression.FSharp.Tests | The same test in F#, and the mean response from Numerics.FSharp |
 
-The Modeling consumers reference only Modeling, and Regression.Tests references only Regression. Their graphs show that
-Modeling brings in Numerics, and that Regression brings in both.
+The GaussianProcesses and Modeling consumers reference only those packages, apart from FSharp.Core in F#.
+Regression.Tests references only Regression. Their graphs show that the kernels and Modeling each bring in Numerics but
+not each other, and that Regression brings in Modeling and Numerics.
 
-The columns, matrix and counts must match exactly. Predictions and fitted values may differ from the expected value by
-at most 1e-12.
+The columns, matrix and counts must match exactly. Covariances, predictions and fitted values may differ from
+the expected value by at most 1e-12.
 
-The contract leaves out Numerics.AutomaticDifferentiation and Numerics.GaussianProcesses. They are not published, so the
-checks print a warning and skip them.
+The contract leaves out Numerics.AutomaticDifferentiation. It is not published, so the checks print a warning and skip
+it.
 
 To change the contract, follow [maintain a contract](../../eng/packages/README.md#maintain-a-contract).
 

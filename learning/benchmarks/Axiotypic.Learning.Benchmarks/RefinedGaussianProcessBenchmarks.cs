@@ -16,7 +16,7 @@ public class RefinedGaussianProcessBenchmarks
 {
     private readonly ExactGaussianProcessRegressor _plan =
         GaussianProcess.Exact(Kernels.SquaredExponential(variance: 1, lengthScale: 0.2), noiseVariance: 1e-6);
-    private readonly FitOptions _options = new(seed: 42);
+    private readonly FitOptions _options = new() { Seed = 42 };
     private Tensor<double> _features = null!;
     private double[] _targets = null!;
     private Tensor<double> _query = null!;

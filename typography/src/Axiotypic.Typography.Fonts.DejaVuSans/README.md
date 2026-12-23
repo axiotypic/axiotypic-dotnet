@@ -1,0 +1,49 @@
+# Axiotypic.Typography.Fonts.DejaVuSans
+
+This library holds one font, DejaVu Sans, for a program that has no font of its own to supply. The same bytes give the
+same text on every computer. The project is in development and has packaging disabled.
+
+## Use the font
+
+`DejaVuSans.Regular` is a `FontFace`, as [Axiotypic.Typography](../Axiotypic.Typography/README.md) loads from a file.
+
+```csharp
+using Axiotypic.Typography.Fonts;
+
+var face = DejaVuSans.Regular;
+
+// Print the outline of glyph 36, an A, at a size of 12.
+var scale = 12.0 / face.UnitsPerEm;
+foreach (var segment in face.GetOutline(36).Segments)
+{
+    Console.WriteLine($"{segment.Kind} {segment.X * scale} {segment.Y * scale}");
+}
+```
+
+```fsharp
+open Axiotypic.Typography.Fonts
+
+let face = DejaVuSans.Regular
+
+// Print the outline of glyph 36, an A, at a size of 12.
+let scale = 12. / float face.UnitsPerEm
+
+for segment in face.GetOutline(36).Segments do
+    printfn $"{segment.Kind} {segment.X * scale} {segment.Y * scale}"
+```
+
+The first use loads the font, and each later use gives the same instance. Any number of threads can ask for it at once.
+
+The font covers 5,906 characters, including Greek and the mathematical minus. Its file has 756,072 bytes. A trimmed
+program that never uses `DejaVuSans` does not carry it.
+
+## Licenses
+
+The code is under the MIT License. The font is version 2.35 of DejaVu Sans, unchanged, under the license of the DejaVu
+fonts. That license allows you to pass the font on inside a program, but not to sell it by itself. A changed copy needs
+another name. [LICENSE.txt](LICENSE.txt) holds both licenses.
+
+## Scope
+
+The library has the regular weight only. To use another font, load its file with `FontFace.Load`. See
+[a default face](../../../docs/typography.md#a-default-face) for why the library has this font.

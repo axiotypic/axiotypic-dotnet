@@ -103,8 +103,14 @@ public sealed class ProcessCommand
 
     /// <summary>Gets each line as it arrives. The program waits if this takes long, and no two calls overlap.</summary>
     /// <remarks>
+    /// <para>
     /// If it throws, the program is stopped and the run throws the same exception. If something could not be stopped, the run
     /// throws a <see cref="ProcessStopException"/> with that exception inside it.
+    /// </para>
+    /// <para>
+    /// It can miss lines that the program has already written if either stream cannot be read, for example because
+    /// <see cref="Encoding"/> throws for bytes that are not valid text.
+    /// </para>
     /// </remarks>
     public Action<ProcessOutputLine>? OnLine { get; init; }
 
