@@ -7,6 +7,16 @@ public sealed class ReleasePackagesTests : IDisposable
 {
     private static readonly SamplePackage s_values = new("Axiotypic.Values");
 
+    private static readonly string s_fontLicense =
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Licenses", "DejaVuSans.txt"));
+
+    /// <summary>The one package that states its license as a file.</summary>
+    private static readonly SamplePackage s_font = new("Axiotypic.Typography.Fonts.DejaVuSans")
+    {
+        License = """<license type="file">LICENSE.txt</license>""",
+        LicenseText = s_fontLicense,
+    };
+
     private readonly TemporaryDirectory _directory = new();
 
     public void Dispose()
@@ -71,6 +81,36 @@ public sealed class ReleasePackagesTests : IDisposable
     public void RejectsAnotherCommit()
     {
         Rejected.With("Axiotypic.Values was not built from", () => Read(s_values with { Commit = new('b', 40) }));
+    }
+
+    [Fact]
+    public void AcceptsTheLicenseFileOfTheFontPackage()
+    {
+        Assert.Single(Read(s_font));
+        Assert.Single(Read(s_font with { LicenseText = s_fontLicense.ReplaceLineEndings("\r\n") }));
+    }
+
+    [Fact]
+    public void RejectsAnyOtherLicenseOfTheFontPackage()
+    {
+        const string reason = "Axiotypic.Typography.Fonts.DejaVuSans must state its license as a file";
+        const string expression = """<license type="expression">MIT</license>""";
+
+        Rejected.With(reason, () => Read(s_font with { LicenseText = null }));
+        Rejected.With(reason, () => Read(s_font with { LicenseText = "" }));
+        Rejected.With(reason, () => Read(s_font with { LicenseText = s_fontLicense.Replace("Arev", "Vera", StringComparison.Ordinal) }));
+        Rejected.With(reason, () => Read(s_font with { License = "" }));
+        Rejected.With(reason, () => Read(s_font with { License = expression }));
+        Rejected.With(reason, () => Read(s_font with { License = """<license type="file">README.md</license>""" }));
+        Rejected.With(reason, () => Read(s_font with { License = """<license type="expression">LICENSE.txt</license>""" }));
+    }
+
+    [Fact]
+    public void RejectsALicenseFileInAnyOtherPackage()
+    {
+        Rejected.With(
+            "Axiotypic.Typography must state the license expression MIT.",
+            () => Read(s_font with { Id = "Axiotypic.Typography" }));
     }
 
     [Fact]

@@ -29,6 +29,9 @@ internal sealed record PackageManifest
 
     public string License { get; init; } = "";
 
+    /// <summary>The text of the license file. Empty if the package names no file or does not hold it.</summary>
+    public string LicenseText { get; init; } = "";
+
     public string ProjectUrl { get; init; } = "";
 
     public string RepositoryType { get; init; } = "";
@@ -60,7 +63,10 @@ internal sealed record PackageManifest
         }
 
         using var stream = entries[0].Open();
-        return Parse(XDocument.Load(stream));
+        var manifest = Parse(XDocument.Load(stream));
+        return manifest.LicenseType == "file" && archive.GetEntry(manifest.License) is { } license
+            ? manifest with { LicenseText = ReadText(license) }
+            : manifest;
     }
 
     public static PackageManifest Parse(XDocument document)
@@ -92,6 +98,12 @@ internal sealed record PackageManifest
         };
 
         string Text(string name) => Child(metadata, name)?.Value ?? "";
+    }
+
+    private static string ReadText(ZipArchiveEntry entry)
+    {
+        using var reader = new StreamReader(entry.Open());
+        return reader.ReadToEnd();
     }
 
     private static List<PackageDependency> ReadDependencies(XElement? parent)
