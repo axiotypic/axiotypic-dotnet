@@ -27,7 +27,7 @@ test suite. The first step of each part below is to reproduce its results from c
 | Check | Result |
 | --- | --- |
 | Values in January, February and April, resampled by month | `Resampler` returns three rows and no March. A lag of one row then pairs April with February |
-| A straight line fitted to 60 months of a random walk, for 2,000 series | Shuffled 5-fold validation reports a typical error of 2.06. The error over the next 12 months is 3.96. K-fold reports about half the real error. Repeating the last value gives 2.59, so the line is also the worse forecast |
+| A straight line fitted to 60 months of a random walk, for 2,000 series whose steps have a standard deviation of 1 | Shuffled 5-fold validation reports a typical error of 2.06. The error over the next 12 months is 3.96. K-fold reports about half the real error. Repeating the last value gives 2.59, so the line is also the worse forecast |
 | Simple exponential smoothing by hand, as a Kalman filter and in statsmodels | The same levels from all three |
 | [ExcelFinancialFunctions](https://github.com/fsprojects/ExcelFinancialFunctions) 3.2.0 | Agrees with Microsoft's `XIRR` example. It takes `double` only. For flows with two valid rates of return it reports one, chosen by the starting guess, with no warning |
 | 100.00 split in three and rounded | Three parts of 33.33, which add up to 99.99 |
@@ -70,8 +70,9 @@ one point at most. The data came from the model that was fitted. Real data will 
    add monthly limits, which is wrong in the other direction. In the example above it makes the range 48% too wide.
 4. **Always compare with two simple forecasts.** These are the last value, and the value of the same month last year.
    Every test reports both beside the chosen method. Say so plainly when the method does not beat them.
-5. **Keep the calendar complete.** A month with no observations is a missing value, or zero if the caller says so.
-   It never disappears.
+5. **Keep the calendar complete.** Forecasts and tests on past data need a row for every month. A month with no
+   observations is a missing value, or zero if the caller says so. `Resampler` drops that month unless the caller asks
+   for the [complete calendar](#1-periods-and-changes-m), so a lag of one row is safe only with that calendar.
 6. **Do not build a scenario framework.** A scenario is a function of its inputs, and C# and F# already have those.
    Supply distributions for uncertain inputs, and an example that varies one input at a time.
 7. **Do not rebuild the rate functions.** Point readers to ExcelFinancialFunctions for present value, rates of return and
@@ -129,8 +130,12 @@ let struct (low, high) = forecast.Total().GetInterval(level = 0.90)
 ### 1. Periods and changes (M)
 
 - Add quarters, and a first month for the financial year, to `Resampler`. Offer a complete calendar that marks empty
-  periods as missing. Keep the current result as the default, because callers may rely on it.
-- Say when the last period is incomplete. A half-finished month looks like a fall in income.
+  periods as missing, or as zero if the caller says so. Keep the current result as the default, because callers may rely
+  on it. Warn in its documentation that a lag of one row can then skip a month.
+- A series of `decimal` or plain integers cannot hold a missing value. If a result needs one, throw an error, as the
+  statistics in Numerics do, and suggest `double` or `NaInt<T>`. This applies to lags and changes too.
+- Let the caller give the date that the data runs to, and say when the last period ends after it. A half-finished month
+  looks like a fall in income. Without that date, do not guess. A last entry on 3 April can belong to a complete month.
 - Add lags, differences and percentage changes that keep the length of the series and mark the undefined first values as
   missing. Add rolling variance and correlation.
 
@@ -165,23 +170,33 @@ committed simulation reproduces the last column of the yearly total table within
 - Add standard errors that allow for unequal variance, for dependence within groups of rows and for dependence between
   nearby months. Start from the
   [published recommendations](https://scholar.harvard.edu/sites/scholar.harvard.edu/files/stock/files/lazarus_lewis_stock_watson_har_inference_recommendations_for_practice_jbes_2018.pdf)
-  for the last of these.
+  for the last of these, and use their equal-weighted cosine method. It allows for slow drifts that neighboring months
+  share. For n rows it takes 0.4 n^(2/3) cosine terms, rounded down, and a t distribution with that many degrees of
+  freedom. That is 9 for 120 months.
 - Add a bootstrap that draws blocks of neighboring rows.
-- Make the caller choose. Keep the current errors as the default, and name the method in the result.
+- Ask for the period of each row when the caller picks the cosine method or the block bootstrap. Both depend on the order
+  of the rows. Refuse rows that are out of order or skip a period. A fit needs complete rows, so a caller may have
+  dropped an empty March, which makes February and April neighbors.
+- Let the caller choose the method by name. Use the current errors when they choose none, and never switch without being
+  asked. Name the method in the result.
 
-In a trial with 120 months and a correlation of 0.8 between neighboring months, the current 95% interval for a slope held
-the true value in 65% of cases. The recommended method held it in 90%, so it helps but does not cure short histories.
+The trial used 120 months and 10,000 series. The driver and the errors each had a correlation of 0.8 between neighboring
+months. The current 95% interval for the slope held the true value in 65% of cases. The cosine method held it in 90%, so
+it helps but does not cure short histories. With the same rows in a random order it held only 68%.
 
 **Done when** R's `sandwich` package agrees on the errors for unequal variance and for groups, a
-separate script agrees on the recommended method, and a simulation reproduces both figures.
+separate script agrees on the cosine method, and a simulation reproduces the 65% and the 90%.
 
 ### 5. Exact splits of an amount (S)
 
 - Split a `Money` amount into equal or weighted parts that add up to the total. Round to the minor unit of the currency,
   and give the leftover units to parts by a stated rule.
+- Settle two cases before the work starts. Whole cents cannot add up to an amount such as 100.005 dollars, which `Money`
+  can hold. An amount with no currency has no minor unit. Either refuse them or ask the caller how to round.
 
-**Done when** 100.00 in three parts gives 33.34, 33.33 and 33.33, and generated cases with weights, negative amounts and
-currencies with zero or three decimals always add up to the total.
+**Done when** 100.00 in three parts gives 33.34, 33.33 and 33.33, and the parts of generated amounts in whole minor units
+always add up to the total. The generated cases include weights, negative amounts and currencies with zero or three
+decimals.
 
 ### 6. Distributions for uncertain inputs (S)
 
@@ -224,6 +239,7 @@ Accepting the plan settled three choices:
    would be quicker to build.
 3. Forecasting is its own library in the `numerics` family.
 
-One choice is open. A grid is enough to average over one or two settings, but a trend and a season need three or four.
-The candidates are the NUTS sampler in Bayesian, which adds a dependency, and weighted draws within Forecasting. Part 3
-first measures how well each holds the yearly total.
+Part 5 names two small choices to settle first. One larger choice is open. A grid is enough to average over one or two
+settings, but a trend and a season need three or four. The candidates are the NUTS sampler in Bayesian and weighted draws
+within Forecasting. Bayesian already depends on Numerics, and no two families here depend on each other. Code that calls
+NUTS would therefore need a library outside `numerics`. Part 3 first measures how well each holds the yearly total.
