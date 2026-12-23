@@ -18,7 +18,7 @@ public sealed class PublishedPosteriorTests
     private const ulong Seed = 20261223;
 
     // The nominal chance that a correct sampler fails any comparison. Every mean and mean square gets an equal share.
-    // With 32 comparisons a share is 0.001 / 32, and a normal value exceeds 4.16 in size with that probability.
+    // With 52 comparisons a share is 0.001 / 52, and a normal value exceeds 4.27 in size with that probability.
     private const double FalseAlarmRate = 0.001;
 
     // With this many effective draws and the 10,000 of the reference, the threshold is a shift of 0.06 posterior
@@ -83,6 +83,10 @@ public sealed class PublishedPosteriorTests
         {
             "eight_schools-eight_schools_noncentered" => EightSchools(data, tauScale: 5),
             "sblrc-blr" => LinearRegression(data),
+            "kidiq-kidscore_momiq" => KidScore(data),
+            "radon_mn-radon_pooled" => Radon(data),
+            "wells_data-wells_dist100_model" => Logistic(data, "switched", "dist", 100),
+            "nes_logit_data-nes_logit_model" => Logistic(data, "vote", "income", 1),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "No model for this posterior."),
         };
     }
@@ -119,6 +123,45 @@ public sealed class PublishedPosteriorTests
         var sigma = model.HalfNormal("sigma", 10);
         var mean = Functions.Dot(new ReadOnlyTensorSpan<double>(x, [y.Length, columns]), beta);
         model.Observe("y", new Normal(mean, sigma), y);
+        return model;
+    }
+
+    private static Model KidScore(JsonElement data)
+    {
+        var model = new Model();
+
+        // The coefficients have flat priors.
+        var beta = model.Parameter("beta", new Dimension("coefficient", 2));
+        var logSigma = model.Parameter("log_sigma");
+        var sigma = model.Deterministic("sigma", Functions.Exp(logSigma));
+        var ratio = sigma / 2.5;
+        model.AddLogDensity(logSigma - Functions.Log(1 + (ratio * ratio)));
+        var mean = Functions.Gather(beta, [0])
+            + (Functions.Gather(beta, [1]) * Expr.Constant(Doubles(data.GetProperty("mom_iq"))));
+        model.Observe("kid_score", new Normal(mean, sigma), Doubles(data.GetProperty("kid_score")));
+        return model;
+    }
+
+    private static Model Radon(JsonElement data)
+    {
+        var model = new Model();
+        var alpha = model.Parameter("alpha", new Normal(0, 10));
+        var beta = model.Parameter("beta", new Normal(0, 10));
+        var sigma = model.HalfNormal("sigma_y", 1);
+        var mean = alpha + (beta * Expr.Constant(Doubles(data.GetProperty("floor_measure"))));
+        model.Observe("log_radon", new Normal(mean, sigma), Doubles(data.GetProperty("log_radon")));
+        return model;
+    }
+
+    // Logistic regression on one predictor, with flat priors.
+    private static Model Logistic(JsonElement data, string response, string predictor, double unit)
+    {
+        var y = Expr.Constant(Doubles(data.GetProperty(response)));
+        var model = new Model();
+        var alpha = model.Parameter("alpha");
+        var beta = model.Parameter("beta");
+        var eta = alpha + (beta * (Expr.Constant(Doubles(data.GetProperty(predictor))) / unit));
+        model.AddLogDensity(Functions.Sum((y * Functions.LogLogistic(eta)) + ((1 - y) * Functions.Log1mLogistic(eta))));
         return model;
     }
 

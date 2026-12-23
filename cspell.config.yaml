@@ -189,6 +189,7 @@ words:
   - keepdims
   - kenward
   - kidiq
+  - kidscore
   - Kleene
   - krmodcomp
   - kronrod
@@ -200,6 +201,7 @@ words:
   - leggauss
   - levenberg
   - lfilter
+  - licence
   - liga
   - linalg
   - linearization
@@ -228,6 +230,7 @@ words:
   - misalign
   - misra
   - Modrák
+  - momiq
   - monic
   - Moré
   - msbuild

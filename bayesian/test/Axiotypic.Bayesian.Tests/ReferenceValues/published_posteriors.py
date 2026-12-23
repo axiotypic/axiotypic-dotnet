@@ -14,8 +14,16 @@ RETRIEVED = "2026-12-23"
 REPOSITORY = "https://github.com/stan-dev/posteriordb"
 RAW = f"https://raw.githubusercontent.com/stan-dev/posteriordb/{COMMIT}/posterior_database/"
 
-# Add a posterior only after tracing its data to a source that allows redistribution. README.md records each one.
-POSTERIORS = ("eight_schools-eight_schools_noncentered", "sblrc-blr")
+# The posteriors, with the data that each model uses. Before adding one, check the terms and the origin of its data.
+# README.md records both.
+POSTERIORS = {
+    "eight_schools-eight_schools_noncentered": ("y", "sigma"),
+    "sblrc-blr": ("y", "X"),
+    "kidiq-kidscore_momiq": ("kid_score", "mom_iq"),
+    "radon_mn-radon_pooled": ("log_radon", "floor_measure"),
+    "wells_data-wells_dist100_model": ("switched", "dist"),
+    "nes_logit_data-nes_logit_model": ("vote", "income"),
+}
 
 
 def read(path):
@@ -42,7 +50,7 @@ def close(summary, values):
     return abs(summary - average) < 0.01 * error
 
 
-def posterior_case(name):
+def posterior_case(name, fields):
     info = read_json(f"posteriors/{name}.json")
     # The posterior can point to the reference of an equivalent one.
     reference = info["reference_posterior_name"]
@@ -54,6 +62,11 @@ def posterior_case(name):
     assert squares["names"] == names
     assert sum(run["diagnostics"]["divergent_transitions"]) == 0
 
+    # posteriordb names a license in this file only if it differs from its own.
+    data_info = read_json(f"data/info/{info['data_name']}.info.json")
+    assert not {"licence", "license"} & data_info.keys()
+    data = read_zip(f"data/data/{info['data_name']}.json.zip")
+
     chains = read_zip(f"reference_posteriors/draws/draws/{reference}.json.zip")
     for i, parameter in enumerate(names):
         draws = [float(v) for chain in chains for v in chain[parameter]]
@@ -64,7 +77,7 @@ def posterior_case(name):
     return {
         "name": name,
         "model": f"{REPOSITORY}/blob/{COMMIT}/posterior_database/models/stan/{info['model_name']}.stan",
-        "data": read_zip(f"data/data/{info['data_name']}.json.zip"),
+        "data": {field: data[field] for field in fields},
         "referenceDraws": run["diagnostics"]["ndraws"],
         "parameters": names,
         "mean": means["mean_value"],
@@ -87,5 +100,5 @@ def write(filename, cases, **metadata):
 
 
 if __name__ == "__main__":
-    write("published_posteriors.json", [posterior_case(name) for name in POSTERIORS],
+    write("published_posteriors.json", [posterior_case(*item) for item in POSTERIORS.items()],
           source=REPOSITORY, commit=COMMIT, retrieved=RETRIEVED, license="BSD-3-Clause")
