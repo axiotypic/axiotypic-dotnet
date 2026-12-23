@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
-
 namespace Axiotypic.Processes.Tests;
 
 /// <summary>What is left of a run that took too long.</summary>
@@ -17,10 +15,8 @@ public sealed class ProcessTimeoutTests
     [Fact]
     public async Task A_timeout_keeps_the_output_so_far()
     {
-        var steps = TestProgram.Command("id", "out:before", "error:problem", "wait");
-
         var exception = await Assert.ThrowsAsync<ProcessTimeoutException>(() => s_runner.RunAsync(
-            new ProcessCommand(steps.Program, steps.Arguments) { Timeout = s_timeout }, TestContext.Current.CancellationToken).InTime());
+            new ProcessCommand(TestProgram.FullPath, ["id", "out:before", "error:problem", "wait"]) { Timeout = s_timeout }, TestContext.Current.CancellationToken).InTime());
 
         var result = Assert.IsType<ProcessTextResult>(exception.Result);
         Assert.EndsWith("\nbefore", result.StandardOutput, StringComparison.Ordinal);
@@ -35,10 +31,8 @@ public sealed class ProcessTimeoutTests
     [Fact]
     public async Task A_timeout_keeps_the_bytes_so_far()
     {
-        var steps = TestProgram.Command("bytes:0102", "error-bytes:03", "wait");
-
         var exception = await Assert.ThrowsAsync<ProcessTimeoutException>(() => s_runner.RunForBytesAsync(
-            new ProcessCommand(steps.Program, steps.Arguments) { Timeout = s_timeout }, TestContext.Current.CancellationToken).InTime());
+            new ProcessCommand(TestProgram.FullPath, ["bytes:0102", "error-bytes:03", "wait"]) { Timeout = s_timeout }, TestContext.Current.CancellationToken).InTime());
 
         var result = Assert.IsType<ProcessBytesResult>(exception.Result);
         Assert.Equal([1, 2], result.StandardOutput.ToArray());
@@ -49,16 +43,14 @@ public sealed class ProcessTimeoutTests
     public async Task A_cancellation_during_the_stop_does_not_hide_the_timeout()
     {
         using var cancellation = new CancellationTokenSource();
-        var steps = TestProgram.Command("id", "wait");
 
         var exception = await Assert.ThrowsAsync<ProcessTimeoutException>(() => s_runner.RunAsync(
-            new ProcessCommand(steps.Program, steps.Arguments)
+            new ProcessCommand(TestProgram.FullPath, ["id", "wait"])
             {
                 Timeout = s_timeout,
                 OnLine = line =>
                 {
-                    var id = int.Parse(line.Content[3..], CultureInfo.InvariantCulture);
-                    Assert.True(SpinWait.SpinUntil(() => !TestProgram.IsRunning(id), TimeSpan.FromSeconds(20)));
+                    TestProgram.WaitUntilEnded(line.Content);
                     cancellation.Cancel();
                 },
             },

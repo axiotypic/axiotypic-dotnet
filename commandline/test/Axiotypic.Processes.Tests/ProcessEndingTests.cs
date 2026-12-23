@@ -42,10 +42,9 @@ public sealed class ProcessEndingTests
     [Fact]
     public async Task Bytes_that_are_not_text_do_not_hide_a_failure()
     {
-        var steps = TestProgram.Command("error-bytes:4FFF6B", "exit:4");
         var strict = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-        var result = await s_runner.RunForBytesAsync(new ProcessCommand(steps.Program, steps.Arguments) { Encoding = strict }, TestContext.Current.CancellationToken).InTime();
+        var result = await s_runner.RunForBytesAsync(new ProcessCommand(TestProgram.FullPath, ["error-bytes:4FFF6B", "exit:4"]) { Encoding = strict }, TestContext.Current.CancellationToken).InTime();
 
         var failure = Assert.Throws<ProcessFailedException>(result.EnsureSuccess);
         Assert.Equal($"{TestProgram.FullPath} failed with exit code 4: O\uFFFDk", failure.Message);
@@ -103,18 +102,16 @@ public sealed class ProcessEndingTests
     private static async Task CancelAfterSuccessAsync()
     {
         using var cancellation = new CancellationTokenSource();
-        var steps = TestProgram.Command("id", "out:done", "error:warning");
 
         // It has ended by the time its first line is dealt with, but its output has not been read to the end.
         var result = await s_runner.RunAsync(
-            new ProcessCommand(steps.Program, steps.Arguments)
+            new ProcessCommand(TestProgram.FullPath, ["id", "out:done", "error:warning"])
             {
                 OnLine = line =>
                 {
                     if (line.Content.StartsWith("id ", StringComparison.Ordinal))
                     {
-                        var id = int.Parse(line.Content[3..], CultureInfo.InvariantCulture);
-                        Assert.True(SpinWait.SpinUntil(() => !TestProgram.IsRunning(id), TimeSpan.FromSeconds(20)));
+                        TestProgram.WaitUntilEnded(line.Content);
                         cancellation.Cancel();
                     }
                 },
@@ -133,16 +130,14 @@ public sealed class ProcessEndingTests
     {
         using var cancellation = new CancellationTokenSource();
         using var release = new ManualResetEventSlim();
-        var steps = TestProgram.Command("id", "out:second");
 
         var result = await s_runner.RunAsync(
-            new ProcessCommand(steps.Program, steps.Arguments)
+            new ProcessCommand(TestProgram.FullPath, ["id", "out:second"])
             {
                 StopTimeout = s_longStop,
                 OnLine = line =>
                 {
-                    var id = int.Parse(line.Content[3..], CultureInfo.InvariantCulture);
-                    Assert.True(SpinWait.SpinUntil(() => !TestProgram.IsRunning(id), TimeSpan.FromSeconds(20)));
+                    TestProgram.WaitUntilEnded(line.Content);
                     cancellation.Cancel();
                     release.Wait(TimeSpan.FromMinutes(1));
                 },
@@ -199,11 +194,10 @@ public sealed class ProcessEndingTests
     {
         using var cancellation = new CancellationTokenSource();
         using var release = new ManualResetEventSlim();
-        var steps = TestProgram.Command("id", "out:second", "wait");
         var calls = 0;
 
         var run = s_runner.RunAsync(
-            new ProcessCommand(steps.Program, steps.Arguments)
+            new ProcessCommand(TestProgram.FullPath, ["id", "out:second", "wait"])
             {
                 StopTimeout = s_longStop,
                 OnLine = _ =>

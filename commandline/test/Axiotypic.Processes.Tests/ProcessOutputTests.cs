@@ -44,9 +44,8 @@ public sealed class ProcessOutputTests
     public async Task A_working_directory_that_is_missing_is_named()
     {
         var missing = Path.Combine(Path.GetTempPath(), "axiotypic-no-such-directory");
-        var steps = TestProgram.Command("directory");
 
-        var exception = await Assert.ThrowsAsync<ProcessStartException>(() => RunAsync(new ProcessCommand(steps.Program, steps.Arguments) { WorkingDirectory = missing }));
+        var exception = await Assert.ThrowsAsync<ProcessStartException>(() => RunAsync(new ProcessCommand(TestProgram.FullPath, ["directory"]) { WorkingDirectory = missing }));
 
         Assert.IsNotType<ProgramNotFoundException>(exception);
         Assert.Contains(missing, exception.Message, StringComparison.Ordinal);
@@ -79,9 +78,7 @@ public sealed class ProcessOutputTests
     [InlineData("é 漢字 🙂")]
     public async Task The_input_reaches_the_program_without_a_byte_order_mark(string input)
     {
-        var steps = TestProgram.Command("input");
-
-        var result = await s_runner.RunForBytesAsync(new ProcessCommand(steps.Program, steps.Arguments) { Input = input }, TestContext.Current.CancellationToken).InTime();
+        var result = await s_runner.RunForBytesAsync(new ProcessCommand(TestProgram.FullPath, ["input"]) { Input = input }, TestContext.Current.CancellationToken).InTime();
 
         Assert.Equal(Encoding.UTF8.GetBytes(input), result.StandardOutput.ToArray());
     }
@@ -97,10 +94,8 @@ public sealed class ProcessOutputTests
     [Fact]
     public async Task Input_that_the_program_does_not_read_is_dropped()
     {
-        var steps = TestProgram.Command("out:done");
-
         // More than the operating system holds for a program that does not read.
-        var result = await RunAsync(new ProcessCommand(steps.Program, steps.Arguments) { Input = new string('x', 4_000_000) });
+        var result = await RunAsync(new ProcessCommand(TestProgram.FullPath, ["out:done"]) { Input = new string('x', 4_000_000) });
 
         Assert.Equal("done", result.StandardOutput);
     }
@@ -109,9 +104,8 @@ public sealed class ProcessOutputTests
     public async Task Input_that_is_held_open_by_what_the_program_left_behind_does_not_hold_up_the_run()
     {
         using var directory = new TestDirectory();
-        var steps = TestProgram.Command("start-apart-and-exit:0", $"id-in:{directory.FullName}", "wait");
 
-        var result = await RunAsync(new ProcessCommand(steps.Program, steps.Arguments) { Input = new string('x', 4_000_000) });
+        var result = await RunAsync(new ProcessCommand(TestProgram.FullPath, ["start-apart-and-exit:0", $"id-in:{directory.FullName}", "wait"]) { Input = new string('x', 4_000_000) });
 
         Assert.Equal(0, result.ExitCode);
         Assert.True(SpinWait.SpinUntil(() => Directory.GetFiles(directory.FullName).Length is 1, TimeSpan.FromSeconds(20)));
@@ -124,10 +118,9 @@ public sealed class ProcessOutputTests
     [Fact]
     public async Task Input_that_the_encoding_cannot_write_is_an_error_before_the_program_starts()
     {
-        var steps = TestProgram.Command("input");
         var ascii = Encoding.GetEncoding("us-ascii", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
 
-        await Assert.ThrowsAsync<EncoderFallbackException>(() => RunAsync(new ProcessCommand(steps.Program, steps.Arguments) { Encoding = ascii, Input = "é" }));
+        await Assert.ThrowsAsync<EncoderFallbackException>(() => RunAsync(new ProcessCommand(TestProgram.FullPath, ["input"]) { Encoding = ascii, Input = "é" }));
     }
 
     [Fact]
@@ -154,11 +147,8 @@ public sealed class ProcessOutputTests
     [Fact]
     public async Task The_encoding_applies_to_the_input_and_the_output()
     {
-        var latin = TestProgram.Command("bytes:E90A", "input");
-        var utf8 = TestProgram.Command("bytes:C3A90A");
-
-        var chosen = await RunAsync(new ProcessCommand(latin.Program, latin.Arguments) { Encoding = Encoding.Latin1, Input = "ü" });
-        var usual = await RunAsync(utf8);
+        var chosen = await RunAsync(new ProcessCommand(TestProgram.FullPath, ["bytes:E90A", "input"]) { Encoding = Encoding.Latin1, Input = "ü" });
+        var usual = await RunAsync(TestProgram.Command("bytes:C3A90A"));
 
         Assert.Equal("é\nü", chosen.StandardOutput);
         Assert.Equal("é", usual.StandardOutput);
@@ -168,12 +158,11 @@ public sealed class ProcessOutputTests
     public async Task A_line_reaches_the_caller_before_the_program_ends()
     {
         using var cancellation = new CancellationTokenSource();
-        var steps = TestProgram.Command("out:ready", "wait");
         var lines = new List<ProcessOutputLine>();
 
         // The program would wait for a minute, so the run ends in time only because the line came first.
         await Assert.ThrowsAsync<ProcessCanceledException>(() => s_runner.RunAsync(
-            new ProcessCommand(steps.Program, steps.Arguments)
+            new ProcessCommand(TestProgram.FullPath, ["out:ready", "wait"])
             {
                 OnLine = line =>
                 {
@@ -229,10 +218,9 @@ public sealed class ProcessOutputTests
     [Fact]
     public async Task A_secret_is_removed_before_a_line_is_kept_or_passed_on()
     {
-        var steps = TestProgram.Command("out:token=s3cret", "error:bad token s3cret", "exit:1");
         var passed = new List<string>();
 
-        var result = await RunAsync(new ProcessCommand(steps.Program, steps.Arguments)
+        var result = await RunAsync(new ProcessCommand(TestProgram.FullPath, ["out:token=s3cret", "error:bad token s3cret", "exit:1"])
         {
             Redact = text => text.Replace("s3cret", "***", StringComparison.Ordinal),
             OnLine = line => passed.Add(line.Content),
@@ -252,7 +240,6 @@ public sealed class ProcessOutputTests
     [InlineData(false, "exit:0")]
     public async Task An_exception_from_the_caller_stops_the_program_and_ends_the_run(bool isRedacting, string lastStep)
     {
-        var steps = TestProgram.Command("id", "out:bad", lastStep);
         var expected = new InvalidDataException("From the caller.");
         var id = "";
         void Read(string text)
@@ -265,14 +252,14 @@ public sealed class ProcessOutputTests
             id = text;
         }
 
-        var actual = await Assert.ThrowsAsync<InvalidDataException>(() => RunAsync(new ProcessCommand(steps.Program, steps.Arguments)
+        var actual = await Assert.ThrowsAsync<InvalidDataException>(() => RunAsync(new ProcessCommand(TestProgram.FullPath, ["id", "out:bad", lastStep])
         {
             Redact = isRedacting ? text => { Read(text); return text; } : null,
             OnLine = isRedacting ? null : line => Read(line.Content),
         }));
 
         Assert.Same(expected, actual);
-        await TestProgram.AssertEndedAsync(int.Parse(id[3..], System.Globalization.CultureInfo.InvariantCulture));
+        await TestProgram.AssertEndedAsync(TestProgram.Id(id));
     }
 
     // It is not from the run's own token, so the run was not canceled.
