@@ -21,7 +21,8 @@ public sealed class PublishedPosteriorTests
     // With 32 comparisons a share is 0.001 / 32, and a normal value exceeds 4.16 in size with that probability.
     private const double FalseAlarmRate = 0.001;
 
-    // With this many effective draws and the 10,000 of the reference, the threshold is 0.06 posterior standard deviations.
+    // With this many effective draws and the 10,000 of the reference, the threshold is a shift of 0.06 posterior
+    // standard deviations.
     private const double LeastEffectiveSampleSize = 8000;
     private const double LargestRHat = 1.01;
 
@@ -34,7 +35,8 @@ public sealed class PublishedPosteriorTests
     private static readonly double s_threshold =
         NormalDistribution.Standard.UpperQuantile(FalseAlarmRate / s_comparisons / 2);
 
-    public static TheoryData<string> Names => [.. s_cases.EnumerateArray().Select(c => c.GetProperty("name").GetString()!)];
+    public static TheoryData<string> Names =>
+        [.. s_cases.EnumerateArray().Select(c => c.GetProperty("name").GetString()!)];
 
     [Theory]
     [Trait("Tier", "Slow")]
@@ -95,7 +97,8 @@ public sealed class PublishedPosteriorTests
         var z = model.Parameter("theta_trans", new Normal(0, 1), schools);
         var mu = model.Parameter("mu", new Normal(0, 5));
 
-        // A half-Cauchy prior without its constant. The first term is the change of variables from tau to its logarithm.
+        // A half-Cauchy prior without its constant. The first term is the change of variables from tau to its
+        // logarithm.
         var logTau = model.Parameter("log_tau");
         var tau = model.Deterministic("tau", Functions.Exp(logTau));
         var ratio = tau / tauScale;
@@ -170,7 +173,9 @@ public sealed class PublishedPosteriorTests
             {
                 var report = new StringBuilder();
                 report.AppendLine(CultureInfo.InvariantCulture,
-                    $"{Name}. Seed {Seed}. {Time.TotalSeconds:F1} s. {Divergences} divergences. {DepthHits} depth hits.");
+                    $"{Name}. Seed {Seed}. {Time.TotalSeconds:F1} s.");
+                report.AppendLine(CultureInfo.InvariantCulture,
+                    $"{Divergences} divergences. {DepthHits} trajectories at the depth limit.");
                 report.AppendLine(CultureInfo.InvariantCulture,
                     $"Each difference should be at most {s_threshold:F2} combined standard errors.");
                 foreach (var q in Quantities)
