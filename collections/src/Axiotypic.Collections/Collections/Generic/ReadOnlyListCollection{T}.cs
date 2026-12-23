@@ -49,10 +49,10 @@ public class ReadOnlyListCollection<T>
     /// Unsafely creates a <see cref="ReadOnlyListCollection{T}"/> using the provided list as its backing store.
     /// This should only be done when the caller is the only holder of the list, and does not mutate it after constructing this collection.
     /// </summary>
-    internal ReadOnlyListCollection(List<T> collection)
+    internal ReadOnlyListCollection(List<T> items)
     {
-        ArgumentNullException.ThrowIfNull(collection);
-        _items = collection;
+        ArgumentNullException.ThrowIfNull(items);
+        _items = items;
     }
 
     /// <inheritdoc/>
@@ -262,6 +262,8 @@ public class ReadOnlyListCollection<T>
     /// </summary>
     public ReadOnlyListCollection<T> Slice(int start, int length)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
         return new(_items.GetRange(start, length));
     }
 

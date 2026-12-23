@@ -48,6 +48,8 @@ public static class ReadOnlyValueCollection
     /// <returns>A <see cref="ReadOnlyValueCollection{T}"/>.</returns>
     public static ReadOnlyValueCollection<T> CreateRange<T>(IEnumerable<T> items)
     {
+        ArgumentNullException.ThrowIfNull(items);
+
         // ICollection<T>.Add and Clear are available to deserializers, so copies must own their lists.
         return new(items);
     }

@@ -31,7 +31,7 @@ public sealed class ValueCollection<T>
     /// <summary>
     /// Initializes a new <see cref="ValueCollection{T}"/> containing the elements of <paramref name="list"/>.
     /// </summary>
-    public ValueCollection(IEnumerable<T> list) : base(list)
+    public ValueCollection(IEnumerable<T> list) : base(list ?? throw new ArgumentNullException(nameof(list)))
     {
     }
 

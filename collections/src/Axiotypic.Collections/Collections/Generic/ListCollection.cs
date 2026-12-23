@@ -35,6 +35,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <param name="count">The initial capacity of the underlying list.</param>
     public ListCollection(int count)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
 #pragma warning disable IDE0028 // Simplify collection initialization
         _items = new(count);
 #pragma warning restore IDE0028 // Simplify collection initialization
@@ -426,6 +427,8 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <param name="length">The number of elements in the range.</param>
     public ListCollection<T> Slice(int start, int length)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
 #pragma warning disable IDE0028 // Simplify collection initialization
         return new(_items.GetRange(start, length));
 #pragma warning restore IDE0028 // Simplify collection initialization

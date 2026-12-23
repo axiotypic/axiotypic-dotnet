@@ -232,6 +232,12 @@ public class ReadOnlyValueDictionary<TKey, TValue>
         return ((ICollection<KeyValuePair<TKey, TValue>>)_inner).Remove(item);
     }
 
+    private static ReadOnlyValueDictionary<TKey, TValue> Copy(IEnumerable<KeyValuePair<TKey, TValue>> value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return new(value);
+    }
+
 #pragma warning disable CA2225 // Operator overloads have named alternates
 
     /// <summary>
@@ -239,7 +245,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     /// </summary>
     public static explicit operator ReadOnlyValueDictionary<TKey, TValue>(KeyValuePair<TKey, TValue>[] value)
     {
-        return new(value);
+        return Copy(value);
     }
 
     /// <summary>
@@ -247,7 +253,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     /// </summary>
     public static explicit operator ReadOnlyValueDictionary<TKey, TValue>(ListCollection<KeyValuePair<TKey, TValue>> value)
     {
-        return new(value);
+        return Copy(value);
     }
 
     /// <summary>
@@ -255,7 +261,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     /// </summary>
     public static explicit operator ReadOnlyValueDictionary<TKey, TValue>(System.Collections.ObjectModel.Collection<KeyValuePair<TKey, TValue>> value)
     {
-        return new(value);
+        return Copy(value);
     }
 
     /// <summary>
@@ -263,7 +269,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     /// </summary>
     public static explicit operator ReadOnlyValueDictionary<TKey, TValue>(Dictionary<TKey, TValue> value)
     {
-        return new(value);
+        return Copy(value);
     }
 
 #pragma warning restore CA2225 // Operator overloads have named alternates

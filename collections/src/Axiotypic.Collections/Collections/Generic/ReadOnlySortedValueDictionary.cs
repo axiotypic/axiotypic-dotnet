@@ -243,6 +243,12 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
         return ((ICollection<KeyValuePair<TKey, TValue>>)_inner).Remove(item);
     }
 
+    private static ReadOnlySortedValueDictionary<TKey, TValue> Copy(IEnumerable<KeyValuePair<TKey, TValue>> value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return new(value);
+    }
+
 #pragma warning disable CA2225 // Operator overloads have named alternates
 
     /// <summary>
@@ -250,7 +256,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     /// </summary>
     public static explicit operator ReadOnlySortedValueDictionary<TKey, TValue>(KeyValuePair<TKey, TValue>[] value)
     {
-        return new(value);
+        return Copy(value);
     }
 
     /// <summary>
@@ -258,7 +264,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     /// </summary>
     public static explicit operator ReadOnlySortedValueDictionary<TKey, TValue>(ListCollection<KeyValuePair<TKey, TValue>> value)
     {
-        return new(value);
+        return Copy(value);
     }
 
     /// <summary>
@@ -266,7 +272,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     /// </summary>
     public static explicit operator ReadOnlySortedValueDictionary<TKey, TValue>(System.Collections.ObjectModel.Collection<KeyValuePair<TKey, TValue>> value)
     {
-        return new(value);
+        return Copy(value);
     }
 
     /// <summary>
@@ -274,7 +280,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     /// </summary>
     public static explicit operator ReadOnlySortedValueDictionary<TKey, TValue>(Dictionary<TKey, TValue> value)
     {
-        return new(value);
+        return Copy(value);
     }
 
 #pragma warning restore CA2225 // Operator overloads have named alternates

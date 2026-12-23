@@ -58,11 +58,8 @@ public sealed class ValueDictionary<TKey, TValue>
     /// </summary>
     /// <remarks>Lookups use the default comparer, whatever comparer the source has.</remarks>
     public ValueDictionary(IDictionary<TKey, TValue> source)
+        : this((source ?? throw new ArgumentNullException(nameof(source))).AsEnumerable())
     {
-#pragma warning disable IDE0028 // Simplify collection initialization
-        _inner = new(source);
-#pragma warning restore IDE0028 // Simplify collection initialization
-
     }
 
     /// <inheritdoc/>
