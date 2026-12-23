@@ -252,6 +252,22 @@ public class ShaperTests
     }
 
     [Fact]
+    public void AMarkAfterALigatureJoinsItsCluster()
+    {
+        // The accent belongs to the i. When the i becomes part of the ligature, its accent has to follow.
+        var font = new MadeUpFont(
+            new Dictionary<uint, ushort> { ['f'] = 1, ['i'] = 2, ['\u0301'] = 3 },
+            [500],
+            MadeUpFont.LayoutTableOf((4, [1, 8, 1, 14, 1, 1, 1, 1, 4, 4, 2, 2])));
+        var plan = new ShapePlan(s_latin, [new PlannedLookup(0, 1)], [], []);
+
+        var buffer = Shape(font, plan, "fi\u0301\u0301fi\u0301", ShapeDirection.LeftToRight);
+
+        Assert.Equal([4u, 3u, 3u, 4u, 3u], buffer.GlyphIds);
+        Assert.Equal([0, 0, 0, 4, 4], buffer.Clusters);
+    }
+
+    [Fact]
     public void AFontThatMultipliesGlyphsWithoutEndIsRejected()
     {
         // Each lookup turns glyph 1 into 16 of itself, so the fourth would make 65,536 from one letter.

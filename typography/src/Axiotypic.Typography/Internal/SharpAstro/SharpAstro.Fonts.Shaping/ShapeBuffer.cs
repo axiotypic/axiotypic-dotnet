@@ -335,7 +335,7 @@ internal sealed class ShapeBuffer
     /// the remaining component slots are removed. Glyphs <em>between</em> components that were
     /// skipped (marks) are preserved, shifting left to close the gaps. Clusters across the whole
     /// span [first..last] merge to their minimum — the HarfBuzz cluster-level-0 rule A4's caret
-    /// mapping expects.
+    /// mapping expects. The rest of the last cluster, such as a mark on the last component, merges too.
     /// </summary>
     internal void Ligate(ReadOnlySpan<int> componentIndices, uint ligatureGlyph)
     {
@@ -350,6 +350,15 @@ internal sealed class ShapeBuffer
             if (_clusters[k] < minCluster)
             {
                 minCluster = _clusters[k];
+            }
+        }
+
+        var lastCluster = _clusters[last];
+        if (lastCluster != minCluster)
+        {
+            for (var k = _gapStart + _gapLength; k < _length + _gapLength && _clusters[k] == lastCluster; k++)
+            {
+                _clusters[k] = minCluster;
             }
         }
 
