@@ -24,7 +24,7 @@ General-purpose .NET libraries.
 | `outcomes/` | [Operation outcomes as C# unions](outcomes/src/Axiotypic.Outcomes/README.md), [notifications and diagnostic codes](outcomes/src/Axiotypic.Notifications/README.md) |
 | `plot/` | [Statistical figures](plot/src/Axiotypic.Plot/README.md) and [F# functions for composing them](plot/src/Axiotypic.Plot.FSharp/README.md) (in development, no package yet) |
 | `sql/` | [Reviewed SQL Server DACPAC deployment](sql/src/Axiotypic.Sql.Deployment/README.md), [a command-line tool for it](sql/src/Axiotypic.Sql.Deployment.Tool/README.md) and [tests that an EF Core model matches a SQL project](sql/src/Axiotypic.Sql.EntityFrameworkCore.Testing/README.md) |
-| `typography/` | [Font reading, text shaping and line layout](typography/src/Axiotypic.Typography/README.md) (in development, no package yet) |
+| `typography/` | [Font reading, text shaping and line layout](typography/src/Axiotypic.Typography/README.md) and [the DejaVu Sans font](typography/src/Axiotypic.Typography.Fonts.DejaVuSans/README.md) (in development, no package yet) |
 | `values/` | [Value types and quantities](values/src/Axiotypic.Values/README.md), [F# units of measure](values/src/Axiotypic.Values.FSharp/README.md), [abstractions](values/src/Axiotypic.Values.Abstractions/README.md) and [source generators](values/src/Axiotypic.Values.Generators/README.md) |
 | `values-efcore/` | [EF Core value converters for value types and quantities](values-efcore/src/Axiotypic.Values.EntityFrameworkCore/README.md) |
 
@@ -62,6 +62,7 @@ rules that the streams share.
 | --- | --- | --- |
 | Statistical models | [Common API for regression and Bayesian models](docs/statistical-modelling.md) and [F# guide](docs/statistical-modelling-fsharp.md) | [Remaining work and the NetMC migration](docs/statistical-modelling-plan.md), Bayesian models in [C#](docs/bayesian-csharp-api.md) and [F#](docs/bayesian-fsharp-api.md), [hierarchical formulas](docs/hierarchical-formulas.md), [correlated effects](docs/bayesian-correlated-effects.md) and [multiple slopes](docs/multiple-varying-slopes.md) |
 | Machine learning | [Plan](docs/machine-learning-plan.md) | [C# and F# API](docs/machine-learning-api.md), [CPU execution, ML.NET and ONNX](docs/machine-learning-execution.md) and [Gaussian processes](docs/gaussian-processes.md) |
+| Forecasting and financial planning | [Plan](docs/forecasting-plan.md) | |
 | Validation | [Datasets and reference software](docs/numerical-validation.md) | |
 | Drawing and typography | [Plan for both families](docs/drawing-typography-plan.md) | [Drawing](docs/drawing.md), [typography](docs/typography.md), [typography production plan](docs/typography-production-plan.md), [shaping work](docs/typography-shaping-work.md) and [owning the forked source](docs/typography-upstream.md) |
 | Typography experiments | [Managed readers, Unicode and shapers](docs/typography-evaluation.md) | [Shaping and reader comparison](docs/typography-shaping-comparison.md), [hybrid prototype](docs/typography-hybrid/README.md) and [Skia and HarfBuzz review](docs/typography-skia-review.md) |

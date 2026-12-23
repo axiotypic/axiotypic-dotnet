@@ -4,7 +4,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-// Compiles the C# and F# examples on the design pages against the signatures in this directory, with warnings as
+// Compiles the C# and F# examples on the design pages and in the Plot README against the signatures in this directory, with warnings as
 // errors. It reads the code blocks from the pages, so the examples have no second copy. An error names the page and
 // line. It needs the SDK that global.json names, and it runs nothing that it compiles.
 
@@ -14,7 +14,7 @@ using Axiotypic.Engineering;
 // CI maps [CallerFilePath] to /_/, so ask the SDK where this file is.
 var contracts = (string)AppContext.GetData("EntryPointFileDirectoryPath")!;
 var docs = Path.GetFullPath(Path.Combine(contracts, "..")).Replace('\\', '/');
-string[] pages = ["typography.md", "drawing.md", "plotting-api.md"];
+string[] pages = ["typography.md", "drawing.md", "plotting-api.md", "../plot/src/Axiotypic.Plot/README.md"];
 
 try
 {

@@ -85,6 +85,13 @@ internal static partial class PackageFamilies
             family => changed.Contains(family) || FindDependencies(checkout, family).Any(sources.Contains))];
     }
 
+    /// <summary>Finds which of some families have consumers to publish trimmed and with Native AOT.</summary>
+    public static IReadOnlyList<string> SelectTrimmed(Checkout checkout, IEnumerable<string> families)
+    {
+        return [.. families.Where(
+            family => PackageContract.ReadSettings(checkout, family).TrimmedConsumers.Count > 0)];
+    }
+
     private static string FirstPart(Checkout checkout, string path)
     {
         return Path.GetRelativePath(checkout.Root, path).Replace('\\', '/').Split('/')[0];
