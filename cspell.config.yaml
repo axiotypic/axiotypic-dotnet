@@ -63,6 +63,7 @@ words:
   - axiotypic
   - backpressure
   - baydin
+  - betaln
   - betancourt
   - bfgs
   - bidi
@@ -191,6 +192,7 @@ words:
   - Kleene
   - krmodcomp
   - kronrod
+  - Kurowicka
   - lanczos
   - lapack
   - lastexitcode
@@ -198,6 +200,7 @@ words:
   - lbfgsb
   - leggauss
   - levenberg
+  - Lewandowski
   - lfilter
   - liga
   - linalg
@@ -209,6 +212,7 @@ words:
   - loadtxt
   - logaddexp
   - logdet
+  - loggamma
   - lognormal
   - logpdf
   - longley
@@ -217,6 +221,7 @@ words:
   - marquardt
   - matérn
   - maxclust
+  - maxdegree
   - maxiter
   - maxls
   - mcmc
