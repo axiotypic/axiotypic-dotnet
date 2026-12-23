@@ -119,13 +119,7 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     internal ReadOnlyCategorySet(IReadOnlySet<T> set, CategoryComparers<T> comparers) : base(set)
     {
         Comparers = comparers;
-        _positions = set switch
-        {
-            CategorySet<T> categories => categories.Positions,
-            ReadOnlyCategorySet<T> categories => categories._positions,
-            IReadOnlyCategorySet<T> categories => categories,
-            _ => null,
-        };
+        _positions = CategorySet.GetPositions(set);
     }
 
     /// <summary>
@@ -149,6 +143,8 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
 
     /// <inheritdoc />
     public bool IsOrdered => _positions is { IsOrdered: true };
+
+    internal IReadOnlyCategorySet<T>? Positions => _positions;
 
     /// <inheritdoc />
     public T this[int index]

@@ -55,7 +55,7 @@ public abstract class SeriesBase
     /// <see cref="CategorySet{T}"/> attached, restricting valid element values
     /// to the members of that set.
     /// </summary>
-    public virtual bool IsCategorical { get; }
+    public virtual bool IsCategorical => false;
 
     /// <summary>
     /// Gets the type of the items in the series.

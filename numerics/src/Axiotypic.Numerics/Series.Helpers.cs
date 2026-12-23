@@ -8,137 +8,57 @@ namespace Axiotypic.Numerics;
 
 public partial class Series
 {
-    private static readonly FrozenDictionary<SeriesDataType, string> s_labelLookup = new Dictionary<SeriesDataType, string>()
-    {
-        [SeriesDataType.Bool] = SeriesDataTypeLabel.Bool,
-        [SeriesDataType.Char] = SeriesDataTypeLabel.Char,
-        [SeriesDataType.DateTime] = SeriesDataTypeLabel.DateTime,
-        [SeriesDataType.DateTime64] = SeriesDataTypeLabel.DateTime64,
-        [SeriesDataType.DateTimeOffset] = SeriesDataTypeLabel.DateTimeOffset,
-        [SeriesDataType.Float16] = SeriesDataTypeLabel.Float16,
-        [SeriesDataType.Float32] = SeriesDataTypeLabel.Float32,
-        [SeriesDataType.Float64] = SeriesDataTypeLabel.Float64,
-        [SeriesDataType.Int8] = SeriesDataTypeLabel.Int8,
-        [SeriesDataType.Int16] = SeriesDataTypeLabel.Int16,
-        [SeriesDataType.Int32] = SeriesDataTypeLabel.Int32,
-        [SeriesDataType.Int64] = SeriesDataTypeLabel.Int64,
-        [SeriesDataType.String] = SeriesDataTypeLabel.String,
-        [SeriesDataType.UInt8] = SeriesDataTypeLabel.UInt8,
-        [SeriesDataType.UInt16] = SeriesDataTypeLabel.UInt16,
-        [SeriesDataType.UInt32] = SeriesDataTypeLabel.UInt32,
-        [SeriesDataType.UInt64] = SeriesDataTypeLabel.UInt64,
-
-        [SeriesDataType.NaBool] = SeriesDataTypeLabel.NaBool,
-        [SeriesDataType.NaChar] = SeriesDataTypeLabel.NaChar,
-        [SeriesDataType.NaDateTime] = SeriesDataTypeLabel.NaDateTime,
-        [SeriesDataType.NaDateTime64] = SeriesDataTypeLabel.NaDateTime64,
-        [SeriesDataType.NaDateTimeOffset] = SeriesDataTypeLabel.NaDateTimeOffset,
-        [SeriesDataType.NaFloat16] = SeriesDataTypeLabel.NaFloat16,
-        [SeriesDataType.NaFloat32] = SeriesDataTypeLabel.NaFloat32,
-        [SeriesDataType.NaFloat64] = SeriesDataTypeLabel.NaFloat64,
-        [SeriesDataType.NaInt8] = SeriesDataTypeLabel.NaInt8,
-        [SeriesDataType.NaInt16] = SeriesDataTypeLabel.NaInt16,
-        [SeriesDataType.NaInt32] = SeriesDataTypeLabel.NaInt32,
-        [SeriesDataType.NaInt64] = SeriesDataTypeLabel.NaInt64,
-        [SeriesDataType.NaUInt8] = SeriesDataTypeLabel.NaUInt8,
-        [SeriesDataType.NaUInt16] = SeriesDataTypeLabel.NaUInt16,
-        [SeriesDataType.NaUInt32] = SeriesDataTypeLabel.NaUInt32,
-        [SeriesDataType.NaUInt64] = SeriesDataTypeLabel.NaUInt64,
-
-        [SeriesDataType.NaString] = SeriesDataTypeLabel.NaString,
-        [SeriesDataType.Int128] = SeriesDataTypeLabel.Int128,
-        [SeriesDataType.Decimal] = SeriesDataTypeLabel.Decimal,
-        [SeriesDataType.UInt128] = SeriesDataTypeLabel.UInt128,
-        [SeriesDataType.NaInt128] = SeriesDataTypeLabel.NaInt128,
-        [SeriesDataType.NaUInt128] = SeriesDataTypeLabel.NaUInt128,
-    }.ToFrozenDictionary();
+    private static readonly FrozenDictionary<SeriesDataType, ElementTypeInfo> s_elementTypes =
+        new Dictionary<SeriesDataType, ElementTypeInfo>
+        {
+            [SeriesDataType.Float64] = new(typeof(double), SeriesDataTypeLabel.Float64, IsNumeric: true),
+            [SeriesDataType.Float32] = new(typeof(float), SeriesDataTypeLabel.Float32, IsNumeric: true),
+            [SeriesDataType.Float16] = new(typeof(Half), SeriesDataTypeLabel.Float16, IsNumeric: true),
+            [SeriesDataType.Int64] = new(typeof(long), SeriesDataTypeLabel.Int64, IsNumeric: true),
+            [SeriesDataType.UInt64] = new(typeof(ulong), SeriesDataTypeLabel.UInt64, IsNumeric: true),
+            [SeriesDataType.Int32] = new(typeof(int), SeriesDataTypeLabel.Int32, IsNumeric: true),
+            [SeriesDataType.UInt32] = new(typeof(uint), SeriesDataTypeLabel.UInt32, IsNumeric: true),
+            [SeriesDataType.Int16] = new(typeof(short), SeriesDataTypeLabel.Int16, IsNumeric: true),
+            [SeriesDataType.UInt16] = new(typeof(ushort), SeriesDataTypeLabel.UInt16, IsNumeric: true),
+            [SeriesDataType.Int8] = new(typeof(sbyte), SeriesDataTypeLabel.Int8, IsNumeric: true),
+            [SeriesDataType.UInt8] = new(typeof(byte), SeriesDataTypeLabel.UInt8, IsNumeric: true),
+            [SeriesDataType.DateTime64] = new(typeof(DateTime64), SeriesDataTypeLabel.DateTime64, IsNumeric: true),
+            [SeriesDataType.DateTime] = new(typeof(DateTime), SeriesDataTypeLabel.DateTime, IsNumeric: false),
+            [SeriesDataType.DateTimeOffset] = new(typeof(DateTimeOffset), SeriesDataTypeLabel.DateTimeOffset, IsNumeric: false),
+            [SeriesDataType.Bool] = new(typeof(bool), SeriesDataTypeLabel.Bool, IsNumeric: false),
+            [SeriesDataType.Char] = new(typeof(char), SeriesDataTypeLabel.Char, IsNumeric: false),
+            [SeriesDataType.String] = new(typeof(string), SeriesDataTypeLabel.String, IsNumeric: false),
+            [SeriesDataType.NaFloat64] = new(typeof(NaFloat<double>), SeriesDataTypeLabel.NaFloat64, IsNumeric: true),
+            [SeriesDataType.NaFloat32] = new(typeof(NaFloat<float>), SeriesDataTypeLabel.NaFloat32, IsNumeric: true),
+            [SeriesDataType.NaFloat16] = new(typeof(NaFloat<Half>), SeriesDataTypeLabel.NaFloat16, IsNumeric: true),
+            [SeriesDataType.NaInt64] = new(typeof(NaInt<long>), SeriesDataTypeLabel.NaInt64, IsNumeric: true),
+            [SeriesDataType.NaUInt64] = new(typeof(NaInt<ulong>), SeriesDataTypeLabel.NaUInt64, IsNumeric: true),
+            [SeriesDataType.NaInt32] = new(typeof(NaInt<int>), SeriesDataTypeLabel.NaInt32, IsNumeric: true),
+            [SeriesDataType.NaUInt32] = new(typeof(NaInt<uint>), SeriesDataTypeLabel.NaUInt32, IsNumeric: true),
+            [SeriesDataType.NaInt16] = new(typeof(NaInt<short>), SeriesDataTypeLabel.NaInt16, IsNumeric: true),
+            [SeriesDataType.NaUInt16] = new(typeof(NaInt<ushort>), SeriesDataTypeLabel.NaUInt16, IsNumeric: true),
+            [SeriesDataType.NaInt8] = new(typeof(NaInt<sbyte>), SeriesDataTypeLabel.NaInt8, IsNumeric: true),
+            [SeriesDataType.NaUInt8] = new(typeof(NaInt<byte>), SeriesDataTypeLabel.NaUInt8, IsNumeric: true),
+            [SeriesDataType.NaDateTime64] = new(typeof(NaInt<DateTime64>), SeriesDataTypeLabel.NaDateTime64, IsNumeric: true),
+            [SeriesDataType.NaDateTime] = new(typeof(NaValue<DateTime>), SeriesDataTypeLabel.NaDateTime, IsNumeric: false),
+            [SeriesDataType.NaDateTimeOffset] = new(typeof(NaValue<DateTimeOffset>), SeriesDataTypeLabel.NaDateTimeOffset, IsNumeric: false),
+            [SeriesDataType.NaBool] = new(typeof(NaValue<bool>), SeriesDataTypeLabel.NaBool, IsNumeric: false),
+            [SeriesDataType.NaChar] = new(typeof(NaValue<char>), SeriesDataTypeLabel.NaChar, IsNumeric: false),
+            [SeriesDataType.NaString] = new(typeof(NaValue<string>), SeriesDataTypeLabel.NaString, IsNumeric: false),
+            [SeriesDataType.Int128] = new(typeof(Int128), SeriesDataTypeLabel.Int128, IsNumeric: true),
+            [SeriesDataType.UInt128] = new(typeof(UInt128), SeriesDataTypeLabel.UInt128, IsNumeric: true),
+            [SeriesDataType.NaInt128] = new(typeof(NaInt<Int128>), SeriesDataTypeLabel.NaInt128, IsNumeric: true),
+            [SeriesDataType.NaUInt128] = new(typeof(NaInt<UInt128>), SeriesDataTypeLabel.NaUInt128, IsNumeric: true),
+            [SeriesDataType.Decimal] = new(typeof(decimal), SeriesDataTypeLabel.Decimal, IsNumeric: true),
+        }.ToFrozenDictionary();
 
     private static readonly FrozenDictionary<string, SeriesDataType> s_dataTypeByLabel =
-        s_labelLookup
-        .ToDictionary(kvp => kvp.Value, kvp => kvp.Key)
-        .ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
-
-    private static readonly FrozenDictionary<SeriesDataType, Type> s_typeLookup = new Dictionary<SeriesDataType, Type>()
-    {
-        [SeriesDataType.Bool] = typeof(bool),
-        [SeriesDataType.Char] = typeof(char),
-        [SeriesDataType.DateTime] = typeof(DateTime),
-        [SeriesDataType.DateTime64] = typeof(DateTime64),
-        [SeriesDataType.DateTimeOffset] = typeof(DateTimeOffset),
-        [SeriesDataType.Float16] = typeof(Half),
-        [SeriesDataType.Float32] = typeof(float),
-        [SeriesDataType.Float64] = typeof(double),
-        [SeriesDataType.Int8] = typeof(sbyte),
-        [SeriesDataType.Int16] = typeof(short),
-        [SeriesDataType.Int32] = typeof(int),
-        [SeriesDataType.Int64] = typeof(long),
-        [SeriesDataType.String] = typeof(string),
-        [SeriesDataType.UInt8] = typeof(byte),
-        [SeriesDataType.UInt16] = typeof(ushort),
-        [SeriesDataType.UInt32] = typeof(uint),
-        [SeriesDataType.UInt64] = typeof(ulong),
-
-        [SeriesDataType.NaBool] = typeof(NaValue<bool>),
-        [SeriesDataType.NaChar] = typeof(NaValue<char>),
-        [SeriesDataType.NaDateTime] = typeof(NaValue<DateTime>),
-        [SeriesDataType.NaDateTime64] = typeof(NaInt<DateTime64>),
-        [SeriesDataType.NaDateTimeOffset] = typeof(NaValue<DateTimeOffset>),
-        [SeriesDataType.NaFloat16] = typeof(NaFloat<Half>),
-        [SeriesDataType.NaFloat32] = typeof(NaFloat<float>),
-        [SeriesDataType.NaFloat64] = typeof(NaFloat<double>),
-        [SeriesDataType.NaInt8] = typeof(NaInt<sbyte>),
-        [SeriesDataType.NaInt16] = typeof(NaInt<short>),
-        [SeriesDataType.NaInt32] = typeof(NaInt<int>),
-        [SeriesDataType.NaInt64] = typeof(NaInt<long>),
-        [SeriesDataType.NaString] = typeof(NaValue<string>),
-        [SeriesDataType.Int128] = typeof(Int128),
-        [SeriesDataType.Decimal] = typeof(decimal),
-        [SeriesDataType.UInt128] = typeof(UInt128),
-        [SeriesDataType.NaInt128] = typeof(NaInt<Int128>),
-        [SeriesDataType.NaUInt128] = typeof(NaInt<UInt128>),
-        [SeriesDataType.NaUInt8] = typeof(NaInt<byte>),
-        [SeriesDataType.NaUInt16] = typeof(NaInt<ushort>),
-        [SeriesDataType.NaUInt32] = typeof(NaInt<uint>),
-        [SeriesDataType.NaUInt64] = typeof(NaInt<ulong>),
-    }.ToFrozenDictionary();
+        s_elementTypes.ToFrozenDictionary(entry => entry.Value.Label, entry => entry.Key, StringComparer.OrdinalIgnoreCase);
 
     private static readonly FrozenDictionary<Type, SeriesDataType> s_dataTypeByType =
-        s_typeLookup
-        .ToDictionary(kvp => kvp.Value, kvp => kvp.Key)
-        .ToFrozenDictionary();
+        s_elementTypes.ToFrozenDictionary(entry => entry.Value.Type, entry => entry.Key);
 
-    private static readonly FrozenSet<SeriesDataType> s_numericTypes = new[]
-    {
-        SeriesDataType.DateTime64,
-        SeriesDataType.Float16,
-        SeriesDataType.Float32,
-        SeriesDataType.Float64,
-        SeriesDataType.Int8,
-        SeriesDataType.Int16,
-        SeriesDataType.Int32,
-        SeriesDataType.Int64,
-        SeriesDataType.UInt8,
-        SeriesDataType.UInt16,
-        SeriesDataType.UInt32,
-        SeriesDataType.UInt64,
-        SeriesDataType.NaDateTime64,
-        SeriesDataType.NaFloat16,
-        SeriesDataType.NaFloat32,
-        SeriesDataType.NaFloat64,
-        SeriesDataType.NaInt8,
-        SeriesDataType.NaInt16,
-        SeriesDataType.NaInt32,
-        SeriesDataType.NaInt64,
-        SeriesDataType.NaUInt8,
-        SeriesDataType.NaUInt16,
-        SeriesDataType.NaUInt32,
-        SeriesDataType.NaUInt64,
-        SeriesDataType.Int128,
-        SeriesDataType.Decimal,
-        SeriesDataType.UInt128,
-        SeriesDataType.NaInt128,
-        SeriesDataType.NaUInt128,
-    }.ToFrozenSet();
+    private readonly record struct ElementTypeInfo(Type Type, string Label, bool IsNumeric);
 
     /// <summary>
     /// Returns the string label that identifies <paramref name="dataType"/> in
@@ -146,7 +66,7 @@ public partial class Series
     /// </summary>
     public static string GetDataTypeLabel(SeriesDataType dataType)
     {
-        return s_labelLookup[dataType];
+        return s_elementTypes[dataType].Label;
     }
 
     /// <summary>
@@ -211,7 +131,7 @@ public partial class Series
     {
         return new ArgumentException(
             $"Type {type} is not a supported series element type. A series holds one of the "
-            + $"{s_typeLookup.Count} types that {nameof(SeriesDataType)} tags; generic code can check "
+            + $"{s_elementTypes.Count} types that {nameof(SeriesDataType)} tags; generic code can check "
             + "Series<T>.IsSupported first.");
     }
 
@@ -241,7 +161,8 @@ public partial class Series
     /// <returns><see langword="true"/> when a mapping exists, otherwise <see langword="false"/>.</returns>
     public static bool TryGetType(SeriesDataType dataType, [NotNullWhen(true)] out Type? type)
     {
-        return s_typeLookup.TryGetValue(dataType, out type);
+        type = s_elementTypes.TryGetValue(dataType, out var info) ? info.Type : null;
+        return type is not null;
     }
 
     /// <summary>
@@ -264,7 +185,7 @@ public partial class Series
     /// </summary>
     public static bool IsNumericType(SeriesDataType dataType)
     {
-        return s_numericTypes.Contains(dataType);
+        return s_elementTypes.TryGetValue(dataType, out var info) && info.IsNumeric;
     }
 
     /// <summary>

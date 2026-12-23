@@ -60,6 +60,19 @@ public static class CategorySet
         };
     }
 
+    /// <summary>Gets the set that gives positions to a wrapper of <paramref name="set"/>, if it has any.</summary>
+    internal static IReadOnlyCategorySet<T>? GetPositions<T>(IEnumerable<T> set)
+        where T : IEquatable<T>
+    {
+        return set switch
+        {
+            CategorySet<T> categories => categories.Positions,
+            ReadOnlyCategorySet<T> categories => categories.Positions,
+            IReadOnlyCategorySet<T> categories => categories,
+            _ => null,
+        };
+    }
+
     // Each storage type implements both ISet<T> and IReadOnlySet<T>.
     internal static ISet<T> CopyStorage<T>(IReadOnlyCategorySet<T> source)
         where T : IEquatable<T>
@@ -205,12 +218,7 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     internal CategorySet(ISet<T> set, CategoryComparers<T> comparers) : base(set)
     {
         Comparers = comparers;
-        _positions = set switch
-        {
-            CategorySet<T> categories => categories._positions,
-            IReadOnlyCategorySet<T> categories => categories,
-            _ => null,
-        };
+        _positions = CategorySet.GetPositions(set);
     }
 
     /// <summary>
