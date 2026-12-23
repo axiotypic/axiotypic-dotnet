@@ -145,4 +145,76 @@ internal sealed class SparseMixedSystem : MixedSystem
 
         return inverse;
     }
+
+    // The largest product of matching diagonal entries of the matrix and its inverse. It is one for
+    // a diagonal matrix, and it multiplies the rounding error of the inverse for dependent columns.
+    internal double DiagonalInflation()
+    {
+        _inverse ??= SelectedInverse();
+        var diagonal = new double[Order];
+        for (var j = 0; j < Order; j++)
+        {
+            for (var i = _pattern.Start(j); i < _pattern.End(j); i++)
+            {
+                diagonal[_pattern.Row(i)] += _lower[i] * _lower[i];
+            }
+        }
+
+        var largest = 1.0;
+        for (var j = 0; j < Order; j++)
+        {
+            largest = Math.Max(largest, diagonal[j] * _inverse[_pattern.Start(j)]);
+        }
+
+        return largest;
+    }
+
+    // The derivative of the selected inverse along a change of the matrix. Differentiate
+    // each step of the factorization and of the recursion above. Both arrays use the
+    // stored pattern, and the argument is overwritten by the derivative of the factor.
+    internal double[] DifferentiateInverse(double[] change)
+    {
+        _inverse ??= SelectedInverse();
+        for (var j = 0; j < Order; j++)
+        {
+            var first = _pattern.Start(j);
+            var end = _pattern.End(j);
+            var diagonal = _lower[first];
+            change[first] /= 2 * diagonal;
+            for (var k = first + 1; k < end; k++)
+            {
+                change[k] = (change[k] - _lower[k] * change[first]) / diagonal;
+                for (var i = first + 1; i <= k; i++)
+                {
+                    change[_pattern.Position(_pattern.Row(k), _pattern.Row(i))] -= change[i] * _lower[k] + _lower[i] * change[k];
+                }
+            }
+        }
+
+        var result = new double[_lower.Length];
+        for (var j = Order - 1; j >= 0; j--)
+        {
+            var first = _pattern.Start(j);
+            var end = _pattern.End(j);
+            var diagonal = _lower[first];
+            for (var k = end - 1; k >= first; k--)
+            {
+                var sum = -change[first] * _inverse[k];
+                if (k == first)
+                {
+                    sum -= change[first] / diagonal / diagonal;
+                }
+
+                for (var i = first + 1; i < end; i++)
+                {
+                    var index = _pattern.Position(_pattern.Row(i), _pattern.Row(k));
+                    sum -= change[i] * _inverse[index] + _lower[i] * result[index];
+                }
+
+                result[k] = sum / diagonal;
+            }
+        }
+
+        return result;
+    }
 }

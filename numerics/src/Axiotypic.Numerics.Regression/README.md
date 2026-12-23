@@ -465,7 +465,18 @@ var df = joint.DenominatorDegreesOfFreedom;
 Degrees of freedom are approximate and can differ by contrast. The calculation uses the
 observed information for the variance parameters, including residual scale uncertainty.
 It leaves `fit.Covariance` unchanged. The first request computes and caches the derivatives.
-Singular fits and poorly identified covariance parameters cannot supply these tests.
+They are exact, and Newton steps first remove the error in the variance parameters that the
+fitting tolerance leaves, so the degrees of freedom stay accurate when the group variance is
+many orders of magnitude larger than the residual variance. The standard error comes from
+`fit.Covariance`, which keeps the numerical error of the fit.
+
+Singular fits and poorly identified covariance parameters cannot supply these tests, and a
+request throws `InvalidOperationException`. For example, two rows per group at the same two
+predictor values cannot identify an unstructured intercept and slope, and two terms for the
+same groups share one variance. This applies even where the contrast variance is estimable.
+Remove the redundant term to test the contrast. When the residual variance is very small, rounding
+can hide such a redundancy between a varying slope and a repeated intercept.
+
 A joint F test requires independent restrictions. A single restriction gives the squared
 t statistic. For multiple restrictions, each row and target are divided by the largest
 absolute coefficient in the row before the covariance is decomposed. Changing the units of a

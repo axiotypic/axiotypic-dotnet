@@ -223,6 +223,10 @@ public sealed partial class MixedModelTests
         Assert.Equal(4.0 / 3, fit.Dispersion, 7);
         Assert.Equal((40 - 4.0 / 3) / 6, fit.Varying[0].Covariance[0, 0], 6);
         Assert.Equal((32 - 4.0 / 3) / 8, fit.Varying[1].Covariance[0, 0], 6);
+        // The variance of the mean is (40 + 32 - 4/3) / 24. Match its moments from the three mean squares.
+        var spread = 40 + 32 - 4.0 / 3;
+        var degrees = spread * spread / (40 * 40 / 3.0 + 32 * 32 / 2.0 + 16 / 9.0 / 18);
+        Assert.Equal(degrees, fit.GetCoefficientTest(0).DegreesOfFreedom, 6);
         var first = fit.Varying[0].ForRows(design, school);
         var second = fit.Varying[1].ForRows(design, reader);
         Assert.Equal(fit.FittedValues.ToArray(), fit.PredictMean(design, [first, second]));
@@ -501,6 +505,109 @@ public sealed partial class MixedModelTests
         Assert.False(fit.IsSingular);
         Assert.Throws<InvalidOperationException>(() => fit.GetCoefficientTest(0));
         Assert.Throws<InvalidOperationException>(() => fit.KenwardRoger);
+    }
+
+    [Theory]
+    [InlineData(MixedModelMethod.RestrictedMaximumLikelihood, 0.5)]
+    [InlineData(MixedModelMethod.RestrictedMaximumLikelihood, 1e-3)]
+    [InlineData(MixedModelMethod.RestrictedMaximumLikelihood, 1e-5)]
+    [InlineData(MixedModelMethod.MaximumLikelihood, 0.5)]
+    [InlineData(MixedModelMethod.MaximumLikelihood, 1e-3)]
+    [InlineData(MixedModelMethod.MaximumLikelihood, 1e-5)]
+    public void DominantGroupVarianceKeepsTheExactDegreesOfFreedom(MixedModelMethod method, double noise)
+    {
+        // Every group has the same centered design. The population intercept and slope are the means of
+        // eight group values, with exactly seven degrees of freedom for REML and eight for ML.
+        const int groups = 8;
+        var keys = Enumerable.Range(0, 6 * groups).Select(i => i / 6).ToArray();
+        var design = new DesignMatrixBuilder().Intercept().Continuous("time", keys.Select((_, i) => i % 6 - 2.5).ToArray()).Build();
+        for (ulong seed = 1; seed <= 10; seed++)
+        {
+            var random = new Philox(seed);
+            var intercepts = Enumerable.Range(0, groups).Select(_ => 4 * random.NextDouble()).ToArray();
+            var slopes = Enumerable.Range(0, groups).Select(_ => 2 * random.NextDouble()).ToArray();
+            var y = keys.Select((g, i) => intercepts[g] + slopes[g] * design[i, 1] + noise * (random.NextDouble() - 0.5)).ToArray();
+            var fit = Fit(new RegressionSpec(design, Response.Gaussian(y), Link.Identity).WithVarying(Groups(keys), design), method);
+            Success(fit);
+            var expected = method == MixedModelMethod.MaximumLikelihood ? groups : groups - 1;
+            Assert.Equal(expected, fit.GetCoefficientTest(0).DegreesOfFreedom, 1e-4);
+            Assert.Equal(expected, fit.GetCoefficientTest(1).DegreesOfFreedom, 1e-4);
+        }
+    }
+
+    [Theory]
+    [InlineData(MixedModelMethod.RestrictedMaximumLikelihood)]
+    [InlineData(MixedModelMethod.MaximumLikelihood)]
+    public void SmallSampleInferenceRejectsMoreParametersThanMoments(MixedModelMethod method)
+    {
+        // Two rows per group have two variances and a covariance. An unstructured intercept and
+        // slope with a residual variance have four parameters, so no response can identify them.
+        var keys = Enumerable.Range(0, 24).Select(i => i / 2).ToArray();
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", keys.Select((_, i) => i % 2.0).ToArray()).Build();
+        RejectsEveryResponse(method, seed => ResponseByGroup(keys, seed, 0.5, design), y =>
+            new RegressionSpec(design, y, Link.Identity).WithVarying(Groups(keys), design));
+    }
+
+    [Theory]
+    [InlineData(MixedModelMethod.RestrictedMaximumLikelihood, 0.5)]
+    [InlineData(MixedModelMethod.MaximumLikelihood, 0.5)]
+    [InlineData(MixedModelMethod.RestrictedMaximumLikelihood, 1e-4)]
+    [InlineData(MixedModelMethod.MaximumLikelihood, 1e-4)]
+    public void SmallSampleInferenceRejectsRepeatedGroups(MixedModelMethod method, double noise)
+    {
+        // The data determine only the sum of the two group variances. With a small residual variance
+        // the group system is nearly singular, so rounding alone can look like curvature.
+        var keys = Enumerable.Range(0, 40).Select(i => i / 5).ToArray();
+        var design = new DesignMatrixBuilder(keys.Length).Intercept().Build();
+        var again = GroupIndex.Create(Series.Create(keys, name: "again"), keys.Distinct().ToArray());
+        RejectsEveryResponse(method, seed => ResponseByGroup(keys, seed, noise, design), y =>
+            new RegressionSpec(design, y, Link.Identity).WithVarying(Groups(keys), design).WithVarying(again, design));
+    }
+
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(1e-5)]
+    public void SmallSampleInferenceRejectsAGroupVarianceThatThePopulationDesignRemoves(double noise)
+    {
+        // REML does not depend on the variance of a group with its own population indicators,
+        // but the variance of the population intercept does. The optimizer can leave the first variance
+        // near zero, where rounding could look like information about it.
+        var keys = Enumerable.Range(0, 60).Select(i => i / 5).ToArray();
+        var arms = keys.Select((_, i) => i % 3).ToArray();
+        var design = new DesignMatrixBuilder().Intercept()
+            .Continuous("second", arms.Select(a => a == 1 ? 1.0 : 0).ToArray())
+            .Continuous("third", arms.Select(a => a == 2 ? 1.0 : 0).ToArray()).Build();
+        var local = new DesignMatrixBuilder(keys.Length).Intercept().Build();
+        var arm = GroupIndex.Create(Series.Create(arms, name: "arm"), [0, 1, 2]);
+        RejectsEveryResponse(MixedModelMethod.RestrictedMaximumLikelihood, seed => ResponseByGroup(keys, seed, noise, local), y =>
+            new RegressionSpec(design, y, Link.Identity).WithVarying(arm, local).WithVarying(Groups(keys), local));
+    }
+
+    private static GaussianResponse ResponseByGroup(int[] keys, ulong seed, double noise, DesignMatrix local)
+    {
+        var random = new Philox(seed);
+        var effects = Enumerable.Range(0, local.ColumnCount * (keys.Max() + 1)).Select(_ => 4 * (random.NextDouble() - 0.5)).ToArray();
+        return Response.Gaussian(keys.Select((g, i) => noise * (random.NextDouble() - 0.5)
+            + Enumerable.Range(0, local.ColumnCount).Sum(j => local[i, j] * effects[g * local.ColumnCount + j])).ToArray());
+    }
+
+    private static void RejectsEveryResponse(MixedModelMethod method, Func<ulong, GaussianResponse> response,
+        Func<GaussianResponse, RegressionSpec> specification)
+    {
+        var interior = 0;
+        for (ulong seed = 1; seed <= 40; seed++)
+        {
+            var fit = Fit(specification(response(seed)), method);
+            Success(fit);
+            if (!fit.IsSingular)
+            {
+                interior++;
+                Assert.Throws<InvalidOperationException>(() => fit.GetCoefficientTest(0));
+            }
+        }
+
+        // Rounding decides which fits are singular when a variance has no information, so leave room.
+        Assert.InRange(interior, 20, 40);
     }
 
     [Theory]

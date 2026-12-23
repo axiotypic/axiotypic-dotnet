@@ -101,7 +101,7 @@ public sealed partial class MixedModelFit
 
         if (method != MixedModelMethod.Laplace)
         {
-            _inference = new(() => new SatterthwaiteInference(this, estimates.Factors));
+            _inference = new(() => new SatterthwaiteInference(this));
         }
 
         if (method == MixedModelMethod.RestrictedMaximumLikelihood)
