@@ -139,7 +139,7 @@ public readonly struct DiagnosticCode
     {
         if (!IsValid(code))
         {
-            ThrowHelper.ThrowArgumentOutOfRangeException(nameof(code), $"Invalid {nameof(DiagnosticCode)} value.");
+            throw new ArgumentOutOfRangeException(nameof(code), $"Invalid {nameof(DiagnosticCode)} value.");
         }
     }
 
@@ -373,7 +373,7 @@ public readonly struct DiagnosticCode
     {
         return TryParse(s, provider, out var result)
             ? result
-            : ThrowHelper.ThrowFormatException<DiagnosticCode>($"Invalid {nameof(DiagnosticCode)} value.");
+            : throw new FormatException($"Invalid {nameof(DiagnosticCode)} value.");
     }
 
     /// <summary>
