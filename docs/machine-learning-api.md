@@ -156,7 +156,7 @@ are zero and the intercept is `Σy / W`.
 group's effect is small next to the responses, when large terms cancel in the intercept, on a training row or
 in a new query, when the scaled QR factor has an estimated condition number of at least 2²⁶, or when a value
 is near the limits of the double range. It refines an affected group together with every group coupled to it
-through nonzero cross terms. Blocks of fewer than 64 groups use fraction-free elimination. Wider blocks first
+through nonzero cross terms. Blocks of fewer than 32 groups use fraction-free elimination. Wider blocks first
 try a scaled Cholesky solve with an exact residual bound, because the exact integers grow with the block.
 Until every block is solved exactly, a model with `p` varying groups keeps O(p²) sums and products. It never
 keeps training rows. The comments in
