@@ -90,43 +90,42 @@ public sealed partial class CompiledModel
                 }
 
                 var parameters = workspace.AsSpan(offsets[1], 3);
-                ConditionedGaussianProcess fit;
                 try
                 {
                     var kernel = new StationaryCovariance(parameters[0], parameters[1], process.Kernel);
-                    fit = new ConditionedGaussianProcess(process.Inputs, workspace.AsSpan(offsets[0], residual.Length),
+                    var fit = new ConditionedGaussianProcess(process.Inputs, workspace.AsSpan(offsets[0], residual.Length),
                         kernel, parameters[2], process.Jitter, 0);
+                    var prediction = fit.PredictCore(query, seed.HasValue, false, workspace.AsSpan(offsets[2], mean.Length));
+                    means.Store(chain, draw, prediction.Mean, ParameterTransform.Identity);
+                    latentVariance.Store(chain, draw, prediction.Variance, ParameterTransform.Identity);
+                    for (var i = 0; i < buffer.Length; i++)
+                    {
+                        buffer[i] = prediction.Variance[i] + fit.NoiseVariance;
+                    }
+
+                    observationVariance.Store(chain, draw, buffer, ParameterTransform.Identity);
+                    if (seed.HasValue)
+                    {
+                        var index = (long)chain * source.Draws + draw;
+                        var rng = InferenceStreams.Create(seed.Value, InferenceOperation.GaussianProcess, source.UpdateCount, index);
+                        // Reserve a disjoint range of 2^128 Philox blocks per observed response.
+                        rng.AdvanceBlocks(0, high: (uint)ordinal);
+                        var sample = prediction.Sample(rng);
+                        latent!.Store(chain, draw, sample, ParameterTransform.Identity);
+                        var sd = Math.Sqrt(fit.NoiseVariance);
+                        for (var i = 0; i < sample.Length; i++)
+                        {
+                            sample[i] += sd * NormalDistribution.Standard.Sample(rng);
+                        }
+
+                        simulated!.Store(chain, draw, sample, ParameterTransform.Identity);
+                    }
                 }
                 catch (Exception error) when (error is ArgumentException or InvalidOperationException or ArithmeticException)
                 {
                     // A prior draw can hold parameters that sampling would have rejected.
-                    throw new ArithmeticException($"{process.FailureMessage} Failed at chain {chain}, draw {draw}.", error);
-                }
-
-                var prediction = fit.PredictCore(query, seed.HasValue, false, workspace.AsSpan(offsets[2], mean.Length));
-                means.Store(chain, draw, prediction.Mean, ParameterTransform.Identity);
-                latentVariance.Store(chain, draw, prediction.Variance, ParameterTransform.Identity);
-                for (var i = 0; i < buffer.Length; i++)
-                {
-                    buffer[i] = prediction.Variance[i] + fit.NoiseVariance;
-                }
-
-                observationVariance.Store(chain, draw, buffer, ParameterTransform.Identity);
-                if (seed.HasValue)
-                {
-                    var index = (long)chain * source.Draws + draw;
-                    var rng = InferenceStreams.Create(seed.Value, InferenceOperation.GaussianProcess, source.UpdateCount, index);
-                    // Reserve a disjoint range of 2^128 Philox blocks per observed response.
-                    rng.AdvanceBlocks(0, high: (uint)ordinal);
-                    var sample = prediction.Sample(rng);
-                    latent!.Store(chain, draw, sample, ParameterTransform.Identity);
-                    var sd = Math.Sqrt(fit.NoiseVariance);
-                    for (var i = 0; i < sample.Length; i++)
-                    {
-                        sample[i] += sd * NormalDistribution.Standard.Sample(rng);
-                    }
-
-                    simulated!.Store(chain, draw, sample, ParameterTransform.Identity);
+                    throw new ArithmeticException(
+                        $"Cannot predict Gaussian process '{name}' at chain {chain}, draw {draw}. {error.Message}", error);
                 }
             }
         }

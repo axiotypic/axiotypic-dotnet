@@ -159,7 +159,8 @@ on dense grids often need explicit jitter, especially with a prior on the length
 A failed factorization rejects a proposed position during sampling. It stops NUTS
 initialization, fixed conditioning, `SamplePrior` for a latent curve and
 `PredictGaussianProcess` at a prior draw. The error names the process, except in fixed
-conditioning. Choose jitter in variance units relative to the kernel variance.
+conditioning. From `PredictGaussianProcess` it also names the chain and draw, whatever
+the cause. Choose jitter in variance units relative to the kernel variance.
 
 `ClampedVariances` counts negative prediction variances rounded to zero within the
 estimated roundoff bound. This bound accounts for amplification by the interpolation

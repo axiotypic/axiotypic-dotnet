@@ -272,14 +272,36 @@ public sealed class GaussianProcessTests
         var prior = model.SamplePrior(40, 91, token);
         var negative = Array.FindIndex(prior["noise"].Draws(), value => value < 0);
         Assert.InRange(negative, 1, prior.Draws - 1);
-        foreach (var (name, draw) in new[] { ("noisy", negative), ("smooth", 0) })
+        foreach (var (name, draw, reason) in new[] { ("noisy", negative, "noiseVariance"), ("smooth", 0, "jitter") })
         {
             var error = Assert.Throws<ArithmeticException>(() => model.PredictGaussianProcess(name, prior, [0.5], cancellationToken: token));
             Assert.Contains($"'{name}'", error.Message, StringComparison.Ordinal);
-            Assert.Contains("jitter", error.Message, StringComparison.Ordinal);
+            Assert.Contains(reason, error.Message, StringComparison.Ordinal);
             Assert.Contains($"chain 0, draw {draw}.", error.Message, StringComparison.Ordinal);
             Assert.NotNull(error.InnerException);
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnInfiniteMeanNamesTheProcessAndTheDraw(bool training)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        // The wide prior gives moderate means before the first one that overflows.
+        var level = model.Parameter("level", new Normal(0, 1000));
+        model.ObserveGaussianProcess("curve", [0, 0.7, 2], [1, 2, 0.5], 1.3, 2, 0.4, mean: training ? Functions.Exp(level) : null);
+        var prior = model.SamplePrior(30, 11, token);
+        var draw = Array.FindIndex(prior["level"].Draws(), value => double.IsInfinity(Math.Exp(value)));
+        Assert.InRange(draw, 1, prior.Draws - 1);
+
+        var error = Assert.Throws<ArithmeticException>(() =>
+            model.PredictGaussianProcess("curve", prior, [0.3], training ? null : Functions.Exp(level), cancellationToken: token));
+        Assert.Contains("'curve'", error.Message, StringComparison.Ordinal);
+        Assert.Contains($"chain 0, draw {draw}.", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("jitter", error.Message, StringComparison.Ordinal);
+        Assert.NotNull(error.InnerException);
     }
 
     [Theory]

@@ -121,9 +121,9 @@ kernel operation. Compute the full covariance only on explicit request.
 * **Refinement.** When terms nearly cancel, the covariance is close to singular or a value is near the limits of
   the double range, the likelihood, means and covariances are recomputed from the original kernel terms at higher
   precision. This can add O(n³) work. A smooth kernel with little noise gives a covariance close to singular, so
-  every prediction needs it. Evaluating the training covariances takes most of the time. The fitted model keeps
-  up to 64 MiB of them for later predictions, which covers every pair of about 750 rows for one squared
-  exponential. See the [timings](../learning/benchmarks/Learning-performance.md#exact-gaussian-process).
+  every variance needs it, and with still less noise every mean. Evaluating the training covariances takes most
+  of the time. The fitted model keeps up to 64 MiB of them for later predictions, which covers every pair of
+  about 750 rows for one squared exponential. See the [timings](../learning/benchmarks/Learning-performance.md#exact-gaussian-process).
   A noiseless observation has zero posterior variance at its input.
   The comments in [GaussianProcess](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcess.cs),
   [GaussianProcessCondition](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcessCondition.cs),
