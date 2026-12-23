@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
@@ -21,7 +20,7 @@ public readonly record struct PointwiseScore(int Unit, double Elpd, double Effec
     double? ParetoK, bool HasWarning);
 
 // Retain just enough information for pairing, without rooting the full posterior or likelihood tensor.
-internal sealed record ScoringTarget(string Name, Family Family, double[] Data, int[]? Trials, int[]? Groups)
+internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[] Data, int[]? Trials, int[]? Groups)
 {
     internal string? Mismatch(ScoringTarget other)
     {
@@ -30,9 +29,10 @@ internal sealed record ScoringTarget(string Name, Family Family, double[] Data, 
             return "The response names differ.";
         }
 
-        if (Family != other.Family)
+        // The distributions can differ. A probability and a density have different units, so their ratio means nothing.
+        if (Kind != other.Kind)
         {
-            return "The response families differ.";
+            return "One model gives probabilities and the other gives densities.";
         }
 
         if (!Data.AsSpan().SequenceEqual(other.Data))
@@ -42,7 +42,7 @@ internal sealed record ScoringTarget(string Name, Family Family, double[] Data, 
 
         if (!Trials.AsSpan().SequenceEqual(other.Trials))
         {
-            return "The binomial trial counts differ.";
+            return "The trial counts differ.";
         }
 
         return Groups.AsSpan().SequenceEqual(other.Groups) ? null : "The grouping of observations differs.";
@@ -122,6 +122,8 @@ public sealed class ModelComparison
 
     /// <summary>Compares like criteria on the same named response, observed values, trial counts and grouping.</summary>
     /// <remarks>
+    /// The distributions can differ, such as binomial and beta-binomial models of the same counts. Both models must
+    /// give probabilities or both must give densities.
     /// Ensure rows identify the same units in both fits, including where observed values tie.
     /// Group labels can differ when they assign the same rows to each unit.
     /// </remarks>
@@ -207,6 +209,6 @@ public sealed partial class PointwiseLogLikelihood
             }
         }
 
-        return new PredictiveScore(new(Name, Family, _observed.Data, _observed.Trials, _groups), criterion, scores);
+        return new PredictiveScore(new(Name, Kind, _observed.Data, _observed.Trials, _groups), criterion, scores);
     }
 }

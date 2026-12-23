@@ -26,7 +26,8 @@ public sealed class ModelComparisonTests
         var fit = target.Sample(s_settings, cancellationToken: token).Keep("sd", "mu");
         model.Outcome("future", new Normal(x, sd), 3);
         var ll = model.LogLikelihood(fit, "y", token);
-        Assert.Equal(Family.Gaussian, ll.Family);
+        Assert.Equal("Normal", ll.Distribution);
+        Assert.Equal(LikelihoodKind.Density, ll.Kind);
         Assert.Same(fit, ll.Source);
         var terms = ll.AsTensorSpan();
         var other = target.LogLikelihood(fit, "other", token).AsTensorSpan();
