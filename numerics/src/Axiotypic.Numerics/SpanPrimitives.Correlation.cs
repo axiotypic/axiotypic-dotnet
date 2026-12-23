@@ -151,7 +151,7 @@ public static partial class SpanPrimitives
         return true;
     }
 
-    private static void ValidatePairs(int lengthX, int lengthY)
+    internal static void ValidatePairs(int lengthX, int lengthY)
     {
         if (lengthX != lengthY)
         {

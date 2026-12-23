@@ -67,48 +67,42 @@ public static partial class SeriesPrimitives
         ReadOnlySpan<T> values, IReadOnlyCategorySet<T> categories, Span<int> counts)
         where T : IEquatable<T>
     {
-        var positions = IndexCategories(categories, out var hiddenComparer, out var missingCategories);
-        T[]? listed = null;
+        var positions = new UnorderedPositions<T>(categories);
 
         foreach (var value in values)
         {
-            var missing = MissingValue<T>.Is(value);
-            if (missing && missingCategories is null)
-            {
-                continue;
-            }
+            var index = positions.Find(value);
 
-            var key = new CategoryKey<T>(value);
-
-            var found = positions.TryGetValue(key, out var index);
-            if (!found || index < 0)
-            {
-                // Ask the set about unfamiliar or ambiguous values.
-                index = hiddenComparer && categories.Contains(value)
-                    ? FindPosition(categories, listed ??= [.. categories], value)
-                    : -1;
-
-                if (index < 0)
-                {
-                    if (!missing)
-                    {
-                        CategoryValidation.ThrowNotCategory(value);
-                    }
-
-                    continue;
-                }
-
-                if (!found)
-                {
-                    positions.Add(key, index);
-                }
-            }
-
-            if (!missing || missingCategories?[index] == true)
+            if (index >= 0)
             {
                 counts[index]++;
             }
         }
+    }
+
+    /// <summary>
+    /// Gets the position of each value's category by the rules of the set. Returns <see langword="false"/> if a value is
+    /// missing.
+    /// </summary>
+    private static bool TryGetPositions<T>(
+        ReadOnlySpan<T> values, IReadOnlyCategorySet<T> categories, Span<int> positions)
+        where T : IEquatable<T>
+    {
+        var unordered = categories.IsOrdered ? null : new UnorderedPositions<T>(categories);
+
+        for (var i = 0; i < values.Length; i++)
+        {
+            var value = values[i];
+
+            if (CategorySet.IsMissing(value))
+            {
+                return false;
+            }
+
+            positions[i] = unordered is null ? OrderedPosition(categories, value) : unordered.Find(value);
+        }
+
+        return true;
     }
 
     private static IDictionary<CategoryKey<T>, int> IndexCategories<T>(
@@ -352,6 +346,62 @@ public static partial class SeriesPrimitives
         }
 
         return categories;
+    }
+
+    /// <summary>Finds the positions of values in the order in which an unordered set lists its categories.</summary>
+    private sealed class UnorderedPositions<T>
+        where T : IEquatable<T>
+    {
+        private readonly IReadOnlyCategorySet<T> _categories;
+        private readonly IDictionary<CategoryKey<T>, int> _positions;
+        private readonly bool _hiddenComparer;
+        private readonly bool[]? _missingCategories;
+        private T[]? _listed;
+
+        public UnorderedPositions(IReadOnlyCategorySet<T> categories)
+        {
+            _categories = categories;
+            _positions = IndexCategories(categories, out _hiddenComparer, out _missingCategories);
+        }
+
+        /// <summary>Gets the position of a value, or -1 if it is missing and the set does not list it.</summary>
+        /// <exception cref="NumericsArgumentException">The value is neither a category nor missing.</exception>
+        public int Find(T value)
+        {
+            var missing = MissingValue<T>.Is(value);
+            if (missing && _missingCategories is null)
+            {
+                return -1;
+            }
+
+            var key = new CategoryKey<T>(value);
+
+            var found = _positions.TryGetValue(key, out var index);
+            if (!found || index < 0)
+            {
+                // Ask the set about unfamiliar or ambiguous values.
+                index = _hiddenComparer && _categories.Contains(value)
+                    ? FindPosition(_categories, _listed ??= [.. _categories], value)
+                    : -1;
+
+                if (index < 0)
+                {
+                    if (!missing)
+                    {
+                        CategoryValidation.ThrowNotCategory(value);
+                    }
+
+                    return -1;
+                }
+
+                if (!found)
+                {
+                    _positions.Add(key, index);
+                }
+            }
+
+            return !missing || _missingCategories?[index] == true ? index : -1;
+        }
     }
 
     private readonly record struct CategoryKey<T>(T Value);

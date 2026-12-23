@@ -37,7 +37,8 @@ public static partial class SpanPrimitives
     /// number. If every observation has a group of its own, it is 1.
     /// </para>
     /// <para>
-    /// The result is NaN if a label or a number is missing, if a number is infinite, or if every number is the same.
+    /// The result is NaN if a label or a number is missing, if a number is infinite or beyond the range of a
+    /// <see cref="double"/>, or if every number is the same.
     /// </para>
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than two
@@ -47,22 +48,11 @@ public static partial class SpanPrimitives
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
-        return CorrelationRatio<TGroup, T, TResult>(
-            groups, values, new CategoryComparers<TGroup>(SeededEqualityComparer<TGroup>.Instance));
-    }
-
-    /// <summary>Gets the correlation ratio, with the rules that decide which labels are the same.</summary>
-    internal static TResult CorrelationRatio<TGroup, T, TResult>(
-        ReadOnlySpan<TGroup> groups, ReadOnlySpan<T> values, CategoryComparers<TGroup> comparers)
-        where TGroup : IEquatable<TGroup>
-        where T : struct, INumberBase<T>
-        where TResult : struct, IFloatingPointIeee754<TResult>
-    {
         ValidatePairs(groups.Length, values.Length);
 
         using var codes = new PooledBuffer<int>(groups.Length);
 
-        return TryNumberGroups(groups, comparers, codes.Values, out var count)
+        return TryNumberGroups(groups, codes.Values, out var count)
             ? TResult.CreateChecked(GetCorrelationRatio(codes.Values, count, values))
             : TResult.NaN;
     }
@@ -71,13 +61,10 @@ public static partial class SpanPrimitives
     /// Numbers the groups from zero in the order in which they first occur. Returns <see langword="false"/> if a label
     /// is missing.
     /// </summary>
-    private static bool TryNumberGroups<TGroup>(
-        ReadOnlySpan<TGroup> groups, CategoryComparers<TGroup> comparers, Span<int> codes, out int count)
+    private static bool TryNumberGroups<TGroup>(ReadOnlySpan<TGroup> groups, Span<int> codes, out int count)
         where TGroup : IEquatable<TGroup>
     {
-        IDictionary<TGroup, int> numbers = comparers.Sort is null
-            ? new Dictionary<TGroup, int>(comparers.Equality)
-            : new SortedDictionary<TGroup, int>(comparers.Sort);
+        var numbers = new Dictionary<TGroup, int>(SeededEqualityComparer<TGroup>.Instance);
         count = 0;
 
         for (var i = 0; i < groups.Length; i++)
@@ -99,7 +86,10 @@ public static partial class SpanPrimitives
         return true;
     }
 
-    private static double GetCorrelationRatio<T>(ReadOnlySpan<int> codes, int groupCount, ReadOnlySpan<T> values)
+    /// <summary>
+    /// Gets the correlation ratio from the number of each observation's group. A group can have no observations.
+    /// </summary>
+    internal static double GetCorrelationRatio<T>(ReadOnlySpan<int> codes, int groupCount, ReadOnlySpan<T> values)
         where T : struct, INumberBase<T>
     {
         var center = new SampleCenter<T, double>(values);
@@ -131,6 +121,11 @@ public static partial class SpanPrimitives
 
         for (var i = 0; i < means.Length; i++)
         {
+            if (sizes[i] == 0)
+            {
+                continue;
+            }
+
             means[i] /= sizes[i];
             var distance = means[i] - mean;
             between += sizes[i] * distance * distance;

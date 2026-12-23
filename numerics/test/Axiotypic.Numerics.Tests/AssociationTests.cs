@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Numerics;
 
 namespace Axiotypic.Numerics;
@@ -177,6 +179,51 @@ public sealed class AssociationTests
         }
     }
 
+    [Fact]
+    public void CorrelationRatio_AsksASetThatHidesItsRules()
+    {
+        // The view does not say that it ignores case. Both groups then have a mean of 1.5.
+        var hidden = new ReadOnlySet<string>(new HashSet<string>(["a", "b"], StringComparer.OrdinalIgnoreCase));
+        string[] labels = ["a", "A", "b", "B"];
+        var groups = ReadOnlySeries.Create(labels, categories: ReadOnlyCategorySet.Create(hidden));
+
+        Assert.Equal([2, 2], groups.CategoryCounts());
+        Assert.Equal(0.0, groups.CorrelationRatio(Series.Create([1.0, 2.0, 2.0, 1.0])));
+        Assert.Equal(Math.Sqrt(0.8), groups.CorrelationRatio(Series.Create([1.0, 2.0, 3.0, 4.0])), Tolerance);
+    }
+
+    [Fact]
+    public void CorrelationRatio_OfACategoricalSeries_AcceptsAnOrderAndUnusedCategories()
+    {
+        var values = Series.Create([1.0, 2.0, 3.0, 4.0]);
+        string[] labels = ["low", "low", "high", "high"];
+        CategorySet<string>[] sets =
+        [
+            CategorySet.CreateOrdered("lowest", "low", "middle", "high"),
+            CategorySet.Create(["high", "middle", "low", "lowest"]),
+        ];
+
+        foreach (var set in sets)
+        {
+            var groups = Series.Create(labels, categories: set);
+            Assert.Equal(Math.Sqrt(0.8), groups.CorrelationRatio(values), Tolerance);
+            _ = Assert.Throws<NumericsArgumentException>(() => groups.CorrelationRatio(Series.Create([1.0, 2.0])));
+
+            // The set can change after the series has checked its labels.
+            Assert.True(set.Remove("high"));
+            _ = Assert.Throws<NumericsArgumentException>(() => groups.CorrelationRatio(values));
+        }
+    }
+
+    [Fact]
+    public void CorrelationRatio_OfAMissingLabelThatTheSetLists_IsMissing()
+    {
+        double[] labels = [1, 1, double.NaN, 2];
+        var groups = Series.Create(labels, categories: CategorySet.Create([1, 2, double.NaN]));
+
+        Assert.Equal(double.NaN, groups.CorrelationRatio(Series.Create([1.0, 2.0, 3.0, 4.0])));
+    }
+
     // -------- All of them --------
 
     [Theory]
@@ -272,6 +319,52 @@ public sealed class AssociationTests
             SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<long, int, double>(small, y),
             SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<long, int, double>(large, y),
             Tolerance);
+    }
+
+    [Fact]
+    public void IntegersBeyondTheRangeOfADouble_GiveNaNWhereDistanceMatters()
+    {
+        int[] y = [0, 1, 2, 3];
+        var inside = CreateFrom(BigInteger.One << 1000);
+        var outside = CreateFrom(BigInteger.One << 1100);
+
+        Assert.Equal(1.0, SpanPrimitives.DistanceCorrelation<BigInteger, int, double>(inside, y), Tolerance);
+        Assert.Equal(
+            1.0, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<BigInteger, int, double>(inside, y), Tolerance);
+        Assert.Equal(1.0, SpanPrimitives.CorrelationRatio<int, BigInteger, double>(y, inside));
+
+        Assert.Equal(1.0, SpanPrimitives.KendallCorrelation<BigInteger, int, double>(outside, y));
+        Assert.Equal(double.NaN, SpanPrimitives.DistanceCorrelation<BigInteger, int, double>(outside, y));
+        Assert.Equal(
+            double.NaN, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<BigInteger, int, double>(outside, y));
+        Assert.Equal(double.NaN, SpanPrimitives.CorrelationRatio<int, BigInteger, double>(y, outside));
+
+        // The bias-corrected form does not use how far away the ends are.
+        inside[3] = outside[3];
+        Assert.Equal(double.NaN, SpanPrimitives.DistanceCorrelation<BigInteger, int, double>(inside, y));
+        Assert.Equal(
+            1.0, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<BigInteger, int, double>(inside, y), Tolerance);
+
+        static BigInteger[] CreateFrom(BigInteger start)
+        {
+            return [start, start + 1, start + 2, start + 3];
+        }
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void DistanceCorrelations_OfManyPairs_StopAtAValueThatIsNotFinite(double value)
+    {
+        // Comparing every two of these pairs takes minutes. Reading them once takes milliseconds.
+        var other = Enumerable.Range(0, 300_000).Select(i => (double)i).ToArray();
+        double[] values = [value, .. other[1..]];
+        var watch = Stopwatch.StartNew();
+
+        Assert.Equal(double.NaN, SpanPrimitives.DistanceCorrelation(values, other));
+        Assert.Equal(double.NaN, SpanPrimitives.DistanceCorrelation(other, values));
+        Assert.Equal(double.NaN, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(values, other));
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
     }
 
     [Fact]

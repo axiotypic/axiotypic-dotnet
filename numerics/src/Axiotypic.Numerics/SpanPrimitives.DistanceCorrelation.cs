@@ -37,9 +37,9 @@ public static partial class SpanPrimitives
     /// and for a p-value use <see cref="PermutationTest"/>.
     /// </para>
     /// <para>
-    /// The result is NaN if a value is missing or infinite, or if every value of either sequence is the same. The
-    /// time grows with the square of the number of pairs, and the memory with the number of pairs. The buffers are
-    /// rented from <see cref="ArrayPool{T}.Shared"/>.
+    /// The result is NaN if a value is missing, infinite or beyond the range of a <see cref="double"/>, or if every
+    /// value of either sequence is the same. The time grows with the square of the number of pairs, and the memory with
+    /// the number of pairs. The buffers are rented from <see cref="ArrayPool{T}.Shared"/>.
     /// </para>
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than two
@@ -80,9 +80,10 @@ public static partial class SpanPrimitives
     /// below zero by chance, so do not take its root.
     /// </para>
     /// <para>
-    /// The result is NaN if a value is missing or infinite. It is also NaN if all the values of a sequence are the
-    /// same, or all but its smallest and its largest, because the correction then leaves no spread. The time and
-    /// memory are those of the distance correlation.
+    /// The result is NaN if a value is missing or infinite, or if one other than the smallest and the largest is beyond
+    /// the range of a <see cref="double"/>. It is also NaN if all the values of a sequence are the same, or all but its
+    /// smallest and its largest, because the correction then leaves no spread. The time and memory are those of the
+    /// distance correlation.
     /// </para>
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than four
@@ -178,7 +179,8 @@ public static partial class SpanPrimitives
 
     /// <summary>
     /// Shifts the values and divides them by a power of two, so that no distance or product can overflow. Returns
-    /// <see langword="false"/> if they are all the same.
+    /// <see langword="false"/> if they are all the same, or if one is not a finite number, because the result is then
+    /// NaN and needs no distances.
     /// </summary>
     private static bool TryScale<T>(ReadOnlySpan<T> values, Span<double> destination)
         where T : struct, INumber<T>
@@ -188,6 +190,11 @@ public static partial class SpanPrimitives
         for (var i = 0; i < values.Length; i++)
         {
             destination[i] = center.GetValue(values[i]);
+
+            if (!double.IsFinite(destination[i]))
+            {
+                return false;
+            }
         }
 
         return !center.IsConstant;

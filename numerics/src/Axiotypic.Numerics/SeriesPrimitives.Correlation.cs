@@ -154,6 +154,8 @@ public static partial class SeriesPrimitives
     /// <param name="groups">The group of each observation. If the series has categories, their set decides which
     /// labels are the same, so a set that ignores case makes one group of "A" and "a".</param>
     /// <param name="values">The number for each observation.</param>
+    /// <exception cref="NumericsArgumentException">The series differ in length or have fewer than two observations, or a
+    /// label of a series with categories is neither a category nor missing.</exception>
     /// <inheritdoc cref="SpanPrimitives.CorrelationRatio{TGroup, T, TResult}(ReadOnlySpan{TGroup}, ReadOnlySpan{T})"/>
     public static TResult CorrelationRatio<TGroup, T, TResult>(
         this IReadOnlySeries<TGroup> groups, IReadOnlySeries<T> values)
@@ -167,9 +169,18 @@ public static partial class SeriesPrimitives
         var labels = groups.AsReadOnlySpan();
         var numbers = values.AsReadOnlySpan();
 
-        return groups.IsCategorical
-            ? SpanPrimitives.CorrelationRatio<TGroup, T, TResult>(
-                labels, numbers, CategorySet.GetComparers(GetCategories(groups)))
-            : SpanPrimitives.CorrelationRatio<TGroup, T, TResult>(labels, numbers);
+        if (!groups.IsCategorical)
+        {
+            return SpanPrimitives.CorrelationRatio<TGroup, T, TResult>(labels, numbers);
+        }
+
+        SpanPrimitives.ValidatePairs(labels.Length, numbers.Length);
+        var categories = GetCategories(groups);
+        using var positions = new PooledBuffer<int>(labels.Length);
+
+        return TryGetPositions(labels, categories, positions.Values)
+            ? TResult.CreateChecked(
+                SpanPrimitives.GetCorrelationRatio(positions.Values, categories.Count, numbers))
+            : TResult.NaN;
     }
 }
