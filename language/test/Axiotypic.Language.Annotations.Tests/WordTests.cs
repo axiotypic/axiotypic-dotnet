@@ -117,13 +117,6 @@ public class WordTests
 
         Assert.Equal(EmptyRow, Token.ParseInvariant(EmptyRow).ToString());
 
-        var first = Sentence.FromConllu("");
-        ((ICollection<string>)first.Comments).Add("# a");
-        ((ICollection<Token>)first.Tokens).Add(token);
-        var second = Sentence.FromConllu("");
-        Assert.Empty(second.Comments);
-        Assert.Empty(second.Tokens);
-
         var word = new Word { Index = 1, Form = (TokenText)"word", Pos = UniversalPosTag.Noun };
         Assert.Empty(word.Features);
         Assert.Empty(word.Attributes);

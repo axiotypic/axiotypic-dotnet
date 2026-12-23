@@ -58,7 +58,7 @@ public sealed record WordFeature
         AlphaNumericCode name,
         AlphaNumericCode? layer,
         IEnumerable<AlphaNumericCode> values)
-        : this(name, layer, [.. values])
+        : this(name, layer, new FixedValueCollection<AlphaNumericCode>([.. values]))
     {
     }
 
@@ -72,6 +72,7 @@ public sealed record WordFeature
         ReadOnlyValueCollection<AlphaNumericCode> values)
     {
         ArgumentNullException.ThrowIfNull(values);
+        values = FixedValueCollection<AlphaNumericCode>.From(values);
 
         // The default value of a code is empty.
         if (name.Length == 0)
@@ -221,7 +222,7 @@ public sealed record WordFeature
             return false;
         }
 
-        result = new(name, layer, ReadOnlyValueCollection.CreateUnsafe(values));
+        result = new(name, layer, new FixedValueCollection<AlphaNumericCode>(values));
         return true;
     }
 

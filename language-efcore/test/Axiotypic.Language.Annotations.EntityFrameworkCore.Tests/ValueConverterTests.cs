@@ -121,6 +121,15 @@ public sealed class ValueConverterTests
     }
 
     [Fact]
+    public void ASentenceWithHalfOfASurrogatePairInAnAddedCommentIsNotStored()
+    {
+        var sentence = new Sentence { Text = "a", Tokens = [], Comments = ["# a"] };
+        ((ICollection<string>)sentence.Comments).Add("# \uD83D");
+
+        Assert.Throws<FormatException>(() => SentenceToJsonStringConverter.Default.ConvertToProvider(sentence));
+    }
+
+    [Fact]
     public void EmptyColumnsDoNotShareMutableCollectionsAcrossRows()
     {
         Assert.NotSame(ReadOnlyAttributeValueCollectionToStringConverter.ConvertFrom(string.Empty),

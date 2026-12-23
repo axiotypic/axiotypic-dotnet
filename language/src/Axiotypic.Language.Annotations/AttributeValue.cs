@@ -46,7 +46,7 @@ public sealed record AttributeValue
     /// <exception cref="ArgumentException">The name or a value is not valid or contains half of a surrogate pair, or
     /// the attribute is a flag named <c>_</c>, which CoNLL-U reads as an empty column.</exception>
     public AttributeValue(CharSequence name, IEnumerable<CharSequence> values)
-        : this(name, [.. values])
+        : this(name, new FixedValueCollection<CharSequence>([.. values]))
     {
     }
 
@@ -54,6 +54,7 @@ public sealed record AttributeValue
     public AttributeValue(CharSequence name, ReadOnlyValueCollection<CharSequence> values)
     {
         ArgumentNullException.ThrowIfNull(values);
+        values = FixedValueCollection<CharSequence>.From(values);
 
         if (name.IsEmpty || char.IsWhiteSpace(name[0]) || name.Contains('=') || name.Span.ContainsAny(Terminators))
         {
@@ -194,7 +195,7 @@ public sealed record AttributeValue
             values.Add(valuesText[range]);
         }
 
-        result = new(text[..i], ReadOnlyValueCollection.CreateUnsafe(values));
+        result = new(text[..i], new FixedValueCollection<CharSequence>(values));
         return true;
     }
 

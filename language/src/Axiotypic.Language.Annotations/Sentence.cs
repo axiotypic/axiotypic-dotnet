@@ -17,7 +17,7 @@ namespace Axiotypic.Language.Annotations;
 /// <see cref="Id"/>, <see cref="DocumentId"/>, <see cref="Text"/> and <see cref="Comments"/> refuse half of a surrogate
 /// pair with an <see cref="ArgumentException"/>.
 /// </remarks>
-public record Sentence : ISpanFormattable, IRepeatableHash64
+public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
 {
     private ReadOnlyValueCollection<Word>? _words;
 
@@ -181,6 +181,22 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
         return false;
     }
 
+#pragma warning disable CA1033 // Only the serializer calls this, so a derived type does not need it.
+    void IJsonOnSerializing.OnSerializing()
+    {
+        ThrowIfACommentHasHalfASurrogatePair();
+    }
+#pragma warning restore CA1033
+
+    // An edit through ICollection skips the check of the property.
+    private void ThrowIfACommentHasHalfASurrogatePair()
+    {
+        if (Comments.Any(c => !Utf16.IsValid(c)))
+        {
+            throw new FormatException(SurrogatePairs.ErrorMessage);
+        }
+    }
+
     private const string SentIdPrefix = "# sent_id = ";
     private const string LangPrefix = "# lang = ";
     private const string TextPrefix = "# text = ";
@@ -204,6 +220,8 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
         {
             throw new FormatException("A comment must start with '#' and cannot contain a line break.");
         }
+
+        ThrowIfACommentHasHalfASurrogatePair();
 
         ThrowIfNotNumberedFromOne();
 
@@ -416,8 +434,8 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
             Id = id,
             Language = language,
             Text = text ?? JoinTokens(tokens),
-            Tokens = ReadOnlyValueCollection.CreateUnsafe(tokens),
-            Comments = ReadOnlyValueCollection.CreateUnsafe(comments)
+            Tokens = tokens.Count == 0 ? [] : ReadOnlyValueCollection.CreateUnsafe(tokens),
+            Comments = comments.Count == 0 ? [] : ReadOnlyValueCollection.CreateUnsafe(comments)
         };
     }
 
