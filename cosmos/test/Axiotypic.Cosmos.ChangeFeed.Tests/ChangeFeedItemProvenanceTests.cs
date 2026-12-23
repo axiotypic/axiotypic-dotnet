@@ -43,6 +43,21 @@ public sealed class ChangeFeedItemProvenanceTests
         Assert.Equal(expectedType, provenance.DocumentType);
     }
 
+    [Theory]
+    [InlineData("/customer-id")]
+    [InlineData("/\"customer-id\"")]
+    [InlineData("/'customer-id'")]
+    [InlineData("/details/\"customer-id\"")]
+    [InlineData("/\"details\"/customer-id")]
+    public void ReadsThePartitionAtAPathWithQuotes(string path)
+    {
+        var provenance = Read(
+            """{ "id": "order-1", "customer-id": "p", "details": { "customer-id": "p" } }""", path);
+
+        Assert.NotNull(provenance);
+        Assert.Equal("p", provenance.Partition);
+    }
+
     // Finding a property by name decodes the names it passes, and an escaped surrogate without its pair cannot be
     // decoded.
     [Theory]

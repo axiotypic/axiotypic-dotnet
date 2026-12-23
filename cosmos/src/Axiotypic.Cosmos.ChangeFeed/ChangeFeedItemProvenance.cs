@@ -140,6 +140,12 @@ public sealed record ChangeFeedItemProvenance
                 continue;
             }
 
+            // A path can have quotes around a name, such as one with a hyphen. They are not part of the name.
+            if (segment is ['"', .., '"'] or ['\'', .., '\''])
+            {
+                segment = segment[1..^1];
+            }
+
             if (current.ValueKind != JsonValueKind.Object || !TryGetProperty(current, segment, out current))
             {
                 return UnknownPartition;
