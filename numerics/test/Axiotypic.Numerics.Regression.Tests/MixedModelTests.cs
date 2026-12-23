@@ -105,12 +105,15 @@ public sealed partial class MixedModelTests
         Success(fit);
         reference.Check("logLikelihood", fit.LogLikelihood, 5e-9);
         Assert.False(fit.IsSingular);
+        reference.Check("dispersion", fit.Dispersion, 5e-8);
         reference.CheckVector("coefficients", [fit.Coefficients[0], fit.Coefficients[1] * scale], 5e-9);
         reference.CheckMatrix("covariance", fit.Covariance, 5e-8, units);
         var effects = fit.Varying[0];
         reference.CheckMatrix("groupCovariance", effects.Covariance, 5e-7, units);
         reference.CheckVector("firstGroupEffects", [effects.Modes[0, 0], effects.Modes[0, 1] * scale], 5e-7);
         reference.Check("firstFittedValue", fit.FittedValues[0], 5e-7);
+        // Every school has the same design, so the slope is the mean of 16 independent school slopes. That gives
+        // exactly 16 degrees of freedom for maximum likelihood.
         Assert.Equal(16, fit.GetCoefficientTest(1).DegreesOfFreedom, 4);
     }
 
@@ -161,6 +164,7 @@ public sealed partial class MixedModelTests
             Success(fit);
             Assert.Equal(MixedModelMethod.Laplace, fit.Method);
             Assert.Equal(1, fit.Dispersion);
+            reference.Check("dispersion", fit.Dispersion, Tolerance);
             reference.Check("logLikelihood", fit.LogLikelihood, 5e-7);
             reference.CheckVector("coefficients", fit.Coefficients.AsReadOnlySpan(), Tolerance);
             reference.CheckMatrix("covariance", fit.Covariance, Tolerance);
@@ -748,6 +752,7 @@ public sealed partial class MixedModelTests
         var partial = kr.WaldTest(pair.EqualTo([3.15, 0.3]));
         reference.Check("partial.degreesOfFreedom", partial.DenominatorDegreesOfFreedom, 5e-6);
         reference.Check("partial.statistic", partial.Statistic, 5e-6);
+        reference.Check("partial.scaling", partial.Scaling, 5e-7);
         reference.Check("partial.pValue", partial.PValue, 5e-7);
 
         var all = Contrast.Stack(fit.Schema.Columns.Select(Contrast.ForColumn).ToArray());

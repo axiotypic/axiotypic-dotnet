@@ -221,8 +221,8 @@ dotnet run --project eng/src/Axiotypic.Engineering -- check-packages measurement
 
 ### Update the Python reference values
 
-Numerics tests compare results with values recorded from NumPy, SciPy, pandas, mpmath and NIST. The tests read JSON
-files, so building and testing need no Python. To add a case or move to newer Python packages, follow the
+Numerics tests compare results with values recorded from NumPy, SciPy, pandas, mpmath, R and NIST. The tests read
+JSON files, so building and testing need no Python or R. To add a case or move to newer Python packages, follow the
 [reference values guide](numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md). It lists what each script
 writes and the uv commands to run.
 

@@ -50,11 +50,11 @@ internal sealed class ModelReference
         ReadOnlySpan<double> units = default)
     {
         var rows = Field(path);
-        Assert.Equal(actual.Lengths[0], rows.GetArrayLength());
+        Assert.Equal(rows.GetArrayLength(), actual.Lengths[0]);
         for (var i = 0; i < actual.Lengths[0]; i++)
         {
             var expected = ReferenceFile.Doubles(rows[i]);
-            Assert.Equal(actual.Lengths[1], expected.Length);
+            Assert.Equal(expected.Length, actual.Lengths[1]);
             for (var j = 0; j < expected.Length; j++)
             {
                 var value = units.IsEmpty ? actual[i, j] : actual[i, j] * units[i] * units[j];

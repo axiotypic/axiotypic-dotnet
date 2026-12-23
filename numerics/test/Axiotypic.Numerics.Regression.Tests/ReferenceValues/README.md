@@ -8,8 +8,8 @@ and tests only read the files, so they do not need R.
 | `linear_models.R` | `linear_models.json` | A logistic and a Poisson regression from R's `glm`, with Wald, likelihood ratio and score tests, and the F statistics of a [Freedman-Lane permutation test](https://doi.org/10.1080/07350015.1983.10509354) from `lm`. |
 | `mixed_models.R` | `mixed_models.json` | Gaussian, binomial and Poisson mixed models from [lme4](https://lme4.github.io/lme4/), and small-sample tests from [lmerTest](https://doi.org/10.18637/jss.v082.i13) and [pbkrtest](https://hojsgaard.github.io/pbkrtest/). |
 
-All data are synthetic. Each script makes its own, and the C# tests repeat the same numbers or formulas. lme4 and
-pbkrtest use the GPL. The scripts run them, and this directory holds none of their code or data.
+All data are synthetic. Each script makes its own, and the C# tests repeat the same numbers or formulas. lme4,
+lmerTest and pbkrtest use the GPL. The scripts run them, and this directory holds none of their code or data.
 
 ## Check the values
 
@@ -32,8 +32,8 @@ Rscript linear_models.R --check
 Rscript mixed_models.R --check
 ```
 
-This writes nothing. It lists each difference and then fails. A script stops at once if R or a package does not have
-the locked version.
+This writes nothing. It lists each difference and then fails. A script stops if R or a package does not have the
+locked version, or if R gives a warning.
 
 The check allows for rounding, which differs between processors and between linear algebra libraries:
 
@@ -41,11 +41,11 @@ The check allows for rounding, which differs between processors and between line
 | --- | --- |
 | `linear_models.json` | 5e-13 |
 | `mixed_models.json`, except the next row | 5e-10 |
-| Estimates of the binomial and Poisson mixed models | 1e-6 |
+| Satterthwaite degrees of freedom in `mixed_models.json` | 5e-7 |
 
-The likelihood of a count model is nearly flat at its maximum, so `glmer` stops within about 1e-7 of the best estimates,
-at a point that can change with the platform. Every tolerance in the .NET tests is at least ten times the difference
-allowed here.
+The likelihood of a mixed model is nearly flat at its maximum, so a search that only compares likelihoods stops at a
+point that can change with the platform. `mixed_models.R` therefore ends each search with a Newton step. Every tolerance
+in the .NET tests is at least ten times the difference allowed here.
 
 ## Update the values
 
