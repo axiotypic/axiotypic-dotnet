@@ -327,9 +327,15 @@ schema and the column indices of reduced models even when a category disappears.
   all levels. Use it for at most one factor, without an intercept or interactions involving that factor.
   Two full sets each sum to one, and interacting a full set with another main effect reproduces that
   effect when summed. A fit still needs to check rank for dependencies in the observed data.
-- Treatment and sum coding leave out a column even when the formula has no intercept. `Gaussian(y).On(group)`
-  then fits a mean of zero for the reference level, and sum coding makes the level effects add to zero. R gives
-  the first factor all its levels in this case. Add `Intercept` or use `Coding.Indicators()` to estimate every level.
+- A model with no intercept needs a chosen coding for each category. `Gaussian(y).On(group)` is an error, and so is a
+  builder with a category and no `Intercept()`. The message names each category and lists the changes that work.
+  Add `Intercept` or use `Coding.Indicators()` to estimate every level. If one category uses `Coding.Indicators()`,
+  the others need no choice. `Coding.Treatment("A")` holds level A at zero, and `Coding.Sum()` makes the level effects
+  add to zero. R has no such error. It gives the first factor all its levels. The rule applies when you build a model.
+  It does not apply to `spec.Without(intercept)` or to a schema that you load.
+- Do not compare R² from a model with no intercept with R² from a model with one. Without an intercept, R² measures
+  variation about zero and not about the mean. For the outcomes 10, 11 (A), 12, 13 (B) and 14, 15 (C), both models
+  give the fitted values 10.5, 12.5 and 14.5. R² is 0.998 without an intercept and 0.914 with one, as in R.
 - Missing input values retain their row and appear in `design.Missing`. Learning a center or scale requires
   complete training values and a finite result. With fixed transforms, a missing numeric observation
   affects only its own row. A missing category gives

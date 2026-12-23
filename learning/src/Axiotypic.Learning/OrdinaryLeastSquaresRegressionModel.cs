@@ -17,6 +17,8 @@ public sealed class OrdinaryLeastSquaresRegressionModel : RegressionModel
         _predictor = predictor;
     }
 
+    internal MultipleLinearRegressionPredictor Predictor => _predictor;
+
     /// <summary>Estimated response when all input features are zero.</summary>
     public double Intercept => _predictor.Intercept;
 

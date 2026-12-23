@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Finds, runs and stops other programs. Looks only in PATH, never uses a shell, keeps the output after a timeout and stops everything that a program started.</Description>
+    <PackageTags>process;command-line;cli;subprocess</PackageTags>
+    <!-- LibraryImport generates unsafe code. WindowsJob and UnixSession need it to stop what a program started. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Axiotypic.Processes.Tests" />
+  </ItemGroup>
+
+</Project>

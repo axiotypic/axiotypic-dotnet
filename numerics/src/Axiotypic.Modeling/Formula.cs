@@ -42,6 +42,10 @@ public sealed class MainEffect : TermSet
 public static class Formula
 {
     /// <summary>Includes a column of ones at position zero. Omit it for no intercept.</summary>
+    /// <remarks>
+    /// Without it, each category needs a chosen <see cref="Coding"/>, unless one category uses
+    /// <see cref="Coding.Indicators"/>.
+    /// </remarks>
     public static TermSet Intercept { get; } = new([new FormulaTerm(null)]);
 
     /// <summary>Declares a named grouping column, optionally supplying the key order.</summary>

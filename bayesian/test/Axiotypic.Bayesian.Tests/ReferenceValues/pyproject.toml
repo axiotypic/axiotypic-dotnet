@@ -1,14 +1,16 @@
 [project]
 name = "axiotypic-bayesian-reference-values"
 version = "0"
-description = "Writes the published posteriors and ArviZ results that the Bayesian reference tests compare with."
+description = "Writes the values that the Bayesian reference tests compare with."
 # One minor version, so that everyone regenerates the same values.
 requires-python = "==3.14.*"
-# published_posteriors.py uses only the standard library.
-dependencies = []
+dependencies = [
+    "mpmath==1.4.1",
+    "scipy==1.18.1",
+]
 
 [dependency-groups]
-# For pareto_smoothing.py. uv installs a group only on request, so the other script still installs nothing.
+# For pareto_smoothing.py. uv installs a group only on request, so the other scripts do not install ArviZ.
 arviz = [
     "arviz==0.22.0",
     "numpy==2.5.5",

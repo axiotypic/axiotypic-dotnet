@@ -5,8 +5,11 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="LearningTests.fs" />
+    <Compile Include="PipelineExchangeTests.fs" />
     <PackageReference Include="FSharp.Core" />
     <ProjectReference Include="../../src/Axiotypic.Learning/Axiotypic.Learning.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Learning.GaussianProcesses/Axiotypic.Learning.GaussianProcesses.csproj" />
+    <!-- A test here starts the C# tests in another process, so build them but do not reference them. -->
+    <ProjectReference Include="../Axiotypic.Learning.Tests/Axiotypic.Learning.Tests.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

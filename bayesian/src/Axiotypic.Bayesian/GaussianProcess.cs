@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Modeling;
 using Axiotypic.Numerics.GaussianProcesses;
 
 namespace Axiotypic.Bayesian;
@@ -116,7 +115,7 @@ public sealed partial class Model
         var terms = new Expr(Operation.GaussianProcess, 1, data - mean, all) { Process = node };
         Reserve(name);
         _outcomes.Add(new(name, inputs.Length, mean, null, null, ProcessTerms: terms));
-        _observations.Add(new(name, Family.Gaussian, terms, data.Data!, null, mean));
+        _observations.Add(new(name, "GaussianProcess", LikelihoodKind.Density, terms, data.Data!, null, mean));
         AddFactor(terms);
     }
 

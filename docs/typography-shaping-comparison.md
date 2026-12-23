@@ -112,7 +112,8 @@ pair table will miss cases before we reach Arabic.
 ## What the working probe found
 
 The reference is HarfBuzz 15.0.0, recorded separately using the [same procedure](typography-evaluation.md#shaping-evidence).
-The [vectors](typography-shaping-cases.json) retain the original 28 runs. From those we took
+The [vectors](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shaping-cases.json)
+retain the original 28 runs. From those we took
 the 20 Latin and Greek runs for Noto Sans and DejaVu Sans. The new `additionalCases` arrays
 add 16 default-feature runs and two feature-control checks per face. We compared glyph IDs,
 original UTF-16 cluster starts, advances and both offsets in sequence. Both published builds
@@ -314,7 +315,7 @@ Run both variants from the repository root.
 ```powershell
 $d = "obj/typography-evaluation"
 foreach ($engine in "OPEN", "ASTRO") {
-    dotnet run -c Release --project "$d/replay/Replay.csproj" -p:Engine=$engine -- docs/typography-shaping-cases.json "$d/data"
+    dotnet run -c Release --project "$d/replay/Replay.csproj" -p:Engine=$engine -- typography/test/Axiotypic.Typography.Tests/ReferenceValues/shaping-cases.json "$d/data"
     if ($LASTEXITCODE) { throw "Probe failed for $engine" }
 }
 ```

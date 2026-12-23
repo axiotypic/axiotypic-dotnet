@@ -1,0 +1,69 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+open System
+open System.Threading
+open Axiotypic.Processes
+
+let require expected condition = if not condition then failwith $"Expected %s{expected}."
+
+let runner: IProcessRunner = ProcessRunner()
+
+let run command (cancellation: CancellationToken) = runner.RunAsync(command, cancellation).GetAwaiter().GetResult()
+
+let check () =
+    let version = run (ProcessCommand("git", [ "--version" ])) CancellationToken.None
+    version.EnsureSuccess()
+    version.StandardOutput.StartsWith("git version ", StringComparison.Ordinal) |> require "the version that git wrote"
+
+    let passed = ResizeArray()
+
+    let failing =
+        ProcessCommand(
+            "git",
+            [ "no-such-command" ],
+            Environment = readOnlyDict [ "LC_ALL", "C" ],
+            Redact = (fun text -> text.Replace("no-such-command", "***")),
+            OnLine = (fun line -> passed.Add(line.StandardError, line.Content))
+        )
+
+    let failed = run failing CancellationToken.None
+    failed.ExitCode = 1 |> require "a nonzero exit code as a result"
+    passed[0] = (true, "git: '***' is not a git command. See 'git --help'.")
+    |> require "the reason, without what was removed"
+
+    try
+        run (ProcessCommand("axiotypic-no-such-program")) CancellationToken.None |> ignore
+        failwith "Expected no such program."
+    with :? ProgramNotFoundException as missing ->
+        missing.Message = "'axiotypic-no-such-program' was not found in PATH."
+        |> require "the name of the missing program"
+
+    // This program again, as the one to stop.
+    let self = nonNull Environment.ProcessPath
+
+    try
+        run (ProcessCommand(self, [ "wait" ], Timeout = TimeSpan.FromSeconds 3.)) CancellationToken.None |> ignore
+        failwith "Expected a timeout."
+    with :? ProcessTimeoutException as timeout ->
+        match timeout.Result with
+        | :? ProcessTextResult as result -> result.StandardOutput = "ready" |> require "the output so far"
+        | result -> failwith $"Expected lines, found {result.GetType().Name}."
+
+    use cancellation = new CancellationTokenSource()
+
+    try
+        run (ProcessCommand(self, [ "wait" ], OnLine = (fun _ -> cancellation.Cancel()))) cancellation.Token |> ignore
+        failwith "Expected a cancellation."
+    with :? ProcessCanceledException as canceled ->
+        not canceled.Result.IsStopIncomplete |> require "a program that was stopped"
+
+[<EntryPoint>]
+let main arguments =
+    match arguments with
+    | [| "wait" |] ->
+        printfn "ready"
+        Thread.Sleep(TimeSpan.FromMinutes 1.)
+    | _ -> check ()
+
+    0

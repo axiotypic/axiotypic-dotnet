@@ -168,7 +168,7 @@ public sealed class DesignMatrixTests
         var group = Series.Create(values, name: "g", categories: categories);
         var design = new DesignMatrixBuilder()
             .Continuous("x", values, scale: Scale.By(2))
-            .Categorical(group)
+            .Categorical(group, Coding.Treatment<NaInt<int>>(2))
             .Build();
         var input = Assert.IsType<CategoricalInput<NaInt<int>>>(design.Schema.Inputs[1]);
         Assert.Equal(0, input.Levels.IndexOf(2));
@@ -197,7 +197,7 @@ public sealed class DesignMatrixTests
     [Fact]
     public void FrameBindingRequiresExactlyOneOrdinalMatchOfTheExpectedType()
     {
-        var schema = new DesignMatrixBuilder().Categorical("g", new[] { "a" }, ["a", "b"]).Build().Schema;
+        var schema = new DesignMatrixBuilder().Categorical("g", new[] { "a" }, ["a", "b"], Coding.Treatment("a")).Build().Schema;
         ReadOnlyDataFrame duplicate = [ReadOnlySeries.Create(["a"], name: "g"), ReadOnlySeries.Create([1], name: "g")];
         ReadOnlyDataFrame wrongCase = [ReadOnlySeries.Create(["a"], name: "G")];
         ReadOnlyDataFrame wrongType = [ReadOnlySeries.Create([1], name: "g")];
