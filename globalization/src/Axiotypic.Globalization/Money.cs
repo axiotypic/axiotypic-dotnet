@@ -510,21 +510,35 @@ public readonly struct Money
         }
 
         // As in .NET, a standard format is one letter with an optional precision, and anything else is a custom format.
-        var digits = format[1..];
-        if (!char.IsAsciiLetter(format[0]) || digits.ContainsAnyExceptInRange('0', '9'))
+        if (!char.IsAsciiLetter(format[0]))
         {
             return format;
         }
 
         var specifier = char.ToUpperInvariant(format[0]);
+        var digits = format[1..];
+        var isCustom = false;
+
+        if (digits.IndexOfAnyExceptInRange('0', '9') is >= 0 and var digitCount)
+        {
+            digits = digits[..digitCount];
+            isCustom = true;
+        }
+
         var precision = 0;
 
-        if (specifier is not ('C' or 'F' or 'G' or 'N')
+        // As in .NET, the digits after the letter have the same limit in a custom format.
+        if ((!isCustom && specifier is not ('C' or 'F' or 'G' or 'N'))
             || (!digits.IsEmpty
                 && (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out precision)
                     || precision > MaxPrecision)))
         {
             throw new FormatException($"The format '{format}' is not supported.");
+        }
+
+        if (isCustom)
+        {
+            return format;
         }
 
         // The case of G sets the case of an exponent, so keep it.

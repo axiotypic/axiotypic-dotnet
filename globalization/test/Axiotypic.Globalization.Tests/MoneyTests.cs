@@ -602,6 +602,8 @@ public class MoneyTests
     [InlineData("C2x")]
     [InlineData("Rs 0.00")]
     [InlineData("P0.0")]
+    [InlineData("N999999999#")] // the largest precision
+    [InlineData("N0000000000001#")]
     [InlineData("0.00;(0.00);zero")]
     [InlineData("#,##0.00 'a literal much longer than any standard format'")]
     public void ToString_WithCustomFormat_FormatsTheAmountAsDecimalDoes(string format)
@@ -641,6 +643,8 @@ public class MoneyTests
     [InlineData("N1000000000")]
     [InlineData("G1000000000")]
     [InlineData("C99999999999999999999")]
+    [InlineData("N1000000000#")] // .NET checks the precision before it finds that the format is custom
+    [InlineData("Q1000000000 x")]
     public void TryFormat_WithUnsupportedFormat_ThrowsForAnyBufferAndValue(string format)
     {
         foreach (var money in new[] { Money.BritishPound(1m), Money.Zero, default })
