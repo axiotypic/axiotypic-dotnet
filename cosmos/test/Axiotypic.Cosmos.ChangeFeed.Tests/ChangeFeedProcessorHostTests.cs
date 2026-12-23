@@ -507,6 +507,21 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
     }
 
     [Fact]
+    public void RefusesTwoProcessorsWithTheSameName()
+    {
+        var services = new ServiceCollection()
+            .AddCosmosChangeFeedProcessor<RecordingItemProcessor>("orders-search", _ => { })
+            .AddCosmosChangeFeedProcessor<RecordingItemProcessor>("orders-mail", _ => { });
+
+        var exception = Assert.Throws<ArgumentException>(
+            () => services.AddCosmosChangeFeedProcessor<ScriptedItemProcessor>("orders-search", _ => { }));
+
+        Assert.Equal("processorName", exception.ParamName);
+        Assert.Contains("'orders-search'", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(2, services.Count(service => service.ServiceType == typeof(IHostedService)));
+    }
+
+    [Fact]
     public void KeepsTheProcessorNameItWasRegisteredWith()
     {
         using var host = TestHost.Create(_client, options => options.ProcessorName = "something else");
