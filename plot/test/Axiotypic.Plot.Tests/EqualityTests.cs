@@ -147,6 +147,29 @@ public class EqualityTests
     }
 
     [Fact]
+    public void ColumnsEqualToTheSameColumnAreEqual()
+    {
+        // The only category is a zero. The first and last sets tell the two zeros apart, and the others do not.
+        var exact = new TotalOrderIeee754Comparer<double>();
+        Column<double>[] columns =
+        [
+            WithZero(0.0, exact), WithZero(0.0, null), WithZero(-0.0, null), WithZero(-0.0, exact),
+        ];
+
+        AssertEqual(columns[0], columns[1]);
+        AssertEqual(columns[2], columns[3]);
+        Assert.All(columns[..2], column => Assert.All(columns[2..], other => Assert.False(column.Equals(other))));
+        Assert.Equal(2, columns.Distinct().Count());
+        Assert.Equal(2, columns.Reverse().Distinct().Count());
+
+        static Column<double> WithZero(double zero, IEqualityComparer<double>? comparer)
+        {
+            var set = ReadOnlyCategorySet.Create(new HashSet<double>([zero], comparer), comparer ?? EqualityComparer<double>.Default);
+            return Column.FromSeries(new ReadOnlySeries<double>([], categories: set));
+        }
+    }
+
+    [Fact]
     public void AChangeToTheEndOfAColumnChangesItsHash()
     {
         var x = Enumerable.Range(0, 10_000).ToArray();
