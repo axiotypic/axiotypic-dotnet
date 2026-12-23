@@ -91,6 +91,8 @@ internal sealed class LookupRunner
                 }
             }
         }
+
+        buffer.CloseGap();
     }
 
     // Reverse chaining single subst walks end→start; each match substitutes in place

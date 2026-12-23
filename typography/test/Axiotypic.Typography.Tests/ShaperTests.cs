@@ -195,6 +195,33 @@ public class ShaperTests
     }
 
     [Fact]
+    public void SubstitutionsThatChangeTheLengthKeepTheRestOfTheText()
+    {
+        // Lookup 0 makes glyph 4 from 1 and 2. Lookup 1 makes glyphs 5, 6 and 7 from 3. Lookup 2 removes glyph 8.
+        var substitutions = MadeUpFont.LayoutTableOf(
+            (4, [1, 8, 1, 14, 1, 1, 1, 1, 4, 4, 2, 2]),
+            (2, [1, 8, 1, 14, 1, 1, 3, 3, 5, 6, 7]),
+            (2, [1, 8, 1, 14, 1, 1, 8, 0]));
+        var font = new MadeUpFont(
+            new Dictionary<char, ushort> { ['f'] = 1, ['i'] = 2, ['x'] = 3, ['-'] = 8, ['a'] = 9, ['\u0301'] = 10 },
+            [500],
+            substitutions);
+        var plan = new ShapePlan(s_latin, [new(0, 1), new(1, 1), new(2, 1)], [], []);
+
+        const int Count = 100; // More text than the buffer holds at first
+        var buffer = Shape(font, plan, string.Concat(Enumerable.Repeat("afix-\u0301", Count)), ShapeDirection.LeftToRight);
+
+        Assert.Equal(
+            Enumerable.Repeat<uint[]>([9, 4, 5, 6, 7, 10], Count).SelectMany(glyphs => glyphs), buffer.GlyphIds.ToArray());
+        Assert.Equal(
+            Enumerable.Range(0, Count).Select(i => 6 * i).SelectMany<int, int>(a => [a, a + 1, a + 3, a + 3, a + 3, a + 4]),
+            buffer.Clusters.ToArray());
+        Assert.Equal(
+            Enumerable.Repeat<int[]>([0, 0, 0, 0, 0, -500], Count).SelectMany(advances => advances),
+            buffer.XAdvanceDeltas.ToArray());
+    }
+
+    [Fact]
     public void AGlyphPastTheEndOfTheMetricsHasTheLastWidth()
     {
         var metrics = new HorizontalMetrics([500, 300]);

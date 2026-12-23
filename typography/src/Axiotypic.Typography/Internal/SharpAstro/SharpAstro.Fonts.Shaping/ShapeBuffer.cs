@@ -64,6 +64,12 @@ internal sealed class ShapeBuffer
     private int[] _bases = [];
     private int _length;
 
+    // While substitutions run, the arrays can have a gap of unused slots: slot i is at i before _gapStart and at
+    // i + _gapLength from there on. A lookup walks forward, so moving the gap to each change costs little, where
+    // moving the rest of the run would cost its whole length each time.
+    private int _gapStart;
+    private int _gapLength;
+
     // Largest input codepoint added since Clear (AddText), and whether any GPOS mark/cursive
     // attachment was recorded — cheap signals that let the shaper skip the canonical-mark passes
     // for sub-U+0300 runs, and the finish pass's chain resolution when nothing attached.
@@ -102,10 +108,10 @@ internal sealed class ShapeBuffer
     public ReadOnlySpan<int> YOffsets => _yOffsets.AsSpan(0, _length);
 
     // Mutable views for the shaper/appliers (same assembly).
-    internal Span<uint> GlyphsMutable => _glyphs.AsSpan(0, _length);
+    internal Slots<uint> GlyphsMutable => new(_glyphs.AsSpan(0, _length + _gapLength), _gapStart, _gapLength);
     internal Span<int> ClustersMutable => _clusters.AsSpan(0, _length);
-    internal Span<ushort> MasksMutable => _masks.AsSpan(0, _length);
-    internal Span<byte> ClassesMutable => _classes.AsSpan(0, _length);
+    internal Slots<ushort> MasksMutable => new(_masks.AsSpan(0, _length + _gapLength), _gapStart, _gapLength);
+    internal Slots<byte> ClassesMutable => new(_classes.AsSpan(0, _length + _gapLength), _gapStart, _gapLength);
     internal Span<int> AdvDeltasMutable => _advDeltas.AsSpan(0, _length);
     internal Span<int> XOffsetsMutable => _xOffsets.AsSpan(0, _length);
     internal Span<int> YOffsetsMutable => _yOffsets.AsSpan(0, _length);
@@ -116,6 +122,7 @@ internal sealed class ShapeBuffer
     public void Clear()
     {
         _length = 0;
+        _gapLength = 0;
         _maxCodepoint = 0;
         _hasAttachments = false;
     }
@@ -155,8 +162,8 @@ internal sealed class ShapeBuffer
     /// <summary>Replace the glyph id at <paramref name="index"/> in place (GSUB single substitution).</summary>
     internal void Substitute(int index, uint glyphId, GlyphClass glyphClass)
     {
-        _glyphs[index] = glyphId;
-        _classes[index] = (byte)glyphClass;
+        GlyphsMutable[index] = glyphId;
+        ClassesMutable[index] = (byte)glyphClass;
     }
 
     /// <summary>Add positioning deltas (font units) to the glyph at <paramref name="index"/> (GPOS).</summary>
@@ -227,7 +234,7 @@ internal sealed class ShapeBuffer
 
     /// <summary>Set the GDEF glyph class at <paramref name="index"/> (used when a substitution
     /// changes what a slot holds — the new glyph's class is re-derived from GDEF).</summary>
-    internal void SetClass(int index, GlyphClass glyphClass) => _classes[index] = (byte)glyphClass;
+    internal void SetClass(int index, GlyphClass glyphClass) => ClassesMutable[index] = (byte)glyphClass;
 
     /// <summary>
     /// Replace the single glyph at <paramref name="index"/> with the <paramref name="glyphs"/>
@@ -239,27 +246,17 @@ internal sealed class ShapeBuffer
     internal void ReplaceWithSequence(int index, ReadOnlySpan<uint> glyphs, ReadOnlySpan<byte> classes)
     {
         var n = glyphs.Length;
-        var cluster = _clusters[index];
-        var mask = _masks[index];
         var delta = n - 1;
 
-        if (delta > 0)
+        // With the gap right after the slot, the sequence can grow into it.
+        MoveGap(index + 1);
+        if (delta > _gapLength)
         {
-            EnsureCapacity(_length + delta);
-            // Shift the tail right (from the end, so we don't clobber unread slots).
-            for (var k = _length - 1; k > index; k--)
-            {
-                CopySlot(k, k + delta);
-            }
-        }
-        else if (delta < 0) // n == 0 → delete: pull the tail left over the slot.
-        {
-            for (var k = index + 1; k < _length; k++)
-            {
-                CopySlot(k, k - 1);
-            }
+            GrowGap(delta);
         }
 
+        var cluster = _clusters[index];
+        var mask = _masks[index];
         for (var t = 0; t < n; t++)
         {
             var at = index + t;
@@ -273,6 +270,8 @@ internal sealed class ShapeBuffer
             _attachChain[at] = 0;
             _attachType[at] = 0;
         }
+        _gapStart += delta;
+        _gapLength -= delta;
         _length += delta;
     }
 
@@ -308,6 +307,7 @@ internal sealed class ShapeBuffer
     {
         var first = componentIndices[0];
         var last = componentIndices[^1];
+        MoveGap(last + 1);
 
         // Merge clusters to the minimum over the whole covered span (components + intervening marks).
         var minCluster = _clusters[first];
@@ -330,7 +330,7 @@ internal sealed class ShapeBuffer
         // componentIndices is ascending; walk source positions, dropping components 1..n-1.
         var write = first + 1;
         var ci = 1; // next component to drop
-        for (var read = first + 1; read < _length; read++)
+        for (var read = first + 1; read <= last; read++)
         {
             if (ci < componentIndices.Length && read == componentIndices[ci])
             {
@@ -344,7 +344,11 @@ internal sealed class ShapeBuffer
 
             write++;
         }
-        _length = write;
+
+        var removed = _gapStart - write;
+        _gapStart = write;
+        _gapLength += removed;
+        _length -= removed;
     }
 
     private void CopySlot(int from, int to)
@@ -374,6 +378,54 @@ internal sealed class ShapeBuffer
         Array.Reverse(_attachType, 0, _length);
     }
 
+    /// <summary>Move the slots together again. Everything but the substitutions needs them so.</summary>
+    internal void CloseGap()
+    {
+        MoveGap(_length);
+        _gapLength = 0;
+    }
+
+    private void MoveGap(int start)
+    {
+        if (start < _gapStart)
+        {
+            CopySlots(start, start + _gapLength, _gapStart - start);
+        }
+        else
+        {
+            CopySlots(_gapStart + _gapLength, _gapStart, start - _gapStart);
+        }
+
+        _gapStart = start;
+    }
+
+    // Gives the gap all the free capacity, so that it seldom has to grow again.
+    private void GrowGap(int needed)
+    {
+        EnsureCapacity(_length + needed);
+        var length = _glyphs.Length - _length;
+        CopySlots(_gapStart + _gapLength, _gapStart + length, _length - _gapStart);
+        _gapLength = length;
+    }
+
+    private void CopySlots(int from, int to, int count)
+    {
+        if (from == to || count == 0)
+        {
+            return;
+        }
+
+        Array.Copy(_glyphs, from, _glyphs, to, count);
+        Array.Copy(_clusters, from, _clusters, to, count);
+        Array.Copy(_masks, from, _masks, to, count);
+        Array.Copy(_classes, from, _classes, to, count);
+        Array.Copy(_advDeltas, from, _advDeltas, to, count);
+        Array.Copy(_xOffsets, from, _xOffsets, to, count);
+        Array.Copy(_yOffsets, from, _yOffsets, to, count);
+        Array.Copy(_attachChain, from, _attachChain, to, count);
+        Array.Copy(_attachType, from, _attachType, to, count);
+    }
+
     private void EnsureCapacity(int needed)
     {
         if (needed <= _glyphs.Length)
@@ -391,5 +443,15 @@ internal sealed class ShapeBuffer
         Array.Resize(ref _yOffsets, newSize);
         Array.Resize(ref _attachChain, newSize);
         Array.Resize(ref _attachType, newSize);
+    }
+
+    /// <summary>One array of the run, read past the gap.</summary>
+    internal readonly ref struct Slots<T>(Span<T> slots, int gapStart, int gapLength)
+    {
+        private readonly Span<T> _slots = slots;
+
+        public int Length => _slots.Length - gapLength;
+
+        public ref T this[int index] => ref _slots[index < gapStart ? index : index + gapLength];
     }
 }
