@@ -13,6 +13,7 @@ internal struct FloatingPointSummation<T> where T : struct, IFloatingPointIeee75
     private ulong _count;
     private T _sum;
     private T _correction;
+    private UnboundedSum _unbounded;
 
     public FloatingPointSummation(SummationCompensation summation)
     {
@@ -35,7 +36,7 @@ internal struct FloatingPointSummation<T> where T : struct, IFloatingPointIeee75
             {
                 throw new OverflowException("The sequence contains too many values.");
             }
-            _sum = checked(_sum + value);
+            _unbounded.Add(double.CreateTruncating(value));
             var occupied = _count;
             var level = 0;
             while ((occupied & 1) != 0)
@@ -95,13 +96,8 @@ internal struct FloatingPointSummation<T> where T : struct, IFloatingPointIeee75
                 result = checked(result + _partials[level]);
             }
         }
-        return ChooseSum(result, _sum);
+        // A block can overflow although the sum fits. Two that overflow in opposite directions give NaN, which can mean
+        // that a value is missing.
+        return T.IsFinite(result) || double.IsNaN(_unbounded.Total) ? result : T.CreateTruncating(_unbounded.Total);
     }
-
-    // Takes a sum of separate parts, and the running sum of the same values from left to right. Two parts can overflow in
-    // opposite directions, and their sum is NaN, which can mean that a value is missing. The running sum of finite values
-    // is never NaN. But it can overflow before it meets an infinity of the other sign, so an infinite sum of parts stays
-    // unless the running sum is finite.
-    public static T ChooseSum(T parts, T running)
-        => T.IsNaN(parts) || (T.IsInfinity(parts) && T.IsFinite(running)) ? running : parts;
 }

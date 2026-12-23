@@ -19,8 +19,8 @@ public static partial class SeriesPrimitives
     /// <para>Addition is unchecked and may overflow. Use <c>SumChecked</c> to detect overflow.</para>
     /// <para>The call goes to <see cref="TensorPrimitives"/>, which may use instructions specific to the
     /// current architecture, so exact floating-point results may differ between machines. If its sum of
-    /// <see cref="double"/> or <see cref="float"/> values is NaN, the result is their sum from left to right. The same
-    /// holds if its sum is infinite and the one from left to right is finite.</para>
+    /// <see cref="double"/> or <see cref="float"/> values overflows, they are added again at a smaller scale, so
+    /// the result is infinite only if the sum does not fit or an element is infinite.</para>
     /// <para>This member exists so that <c>series.Sum()</c> does not bind to LINQ, which enumerates the
     /// series and checks integer overflow.</para>
     /// </remarks>

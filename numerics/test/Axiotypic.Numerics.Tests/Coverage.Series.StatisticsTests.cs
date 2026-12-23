@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
-
 namespace Axiotypic.Numerics;
 
 /// <summary>
@@ -787,46 +785,51 @@ public sealed class SeriesStatisticsCoverageTests
             0.0,
             SpanPrimitives.SumChecked<double>([-1e308, 0, 1e308, 1e308, 0, 0, -1e308, -1e308, 1e308, 0, 0, 0], summation));
 
-        // Here the running sum overflows too, and stays infinite. A plain sum can avoid that if it adds alternate values.
+        // The sum from left to right overflows here and stays infinite. The other two are added again.
         var sum = SpanPrimitives.SumChecked<double>([1e308, 1e308, -1e308, -1e308], summation);
-        Assert.True(sum == double.PositiveInfinity || (summation == SummationCompensation.None && sum == 0), $"{sum}");
+        Assert.Equal(summation is SummationCompensation.None or SummationCompensation.Pairwise ? 0.0 : double.PositiveInfinity, sum);
     }
 
     [Fact]
-    public void SumChecked_Pairwise_KeepsAnInfinityThatTheRunningSumLoses()
+    public void Sum_ThatOverflowsOnTheWay_HasTheValueOrSignOfTheExactSum()
     {
-        // The running sum passes the largest double before it meets the infinity, and becomes NaN.
-        AssertSum(
-            double.NegativeInfinity,
-            [1e308, 0, 1e308, -1e308, -1e308, 0, double.NegativeInfinity, 0]);
+        const double M = double.MaxValue;
 
-        // The running sum stays at -infinity, but the exact sum is 2e308.
+        // The sum from left to right stays at -infinity, but the exact sums are 3M and 2e308.
+        AssertSum(double.PositiveInfinity, [-M, 0, -M, M, M, M, M, M]);
+        AssertSum(double.NegativeInfinity, [M, 0, M, -M, -M, -M, -M, -M]);
         AssertSum(double.PositiveInfinity, [0, 0, 0, -1e308, -1e308, 0, 1e308, 1e308, 1e308, 1e308]);
 
-        // Only the pairwise sum overflows. The running sum is exact.
+        // Some blocks overflow, but the sum fits.
         AssertSum(1e308, [-1e308, 0, 1e308, 1e308]);
+        AssertSum(-1e308, [1e308, 1e308, 1e308, -1e308, -1e308, -1e308, -1e308, 0]);
 
-        static void AssertSum(double expected, double[] values)
-        {
-            Assert.Equal(expected, SpanPrimitives.SumChecked<double>(values, SummationCompensation.Pairwise));
-            Assert.Equal(expected, Sequence.SumChecked<double>(values.Select(x => x), SummationCompensation.Pairwise));
-        }
-    }
+        AssertSum(double.NaN, [M, M, double.PositiveInfinity, double.NegativeInfinity]);
+        AssertSum(double.NaN, [M, M, double.NaN, -M]);
 
-    [Fact]
-    public void Sum_KeepsAnInfinityThatTheRunningSumLoses()
-    {
-        // The running sum passes the largest double before it meets the infinity, and becomes NaN. The tensor sum adds
-        // every nth value separately, so it can keep the infinity. Which positions keep it depends on the hardware.
+        // The sum from left to right passes the largest double before it meets the infinity. Which parts a tensor sum
+        // adds depends on the hardware, so try the infinity at each position.
         for (var i = 2; i < 64; i++)
         {
             var values = new double[64];
-            values[0] = values[1] = 1e308;
+            values[0] = values[1] = M;
             values[i] = double.NegativeInfinity;
-            var expected = TensorPrimitives.Sum<double>(values);
+            AssertSum(double.NegativeInfinity, values);
+        }
 
+        static void AssertSum(double expected, double[] values)
+        {
             Assert.Equal(expected, Series.Create(values).Sum());
             Assert.Equal(expected, SpanPrimitives.SumChecked<double>(values, SummationCompensation.None));
+            Assert.Equal(expected, SpanPrimitives.SumChecked<double>(values, SummationCompensation.Pairwise));
+            Assert.Equal(expected, Sequence.SumChecked<double>(values.Select(x => x), SummationCompensation.Pairwise));
+
+            float[] narrow = [.. values.Select(x => (float)(x / (M / float.MaxValue)))];
+            Assert.Equal((float)(expected / (M / float.MaxValue)), Series.Create(narrow).Sum(), 1e32f);
+            Assert.Equal(
+                (float)(expected / (M / float.MaxValue)),
+                SpanPrimitives.SumChecked<float>(narrow, SummationCompensation.Pairwise),
+                1e32f);
         }
     }
 

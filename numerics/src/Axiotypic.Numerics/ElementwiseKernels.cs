@@ -165,8 +165,8 @@ internal static class ElementwiseKernels
         return TensorPrimitives.Sum(x);
     }
 
-    // TensorPrimitives adds every nth value separately. One of those sums can overflow although the sum from left to
-    // right does not.
+    // TensorPrimitives adds every nth value separately. One of those sums can overflow although the whole sum fits, and
+    // two that overflow in opposite directions give NaN, which can mean that a value is missing.
     private static TValue SumValues<TValue>(ReadOnlySpan<TValue> x)
         where TValue : struct, IFloatingPointIeee754<TValue>
     {
@@ -176,13 +176,13 @@ internal static class ElementwiseKernels
             return sum;
         }
 
-        var running = TValue.Zero;
+        var unbounded = new UnboundedSum();
         foreach (var value in x)
         {
-            running += value;
+            unbounded.Add(double.CreateTruncating(value));
         }
 
-        return FloatingPointSummation<TValue>.ChooseSum(sum, running);
+        return TValue.CreateTruncating(unbounded.Total);
     }
 
     private static TValue Value<T, TValue>(T value)
