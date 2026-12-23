@@ -66,17 +66,14 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
             return null;
         }
 
-        // Most unions implement only the runtime's IUnion, so look for a contract before anything else. Skip a contract
-        // that the union implements explicitly.
+        // Most unions implement only the runtime's IUnion, so look for a contract before anything else.
         var contracts = symbol.AllInterfaces
-            .Select(static type => (Type: type, Property: FindOutcome(type)))
-            .Where(contract => contract.Property is not null && !Implements(symbol, contract.Property))
-            .Select(static contract => new KeyValuePair<string, string>(
-                TypeFormat.GetMetadataName(contract.Type), GetOutcomeType(contract.Property!)))
+            .Select(static type => (Type: type, Properties: FindOutcomes(type)))
+            .Where(static contract => !contract.Properties.IsEmpty)
+            .Select(contract => (Name: TypeFormat.GetMetadataName(contract.Type),
+                Missing: FindMissingType(symbol, contract.Properties)))
             .ToImmutableArray();
-
-        // A union that declares the property itself needs no other.
-        if (contracts.IsEmpty || !symbol.GetMembers("AsOutcome").IsEmpty)
+        if (contracts.IsEmpty)
         {
             return null;
         }
@@ -140,14 +137,14 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
     private static (string? HintName, string? Source, ImmutableArray<Diagnostic> Diagnostics) Inspect(
         UnionFacts union, OutcomeUnionTargets targets)
     {
-        string? outcome = union.Contracts
-            .FirstOrDefault(contract => string.Equals(contract.Key, targets.Contract, StringComparison.Ordinal)).Value;
-        if (outcome is null)
+        var (contract, missing) = union.Contracts
+            .FirstOrDefault(contract => string.Equals(contract.Name, targets.Contract, StringComparison.Ordinal));
+        if (contract is null)
         {
             return (null, null, []);
         }
 
-        if (union.PartialRequired is { } partialRequired)
+        if (missing is not null && union.PartialRequired is { } partialRequired)
         {
             return (null, null, [partialRequired]);
         }
@@ -162,29 +159,34 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
             }
         }
 
-        return (union.HintName, Close(union.Opening, union.Indent, outcome), diagnostics.ToImmutable());
+        var source = missing is null ? null : Close(union.Opening, union.Indent, missing);
+        return (union.HintName, source, diagnostics.ToImmutable());
     }
 
-    // The contract's AsOutcome property, which the contract may inherit from another interface.
-    private static IPropertySymbol? FindOutcome(INamedTypeSymbol contract)
+    // The AsOutcome properties that a contract declares or inherits. It has two if, say, it joins two other contracts.
+    private static ImmutableArray<IPropertySymbol> FindOutcomes(INamedTypeSymbol contract)
     {
         return contract.AllInterfaces.Insert(0, contract)
             .SelectMany(static type => type.GetMembers("AsOutcome").OfType<IPropertySymbol>())
-            .FirstOrDefault();
+            .ToImmutableArray();
     }
 
-    // Whether the union has its own implementation, rather than none or the default one of an interface.
-    private static bool Implements(INamedTypeSymbol union, IPropertySymbol property)
+    // The type of the property to generate, or null if the union implements every property itself. The type arguments
+    // keep their nullability, or the generated property would not match the contract. The type itself does not, because
+    // a type pattern cannot be nullable.
+    private static string? FindMissingType(INamedTypeSymbol union, ImmutableArray<IPropertySymbol> properties)
     {
-        return SymbolEqualityComparer.Default.Equals(
-            union.FindImplementationForInterfaceMember(property)?.ContainingType, union);
-    }
+        // A union cannot have a second member of this name.
+        if (!union.GetMembers("AsOutcome").IsEmpty)
+        {
+            return null;
+        }
 
-    // The type arguments keep their nullability, or the generated property would not match the contract. The type itself
-    // does not, because a type pattern cannot be nullable.
-    private static string GetOutcomeType(IPropertySymbol property)
-    {
-        return property.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(s_outcomeFormat);
+        // An implementation in another type is the default one of an interface, which the union should replace.
+        return properties
+            .FirstOrDefault(property => !SymbolEqualityComparer.Default.Equals(
+                union.FindImplementationForInterfaceMember(property)?.ContainingType, union))?
+            .Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(s_outcomeFormat);
     }
 
     private static string SimpleName(string metadataName)
@@ -232,7 +234,7 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
 
     // What the generator needs from a union declaration, whatever the targets.
     private sealed class UnionFacts(string name, string hintName, string opening, int indent, Diagnostic? partialRequired,
-        ImmutableArray<KeyValuePair<string, string>> contracts, ImmutableArray<CaseFacts> cases)
+        ImmutableArray<(string Name, string? Missing)> contracts, ImmutableArray<CaseFacts> cases)
     {
         public string Name { get; } = name;
 
@@ -244,8 +246,9 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
 
         public Diagnostic? PartialRequired { get; } = partialRequired;
 
-        // The metadata name of each interface whose AsOutcome property the union still needs, with the property's type.
-        public ImmutableArray<KeyValuePair<string, string>> Contracts { get; } = contracts;
+        // The metadata name of each implemented interface that has an AsOutcome property, with the type of the property
+        // to generate, or null if the union needs none.
+        public ImmutableArray<(string Name, string? Missing)> Contracts { get; } = contracts;
 
         public ImmutableArray<CaseFacts> Cases { get; } = cases;
     }

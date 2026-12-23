@@ -107,12 +107,53 @@ public sealed class OutcomeUnionGeneratorTests
         public partial union Choice(NotFoundOutcome) : IOutcomeUnion;
         public partial union Choice { public Outcome AsOutcome => (Outcome)Value!; }
         """)]
-    public void Leaves_a_union_that_declares_AsOutcome_alone(string declaration)
+    public void Adds_nothing_to_a_union_that_declares_AsOutcome(string declaration)
     {
         var (output, generator) = Compile("using Axiotypic.Outcomes; " + declaration);
 
         Assert.Empty(generator.Diagnostics);
         Assert.Empty(generator.GeneratedTrees);
+        Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Theory]
+    [InlineData("union", "OpenFailure", "public Outcome AsOutcome")]
+    [InlineData("partial union", "OpenFailure", "Outcome IOutcomeUnion.AsOutcome")]
+    [InlineData("partial union", "string", "public Outcome AsOutcome")]
+    [InlineData("union", "string", "Outcome IOutcomeUnion.AsOutcome")]
+    public void Checks_the_cases_of_a_union_that_declares_AsOutcome(string keywords, string invalid, string property)
+    {
+        var (_, generator) = Compile($$"""
+            using Axiotypic.Outcomes;
+            public record OpenFailure : UnsuccessfulOutcome;
+            public {{keywords}} Choice(NotFoundOutcome, {{invalid}}) : IOutcomeUnion { {{property}} => (Outcome)Value!; }
+            """);
+
+        Assert.Equal("AXOG0002", Assert.Single(generator.Diagnostics).Id);
+        Assert.Empty(generator.GeneratedTrees);
+    }
+
+    [Theory]
+    [InlineData("IA, IB", "Outcome IA.AsOutcome => (Outcome)Value!;", 1)]
+    [InlineData("IB, IA", "Outcome IA.AsOutcome => (Outcome)Value!;", 1)]
+    [InlineData("IA, IB", "Outcome IA.AsOutcome => (Outcome)Value!; Outcome IB.AsOutcome => (Outcome)Value!;", 0)]
+    public void Generates_AsOutcome_if_any_property_of_the_contract_needs_it(string bases, string members, int expected)
+    {
+        var (output, generator) = Compile($$"""
+            namespace Other
+            {
+                public abstract record Outcome;
+                public abstract record SuccessfulOutcome : Outcome;
+                public sealed record Done : SuccessfulOutcome;
+                public interface IA { Outcome AsOutcome { get; } }
+                public interface IB { Outcome AsOutcome { get; } }
+                public interface IContract : {{bases}} { }
+                public partial union Choice(Done) : IContract { {{members}} }
+            }
+            """, new Dictionary<string, string> { ["build_property.OutcomeUnionContract"] = "Other.IContract" });
+
+        Assert.Empty(generator.Diagnostics);
+        Assert.Equal(expected, generator.GeneratedTrees.Length);
         Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
     }
 

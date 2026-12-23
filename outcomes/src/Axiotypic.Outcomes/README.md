@@ -54,12 +54,14 @@ union declares it. It returns the selected case as an `Outcome`, so shared code 
 `Notifications` without knowing the union. A `default` union has no case, and `AsOutcome` throws an
 `InvalidOperationException` for it.
 
+The generator checks the cases of every union that implements the contract, even one that declares `AsOutcome`.
+
 Map an outcome to a response type before you send it to a client. `JsonSerializer` writes a union as its selected
 case, with the `ResultId` and every notification, and cannot read a union of several records back.
 
 | Diagnostic | Meaning |
 | --- | --- |
-| `AXOG0001` | The union or a type that contains it is not `partial`, or is `file`-scoped |
+| `AXOG0001` | The union needs an `AsOutcome`, but it or a type that contains it is not `partial`, or is `file`-scoped |
 | `AXOG0002` | A case is not a sealed record that inherits the success or failure base |
 
 ## Use your own contract
