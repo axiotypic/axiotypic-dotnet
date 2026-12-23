@@ -35,7 +35,8 @@ public static class GeneralizedLinearMixedModel
     /// <summary>Estimates population coefficients, group covariance matrices and conditional group modes.</summary>
     /// <remarks>
     /// Uses a penalized system with an identity penalty on spherical group coordinates. The tolerance applies to the projected gradient of the negative
-    /// log likelihood in coordinates scaled by the largest absolute value in each predictor column.
+    /// log likelihood. Its coordinates are the group factors, scaled by the largest absolute value in each local predictor column and by
+    /// their own size when that is very large. For counts they include the coefficients of an orthonormal basis for the population design.
     /// Check the status before reading estimates and inspect singular fits separately.
     /// </remarks>
     public static MixedModelFit Fit(RegressionSpec spec, MixedModelMethod method = MixedModelMethod.Automatic,

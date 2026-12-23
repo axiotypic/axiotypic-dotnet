@@ -47,22 +47,35 @@ internal sealed partial class MixedDesign
     // an interior fit, including diagonal blocks. This avoids near-collinear
     // directions for unstructured slopes with a large predictor offset.
     //
-    // With T = [Z L, X] and M = T'T + diag(I, 0), the projected group
-    // cross-product is I - (M^-1)_zz. The transposed GLS coefficients for
-    // these columns are -(M^-1)_zx. Only group columns of M^-1 are needed.
+    // With K = I + L'Z'Z L and H the group coordinates of the orthonormal projected
+    // population columns, the projected group cross-product is I - K^-1 - H H'. The
+    // transposed GLS coefficients for these columns are H F' for the root F of the
+    // population covariance.
     internal (double[] A, double[] B) ProjectGroups(double sigma)
     {
-        var factor = Factor(joint: true);
-        var p = factor.Order - Dimension;
+        var factor = Factor();
+        var p = _spec.Design.ColumnCount;
+        var population = new PopulationColumns(_spec.Design, Dimension);
+        population.Project(this, factor);
+        var root = population.InverseRoot();
         var a = new double[checked(Dimension * Dimension)];
         var b = new double[checked(Dimension * p)];
-        var column = new double[factor.Order];
+        var column = new double[Dimension];
         for (var j = 0; j < Dimension; j++)
         {
             Array.Clear(column);
             column[j] = 1;
             factor.Solve(column, column);
-            TensorPrimitives.Multiply<double>(column.AsSpan(Dimension), -sigma, b.AsSpan(j * p, p));
+            for (var k = 0; k < p; k++)
+            {
+                var projected = population.Projected(k);
+                TensorPrimitives.MultiplyAdd(projected[..Dimension], projected[j], column, column);
+                for (var i = 0; i <= k; i++)
+                {
+                    b[j * p + i] += sigma * projected[j] * root[i * p + k];
+                }
+            }
+
             for (var k = 0; k <= j; k++)
             {
                 var value = j == k ? 1 - column[k] : -column[k];
