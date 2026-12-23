@@ -316,9 +316,9 @@ public sealed class ProcessOutputTests
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux lists the files that a program has open.");
 
-        var result = await RunAsync(TestProgram.Command("leak:20"));
+        var result = await RunAsync(TestProgram.Command("leak:60"));
 
-        // Each run would leave two. Others come and go with the threads that .NET uses.
+        // One for each run would be 60. Others come and go with the threads that .NET uses.
         Assert.InRange(int.Parse(result.StandardOutput, System.Globalization.CultureInfo.InvariantCulture), -20, 20);
     }
 

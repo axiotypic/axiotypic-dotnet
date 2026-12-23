@@ -193,6 +193,17 @@ public sealed class ProcessEndingTests
     }
 
     [Fact]
+    public async Task A_run_goes_on_while_a_program_that_closed_its_output_is_running()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no shell that closes its output.");
+
+        var result = await RunAsync(new ProcessCommand("/bin/sh", ["-c", "echo last; exec >&- 2>&-; sleep 0.3; exit 4"]));
+
+        Assert.Equal(4, result.ExitCode);
+        Assert.Equal("last", result.StandardOutput);
+    }
+
+    [Fact]
     public async Task A_caller_that_never_returns_does_not_hold_up_a_cancellation()
     {
         using var cancellation = new CancellationTokenSource();
