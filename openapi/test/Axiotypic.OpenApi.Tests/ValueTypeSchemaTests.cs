@@ -96,7 +96,7 @@ public sealed class ValueTypeSchemaTests
 
         Assert.Null(currency?["minLength"]);
         Assert.All(
-            [default, new Money(0m), new Money(1m, CurrencyCode.BritishPound)],
+            [default, Money.Zero(CurrencyCode.NoCurrency), new Money(1m, CurrencyCode.BritishPound)],
             money => Assert.Matches(pattern, JsonSerializer.SerializeToNode(money)?["currency"]?.GetValue<string>()));
         Assert.DoesNotMatch(pattern, "GB");
     }

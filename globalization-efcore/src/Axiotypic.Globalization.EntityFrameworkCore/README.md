@@ -45,5 +45,9 @@ modelBuilder.Entity<Price>().ComplexProperty(price => price.Amount, money =>
 
 Set the precision that your currencies need. The database rounds an amount with more digits than its column holds, so
 call `RoundToCurrencyPrecision` first if the rounding matters. `default(Money)` has no currency code, so saving it
-throws, and so does a query that compares a currency code with `default`. Use `Money.Zero`, or make the property
-nullable and map it with `ComplexProperty<Money>(...)`.
+throws, and so does a query that compares a currency code with `default`. Use zero in a currency, such as
+`Money.Zero(CurrencyCode.BritishPound)`, or make the property nullable and map it with `ComplexProperty<Money>(...)`.
+
+A nullable property has two nullable columns, so the database can hold an amount with no currency. A query that reads
+such a row throws an `ArgumentException`. In a bulk update such as `ExecuteUpdate`, set both columns. A check constraint
+can require that both are null or neither is.
