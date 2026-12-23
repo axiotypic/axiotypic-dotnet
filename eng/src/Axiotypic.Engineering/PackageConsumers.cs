@@ -14,7 +14,6 @@ namespace Axiotypic.Engineering;
 /// <param name="fixtures">The directory of exchange files for the consumers to read, if the family has any.</param>
 internal sealed class PackageConsumers(Checkout checkout, PackageContract contract, string work, string? fixtures)
 {
-    private readonly string _build = Path.Combine(work, "build");
     private readonly string _cache = Path.Combine(work, "cache");
     private readonly string[] _options = fixtures is null ? [] : [$"-p:FixtureDirectory={fixtures}"];
 
@@ -28,16 +27,23 @@ internal sealed class PackageConsumers(Checkout checkout, PackageContract contra
         }
     }
 
-    private void Run(string consumer)
+    /// <summary>Restores a consumer from the feed, checks what it resolved and publishes it.</summary>
+    /// <param name="consumer">The consumer to publish.</param>
+    /// <param name="directory">The directory for the build and the published files.</param>
+    /// <param name="properties">MSBuild options for the restore and the build.</param>
+    /// <returns>The directory of the published files.</returns>
+    public string Publish(string consumer, string directory, params IReadOnlyList<string> properties)
     {
-        var project = PackageBuild.FindProject(Path.Combine(contract.ConsumerDirectory, consumer), consumer);
+        var project = FindProject(consumer);
+        var build = Path.Combine(directory, "build");
+        string[] options = [.. _options, .. properties];
         Command.RunDotNet(checkout.Root,
             [
                 "restore", project, "--configfile", Path.Combine(work, "NuGet.config"), "--packages", _cache,
-                "--artifacts-path", _build, "--no-http-cache", "--verbosity", "quiet", .. _options,
+                "--artifacts-path", build, "--no-http-cache", "--verbosity", "quiet", .. options,
             ]);
         var expected = contract.ExpectedGraph(consumer);
-        using (var stream = File.OpenRead(Path.Combine(_build, "obj", consumer, "project.assets.json")))
+        using (var stream = File.OpenRead(Path.Combine(build, "obj", consumer, "project.assets.json")))
         using (var assets = JsonDocument.Parse(stream))
         {
             var isStable = !contract.Candidate.Contains('-', StringComparison.Ordinal);
@@ -50,9 +56,33 @@ internal sealed class PackageConsumers(Checkout checkout, PackageContract contra
             CheckArchive(consumer, id);
         }
 
-        var output = Path.Combine(work, consumer);
-        string[] build = [project, "-c", "Release", "--no-restore", "--artifacts-path", _build, .. _options];
-        Command.RunDotNet(checkout.Root, ["publish", .. build, "-o", output, "--verbosity", "quiet"]);
+        var output = Path.Combine(directory, consumer);
+        Command.RunDotNet(
+            checkout.Root,
+            ["publish", .. BuildArguments(project, build, options), "-o", output, "--verbosity", "quiet"]);
+        return output;
+    }
+
+    /// <summary>Finds the program among the published files of a consumer.</summary>
+    public static string FindProgram(string output, string consumer)
+    {
+        return Path.Combine(output, OperatingSystem.IsWindows() ? $"{consumer}.exe" : consumer);
+    }
+
+    private static string[] BuildArguments(string project, string build, IEnumerable<string> options)
+    {
+        return [project, "-c", "Release", "--no-restore", "--artifacts-path", build, .. options];
+    }
+
+    private string FindProject(string consumer)
+    {
+        return PackageBuild.FindProject(Path.Combine(contract.ConsumerDirectory, consumer), consumer);
+    }
+
+    private void Run(string consumer)
+    {
+        var output = Publish(consumer, work);
+        var build = BuildArguments(FindProject(consumer), Path.Combine(work, "build"), _options);
         // The same project has just built without the property, so only the code that the property adds can fail.
         foreach (var failing in contract.Settings.FailingBuilds.Where(failing => failing.Consumer == consumer))
         {
@@ -62,8 +92,8 @@ internal sealed class PackageConsumers(Checkout checkout, PackageContract contra
             Console.WriteLine($"Rejected {consumer} with {failing.Property}");
         }
 
-        var program = Path.Combine(output, OperatingSystem.IsWindows() ? $"{consumer}.exe" : consumer);
-        var status = Process.Run(new ProcessStartInfo(program) { WorkingDirectory = checkout.Root });
+        var status = Process.Run(
+            new ProcessStartInfo(FindProgram(output, consumer)) { WorkingDirectory = checkout.Root });
         if (status.ExitCode != 0)
         {
             throw new CheckFailedException($"{consumer} failed with exit code {status.ExitCode}.");

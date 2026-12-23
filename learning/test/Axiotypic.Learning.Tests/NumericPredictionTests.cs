@@ -140,14 +140,10 @@ public sealed class NumericPredictionTests
 
         foreach (var fitted in Models())
         {
-            fitted.Predict(features);
-            var before = AllocationCounter.Start();
             var one = new double[1];
-            var array = GC.GetAllocatedBytesForCurrentThread() - before;
-            before = AllocationCounter.Start();
+            Assert.Equal(LeastAllocated(() => new double[1]), LeastAllocated(() => fitted.Predict(features)));
             var prediction = fitted.Predict(features);
-            Assert.Equal(array, GC.GetAllocatedBytesForCurrentThread() - before);
-            before = AllocationCounter.Start();
+            var before = AllocationCounter.Start();
             fitted.PredictInto(features.AsReadOnlyTensorSpan(), one);
             Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
             Assert.Equal(prediction, one);
@@ -191,6 +187,22 @@ public sealed class NumericPredictionTests
             Score(model, features, [2, 2], [2, 1], output);
             Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
         }
+    }
+
+    // AllocationCounter protects a count only until the thread allocates. After that, a background collection can add the
+    // unused part of the thread's block to it. A copy would add to every run, so the smallest count still shows one.
+    // KeepAlive stops the compiler from removing an array that nothing uses.
+    private static long LeastAllocated(Func<object> call)
+    {
+        var least = long.MaxValue;
+        for (var i = 0; i < 10; i++)
+        {
+            var before = AllocationCounter.Start();
+            GC.KeepAlive(call());
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        return least;
     }
 
     private static Span<double> AsDoubles(Span<long> values)

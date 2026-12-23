@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Globalization.Text.Json;
@@ -18,9 +19,9 @@ namespace Axiotypic.Globalization;
 /// unless you give them another mode.
 /// </para>
 /// <para>
-/// <see cref="Zero"/> has the ISO 4217 code for no currency, XXX. The default value has no code at all, so the two are
-/// not equal, and <see cref="IsDefault"/> tells them apart. The default value formats as empty text, which cannot be
-/// parsed, but the JSON converters write it and read it back.
+/// Every value has a currency, except the default value, which is zero and which <see cref="IsDefault"/> reports. The
+/// default value formats as empty text, which cannot be parsed, but the JSON converters write it and read it back. For
+/// an amount that is in no currency, name <see cref="CurrencyCode.NoCurrency"/>.
 /// </para>
 /// </remarks>
 [StructLayout(LayoutKind.Sequential)]
@@ -45,11 +46,6 @@ public readonly struct Money
     /// <summary>The length of a standard format with the largest precision.</summary>
     private const int MaxStandardFormatLength = 10;
 
-    /// <summary>
-    /// Zero with no currency, whose code is <see cref="CurrencyCode.NoCurrency"/>. This is not the default value.
-    /// </summary>
-    public static readonly Money Zero = new(decimal.Zero, CurrencyCode.NoCurrency);
-
     private const NumberStyles AmountNumberStyle =
         NumberStyles.AllowDecimalPoint |
         NumberStyles.AllowLeadingSign |
@@ -58,27 +54,18 @@ public readonly struct Money
         NumberStyles.AllowLeadingWhite |
         NumberStyles.AllowTrailingWhite;
 
-    /// <summary>Initializes an amount with no currency.</summary>
-    public Money(decimal amount) : this(amount, CurrencyCode.NoCurrency)
-    {
-    }
-
-    /// <summary>
-    /// Initializes an amount with no currency, rounded to a number of decimal places, with midpoints away from zero.
-    /// </summary>
-    public Money(decimal amount, byte decimals) : this(amount, CurrencyCode.NoCurrency, decimals)
-    {
-    }
-
-    /// <summary>Initializes an amount with no currency, rounded to a number of decimal places.</summary>
-    public Money(decimal amount, byte decimals, MidpointRounding mode) : this(amount, CurrencyCode.NoCurrency, decimals, mode)
-    {
-    }
-
     /// <summary>Initializes an amount in a currency.</summary>
     /// <remarks>The parameters have the names of the properties, so that EF Core can use this constructor.</remarks>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="currencyCode"/> is the default value, and <paramref name="amount"/> is not zero.
+    /// </exception>
     public Money(decimal amount, CurrencyCode currencyCode)
     {
+        if (currencyCode == default && amount != decimal.Zero)
+        {
+            throw new ArgumentException("An amount that is not zero needs a currency.", nameof(currencyCode));
+        }
+
         Amount = amount;
         CurrencyCode = currencyCode;
     }
@@ -86,32 +73,19 @@ public readonly struct Money
     /// <summary>
     /// Initializes an amount in a currency, rounded to a number of decimal places, with midpoints away from zero.
     /// </summary>
+    /// <inheritdoc cref="Money(decimal, CurrencyCode)" path="/exception"/>
     public Money(decimal amount, CurrencyCode currencyCode, byte decimals)
         : this(amount, currencyCode, decimals, MidpointRounding.AwayFromZero)
     {
     }
 
     /// <summary>Initializes an amount in a currency, rounded to a number of decimal places.</summary>
+    /// <inheritdoc cref="Money(decimal, CurrencyCode)" path="/exception"/>
     public Money(decimal amount, CurrencyCode currencyCode, byte decimals, MidpointRounding mode)
+        : this(amount, currencyCode)
     {
+        // The other constructor has checked the amount before rounding, which can make it zero.
         Amount = Math.Round(amount, decimals, mode);
-        CurrencyCode = currencyCode;
-    }
-
-    /// <summary>Initializes an amount from a number of minor units, such as cents.</summary>
-    /// <param name="units">The amount in minor units.</param>
-    /// <param name="decimals">The number of decimal digits in the minor unit, such as 2 for cents.</param>
-    /// <param name="currencyCode">The currency.</param>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="decimals"/> is more than 28, the most that a <see cref="decimal"/> can hold.
-    /// </exception>
-    public Money(long units, byte decimals, CurrencyCode currencyCode)
-    {
-        Guard.IsLessThanOrEqualTo(decimals, (byte)28);
-
-        // One minor unit. The product is exact, because it has the same digits as units.
-        Amount = units * new decimal(1, 0, 0, false, decimals);
-        CurrencyCode = currencyCode;
     }
 
     /// <summary>Gets the amount.</summary>
@@ -132,7 +106,205 @@ public readonly struct Money
     /// <summary>
     /// Gets whether this is the default value: zero, with no currency code. It is what a parse that fails returns.
     /// </summary>
+    /// <remarks>
+    /// The constructors refuse an amount that is not zero and has no currency. Code that sets the fields itself, such
+    /// as EF Core's change tracker, can still make one. That is not the default value. It formats without a code, and
+    /// the JSON converters refuse to write it.
+    /// </remarks>
     public bool IsDefault => Amount == decimal.Zero && CurrencyCode == default;
+
+    /// <summary>Gets whether the amount is zero, in any currency.</summary>
+    public bool IsZero => Amount == decimal.Zero;
+
+    /// <summary>Gets whether the amount is more than zero.</summary>
+    public bool IsPositive => Amount > decimal.Zero;
+
+    /// <summary>Gets whether the amount is less than zero.</summary>
+    public bool IsNegative => Amount < decimal.Zero;
+
+    /// <summary>Creates zero in a currency.</summary>
+    /// <param name="currencyCode">
+    /// The currency. If it was never set, the result is the default value, which cannot be added to other amounts.
+    /// </param>
+    public static Money Zero(CurrencyCode currencyCode)
+    {
+        return new(decimal.Zero, currencyCode);
+    }
+
+    /// <summary>
+    /// Creates an amount from a number of minor units, such as cents. ISO 4217 gives the size of the unit, so 1250 is
+    /// 12.50 US dollars but 1250 yen.
+    /// </summary>
+    /// <param name="units">The amount in minor units.</param>
+    /// <param name="currencyCode">The currency.</param>
+    /// <exception cref="InvalidOperationException">
+    /// ISO 4217 gives the currency no minor unit, or <paramref name="currencyCode"/> is the default value.
+    /// </exception>
+    public static Money FromMinorUnits(long units, CurrencyCode currencyCode)
+    {
+        return FromMinorUnits(units, currencyCode, GetMinorUnitDecimals(currencyCode));
+    }
+
+    /// <summary>
+    /// Creates an amount from a number of minor units of a given size, for a system that does not use the size in
+    /// ISO 4217.
+    /// </summary>
+    /// <param name="units">The amount in minor units.</param>
+    /// <param name="currencyCode">The currency.</param>
+    /// <param name="decimals">The number of decimal digits in the minor unit, such as 2 for cents.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="decimals"/> is more than 28, the most that a <see cref="decimal"/> can hold.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="currencyCode"/> is the default value, and <paramref name="units"/> is not zero.
+    /// </exception>
+    public static Money FromMinorUnits(long units, CurrencyCode currencyCode, byte decimals)
+    {
+        // The product is exact, because it has the same digits as units.
+        return new(units * GetMinorUnit(decimals), currencyCode);
+    }
+
+    /// <summary>
+    /// Gets the amount as a number of minor units, such as cents. ISO 4217 gives the size of the unit, so 12.50 US
+    /// dollars is 1250, and so is 1250 yen.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The amount is not a whole number of minor units, so <see cref="RoundToCurrencyPrecision()"/> would change it. Or
+    /// ISO 4217 gives the currency no minor unit, or this is the default value.
+    /// </exception>
+    /// <exception cref="OverflowException">The number is too large for a <see cref="long"/>.</exception>
+    public long ToMinorUnits()
+    {
+        return ToMinorUnits(GetMinorUnitDecimals(CurrencyCode));
+    }
+
+    /// <summary>
+    /// Gets the amount as a number of minor units of a given size, for a system that does not use the size in ISO 4217.
+    /// </summary>
+    /// <param name="decimals">The number of decimal digits in the minor unit, such as 2 for cents.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="decimals"/> is more than 28, the most that a <see cref="decimal"/> can hold.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The amount is not a whole number of minor units.</exception>
+    /// <exception cref="OverflowException">The number is too large for a <see cref="long"/>.</exception>
+    public long ToMinorUnits(byte decimals)
+    {
+        var minorUnit = GetMinorUnit(decimals);
+        var units = decimal.ToInt64(Amount / minorUnit);
+
+        // Converting back is exact, so this finds any digits that the conversion lost.
+        return units * minorUnit == Amount
+            ? units
+            : throw new InvalidOperationException(
+                $"The amount has more than {decimals} decimal places. Round it before converting it to minor units.");
+    }
+
+    /// <summary>
+    /// Splits the amount into equal shares in whole minor units, such as cents, that add up to it. If there are units
+    /// left over, the first shares have one more each, so 100 US dollars in three shares is 33.34, 33.33 and 33.33.
+    /// A negative amount gives the same shares with the sign changed.
+    /// </summary>
+    /// <param name="count">The number of shares.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is less than one.</exception>
+    /// <inheritdoc cref="ToMinorUnits()" path="/exception"/>
+    public Money[] Split(int count)
+    {
+        // Check the argument before the amount and its currency, as the other overload does.
+        Guard.IsGreaterThan(count, 0);
+        return Split(count, GetMinorUnitDecimals(CurrencyCode));
+    }
+
+    /// <summary>
+    /// Splits the amount into equal shares that add up to it, in whole units of a given size. If there are units left
+    /// over, the first shares have one more each. A negative amount gives the same shares with the sign changed. To
+    /// split in a ratio such as 3 to 1, use <see cref="SplitByRatio(ReadOnlySpan{decimal})"/>.
+    /// </summary>
+    /// <param name="count">The number of shares.</param>
+    /// <param name="decimals">The number of decimal digits in the unit, such as 2 for cents.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="count"/> is less than one, or <paramref name="decimals"/> is more than 28.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The amount is not a whole number of units.</exception>
+    /// <exception cref="OverflowException">The number of units is too large for a <see cref="long"/>.</exception>
+    public Money[] Split(int count, byte decimals)
+    {
+        Guard.IsGreaterThan(count, 0);
+
+        // The remainder has the sign of the amount.
+        var (units, left) = Math.DivRem(ToMinorUnits(decimals), count);
+        var shares = new Money[count];
+        var larger = shares.AsSpan(0, (int)Math.Abs(left));
+
+        larger.Fill(FromMinorUnits(units + Math.Sign(left), CurrencyCode, decimals));
+        shares.AsSpan(larger.Length).Fill(FromMinorUnits(units, CurrencyCode, decimals));
+        return shares;
+    }
+
+    /// <summary>
+    /// Splits the amount in a ratio, into shares in whole minor units, such as cents, that add up to it. Each share is
+    /// less than one minor unit from its exact size.
+    /// </summary>
+    /// <param name="ratio">
+    /// The size of each share compared with the others, so 70 and 30 give the same shares as 0.7 and 0.3. They can be
+    /// amounts, such as the lines of an order that share a discount. A share of zero gets nothing.
+    /// </param>
+    /// <remarks>
+    /// Each exact share is cut to whole units. The units left over go one each to the shares that lost most, the
+    /// earlier one first if two lost the same. In the ratio 3 to 3 to 1, ten units is 4, 4 and 2. A negative amount
+    /// gives the same shares with the sign changed.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="ratio"/> has a negative number, or none that is more than zero.
+    /// </exception>
+    /// <inheritdoc cref="ToMinorUnits()" path="/exception"/>
+    public Money[] SplitByRatio(ReadOnlySpan<decimal> ratio)
+    {
+        // This has no params, because SplitByRatio(70, 30, 2) would then be three shares, not two shares in cents.
+        LargestRemainder.CheckRatio(ratio);
+        return SplitByRatio(ratio, GetMinorUnitDecimals(CurrencyCode));
+    }
+
+    /// <summary>
+    /// Splits the amount in a ratio, into shares that add up to it, in whole units of a given size. Each share is less
+    /// than one unit from its exact size.
+    /// </summary>
+    /// <param name="ratio">The size of each share compared with the others.</param>
+    /// <param name="decimals">The number of decimal digits in the unit, such as 2 for cents.</param>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="ratio"/> has a negative number, or none that is more than zero.
+    /// </exception>
+    /// <inheritdoc cref="SplitByRatio(ReadOnlySpan{decimal})" path="/remarks"/>
+    /// <inheritdoc cref="ToMinorUnits(byte)" path="/exception"/>
+    public Money[] SplitByRatio(ReadOnlySpan<decimal> ratio, byte decimals)
+    {
+        LargestRemainder.CheckRatio(ratio);
+
+        var units = LargestRemainder.Divide(ToMinorUnits(decimals), ratio);
+        var shares = new Money[units.Length];
+
+        for (var i = 0; i < shares.Length; i++)
+        {
+            shares[i] = FromMinorUnits(units[i], CurrencyCode, decimals);
+        }
+
+        return shares;
+    }
+
+    private static byte GetMinorUnitDecimals(CurrencyCode currencyCode)
+    {
+        return CurrencyInfo.TryGetInfo(currencyCode, out var info)
+            ? (byte)info.DecimalDigits
+            : throw new InvalidOperationException(
+                currencyCode == default
+                    ? "An amount with no currency has no minor unit. Give the number of decimals."
+                    : $"ISO 4217 gives {currencyCode} no minor unit. Give the number of decimals.");
+    }
+
+    private static decimal GetMinorUnit(byte decimals)
+    {
+        Guard.IsLessThanOrEqualTo(decimals, (byte)28);
+        return new decimal(1, 0, 0, false, decimals);
+    }
 
     /// <summary>Adds two amounts in the same currency.</summary>
     /// <exception cref="CurrencyMismatchException">The currencies are different.</exception>
@@ -142,16 +314,10 @@ public readonly struct Money
         return new Money(decimal.Add(left.Amount, right.Amount), left.CurrencyCode);
     }
 
-    /// <summary>Adds a number to an amount and keeps its currency.</summary>
-    public static Money Add(in Money money, decimal amount)
+    /// <inheritdoc cref="Add"/>
+    public static Money operator +(Money left, Money right)
     {
-        return new(decimal.Add(money.Amount, amount), money.CurrencyCode);
-    }
-
-    /// <inheritdoc cref="Add(in Money, decimal)"/>
-    public static Money operator +(Money money, decimal amount)
-    {
-        return Add(money, amount);
+        return Add(left, right);
     }
 
     /// <summary>Divides an amount by a number and keeps its currency.</summary>
@@ -184,19 +350,25 @@ public readonly struct Money
     public static Money Subtract(in Money left, in Money right)
     {
         EnsureCurrenciesMatch(left.CurrencyCode, right.CurrencyCode);
-        return Subtract(in left, right.Amount);
+        return new Money(decimal.Subtract(left.Amount, right.Amount), left.CurrencyCode);
     }
 
-    /// <summary>Subtracts a number from an amount and keeps its currency.</summary>
-    public static Money Subtract(in Money money, decimal amount)
+    /// <inheritdoc cref="Subtract"/>
+    public static Money operator -(Money left, Money right)
     {
-        return new(decimal.Subtract(money.Amount, amount), money.CurrencyCode);
+        return Subtract(left, right);
     }
 
-    /// <inheritdoc cref="Subtract(in Money, decimal)"/>
-    public static Money operator -(Money money, decimal amount)
+    /// <summary>Changes the sign of an amount and keeps its currency.</summary>
+    public static Money Negate(in Money value)
     {
-        return Subtract(money, amount);
+        return new(decimal.Negate(value.Amount), value.CurrencyCode);
+    }
+
+    /// <inheritdoc cref="Negate"/>
+    public static Money operator -(Money value)
+    {
+        return Negate(value);
     }
 
     /// <summary>
@@ -344,12 +516,15 @@ public readonly struct Money
         return new(amount, CurrencyCode.UsDollar);
     }
 
-    /// <summary>Adds <see cref="Money"/> values. All of them must have the same currency.</summary>
+    /// <summary>Adds <see cref="Money"/> values that are all in one currency.</summary>
     /// <param name="values">The values to add.</param>
-    /// <returns>The total, or <see cref="Zero"/> if there are no values.</returns>
+    /// <param name="currencyCode">
+    /// The currency of the values and of the total. If it was never set, the sum of no values is the default value.
+    /// </param>
+    /// <returns>The total, which is zero in the currency if there are no values.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="values"/> is <see langword="null"/>.</exception>
-    /// <exception cref="CurrencyMismatchException">The values have different currencies.</exception>
-    public static Money Sum(IEnumerable<Money> values)
+    /// <exception cref="CurrencyMismatchException">A value has another currency.</exception>
+    public static Money Sum(IEnumerable<Money> values, CurrencyCode currencyCode)
     {
         ArgumentNullException.ThrowIfNull(values);
 
@@ -357,20 +532,15 @@ public readonly struct Money
         // A type that derives from List<Money> can enumerate other values than it stores.
         return values switch
         {
-            Money[] array => Sum(array.AsSpan()),
-            List<Money> list when list.GetType() == typeof(List<Money>) => Sum(CollectionsMarshal.AsSpan(list)),
-            _ => values.Sum(static value => value),
+            Money[] array => Sum(array.AsSpan(), currencyCode),
+            List<Money> list when list.GetType() == typeof(List<Money>)
+                => Sum(CollectionsMarshal.AsSpan(list), currencyCode),
+            _ => values.Sum(static value => value, currencyCode),
         };
     }
 
-    private static Money Sum(ReadOnlySpan<Money> values)
+    private static Money Sum(ReadOnlySpan<Money> values, CurrencyCode currencyCode)
     {
-        if (values.IsEmpty)
-        {
-            return Zero;
-        }
-
-        var currencyCode = values[0].CurrencyCode;
         var amount = decimal.Zero;
 
         foreach (var value in values)
@@ -460,6 +630,7 @@ public readonly struct Money
 
         var length = 0;
 
+        // Only a value that skipped the constructors has an amount and no code. See IsDefault.
         if (CurrencyCode != default)
         {
             if (destination.Length <= CurrencyCode.Length
@@ -577,7 +748,19 @@ public readonly struct Money
     {
         if (left != right)
         {
-            throw new CurrencyMismatchException("Money values with different currencies cannot be combined or compared.");
+            ThrowCurrencyMismatch(left, right);
+        }
+    }
+
+    [DoesNotReturn]
+    private static void ThrowCurrencyMismatch(CurrencyCode left, CurrencyCode right)
+    {
+        throw new CurrencyMismatchException(
+            $"Money values with different currencies cannot be combined or compared: {Name(left)} and {Name(right)}.");
+
+        static string Name(CurrencyCode currencyCode)
+        {
+            return currencyCode == default ? "no currency" : currencyCode.ToString();
         }
     }
 
@@ -619,12 +802,22 @@ public readonly struct Money
     /// <remarks>
     /// <para>
     /// The text is a currency code in either case, the symbol of that currency if you want one, and a number, such as
-    /// <c>GBP 1234.50</c> or <c>GBP £1,234.50</c>. A number without a code has the currency
-    /// <see cref="CurrencyCode.NoCurrency"/>.
+    /// <c>GBP 1234.50</c> or <c>GBP £1,234.50</c>. A number without a code is refused.
     /// </para>
     /// <para>
-    /// The number can have an exponent and thousands separators. .NET ignores where the separators are, so with the
-    /// invariant culture <c>EUR 12,50</c> is 1250 euros.
+    /// The number can have an exponent, or thousands separators where the culture writes them. With the invariant
+    /// culture, <c>EUR 1,250</c> is 1250 euros, and <c>EUR 12,50</c> is refused because it probably has a decimal
+    /// comma. So is <c>EUR 0,125</c>, because a number with separators cannot start with a zero. Text such as
+    /// <c>KWD 1,234</c> can mean either, so give a culture that writes numbers in the same way.
+    /// </para>
+    /// <para>
+    /// A minus sign goes before the number. <c>USD 5-</c> and <c>USD (5)</c> are refused, even with a culture that
+    /// writes negative numbers so, because <c>EUR 5,-</c> is a usual way to write a whole price.
+    /// </para>
+    /// <para>
+    /// The separators are those that the culture has for numbers, as they are in every format that
+    /// <see cref="TryFormat"/> writes. A few cultures have others for currency. In <c>en-NL</c>, .NET writes 1250 euros
+    /// as <c>€1,250</c>, but <c>EUR 1,250</c> is read as 1.25 euros.
     /// </para>
     /// </remarks>
     public static Money Parse(string s, IFormatProvider? provider)
@@ -634,7 +827,7 @@ public readonly struct Money
     }
 
     /// <summary>
-    /// Reads an amount and its currency, if the text has them.
+    /// Tries to read an amount and its currency.
     /// </summary>
     /// <param name="s">The text to read.</param>
     /// <param name="provider">The culture of the amount, or <see langword="null"/> for the current culture.</param>
@@ -660,7 +853,9 @@ public readonly struct Money
             return money;
         }
 
-        return ThrowHelper.ThrowFormatException<Money>($"Could not parse {nameof(Money)}");
+        return ThrowHelper.ThrowFormatException<Money>(
+            $"Could not parse {nameof(Money)}. The text needs a currency code, then a number with the separators of "
+            + "the culture, such as 'EUR 1250.00'.");
     }
 
     /// <inheritdoc cref="TryParse(string?, IFormatProvider?, out Money)"/>
@@ -671,12 +866,6 @@ public readonly struct Money
 
     internal static bool TryParse(ReadOnlySpan<char> s, NumberStyles amountStyle, IFormatProvider? provider, out Money result)
     {
-        if (decimal.TryParse(s, amountStyle, provider, out var amount))
-        {
-            result = new Money(amount, CurrencyCode.NoCurrency);
-            return true;
-        }
-
         result = default;
         s = s.Trim();
 
@@ -693,12 +882,139 @@ public readonly struct Money
             s = s[symbol.Length..].TrimStart();
         }
 
-        if (!decimal.TryParse(s, amountStyle, provider, out amount))
+        if (!decimal.TryParse(s, amountStyle, provider, out var amount) || !HasUsualSeparators(s, provider))
         {
             return false;
         }
 
         result = new Money(amount, currencyCode);
+        return true;
+    }
+
+    /// <summary>
+    /// Returns whether the thousands separators in a number are where the culture writes them, because .NET ignores
+    /// where they are.
+    /// </summary>
+    /// <param name="number">A number that .NET can parse with thousands separators.</param>
+    /// <param name="provider">The culture, or <see langword="null"/> for the current culture.</param>
+    private static bool HasUsualSeparators(ReadOnlySpan<char> number, IFormatProvider? provider)
+    {
+        var format = NumberFormatInfo.GetInstance(provider);
+
+        // Leave out the sign. .NET ignores NUL characters at the end, and white space before them.
+        number = number[number.IndexOfAnyInRange('0', '9')..].TrimEnd('\0').TrimEnd();
+
+        var (digits, separators) = CountIntegerPart(number, format);
+
+        if (separators == 0)
+        {
+            return true;
+        }
+
+        // The sizes of the groups from the right. The last size repeats, and zero means that the rest is one group.
+        var sizes = format.NumberGroupSizes;
+        var digitsAfter = 0L;
+
+        for (var i = 0; i < separators; i++)
+        {
+            var size = GetSize(i);
+
+            if (size == 0)
+            {
+                return false;
+            }
+
+            digitsAfter += size;
+        }
+
+        var digitsBefore = digits - digitsAfter;
+        var mostBefore = GetSize(separators) is > 0 and var last ? last : digits;
+
+        // A zero at the start is refused, because 0,125 is more likely to have a decimal comma.
+        if (number[0] == '0' || digitsBefore < 1 || digitsBefore > mostBefore)
+        {
+            return false;
+        }
+
+        // There are as many separators as there should be, so check that each one has the right digits after it.
+        while (separators > 0)
+        {
+            if (char.IsAsciiDigit(number[0]))
+            {
+                digits--;
+                number = number[1..];
+                continue;
+            }
+
+            if (digits != digitsAfter)
+            {
+                return false;
+            }
+
+            separators--;
+            digitsAfter -= GetSize(separators);
+            number = number[format.NumberGroupSeparator.Length..];
+        }
+
+        return true;
+
+        int GetSize(int index)
+        {
+            return sizes.Length == 0 ? 0 : sizes[Math.Min(index, sizes.Length - 1)];
+        }
+    }
+
+    /// <summary>
+    /// Counts the digits and the thousands separators before the decimal separator, the exponent or the end.
+    /// </summary>
+    private static (int Digits, int Separators) CountIntegerPart(ReadOnlySpan<char> number, NumberFormatInfo format)
+    {
+        var digits = 0;
+        var separators = 0;
+
+        while (!number.IsEmpty)
+        {
+            if (char.IsAsciiDigit(number[0]))
+            {
+                digits++;
+                number = number[1..];
+            }
+
+            // As in .NET, text that can be either separator is the decimal separator.
+            else if (!StartsWithSeparator(number, format.NumberDecimalSeparator)
+                && StartsWithSeparator(number, format.NumberGroupSeparator))
+            {
+                separators++;
+                number = number[format.NumberGroupSeparator.Length..];
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return (digits, separators);
+    }
+
+    /// <summary>
+    /// Returns whether text starts with a separator. As in .NET, a space matches the no-break spaces that some cultures
+    /// use, because few people can type those.
+    /// </summary>
+    private static bool StartsWithSeparator(ReadOnlySpan<char> text, string separator)
+    {
+        if (separator.Length == 0 || text.Length < separator.Length)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < separator.Length; i++)
+        {
+            if (text[i] != separator[i] && !(text[i] == ' ' && separator[i] is '\u00A0' or '\u202F'))
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 }

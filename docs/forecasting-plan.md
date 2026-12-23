@@ -1,0 +1,246 @@
+# A plan for forecasting and financial planning
+
+**Accepted on 23 December 2026.** Add what someone needs to forecast income, spending or demand, put a tested range on a
+yearly total, and turn the result into a budget. Most of this follows the releases of Modeling and Regression, Learning
+and Bayesian, which the [workplan](workplan.md#why-this-order) puts first.
+
+The [forecasting stream](https://github.com/axiotypic/axiotypic-dotnet/issues/232) holds the tasks and shows what is built.
+
+Pricing of options, portfolio choice and market risk are [out of scope](#later-or-elsewhere).
+
+## Questions to answer
+
+| Question | What answers it | Today |
+| --- | --- | --- |
+| What will each month of next year look like? | A forecast with a level, a trend and a season | Nothing. `MovingAverage.Exponential` smooths past values but gives no forecast range |
+| What is a likely range for the whole year? | Many simulated years, each added up | Nothing |
+| Which method would have worked best last year? | A test that fits on the past and scores the months after it | K-fold only, which [misleads here](#results-of-a-trial) |
+| Did a price rise or a campaign change demand? | Regression with errors that allow for dependence between months | Regression, but its errors assume independent rows |
+| What if demand falls by 10%? | The same calculation run with other inputs | Works now, in ordinary C# or F# |
+| How do we spread a budget over 12 months? | A split that adds up to the exact total | `Money` divides, but the rounded parts can miss the total |
+
+## Results of a trial
+
+Throwaway programs tested the design against the source in this repository, with fixed seeds. They are not part of the
+test suite. The first step of each part below is to reproduce its results from committed code.
+
+| Check | Result |
+| --- | --- |
+| Values in January, February and April, resampled by month | `Resampler` returns three rows and no March. A lag of one row then pairs April with February |
+| A straight line fitted to 60 months of a random walk, for 2,000 series whose steps have a standard deviation of 1 | Shuffled 5-fold validation reports a typical error of 2.06. The error over the next 12 months is 3.96. K-fold reports about half the real error. Repeating the last value gives 2.59, so the line is also the worse forecast |
+| Simple exponential smoothing by hand, as a Kalman filter and in statsmodels | The same levels from all three |
+| [ExcelFinancialFunctions](https://github.com/fsprojects/ExcelFinancialFunctions) 3.2.0 | Agrees with Microsoft's `XIRR` example. It takes `double` only. For flows with two valid rates of return it reports one, chosen by the starting guess, with no warning |
+| 100.00 split in three and rounded | Three parts of 33.33, which add up to 99.99 |
+
+### Ranges for a yearly total
+
+A **90% range** should contain the true value in 90 of 100 cases. The trial simulated monthly series whose level moves
+by 0.3 of each month's surprise, fitted simple exponential smoothing and forecast the total of the next 12 months.
+
+| Months of history | Months treated as independent | Standard method | Averaged over the settings |
+| ---: | ---: | ---: | ---: |
+| 24 | 44% | 62% | 92% |
+| 36 | 46% | 71% | 91% |
+| 60 | 49% | 81% | 90% |
+| 120 | 51% | 86% | 90% |
+
+- **Months treated as independent.** This adds up the variances of the 12 monthly forecasts. The monthly errors move
+  together, because a wrong level today is wrong in every later month.
+- **Standard method.** This allows for that, but treats the estimated settings as if they were known. A few years of
+  months cannot pin them down.
+- **Averaged over the settings.** This starts with equal weight on every smoothing setting from 0 to 1, then weights
+  each by how well it explains the data. It also allows for an unknown starting level and variance. Other starting
+  weights would give other figures, most of all with short histories.
+
+With settings of 0.1 and 0.6 as well, the third method held the total in 88% to 98% of cases and the second in 62% to 88%.
+The first two columns use 20,000 series for each row and the last uses 5,000, so chance moves each figure by about
+one point at most. The data came from the model that was fitted. Real data will not, so expect less coverage in use.
+
+## Design choices
+
+1. **Use one engine, a Kalman filter.** It tracks a level, a trend and a season that change over time, and updates them
+   with each new value. For a single level, the share of each surprise that it keeps soon settles, and it is then the
+   same calculation as exponential smoothing. With a trend or a season the two families overlap but are not identical.
+   The filter also copes with missing months and with known drivers, such as working days. The basic smoothing formulas
+   do not.
+2. **Average over the settings by default.** The table above is the reason. Report the best single setting too, because
+   people will compare it with other software.
+3. **Return whole simulated futures.** A forecast holds many paths, each with one value for every future month. A yearly
+   total, a running balance or the chance of falling below zero is then a sum or a count over paths. Never offer a way to
+   add monthly limits, which is wrong in the other direction. In the example above it makes the range 48% too wide.
+4. **Always compare with two simple forecasts.** These are the last value, and the value of the same month last year.
+   Every test reports both beside the chosen method. Say so plainly when the method does not beat them.
+5. **Keep the calendar complete.** Forecasts and tests on past data need a row for every month. A month with no
+   observations is a missing value, or zero if the caller says so. `Resampler` drops that month unless the caller asks
+   for the [complete calendar](#1-periods-and-changes-m), so a lag of one row is safe only with that calendar.
+6. **Do not build a scenario framework.** A scenario is a function of its inputs, and C# and F# already have those.
+   Supply distributions for uncertain inputs, and an example that varies one input at a time.
+7. **Do not rebuild the rate functions.** Point readers to ExcelFinancialFunctions for present value, rates of return and
+   depreciation, and warn about the two valid rates. Add our own only if a user needs `decimal` or a different answer.
+
+The first worked example is small enough to check by hand. Start the level at 10, use a smoothing setting of 0.5 and
+observe 10, 12, 11, 13.
+
+| Quantity | Expected result |
+| --- | --- |
+| Level after each month | 10, 11, 11, 12 |
+| Sum of squared one-step errors | 8 |
+| Error variance 1, 2 and 3 months ahead, relative to one step | 1, 1.25, 1.5 |
+| Error variance of the three-month total, on the same scale | 7.25. Independent months would give 3.75 |
+| Filter with noise variance 1, level variance 0.5, start 10 and starting variance 1 | A gain of 0.5 at every step, and the same levels |
+
+### What a caller might write
+
+These calls show the intended shape. None of them exists.
+
+```csharp
+var method = Forecasters.Structural(Trend.Damped, season: 12);
+var report = Backtest.Run(method, income, horizon: 12, origins: 24);
+var forecast = method.Fit(income).Forecast(horizon: 12, paths: 10_000, seed: 42);
+var (low, high) = forecast.Total().GetInterval(level: 0.90);
+```
+
+```fsharp
+let method = Forecasters.Structural(Trend.Damped, season = 12)
+let report = Backtest.Run(method, income, horizon = 12, origins = 24)
+let forecast = method.Fit(income).Forecast(horizon = 12, paths = 10_000, seed = 42UL)
+let struct (low, high) = forecast.Total().GetInterval(level = 0.90)
+```
+
+## Where each part goes
+
+| Part | Project | Depends on |
+| --- | --- | --- |
+| Periods, lags, changes and rolling statistics | `Axiotypic.Numerics` | Nothing new |
+| Simple forecasts, tests on past data and the filter | A new `numerics/src/Axiotypic.Forecasting` | Numerics |
+| Errors that allow for dependence | `Axiotypic.Numerics.Regression` | Modeling, Numerics |
+| Exact splits of an amount | `Axiotypic.Globalization`, beside `Money` | Nothing new |
+
+- Keep the tests on past data in Forecasting. A row can be forecast from several starting points, so the result does not
+  fit `CrossValidationResult`, which holds one prediction for each row. Forward splits for Learning's own estimators stay
+  in the [machine learning plan](machine-learning-plan.md#feature-priorities).
+- Simulated paths need their own operation number in
+  [PhiloxStreams](../numerics/src/Axiotypic.Numerics/PhiloxStreams.cs), which
+  [several streams share](workplan.md#files-that-several-streams-change).
+
+## Work in priority order
+
+**S** is one pull request and **M** is two to four, as in the tracking issue. Parts 1 and 5 depend on nothing else here.
+
+### 1. Periods and changes (M)
+
+- Add quarters, and a first month for the financial year, to `Resampler`. Offer a complete calendar that marks empty
+  periods as missing, or as zero if the caller says so. Keep the current result as the default, because callers may rely
+  on it. Warn in its documentation that a lag of one row can then skip a month.
+- A series of `decimal` or plain integers cannot hold a missing value. If a result needs one, throw an error, as the
+  statistics in Numerics do, and suggest `double` or `NaInt<T>`. This applies to lags and changes too.
+- Let the caller give the date that the data runs to, and say when the last period ends after it. A half-finished month
+  looks like a fall in income. Without that date, do not guess. A last entry on 3 April can belong to a complete month.
+- Add lags, differences and percentage changes that keep the length of the series and mark the undefined first values as
+  missing. Add rolling variance and correlation.
+
+**Done when** the January, February and April example gives four rows with March missing, a year that starts in April
+puts March in the year before, and pandas agrees on the lags, changes and rolling statistics.
+
+### 2. Simple forecasts and tests on past data (M)
+
+- Add the last-value and same-month-last-year forecasts, with ranges.
+- Add a test that moves the starting point forward through the past. At each one it fits on earlier months only.
+- Report the error for each number of months ahead, the error of the total, and how often the range held the outcome.
+- Report the [mean absolute scaled error](https://doi.org/10.1016/j.ijforecast.2006.03.001), which divides the error by
+  that of a simple forecast. Do not lead with percentage errors, which fail when a month is near zero.
+
+**Done when** changing a later value cannot change an earlier forecast, and the test ranks the last value above the
+straight line on the random walk in the trial.
+
+### 3. The forecasting model (M)
+
+- Add a level, then an optional trend, damped trend and season, then known drivers. Require future values of each
+  driver, because a forecast that uses demand needs a forecast of demand.
+- Treat starting values and driver effects as unknown. Skip missing months without filling them in.
+- Offer a log scale for series that grow in proportion. Report the mean as well as the median after converting back. They
+  differ by 4.6% when the log errors have a standard deviation of 0.3.
+- Refuse a season with too little history to estimate it, and say how much is needed.
+
+**Done when** the worked example matches exactly, the Nile fit matches [the reference](#reference-values), and a
+committed simulation reproduces the last column of the yearly total table within bounds set in advance.
+
+### 4. Regression errors for data in time (M)
+
+- Add standard errors that allow for unequal variance, for dependence within groups of rows and for dependence between
+  nearby months. Start from the
+  [published recommendations](https://scholar.harvard.edu/sites/scholar.harvard.edu/files/stock/files/lazarus_lewis_stock_watson_har_inference_recommendations_for_practice_jbes_2018.pdf)
+  for the last of these, and use their equal-weighted cosine method. It allows for slow drifts that neighboring months
+  share. For n rows it takes 0.4 n^(2/3) cosine terms, rounded down, and a t distribution with that many degrees of
+  freedom. That is 9 for 120 months.
+- Add a bootstrap that draws blocks of neighboring rows.
+- Ask for the period of each row when the caller picks the cosine method or the block bootstrap. Both depend on the order
+  of the rows. Refuse rows that are out of order or skip a period. A fit needs complete rows, so a caller may have
+  dropped an empty March, which makes February and April neighbors.
+- Let the caller choose the method by name. Use the current errors when they choose none, and never switch without being
+  asked. Name the method in the result.
+
+The trial used 120 months and 10,000 series. The driver and the errors each had a correlation of 0.8 between neighboring
+months. The current 95% interval for the slope held the true value in 65% of cases. The cosine method held it in 90%, so
+it helps but does not cure short histories. With the same rows in a random order it held only 68%.
+
+**Done when** R's `sandwich` package agrees on the errors for unequal variance and for groups, a
+separate script agrees on the cosine method, and a simulation reproduces the 65% and the 90%.
+
+### 5. Exact splits of an amount (S)
+
+- Split a `Money` amount into equal or weighted parts that add up to the total. Round to the minor unit of the currency,
+  and give the leftover units to parts by a stated rule.
+- Refuse two cases unless the caller settles them. Whole cents cannot add up to an amount such as 100.005 dollars, which
+  `Money` can hold, so the caller rounds it first. An amount with no currency has no minor unit, so the caller gives the
+  number of decimals.
+
+**Done when** 100.00 in three parts gives 33.34, 33.33 and 33.33, and the parts of generated amounts in whole minor units
+always add up to the total. The generated cases include weights, negative amounts and currencies with zero or three
+decimals.
+
+### 6. Distributions for uncertain inputs (S)
+
+- Add triangular and log-normal distributions to Numerics, for a low, likely and high estimate and for amounts that
+  cannot be negative.
+- Write a guide that combines them with a forecast to give a range for a yearly surplus, in C# and F#.
+
+**Done when** SciPy agrees on the density, probabilities and quantiles, and the guide's code runs in CI.
+
+## Reference values
+
+| Reference | Use |
+| --- | --- |
+| Annual flow of the Nile, 100 values, which statsmodels describes as public domain | With a changing level, the published variances are 15,099 and 1,469.1. The log likelihood there is −633.4646 in statsmodels 0.14.6 with an exact diffuse start |
+| [Exact error variances](https://ideas.repec.org/a/jof/jforec/v24y2005i1p17-37.html) for exponential smoothing | Check the monthly ranges at known settings |
+| statsmodels, and `KFAS` in R | Two separate engines for models with a trend, a season and missing months |
+| Simulated series with known settings | Check how often the ranges hold the outcome, for months and for totals |
+
+Follow the [rules for every reference](numerical-validation.md#rules-for-every-reference). A monthly series with a season
+is still needed. Choose one under the [open decision on datasets](https://github.com/axiotypic/axiotypic-dotnet/issues/54).
+
+## Later or elsewhere
+
+| Feature | Why not now |
+| --- | --- |
+| ARIMA models | Add them if tests on real series show that the filter falls short |
+| Forecasts for departments that must add up to a total | Adding up the lowest level works from the start. Better methods need the joint errors between series |
+| Holiday calendars | Accept a count of working days from the caller as a driver |
+| Loan schedules | Small, but wait for a user. The last payment must absorb the rounding |
+| Many short series at once | Pooling them is a good use of [hierarchical models](hierarchical-formulas.md) in Bayesian. Design it after part 3 |
+| Option pricing, yield curves, volatility and portfolio choice | A different audience. [QLNet](https://www.nuget.org/packages/QLNet), a port of QuantLib, covers pricing and yield curves |
+
+## Decisions
+
+Accepting the plan settled three choices:
+
+1. Forecasting is in scope, and it waits for the three releases. Parts 1 and 5 depend on nothing else, so they can start
+   sooner.
+2. One filter is the engine. It means less code and fewer disagreements between methods. Exponential smoothing alone
+   would be quicker to build.
+3. Forecasting is its own library in the `numerics` family.
+
+Part 5 settles its two small choices. One larger choice is open. A grid is enough to average over one or two
+settings, but a trend and a season need three or four. The candidates are the NUTS sampler in Bayesian and weighted draws
+within Forecasting. Bayesian already depends on Numerics, and no two families here depend on each other. Code that calls
+NUTS would therefore need a library outside `numerics`. Part 3 first measures how well each holds the yearly total.

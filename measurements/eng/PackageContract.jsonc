@@ -34,6 +34,7 @@
   "consumers": {
     "Definitions.Tests": [],
     "Recording.Tests": ["Axiotypic.Observations"],
+    "Recording.FSharp.Tests": ["Axiotypic.Observations", "FSharp.Core"],
     "Projection.Tests": [
       "Axiotypic.Measurements.Numerics",
       "Axiotypic.Collections",
@@ -51,6 +52,9 @@
       "FSharp.Core"
     ]
   },
+
+  // These must give the same results as ordinary, trimmed and Native AOT programs.
+  "trimmedConsumers": ["Recording.Tests", "Recording.FSharp.Tests"],
 
   // Binding seconds as minutes must not compile.
   "failingBuilds": [

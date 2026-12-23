@@ -682,16 +682,49 @@ one. Remove unwanted observations before calling any of them, keeping pairs toge
 Supply one timestamp per value in nondecreasing order. Equal times retain their input order.
 `DateTimeOffset` and `DateTime64` use UTC periods. `DateTime` uses the supplied wall-clock times. Local times repeat
 an hour when daylight saving time ends, and are then out of order, so use `DateTimeOffset` for them.
-The result has `period` and `value` columns and skips periods that contain no observations.
+The result has `period` and `value` columns. By default it skips periods that contain no observations.
 Values keep their type, and the mean of a period is the one that `SpanPrimitives.Mean` gives. An integer mean
 drops its fraction, so resample `double` values to keep it. An integer sum wraps on overflow, so widen narrow
 integers first.
+
+When periods are skipped, a lag of one row can skip a month. With values in January, February and April, it compares
+April with February. Pass `ResamplingOptions` to give every period a row before you compare rows:
+
+```csharp
+DateTime[] dates = [new(2024, 1, 10), new(2024, 2, 20), new(2024, 4, 3)];
+double[] income = [10, 20, 40];
+var options = new ResamplingOptions { EmptyPeriods = EmptyPeriods.Missing, DataThrough = new(2024, 4, 15) };
+var months = Resampler.Resample<double>(
+    dates, income, ResamplingFrequency.Monthly, ResamplingMethod.Sum, options);
+// value: 10, 20, NaN, 40
+// complete: true, true, true, false
+```
+
+```fsharp
+let dates = [| DateTime(2024, 1, 10); DateTime(2024, 2, 20); DateTime(2024, 4, 3) |]
+let income = [| 10.0; 20.0; 40.0 |]
+let options = ResamplingOptions(EmptyPeriods = EmptyPeriods.Missing, DataThrough = DateOnly(2024, 4, 15))
+let months =
+    Resampler.Resample<float>(
+        ReadOnlySpan dates, ReadOnlySpan income, ResamplingFrequency.Monthly, ResamplingMethod.Sum, options)
+```
+
+- **Empty periods.** `EmptyPeriods.Missing` gives a period without observations NaN or NA. `EmptyPeriods.Zero` gives it
+  zero, which suits a sum of payments and rarely suits a mean or a balance. A `decimal` or plain integer cannot be
+  missing, so `Missing` throws `OverflowException` for one if a period is empty. Use `double` or `NaInt<T>` instead.
+- **Start of the year.** `FirstMonthOfYear` moves the years and quarters. A period is known by its first day, so with 4,
+  March 2024 is in the year that starts on 1 April 2023.
+- **How far the data runs.** A half-finished month looks like a fall in income. `DataThrough` is the last day that the
+  data covers in full. It adds a `complete` column, which is false for each period that ends after that day. With
+  `Missing` or `Zero`, it also adds the empty periods up to that day. Without it, the result says nothing about
+  completeness, because a last entry on 3 April can belong to a complete month.
 
 ## Missing values
 
 `NaInt<T>`, `NaFloat<T>` and `NaValue<T>` hold a value or NA. `NaFloat<T>` uses NaN for NA, and `NaValue<T>` is for
 types that are not numbers, such as `string` and `bool`. `NaValue<T>`, `Trilean` and `DateTime64` come from
-[Axiotypic.Core](../../../core/src/Axiotypic.Core/README.md), in the `Axiotypic` namespace.
+[Axiotypic.Core](https://github.com/axiotypic/axiotypic-dotnet/blob/main/core/src/Axiotypic.Core/README.md),
+in the `Axiotypic` namespace.
 
 `NaInt<T>` reserves `T.MaxValue` for NA, so it cannot hold that value. The constructor and `Parse` reject it with
 `ArgumentOutOfRangeException`. Arithmetic or a checked conversion that reaches it throws `OverflowException`. A
@@ -785,8 +818,8 @@ int position = lookup.IndexOf("b"); // 1
 ```
 
 `IndexOf` returns −1 for missing and unknown values. Use `CategorySet.IsMissing(value)` to distinguish
-the two cases. The [Modeling builder](../Axiotypic.Modeling/README.md) uses this distinction to
-preserve missing rows and reject previously unseen levels.
+the two cases. The [Modeling builder](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md)
+uses this distinction to preserve missing rows and reject previously unseen levels.
 
 ## Series storage
 
