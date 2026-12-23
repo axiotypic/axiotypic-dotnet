@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Numerics.Tensors;
 
@@ -53,18 +54,33 @@ public sealed partial class CholeskyFactorization
                 {
                     if (sum <= 0)
                     {
-                        throw new NumericsArgumentException("The matrix must be positive definite.", nameof(matrix));
+                        ThrowNotPositiveDefinite();
                     }
 
-                    matrix[index] = DenseMatrix.CheckResult(Math.Sqrt(sum));
+                    matrix[index] = Math.Sqrt(sum);
                 }
                 else
                 {
-                    matrix[index] = matrix[j * order + i] = DenseMatrix.CheckResult(sum / matrix[j * order + j]);
+                    matrix[index] = matrix[j * order + i] = CheckEntry(sum / matrix[j * order + j]);
                 }
             }
         }
     }
+
+    // For a positive definite A, Lᵢⱼ² < Aᵢᵢ, so an entry that is not finite shows that A is not one.
+    private static double CheckEntry(double value)
+    {
+        if (!double.IsFinite(value))
+        {
+            ThrowNotPositiveDefinite();
+        }
+
+        return value;
+    }
+
+    [DoesNotReturn]
+    private static void ThrowNotPositiveDefinite() =>
+        throw new NumericsArgumentException("The matrix must be positive definite.", "matrix");
 
     /// <summary>Number of rows and columns in the input.</summary>
     public int Order { get; }
@@ -152,7 +168,7 @@ public sealed partial class CholeskyFactorization
 
             for (var j = 0; j < entries.Length; j++)
             {
-                var entry = DenseMatrix.CheckResult(entries[j] / pivot);
+                var entry = CheckEntry(entries[j] / pivot);
                 entries[j] = entry;
                 ref var residual = ref lower[(i + 1 + j) * (n + 1)];
                 residual = Math.FusedMultiplyAdd(-entry, entry, residual);

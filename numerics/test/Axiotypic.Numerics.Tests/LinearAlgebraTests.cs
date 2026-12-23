@@ -933,6 +933,31 @@ public sealed class LinearAlgebraTests
             CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>([1, 1, 1, 1], [2, 2])));
     }
 
+    [Theory]
+    [InlineData(1e-300, 1e200)]
+    [InlineData(1e-320, 1e200)]
+    [InlineData(double.Epsilon, double.MaxValue)]
+    public void CholeskyRejectsIndefiniteInputsWhoseFactorWouldOverflow(double diagonal, double coupling)
+    {
+        double[] data = [diagonal, coupling, coupling, 1];
+        Assert.Throws<NumericsArgumentException>("matrix", () =>
+            CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(data, [2, 2])));
+        Assert.Throws<NumericsArgumentException>("matrix", () =>
+            CholeskyFactorization.CreatePivoted(new ReadOnlyTensorSpan<double>(data, [2, 2]), 0));
+    }
+
+    [Theory]
+    [InlineData(double.MaxValue)]
+    [InlineData(double.Epsilon)]
+    public void CholeskyFactorsTheExtremePositiveDefiniteDiagonals(double diagonal)
+    {
+        double[] data = [diagonal, 0, 0, diagonal];
+        var matrix = new ReadOnlyTensorSpan<double>(data, [2, 2]);
+        double[] expected = [Math.Sqrt(diagonal), 0, 0, Math.Sqrt(diagonal)];
+        Assert.Equal(expected, CholeskyFactorization.Create(matrix).GetL());
+        Assert.Equal(expected, CholeskyFactorization.CreatePivoted(matrix, 0).Factor.GetL());
+    }
+
     [Fact]
     public void TriangularSolveRespectsImplicitDiagonalAndDoesNotReadOtherTriangle()
     {
