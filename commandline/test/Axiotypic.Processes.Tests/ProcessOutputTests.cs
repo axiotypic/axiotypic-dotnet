@@ -332,6 +332,17 @@ public sealed class ProcessOutputTests
         Assert.Equal(nameof(ProcessStartException), result.StandardOutput);
     }
 
+    // A shell passes on a file that it has open, and so would this program.
+    [Fact]
+    public async Task A_program_does_not_get_the_other_files_that_this_one_has_open()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux lists the files that a program has open.");
+
+        var result = await RunAsync(new ProcessCommand("/bin/sh", ["-c", "exec 9</dev/null \"$0\" has-file:9", TestProgram.FullPath]));
+
+        Assert.Equal("True False False", result.StandardOutput);
+    }
+
     [Fact]
     public async Task A_run_in_the_terminal_writes_where_this_program_writes()
     {

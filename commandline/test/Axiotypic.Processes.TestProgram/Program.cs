@@ -116,6 +116,14 @@ for (var i = 0; i < args.Length; i++)
             files.ForEach(file => file.Dispose());
             WriteLine(output, thrown);
             break;
+        // Whether a file with this number is open in this program, in one whose output it reads and in one in the terminal.
+        // Only Linux shows it.
+        case "has-file":
+            var look = new ProcessCommand("sh", ["-c", $"test -e /proc/$$/fd/{value}"]);
+            var captured = await new ProcessRunner().RunAsync(look).ConfigureAwait(false);
+            var inTerminal = await new ProcessRunner().RunInTerminalAsync(look).ConfigureAwait(false);
+            WriteLine(output, $"{Path.Exists($"/proc/self/fd/{value}")} {captured.ExitCode is 0} {inTerminal.ExitCode is 0}");
+            break;
         case "run-in-terminal":
             return (await new ProcessRunner().RunInTerminalAsync(new ProcessCommand(Environment.ProcessPath!, rest)).ConfigureAwait(false)).ExitCode;
         case "exit":

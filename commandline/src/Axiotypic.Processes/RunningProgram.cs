@@ -9,6 +9,9 @@ namespace Axiotypic.Processes;
 /// <summary>A program that has started, and the means to stop everything that it starts.</summary>
 internal sealed class RunningProgram : IDisposable
 {
+    // EOPNOTSUPP on Linux.
+    private const int NotSupported = 95;
+
     private static readonly TimeSpan s_pollInterval = TimeSpan.FromMilliseconds(10);
 
     private readonly WindowsJob? _job;
@@ -43,6 +46,10 @@ internal sealed class RunningProgram : IDisposable
             RedirectStandardError = isCaptured,
             StandardOutputEncoding = isCaptured ? command.Encoding : null,
             StandardErrorEncoding = isCaptured ? command.Encoding : null,
+            // It gets its input and output only, and not the other files that this program has open and could pass on. In the
+            // terminal on Windows, the output and the error can be one handle. .NET would list that twice, which Windows may
+            // refuse.
+            InheritedHandles = isCaptured || !OperatingSystem.IsWindows() ? [] : null,
         };
         foreach (var (name, value) in command.Environment)
         {
@@ -69,7 +76,7 @@ internal sealed class RunningProgram : IDisposable
 
             // A session of its own, which .NET offers in place of a process group on Unix.
             start.StartDetached = isCaptured;
-            var process = Process.Start(start)!;
+            var process = StartOnUnix(start);
             return new RunningProgram(process, job: null, isCaptured ? new UnixSession(process.Id) : null);
         }
         catch (Exception exception) when (exception is Win32Exception or IOException)
@@ -151,6 +158,20 @@ internal sealed class RunningProgram : IDisposable
         }
 
         return true;
+    }
+
+    private static Process StartOnUnix(ProcessStartInfo start)
+    {
+        try
+        {
+            return Process.Start(start)!;
+        }
+        catch (Win32Exception exception) when (OperatingSystem.IsLinux() && exception.NativeErrorCode is NotSupported)
+        {
+            // Linux before 5.11 cannot keep files from a program in this way, and a container can forbid it.
+            start.InheritedHandles = null;
+            return Process.Start(start)!;
+        }
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
