@@ -85,6 +85,23 @@ See the core README for the
 [mean and variance](../Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors) of each prior and for the
 [beta-binomial](../Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial) distribution.
 
+## Save and reload draws
+
+F# saves and loads draws with the same members as C#, and each language can read the files of the other:
+
+```fsharp
+let save (path: string) (draws: ParameterDraws) =
+    use file = File.Create path
+    draws.Save file
+
+let load (path: string) =
+    use file = File.OpenRead path
+    ParameterDraws.Load<Posterior> file
+```
+
+Use `byRow` and `designColumn` with `loaded.BeginUpdate()` to
+[predict without the model](../Axiotypic.Bayesian/README.md#save-and-reload-draws).
+
 ## Varying intercepts and slopes
 
 Given a binomial or Poisson specification with one correlated intercept and slope,

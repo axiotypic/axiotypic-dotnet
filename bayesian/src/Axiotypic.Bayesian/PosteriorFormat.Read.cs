@@ -1,0 +1,536 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using Axiotypic.Modeling;
+using Axiotypic.Numerics.Serialization;
+
+namespace Axiotypic.Bayesian;
+
+internal static partial class PosteriorFormat
+{
+    // Rounding can move the sum of the normalized weights by much less than this.
+    private const double WeightTolerance = 1e-6;
+
+    public static ParameterDraws Load(Stream source, SavedFileLimits limits)
+    {
+        var file = SavedFile.Read(source, s_format, limits);
+        var draws = new Reader(file, limits).Read();
+        return file.TrainingData == draws.TrainingData
+            ? draws
+            : throw SavedFileError.Load(SavedFileError.InvalidValue,
+                "The file does not say correctly what it keeps from the training rows.");
+    }
+
+    private sealed class Reader(SavedFile file, SavedFileLimits limits)
+    {
+        private readonly SavedField _content = file.Content;
+        private readonly HashSet<object> _used = new(ReferenceEqualityComparer.Instance);
+        private int _chains;
+        private int _draws;
+
+        // Rows with a raw log weight of negative infinity, or null if there are none.
+        private bool[]? _excluded;
+
+        private int[] Rows => [_chains, _draws];
+
+        public ParameterDraws Read()
+        {
+            _content.CheckObject("format", "version", "kind", "chains", "draws", "seed", "randomStreams", "moveCount",
+                "schemas", "dimensions", "parameters", "variables", "sampler", "update", "weightCheck", "weights",
+                "resampling", "moves", "sources", "rowIds");
+            var kindField = _content.Required("kind");
+            var kind = kindField.Text();
+            if (kind is not (PriorKind or PosteriorKind or UpdatedKind or ResampledKind))
+            {
+                throw Unknown(kindField, "kind of draws");
+            }
+
+            var streams = _content.Required("randomStreams");
+            if (streams.Text() != InferenceStreams.Scheme)
+            {
+                throw Unknown(streams, "random stream scheme");
+            }
+
+            _chains = Whole(_content.Required("chains"), 1);
+            _draws = Whole(_content.Required("draws"), 1);
+            CheckParts(kind);
+            var update = _content.Optional("update") is { } field ? ReadUpdate(field, kind) : null;
+            var original = update?.OriginalDraws ?? _draws;
+            var seed = _content.Required("seed").Integer<ulong>();
+            var sampler = _content.Optional("sampler") is { } settings ? ReadSampler(settings, seed, original) : null;
+
+            // Read the weights first, because they say which draws can hold a value that is not finite.
+            var importance = _content.Optional("weights") is { } weights
+                ? ReadWeights(weights, update!, independent: sampler is null) : null;
+            var schemas = ReadItems(_content.Optional("schemas"), ReadSchema);
+            var dimensions = ReadItems(_content.Optional("dimensions"), item => ReadDimension(item, schemas));
+            var parameters = ReadParameters(schemas, dimensions);
+            var variables = ReadVariables(parameters, dimensions);
+            CheckUsed("schemas", schemas);
+            CheckUsed("dimensions", dimensions);
+            var moves = _content.Optional("moves") is { } sweeps ? ReadMoves(sweeps) : null;
+            var saved = new SavedDraws(seed, variables, parameters, ReadMoveCount(update is not null, moves), sampler,
+                importance, ReadSources(original), ReadRowIds());
+            return kind switch
+            {
+                PriorKind => new PriorDraws(saved),
+                PosteriorKind => new Posterior(saved),
+                UpdatedKind => new UpdatedPosterior(saved, update!),
+                _ => ReadResampled(saved, update!, moves),
+            };
+        }
+
+        // Each kind has a fixed set of parts. A part that the kind never uses would otherwise be lost without a word.
+        private void CheckParts(string kind)
+        {
+            var updated = kind is UpdatedKind or ResampledKind;
+            var particles = _content.Optional("sources") is not null;
+            Part("sampler", required: kind == PosteriorKind, allowed: kind != PriorKind);
+            Part("update", updated, updated);
+            Part("weightCheck", updated, updated);
+            Part("weights", kind == UpdatedKind, kind == UpdatedKind);
+            Part("resampling", kind == ResampledKind, kind == ResampledKind);
+            Part("moves", false, kind == ResampledKind);
+            Part("sources", kind == ResampledKind, updated);
+
+            // Selection keeps the identity of each row, and a move makes new rows.
+            var selected = kind == ResampledKind && _content.Optional("moves") is null;
+            Part("rowIds", selected, selected || (kind == UpdatedKind && particles));
+            if (kind == PriorKind && _chains != 1)
+            {
+                throw _content.Required("chains").Invalid("one chain of prior draws");
+            }
+
+            void Part(string name, bool required, bool allowed)
+            {
+                if (required)
+                {
+                    _ = _content.Required(name);
+                }
+                else if (!allowed && _content.Optional(name) is { } field)
+                {
+                    throw field.Invalid($"no such part for the kind '{kind}'");
+                }
+            }
+        }
+
+        private UpdateDiagnostics ReadUpdate(SavedField field, string kind)
+        {
+            field.CheckObject("number", "originalDraws", "inputDraws", "outputDraws", "seed", "earlierWeightFailure");
+            var number = field.Required("number").Integer<uint>();
+            if (number == 0)
+            {
+                throw field.Required("number").Invalid("a positive number");
+            }
+
+            // Each step repeats every input row the same number of times, and selection restores the original count.
+            var original = Whole(field.Required("originalDraws"), 1);
+            var input = Whole(field.Required("inputDraws"), 1);
+            var output = Whole(field.Required("outputDraws"), 1);
+            if (input % original != 0 || output % input != 0 || _draws != (kind == UpdatedKind ? output : original))
+            {
+                throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The numbers of draws at {field.Path} do not agree.");
+            }
+
+            var check = _content.Required("weightCheck");
+            check.CheckObject("effectiveSampleSize", "maximumWeight", "paretoK", "threshold", "smoothed", "tiedMaximum");
+            var weightCheck = new WeightCheck(NotNegative(check.Required("effectiveSampleSize")),
+                NotNegative(check.Required("maximumWeight")), check.Required("paretoK").Number(),
+                check.Required("threshold").Number(), check.Required("smoothed").Boolean())
+            {
+                HasTiedMaximum = check.Required("tiedMaximum").Boolean(),
+            };
+            return new UpdateDiagnostics(number, original, input, output, field.Required("seed").Integer<ulong>(), weightCheck)
+            {
+                EarlierWeightFailure = field.Required("earlierWeightFailure").Boolean(),
+            };
+        }
+
+        private ImportanceWeights ReadWeights(SavedField field, UpdateDiagnostics update, bool independent)
+        {
+            field.CheckObject("rawLogWeights", "normalized");
+            var raw = Values<double>(field.Required("rawLogWeights"), Rows);
+            var normalized = Values<double>(field.Required("normalized"), Rows);
+            var excluded = Array.ConvertAll(raw, double.IsNegativeInfinity);
+            if (Array.Exists(raw, value => double.IsNaN(value) || double.IsPositiveInfinity(value)) ||
+                Array.TrueForAll(excluded, value => value))
+            {
+                throw field.Required("rawLogWeights").Invalid("log weights below infinity, with at least one finite");
+            }
+
+            var sum = 0.0;
+            for (var i = 0; i < normalized.Length; i++)
+            {
+                if (!(normalized[i] >= 0) || (excluded[i] && normalized[i] != 0))
+                {
+                    throw field.Required("normalized").Invalid("weights of zero or more, and zero for an excluded draw");
+                }
+
+                sum += normalized[i];
+            }
+
+            if (!(Math.Abs(sum - 1) <= WeightTolerance))
+            {
+                throw field.Required("normalized").Invalid("weights with a sum of 1");
+            }
+
+            _excluded = Array.Exists(excluded, value => value) ? excluded : null;
+            return new ImportanceWeights(raw, normalized, update.WeightCheck, update.OriginalDraws, independent);
+        }
+
+        private SamplerDiagnostics ReadSampler(SavedField field, ulong seed, int draws)
+        {
+            field.CheckObject("method", "warmup", "adaptMass", "targetAcceptance", "initialStepSize", "maxDepth", "maxEnergyIncrease",
+                "maxDegreeOfParallelism", "logDensity", "meanAcceptance", "maximumEnergyIncrease", "depth",
+                "leapfrogSteps", "termination", "terminations");
+            var method = field.Required("method");
+            if (method.Text() != Nuts)
+            {
+                throw Unknown(method, "method of the sampler");
+            }
+
+            var target = field.Required("targetAcceptance");
+            var workers = field.Required("maxDegreeOfParallelism");
+            var options = new NutsOptions(seed)
+            {
+                Chains = _chains,
+                Draws = draws,
+                Warmup = Whole(field.Required("warmup"), 1),
+                AdaptMass = field.Required("adaptMass").Boolean(),
+                TargetAcceptance = target.FiniteNumber() is > 0 and < 1 and var acceptance
+                    ? acceptance : throw target.Invalid("a number between 0 and 1"),
+                InitialStepSize = field.Optional("initialStepSize") is { } size ? Positive(size) : null,
+                MaxDepth = Whole(field.Required("maxDepth"), 1, 30),
+                MaxEnergyIncrease = Positive(field.Required("maxEnergyIncrease")),
+                MaxDegreeOfParallelism = Whole(workers, -1) is not 0 and var limit
+                    ? limit : throw workers.Invalid("-1 or a positive number"),
+            };
+
+            int[] shape = [_chains, draws];
+            var terminations = ReadTerminations(field.Required("terminations"));
+            var logDensity = Values<double>(field.Required("logDensity"), shape, double.IsFinite, "finite numbers");
+            var meanAcceptance = Values<double>(field.Required("meanAcceptance"), shape, value => value is >= 0 and <= 1,
+                "numbers from 0 to 1");
+            // The energy is infinite after a step that failed.
+            var increase = Values<double>(field.Required("maximumEnergyIncrease"), shape, value => value >= 0,
+                "numbers of zero or more");
+            var depth = Values<int>(field.Required("depth"), shape, value => value >= 0 && value <= options.MaxDepth,
+                "depths up to the maximum");
+            var steps = Values<int>(field.Required("leapfrogSteps"), shape, value => value >= 1, "positive numbers");
+            var codes = Values<byte>(field.Required("termination"), shape, value => value < terminations.Length,
+                "positions in the list of terminations");
+            var chains = new ReadOnlyMemory<NutsDrawDiagnostics>[_chains];
+            for (var chain = 0; chain < chains.Length; chain++)
+            {
+                var records = new NutsDrawDiagnostics[draws];
+                for (var draw = 0; draw < draws; draw++)
+                {
+                    var i = (chain * draws) + draw;
+                    records[draw] = new(logDensity[i], terminations[codes[i]], depth[i], steps[i], meanAcceptance[i], increase[i]);
+                }
+
+                chains[chain] = records;
+            }
+
+            return new SamplerDiagnostics(options, chains);
+        }
+
+        private static NutsTermination[] ReadTerminations(SavedField field)
+        {
+            var reasons = ReadItems(field, item => Array.IndexOf(s_terminations, item.Text()) is >= 0 and var code
+                ? (NutsTermination)code
+                : throw Unknown(item, "reason to stop"));
+            return reasons.Distinct().Count() == reasons.Length ? reasons : throw field.Invalid("different reasons");
+        }
+
+        // The caller finds the columns of coefficients or the keys of groups in a schema, and never both in one.
+        private ModelSchema ReadSchema(SavedField field)
+        {
+            var schema = SchemaFormat.Read(field, limits);
+            return schema.Varying.Count == 0 && schema.Groups.Count == (schema.Population is null ? 1 : 0)
+                ? schema
+                : throw SavedFileError.Load(SavedFileError.UnsupportedContent,
+                    $"This library reads either columns or one set of groups at {field.Path}.");
+        }
+
+        private Dimension ReadDimension(SavedField field, ModelSchema[] schemas)
+        {
+            field.CheckObject("name", "length", "schema", "trainingRows");
+            var name = field.Required("name").NonblankText();
+            var length = Whole(field.Required("length"), 1);
+            var trainingRows = field.Optional("trainingRows");
+            if (trainingRows is { } mark && (!mark.Boolean() || field.Optional("schema") is not null))
+            {
+                throw mark.Invalid("true, and no groups");
+            }
+
+            if (field.Optional("schema") is not { } reference)
+            {
+                return new Dimension(name, length) { HasTrainingRows = trainingRows is not null };
+            }
+
+            if (Position(reference, schemas) is not { Population: null } schema)
+            {
+                throw reference.Invalid("the position of a set of groups");
+            }
+
+            var dimension = Dimension.ForGroups(schema.Groups[0]);
+            return dimension.Name == name && dimension.Length == length ? dimension
+                : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The groups do not match the dimension at {field.Path}.");
+        }
+
+        private ParameterBlock[] ReadParameters(ModelSchema[] schemas, Dimension[] dimensions)
+        {
+            var offset = 0L;
+            var field = _content.Required("parameters");
+            var blocks = ReadItems(field, item =>
+            {
+                item.CheckObject("name", "length", "dimension", "schema", "transform");
+                var transform = item.Required("transform");
+                var block = ReadShape(item, dimensions, transform.Text() switch
+                {
+                    Identity => ParameterTransform.Identity,
+                    Log => ParameterTransform.Log,
+                    Logit => ParameterTransform.Logit,
+                    _ => throw Unknown(transform, "transform"),
+                });
+                if (item.Optional("schema") is { } reference)
+                {
+                    var schema = Position(reference, schemas).Population ?? throw reference.Invalid("the position of a design");
+                    block = schema.ColumnCount == block.Length ? block with { Schema = schema }
+                        : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The columns do not match the length at {item.Path}.");
+                }
+
+                // Only the order of the blocks matters after a reload, so the file does not hold their offsets.
+                block = block with { Offset = (int)offset };
+                offset += block.Length;
+                return offset <= int.MaxValue ? block
+                    : throw SavedFileError.Load(SavedFileError.LimitExceeded, $"There are too many coordinates at {item.Path}.");
+            });
+            CheckNames(field, blocks.Select(block => block.Name), blocks.Length);
+            return blocks.Length != 0 ? blocks : throw field.Invalid("at least one parameter");
+        }
+
+        private PosteriorVariable[] ReadVariables(ParameterBlock[] parameters, Dimension[] dimensions)
+        {
+            var field = _content.Required("variables");
+            var derived = 0;
+            var variables = ReadItems(field, item =>
+            {
+                ParameterBlock block;
+                var deterministic = item.Optional("parameter") is null;
+                if (deterministic)
+                {
+                    item.CheckObject("name", "length", "dimension", "values");
+                    block = ReadShape(item, dimensions, ParameterTransform.Identity);
+                    derived++;
+                }
+                else
+                {
+                    item.CheckObject("parameter", "values", "coordinates");
+                    block = Position(item.Required("parameter"), parameters);
+                }
+
+                int[] shape = [_chains, _draws, block.Length];
+                var valuesField = item.Required("values");
+                var values = file.Values<double>(valuesField, shape).Span;
+                CheckDraws(valuesField, values, block.Transform);
+                if (block.Transform == ParameterTransform.Identity)
+                {
+                    return item.Optional("coordinates") is { } unused
+                        ? throw unused.Invalid("no coordinates for the transform 'identity'")
+                        : new PosteriorVariable(_chains, _draws, block, deterministic, values, default);
+                }
+
+                var coordinatesField = item.Required("coordinates");
+                var coordinates = file.Values<double>(coordinatesField, shape).Span;
+                CheckDraws(coordinatesField, coordinates, ParameterTransform.Identity);
+                return new PosteriorVariable(_chains, _draws, block, deterministic, values, coordinates);
+            });
+
+            // A calculation never has the name of a parameter, even of one that the caller did not keep.
+            CheckNames(field, variables.Select(variable => variable.Name), variables.Length);
+            var names = parameters.Select(block => block.Name)
+                .Concat(variables.Where(variable => variable.IsDeterministic).Select(variable => variable.Name));
+            CheckNames(field, names, parameters.Length + derived);
+            return variables.Length != 0 ? variables : throw field.Invalid("at least one variable");
+        }
+
+        private void CheckDraws(SavedField field, ReadOnlySpan<double> values, ParameterTransform transform)
+        {
+            var length = values.Length / _chains / _draws;
+            for (var i = 0; i < values.Length; i++)
+            {
+                var value = values[i];
+                if (_excluded is not null && _excluded[i / length])
+                {
+                    // An excluded draw can have no value, but it is never infinite.
+                    if (double.IsInfinity(value))
+                    {
+                        throw field.Invalid("numbers that are not infinite");
+                    }
+
+                    continue;
+                }
+
+                if (!double.IsFinite(value) || (transform == ParameterTransform.Log && value <= 0) ||
+                    (transform == ParameterTransform.Logit && value is < 0 or > 1))
+                {
+                    throw field.Invalid("finite numbers in the range of the parameter");
+                }
+            }
+        }
+
+        private int ReadMoveCount(bool updated, MoveDiagnostics? moves)
+        {
+            var field = _content.Required("moveCount");
+            return Whole(field, moves?.MovesPerParticle ?? 0, updated ? int.MaxValue : 0);
+        }
+
+        private MoveDiagnostics ReadMoves(SavedField field)
+        {
+            field.CheckObject("movesPerParticle", "stepSize", "maxDepth", "transitions", "divergences", "maximumDepthHits",
+                "meanAcceptance", "parentAcceptanceRate", "distinctParents", "rejectedStarts", "rejectedMass");
+            var sweeps = Whole(field.Required("movesPerParticle"), 1);
+            var particles = (long)_chains * _draws;
+            var transitions = Whole(field.Required("transitions"), 1, long.MaxValue);
+            if (particles > int.MaxValue || transitions != sweeps * particles)
+            {
+                throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The number of transitions at {field.Path} does not agree.");
+            }
+
+            return new MoveDiagnostics(sweeps, Positive(field.Required("stepSize")), Whole(field.Required("maxDepth"), 1, 30),
+                transitions, Whole(field.Required("divergences"), 0, transitions),
+                Whole(field.Required("maximumDepthHits"), 0, transitions), Fraction(field.Required("meanAcceptance")),
+                Fraction(field.Required("parentAcceptanceRate")), Whole(field.Required("distinctParents"), 1, (int)particles))
+            {
+                RejectedStarts = Whole(field.Required("rejectedStarts"), 0),
+                RejectedMass = Fraction(field.Required("rejectedMass")),
+            };
+        }
+
+        private ParticleLineage? ReadSources(int originalDraws)
+        {
+            if (_content.Optional("sources") is not { } field)
+            {
+                return null;
+            }
+
+            var sources = Values<int>(field, [_chains, originalDraws]);
+            var next = 0;
+            foreach (var source in sources)
+            {
+                if (source < 0 || source > next)
+                {
+                    throw field.Invalid("numbers that count up from 0 in the order of first use");
+                }
+
+                next += source == next ? 1 : 0;
+            }
+
+            return new ParticleLineage(sources);
+        }
+
+        private int[]? ReadRowIds() => _content.Optional("rowIds") is { } field
+            ? Values<int>(field, Rows, value => value >= 0, "numbers of zero or more") : null;
+
+        private ResampledPosterior ReadResampled(SavedDraws saved, UpdateDiagnostics update, MoveDiagnostics? moves)
+        {
+            var field = _content.Required("resampling");
+            field.CheckObject("seed", "distinctAncestors", "ancestors");
+            var candidates = (long)_chains * update.OutputDraws;
+            var ancestors = Values<int>(field.Required("ancestors"), Rows, value => value >= 0 && value < candidates,
+                "positions of draws before the selection");
+            var resampling = new ResamplingDiagnostics(field.Required("seed").Integer<ulong>(), ancestors.Length,
+                Whole(field.Required("distinctAncestors"), 1, ancestors.Length));
+            return new ResampledPosterior(saved, update, resampling, moves, ancestors);
+        }
+
+        private ParameterBlock ReadShape(SavedField field, Dimension[] dimensions, ParameterTransform transform)
+        {
+            var name = field.Required("name").NonblankText();
+            var length = Whole(field.Required("length"), 1);
+            var dimension = field.Optional("dimension") is { } reference ? Position(reference, dimensions) : null;
+            return dimension is null || dimension.Length == length
+                ? new ParameterBlock(name, 0, length, dimension, transform, null)
+                : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The dimension does not match the length at {field.Path}.");
+        }
+
+        private static void CheckNames(SavedField field, IEnumerable<string> names, int count)
+        {
+            if (names.Distinct(StringComparer.Ordinal).Count() != count)
+            {
+                throw field.Invalid("a different name for each parameter and each calculation");
+            }
+        }
+
+        private T[] Values<T>(SavedField field, int[] shape, Predicate<T>? valid = null, string expected = "")
+            where T : unmanaged
+        {
+            var values = file.Values<T>(field, shape).ToArray();
+            return valid is null || Array.TrueForAll(values, valid) ? values : throw field.Invalid(expected);
+        }
+
+        private static T[] ReadItems<T>(SavedField? list, Func<SavedField, T> read)
+        {
+            if (list is not { } field)
+            {
+                return [];
+            }
+
+            var items = new T[field.Count()];
+            var index = 0;
+            foreach (var element in field.Value.EnumerateArray())
+            {
+                items[index] = read(field.At(element, index));
+                index++;
+            }
+
+            return items.Length != 0 ? items : throw field.Invalid("at least one item");
+        }
+
+        private T Position<T>(SavedField field, T[] items) where T : class
+        {
+            var position = field.Integer<int>();
+            if (position < 0 || position >= items.Length)
+            {
+                throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"Nothing has the position at {field.Path}.");
+            }
+
+            _used.Add(items[position]);
+            return items[position];
+        }
+
+        private void CheckUsed(string name, object[] items)
+        {
+            if (!Array.TrueForAll(items, _used.Contains))
+            {
+                throw _content.Required(name).Invalid("only items that another part uses");
+            }
+        }
+
+        private static int Whole(SavedField field, int minimum, int maximum = int.MaxValue) =>
+            Whole<int>(field, minimum, maximum);
+
+        private static T Whole<T>(SavedField field, T minimum, T maximum) where T : struct, IBinaryInteger<T>
+        {
+            var value = field.Integer<T>();
+            return value >= minimum && value <= maximum
+                ? value
+                : throw field.Invalid(FormattableString.Invariant($"a whole number from {minimum} to {maximum}"));
+        }
+
+        private static double Positive(SavedField field) =>
+            field.FiniteNumber() is > 0 and var value ? value : throw field.Invalid("a positive number");
+
+        private static double NotNegative(SavedField field) =>
+            field.FiniteNumber() is >= 0 and var value ? value : throw field.Invalid("a number of zero or more");
+
+        private static double Fraction(SavedField field) =>
+            field.FiniteNumber() is >= 0 and <= 1 and var value ? value : throw field.Invalid("a number from 0 to 1");
+
+        private static FormatException Unknown(SavedField field, string what) =>
+            SavedFileError.Load(SavedFileError.UnknownType, $"The {what} at {field.Path} is unknown.");
+    }
+}

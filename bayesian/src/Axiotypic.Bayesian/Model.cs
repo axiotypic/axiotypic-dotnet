@@ -29,6 +29,9 @@ public sealed class Dimension
     /// <summary>Gets the fitted membership for group dimensions.</summary>
     public GroupIndex? Groups { get; private init; }
 
+    // A saved file must say that it holds a value for each training row.
+    internal bool HasTrainingRows { get; init; }
+
     /// <summary>Gets the dimension name.</summary>
     public string Name { get; }
     /// <summary>Gets the number of elements.</summary>

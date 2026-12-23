@@ -8,7 +8,7 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Bayesian;
 
 /// <summary>Scalar or vector draws stored in a separate contiguous buffer per chain.</summary>
-public sealed class PosteriorVariable
+public sealed partial class PosteriorVariable
 {
     private readonly double[][] _values;
     private double[]? _weights;

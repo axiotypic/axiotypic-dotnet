@@ -1,0 +1,399 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Buffers;
+using System.Text.Json;
+using Axiotypic.Modeling;
+using Axiotypic.Numerics.Serialization;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>Writes and reads the <c>axiotypic.posterior</c> format, for every kind of parameter draws.</summary>
+/// <remarks>
+/// <c>docs/saved-files.md</c> describes the fields. The words for choices form closed lists. A file can only name one
+/// of them, and never a .NET type.
+/// </remarks>
+internal static partial class PosteriorFormat
+{
+    private const string PriorKind = "prior";
+    private const string PosteriorKind = "posterior";
+    private const string UpdatedKind = "updated";
+    private const string ResampledKind = "resampled";
+
+    private const string Identity = "identity";
+    private const string Log = "log";
+    private const string Logit = "logit";
+
+    private const string Nuts = "nuts";
+
+    // The position of a word is its code in the array, which is also the order of NutsTermination.
+    private static readonly string[] s_terminations = ["turning", "divergence", "maximumDepth"];
+
+    private static readonly SavedFormat s_format = new("axiotypic.posterior", 1,
+        SavedElementType.Float64, SavedElementType.Int32, SavedElementType.UInt8);
+
+    public static void Save(Stream destination, ParameterDraws draws, SavedFileLimits limits)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        var labels = new Labels(draws);
+        Check(draws, labels, limits);
+        var content = new ArrayBufferWriter<byte>();
+        var arrays = new List<SavedArray>();
+        using (var json = new Utf8JsonWriter(content, SavedJson.Options))
+        {
+            new Writer(json, arrays, draws, labels).Write();
+        }
+
+        SavedFile.Write(destination, s_format, draws.TrainingData, writer => writer.WriteRawValue(content.WrittenSpan),
+            arrays, limits);
+    }
+
+    // Find what cannot be saved before copying any draws.
+    private static void Check(ParameterDraws draws, Labels labels, SavedFileLimits limits)
+    {
+        foreach (var schema in labels.Schemas)
+        {
+            SchemaFormat.Check(schema, limits);
+        }
+
+        foreach (var dimension in labels.Dimensions)
+        {
+            SavedJson.CheckText(dimension.Name, "The name of a dimension");
+        }
+
+        foreach (var block in draws.Parameters)
+        {
+            SavedJson.CheckText(block.Name, "The name of a parameter");
+        }
+
+        var bytes = 0L;
+        foreach (var variable in draws.Variables)
+        {
+            SavedJson.CheckText(variable.Name, "The name of a variable");
+            var count = (long)variable.Chains * variable.DrawsPerChain * variable.Length;
+            bytes += count * sizeof(double);
+            if (count > Array.MaxLength || bytes > limits.MaxFileBytes)
+            {
+                throw SavedFileError.Save(SavedFileError.LimitExceeded, "The draws are too large for one file.");
+            }
+        }
+    }
+
+    /// <summary>Lists each schema, each set of groups and each dimension once, in the order of first use.</summary>
+    /// <remarks>
+    /// The library compares schemas and groups by identity, so parts that share one before a save must share it after
+    /// a load.
+    /// </remarks>
+    private sealed class Labels
+    {
+        private readonly Dictionary<object, int> _positions = new(ReferenceEqualityComparer.Instance);
+
+        public Labels(ParameterDraws draws)
+        {
+            foreach (var block in draws.Parameters)
+            {
+                Add(block.Schema, block.Dimension);
+            }
+
+            foreach (var variable in draws.Variables)
+            {
+                Add(variable.Schema, variable.Dimension);
+            }
+        }
+
+        public List<ModelSchema> Schemas { get; } = [];
+
+        public List<Dimension> Dimensions { get; } = [];
+
+        public int PositionOf(DesignSchema schema) => _positions[schema];
+
+        public int PositionOf(Dimension dimension) => _positions[dimension];
+
+        public int PositionOf(GroupIndex groups) =>
+            Schemas.FindIndex(schema => schema.Population is null && schema.Groups[0].SharesLevels(groups));
+
+        private void Add(DesignSchema? schema, Dimension? dimension)
+        {
+            if (schema is not null && _positions.TryAdd(schema, Schemas.Count))
+            {
+                Schemas.Add(new ModelSchema(schema));
+            }
+
+            if (dimension is null || !_positions.TryAdd(dimension, Dimensions.Count))
+            {
+                return;
+            }
+
+            Dimensions.Add(dimension);
+            if (dimension.Groups is { } groups && PositionOf(groups) < 0)
+            {
+                Schemas.Add(new ModelSchema(null, [groups]));
+            }
+        }
+    }
+
+    private sealed class Writer(Utf8JsonWriter json, List<SavedArray> arrays, ParameterDraws draws, Labels labels)
+    {
+        private int[] Rows => [draws.Chains, draws.Draws];
+
+        public void Write()
+        {
+            json.WriteStartObject();
+            s_format.Write(json);
+            json.WriteString("kind", draws switch
+            {
+                PriorDraws => PriorKind,
+                Posterior => PosteriorKind,
+                UpdatedPosterior => UpdatedKind,
+                ResampledPosterior => ResampledKind,
+                _ => throw SavedFileError.Save(SavedFileError.UnknownType, "This kind of draws cannot be saved."),
+            });
+            json.WriteNumber("chains", draws.Chains);
+            json.WriteNumber("draws", draws.Draws);
+            json.WriteNumber("seed", draws.Seed);
+            json.WriteString("randomStreams", InferenceStreams.Scheme);
+            json.WriteNumber("moveCount", draws.MoveCount);
+            WriteLabels();
+            WriteVariables();
+            if (draws.Sampler is { } sampler)
+            {
+                WriteSampler(sampler);
+            }
+
+            switch (draws)
+            {
+                case UpdatedPosterior updated:
+                    WriteUpdate(updated.UpdateDiagnostics);
+                    json.WriteStartObject("weights");
+                    WriteArray<double>("rawLogWeights", "weights.rawLogWeights", draws.Importance!.Raw, Rows);
+                    WriteArray<double>("normalized", "weights.normalized", draws.Importance.Normalized, Rows);
+                    json.WriteEndObject();
+                    break;
+                case ResampledPosterior resampled:
+                    WriteUpdate(resampled.UpdateDiagnostics);
+                    WriteResampling(resampled);
+                    break;
+            }
+
+            if (draws.Lineage is { } lineage)
+            {
+                WriteArray<int>("sources", "sources", lineage.Groups, [draws.Chains, lineage.Groups.Length / draws.Chains]);
+            }
+
+            if (draws.RowIds is { } rows)
+            {
+                WriteArray<int>("rowIds", "rowIds", rows, Rows);
+            }
+
+            json.WriteEndObject();
+        }
+
+        private void WriteLabels()
+        {
+            if (labels.Schemas.Count != 0)
+            {
+                json.WriteStartArray("schemas");
+                foreach (var schema in labels.Schemas)
+                {
+                    SchemaFormat.Write(json, schema);
+                }
+
+                json.WriteEndArray();
+            }
+
+            if (labels.Dimensions.Count != 0)
+            {
+                json.WriteStartArray("dimensions");
+                foreach (var dimension in labels.Dimensions)
+                {
+                    json.WriteStartObject();
+                    json.WriteString("name", dimension.Name);
+                    json.WriteNumber("length", dimension.Length);
+                    if (dimension.Groups is { } groups)
+                    {
+                        json.WriteNumber("schema", labels.PositionOf(groups));
+                    }
+
+                    if (dimension.HasTrainingRows)
+                    {
+                        json.WriteBoolean("trainingRows", true);
+                    }
+
+                    json.WriteEndObject();
+                }
+
+                json.WriteEndArray();
+            }
+        }
+
+        private void WriteVariables()
+        {
+            var positions = new Dictionary<string, int>(StringComparer.Ordinal);
+            json.WriteStartArray("parameters");
+            foreach (var block in draws.Parameters)
+            {
+                positions.Add(block.Name, positions.Count);
+                json.WriteStartObject();
+                WriteShape(block.Name, block.Length, block.Dimension);
+                if (block.Schema is { } schema)
+                {
+                    json.WriteNumber("schema", labels.PositionOf(schema));
+                }
+
+                json.WriteString("transform", block.Transform switch
+                {
+                    ParameterTransform.Identity => Identity,
+                    ParameterTransform.Log => Log,
+                    ParameterTransform.Logit => Logit,
+                    _ => throw SavedFileError.Save(SavedFileError.UnknownType, "A parameter transform cannot be saved."),
+                });
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+            json.WriteStartArray("variables");
+            for (var i = 0; i < draws.Variables.Count; i++)
+            {
+                var variable = draws.Variables[i];
+                int[] shape = [draws.Chains, draws.Draws, variable.Length];
+                var suffix = FormattableString.Invariant($".{i}");
+                json.WriteStartObject();
+                if (variable.IsDeterministic)
+                {
+                    WriteShape(variable.Name, variable.Length, variable.Dimension);
+                }
+                else
+                {
+                    json.WriteNumber("parameter", positions[variable.Name]);
+                }
+
+                WriteArray<double>("values", "values" + suffix, variable.PackValues(), shape);
+                if (!variable.IsDeterministic &&
+                    draws.Parameters[positions[variable.Name]].Transform != ParameterTransform.Identity)
+                {
+                    WriteArray<double>("coordinates", "coordinates" + suffix, variable.PackCoordinates(), shape);
+                }
+
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+        }
+
+        private void WriteShape(string name, int length, Dimension? dimension)
+        {
+            json.WriteString("name", name);
+            json.WriteNumber("length", length);
+            if (dimension is not null)
+            {
+                json.WriteNumber("dimension", labels.PositionOf(dimension));
+            }
+        }
+
+        private void WriteSampler(SamplerDiagnostics sampler)
+        {
+            var options = sampler.Options;
+            var count = options.Chains * options.Draws;
+            var logDensity = new double[count];
+            var termination = new byte[count];
+            var depth = new int[count];
+            var steps = new int[count];
+            var acceptance = new double[count];
+            var increase = new double[count];
+            for (var i = 0; i < count; i++)
+            {
+                var (chain, draw) = Math.DivRem(i, options.Draws);
+                var record = sampler.Statistics(chain)[draw];
+                logDensity[i] = record.LogDensity;
+                termination[i] = (byte)record.Termination;
+                depth[i] = record.Depth;
+                steps[i] = record.LeapfrogSteps;
+                acceptance[i] = record.MeanAcceptance;
+                increase[i] = record.MaximumEnergyIncrease;
+            }
+
+            json.WriteStartObject("sampler");
+            json.WriteString("method", Nuts);
+            json.WriteNumber("warmup", options.Warmup);
+            json.WriteBoolean("adaptMass", options.AdaptMass);
+            SavedJson.WriteFiniteNumber(json, "targetAcceptance", options.TargetAcceptance);
+            if (options.InitialStepSize is { } size)
+            {
+                SavedJson.WriteFiniteNumber(json, "initialStepSize", size);
+            }
+
+            json.WriteNumber("maxDepth", options.MaxDepth);
+            SavedJson.WriteFiniteNumber(json, "maxEnergyIncrease", options.MaxEnergyIncrease);
+            json.WriteNumber("maxDegreeOfParallelism", options.MaxDegreeOfParallelism);
+            int[] shape = [options.Chains, options.Draws];
+            WriteArray<double>("logDensity", "sampler.logDensity", logDensity, shape);
+            WriteArray<double>("meanAcceptance", "sampler.meanAcceptance", acceptance, shape);
+            WriteArray<double>("maximumEnergyIncrease", "sampler.maximumEnergyIncrease", increase, shape);
+            WriteArray<int>("depth", "sampler.depth", depth, shape);
+            WriteArray<int>("leapfrogSteps", "sampler.leapfrogSteps", steps, shape);
+            WriteArray<byte>("termination", "sampler.termination", termination, shape);
+            json.WriteStartArray("terminations");
+            foreach (var word in s_terminations)
+            {
+                json.WriteStringValue(word);
+            }
+
+            json.WriteEndArray();
+            json.WriteEndObject();
+        }
+
+        private void WriteUpdate(UpdateDiagnostics update)
+        {
+            json.WriteStartObject("update");
+            json.WriteNumber("number", update.Update);
+            json.WriteNumber("originalDraws", update.OriginalDraws);
+            json.WriteNumber("inputDraws", update.InputDraws);
+            json.WriteNumber("outputDraws", update.OutputDraws);
+            json.WriteNumber("seed", update.Seed);
+            json.WriteBoolean("earlierWeightFailure", update.EarlierWeightFailure);
+            json.WriteEndObject();
+            var check = update.WeightCheck;
+            json.WriteStartObject("weightCheck");
+            SavedJson.WriteFiniteNumber(json, "effectiveSampleSize", check.EffectiveSampleSize);
+            SavedJson.WriteFiniteNumber(json, "maximumWeight", check.MaximumWeight);
+            SavedJson.WriteNumber(json, "paretoK", check.ParetoK);
+            SavedJson.WriteNumber(json, "threshold", check.Threshold);
+            json.WriteBoolean("smoothed", check.Smoothed);
+            json.WriteBoolean("tiedMaximum", check.HasTiedMaximum);
+            json.WriteEndObject();
+        }
+
+        private void WriteResampling(ResampledPosterior resampled)
+        {
+            json.WriteStartObject("resampling");
+            json.WriteNumber("seed", resampled.ResamplingDiagnostics.Seed);
+            json.WriteNumber("distinctAncestors", resampled.ResamplingDiagnostics.DistinctAncestors);
+            WriteArray<int>("ancestors", "resampling.ancestors", resampled.Ancestors.ToArray(), Rows);
+            json.WriteEndObject();
+            if (resampled.MoveDiagnostics is not { } moves)
+            {
+                return;
+            }
+
+            json.WriteStartObject("moves");
+            json.WriteNumber("movesPerParticle", moves.MovesPerParticle);
+            SavedJson.WriteFiniteNumber(json, "stepSize", moves.StepSize);
+            json.WriteNumber("maxDepth", moves.MaxDepth);
+            json.WriteNumber("transitions", moves.Transitions);
+            json.WriteNumber("divergences", moves.Divergences);
+            json.WriteNumber("maximumDepthHits", moves.MaximumDepthHits);
+            SavedJson.WriteFiniteNumber(json, "meanAcceptance", moves.MeanAcceptance);
+            SavedJson.WriteFiniteNumber(json, "parentAcceptanceRate", moves.ParentAcceptanceRate);
+            json.WriteNumber("distinctParents", moves.DistinctParents);
+            json.WriteNumber("rejectedStarts", moves.RejectedStarts);
+            SavedJson.WriteFiniteNumber(json, "rejectedMass", moves.RejectedMass);
+            json.WriteEndObject();
+        }
+
+        private void WriteArray<T>(string field, string name, T[] values, int[] shape) where T : unmanaged
+        {
+            SavedJson.WriteReference(json, field, name);
+            arrays.Add(SavedArray.Create<T>(name, values, shape));
+        }
+    }
+}

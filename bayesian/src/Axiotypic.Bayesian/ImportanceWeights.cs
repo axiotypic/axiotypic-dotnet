@@ -146,7 +146,7 @@ public sealed partial class UpdatedPosterior : ParameterDraws
 
     internal object? UpdateId { get; }
 
-    /// <summary>Gets the original NUTS posterior, or null when starting from prior draws.</summary>
+    /// <summary>Gets the original NUTS posterior, or null when starting from prior draws and for draws from a file.</summary>
     public Posterior? OriginalFit { get; }
     /// <summary>Gets diagnostics for the latest update.</summary>
     public UpdateDiagnostics UpdateDiagnostics { get; }
@@ -168,6 +168,10 @@ internal sealed class ImportanceWeights
 
     internal int OriginalDraws { get; }
     private bool Independent { get; }
+
+    // A file holds the results of the calculation below, so that a reload does not depend on repeating it.
+    internal ImportanceWeights(double[] raw, double[] normalized, WeightCheck check, int originalDraws, bool independent) =>
+        (Raw, Normalized, Check, OriginalDraws, Independent) = (raw, normalized, check, originalDraws, independent);
 
     internal ImportanceWeights(double[] raw, ParameterDraws source, bool smooth, CancellationToken token)
     {

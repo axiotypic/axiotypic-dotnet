@@ -1,0 +1,802 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Buffers.Binary;
+using System.Numerics.Tensors;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Serialization;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
+
+namespace Axiotypic.Bayesian;
+
+public sealed class SavedPosteriorTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    // One entry for each kind of draws and each part that a file can hold.
+    private static readonly Dictionary<string, Func<ParameterDraws>> s_examples = new()
+    {
+        ["prior"] = () => Mixed().SamplePrior(60, 11, Token),
+        ["posterior"] = () => Fit(Mixed()),
+        ["kept"] = () => Fit(Mixed()).Keep("double", "rate", "beta"),
+        ["regression"] = () => Fit(Regression()),
+        ["hierarchical"] = () => Fit(Hierarchical().Model),
+        ["marginalProcess"] = () => Fit(MarginalProcess()),
+        ["latentProcess"] = () => Fit(LatentProcess()),
+        ["weighted"] = () => Weighted(Fit(Mixed())),
+        ["weightedPrior"] = () => Weighted(Mixed().SamplePrior(60, 11, Token)),
+        ["emptyChain"] = () => Expand(Fit(Mixed()).Reweight(draw => draw.Chain == 0 ? double.NegativeInfinity : 0,
+            cancellationToken: Token)).Updated,
+        ["expanded"] = () => Expand(Weighted(Fit(Mixed()))).Updated,
+        ["resampled"] = () => Expand(Weighted(Fit(Mixed()))).Updated.Resample(5, Token),
+        ["moved"] = () => Move(Expand(Weighted(Fit(Mixed())))),
+        ["weightedParticles"] = () => Weighted(Weighted(Fit(Mixed())).Resample(5, Token)),
+        ["expandedParticles"] = () => Expand(Move(Expand(Fit(Mixed()))), "third").Updated,
+        ["failedCheck"] = () => FailedCheck().Resample(3, Token).Reweight(_ => 0, cancellationToken: Token),
+    };
+
+    public static TheoryData<string> Examples => [.. s_examples.Keys];
+
+    [Theory]
+    [MemberData(nameof(Examples))]
+    public void SummariesPredictionsAndUpdatesKeepTheirBits(string name)
+    {
+        var draws = s_examples[name]();
+        var loaded = Reload(draws);
+        AssertSame(draws, loaded);
+
+        // Each step uses the seed, the update count, the raw weights and the sources of the draws.
+        var (batch, expected) = Expand(draws, "next");
+        var (loadedBatch, actual) = Expand(loaded, "next");
+        AssertSame(expected, actual);
+        AssertSame(expected.Resample(cancellationToken: Token), actual.Resample(cancellationToken: Token));
+        AssertSame(Move((batch, expected)), Move((loadedBatch, actual)));
+        AssertSameValues(batch.Predict(expected, Token), loadedBatch.Predict(actual, Token));
+        AssertSameValues(batch.Simulate(expected, 71, Token), loadedBatch.Simulate(actual, 71, Token));
+
+        // A prediction from the draws alone needs no new evidence.
+        AssertSameValues(PredictFrom(draws), PredictFrom(loaded));
+    }
+
+    [Fact]
+    public void AFileHasTheDocumentedText()
+    {
+        var groups = GroupIndex.Create(Series.Create(["B", "A"], name: "school"), ["A", "B"]);
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 1]).Build();
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+        var scale = model.HalfNormal("scale", 1);
+        var effect = model.Parameter("effect", new Normal(0, scale), Dimension.ForGroups(groups));
+        model.Observe("y", design, beta, [0.5, 1.5], 1);
+        model.Deterministic("shifted", effect + 1);
+        var fit = model.Sample(new NutsOptions(18446744073709551615) { Chains = 2, Warmup = 5, Draws = 3 },
+            cancellationToken: Token);
+        var (manifest, arrays) = Parts(Save(fit));
+        var expected = """
+            {
+              "trainingData": "none",
+              "content": {
+                "format": "axiotypic.posterior",
+                "version": 1,
+                "kind": "posterior",
+                "chains": 2,
+                "draws": 3,
+                "seed": 18446744073709551615,
+                "randomStreams": "philox4x64-10-v1",
+                "moveCount": 0,
+                "schemas": [
+                  {
+                    "format": "axiotypic.design-schema",
+                    "version": 1,
+                    "intercept": true,
+                    "inputs": [{ "name": "x", "kind": "continuous", "type": "float64", "center": 0, "divisor": 1 }],
+                    "terms": [[0]],
+                    "columns": ["Intercept", "x"]
+                  },
+                  {
+                    "format": "axiotypic.design-schema",
+                    "version": 1,
+                    "intercept": false,
+                    "inputs": [],
+                    "terms": [],
+                    "columns": [],
+                    "groups": [{ "name": "school", "type": "string", "comparer": "ordinal", "keys": ["A", "B"] }]
+                  }
+                ],
+                "dimensions": [
+                  { "name": "coefficient", "length": 2 },
+                  { "name": "school", "length": 2, "schema": 1 }
+                ],
+                "parameters": [
+                  { "name": "beta", "length": 2, "dimension": 0, "schema": 0, "transform": "identity" },
+                  { "name": "scale", "length": 1, "transform": "log" },
+                  { "name": "effect", "length": 2, "dimension": 1, "transform": "identity" }
+                ],
+                "variables": [
+                  { "parameter": 0, "values": { "array": "values.0" } },
+                  { "parameter": 1, "values": { "array": "values.1" }, "coordinates": { "array": "coordinates.1" } },
+                  { "parameter": 2, "values": { "array": "values.2" } },
+                  { "name": "shifted", "length": 2, "dimension": 1, "values": { "array": "values.3" } }
+                ],
+                "sampler": {
+                  "method": "nuts",
+                  "warmup": 5,
+                  "adaptMass": true,
+                  "targetAcceptance": 0.8,
+                  "maxDepth": 10,
+                  "maxEnergyIncrease": 1000,
+                  "maxDegreeOfParallelism": -1,
+                  "logDensity": { "array": "sampler.logDensity" },
+                  "meanAcceptance": { "array": "sampler.meanAcceptance" },
+                  "maximumEnergyIncrease": { "array": "sampler.maximumEnergyIncrease" },
+                  "depth": { "array": "sampler.depth" },
+                  "leapfrogSteps": { "array": "sampler.leapfrogSteps" },
+                  "termination": { "array": "sampler.termination" },
+                  "terminations": ["turning", "divergence", "maximumDepth"]
+                }
+              }
+            }
+            """;
+        Assert.Equal(JsonNode.Parse(expected)!.ToJsonString(), manifest.ToJsonString());
+        Assert.Equal([2, 3, 2], arrays["values.0"].Shape);
+        Assert.Equal("F64", arrays["values.0"].Type);
+        Assert.Equal([2, 3], arrays["sampler.termination"].Shape);
+        Assert.Equal("U8", arrays["sampler.termination"].Type);
+        // The last index changes fastest.
+        Assert.Equal(fit["beta"].ChainValues(1)[0, 1],
+            BinaryPrimitives.ReadDoubleLittleEndian(arrays["values.0"].Bytes.AsSpan(((1 * 3 + 0) * 2 + 1) * 8)));
+    }
+
+    [Fact]
+    public void AnUpdatedFileHasTheDocumentedParts()
+    {
+        var moved = Move(Expand(Weighted(Fit(Mixed()))));
+        var content = Parts(Save(moved)).Manifest["content"]!.AsObject();
+        Assert.Equal(["number", "originalDraws", "inputDraws", "outputDraws", "seed", "earlierWeightFailure"],
+            Names("update"));
+        Assert.Equal(["effectiveSampleSize", "maximumWeight", "paretoK", "threshold", "smoothed", "tiedMaximum"],
+            Names("weightCheck"));
+        Assert.Equal(["seed", "distinctAncestors", "ancestors"], Names("resampling"));
+        Assert.Equal(["movesPerParticle", "stepSize", "maxDepth", "transitions", "divergences", "maximumDepthHits",
+            "meanAcceptance", "parentAcceptanceRate", "distinctParents", "rejectedStarts", "rejectedMass"], Names("moves"));
+        Assert.False(content.ContainsKey("weights"));
+        Assert.False(content.ContainsKey("rowIds"));
+        Assert.Equal(2, (int)content["moveCount"]!);
+        content = Parts(Save(Expand(Weighted(Fit(Mixed()))).Updated)).Manifest["content"]!.AsObject();
+        Assert.Equal(["rawLogWeights", "normalized"], Names("weights"));
+
+        string[] Names(string part) => [.. content[part]!.AsObject().Select(field => field.Key)];
+    }
+
+    [Fact]
+    public void TheOriginalTransitionsStayApartFromNewRows()
+    {
+        var fit = Fit(Mixed());
+        var updated = Expand(fit).Updated;
+        Assert.Same(fit.Sampler, updated.Sampler);
+        Assert.Null(Mixed().SamplePrior(3, 1, Token).Sampler);
+
+        var loaded = Reload(updated);
+        Assert.Null(loaded.OriginalFit);
+        Assert.Equal(4 * fit.Draws, loaded.Draws);
+        Assert.Equal(fit.Draws, loaded.Sampler!.Options.Draws);
+        Assert.Equal(fit.Options, loaded.Sampler.Options);
+        Assert.Equal(fit.Statistics(1).ToArray(), loaded.Sampler.Statistics(1).ToArray());
+        Assert.Equal(fit.Divergences, loaded.Sampler.Divergences);
+        Assert.Equal(fit.MaximumDepthHits, loaded.Sampler.MaximumDepthHits);
+    }
+
+    [Fact]
+    public void ADivergentTransitionSurvives()
+    {
+        // A step this large makes the squared momentum larger than a double can hold.
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(8) { Chains = 1, Warmup = 1, Draws = 40, InitialStepSize = 1e200, AdaptMass = false },
+            [[1.0]], Token);
+        Assert.Contains(fit.Statistics(0).ToArray(), record => double.IsPositiveInfinity(record.MaximumEnergyIncrease));
+        AssertSame(fit, Reload(fit));
+        Assert.True(Reload(fit).Divergences > 0);
+    }
+
+    [Fact]
+    public void AnEarlierFailedCheckStillAsksForARefit()
+    {
+        var failed = FailedCheck();
+        Assert.True(failed.UpdateDiagnostics.RefitRecommended);
+        var selected = Reload(Reload(failed).Resample(3, Token));
+        var next = Reload(selected.Reweight(_ => 0, cancellationToken: Token));
+        Assert.True(next.UpdateDiagnostics.EarlierWeightFailure);
+        Assert.True(next.UpdateDiagnostics.RefitRecommended);
+    }
+
+    [Fact]
+    public void ReorderedGroupsMapToTheirEffectsAndOtherKeysAreRejected()
+    {
+        var (model, groups, slopes) = Hierarchical();
+        var fit = Fit(model);
+        var loaded = Reload(fit);
+        var intercepts = loaded["school.intercept.effect"];
+        var saved = Assert.IsType<GroupIndex<string>>(intercepts.Dimension!.Groups);
+        Assert.Equal(["C", "A", "B"], saved.Keys);
+        Assert.True(saved.SharesLevels(loaded["school.slope.effect"].Dimension!.Groups!));
+        Assert.Equal(0, saved.RowCount);
+
+        // Rows in another order, for some of the schools, with the training schema for the columns.
+        string[] keys = ["B", "C", "B"];
+        double[] ages = [2, -1, 0.5];
+        var expected = Predict(fit, groups.Map(keys));
+        AssertSameValues(expected, Predict(loaded, saved.Map(keys)));
+        for (var draw = 0; draw < fit.Draws; draw++)
+        {
+            var row = fit.GetDraw(1, draw);
+            var value = row["beta", 0] + row["school.intercept.effect", 2] + (2 * (row["beta", 1] + row["school.slope.effect", 2]));
+            Assert.Equal(value, expected["eta"].ChainValues(1)[draw, 0], 12);
+        }
+
+        Assert.Contains("unknown group 'school' at row 1",
+            Assert.Throws<ArgumentException>(() => saved.Map(["A", "D"])).Message, StringComparison.Ordinal);
+        Assert.Contains("Missing or unknown group 'school' at row 0",
+            Assert.Throws<ArgumentException>(() => saved.Map([null!, "A"])).Message, StringComparison.Ordinal);
+
+        // The file has no training rows, and the groups of another fit are not the saved ones.
+        var batch = loaded.BeginUpdate();
+        var error = Assert.Throws<InvalidOperationException>(() => Functions.ByRow(saved, batch.Fitted("school.slope.effect")));
+        Assert.StartsWith("TrainingDataRequired. ", error.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>(() => Functions.ByRow(groups.Map(keys), batch.Fitted("school.slope.effect")));
+
+        Predictions Predict(Posterior draws, GroupIndex<string> rows)
+        {
+            ReadOnlyDataFrame frame = [ReadOnlySeries.Create(ages, name: "age")];
+            var schema = draws["beta"].Schema!;
+            Assert.Equal(slopes.Columns.Select(column => column.DisplayName), schema.Columns.Select(column => column.DisplayName));
+            var design = schema.Transform(frame);
+            var next = draws.BeginUpdate();
+            var eta = Functions.Dot(design, next.FittedCoefficients("beta"))
+                + Functions.ByRow(rows, next.Fitted("school.intercept.effect"))
+                + (Functions.ByRow(rows, next.Fitted("school.slope.effect")) * Functions.DesignColumn(design, schema.Columns[1]));
+            next.Deterministic("eta", eta);
+            next.Outcome("next", new Normal(eta, 1), rows.RowCount);
+            return next.Predict(draws, Token);
+        }
+    }
+
+    [Fact]
+    public void DimensionsWithEqualNamesKeepTheirOwnGroups()
+    {
+        var model = new Model();
+        var (first, second) = (Groups(), Groups());
+        model.Parameter("a", new Normal(0, 1), Dimension.ForGroups(first));
+        model.Parameter("b", new Normal(0, 1), Dimension.ForGroups(second));
+        model.Parameter("c", new Normal(0, 1), Dimension.ForGroups(first));
+        var loaded = Reload(model.SamplePrior(4, 2, Token));
+        var groups = loaded["a"].Dimension!.Groups!;
+        Assert.True(groups.SharesLevels(loaded["c"].Dimension!.Groups!));
+        Assert.False(groups.SharesLevels(loaded["b"].Dimension!.Groups!));
+
+        static GroupIndex<int> Groups() => GroupIndex.Create(Series.Create([3, 1], name: "g"), [1, 2, 3]);
+    }
+
+    [Fact]
+    public void AnOperationThatNeedsTheDataSaysSo()
+    {
+        var model = Mixed();
+        var fit = Fit(model);
+        _ = model.LogLikelihood(fit, "y", Token);
+        foreach (var draws in new[] { Reload(fit), Reload(fit).Keep("beta", "scale", "rate") })
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => model.LogLikelihood(draws, "y", Token));
+            Assert.StartsWith("TrainingDataRequired. ", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void AFileSaysWhetherItHasAValueForEachRow()
+    {
+        var latent = Fit(LatentProcess());
+        Assert.Equal(SavedTrainingData.Derived, latent.TrainingData);
+        Assert.Equal(SavedTrainingData.Derived, Reload(latent).TrainingData);
+        Assert.Equal("derived", (string)Parts(Save(latent)).Manifest["trainingData"]!);
+        Assert.Equal(SavedTrainingData.None, latent.Keep("length", "curve.z").TrainingData);
+        Assert.Equal(SavedTrainingData.None, Fit(MarginalProcess()).TrainingData);
+        AssertWord("InvalidValue", Change(Save(latent), (manifest, _) => manifest["trainingData"] = "none"));
+        AssertWord("InvalidValue", Change(Save(Fit(Mixed())), (manifest, _) => manifest["trainingData"] = "derived"));
+    }
+
+    [Fact]
+    public void LoadChecksTheKindOfDraws()
+    {
+        var fit = Fit(Mixed());
+        var bytes = Save(fit);
+        Assert.IsType<Posterior>(Load<ParameterDraws>(bytes));
+        AssertWord("UnsupportedContent", () => Load<UpdatedPosterior>(bytes));
+        AssertWord("UnsupportedContent", () => Load<Posterior>(Save(fit.Reweight(_ => 0, cancellationToken: Token))));
+    }
+
+    [Fact]
+    public void WhatHasNoSavedFormFailsBeforeTheFirstByte()
+    {
+        var ignoreCase = Series.Create(["a", "b"], name: "g",
+            categories: new CategorySet<string>(new HashSet<string>(StringComparer.InvariantCultureIgnoreCase) { "a", "b" }));
+        AssertNotSaved("UnsupportedComparer", GroupPrior(GroupIndex.Create(ignoreCase)));
+        AssertNotSaved("UnknownType", GroupPrior(GroupIndex.Create(Series.Create([1.5], name: "g"), [1.5])));
+        var model = new Model();
+        model.Parameter("a\ud800", new Normal(0, 1));
+        AssertNotSaved("InvalidText", model.SamplePrior(2, 1, Token));
+        var prior = Mixed().SamplePrior(2, 1, Token);
+        AssertNotSaved("LimitExceeded", prior, new SavedFileLimits { MaxFileBytes = 100 });
+        AssertNotSaved("LimitExceeded", prior, new SavedFileLimits { MaxArrays = 4 });
+        Assert.Throws<ArgumentNullException>(() => prior.Save(null!));
+
+        static PriorDraws GroupPrior(GroupIndex groups)
+        {
+            var model = new Model();
+            model.Parameter("a", new Normal(0, 1), Dimension.ForGroups(groups));
+            return model.SamplePrior(2, 1, Token);
+        }
+
+        static void AssertNotSaved(string word, ParameterDraws draws, SavedFileLimits? limits = null)
+        {
+            using var stream = new MemoryStream();
+            var error = Assert.Throws<NotSupportedException>(() => draws.Save(stream, limits));
+            Assert.StartsWith(word + ". ", error.Message, StringComparison.Ordinal);
+            Assert.Equal(0, stream.Length);
+        }
+    }
+
+    [Fact]
+    public void ACutOrChangedFileFails()
+    {
+        var model = new Model();
+        model.HalfNormal("scale", 1);
+        var bytes = Save(model.Sample(new NutsOptions(1) { Chains = 1, Warmup = 2, Draws = 2 }, cancellationToken: Token)
+            .Reweight(_ => 0, cancellationToken: Token));
+        for (var length = 0; length < bytes.Length; length++)
+        {
+            AssertWord("Truncated", () => Load<ParameterDraws>(bytes[..length]));
+        }
+
+        AssertWord("TrailingData", () => Load<ParameterDraws>([.. bytes, 0]));
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            var changed = bytes.ToArray();
+            changed[i] ^= 1;
+            Assert.Throws<FormatException>(() => Load<ParameterDraws>(changed));
+        }
+
+        changedLast(bytes);
+        AssertWord("LimitExceeded", () => ParameterDraws.Load<ParameterDraws>(new MemoryStream(bytes),
+            new SavedFileLimits { MaxFileBytes = bytes.Length - 1 }));
+
+        static void changedLast(byte[] bytes)
+        {
+            var changed = bytes.ToArray();
+            changed[^1] ^= 1;
+            AssertWord("Damaged", () => Load<ParameterDraws>(changed));
+        }
+    }
+
+    [Theory]
+    [InlineData("posterior", "UnknownFormat", "", "format", "\"axiotypic.pipeline\"")]
+    [InlineData("posterior", "UnknownVersion", "", "version", "2")]
+    [InlineData("posterior", "UnknownField", "", "extra", "1")]
+    [InlineData("posterior", "MissingField", "", "sampler", null)]
+    [InlineData("posterior", "MissingField", "", "seed", null)]
+    [InlineData("posterior", "UnknownType", "", "kind", "\"other\"")]
+    [InlineData("posterior", "UnknownType", "", "randomStreams", "\"other\"")]
+    [InlineData("posterior", "InvalidValue", "", "seed", "-1")]
+    [InlineData("posterior", "InvalidValue", "", "seed", "1e3")]
+    [InlineData("posterior", "InvalidValue", "", "chains", "0")]
+    [InlineData("posterior", "InvalidValue", "", "moveCount", "1")]
+    [InlineData("posterior", "InvalidReference", "", "variables", "[]")]
+    [InlineData("posterior", "InvalidValue", "", "update", "{}")]
+    [InlineData("posterior", "DimensionMismatch", "", "draws", "19")]
+    [InlineData("posterior", "DimensionMismatch", "", "chains", "2147483647")]
+    [InlineData("posterior", "UnknownType", "parameters.0", "transform", "\"other\"")]
+    [InlineData("posterior", "UnknownField", "parameters.0", "offset", "0")]
+    [InlineData("posterior", "InvalidValue", "parameters.0", "name", "\" \"")]
+    [InlineData("posterior", "InvalidValue", "parameters.0", "name", "\"rate\"")]
+    [InlineData("posterior", "InvalidValue", "parameters.0", "name", "\"double\"")]
+    [InlineData("posterior", "DimensionMismatch", "parameters.0", "length", "3")]
+    [InlineData("posterior", "DimensionMismatch", "parameters.0", "dimension", "9")]
+    [InlineData("posterior", "InvalidValue", "parameters.0", "transform", "\"log\"")]
+    [InlineData("posterior", "InvalidValue", "parameters.1", "transform", "\"identity\"")]
+    [InlineData("posterior", "DimensionMismatch", "dimensions.0", "length", "3")]
+    [InlineData("posterior", "InvalidValue", "dimensions.0", "trainingRows", "false")]
+    [InlineData("posterior", "DimensionMismatch", "variables.0", "parameter", "1")]
+    [InlineData("posterior", "DimensionMismatch", "variables.0", "parameter", "-1")]
+    [InlineData("posterior", "InvalidReference", "variables.0", "values", "{\"array\":\"values.1\"}")]
+    [InlineData("posterior", "UnknownType", "sampler", "method", "\"other\"")]
+    [InlineData("posterior", "InvalidValue", "sampler", "targetAcceptance", "1")]
+    [InlineData("posterior", "InvalidValue", "sampler", "maxDepth", "31")]
+    [InlineData("posterior", "InvalidValue", "sampler", "maxDepth", "0")]
+    [InlineData("posterior", "InvalidValue", "sampler", "initialStepSize", "0")]
+    [InlineData("posterior", "InvalidValue", "sampler", "maxEnergyIncrease", "1e999")]
+    [InlineData("posterior", "InvalidValue", "sampler", "maxDegreeOfParallelism", "0")]
+    [InlineData("posterior", "InvalidValue", "sampler", "maxDegreeOfParallelism", "-2")]
+    [InlineData("posterior", "InvalidValue", "sampler", "warmup", "0")]
+    [InlineData("posterior", "UnknownType", "sampler", "terminations", "[\"other\"]")]
+    [InlineData("posterior", "InvalidValue", "sampler", "terminations", "[\"turning\",\"turning\"]")]
+    [InlineData("posterior", "InvalidValue", "sampler", "terminations", "[]")]
+    [InlineData("prior", "InvalidValue", "", "kind", "\"updated\"", "MissingField")]
+    [InlineData("hierarchical", "InvalidValue", "parameters.0", "schema", "1")]
+    [InlineData("hierarchical", "DimensionMismatch", "schemas.0", "columns", "[\"a\"]")]
+    [InlineData("hierarchical", "InvalidValue", "dimensions.2", "schema", "0")]
+    [InlineData("hierarchical", "DimensionMismatch", "dimensions.2", "name", "\"other\"")]
+    [InlineData("hierarchical", "InvalidValue", "dimensions.2", "trainingRows", "true")]
+    [InlineData("expanded", "DimensionMismatch", "update", "originalDraws", "7")]
+    [InlineData("expanded", "DimensionMismatch", "update", "outputDraws", "160")]
+    [InlineData("expanded", "InvalidValue", "update", "number", "0")]
+    [InlineData("expanded", "InvalidValue", "update", "number", "4294967296")]
+    [InlineData("expanded", "InvalidValue", "weightCheck", "effectiveSampleSize", "\"NaN\"")]
+    [InlineData("expanded", "InvalidValue", "weightCheck", "paretoK", "\"other\"")]
+    [InlineData("expanded", "MissingField", "", "weights", null)]
+    [InlineData("expanded", "InvalidValue", "", "moves", "{}")]
+    [InlineData("moved", "DimensionMismatch", "moves", "transitions", "1")]
+    [InlineData("moved", "InvalidValue", "moves", "rejectedMass", "2")]
+    [InlineData("moved", "InvalidValue", "moves", "distinctParents", "0")]
+    [InlineData("moved", "InvalidValue", "resampling", "distinctAncestors", "41")]
+    [InlineData("moved", "InvalidValue", "", "moveCount", "1")]
+    [InlineData("moved", "MissingField", "", "moves", null)]
+    public void AChangedManifestFailsWithItsWord(string example, string word, string path, string field, string? json,
+        string? other = null)
+    {
+        var bytes = Save(s_examples[example]());
+        AssertWord(other ?? word, Change(bytes, (manifest, arrays) =>
+        {
+            JsonNode target = manifest["content"]!;
+            foreach (var part in path.Split('.', StringSplitOptions.RemoveEmptyEntries))
+            {
+                target = int.TryParse(part, out var index) ? target[index]! : target[part]!;
+            }
+
+            if (json is null)
+            {
+                Remove(target[field], arrays);
+                target.AsObject().Remove(field);
+            }
+            else
+            {
+                target[field] = JsonNode.Parse(json);
+            }
+        }));
+
+        // A part that goes takes its arrays with it. Otherwise the check of the references fails first.
+        static void Remove(JsonNode? node, Dictionary<string, FileArray> arrays)
+        {
+            if (node is JsonObject part)
+            {
+                foreach (var (name, child) in part)
+                {
+                    if (name == "array")
+                    {
+                        arrays.Remove((string)child!);
+                    }
+
+                    Remove(child, arrays);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void ALabelThatNothingUsesFails()
+    {
+        var bytes = Save(Fit(Mixed()));
+        AssertWord("InvalidValue", Change(bytes, (manifest, _) =>
+            manifest["content"]!["dimensions"]!.AsArray().Add(JsonNode.Parse("""{"name":"unused","length":1}"""))));
+        AssertWord("InvalidValue", Change(bytes, (manifest, _) => manifest["content"]!["schemas"] = JsonNode.Parse(
+            """
+            [{"format":"axiotypic.design-schema","version":1,"intercept":true,"inputs":[],"terms":[],"columns":["Intercept"]}]
+            """)));
+        AssertWord("UnknownVersion", Change(Save(Fit(Regression())), (manifest, _) =>
+            manifest["content"]!["schemas"]![0]!["version"] = 2));
+    }
+
+    [Theory]
+    [InlineData("posterior", "values.0", double.NaN)]
+    [InlineData("posterior", "values.0", double.PositiveInfinity)]
+    [InlineData("posterior", "values.1", 0.0)]
+    [InlineData("posterior", "values.2", 1.5)]
+    [InlineData("posterior", "coordinates.1", double.NaN)]
+    [InlineData("posterior", "sampler.logDensity", double.NegativeInfinity)]
+    [InlineData("posterior", "sampler.meanAcceptance", 1.5)]
+    [InlineData("posterior", "sampler.maximumEnergyIncrease", -1.0)]
+    [InlineData("posterior", "sampler.maximumEnergyIncrease", double.NaN)]
+    [InlineData("posterior", "sampler.depth", 11)]
+    [InlineData("posterior", "sampler.leapfrogSteps", 0)]
+    [InlineData("posterior", "sampler.termination", 3)]
+    [InlineData("expanded", "weights.rawLogWeights", double.NaN)]
+    [InlineData("expanded", "weights.rawLogWeights", double.PositiveInfinity)]
+    [InlineData("expanded", "weights.normalized", -0.5)]
+    [InlineData("expanded", "weights.normalized", 0.5)]
+    [InlineData("expanded", "weights.normalized", double.NaN)]
+    [InlineData("moved", "sources", 1)]
+    [InlineData("moved", "resampling.ancestors", 160)]
+    [InlineData("resampled", "rowIds", -1)]
+    public void AnArrayWithABadValueFails(string example, string name, object value)
+    {
+        AssertWord("InvalidValue", Change(Save(s_examples[example]()), (_, arrays) =>
+        {
+            var bytes = arrays[name].Bytes;
+            switch (value)
+            {
+                case double number:
+                    BinaryPrimitives.WriteDoubleLittleEndian(bytes, number);
+                    break;
+                case int number when arrays[name].Type == "I32":
+                    BinaryPrimitives.WriteInt32LittleEndian(bytes, number);
+                    break;
+                case int number:
+                    bytes[0] = (byte)number;
+                    break;
+            }
+        }));
+    }
+
+    [Fact]
+    public void AnExcludedDrawCanHaveNoValueButOthersCannot()
+    {
+        var updated = Expand(Weighted(Fit(Mixed()))).Updated;
+        Assert.True(double.IsNaN(updated["added"].ChainValues(0)[0, 0]));
+        var bytes = Save(updated);
+        var index = updated.Variables.ToList().FindIndex(variable => variable.Name == "added");
+        AssertWord("InvalidValue", Change(bytes, (_, arrays) =>
+            BinaryPrimitives.WriteDoubleLittleEndian(arrays[$"values.{index}"].Bytes, double.PositiveInfinity)));
+        AssertWord("InvalidValue", Change(bytes, (_, arrays) =>
+            BinaryPrimitives.WriteDoubleLittleEndian(arrays[$"values.{index}"].Bytes.AsSpan(^8), double.NaN)));
+    }
+
+    [Fact]
+    public void ADamagedFileGivesNoOtherException()
+    {
+        // The checksum is correct each time, so the checks of the format must find the damage or accept the value.
+        var random = new Philox(20261223);
+        foreach (var name in new[] { "posterior", "hierarchical", "expanded", "moved", "weightedParticles" })
+        {
+            var bytes = Save(s_examples[name]());
+            for (var i = 0; i < 300; i++)
+            {
+                var changed = Change(bytes, (_, arrays) =>
+                {
+                    var array = arrays.ElementAt(random.NextInt32(arrays.Count)).Value.Bytes;
+                    array[random.NextInt32(array.Length)] ^= (byte)(1 << random.NextInt32(8));
+                });
+                try
+                {
+                    _ = changed();
+                }
+                catch (FormatException)
+                {
+                }
+            }
+        }
+    }
+
+    // A real, a positive and a probability parameter, so that every transform occurs, with a calculation.
+    private static Model Mixed()
+    {
+        var model = new Model();
+        var beta = model.Parameter("beta", new Normal(0, 1), new Dimension("item", 2));
+        var scale = model.HalfNormal("scale", 1);
+        var rate = model.Beta("rate", 2, 3);
+        model.Deterministic("double", 2 * beta);
+        model.Observe("y", new Normal(beta + rate, scale), [0.4, -0.7]);
+        return model;
+    }
+
+    private static Model Regression()
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 2, 4]).Build();
+        var model = new Model();
+        var beta = model.Coefficients("β", design.Schema, new Normal(0, 2));
+        model.Observe("y", design, beta, [0.1, 0.9, 3.2, 5.1], model.HalfNormal("sigma", 1));
+        return model;
+    }
+
+    private static (Model Model, GroupIndex<string> Groups, DesignSchema Schema) Hierarchical()
+    {
+        var age = Series.Create([-1d, -1, 0, 1, 1, 0], name: "age");
+        var school = Series.Create(["B", "A", "C", "B", "C", "A"], name: "school",
+            categories: new CategorySet<string>(["C", "A", "B"], ordered: true));
+        var line = Intercept + age;
+        var spec = Binomial(Series.Create([3, 4, 5, 7, 8, 5], name: "successes"), 10).On(line + (line | school));
+        var model = new Model();
+        var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
+        var effects = model.GroupEffects("school", spec.Varying[0],
+            GaussianGroupPrior.Correlated([new HalfNormal(1), new HalfNormal(0.5)], CorrelationPrior.Lkj(2)));
+        model.Observe("successes", spec, beta, varying: [effects]);
+        return (model, (GroupIndex<string>)spec.Varying[0].Groups, spec.Design.Schema);
+    }
+
+    private static Model MarginalProcess()
+    {
+        var model = new Model();
+        model.ObserveGaussianProcess("y", [-1, 0, 0.5, 2], [0.2, -0.3, 0.1, 0.8], model.HalfNormal("length", 1),
+            model.HalfNormal("variance", 1), model.HalfNormal("noise", 0.5));
+        return model;
+    }
+
+    private static Model LatentProcess()
+    {
+        var model = new Model();
+        var curve = model.GaussianProcess("curve", [-1, 0, 0, 2], model.HalfNormal("length", 1), 1, jitter: 1e-6);
+        model.Observe("y", new Normal(curve.Values, 0.5), [0.2, -0.3, 0.1, 0.8]);
+        return model;
+    }
+
+    private static Posterior Fit(Model model) =>
+        model.Sample(new NutsOptions(7) { Chains = 2, Warmup = 30, Draws = 20 }, cancellationToken: Token);
+
+    // Excludes the first draw, and gives the others unequal weights.
+    private static UpdatedPosterior Weighted(ParameterDraws draws) => draws.Reweight(
+        draw => draw is { Chain: 0, Draw: 0 } ? double.NegativeInfinity : 0.3 * draw[draws.Variables[0].Name, 0],
+        cancellationToken: Token);
+
+    private static UpdatedPosterior FailedCheck() =>
+        Fit(Mixed()).Reweight(draw => 60.0 * draw["beta", 0], cancellationToken: Token);
+
+    private static (UpdateModel Batch, UpdatedPosterior Updated) Expand(ParameterDraws draws, string name = "added")
+    {
+        var batch = draws.BeginUpdate();
+        batch.RetainAll();
+        var center = Functions.Sum(batch.Fitted(draws.Variables[0].Name));
+        var width = batch.HalfNormal(name + ".width", 1);
+        var share = batch.Beta(name + ".share", 2, 2);
+        var added = batch.Parameter(name, new Normal(0.1 * center, width));
+        batch.Deterministic(name + ".sum", added + share);
+        batch.Observe(name + ".y", new Normal(added + share, 1), [0.3]);
+        batch.Outcome(name + ".next", new Normal(added, 1), 2);
+        return (batch, batch.Update(4, cancellationToken: Token));
+    }
+
+    private static ResampledPosterior Move((UpdateModel Batch, UpdatedPosterior Updated) step) =>
+        step.Batch.ResampleAndMove(step.Updated, 2, 0.2, cancellationToken: Token);
+
+    private static Predictions PredictFrom(ParameterDraws draws)
+    {
+        var batch = draws.BeginUpdate();
+        batch.Outcome("future", new Normal(batch.Fitted(draws.Variables[^1].Name), 1), draws.Variables[^1].Length);
+        return batch.Simulate(draws, 33, Token);
+    }
+
+    private static byte[] Save(ParameterDraws draws)
+    {
+        using var stream = new MemoryStream();
+        draws.Save(stream);
+        return stream.ToArray();
+    }
+
+    private static TDraws Load<TDraws>(byte[] bytes) where TDraws : ParameterDraws =>
+        ParameterDraws.Load<TDraws>(new MemoryStream(bytes, writable: false));
+
+    private static TDraws Reload<TDraws>(TDraws draws) where TDraws : ParameterDraws
+    {
+        var bytes = Save(draws);
+        var loaded = Load<TDraws>(bytes);
+        Assert.Equal(bytes, Save(loaded));
+        return loaded;
+    }
+
+    // The file covers the internal state, so equal files mean equal state. The rest checks what a caller sees.
+    private static void AssertSame(ParameterDraws expected, ParameterDraws actual)
+    {
+        Assert.Equal(expected.GetType(), actual.GetType());
+        Assert.Equal(Save(expected), Save(actual));
+        Assert.Equal((expected.Seed, expected.UpdateCount, expected.MoveCount), (actual.Seed, actual.UpdateCount, actual.MoveCount));
+        AssertSameValues(expected, actual);
+        Assert.Equal(expected.Sampler?.Options, actual.Sampler?.Options);
+        for (var chain = 0; chain < expected.Sampler?.Options.Chains; chain++)
+        {
+            Assert.Equal(expected.Sampler.Statistics(chain).ToArray(), actual.Sampler!.Statistics(chain).ToArray());
+        }
+
+        switch (expected, actual)
+        {
+            case (UpdatedPosterior first, UpdatedPosterior second):
+                Assert.Equal(first.UpdateDiagnostics, second.UpdateDiagnostics);
+                Assert.Equal(Bits(Flat(first.RawLogWeights())), Bits(Flat(second.RawLogWeights())));
+                break;
+            case (ResampledPosterior first, ResampledPosterior second):
+                Assert.Equal(first.UpdateDiagnostics, second.UpdateDiagnostics);
+                Assert.Equal(first.ResamplingDiagnostics, second.ResamplingDiagnostics);
+                Assert.Equal(first.MoveDiagnostics, second.MoveDiagnostics);
+                Assert.Equal(first.Ancestors.ToArray(), second.Ancestors.ToArray());
+                break;
+        }
+    }
+
+    private static void AssertSameValues(DrawSet expected, DrawSet actual)
+    {
+        Assert.Equal(Bits(expected.Weights()), Bits(actual.Weights()));
+        Assert.Equal(expected.Summary(), actual.Summary());
+        Assert.Equal(expected.Variables.Count, actual.Variables.Count);
+        foreach (var (first, second) in expected.Variables.Zip(actual.Variables))
+        {
+            Assert.Equal((first.Name, first.Length, first.IsDeterministic), (second.Name, second.Length, second.IsDeterministic));
+            Assert.Equal((first.Dimension?.Name, first.Dimension?.Length), (second.Dimension?.Name, second.Dimension?.Length));
+            for (var element = 0; element < first.Length; element++)
+            {
+                Assert.Equal(Bits(first.Draws(element)), Bits(second.Draws(element)));
+            }
+        }
+    }
+
+    private static double[] Flat(ReadOnlyTensorSpan<double> values)
+    {
+        var flat = new double[values.FlattenedLength];
+        values.FlattenTo(flat);
+        return flat;
+    }
+
+    private static long[] Bits(double[] values) => Array.ConvertAll(values, BitConverter.DoubleToInt64Bits);
+
+    private static void AssertWord(string word, Func<object> load)
+    {
+        var error = Assert.Throws<FormatException>(load);
+        Assert.StartsWith(word + ". ", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Makes a file with a correct layout and checksum from the changed parts of another.</summary>
+    private static Func<ParameterDraws> Change(byte[] bytes, Action<JsonObject, Dictionary<string, FileArray>> change)
+    {
+        var (manifest, arrays) = Parts(bytes);
+        change(manifest, arrays);
+        var text = Pad(manifest.ToJsonString());
+        var header = new JsonObject { ["__metadata__"] = new JsonObject { ["axiotypic"] = "1" } };
+        var position = 0;
+        Add("manifest", new FileArray("U8", [text.Length], text));
+        foreach (var (name, array) in arrays)
+        {
+            Add(name, array);
+        }
+
+        Add("sha256", new FileArray("U8", [32], new byte[32]));
+        var head = Pad(header.ToJsonString());
+        var length = new byte[8];
+        BinaryPrimitives.WriteInt64LittleEndian(length, head.Length);
+        byte[] body = [.. length, .. head, .. text, .. arrays.Values.SelectMany(array => array.Bytes)];
+        byte[] file = [.. body, .. SHA256.HashData(body)];
+        return () => Load<ParameterDraws>(file);
+
+        void Add(string name, FileArray array)
+        {
+            header[name] = new JsonObject
+            {
+                ["dtype"] = array.Type,
+                ["shape"] = new JsonArray([.. array.Shape.Select(size => JsonValue.Create(size))]),
+                ["data_offsets"] = new JsonArray(position, position += array.Bytes.Length),
+            };
+        }
+
+        static byte[] Pad(string json)
+        {
+            var bytes = Encoding.UTF8.GetBytes(json);
+            return [.. bytes, .. Enumerable.Repeat((byte)' ', (8 - (bytes.Length % 8)) % 8)];
+        }
+    }
+
+    private static (JsonObject Manifest, Dictionary<string, FileArray> Arrays) Parts(byte[] bytes)
+    {
+        var headerLength = (int)BinaryPrimitives.ReadInt64LittleEndian(bytes);
+        var header = JsonNode.Parse(bytes.AsSpan(8, headerLength))!.AsObject();
+        var arrays = new Dictionary<string, FileArray>();
+        foreach (var (name, entry) in header.Skip(1))
+        {
+            var start = 8 + headerLength;
+            var values = bytes[(start + (int)entry!["data_offsets"]![0]!)..(start + (int)entry["data_offsets"]![1]!)];
+            arrays.Add(name, new((string)entry["dtype"]!, [.. entry["shape"]!.AsArray().Select(size => (int)size!)], values));
+        }
+
+        var manifest = JsonNode.Parse(arrays["manifest"].Bytes)!.AsObject();
+        arrays.Remove("manifest");
+        arrays.Remove("sha256");
+        return (manifest, arrays);
+    }
+
+    private sealed record FileArray(string Type, int[] Shape, byte[] Bytes);
+}
