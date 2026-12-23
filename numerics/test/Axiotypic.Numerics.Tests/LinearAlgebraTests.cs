@@ -78,6 +78,17 @@ public sealed class LinearAlgebraTests
         Assert.Equal(Math.Sqrt(32), Math.Abs(qr.GetR()[0] / scale), 1e-14);
     }
 
+    [Theory]
+    [InlineData(10_000, 1.5e-156)]
+    [InlineData(1_000_000, 1.5e-157)]
+    public void NormKeepsItsPrecisionWhenSubnormalSquaresHaveANormalSum(int length, double value)
+    {
+        var values = new double[length];
+        Array.Fill(values, value);
+        var expected = value * Math.Sqrt(length);
+        Assert.Equal(expected, DenseMatrix.Norm(values), 1e-15 * expected);
+    }
+
     [Fact]
     public void OverflowingProjectionPreservesUnaffectedCoordinates()
     {

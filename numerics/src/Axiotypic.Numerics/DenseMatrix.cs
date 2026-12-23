@@ -183,7 +183,9 @@ internal static class DenseMatrix
     public static double Norm(ReadOnlySpan<double> values)
     {
         var squares = TensorPrimitives.Dot(values, values);
-        if (double.IsNormal(squares))
+        // Many squares can each round below the normal range and still have a normal sum. Above this
+        // limit, what they lose is insignificant for a span of any length.
+        if (squares > 1e-290 && double.IsFinite(squares))
         {
             return Math.Sqrt(squares);
         }
