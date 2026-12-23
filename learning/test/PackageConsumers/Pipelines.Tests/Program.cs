@@ -56,7 +56,7 @@ Near("float query", 4.5, numeric.Predict(Matrix([2f], 1))[0]);
 Near("decimal query", 4.5, numeric.Predict(Matrix([2m], 1))[0]);
 
 // Leave one row out. The other two targets have means 4, 2.5 and 2.5.
-var options = new FitOptions(seed: 42, maxDegreeOfParallelism: 2);
+var options = new FitOptions { Seed = 42, MaxDegreeOfParallelism = 2 };
 var report = Validation.CrossValidate(start.Then(Regressors.Mean()), x, y, Splits.KFold(3, shuffle: false),
     Metrics.RootMeanSquaredError, options);
 Near("held-out prediction", 4, report.Predictions[0]);
