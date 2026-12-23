@@ -164,8 +164,9 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
         Assert.Equal("north/worker-1", owner);
         Assert.StartsWith("orders-searchcosmos.test_", (string)Lease()["id"]!, StringComparison.Ordinal);
 
-        // Stopping gives the lease up, so that another instance can take it at once.
-        Assert.Null(LeaseOwner());
+        // Stopping gives the lease up, so that another instance can take it without waiting for it to expire. The SDK
+        // does not always wait for the release when it stops.
+        await TestHost.WaitUntilAsync(() => LeaseOwner() is null);
     }
 
     [Fact]
