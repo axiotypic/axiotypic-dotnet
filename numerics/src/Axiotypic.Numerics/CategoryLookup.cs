@@ -15,7 +15,10 @@ public sealed class CategoryLookup<T> where T : notnull, IEquatable<T>
 
     /// <summary>Snapshots explicit keys, rejecting missing or equivalent keys.</summary>
     public CategoryLookup(ReadOnlySpan<T> keys, IEqualityComparer<T>? comparer = null)
-        : this(keys, new CategoryComparers<T>(comparer ?? EqualityComparer<T>.Default), null)
+        : this(
+            keys,
+            new CategoryComparers<T>(comparer ?? SeededEqualityComparer<T>.Instance ?? EqualityComparer<T>.Default),
+            null)
     {
     }
 
@@ -50,7 +53,7 @@ public sealed class CategoryLookup<T> where T : notnull, IEquatable<T>
 
         _comparers = comparers;
         _positions = comparers.Sort is null
-            ? new Dictionary<T, int>(keys.Length, comparers.Equality)
+            ? new Dictionary<T, int>(keys.Length, comparers.GetTableEquality(keys.Length))
             : new SortedDictionary<T, int>(comparers.Sort);
         var snapshot = keys.ToArray();
         for (var i = 0; i < snapshot.Length; i++)

@@ -13,8 +13,16 @@ namespace Axiotypic.Numerics;
 internal static class CategoryValidation
 {
     public static void ThrowIfNotCategory<T>(ReadOnlySpan<T> values, IReadOnlySet<T> categories)
+        where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(categories);
+
+        // With several values for each category, a copy that uses the default hash soon saves more time than it takes.
+        var comparers = CategorySet.GetComparers(categories);
+        if (values.Length / 4 > categories.Count && comparers.GetTableEquality(categories.Count) != comparers.Equality)
+        {
+            categories = new HashSet<T>(categories);
+        }
 
         foreach (var value in values)
         {

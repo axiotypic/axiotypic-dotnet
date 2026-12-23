@@ -117,8 +117,10 @@ public static partial class SeriesPrimitives
     {
         // An unordered set gives no positions, so they are taken from the order in which it lists
         // its categories. The key is a struct so that an unordered set can list null.
-        var (equality, sort, _) = CategorySet.GetComparers(categories);
-        hiddenComparer = equality is null && sort is null;
+        var comparers = CategorySet.GetComparers(categories);
+        var sort = comparers.Sort;
+        hiddenComparer = comparers.Equality is null && sort is null;
+        var equality = comparers.GetTableEquality(categories.Count);
         IDictionary<CategoryKey<T>, int> positions = sort is null
             ? new Dictionary<CategoryKey<T>, int>(categories.Count,
                 equality is null || equality == EqualityComparer<T>.Default ? null : new CategoryKeyComparer<T>(equality))

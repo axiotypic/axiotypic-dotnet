@@ -85,6 +85,55 @@ public class SeededEqualityComparerTests
     }
 
     [Fact]
+    public void CategoriesThatStandAlone_AndKeysOfALookup_AreSpread()
+    {
+        var json = JsonSerializer.Serialize(s_equalHalves);
+        var categories = JsonSerializer.Deserialize<CategorySet<long>>(json)!;
+        AssertSpread(categories.Comparers);
+        AssertSpread(categories.Copy().Comparers);
+        AssertSpread(new CategoryLookup<long>(s_equalHalves).Comparers);
+        AssertSpread(new CategoryLookup<long>(categories, s_equalHalves).Comparers);
+
+        static void AssertSpread(CategoryComparers<long> comparers)
+        {
+            Assert.InRange(s_equalHalves.Select(comparers.Equality!.GetHashCode).Distinct().Count(), Count - 5, Count);
+        }
+    }
+
+    [Fact]
+    public void OnlyATableOfMoreThan100Categories_NeedsTheSeededHash()
+    {
+        var seeded = new CategorySet<long>().Comparers;
+        Assert.Null(seeded.GetTableEquality(100));
+        Assert.Same(SeededEqualityComparer<long>.Instance, seeded.GetTableEquality(101));
+
+        var chosen = new CategoryComparers<string>(StringComparer.OrdinalIgnoreCase);
+        Assert.Same(StringComparer.OrdinalIgnoreCase, chosen.GetTableEquality(1));
+
+        var field = typeof(CategoryLookup<long>).GetField("_positions", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var positions = Assert.IsType<Dictionary<long, int>>(field.GetValue(new CategoryLookup<long>(s_equalHalves)));
+        Assert.Same(SeededEqualityComparer<long>.Instance, positions.Comparer);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(150)]
+    public void ElementsOfFewOrManyCategories_AreCheckedAndCountedAlike(int count)
+    {
+        const int Repeats = 10;
+        double[] listed = [0.0, double.NaN, .. Enumerable.Range(1, count).Select(static i => (double)i)];
+        var categories = new CategorySet<double>();
+        categories.UnionWith(listed);
+
+        double[] values = [.. Enumerable.Repeat(listed, Repeats).SelectMany(static x => x), -0.0];
+        var series = Series.Create(values, "x", categories);
+        Assert.Equal([Repeats + 1, .. Enumerable.Repeat(Repeats, count + 1)], series.CategoryCounts());
+
+        values[^1] = 0.5;
+        _ = Assert.Throws<NumericsArgumentException>(() => Series.Create(values, "x", categories));
+    }
+
+    [Fact]
     public void WideTypesThatNoSeriesHolds_AndShareADefaultHash_AreSpread()
     {
         UInt128[] values = [.. s_equalHalves.Select(static bits => new UInt128((ulong)bits, (ulong)bits))];
