@@ -71,6 +71,9 @@ module ModelProgram =
     /// Register a beta-binomial likelihood for counts of successes and trials.
     val observeBetaBinomial: name: string -> likelihood: BetaBinomial -> counts: BinomialResponse -> Step<unit>
 
+    /// Register a binomial likelihood whose logit or probability is any expression.
+    val observeBinomial: name: string -> likelihood: BinomialLikelihood -> counts: BinomialResponse -> Step<unit>
+
     /// Population coefficients in schema order.
     val coefficients: name: string -> schema: DesignSchema -> prior: Normal -> Step<CoefficientExpr>
     /// A constant expression for an encoded design column.
