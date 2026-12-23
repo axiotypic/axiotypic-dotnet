@@ -143,14 +143,23 @@ documentation, comments and names. Put a correct word that the dictionaries lack
 
 ### Write a script
 
-Write a new script in C#, as a
-[file-based app](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps), and not in PowerShell. The SDK that
-`global.json` names builds the file and runs it. The [check of the plotting examples](docs/plotting-contracts/Check.cs)
-is one to copy.
+Write a new script in C#, and not in PowerShell. Choose between two places:
+
+- **A task on packages or releases** is a command of
+  [`eng/src/Axiotypic.Engineering`](eng/src/Axiotypic.Engineering/Program.cs), an ordinary console project. Its commands
+  share code and tests. To list them, run `dotnet run --project eng/src/Axiotypic.Engineering`. The command that
+  publishes holds a secret, so the project references no packages.
+- **A script that shares no code with those commands** is a
+  [file-based app](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps). The SDK that `global.json` names builds
+  the file and runs it. The [check of the plotting examples](docs/plotting-contracts/Check.cs) is one to copy.
+
+Run a file-based app with this command:
 
 ```shell
 dotnet run --file path/to/Script.cs -- <arguments>
 ```
+
+When you write one, follow these rules:
 
 - **Logic in a second file.** Keep the script short. Put the rest in a file that it names with `#:include`, and compile
   that file into `eng/test/Axiotypic.Engineering.Tests` to test it. The SDK then keeps the built script and rebuilds it
@@ -162,22 +171,19 @@ dotnet run --file path/to/Script.cs -- <arguments>
 - **Secrets.** Build the script in an earlier step that has no secret. Then give the secret to
   `dotnet run --no-build --file`, so that no build can read it.
 
-The SDK builds a script with the same rules as the rest of the C#, but only when the script runs. The solution holds the
-files that the tests compile, and not the script itself. To format the script, run `dotnet format path/to/Script.cs`.
+The SDK builds a file-based app with the same rules as the rest of the C#, but only when it runs. The solution holds the
+files that the tests compile, and not the app itself. To format the app, run `dotnet format path/to/Script.cs`.
 
 ### Validate packages
 
-Use PowerShell 7.2 or later, the .NET SDK and a checkout with release tags. The first two scripts test the package and
-release rules. The third checks one family's packages: it compares their public APIs with a baseline release, checks
-their contents, and restores them from a local NuGet feed into standalone programs that it then runs. None of them needs
-package credentials. [Measurements](measurements/eng/README.md) has these checks so far. To add another family, follow
-the [guide](eng/packages/README.md#add-a-family).
+Use the .NET SDK and a checkout with release tags. The command checks one family's packages: it compares their public
+APIs with a baseline release, checks their contents, and restores them from a local NuGet feed into standalone programs
+that it then runs. It needs no package credentials. [Measurements](measurements/eng/README.md) has these checks so far.
+To add another family, follow the [guide](eng/packages/README.md#add-a-family).
 
-```powershell
+```shell
 git fetch origin --tags
-./eng/packages/Test-PackageChecks.ps1
-./eng/packages/Test-PackageRelease.ps1
-./eng/packages/Validate-Packages.ps1 measurements
+dotnet run --project eng/src/Axiotypic.Engineering -- check-packages measurements
 ```
 
 ### Update the Python reference values
@@ -233,8 +239,8 @@ All packages share one version. Reference every Axiotypic package at the same ve
 The [versioning policy](docs/versioning.md) sets out how the shared version changes and how pre-releases work.
 To release, follow [publish a release](docs/versioning.md#publish-a-release):
 
-1. Set `AxiotypicVersion` in [`eng/Version.props`](eng/Version.props). Run `./eng/api/Set-ShippedApi.ps1` in
-   PowerShell 7.4 or later to move every published library's API changes to its
+1. Set `AxiotypicVersion` in [`eng/Version.props`](eng/Version.props). Run
+   `dotnet run --project eng/src/Axiotypic.Engineering -- ship-api` to move every published library's API changes to its
    [shipped list](#public-api-baselines). Merge both changes to `main`.
 2. Tag the merge commit `v<version>` and push the tag.
 

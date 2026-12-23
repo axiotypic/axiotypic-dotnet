@@ -4,18 +4,18 @@ These checks prove that a family's packages work for someone who installs them. 
 into small standalone programs called consumers, and run those programs. A family joins by adding data and consumers. It
 needs no script and no workflow of its own.
 
-Run the checks for a family from the root of a Git checkout that has the release tags. Use PowerShell 7.2 or later and
-the SDK in [global.json](../../global.json):
+Run the checks for a family from the root of a Git checkout that has the release tags. Use the SDK in
+[global.json](../../global.json):
 
-```powershell
+```shell
 git fetch origin --tags
-./eng/packages/Validate-Packages.ps1 measurements
+dotnet run --project eng/src/Axiotypic.Engineering -- check-packages measurements
 ```
 
 Each run prints a fresh directory under `artifacts/<family>`. The checks need no credentials and never push a package.
 
-Add `-Offline` to take third-party packages from your NuGet cache. The cache must already hold them. For a trimmed
-consumer that includes the runtime and trimming packages for your platform. With or without `-Offline`, every
+Add `--offline` to take third-party packages from your NuGet cache. The cache must already hold them. For a trimmed
+consumer that includes the runtime and trimming packages for your platform. With or without `--offline`, every
 `Axiotypic.*` package comes from a local feed.
 
 ## What the checks cover
@@ -54,8 +54,8 @@ Start from the [starter sample](samples/starter), which has only what a family n
 2. Write the consumers, one directory each, as programs named `*.Tests`. Use `PackageReference` and never
    `ProjectReference`. Throw an exception when a result is wrong. Between them, the consumers should restore every package.
    Leave them out of the solution.
-3. Write `eng/PackageContract.psd1` with the settings below. Each library in `src/` needs an entry, except one with
-   `IsPackable` set to `false`, which may wait.
+3. Write `eng/PackageContract.jsonc` with the settings below. It is JSON that can also hold comments. Each library in
+   `src/` needs an entry, except one with `IsPackable` set to `false`, which may wait.
 4. Run the checks. If the graph or the dependencies differ, the error lists what it found. Decide whether
    the contract or the package is wrong before you change either.
 
@@ -65,18 +65,18 @@ The workflows find the new contract by themselves.
 
 | Setting | Needed | Meaning |
 | --- | --- | --- |
-| `Baseline` | Yes | The tag of the release to compare with. For a new family, use the latest release. |
-| `ReleaseOrder` | Yes | Every package in `Packages`, in the order to check them. |
-| `Packages` | Yes | The direct dependencies of each package, without those in `CommonDependencies`. |
-| `Consumers` | Yes | The packages that each consumer resolves, direct and transitive, without the two common lists. |
-| `CommonDependencies` | No | Dependencies that every package and every consumer has. The SDK adds some centrally pinned packages to each manifest. |
-| `CommonGraph` | No | Other packages that every consumer resolves. |
-| `Families` | No | The packages from other families that the consumers resolve, by family directory. The checks build them from the checkout. |
-| `Files` | No | Extra files in a package, such as `THIRD-PARTY-NOTICES.txt`. |
-| `Fixtures` | No | A directory of exchange files, relative to the family. |
-| `FailingBuilds` | No | Builds that must fail, each with its `Consumer`, `Property` and `Error`. |
+| `baseline` | Yes | The tag of the release to compare with. For a new family, use the latest release. |
+| `releaseOrder` | Yes | Every package in `packages`, in the order to check them. |
+| `packages` | Yes | The direct dependencies of each package, without those in `commonDependencies`. |
+| `consumers` | Yes | The packages that each consumer resolves, direct and transitive, without the two common lists. |
+| `commonDependencies` | No | Dependencies that every package and every consumer has. The SDK adds some centrally pinned packages to each manifest. |
+| `commonGraph` | No | Other packages that every consumer resolves. |
+| `families` | No | The packages from other families that the consumers resolve, by family directory. The checks build them from the checkout. |
+| `files` | No | Extra files in a package, such as `THIRD-PARTY-NOTICES.txt`. |
+| `fixtures` | No | A directory of exchange files, relative to the family. |
+| `failingBuilds` | No | Builds that must fail, each with its `consumer`, `property` and `error`. |
 
-A misspelled setting is an error, so it cannot turn a check off.
+A misspelled or repeated setting is an error, so it cannot turn a check off.
 
 If a consumer resolves a third-party package that the root [Directory.Packages.props](../../Directory.Packages.props) does
 not pin, add its version to the `Directory.Packages.props` beside the consumers.
@@ -100,12 +100,12 @@ Some mistakes should not compile, such as passing seconds where a method expects
 behind a conditional compilation symbol, and let an MSBuild property define the symbol. The
 [widgets consumer](samples/widgets/test/PackageConsumers/Labels.Tests/Labels.Tests.csproj) shows how. The checks first
 build the consumer without the property, which must succeed. They then set the property to `true`, and the build must fail
-with output that matches `Error`, a case-sensitive regular expression. Include the error code and the types involved, so
+with output that matches `error`, a case-sensitive regular expression. Include the error code and the types involved, so
 that no other error can match.
 
 ## Maintain a contract
 
-- After each release, set `Baseline` to its tag in a follow-up change.
+- After each release, set `baseline` to its tag in a follow-up change.
 - An intended breaking change needs an entry in the project's `CompatibilitySuppressions.xml`. Rerun the failed
   `dotnet pack` with `-p:ApiCompatGenerateSuppressionFile=true` to write it, and check that it lists only the changes you
   meant. Then add a comment that says why. The SDK drops comments each time it writes the file. Delete these files when
@@ -114,11 +114,24 @@ that no other error can match.
 ## Limits
 
 The checks expect a library: an assembly in `lib/net11.0` with its documentation and symbols. They do not yet cover a
-package that holds only a source generator or a .NET tool. A family that publishes one needs a change to the scripts
+package that holds only a source generator or a .NET tool. A family that publishes one needs a change to the checks
 before it can join.
 
 ## Test the checks
 
-[`Test-PackageChecks.ps1`](Test-PackageChecks.ps1) tests the rules and the contract. It then builds small Git repositories
-from the samples and runs the checks on them, including two with a deliberate fault. Run it after any change here.
-[`Test-PackageRelease.ps1`](Test-PackageRelease.ps1) tests the release rules.
+The checks are commands of [`Axiotypic.Engineering`](../src/Axiotypic.Engineering). Its
+[tests](../test/Axiotypic.Engineering.Tests) cover the rules, the contract and the release. The ordinary solution tests
+include them, except the ones in `PackageValidationTests`. Those build small Git repositories from the samples and run the
+checks on them, two of them with a deliberate fault. They restore packages from nuget.org, so they run only when
+`AXIOTYPIC_PACKAGE_TESTS` is `true`. The Packages workflow sets it. Run them after any change here, in Bash:
+
+```shell
+AXIOTYPIC_PACKAGE_TESTS=true dotnet test --project eng/test/Axiotypic.Engineering.Tests
+```
+
+Or in PowerShell:
+
+```powershell
+$env:AXIOTYPIC_PACKAGE_TESTS = 'true'
+dotnet test --project eng/test/Axiotypic.Engineering.Tests
+```

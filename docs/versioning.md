@@ -68,8 +68,8 @@ followed by one of two labels.
 ## Publish a release
 
 1. Open a pull request titled `chore: release <version>`. In it, set `AxiotypicVersion` in `eng/Version.props`,
-   and run `./eng/api/Set-ShippedApi.ps1` in PowerShell 7.4 or later to move every published library's API changes
-   to its shipped list. Move any rules in the generators' `AnalyzerReleases.Unshipped.md` files to
+   and run `dotnet run --project eng/src/Axiotypic.Engineering -- ship-api` to move every published library's API
+   changes to its shipped list. Move any rules in the generators' `AnalyzerReleases.Unshipped.md` files to
    `AnalyzerReleases.Shipped.md`, under a heading for the release. Merge it into `main`.
 2. Optionally, rehearse the release. In Actions, run **Publish** from `main`. The run makes every check, packs
    every package and compares them with the feed, but pushes nothing.
@@ -87,8 +87,8 @@ followed by one of two labels.
    the feed. Last, it creates a GitHub release with generated notes, marked as a pre-release for a pre-release
    version. Every package's release notes link to that page.
 5. Edit the GitHub release to describe breaking changes and how to upgrade.
-6. In a follow-up pull request, set `Baseline` to the new tag in each family's `eng/PackageContract.psd1`, such as
-   [the one for Measurements](../measurements/eng/PackageContract.psd1). Delete the `CompatibilitySuppressions.xml` files
+6. In a follow-up pull request, set `Baseline` to the new tag in each family's `eng/PackageContract.jsonc`, such as
+   [the one for Measurements](../measurements/eng/PackageContract.jsonc). Delete the `CompatibilitySuppressions.xml` files
    under the `src` directories of those families.
 
 Only the job that pushes the packages receives the `FEEDZ_PUBLISH_TOKEN` secret.

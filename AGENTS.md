@@ -13,8 +13,8 @@ identifier, and never commit a secret.
 - **Public API:** the build checks each published library, and any that drafts its API, against an
   [API baseline](README.md#public-api-baselines). Record every change there. Only a release edits
   `PublicAPI.Shipped.txt`.
-- **Scripts:** write a new script in C# as a [file-based app](README.md#write-a-script), not in PowerShell. Test its
-  logic in `eng/test/Axiotypic.Engineering.Tests`.
+- **Scripts:** write a new script in [C#](README.md#write-a-script), not in PowerShell. Add a package or release task to
+  `eng/src/Axiotypic.Engineering`. Test the logic in `eng/test/Axiotypic.Engineering.Tests`.
 - **Python:** use uv, with a `pyproject.toml` and a committed `uv.lock`. Never use pip or a
   `requirements.txt`. The .NET build and tests must not need Python.
 - **Warnings are errors.** Fix the code rather than suppress a rule. Where a suppression is right, keep it

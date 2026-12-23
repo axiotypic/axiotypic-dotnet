@@ -3,11 +3,11 @@
 Measurements uses the [shared package checks](../../eng/packages/README.md), which explain what each check does and when
 it runs. From the root of a Git checkout with the release tags, run:
 
-```powershell
-./eng/packages/Validate-Packages.ps1 measurements
+```shell
+dotnet run --project eng/src/Axiotypic.Engineering -- check-packages measurements
 ```
 
-The [package contract](PackageContract.psd1) lists the packages, their dependencies and the graph of each consumer. The
+The [package contract](PackageContract.jsonc) lists the packages, their dependencies and the graph of each consumer. The
 [consumer applications](../test/PackageConsumers) use only package references and run outside the solution.
 
 | Consumer | Checks |
@@ -20,7 +20,7 @@ The [package contract](PackageContract.psd1) lists the packages, their dependenc
 A separate F# build must reject seconds passed to the minutes binding with FS0001.
 
 The consumers read the version 1 exchange files in [`test/Fixtures`](../test/Fixtures), from this checkout and from the
-baseline release. Recording.Tests is trimmed, so a run with `-Offline` needs the runtime and trimming packages for your
+baseline release. Recording.Tests is trimmed, so a run with `--offline` needs the runtime and trimming packages for your
 platform in the NuGet cache.
 
 ## Maintain the contract
