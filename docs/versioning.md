@@ -82,14 +82,14 @@ followed by one of two labels.
 
 4. Check the [Publish workflow](../.github/workflows/publish.yml). It checks that the tag is on `main`, matches
    `eng/Version.props`, advances past every earlier release and leaves no unshipped API changes. It builds and
-   tests the solution, packs every package and [validates the Measurements packages](../measurements/eng/README.md).
-   It then pushes the packages to feedz.io in dependency order and checks each one on the feed. Last, it creates a
-   GitHub release with generated notes, marked as a pre-release for a pre-release version. Every package's release
-   notes link to that page.
+   tests the solution, packs every package and [validates the packages](../eng/packages/README.md) of each family
+   that has a package contract. It then pushes the packages to feedz.io in dependency order and checks each one on
+   the feed. Last, it creates a GitHub release with generated notes, marked as a pre-release for a pre-release
+   version. Every package's release notes link to that page.
 5. Edit the GitHub release to describe breaking changes and how to upgrade.
-6. In a follow-up pull request, advance the Measurements API baseline in
-   [`PackageContract.psd1`](../measurements/eng/PackageContract.psd1) to the new tag, and delete the
-   `CompatibilitySuppressions.xml` files under `measurements/src`.
+6. In a follow-up pull request, set `Baseline` to the new tag in each family's `eng/PackageContract.psd1`, such as
+   [the one for Measurements](../measurements/eng/PackageContract.psd1). Delete the `CompatibilitySuppressions.xml` files
+   under the `src` directories of those families.
 
 Only the job that pushes the packages receives the `FEEDZ_PUBLISH_TOKEN` secret.
 

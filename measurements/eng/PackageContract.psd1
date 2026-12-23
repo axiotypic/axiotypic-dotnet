@@ -21,6 +21,9 @@
     numerics = @('Axiotypic.Numerics', 'Axiotypic.Numerics.Ranges', 'Axiotypic.Numerics.FSharp')
   }
 
+  # The consumers read these exchange files, from this checkout and from the baseline.
+  Fixtures = 'test/Fixtures'
+
   # Every consumer must resolve exactly the common graph plus its own additions.
   CommonGraph = @('Axiotypic.Measurements', 'Axiotypic.Values', 'Axiotypic.Values.Abstractions',
                   'Axiotypic.Values.Primitives')
@@ -34,4 +37,10 @@
                                 'System.Numerics.Tensors', 'Axiotypic.Numerics.FSharp', 'Axiotypic.Values.FSharp',
                                 'FSharp.Core')
   }
+
+  # Binding seconds as minutes must not compile.
+  FailingBuilds = @(
+    @{ Consumer = 'Analysis.FSharp.Tests'; Property = 'CheckUnitMismatch'
+       Error = 'error FS0001:.*decimal<minute>.*decimal<s>' }
+  )
 }

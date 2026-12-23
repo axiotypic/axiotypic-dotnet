@@ -13,9 +13,11 @@ function Assert-PackageManifest {
   if ($groups.Count -ne 1 -or $groups[0].targetFramework -ne 'net11.0' -or $Metadata.dependencies.dependency) {
     throw "$Id must declare one net11.0 dependency group."
   }
-  $actual = @($groups[0].dependency)
-  if (!$actual.id -or (Compare-Object $Dependencies $actual.id -CaseSensitive)) {
-    throw "Unexpected dependencies for $Id. Found $($actual.id -join ', ')."
+  # A package with no dependencies has an empty group.
+  $actual = @($groups[0].dependency | Where-Object { $_ })
+  $found = @($actual | ForEach-Object { $_.id })
+  if (Compare-Object $Dependencies $found -CaseSensitive) {
+    throw "Unexpected dependencies for $Id. Found $($found -join ', ')."
   }
   foreach ($dependency in $actual) {
     $name = $dependency.id
@@ -42,11 +44,12 @@ function Assert-PackageFiles {
 
 function Assert-Package {
   param([string] $Directory, [string] $Id, [hashtable] $Versions, [string[]] $Dependencies,
-        [string] $Repository, [string] $Commit)
+        [string] $Repository, [string] $Commit, [string[]] $Files)
   $path = Join-Path $Directory "$Id.$($Versions[$Id])"
   $package = [System.IO.Compression.ZipFile]::OpenRead("$path.nupkg")
   try {
-    Assert-PackageFiles $package @("$Id.nuspec", 'README.md', "lib/net11.0/$Id.dll", "lib/net11.0/$Id.xml")
+    $required = @("$Id.nuspec", 'README.md', "lib/net11.0/$Id.dll", "lib/net11.0/$Id.xml")
+    Assert-PackageFiles $package ($required + @($Files | Where-Object { $_ }))
     $metadata = Read-PackageManifest $package $Id
     Assert-PackageManifest $metadata $Id $Versions $Dependencies $Repository $Commit
   } finally { $package.Dispose() }

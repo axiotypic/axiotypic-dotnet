@@ -1,0 +1,99 @@
+name: Packages
+
+# Checks the packages of each family that has a package contract: builds them with the packages they depend on, all from
+# the checkout at the shared version, then restores them into standalone consumers and runs those. A family joins by
+# adding data, as eng/packages/README.md describes, and needs no change here.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # The publish workflow checks every family before a release.
+  workflow_call:
+    inputs:
+      every-family:
+        description: Whether to check every family with a contract, and not only those that the last change can affect.
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+# As in ci.yml, a new commit cancels the run for the last one on a pull request, but not on main. Each run checks only
+# the families that its own change can affect, so the next run on main would not repeat what it cancels.
+concurrency:
+  group: packages-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: pwsh
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  select:
+    name: Select the families
+    runs-on: ubuntu-26.04
+    outputs:
+      families: ${{ steps.select.outputs.families }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # The first parent is the base of a pull request's merge commit, or the tip of main before the merge, as in
+      # ci.yml. The other events compare with nothing and select every family.
+      - name: Select the families whose packages this change can affect
+        id: select
+        env:
+          SINCE: ${{ !inputs.every-family && github.event_name != 'workflow_dispatch' && 'HEAD^1' || '' }}
+        run: ./eng/packages/Select-PackageFamilies.ps1 -Since $env:SINCE
+
+  rules:
+    name: Test the package checks
+    needs: select
+    if: needs.select.outputs.families != '[]'
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Test package validation and release rules
+        run: |
+          ./eng/packages/Test-PackageChecks.ps1
+          ./eng/packages/Test-PackageRelease.ps1
+
+  validate:
+    name: Validate ${{ matrix.family }}
+    needs: select
+    if: needs.select.outputs.families != '[]'
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        family: ${{ fromJson(needs.select.outputs.families) }}
+    steps:
+      # The whole history, for the baseline release tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Check API compatibility, package contents and standalone consumers
+        env:
+          FAMILY: ${{ matrix.family }}
+        run: ./eng/packages/Validate-Packages.ps1 $env:FAMILY

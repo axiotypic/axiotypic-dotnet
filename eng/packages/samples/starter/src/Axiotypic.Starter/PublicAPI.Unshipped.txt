@@ -1,0 +1,3 @@
+#nullable enable
+Axiotypic.Starter.Greeting
+static Axiotypic.Starter.Greeting.For(string! name) -> string!
