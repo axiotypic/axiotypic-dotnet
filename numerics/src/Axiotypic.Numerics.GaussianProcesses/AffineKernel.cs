@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
-
 namespace Axiotypic.Numerics.GaussianProcesses;
 
 // linearVariance × dot(x, y) + constantVariance. A sum of constant and linear kernels is one
@@ -65,21 +63,52 @@ internal sealed class AffineKernel : Kernel
         return sum;
     }
 
-    internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
+        TryAccumulate(x, y, out var sum, out var lost) && sum.TryGetSum(lost, out var result)
+            ? result : RoundedCovariance(x, y);
+
+    // Starts a sum with the covariance, after rounding its exact value once.
+    internal CompensatedSum AccumulateExact(ReadOnlySpan<double> x, ReadOnlySpan<double> y, out double lost)
     {
+        lost = 0;
+        var sum = new CompensatedSum();
+        var exact = ExactCovariance(x, y);
+        var rounded = exact.GetSum();
+        if (rounded == 0 || double.IsSubnormal(rounded))
+        {
+            exact.Multiply(1, CompensatedSum.ScaledPower);
+            lost = sum.AddScaled(exact.GetSum());
+        }
+        else
+        {
+            sum.Add(rounded);
+        }
+
+        return sum;
+    }
+
+    // Starts a sum with the constant and one product per column. The caller must test the sum
+    // for cancellation. Returns false if a coefficient or a product is not finite.
+    internal bool TryAccumulate(ReadOnlySpan<double> x, ReadOnlySpan<double> y, out CompensatedSum sum,
+        out double lost)
+    {
+        (sum, lost) = (default, 0);
         if (!TryGetAffineParameters(out var variance, out var constant))
         {
-            return RoundedCovariance(x, y);
+            return false;
         }
 
+        // The loop is faster on locals than on the output parameters.
+        var total = new CompensatedSum();
+        double totalLost = 0;
+        total.Add(constant, _constantError);
         if (variance == 0)
         {
-            return constant;
+            sum = total;
+            return true;
         }
 
-        const int shift = 512;
-        var sum = new CompensatedSum(constant);
-        double tinyErrors = 0;
+        const int shift = CompensatedSum.ScaledPower;
         for (var k = 0; k < x.Length; k++)
         {
             var a = x[k];
@@ -91,57 +120,63 @@ internal sealed class AffineKernel : Kernel
                 (a, b) = (b, a);
             }
 
-            // A small systematic error across many columns can make proportional rows
-            // appear independent. Recover both product errors and the sum error.
-            var scale = variance;
+            var (scale, scaleError) = (variance, _linearError);
             var scaled = scale * a;
             if (scale != 1 && scaled != 0 && Math.Abs(scaled) < ExactErrorLimit && Math.Abs(b) > 1)
             {
                 // A small intermediate, or its rounding error, can lose significant bits
                 // before multiplication by a large b. Transfer an exact power of two
                 // from b to the variance.
-                scale = Math.ScaleB(scale, shift);
+                (scale, scaleError) = (Math.ScaleB(scale, shift), Math.ScaleB(scaleError, shift));
                 b = Math.ScaleB(b, -shift);
-                scaled = scale * a;
             }
 
-            var product = scaled * b;
-            if (!double.IsNormal(product))
+            var (product, error) = Multiply(scale, scaleError, a, b);
+            if (Math.Abs(product) >= ExactErrorLimit)
             {
-                if (a == 0 || b == 0)
-                {
-                    continue;
-                }
-
                 if (!double.IsFinite(product))
                 {
                     // The canceling term may come later in the row.
-                    return RoundedCovariance(x, y);
+                    return false;
                 }
 
-                // For subnormal products the error itself rounds to zero. Accumulate it
-                // in larger units so many small contributions can survive together.
-                var lifted = scale <= 1 ? Math.ScaleB(scale, shift) * a : scale * Math.ScaleB(a, shift);
-                tinyErrors += Math.FusedMultiplyAdd(lifted, b, -Math.ScaleB(product, shift));
+                total.Add(product, error);
             }
-
-            var productError = Math.FusedMultiplyAdd(scaled, b, -product);
-            if (scale != 1)
+            else if (a != 0 && b != 0)
             {
-                var scaleError = Math.FusedMultiplyAdd(scale, a, -scaled);
-                productError = Math.FusedMultiplyAdd(scaleError, b, productError);
+                // The product or its error is below the normal range. Repeat in larger units.
+                if (scale <= 1)
+                {
+                    (scale, scaleError) = (Math.ScaleB(scale, shift), Math.ScaleB(scaleError, shift));
+                }
+                else
+                {
+                    a = Math.ScaleB(a, shift);
+                }
+
+                (product, error) = Multiply(scale, scaleError, a, b);
+                totalLost += total.AddScaled(product) + error;
             }
-
-            sum.Add(product, productError);
         }
 
-        var remainder = _constantError + (tinyErrors == 0 ? 0 : Math.ScaleB(tinyErrors, -shift));
-        if (_linearError != 0)
+        (sum, lost) = (total, totalLost);
+        return true;
+    }
+
+    // Returns scale × a × b. A small systematic error across many columns can make proportional
+    // rows appear independent, so also recover the error of the scale and of both products.
+    private static (double Product, double Error) Multiply(double scale, double scaleError, double a, double b)
+    {
+        var scaled = scale * a;
+        var product = scaled * b;
+        var error = Math.FusedMultiplyAdd(scaled, b, -product);
+        if (scale != 1 || scaleError != 0)
         {
-            remainder += _linearError * TensorPrimitives.Dot(x, y);
+            var scaledError = Math.FusedMultiplyAdd(scaleError, a, Math.FusedMultiplyAdd(scale, a, -scaled));
+            error = Math.FusedMultiplyAdd(scaledError, b, error);
         }
 
-        return sum.TryGetSum(out var result, remainder) ? result : RoundedCovariance(x, y);
+        return (product, error);
     }
 
     private static double RoundingError(ExactProductSum exact, double rounded)

@@ -121,7 +121,8 @@ so at 900 rows the second query still took 13 s.
 covariances are ordinary numbers. Over a range of 40 most of the squared exponentials round to zero
 or lose digits near the smallest double. Exact arithmetic would allocate memory and take hundreds of
 milliseconds, so any allocation here shows that a case has started to use it. CrossAndMultiply also
-multiplies each row by a vector of weights.
+multiplies each row by a vector of weights. A sum evaluates a second exponential for each distant
+pair, to keep the digits that its terms would lose separately.
 
 These figures are indicative only. They come from a shared virtual machine (four cores of an Intel
 Xeon at 2.1 GHz, Linux, .NET 11.0.1), with one launch, three warmup iterations and three measurement
@@ -129,14 +130,14 @@ iterations.
 
 | Method | Range | Mean (µs) | StdDev (µs) | Allocated (bytes) |
 | --- | ---: | ---: | ---: | ---: |
-| SquaredExponential | 1 | 71 | 5.9 | 0 |
-| ConstantPlusSquaredExponential | 1 | 141 | 36.3 | 0 |
-| ConstantPlusLinear | 1 | 42 | 4.5 | 0 |
-| CrossAndMultiply | 1 | 124 | 4.4 | 0 |
-| SquaredExponential | 40 | 73 | 5.4 | 0 |
-| ConstantPlusSquaredExponential | 40 | 143 | 24.2 | 0 |
-| ConstantPlusLinear | 40 | 47 | 5.9 | 0 |
-| CrossAndMultiply | 40 | 128 | 5.9 | 0 |
+| SquaredExponential | 1 | 64 | 3.5 | 0 |
+| ConstantPlusSquaredExponential | 1 | 114 | 9.5 | 0 |
+| ConstantPlusLinear | 1 | 67 | 5.3 | 0 |
+| CrossAndMultiply | 1 | 103 | 18.5 | 0 |
+| SquaredExponential | 40 | 76 | 8.4 | 0 |
+| ConstantPlusSquaredExponential | 40 | 230 | 69.8 | 0 |
+| ConstantPlusLinear | 40 | 65 | 2.1 | 0 |
+| CrossAndMultiply | 40 | 160 | 28.0 | 0 |
 
 ## Reproduce
 

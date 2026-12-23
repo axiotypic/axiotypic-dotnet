@@ -122,6 +122,25 @@ public sealed class ExactGaussianProcessTests
     }
 
     [Fact]
+    public void NoiselessFitAcceptsASumOfKernelsWithTinyVariances()
+    {
+        // Two distinct rows. The matrix is singular if each of the 256 terms rounds by itself.
+        var kernel = Kernels.SquaredExponential(double.Epsilon, 1);
+        for (var i = 0; i < 8; i++)
+        {
+            kernel += kernel;
+        }
+
+        // Targets near the prior standard deviation keep the likelihood finite.
+        var scale = Math.ScaleB(1, -533);
+        var x = Column(0, 1);
+        var model = GaussianProcess.Exact(kernel, 0).Fit(x, [scale, 2 * scale], cancellationToken: Token);
+        var mean = model.PredictLatent(x).Mean;
+        Assert.Equal(1, mean[0] / scale, 1e-14);
+        Assert.Equal(2, mean[1] / scale, 1e-14);
+    }
+
+    [Fact]
     public void NoiselessMixedKernelInterpolatesAndPreservesNearbyVariation()
     {
         const double x = 1e8;

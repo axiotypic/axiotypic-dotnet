@@ -19,6 +19,13 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
         return variance * Math.Exp(-0.5 * squaredDistance);
     }
 
+    internal override double EvaluateScaled(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        // The square root of the correlation is still normal wherever the covariance matters.
+        var half = Math.Exp(-0.25 * SquaredDistance(x, y));
+        return Math.ScaleB(half, CompensatedSum.ScaledPower) * variance * half;
+    }
+
     internal override ExactProductSum ExactCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
         int weightPower = 0)
     {

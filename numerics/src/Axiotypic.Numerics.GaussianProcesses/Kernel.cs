@@ -303,6 +303,11 @@ public abstract class Kernel
     // Both rows have the same length and finite elements.
     internal abstract double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y);
 
+    // Returns a covariance below the normal range in units of 2^-512, where it keeps the bits
+    // that Evaluate loses. A kernel that has no better method scales the rounded value.
+    internal virtual double EvaluateScaled(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
+        Math.ScaleB(Evaluate(x, y), CompensatedSum.ScaledPower);
+
     // Keep linear products and component sums unrounded until the projection is subtracted.
     // The weight power adds bits for a product with a weight of about 2^weightPower.
     internal abstract ExactProductSum ExactCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
