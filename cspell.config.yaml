@@ -245,6 +245,7 @@ words:
   - nedev
   - netstandard
   - neumaier
+  - nextafter
   - nfev
   - nfkc
   - nocedal
