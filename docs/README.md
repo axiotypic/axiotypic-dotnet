@@ -1,0 +1,29 @@
+# Documentation
+
+These pages are for people who work on the libraries. To use a library, start with its own guide in the
+[list of families](../README.md#families).
+
+| To | Read |
+| --- | --- |
+| Make a change | [Contributor guide](../CONTRIBUTING.md) |
+| Find your way around the repository, or do a less common task | [Develop the libraries](development.md) |
+| Choose a version number, or publish a release | [Versioning and releases](versioning.md) |
+| Check a result against other software | [Validation](numerical-validation.md) |
+| Save or read a file that has to last | [Rules for saved files](saved-files.md) |
+
+## Design proposals
+
+The [tracking issue](https://github.com/axiotypic/axiotypic-dotnet/issues/32) divides the work into streams and tasks,
+and shows what is ready, blocked or finished. The [workplan](workplan.md) gives the reasons for the order and the
+rules that the streams share.
+
+| Area | Start with | Then |
+| --- | --- | --- |
+| Statistical models | [Common API for regression and Bayesian models](statistical-modelling.md) and [F# guide](statistical-modelling-fsharp.md) | [Remaining work and the NetMC migration](statistical-modelling-plan.md), Bayesian models in [C#](bayesian-csharp-api.md) and [F#](bayesian-fsharp-api.md), [hierarchical formulas](hierarchical-formulas.md), [correlated effects](bayesian-correlated-effects.md) and [multiple slopes](multiple-varying-slopes.md) |
+| Machine learning | [Plan](machine-learning-plan.md) | [C# and F# API](machine-learning-api.md), [CPU execution, ML.NET and ONNX](machine-learning-execution.md) and [Gaussian processes](gaussian-processes.md) |
+| Forecasting and financial planning | [Plan](forecasting-plan.md) | |
+| Validation | [Datasets and reference software](numerical-validation.md) | |
+| Drawing and typography | [Plan for both families](drawing-typography-plan.md) | [Drawing](drawing.md), [typography](typography.md), [typography production plan](typography-production-plan.md), [shaping work](typography-shaping-work.md) and [owning the forked source](typography-upstream.md) |
+| Typography experiments | [Managed readers, Unicode and shapers](typography-evaluation.md) | [Shaping and reader comparison](typography-shaping-comparison.md), [hybrid prototype](typography-hybrid/README.md) and [Skia and HarfBuzz review](typography-skia-review.md) |
+| Plotting | [Plan](plotting-plan.md) | [C# and F# API](plotting-api.md), [rendering and WinUI](plotting-rendering.md), [contract signatures](plotting-contracts/README.md) and [the pull requests for all three families](plotting-implementation-plan.md) |
+| Documentation site | [Plan](documentation-site.md) | |

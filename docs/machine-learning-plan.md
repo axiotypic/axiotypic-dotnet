@@ -169,7 +169,7 @@ and [external model persistence](machine-learning-execution.md#mlnet).
 
 ### Shipping a family
 
-Follow the [family layout](../README.md#layout-of-a-family) with `learning/learning.slnf`, `src/`,
+Follow the [family layout](development.md#layout-of-a-family) with `learning/learning.slnf`, `src/`,
 `test/*.Tests/` and `benchmarks/*.Benchmarks/`. Add projects and dependencies to the filter and
 [solution](../Axiotypic.slnx). Put versions in [Directory.Packages.props](../Directory.Packages.props).
 
@@ -184,9 +184,9 @@ waits for Bayesian. Include unfinished projects in build and test checks, but ke
 dependency graph of packable projects. Inspect the package IDs and versions and restore clean consumers
 before tagging.
 
-Run the [repository build and tests](../README.md#build-and-test) and the corresponding family checks,
+Run the [repository build and tests](../CONTRIBUTING.md#build-and-test) and the corresponding family checks,
 with warnings as errors. Require independently derived cases, public XML documentation, clean C# and F#
 package consumers and Release measurements for new kernels. Follow the existing
-[reference fixture process](../README.md#update-the-python-reference-values) for external comparisons.
+[reference fixture process](development.md#update-the-python-reference-values) for external comparisons.
 Pin generators with uv, `pyproject.toml` and `uv.lock` and commit small reviewed fixtures.
 Building and testing the libraries must work without Python.
