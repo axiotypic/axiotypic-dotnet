@@ -1,10 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <!-- CA2007: xUnit limits how many tests run at once through the synchronization context, so a test keeps it. -->
+    <NoWarn>$(NoWarn);CA2007</NoWarn>
   </PropertyGroup>
   <!-- The code that the repository's scripts include. A script is one file that the SDK builds and runs, so it has no
        project to reference. -->
   <ItemGroup>
     <Compile Include="../../../docs/plotting-contracts/DesignPage.cs" LinkBase="Scripts" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Axiotypic.Engineering/Axiotypic.Engineering.csproj" />
   </ItemGroup>
 </Project>

@@ -9,6 +9,7 @@ files:
   # Scripts in C#, and their tests.
   - 'docs/plotting-contracts/*.cs'
   - 'eng/**/*.cs'
+  - '**/PackageContract.jsonc'
 ignorePaths:
   - .git
   - pnpm-lock.yaml

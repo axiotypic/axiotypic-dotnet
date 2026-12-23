@@ -1,0 +1,145 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Net;
+using System.Text.Json;
+using Axiotypic.Engineering;
+
+const string usage = """
+    Checks and publishes the packages of this repository. Run it from a checkout.
+
+    check-packages <family> [--offline]    Check a family's packages and their consumers.
+    select-families [--since <commit>]     Print the families to check, as a JSON list. With a commit, print only those
+                                           that the changes from it to HEAD can affect.
+    ship-api                               Record the unshipped API changes of every published library as shipped.
+    check-version [--tag <tag>]            Check that the checkout can be released, and print its version.
+    check-release <directory> <version>    Check a release's packages and compare them with the feed.
+    publish-release <directory> <version>  Do the same, then push them. Needs FEEDZ_PUBLISH_TOKEN.
+    """;
+
+// Keep the token out of Git and of every process but the push.
+const string tokenName = "FEEDZ_PUBLISH_TOKEN";
+var token = Environment.GetEnvironmentVariable(tokenName);
+Environment.SetEnvironmentVariable(tokenName, null);
+
+try
+{
+    var checkout = Checkout.Find(Environment.CurrentDirectory);
+    switch (args)
+    {
+        case ["check-packages", var family]:
+            FamilyValidation.Run(checkout, family, isOffline: false);
+            break;
+        case ["check-packages", var family, "--offline"]:
+            FamilyValidation.Run(checkout, family, isOffline: true);
+            break;
+        case ["select-families"]:
+            SelectFamilies(checkout, since: null);
+            break;
+        case ["select-families", "--since", var commit]:
+            SelectFamilies(checkout, commit);
+            break;
+        case ["ship-api"]:
+            foreach (var (library, changes) in ApiLists.Ship(checkout))
+            {
+                Console.WriteLine($"{library}: changes recorded: {changes}.");
+            }
+
+            break;
+        case ["check-version"]:
+            CheckVersion(checkout, tag: null);
+            break;
+        case ["check-version", "--tag", var tag]:
+            CheckVersion(checkout, tag);
+            break;
+        case ["check-release", var directory, var version]:
+            Release(checkout, directory, version, publish: false);
+            break;
+        case ["publish-release", var directory, var version]:
+            Release(checkout, directory, version, publish: true);
+            break;
+        default:
+            Console.Error.WriteLine(usage);
+            return 2;
+    }
+
+    return 0;
+}
+catch (CheckFailedException exception)
+{
+    Console.Error.WriteLine($"error: {exception.Message}");
+    return 1;
+}
+
+static void SelectFamilies(Checkout checkout, string? since)
+{
+    var families = PackageFamilies.List(checkout);
+    // An empty list would skip every check, and a release would go ahead without them.
+    if (families.Count == 0)
+    {
+        throw new CheckFailedException($"No family has a contract in eng/{PackageContract.FileName}.");
+    }
+
+    if (!string.IsNullOrEmpty(since))
+    {
+        // Without --no-renames, a file that moves out of a family would show only its new path.
+        var paths = Command.Git(
+            checkout.Root,
+            $"Cannot compare HEAD with {since}.",
+            ["-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", since, "HEAD"]);
+        families = PackageFamilies.SelectChanged(
+            checkout, paths.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    var json = $"[{string.Join(',', families.Select(family => $"\"{JsonEncodedText.Encode(family)}\""))}]";
+    Console.WriteLine(json);
+    WriteOutput("families", json);
+}
+
+static void CheckVersion(Checkout checkout, string? tag)
+{
+    var (version, commit) = ReleaseRules.CheckCheckout(checkout, string.IsNullOrEmpty(tag) ? null : tag);
+    Console.WriteLine($"Releasing {version} from {commit}");
+    WriteOutput("version", version);
+}
+
+void Release(Checkout checkout, string directory, string version, bool publish)
+{
+    if (publish && string.IsNullOrEmpty(token))
+    {
+        throw new CheckFailedException($"Missing {tokenName}.");
+    }
+
+    ReleaseRules.CheckVersion(version);
+    if (version != checkout.Version)
+    {
+        throw new CheckFailedException($"eng/Version.props does not declare {version}.");
+    }
+
+    var commit = Command.Git(checkout.Root, "Publishing requires a Git checkout.", "rev-parse", "--verify", "HEAD");
+    var packages = ReleasePackages.Read(Path.GetFullPath(directory), version, checkout.RepositoryUrl, commit);
+    Console.WriteLine($"Packages in publication order: {string.Join(", ", packages.Select(package => package.Id))}");
+
+    using var handler = new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All };
+    // The limit includes the time to download a whole package.
+    using var http = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(2) };
+    var feed = new PackageFeed(http, arguments => Command.RunDotNet(checkout.Root, arguments), TimeSpan.FromSeconds(10));
+    if (publish)
+    {
+        feed.Publish(packages, token!);
+        Console.WriteLine($"Published {packages.Count} packages at {version} to {PackageFeed.Source}");
+    }
+    else
+    {
+        Console.WriteLine($"Packages to publish: {feed.PlanUpload(packages).Count} of {packages.Count}");
+    }
+}
+
+// Passes a value to later steps of a GitHub Actions job.
+static void WriteOutput(string name, string value)
+{
+    if (Environment.GetEnvironmentVariable("GITHUB_OUTPUT") is { Length: > 0 } file)
+    {
+        File.AppendAllLines(file, [$"{name}={value}"]);
+    }
+}
