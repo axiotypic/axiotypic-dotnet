@@ -47,7 +47,7 @@ General-purpose .NET libraries.
 - **Versions and releases.** All families share one version and release together. See [releases](#releases).
 - **CI.** Pull requests and pushes to `main` build and test the whole solution on Ubuntu and Windows
   (x64 and Arm64), and [check spelling and lint](#check-spelling-and-lint). The code analyzers run
-  once, on Ubuntu Arm64. CI also runs F# scripts from `docs/` once, on Ubuntu x64. Releases build and test the whole
+  once, on Ubuntu Arm64. The other builds also run F# scripts from `docs/`. Releases build and test the whole
   solution on Ubuntu 26.04 (Arm64), and pack and publish on Ubuntu 26.04 (x64).
 
 ## Design proposals
