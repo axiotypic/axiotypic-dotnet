@@ -52,7 +52,7 @@ public static partial class LbfgsB
                 }
 
                 var trialSlope = trialValue = trialNorm = double.NaN;
-                if (double.IsFinite(Lbfgs.Norm(_trial)))
+                if (VectorKernels.AllFinite(_trial))
                 {
                     _trialGradient.Fill(double.NaN);
                     trialValue = objective(_trial, _trialGradient);

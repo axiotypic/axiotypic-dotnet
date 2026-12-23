@@ -39,7 +39,7 @@ public static partial class Lbfgs
         LbfgsOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(objective);
-        if (initialPoint.IsEmpty || !double.IsFinite(Norm(initialPoint)))
+        if (initialPoint.IsEmpty || !VectorKernels.AllFinite(initialPoint))
         {
             throw new ArgumentException("Supply at least one parameter and only finite values.", nameof(initialPoint));
         }

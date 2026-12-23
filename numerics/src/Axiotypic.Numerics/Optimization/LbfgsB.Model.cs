@@ -118,7 +118,7 @@ public static partial class LbfgsB
             }
 
             TensorPrimitives.Subtract(_target, point, _direction);
-            return double.IsFinite(Lbfgs.Norm(_direction)) && !_target.SequenceEqual(point);
+            return VectorKernels.AllFinite(_direction) && !_target.SequenceEqual(point);
         }
 
         // For the most recent inverse scale gamma, form H = gamma * B, with B
