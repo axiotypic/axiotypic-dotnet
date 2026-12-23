@@ -191,8 +191,9 @@ separate script agrees on the cosine method, and a simulation reproduces the 65%
 
 - Split a `Money` amount into equal or weighted parts that add up to the total. Round to the minor unit of the currency,
   and give the leftover units to parts by a stated rule.
-- Settle two cases before the work starts. Whole cents cannot add up to an amount such as 100.005 dollars, which `Money`
-  can hold. An amount with no currency has no minor unit. Either refuse them or ask the caller how to round.
+- Refuse two cases unless the caller settles them. Whole cents cannot add up to an amount such as 100.005 dollars, which
+  `Money` can hold, so the caller rounds it first. An amount with no currency has no minor unit, so the caller gives the
+  number of decimals.
 
 **Done when** 100.00 in three parts gives 33.34, 33.33 and 33.33, and the parts of generated amounts in whole minor units
 always add up to the total. The generated cases include weights, negative amounts and currencies with zero or three
@@ -239,7 +240,7 @@ Accepting the plan settled three choices:
    would be quicker to build.
 3. Forecasting is its own library in the `numerics` family.
 
-Part 5 names two small choices to settle first. One larger choice is open. A grid is enough to average over one or two
+Part 5 settles its two small choices. One larger choice is open. A grid is enough to average over one or two
 settings, but a trend and a season need three or four. The candidates are the NUTS sampler in Bayesian and weighted draws
 within Forecasting. Bayesian already depends on Numerics, and no two families here depend on each other. Code that calls
 NUTS would therefore need a library outside `numerics`. Part 3 first measures how well each holds the yearly total.
