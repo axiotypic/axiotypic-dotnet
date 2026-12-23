@@ -50,7 +50,7 @@ internal static partial class ChangeFeedLog
     [LoggerMessage(
         EventId = 5,
         Level = LogLevel.Information,
-        Message = "Processor '{ProcessorName}' projected item '{ItemId}' on attempt {Attempt}")]
+        Message = "Processor '{ProcessorName}' processed item '{ItemId}' on attempt {Attempt}")]
     public static partial void ItemRecoveredAfterRetries(
         ILogger logger,
         string processorName,
@@ -61,7 +61,7 @@ internal static partial class ChangeFeedLog
     [LoggerMessage(
         EventId = 6,
         Level = LogLevel.Error,
-        Message = "Processor '{ProcessorName}' could not project item '{ItemId}' after {Attempt} attempts; the batch was not checkpointed and will be redelivered")]
+        Message = "Processor '{ProcessorName}' could not process item '{ItemId}' after {Attempt} attempts; the batch was not checkpointed and will be redelivered")]
     public static partial void BatchFailedAfterRetries(
         ILogger logger,
         string processorName,

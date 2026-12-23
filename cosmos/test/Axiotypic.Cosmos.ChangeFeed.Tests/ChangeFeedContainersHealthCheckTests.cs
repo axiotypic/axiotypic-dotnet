@@ -29,7 +29,7 @@ public sealed class ChangeFeedContainersHealthCheckTests : IDisposable
         AddContainers();
         AnswerProbe(HttpStatusCode.Forbidden);
 
-        await AssertUnhealthyAsync("'quarantine'", "point-read", "items/read");
+        await AssertUnhealthyAsync("'quarantine'", "could not be read (Forbidden)", "items/read");
     }
 
     [Theory]

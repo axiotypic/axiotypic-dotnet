@@ -119,6 +119,7 @@ public sealed class ChangeFeedBatchProcessorTests
         Assert.Equal(0, _itemProcessor.Attempts);
 
         var record = Assert.Single(_quarantine.Items);
+        Assert.Equal("The document has no usable 'id' property.", record.Reason);
         Assert.StartsWith("_malformed-", record.Source.Id, StringComparison.Ordinal);
         Assert.Equal(ChangeFeedItemProvenance.UnknownPartition, record.Partition);
         Assert.Empty(record.Attempts);

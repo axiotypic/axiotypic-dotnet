@@ -192,7 +192,7 @@ public sealed class ChangeFeedBatchProcessor
                 throw new ChangeFeedBatchFailedException(
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"Processor '{_processorName}' could not project item '{provenance.Id}' after {attempt} attempts. The batch was not checkpointed and will be redelivered."),
+                        $"Processor '{_processorName}' could not process item '{provenance.Id}' after {attempt} attempts. The batch was not checkpointed and will be redelivered."),
                     exception);
             }
 

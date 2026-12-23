@@ -80,8 +80,7 @@ internal sealed class QuarantineRecordFactory
             LeaseToken = leaseToken,
         };
 
-        return Create(
-            document, hash, provenance, attempts: [], "The document has malformed provenance or no usable 'id' property.");
+        return Create(document, hash, provenance, attempts: [], "The document has no usable 'id' property.");
     }
 
     private QuarantinedChangeFeedItem Create(

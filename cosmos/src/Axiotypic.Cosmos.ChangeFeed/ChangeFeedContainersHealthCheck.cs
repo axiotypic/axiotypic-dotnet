@@ -215,6 +215,6 @@ internal sealed class ChangeFeedContainersHealthCheck : IHealthCheck
     {
         failures.Add(string.Create(
             CultureInfo.InvariantCulture,
-            $"Container '{containerName}' does not permit the quarantine item point-read required to verify deterministic-id conflicts ({statusCode}); grant items/read on this container."));
+            $"An item in container '{containerName}' could not be read ({statusCode}). The client's identity needs items/read on it, so that the processor can recognize a quarantine record that it has already stored."));
     }
 }

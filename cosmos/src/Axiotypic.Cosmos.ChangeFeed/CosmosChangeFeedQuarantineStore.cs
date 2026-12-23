@@ -66,7 +66,8 @@ public sealed class CosmosChangeFeedQuarantineStore : IChangeFeedQuarantineStore
 
         if (existing is null || !Equivalent(existing, item))
         {
-            throw new InvalidOperationException("The deterministic quarantine id is occupied by a different record.");
+            throw new InvalidOperationException(
+                $"The quarantine container already has a different record with the id '{item.Id}'.");
         }
     }
 
