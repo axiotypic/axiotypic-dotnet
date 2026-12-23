@@ -31,6 +31,8 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     private readonly HashSet<T> _set;
     private readonly bool _isReadOnly;
 
+    internal HashSet<T> InnerSet => _set;
+
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlyValueSet{T}"/>.
     /// </summary>

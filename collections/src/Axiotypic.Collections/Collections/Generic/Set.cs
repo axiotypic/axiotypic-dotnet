@@ -14,7 +14,7 @@ namespace Axiotypic.Collections.Generic;
 public static class Set
 {
     /// <summary>
-    /// Creates a <see cref="Set{T}"/> wrapping the specified set.
+    /// Creates a <see cref="Set{T}"/> wrapping the specified set, or copying it if it is a <see cref="ReadOnlyValueSet{T}"/>.
     /// </summary>
     public static Set<T> Create<T>(ISet<T> set)
     {
@@ -83,10 +83,16 @@ public class Set<T> : ISet<T>
     /// <summary>
     /// Initializes a new <see cref="Set{T}"/> wrapping the specified set as its backing store.
     /// </summary>
+    /// <remarks>
+    /// Copies a <see cref="ReadOnlyValueSet{T}"/> instead, and keeps its comparer, so that changes to the new set
+    /// cannot reach it.
+    /// </remarks>
     public Set(ISet<T> set)
     {
         ArgumentNullException.ThrowIfNull(set);
-        _inner = set;
+
+        // ReadOnlyValueSet<T> implements ISet<T>.Add for deserializers, so wrapping one would let Add change it.
+        _inner = set is ReadOnlyValueSet<T> values ? new HashSet<T>(values.InnerSet, values.InnerSet.Comparer) : set;
     }
 
     private ISet<T> Inner
