@@ -156,7 +156,7 @@ are zero and the intercept is `Σy / W`.
 group's effect is small next to the responses, when large terms cancel in the intercept, on a training row or
 in a new query, when the scaled QR factor has an estimated condition number of at least 2²⁶, or when a value
 is near the limits of the double range. It refines an affected group together with every group coupled to it
-through nonzero cross terms. Blocks of fewer than 64 groups use fraction-free elimination. Wider blocks first
+through nonzero cross terms. Blocks of fewer than 32 groups use fraction-free elimination. Wider blocks first
 try a scaled Cholesky solve with an exact residual bound, because the exact integers grow with the block.
 Until every block is solved exactly, a model with `p` varying groups keeps O(p²) sums and products. It never
 keeps training rows. The comments in
@@ -221,7 +221,7 @@ var outOfFold = report.Predictions;
 2. Fit the whole pipeline on the training partition. Use held-out data only for scoring.
    Generate cross-fitted encodings for target-dependent preprocessing. Reserve inner validation
    for early stopping, calibration, threshold selection and search.
-3. Return per-fold scores, coverage, failures and predictions restored to source order.
+3. Return per-fold scores and predictions restored to source order. A failed fold ends the run with its exception.
    For ordinary K-fold, each row is held out once. For repeated or rolling splits include the
    split ID and mark uncovered rows. Report pooled RMSE from squared errors separately from
    the average fold RMSE. Specify undefined cases such as R² for constant targets.

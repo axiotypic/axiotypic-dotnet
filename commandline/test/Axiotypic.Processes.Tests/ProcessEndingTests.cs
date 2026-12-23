@@ -44,10 +44,9 @@ public sealed class ProcessEndingTests
     [Fact]
     public async Task Bytes_that_are_not_text_do_not_hide_a_failure()
     {
-        var steps = TestProgram.Command("error-bytes:4FFF6B", "exit:4");
         var strict = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-        var result = await s_runner.RunForBytesAsync(new ProcessCommand(steps.Program, steps.Arguments) { Encoding = strict }, TestContext.Current.CancellationToken).InTime();
+        var result = await s_runner.RunForBytesAsync(new ProcessCommand(TestProgram.FullPath, ["error-bytes:4FFF6B", "exit:4"]) { Encoding = strict }, TestContext.Current.CancellationToken).InTime();
 
         var failure = Assert.Throws<ProcessFailedException>(result.EnsureSuccess);
         Assert.Equal($"{TestProgram.FullPath} failed with exit code 4: O\uFFFDk", failure.Message);
@@ -70,7 +69,7 @@ public sealed class ProcessEndingTests
         Assert.False(exception.Result.IsStopIncomplete);
         Assert.False(exception.Result.IsOutputIncomplete);
         Assert.True(exception.CancellationToken.IsCancellationRequested);
-        Assert.Equal($"{TestProgram.FullPath} was canceled, and was stopped.", exception.Message);
+        Assert.Equal($"The run of {TestProgram.FullPath} was canceled, and was stopped.", exception.Message);
     }
 
     [Fact]
@@ -129,7 +128,8 @@ public sealed class ProcessEndingTests
         using var child = SafeProcessHandle.Open(int.Parse(Path.GetFileName(file), CultureInfo.InvariantCulture));
 
         _ = inner!.Kill();
-        var isStopped = await program.StopAsync(TestContext.Current.CancellationToken);
+        _ = program.Kill();
+        var isStopped = await program.HasStoppedAsync(TestContext.Current.CancellationToken).InTime();
 
         Assert.True(child.TryWaitForExit(TimeSpan.Zero, out _));
         File.Delete(file);
@@ -146,7 +146,8 @@ public sealed class ProcessEndingTests
         var id = int.Parse(Path.GetFileName(file), CultureInfo.InvariantCulture);
         Assert.Throws<UnauthorizedAccessException>(() => SafeProcessHandle.TryOpen(id, out _));
 
-        var isStopped = await program.StopAsync(TestContext.Current.CancellationToken);
+        _ = program.Kill();
+        var isStopped = await program.HasStoppedAsync(TestContext.Current.CancellationToken).InTime();
 
         // Its number is free once it has ended.
         Assert.False(SafeProcessHandle.TryOpen(id, out _));
@@ -164,18 +165,16 @@ public sealed class ProcessEndingTests
     private static async Task CancelAfterSuccessAsync()
     {
         using var cancellation = new CancellationTokenSource();
-        var steps = TestProgram.Command("id", "out:done", "error:warning");
 
         // It has ended by the time its first line is dealt with, but its output has not been read to the end.
         var result = await s_runner.RunAsync(
-            new ProcessCommand(steps.Program, steps.Arguments)
+            new ProcessCommand(TestProgram.FullPath, ["id", "out:done", "error:warning"])
             {
                 OnLine = line =>
                 {
                     if (line.Content.StartsWith("id ", StringComparison.Ordinal))
                     {
-                        var id = int.Parse(line.Content[3..], CultureInfo.InvariantCulture);
-                        Assert.True(SpinWait.SpinUntil(() => !TestProgram.IsRunning(id), TimeSpan.FromSeconds(20)));
+                        TestProgram.WaitUntilEnded(line.Content);
                         cancellation.Cancel();
                     }
                 },
@@ -194,16 +193,14 @@ public sealed class ProcessEndingTests
     {
         using var cancellation = new CancellationTokenSource();
         using var release = new ManualResetEventSlim();
-        var steps = TestProgram.Command("id", "out:second");
 
         var result = await s_runner.RunAsync(
-            new ProcessCommand(steps.Program, steps.Arguments)
+            new ProcessCommand(TestProgram.FullPath, ["id", "out:second"])
             {
                 StopTimeout = s_longStop,
                 OnLine = line =>
                 {
-                    var id = int.Parse(line.Content[3..], CultureInfo.InvariantCulture);
-                    Assert.True(SpinWait.SpinUntil(() => !TestProgram.IsRunning(id), TimeSpan.FromSeconds(20)));
+                    TestProgram.WaitUntilEnded(line.Content);
                     cancellation.Cancel();
                     release.Wait(TimeSpan.FromMinutes(1));
                 },
@@ -231,6 +228,7 @@ public sealed class ProcessEndingTests
         // The system can give the number away after the first look at it, too.
         Assert.False(session.KillMembers(hasProgramEnded: true, OperatingSystem.IsLinux()));
         Assert.False(session.KillMembers(hasProgramEnded: true, isLinux: false));
+        Assert.False(session.HasOther(hasProgramEnded: true, isLinux: false));
         Assert.True(TestProgram.IsRunning(other.Id));
         _ = session.Kill(hasProgramEnded: false);
         await TestProgram.AssertEndedAsync(other.Id);
@@ -243,6 +241,8 @@ public sealed class ProcessEndingTests
 
         Assert.Equal(0, result.ExitCode);
         Assert.False(result.IsStopIncomplete);
+        // It could have written more.
+        Assert.True(result.IsOutputIncomplete);
         await TestProgram.AssertEndedAsync(TestProgram.Ids(result));
     }
 
@@ -256,15 +256,25 @@ public sealed class ProcessEndingTests
     }
 
     [Fact]
+    public async Task A_run_goes_on_while_a_program_that_closed_its_output_is_running()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no shell that closes its output.");
+
+        var result = await RunAsync(new ProcessCommand("/bin/sh", ["-c", "echo last; exec >&- 2>&-; sleep 0.3; exit 4"]));
+
+        Assert.Equal(4, result.ExitCode);
+        Assert.Equal("last", result.StandardOutput);
+    }
+
+    [Fact]
     public async Task A_caller_that_never_returns_does_not_hold_up_a_cancellation()
     {
         using var cancellation = new CancellationTokenSource();
         using var release = new ManualResetEventSlim();
-        var steps = TestProgram.Command("id", "out:second", "wait");
         var calls = 0;
 
         var run = s_runner.RunAsync(
-            new ProcessCommand(steps.Program, steps.Arguments)
+            new ProcessCommand(TestProgram.FullPath, ["id", "out:second", "wait"])
             {
                 StopTimeout = s_longStop,
                 OnLine = _ =>
@@ -301,6 +311,34 @@ public sealed class ProcessEndingTests
         Assert.Equal(3, exception.Result.ExitCode);
     }
 
+    [Theory]
+    // The shell has ended, and only a look through /proc finds what it left in a process group of its own.
+    [InlineData("set -m; sh -c 'sleep 1; echo id $$; exec sleep 30' & exit 3", "exit code 3, complete")]
+    // The shell is running, and the look through its process tree fails. So the run cannot know that this was all.
+    [InlineData("set -m; sleep 30 & echo id $!; wait", "exit code 137, incomplete")]
+    // The same, in the terminal.
+    [InlineData("", "exit code 137, incomplete")]
+    public async Task A_stop_that_cannot_open_a_file_stops_what_the_program_started(string script, string expected)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows processes as files.");
+
+        var result = await RunAsync(new ProcessCommand("/bin/sh", ["-c", "ulimit -n 200; exec \"$0\" \"$1\"", TestProgram.FullPath, $"stop-with-no-files:{script}"]));
+
+        Assert.Equal(expected, result.Lines[^1].Content);
+        await TestProgram.AssertEndedAsync(TestProgram.Ids(result));
+    }
+
+    [Theory]
+    [InlineData("41 (sleep) S 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5", true)]
+    // The name can look like the end of itself.
+    [InlineData("41 (a) Z 1 1 1) S 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5", true)]
+    [InlineData("41 (sleep) S 1 40 41 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5", false)]
+    [InlineData("41 (sleep) Z 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5", false)]
+    // Its first thread has ended, and another goes on.
+    [InlineData("41 (server) Z 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 2 0 5", true)]
+    [InlineData("", false)]
+    public void Only_a_running_process_in_the_session_belongs_to_it(string status, bool expected) => Assert.Equal(expected, UnixSession.IsRunningIn(40, status));
+
     // No tests run on macOS, but Linux has the same calls.
     [Fact]
     public async Task What_macOS_runs_stops_each_group_in_the_session()
@@ -310,8 +348,11 @@ public sealed class ProcessEndingTests
         var other = int.Parse((await leader.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!, CultureInfo.InvariantCulture);
         Assert.True(TestProgram.IsRunning(other));
 
-        var hadAny = new UnixSession(leader.Id).KillMembers(hasProgramEnded: false, isLinux: false);
+        var session = new UnixSession(leader.Id);
+        var hasOther = session.HasOther(hasProgramEnded: false, isLinux: false);
+        var hadAny = session.KillMembers(hasProgramEnded: false, isLinux: false);
 
+        Assert.True(hasOther);
         Assert.True(hadAny);
         await TestProgram.AssertEndedAsync(leader.Id, other);
     }
@@ -323,10 +364,42 @@ public sealed class ProcessEndingTests
         using var program = new RunningProgram(Process.Start(new ProcessStartInfo(TestProgram.FullPath, ["wait"]))!, job: null, session: null);
         var id = program.Process.Id;
 
-        var isStopped = await program.StopAsync(TestContext.Current.CancellationToken);
+        var (isInReach, _) = program.Kill();
 
-        Assert.False(isStopped);
+        Assert.False(isInReach);
         await TestProgram.AssertEndedAsync(id);
+    }
+
+    // To kill this many takes about a tenth of a second on four cores, and far longer on a busy machine.
+    [Fact]
+    public async Task A_caller_that_cancels_does_not_wait_for_the_programs_to_be_killed()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows kills a job at once.");
+        using var cancellation = new CancellationTokenSource();
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        string[] arguments = ["-c", "i=0; while [ $i -lt 15 ]; do sleep 30 & i=$((i + 1)); done; echo ready; wait"];
+        var run = s_runner.RunAsync(new ProcessCommand("/bin/sh", arguments) { OnLine = _ => ready.TrySetResult() }, cancellation.Token);
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        var watch = Stopwatch.StartNew();
+
+        var canceled = TimeToCancel(cancellation);
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => run.InTime());
+
+        Assert.True(canceled < watch.Elapsed / 2, $"The caller waited for {canceled} of the {watch.Elapsed} that the stop took.");
+        Assert.False(exception.Result.IsStopIncomplete);
+    }
+
+    // To kill many programs can take tens of seconds on a busy machine.
+    [Fact]
+    public async Task The_time_that_a_stop_can_take_starts_once_the_program_has_been_killed()
+    {
+        using var program = RunningProgram.Start(TestProgram.FullPath, TestProgram.Command("wait"), isCaptured: true);
+        var clock = new StopClock(program.Process);
+
+        var (isStopped, _) = await ProcessRunner.StopAsync(program, reading: Task.CompletedTask, readingEnd: Task.CompletedTask, TimeSpan.FromSeconds(20), clock).InTime();
+
+        Assert.True(clock.HadEnded);
+        Assert.True(isStopped);
     }
 
     [Fact]
@@ -345,7 +418,36 @@ public sealed class ProcessEndingTests
         Assert.True(exception.Result.IsStopIncomplete);
         Assert.True(exception.Result.IsOutputIncomplete);
         Assert.Equal(3, exception.Result.ExitCode);
-        Assert.Equal("/bin/sh was canceled. It, or something that it started, could not be stopped and may still be running.", exception.Message);
+        Assert.Equal("The run of /bin/sh was canceled. The program, or something that it started, could not be stopped and may still be running.", exception.Message);
+    }
+
+    // The reading then waits for the caller, so it does not show that something else holds the output open.
+    [Fact]
+    public async Task A_caller_that_never_returns_does_not_hide_what_could_not_be_stopped()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
+        using var cancellation = new CancellationTokenSource();
+        using var release = new ManualResetEventSlim();
+        string[] arguments = ["-c", "setsid sh -c 'sleep 1; echo id $$; exec sleep 30' & exit 3"];
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => s_runner.RunAsync(
+            new ProcessCommand("/bin/sh", arguments)
+            {
+                StopTimeout = TimeSpan.FromMilliseconds(300),
+                OnLine = _ =>
+                {
+                    cancellation.Cancel();
+                    release.Wait(TimeSpan.FromMinutes(1));
+                },
+            },
+            cancellation.Token).InTime());
+        release.Set();
+
+        using var left = Process.GetProcessById(Assert.Single(TestProgram.Ids(exception.Result)));
+        left.Kill();
+        Assert.True(exception.Result.IsStopIncomplete);
+        Assert.True(exception.Result.IsOutputIncomplete);
+        Assert.Equal(3, exception.Result.ExitCode);
     }
 
     [Fact]
@@ -367,7 +469,7 @@ public sealed class ProcessEndingTests
         Assert.Equal(3, exception.Result.ExitCode);
         Assert.Single(Assert.IsType<ProcessTextResult>(exception.Result).Lines);
         Assert.Equal(
-            "/bin/sh had to be stopped, because an exception was thrown while its output was read. It, or something that it started, could not be stopped and may still be running.",
+            "The run of /bin/sh had to be stopped, because an exception was thrown while its output was read. The program, or something that it started, could not be stopped and may still be running.",
             exception.Message);
     }
 
@@ -434,6 +536,13 @@ public sealed class ProcessEndingTests
 
     private static Task<ProcessTextResult> RunAsync(ProcessCommand command) => s_runner.RunAsync(command, TestContext.Current.CancellationToken).InTime();
 
+    private static TimeSpan TimeToCancel(CancellationTokenSource cancellation)
+    {
+        var watch = Stopwatch.StartNew();
+        cancellation.Cancel();
+        return watch.Elapsed;
+    }
+
     /// <summary>Runs a program, and cancels the run when a line says that the program is ready.</summary>
     private static async Task<ProcessTextResult> RunUntilReadyAsync(params string[] steps)
     {
@@ -450,5 +559,18 @@ public sealed class ProcessEndingTests
                 },
             },
             cancellation.Token).InTime();
+    }
+
+    /// <summary>Notes whether a program has ended when the time that its stop can take starts.</summary>
+    private sealed class StopClock(Process program) : TimeProvider
+    {
+        public bool HadEnded { get; private set; }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            // A killed program ends a moment later. One that has not been killed yet never does.
+            HadEnded = program.WaitForExit(TimeSpan.FromSeconds(5));
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
     }
 }

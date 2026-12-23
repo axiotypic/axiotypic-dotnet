@@ -7,7 +7,8 @@ It covers three gaps in `System.Diagnostics.Process`:
 
 - **Finding.** .NET looks for a bare name such as `git` in this program's own directory and in the current directory
   before it looks in `PATH`. A file in a checkout could run in its place. This package looks only in `PATH`.
-- **Stopping.** Killing a process tree misses a program whose parent has already ended. This package stops that one too.
+- **Stopping.** Killing a process tree misses a program whose parent has already ended. This package stops that one too,
+  unless you run the program in the terminal on Linux or macOS.
 - **Timeouts.** The .NET methods that return all of a program's output return none of it after a timeout. Here the
   exception has the output so far.
 
@@ -90,7 +91,8 @@ let main _ =
 ```
 
 A nonzero exit code is a result, because only the caller knows what it means. `EnsureSuccess` turns it into an exception
-with the program's name, the exit code and the error output. No message ever has the arguments, which can hold a secret.
+with the program's name, the exit code and the error output. This package leaves the arguments out of every message,
+because they can hold a secret. The error output can still repeat them, so set `Redact` if it could repeat a secret.
 
 ## How a program is found
 
@@ -125,7 +127,15 @@ A program that is missing gives a `ProgramNotFoundException`. One that is there 
 If `Redact` or `OnLine` throws, the program is stopped and the run throws the same exception. If something could not be
 stopped, the run throws a `ProcessStopException` instead, which has yours as its `InnerException`.
 
+`Redact` gets one line at a time, so a secret that has a line break, such as a private key, reaches it in pieces. Remove
+each line of such a secret.
+
 Some Windows programs write in the console's code page. For those, set `Encoding` to `Console.OutputEncoding`.
+
+The program gets its standard input, output and error, and no other file that your program has open. So it cannot read a
+path such as `/dev/fd/63`, which a shell makes for `<(command)` and passes to your program. In two cases it still gets
+each file that your program lets others inherit: in the terminal on Windows, and on a Linux that cannot prevent it,
+which is one before version 5.11 or a container that forbids the system call.
 
 ## What a run returns
 
@@ -135,26 +145,32 @@ Some Windows programs write in the console's code page. For those, set `Encoding
 | `RunForBytesAsync` | The bytes of each stream, unchanged |
 | `RunInTerminalAsync` | None. The program writes straight to the terminal. |
 
-`Redact` and `OnLine` work on lines, so the last two methods refuse a command that has either.
+`Redact` and `OnLine` work on lines, so the last two methods refuse a command that has either. The first two keep all of
+the output in memory, even when `OnLine` has dealt with it.
 
-A run ends when the program has ended and nothing holds its output open. If the program leaves another one running that
-can still write to the same output, the run waits for that one too. On Windows this can happen even when the other program
-writes elsewhere, because a program can pass its own output on to everything that it starts. .NET programs do so by
-default. A timeout or a cancellation ends the wait.
+A run in the terminal ends when the program does. Any other run ends when the program has ended and nothing holds its
+output open. If the program leaves another one running that can still write to the same output, the run waits for that
+one too. On Windows this can happen even when the other program writes elsewhere, because a program can pass its own
+output on to everything that it starts. .NET programs do so by default. A timeout or a cancellation ends the wait.
 
 ## How a program is stopped
 
 A timeout gives a `ProcessTimeoutException`. A cancellation gives a `ProcessCanceledException`, which is an
-`OperationCanceledException`. The `Result` of each has the output so far. If the program had already ended with exit code
-0, the run succeeds instead, because the program did all of its work. The first reason to stop counts. So if you cancel
-while the run is stopping a program that took too long, it is still a timeout.
+`OperationCanceledException`. The `Result` of each has the output so far. If the program had already ended with exit
+code 0, the run succeeds instead, because the program did its own work. The first reason to stop counts. So if you
+cancel while the run is stopping a program that took too long, it is still a timeout. But if `Redact` or `OnLine` throws
+in that time, the run throws that exception.
 
-`IsOutputIncomplete` is `true` if the run ended before it had read all of the output. This happens when `OnLine` or
-`Redact` is still busy after `StopTimeout`, or when something that is still running holds the output open. Check it before
-you rely on the output of a run that has a timeout or that you canceled, even if the run succeeded.
+`IsOutputIncomplete` is `true` if the result may lack some of the output. This happens when `OnLine` or `Redact` is
+still busy after `StopTimeout`, or when something that is still running holds the output open. It also happens when the
+program succeeded and the run then stopped something that the program had left behind, which could have written more.
+Check it before you rely on the output of a run that has a timeout or that you canceled, even if the run succeeded.
 
 The run kills the program and everything that it started. It then waits up to `StopTimeout` for them to end. If something
 is still running after that, `IsStopIncomplete` is `true` and the message says so.
+
+Nothing limits the time that the kill itself takes, which can be seconds if there are many programs. So a run can last
+longer than `Timeout` and `StopTimeout` together.
 
 What the run can reach depends on the system:
 
@@ -165,7 +181,9 @@ What the run can reach depends on the system:
 - **Linux and macOS.** A program whose output is captured gets a session of its own. The run stops that session and the
   program's process tree. It cannot reach a program that has moved to another session and whose parent has ended, as a
   daemon does. It reports such a program only if the program still holds the output open. In the terminal there is no
-  separate session, so the run stops only the process tree.
+  separate session, so the run stops only the process tree. It does not report what it could not reach.
+
+A run stops a program only while your own program is running. If yours ends first, as in a crash, the other one goes on.
 
 A program whose output is captured does not get Ctrl+C from the terminal. Only your program does, and it decides whether
 to cancel the run. A program that `RunInTerminalAsync` starts does get it.

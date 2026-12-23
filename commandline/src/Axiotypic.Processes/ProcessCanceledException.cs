@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Processes;
 
-/// <summary>Thrown when a run was canceled after its program had started, and the program was stopped.</summary>
+/// <summary>Thrown when a run was canceled after its program had started, and had to be stopped.</summary>
 public sealed class ProcessCanceledException : OperationCanceledException
 {
     /// <summary>Initializes an exception.</summary>

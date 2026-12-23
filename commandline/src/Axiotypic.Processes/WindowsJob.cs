@@ -69,7 +69,7 @@ internal sealed partial class WindowsJob : IDisposable
         unsafe
         {
             // The size is that of the structure. Windows writes no size back to a null pointer.
-            if (!QueryInformationJobObject(_handle, BasicAccountingInformation, out var information, (uint)sizeof(JobAccounting), 0) ||
+            if (!QueryInformationJobObject(_handle, BasicAccountingInformation, out JobAccounting information, (uint)sizeof(JobAccounting), 0) ||
                 information.ActiveProcesses > 0)
             {
                 return true;
@@ -84,6 +84,9 @@ internal sealed partial class WindowsJob : IDisposable
         return _ending is not [];
     }
 
+    /// <summary>Whether the job has a program other than the one with this number, or Windows did not say.</summary>
+    public bool HasOther(int program) => ReadMembers()?.Exists(id => id != program) is not false;
+
     public void Dispose() => _handle.Dispose();
 
     /// <summary>Whether a process belongs to the job, and has not ended.</summary>
@@ -93,12 +96,14 @@ internal sealed partial class WindowsJob : IDisposable
         // Without a handle, only the list from before the kill says that a process is in the job. Its number is free once it
         // has ended.
         return process.IsInvalid
-            ? Marshal.GetLastPInvokeError() is AccessDenied && _members!.Contains(id)
+            ? Marshal.GetLastPInvokeError() is AccessDenied && _members?.Contains(id) is true
             : IsProcessInJob(process, _handle, out var isInJob) && isInJob && !process.TryWaitForExit(TimeSpan.Zero, out _);
     }
 
-    /// <summary>The numbers of the processes that are running in the job, and in any job inside it.</summary>
-    private List<int> ReadMembers()
+    /// <summary>
+    /// The numbers of the processes that are running in the job, and in any job inside it, or null if Windows does not say.
+    /// </summary>
+    private List<int>? ReadMembers()
     {
         // Two counts of 32 bits, and then the numbers, each as wide as a pointer.
         const int Header = 2 * sizeof(uint);
@@ -120,7 +125,7 @@ internal sealed partial class WindowsJob : IDisposable
 
             if (Marshal.GetLastPInvokeError() is not MoreData)
             {
-                return [];
+                return null;
             }
         }
     }

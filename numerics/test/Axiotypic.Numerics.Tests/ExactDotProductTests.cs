@@ -10,7 +10,7 @@ public sealed class ExactDotProductTests
     {
         var m = double.MaxValue;
         var u = double.Epsilon;
-        var actual = ExactDotProduct.Compute([m, u, -m], [m, -u, m], TestContext.Current.CancellationToken);
+        var actual = Dot([m, u, -m], [m, -u, m]);
         Assert.Equal((-1.0, -2148), actual.GetNormalizedSum());
     }
 
@@ -32,7 +32,7 @@ public sealed class ExactDotProductTests
         }
 
         var token = TestContext.Current.CancellationToken;
-        products.Add(ExactDotProduct.Compute(left, right, token));
+        products.Add(Dot(left, right));
         sum.Add(ExactDotProduct.Sum(left, token));
         Assert.Equal(int.MinValue, products.MagnitudeExponent);
         Assert.Equal(int.MinValue, sum.MagnitudeExponent);
@@ -48,7 +48,15 @@ public sealed class ExactDotProductTests
         var expected = new ExactProductSum();
         expected.AddProduct(-values[0], opposite[0]);
         expected.Multiply(values.Length);
-        expected.Add(ExactDotProduct.Compute(values, opposite, TestContext.Current.CancellationToken));
+        expected.Add(Dot(values, opposite));
         Assert.Equal(int.MinValue, expected.MagnitudeExponent);
+    }
+
+    private static ExactProductSum Dot(double[] left, double[] right)
+    {
+        using var columns = new ExactColumns(left.Length, 2);
+        columns.Set(0, left);
+        columns.Set(1, right);
+        return columns.Dot(0, 1, TestContext.Current.CancellationToken);
     }
 }

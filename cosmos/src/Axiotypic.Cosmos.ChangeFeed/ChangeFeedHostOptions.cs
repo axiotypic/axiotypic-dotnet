@@ -50,7 +50,8 @@ public sealed class ChangeFeedHostOptions
     /// The Cosmos SDK starts the id of each lease with it, so it identifies the processor's position in
     /// the feed. A processor with a new name starts again from its start position. Processors with
     /// different names can share a lease container. The name also appears in quarantine records and as a
-    /// metric tag.
+    /// metric tag. It cannot contain <c>/</c>, <c>\</c>, <c>?</c>, <c>#</c>, <c>%</c> or
+    /// <c>'</c>.
     /// </remarks>
     public string ProcessorName { get; set; } = string.Empty;
 
@@ -115,7 +116,7 @@ public sealed class ChangeFeedHostOptions
 
     /// <summary>
     /// Gets or sets the container that holds the quarantine records. It must already exist, with the
-    /// partition key path <c>/partition</c>, and cannot be the source container. A processor with an
+    /// partition key path <c>/partition</c>, and cannot be the source or lease container. A processor with an
     /// <see cref="IChangeFeedQuarantineStore"/> of its own does not use it.
     /// </summary>
     public string QuarantineContainerName { get; set; } = string.Empty;
@@ -133,20 +134,24 @@ public sealed class ChangeFeedHostOptions
     public TimeSpan? QuarantineTimeToLive { get; set; }
 
     /// <summary>
-    /// Gets or sets whether a <em>new</em> lease starts at the beginning of the source container. The
-    /// default is <see langword="false"/>.
+    /// Gets or sets whether a lease with no saved position starts at the beginning of the source container.
+    /// The default is <see langword="false"/>.
     /// </summary>
     /// <remarks>
-    /// A start position has no effect on a lease that already exists, so set it before the processor
-    /// first runs.
+    /// A lease has a saved position once a batch has succeeded. After that, a start position has no effect
+    /// on it.
     /// </remarks>
     public bool StartFromBeginning { get; set; }
 
     /// <summary>
-    /// Gets or sets when a <em>new</em> lease starts reading from. If this is <see langword="null"/> (the
-    /// default) and <see cref="StartFromBeginning"/> is <see langword="false"/>, a new lease starts with
-    /// the changes made after the processor first runs.
+    /// Gets or sets when a lease with no saved position starts reading from. If this is
+    /// <see langword="null"/> (the default) and <see cref="StartFromBeginning"/> is <see langword="false"/>,
+    /// it starts with the changes made after the processor starts.
     /// </summary>
+    /// <remarks>
+    /// Without either setting, a processor that restarts before its first batch has succeeded misses the
+    /// changes made before the restart.
+    /// </remarks>
     public DateTimeOffset? StartTime { get; set; }
 
     /// <summary>
@@ -192,8 +197,8 @@ public sealed class ChangeFeedHostOptions
     /// <see cref="DefaultMaxQuarantinedDocumentBytes"/>.
     /// </summary>
     /// <remarks>
-    /// Whatever the limit, a record also leaves out a document that would make it larger than the 2 MB that
-    /// Cosmos accepts.
+    /// Zero leaves out every document. Whatever the limit, a record also leaves out a document that would make
+    /// it larger or more deeply nested than Cosmos accepts.
     /// </remarks>
     public int MaxQuarantinedDocumentBytes { get; set; } = DefaultMaxQuarantinedDocumentBytes;
 
