@@ -12,7 +12,8 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// <c>==</c> compares contents, as <c>Equals</c> does.
 /// <see cref="ICollection{T}"/> is implemented explicitly to support deserialization. Its <c>Add</c> and <c>Clear</c>
-/// can change the collection, and its <c>Remove</c> throws <see cref="NotSupportedException"/>.
+/// can change the collection unless a derived class created it as read-only. Its <c>Remove</c> always throws
+/// <see cref="NotSupportedException"/>.
 /// </remarks>
 public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     : ICollection<TValue>,
@@ -116,20 +117,14 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
 
     void ICollection<TValue>.Add(TValue item)
     {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only collection.");
-        }
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
 
         _dictionary.Add(GetKeyForItem(item), item); // JsonSerialization
     }
 
     void ICollection<TValue>.Clear()
     {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only collection.");
-        }
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
 
         _dictionary.Clear(); // JsonSerialization
     }
