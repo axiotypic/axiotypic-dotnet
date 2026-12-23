@@ -143,9 +143,25 @@ for (var i = 0; i < args.Length; i++)
                 List<FileStream> taken = [];
                 void Stop()
                 {
+                    var program = LinuxProcess.Ids().Select(LinuxProcess.Find).OfType<LinuxProcess>()
+                        .FirstOrDefault(process => process.IsRunning && process.Parent == Environment.ProcessId).Id;
                     TakeFiles(taken);
-                    _ = Task.Delay(300).ContinueWith(_ => taken.ForEach(file => file.Dispose()), TaskScheduler.Default);
+                    _ = GiveBackAsync(program);
                     cancellation.Cancel();
+                }
+
+                // The run looks for what the program started before it kills the program, however long that takes. The time
+                // after that is for a run that looks again.
+                async Task GiveBackAsync(int program)
+                {
+                    while (program is not 0 && Process.TryGetProcessById(program, out var running))
+                    {
+                        running.Dispose();
+                        await Task.Delay(10).ConfigureAwait(false);
+                    }
+
+                    await Task.Delay(300).ConfigureAwait(false);
+                    taken.ForEach(file => file.Dispose());
                 }
 
                 try

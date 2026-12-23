@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Axiotypic.Processes.TestProgram" />
     <InternalsVisibleTo Include="Axiotypic.Processes.Tests" />
   </ItemGroup>
 
