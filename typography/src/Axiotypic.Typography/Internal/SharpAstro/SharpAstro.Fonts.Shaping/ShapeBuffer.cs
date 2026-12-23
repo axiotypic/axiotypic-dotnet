@@ -133,7 +133,11 @@ internal sealed class ShapeBuffer
         {
             EnsureCapacity(_length + 1);
             _glyphs[_length] = (uint)rune.Value;
-            if ((uint)rune.Value > _maxCodepoint) _maxCodepoint = (uint)rune.Value;
+            if ((uint)rune.Value > _maxCodepoint)
+            {
+                _maxCodepoint = (uint)rune.Value;
+            }
+
             _clusters[_length] = cluster;
             _masks[_length] = ushort.MaxValue; // all features apply until a shaper assigns per-glyph masks (H4)
             _classes[_length] = 0;
@@ -216,11 +220,17 @@ internal sealed class ShapeBuffer
         {
             EnsureCapacity(_length + delta);
             // Shift the tail right (from the end, so we don't clobber unread slots).
-            for (var k = _length - 1; k > index; k--) CopySlot(k, k + delta);
+            for (var k = _length - 1; k > index; k--)
+            {
+                CopySlot(k, k + delta);
+            }
         }
         else if (delta < 0) // n == 0 → delete: pull the tail left over the slot.
         {
-            for (var k = index + 1; k < _length; k++) CopySlot(k, k - 1);
+            for (var k = index + 1; k < _length; k++)
+            {
+                CopySlot(k, k - 1);
+            }
         }
 
         for (var t = 0; t < n; t++)
@@ -242,7 +252,11 @@ internal sealed class ShapeBuffer
     /// <summary>Swap two slots and all their parallel data (canonical mark reordering).</summary>
     internal void SwapSlots(int a, int b)
     {
-        if (a == b) return;
+        if (a == b)
+        {
+            return;
+        }
+
         (_glyphs[a], _glyphs[b]) = (_glyphs[b], _glyphs[a]);
         (_clusters[a], _clusters[b]) = (_clusters[b], _clusters[a]);
         (_masks[a], _masks[b]) = (_masks[b], _masks[a]);
@@ -271,11 +285,19 @@ internal sealed class ShapeBuffer
         // Merge clusters to the minimum over the whole covered span (components + intervening marks).
         var minCluster = _clusters[first];
         for (var k = first + 1; k <= last; k++)
-            if (_clusters[k] < minCluster) minCluster = _clusters[k];
+        {
+            if (_clusters[k] < minCluster)
+            {
+                minCluster = _clusters[k];
+            }
+        }
 
         _glyphs[first] = ligatureGlyph;
         _classes[first] = (byte)GlyphClass.Ligature;
-        for (var k = first; k <= last; k++) _clusters[k] = minCluster;
+        for (var k = first; k <= last; k++)
+        {
+            _clusters[k] = minCluster;
+        }
 
         // Compact out the non-first component slots, keeping everything else (marks).
         // componentIndices is ascending; walk source positions, dropping components 1..n-1.
@@ -288,7 +310,11 @@ internal sealed class ShapeBuffer
                 ci++; // drop this component slot
                 continue;
             }
-            if (write != read) CopySlot(read, write);
+            if (write != read)
+            {
+                CopySlot(read, write);
+            }
+
             write++;
         }
         _length = write;
@@ -323,7 +349,11 @@ internal sealed class ShapeBuffer
 
     private void EnsureCapacity(int needed)
     {
-        if (needed <= _glyphs.Length) return;
+        if (needed <= _glyphs.Length)
+        {
+            return;
+        }
+
         var newSize = Math.Max(needed, _glyphs.Length * 2);
         Array.Resize(ref _glyphs, newSize);
         Array.Resize(ref _clusters, newSize);

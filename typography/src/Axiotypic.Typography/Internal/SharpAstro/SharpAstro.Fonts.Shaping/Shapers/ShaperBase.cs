@@ -42,7 +42,9 @@ internal abstract class ShaperBase
     {
         // Bracket mirroring is a codepoint remap on RTL runs, before cmap (HarfBuzz's mirror pass).
         if (buffer.Direction == ShapeDirection.RightToLeft)
+        {
             MirrorCodepoints(buffer);
+        }
 
         // Canonical mark ordering + grapheme-cluster merging run on codepoints, before cmap.
         // Reordering is the only "normalization" the engine does; merging gives each combining
@@ -69,7 +71,9 @@ internal abstract class ShaperBase
         GposApplier.Finish(font, buffer);
 
         if (buffer.Direction == ShapeDirection.RightToLeft)
+        {
             buffer.Reverse();
+        }
     }
 
     /// <summary>Assign per-glyph feature masks (default: none). Runs on codepoints, before cmap.</summary>
@@ -81,7 +85,9 @@ internal abstract class ShaperBase
     {
         var cps = buffer.GlyphsMutable; // codepoints at this point
         for (var i = 0; i < cps.Length; i++)
+        {
             cps[i] = UnicodeLookup.GetMirror(cps[i]);
+        }
     }
 
     /// <summary>
@@ -100,10 +106,19 @@ internal abstract class ShaperBase
         {
             if (UnicodeLookup.GetCombiningClass(cps[i]) == 0) { i++; continue; }
             var runEnd = i + 1;
-            while (runEnd < n && UnicodeLookup.GetCombiningClass(cps[runEnd]) != 0) runEnd++;
+            while (runEnd < n && UnicodeLookup.GetCombiningClass(cps[runEnd]) != 0)
+            {
+                runEnd++;
+            }
+
             for (var a = i + 1; a < runEnd; a++)
+            {
                 for (var b = a; b > i && UnicodeLookup.GetCombiningClass(cps[b - 1]) > UnicodeLookup.GetCombiningClass(cps[b]); b--)
+                {
                     buffer.SwapSlots(b - 1, b);
+                }
+            }
+
             i = runEnd;
         }
     }
@@ -140,8 +155,12 @@ internal abstract class ShaperBase
         var cps = buffer.GlyphsMutable; // codepoints at this point
         var clusters = buffer.ClustersMutable;
         for (var i = 1; i < cps.Length; i++)
+        {
             if (IsUnicodeMark(cps[i]))
+            {
                 clusters[i] = clusters[i - 1];
+            }
+        }
     }
 
     private static bool IsUnicodeMark(uint codepoint)

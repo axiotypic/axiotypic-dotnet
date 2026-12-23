@@ -40,7 +40,10 @@ internal static class Shaper
         ArgumentNullException.ThrowIfNull(font);
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(buffer);
-        if (buffer.Length == 0) return;
+        if (buffer.Length == 0)
+        {
+            return;
+        }
 
         SelectShaper(plan.Script).Shape(font, plan, buffer);
     }

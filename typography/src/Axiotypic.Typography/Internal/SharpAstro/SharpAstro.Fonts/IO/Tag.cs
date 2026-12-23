@@ -20,7 +20,10 @@ internal readonly record struct Tag(uint Value)
     private static uint FromAscii(ReadOnlySpan<char> ascii)
     {
         if (ascii.Length != 4)
+        {
             throw new ArgumentException("Tag must be exactly 4 ASCII characters.", nameof(ascii));
+        }
+
         return ((uint)(byte)ascii[0] << 24)
              | ((uint)(byte)ascii[1] << 16)
              | ((uint)(byte)ascii[2] << 8)

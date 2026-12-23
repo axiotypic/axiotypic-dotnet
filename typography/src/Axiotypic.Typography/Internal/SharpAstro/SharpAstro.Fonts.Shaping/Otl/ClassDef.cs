@@ -48,9 +48,18 @@ internal sealed class ClassDef
         {
             var mid = (lo + hi) >>> 1;
             var r = ranges[mid];
-            if (glyphId < r.Start) hi = mid - 1;
-            else if (glyphId > r.End) lo = mid + 1;
-            else return r.Class;
+            if (glyphId < r.Start)
+            {
+                hi = mid - 1;
+            }
+            else if (glyphId > r.End)
+            {
+                lo = mid + 1;
+            }
+            else
+            {
+                return r.Class;
+            }
         }
         return 0;
     }
@@ -65,14 +74,22 @@ internal sealed class ClassDef
     /// within <paramref name="table"/> (0 = unlisted / malformed). Zero-allocation.</summary>
     public static int ClassOf(ReadOnlySpan<byte> table, int offset, uint glyphId)
     {
-        if (offset <= 0 || offset + 4 > table.Length) return 0;
+        if (offset <= 0 || offset + 4 > table.Length)
+        {
+            return 0;
+        }
+
         var format = ReadU16(table, offset);
         if (format == 1)
         {
             var startGlyph = ReadU16(table, offset + 2);
             var count = ReadU16(table, offset + 4);
             var arr = offset + 6;
-            if (arr + count * 2 > table.Length) return 0;
+            if (arr + count * 2 > table.Length)
+            {
+                return 0;
+            }
+
             var idx = (long)glyphId - startGlyph;
             return (ulong)idx < (ulong)count ? ReadU16(table, arr + (int)idx * 2) : 0;
         }
@@ -80,7 +97,11 @@ internal sealed class ClassDef
         {
             var rangeCount = ReadU16(table, offset + 2);
             var arr = offset + 4;
-            if (arr + rangeCount * 6 > table.Length) return 0;
+            if (arr + rangeCount * 6 > table.Length)
+            {
+                return 0;
+            }
+
             int lo = 0, hi = rangeCount - 1;
             while (lo <= hi)
             {
@@ -106,28 +127,51 @@ internal sealed class ClassDef
     /// </summary>
     public static ClassDef Parse(ReadOnlySpan<byte> table, int offset)
     {
-        if (offset <= 0 || offset + 4 > table.Length) return Empty;
+        if (offset <= 0 || offset + 4 > table.Length)
+        {
+            return Empty;
+        }
+
         var r = new BigEndianReader(table[offset..]);
         var format = r.ReadUInt16();
 
         if (format == 1)
         {
-            if (r.Remaining < 4) return Empty;
+            if (r.Remaining < 4)
+            {
+                return Empty;
+            }
+
             var startGlyph = r.ReadUInt16();
             var count = r.ReadUInt16();
-            if (r.Remaining < count * 2) return Empty;
+            if (r.Remaining < count * 2)
+            {
+                return Empty;
+            }
+
             var classes = new ushort[count];
-            for (var i = 0; i < count; i++) classes[i] = r.ReadUInt16();
+            for (var i = 0; i < count; i++)
+            {
+                classes[i] = r.ReadUInt16();
+            }
+
             return new ClassDef(startGlyph, classes);
         }
 
         if (format == 2)
         {
             var rangeCount = r.ReadUInt16();
-            if (r.Remaining < rangeCount * 6) return Empty;
+            if (r.Remaining < rangeCount * 6)
+            {
+                return Empty;
+            }
+
             var ranges = new (ushort, ushort, ushort)[rangeCount];
             for (var i = 0; i < rangeCount; i++)
+            {
                 ranges[i] = (r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16());
+            }
+
             return new ClassDef(ranges);
         }
 

@@ -45,12 +45,22 @@ internal static class LookupFlagsExtensions
             case GlyphClass.Ligature:
                 return (flags & LookupFlags.IgnoreLigatures) != 0;
             case GlyphClass.Mark:
-                if ((flags & LookupFlags.IgnoreMarks) != 0) return true;
+                if ((flags & LookupFlags.IgnoreMarks) != 0)
+                {
+                    return true;
+                }
+
                 if ((flags & LookupFlags.UseMarkFilteringSet) != 0)
+                {
                     return !gdef.IsInMarkGlyphSet(markFilteringSet, glyphId);
+                }
+
                 var attachType = (int)(flags & LookupFlags.MarkAttachmentTypeMask) >> 8;
                 if (attachType != 0)
+                {
                     return gdef.GetMarkAttachClass(glyphId) != attachType;
+                }
+
                 return false;
             default:
                 // Unclassified / component glyphs are never skipped by class flags.

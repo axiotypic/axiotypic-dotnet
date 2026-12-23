@@ -70,11 +70,18 @@ internal sealed class GdefTable
     /// <summary>Parse GDEF. Returns <see cref="Empty"/> on malformed/unsupported data (non-fatal).</summary>
     public static GdefTable Parse(ReadOnlySpan<byte> data)
     {
-        if (data.Length < 12) return Empty;
+        if (data.Length < 12)
+        {
+            return Empty;
+        }
+
         var r = new BigEndianReader(data);
         var major = r.ReadUInt16();
         var minor = r.ReadUInt16();
-        if (major != 1) return Empty;
+        if (major != 1)
+        {
+            return Empty;
+        }
 
         var glyphClassDefOffset = r.ReadUInt16();
         r.Skip(2); // attachListOffset — not used
@@ -84,7 +91,9 @@ internal sealed class GdefTable
         // Version 1.2 adds markGlyphSetsDefOffset; 1.3 adds itemVarStoreOffset (unused here).
         ushort markGlyphSetsDefOffset = 0;
         if (minor >= 2 && r.Remaining >= 2)
+        {
             markGlyphSetsDefOffset = r.ReadUInt16();
+        }
 
         var glyphClasses = ClassDef.Parse(data, glyphClassDefOffset);
         var markAttachClasses = ClassDef.Parse(data, markAttachClassDefOffset);

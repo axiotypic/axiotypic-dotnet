@@ -36,10 +36,18 @@ internal static class Anchor
         x = 0;
         y = 0;
         // format(2) + x(2) + y(2) = 6 bytes minimum for every format.
-        if (offset <= 0 || offset + 6 > table.Length) return false;
+        if (offset <= 0 || offset + 6 > table.Length)
+        {
+            return false;
+        }
+
         var r = new BigEndianReader(table[offset..]);
         var format = r.ReadUInt16();
-        if (format is < 1 or > 3) return false;
+        if (format is < 1 or > 3)
+        {
+            return false;
+        }
+
         x = r.ReadInt16();
         y = r.ReadInt16();
         return true;

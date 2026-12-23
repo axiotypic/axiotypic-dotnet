@@ -45,11 +45,23 @@ internal static class SequenceContext
     private static bool ContextFormat1(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
         ShapeBuffer buffer, ref int i, int depth)
     {
-        if (subtable.Length < 6) return false;
+        if (subtable.Length < 6)
+        {
+            return false;
+        }
+
         var covIdx = Coverage.IndexOf(subtable, ReadU16(subtable, 2), buffer.GlyphsMutable[i]);
-        if (covIdx < 0) return false;
+        if (covIdx < 0)
+        {
+            return false;
+        }
+
         var ruleSetCount = ReadU16(subtable, 4);
-        if (covIdx >= ruleSetCount) return false;
+        if (covIdx >= ruleSetCount)
+        {
+            return false;
+        }
+
         return TryRuleSet(runner, lookup, subtable, ReadU16(subtable, 6 + covIdx * 2),
             buffer, ref i, depth, inputClassOffset: -1);
     }
@@ -57,13 +69,24 @@ internal static class SequenceContext
     private static bool ContextFormat2(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
         ShapeBuffer buffer, ref int i, int depth)
     {
-        if (subtable.Length < 8) return false;
-        if (!Coverage.Covers(subtable, ReadU16(subtable, 2), buffer.GlyphsMutable[i])) return false;
+        if (subtable.Length < 8)
+        {
+            return false;
+        }
+
+        if (!Coverage.Covers(subtable, ReadU16(subtable, 2), buffer.GlyphsMutable[i]))
+        {
+            return false;
+        }
         // Span-direct class lookup — no materialized ClassDef/array per apply (see ClassDef.ClassOf).
         var classDefOffset = ReadU16(subtable, 4);
         var cls = ClassDef.ClassOf(subtable, classDefOffset, buffer.GlyphsMutable[i]);
         var ruleSetCount = ReadU16(subtable, 6);
-        if (cls >= ruleSetCount) return false;
+        if (cls >= ruleSetCount)
+        {
+            return false;
+        }
+
         return TryRuleSet(runner, lookup, subtable, ReadU16(subtable, 8 + cls * 2),
             buffer, ref i, depth, inputClassOffset: classDefOffset);
     }
@@ -71,17 +94,30 @@ internal static class SequenceContext
     private static bool ContextFormat3(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
         ShapeBuffer buffer, ref int i, int depth)
     {
-        if (subtable.Length < 6) return false;
+        if (subtable.Length < 6)
+        {
+            return false;
+        }
+
         var glyphCount = ReadU16(subtable, 2);
         var recordCount = ReadU16(subtable, 4);
-        if (glyphCount is 0 or > MaxSeq) return false;
+        if (glyphCount is 0 or > MaxSeq)
+        {
+            return false;
+        }
+
         var covArrayPos = 6;
         var recordsPos = covArrayPos + glyphCount * 2;
-        if (recordsPos + recordCount * 4 > subtable.Length) return false;
+        if (recordsPos + recordCount * 4 > subtable.Length)
+        {
+            return false;
+        }
 
         Span<int> inputPos = stackalloc int[MaxSeq];
         if (!MatchCoverageInput(runner, lookup, subtable, covArrayPos, glyphCount, buffer, i, inputPos))
+        {
             return false;
+        }
 
         var delta = ApplyLookupRecords(runner, subtable[recordsPos..], recordCount, inputPos[..glyphCount], buffer, depth);
         i = inputPos[glyphCount - 1] + 1 + delta;
@@ -103,11 +139,23 @@ internal static class SequenceContext
     private static bool ChainedFormat1(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
         ShapeBuffer buffer, ref int i, int depth)
     {
-        if (subtable.Length < 6) return false;
+        if (subtable.Length < 6)
+        {
+            return false;
+        }
+
         var covIdx = Coverage.IndexOf(subtable, ReadU16(subtable, 2), buffer.GlyphsMutable[i]);
-        if (covIdx < 0) return false;
+        if (covIdx < 0)
+        {
+            return false;
+        }
+
         var ruleSetCount = ReadU16(subtable, 4);
-        if (covIdx >= ruleSetCount) return false;
+        if (covIdx >= ruleSetCount)
+        {
+            return false;
+        }
+
         return TryChainedRuleSet(runner, lookup, subtable, ReadU16(subtable, 6 + covIdx * 2),
             buffer, ref i, depth, -1, -1, -1);
     }
@@ -115,15 +163,26 @@ internal static class SequenceContext
     private static bool ChainedFormat2(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
         ShapeBuffer buffer, ref int i, int depth)
     {
-        if (subtable.Length < 12) return false;
-        if (!Coverage.Covers(subtable, ReadU16(subtable, 2), buffer.GlyphsMutable[i])) return false;
+        if (subtable.Length < 12)
+        {
+            return false;
+        }
+
+        if (!Coverage.Covers(subtable, ReadU16(subtable, 2), buffer.GlyphsMutable[i]))
+        {
+            return false;
+        }
         // Span-direct class offsets — no materialized ClassDef arrays per apply (see ClassDef.ClassOf).
         var backtrackClassOffset = ReadU16(subtable, 4);
         var inputClassOffset = ReadU16(subtable, 6);
         var lookaheadClassOffset = ReadU16(subtable, 8);
         var cls = ClassDef.ClassOf(subtable, inputClassOffset, buffer.GlyphsMutable[i]);
         var ruleSetCount = ReadU16(subtable, 10);
-        if (cls >= ruleSetCount) return false;
+        if (cls >= ruleSetCount)
+        {
+            return false;
+        }
+
         return TryChainedRuleSet(runner, lookup, subtable, ReadU16(subtable, 12 + cls * 2),
             buffer, ref i, depth, backtrackClassOffset, inputClassOffset, lookaheadClassOffset);
     }
@@ -133,35 +192,76 @@ internal static class SequenceContext
     {
         var font = runner.Font;
         var pos = 2;
-        if (!ReadCount(subtable, ref pos, out var backtrackCount)) return false;
+        if (!ReadCount(subtable, ref pos, out var backtrackCount))
+        {
+            return false;
+        }
+
         var backtrackCovPos = pos;
         pos += backtrackCount * 2;
-        if (!ReadCount(subtable, ref pos, out var inputCount) || inputCount is 0 or > MaxSeq) return false;
+        if (!ReadCount(subtable, ref pos, out var inputCount) || inputCount is 0 or > MaxSeq)
+        {
+            return false;
+        }
+
         var inputCovPos = pos;
         pos += inputCount * 2;
-        if (!ReadCount(subtable, ref pos, out var lookaheadCount)) return false;
+        if (!ReadCount(subtable, ref pos, out var lookaheadCount))
+        {
+            return false;
+        }
+
         var lookaheadCovPos = pos;
         pos += lookaheadCount * 2;
-        if (!ReadCount(subtable, ref pos, out var recordCount)) return false;
+        if (!ReadCount(subtable, ref pos, out var recordCount))
+        {
+            return false;
+        }
+
         var recordsPos = pos;
-        if (backtrackCount > MaxSeq || lookaheadCount > MaxSeq) return false;
-        if (recordsPos + recordCount * 4 > subtable.Length) return false;
+        if (backtrackCount > MaxSeq || lookaheadCount > MaxSeq)
+        {
+            return false;
+        }
+
+        if (recordsPos + recordCount * 4 > subtable.Length)
+        {
+            return false;
+        }
 
         Span<int> inputPos = stackalloc int[MaxSeq];
         if (!MatchCoverageInput(runner, lookup, subtable, inputCovPos, inputCount, buffer, i, inputPos))
+        {
             return false;
+        }
 
         Span<int> backPos = stackalloc int[MaxSeq];
-        if (!CollectBackward(font, lookup, buffer, i, backtrackCount, backPos)) return false;
+        if (!CollectBackward(font, lookup, buffer, i, backtrackCount, backPos))
+        {
+            return false;
+        }
+
         for (var k = 0; k < backtrackCount; k++)
+        {
             if (!Coverage.Covers(subtable, ReadU16(subtable, backtrackCovPos + k * 2), buffer.GlyphsMutable[backPos[k]]))
+            {
                 return false;
+            }
+        }
 
         Span<int> aheadPos = stackalloc int[MaxSeq];
-        if (!CollectForward(font, lookup, buffer, inputPos[inputCount - 1], lookaheadCount, aheadPos)) return false;
+        if (!CollectForward(font, lookup, buffer, inputPos[inputCount - 1], lookaheadCount, aheadPos))
+        {
+            return false;
+        }
+
         for (var k = 0; k < lookaheadCount; k++)
+        {
             if (!Coverage.Covers(subtable, ReadU16(subtable, lookaheadCovPos + k * 2), buffer.GlyphsMutable[aheadPos[k]]))
+            {
                 return false;
+            }
+        }
 
         var delta = ApplyLookupRecords(runner, subtable[recordsPos..], recordCount, inputPos[..inputCount], buffer, depth);
         i = inputPos[inputCount - 1] + 1 + delta;
@@ -173,16 +273,30 @@ internal static class SequenceContext
     private static bool TryRuleSet(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
         int ruleSetOffset, ShapeBuffer buffer, ref int i, int depth, int inputClassOffset)
     {
-        if (ruleSetOffset == 0 || ruleSetOffset + 2 > subtable.Length) return false;
+        if (ruleSetOffset == 0 || ruleSetOffset + 2 > subtable.Length)
+        {
+            return false;
+        }
+
         var ruleSet = subtable[ruleSetOffset..];
         var ruleCount = ReadU16(ruleSet, 0);
         for (var r = 0; r < ruleCount; r++)
         {
-            if (2 + r * 2 + 2 > ruleSet.Length) break;
+            if (2 + r * 2 + 2 > ruleSet.Length)
+            {
+                break;
+            }
+
             var ruleOffset = ReadU16(ruleSet, 2 + r * 2);
-            if (ruleOffset == 0 || ruleSetOffset + ruleOffset >= subtable.Length) continue;
+            if (ruleOffset == 0 || ruleSetOffset + ruleOffset >= subtable.Length)
+            {
+                continue;
+            }
+
             if (TryContextRule(runner, lookup, subtable, subtable[(ruleSetOffset + ruleOffset)..], buffer, ref i, depth, inputClassOffset))
+            {
                 return true;
+            }
         }
         return false;
     }
@@ -192,21 +306,39 @@ internal static class SequenceContext
     private static bool TryContextRule(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
         ReadOnlySpan<byte> rule, ShapeBuffer buffer, ref int i, int depth, int inputClassOffset)
     {
-        if (rule.Length < 4) return false;
+        if (rule.Length < 4)
+        {
+            return false;
+        }
+
         var glyphCount = ReadU16(rule, 0);
         var recordCount = ReadU16(rule, 2);
-        if (glyphCount is 0 or > MaxSeq) return false;
+        if (glyphCount is 0 or > MaxSeq)
+        {
+            return false;
+        }
+
         var inputValsPos = 4;
         var recordsPos = inputValsPos + (glyphCount - 1) * 2;
-        if (recordsPos + recordCount * 4 > rule.Length) return false;
+        if (recordsPos + recordCount * 4 > rule.Length)
+        {
+            return false;
+        }
 
         Span<int> inputPos = stackalloc int[MaxSeq];
         inputPos[0] = i;
-        if (!CollectForward(runner.Font, lookup, buffer, i, glyphCount - 1, inputPos[1..])) return false;
+        if (!CollectForward(runner.Font, lookup, buffer, i, glyphCount - 1, inputPos[1..]))
+        {
+            return false;
+        }
+
         for (var k = 1; k < glyphCount; k++)
         {
             var expected = ReadU16(rule, inputValsPos + (k - 1) * 2);
-            if (!MatchValue(subtable, inputClassOffset, buffer.GlyphsMutable[inputPos[k]], expected)) return false;
+            if (!MatchValue(subtable, inputClassOffset, buffer.GlyphsMutable[inputPos[k]], expected))
+            {
+                return false;
+            }
         }
 
         var delta = ApplyLookupRecords(runner, rule[recordsPos..], recordCount, inputPos[..glyphCount], buffer, depth);
@@ -218,17 +350,31 @@ internal static class SequenceContext
         int ruleSetOffset, ShapeBuffer buffer, ref int i, int depth,
         int backtrackClassOffset, int inputClassOffset, int lookaheadClassOffset)
     {
-        if (ruleSetOffset == 0 || ruleSetOffset + 2 > subtable.Length) return false;
+        if (ruleSetOffset == 0 || ruleSetOffset + 2 > subtable.Length)
+        {
+            return false;
+        }
+
         var ruleSet = subtable[ruleSetOffset..];
         var ruleCount = ReadU16(ruleSet, 0);
         for (var r = 0; r < ruleCount; r++)
         {
-            if (2 + r * 2 + 2 > ruleSet.Length) break;
+            if (2 + r * 2 + 2 > ruleSet.Length)
+            {
+                break;
+            }
+
             var ruleOffset = ReadU16(ruleSet, 2 + r * 2);
-            if (ruleOffset == 0 || ruleSetOffset + ruleOffset >= subtable.Length) continue;
+            if (ruleOffset == 0 || ruleSetOffset + ruleOffset >= subtable.Length)
+            {
+                continue;
+            }
+
             if (TryChainedRule(runner, lookup, subtable, subtable[(ruleSetOffset + ruleOffset)..],
                     buffer, ref i, depth, backtrackClassOffset, inputClassOffset, lookaheadClassOffset))
+            {
                 return true;
+            }
         }
         return false;
     }
@@ -242,37 +388,80 @@ internal static class SequenceContext
     {
         var font = runner.Font;
         var pos = 0;
-        if (!ReadCount(rule, ref pos, out var backtrackCount) || backtrackCount > MaxSeq) return false;
+        if (!ReadCount(rule, ref pos, out var backtrackCount) || backtrackCount > MaxSeq)
+        {
+            return false;
+        }
+
         var backtrackValsPos = pos;
         pos += backtrackCount * 2;
-        if (!ReadCount(rule, ref pos, out var inputCount) || inputCount is 0 or > MaxSeq) return false;
+        if (!ReadCount(rule, ref pos, out var inputCount) || inputCount is 0 or > MaxSeq)
+        {
+            return false;
+        }
+
         var inputValsPos = pos;
         pos += (inputCount - 1) * 2;
-        if (!ReadCount(rule, ref pos, out var lookaheadCount) || lookaheadCount > MaxSeq) return false;
+        if (!ReadCount(rule, ref pos, out var lookaheadCount) || lookaheadCount > MaxSeq)
+        {
+            return false;
+        }
+
         var lookaheadValsPos = pos;
         pos += lookaheadCount * 2;
-        if (!ReadCount(rule, ref pos, out var recordCount)) return false;
+        if (!ReadCount(rule, ref pos, out var recordCount))
+        {
+            return false;
+        }
+
         var recordsPos = pos;
-        if (recordsPos + recordCount * 4 > rule.Length) return false;
+        if (recordsPos + recordCount * 4 > rule.Length)
+        {
+            return false;
+        }
 
         Span<int> inputPos = stackalloc int[MaxSeq];
         inputPos[0] = i;
-        if (!CollectForward(font, lookup, buffer, i, inputCount - 1, inputPos[1..])) return false;
+        if (!CollectForward(font, lookup, buffer, i, inputCount - 1, inputPos[1..]))
+        {
+            return false;
+        }
+
         for (var k = 1; k < inputCount; k++)
+        {
             if (!MatchValue(subtable, inputClassOffset, buffer.GlyphsMutable[inputPos[k]], ReadU16(rule, inputValsPos + (k - 1) * 2)))
+            {
                 return false;
+            }
+        }
 
         Span<int> backPos = stackalloc int[MaxSeq];
-        if (!CollectBackward(font, lookup, buffer, i, backtrackCount, backPos)) return false;
+        if (!CollectBackward(font, lookup, buffer, i, backtrackCount, backPos))
+        {
+            return false;
+        }
+
         for (var k = 0; k < backtrackCount; k++)
+        {
             if (!MatchValue(subtable, backtrackClassOffset, buffer.GlyphsMutable[backPos[k]], ReadU16(rule, backtrackValsPos + k * 2)))
+            {
                 return false;
+            }
+        }
 
         Span<int> aheadPos = stackalloc int[MaxSeq];
-        if (!CollectForward(font, lookup, buffer, inputPos[inputCount - 1], lookaheadCount, aheadPos)) return false;
+        if (!CollectForward(font, lookup, buffer, inputPos[inputCount - 1], lookaheadCount, aheadPos))
+        {
+            return false;
+        }
+
         for (var k = 0; k < lookaheadCount; k++)
+        {
             if (!MatchValue(subtable, lookaheadClassOffset, buffer.GlyphsMutable[aheadPos[k]], ReadU16(rule, lookaheadValsPos + k * 2)))
+            {
                 return false;
+            }
+        }
 
         var delta = ApplyLookupRecords(runner, rule[recordsPos..], recordCount, inputPos[..inputCount], buffer, depth);
         i = inputPos[inputCount - 1] + 1 + delta;
@@ -291,11 +480,23 @@ internal static class SequenceContext
     {
         inputPos[0] = from;
         if (!Coverage.Covers(subtable, ReadU16(subtable, covArrayPos), buffer.GlyphsMutable[from]))
+        {
             return false;
-        if (!CollectForward(runner.Font, lookup, buffer, from, count - 1, inputPos[1..])) return false;
+        }
+
+        if (!CollectForward(runner.Font, lookup, buffer, from, count - 1, inputPos[1..]))
+        {
+            return false;
+        }
+
         for (var k = 1; k < count; k++)
+        {
             if (!Coverage.Covers(subtable, ReadU16(subtable, covArrayPos + k * 2), buffer.GlyphsMutable[inputPos[k]]))
+            {
                 return false;
+            }
+        }
+
         return true;
     }
 
@@ -308,7 +509,11 @@ internal static class SequenceContext
         for (var k = 0; k < count; k++)
         {
             pos = GlyphIterator.Next(buffer, font.Gdef, lookup.Flags, lookup.MarkFilteringSet, pos);
-            if (pos < 0) return false;
+            if (pos < 0)
+            {
+                return false;
+            }
+
             positions[k] = pos;
         }
         return true;
@@ -323,7 +528,11 @@ internal static class SequenceContext
         for (var k = 0; k < count; k++)
         {
             pos = GlyphIterator.Prev(buffer, font.Gdef, lookup.Flags, lookup.MarkFilteringSet, pos);
-            if (pos < 0) return false;
+            if (pos < 0)
+            {
+                return false;
+            }
+
             positions[k] = pos;
         }
         return true;
@@ -350,9 +559,17 @@ internal static class SequenceContext
         {
             var seqIndex = ReadU16(records, r * 4);
             var lookupIndex = ReadU16(records, r * 4 + 2);
-            if (seqIndex >= inputPositions.Length) continue;
+            if (seqIndex >= inputPositions.Length)
+            {
+                continue;
+            }
+
             var pos = inputPositions[seqIndex] + totalDelta;
-            if ((uint)pos >= (uint)buffer.Length) continue;
+            if ((uint)pos >= (uint)buffer.Length)
+            {
+                continue;
+            }
+
             var before = buffer.Length;
             runner.ApplyNested(lookupIndex, buffer, pos, depth);
             totalDelta += buffer.Length - before;

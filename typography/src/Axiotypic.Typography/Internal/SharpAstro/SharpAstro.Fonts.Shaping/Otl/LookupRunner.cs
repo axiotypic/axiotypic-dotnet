@@ -46,9 +46,16 @@ internal sealed class LookupRunner
     {
         foreach (var p in planned)
         {
-            if (p.LookupIndex >= _table.Lookups.Length) continue;
+            if (p.LookupIndex >= _table.Lookups.Length)
+            {
+                continue;
+            }
+
             var lookup = _table.Lookups[p.LookupIndex];
-            if (lookup.Subtables.Length == 0) continue;
+            if (lookup.Subtables.Length == 0)
+            {
+                continue;
+            }
 
             if (_isSubstitution && lookup.Type == GsubReverseChainType)
             {
@@ -72,7 +79,10 @@ internal sealed class LookupRunner
                     i++;
                     continue;
                 }
-                if (!ApplyLookup(lookup, buffer, ref i, depth: 0)) i++;
+                if (!ApplyLookup(lookup, buffer, ref i, depth: 0))
+                {
+                    i++;
+                }
             }
         }
     }
@@ -86,9 +96,18 @@ internal sealed class LookupRunner
         {
             if ((buffer.MasksMutable[i] & mask) == 0
                 || !digest.MayContain(buffer.GlyphsMutable[i])
-                || Skips(lookup, buffer, i)) continue;
+                || Skips(lookup, buffer, i))
+            {
+                continue;
+            }
+
             foreach (var subtable in lookup.Subtables)
-                if (GsubApplier.ApplyReverseChain(this, lookup, subtable.Span, buffer, i)) break;
+            {
+                if (GsubApplier.ApplyReverseChain(this, lookup, subtable.Span, buffer, i))
+                {
+                    break;
+                }
+            }
         }
     }
 
@@ -101,7 +120,9 @@ internal sealed class LookupRunner
             if (_isSubstitution
                 ? GsubApplier.Apply(this, lookup, subtable.Span, buffer, ref i, depth)
                 : GposApplier.Apply(this, lookup, subtable.Span, buffer, ref i, depth))
+            {
                 return true;
+            }
         }
         return false;
     }
@@ -114,9 +135,17 @@ internal sealed class LookupRunner
     /// </summary>
     public bool ApplyNested(int lookupIndex, ShapeBuffer buffer, int position, int depth)
     {
-        if (depth >= MaxNestingDepth || (uint)lookupIndex >= (uint)_table.Lookups.Length) return false;
+        if (depth >= MaxNestingDepth || (uint)lookupIndex >= (uint)_table.Lookups.Length)
+        {
+            return false;
+        }
+
         var lookup = _table.Lookups[lookupIndex];
-        if (lookup.Subtables.Length == 0 || (uint)position >= (uint)buffer.Length) return false;
+        if (lookup.Subtables.Length == 0 || (uint)position >= (uint)buffer.Length)
+        {
+            return false;
+        }
+
         var i = position;
         return ApplyLookup(lookup, buffer, ref i, depth + 1);
     }

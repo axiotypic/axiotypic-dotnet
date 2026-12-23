@@ -41,14 +41,46 @@ internal readonly record struct ValueRecord(short XPlacement, short YPlacement, 
         // Bit order (low→high): XPlacement, YPlacement, XAdvance, YAdvance,
         // XPlaDevice, YPlaDevice, XAdvDevice, YAdvDevice.
         short xPla = 0, yPla = 0, xAdv = 0, yAdv = 0;
-        if ((valueFormat & 0x01) != 0) xPla = r.ReadInt16();
-        if ((valueFormat & 0x02) != 0) yPla = r.ReadInt16();
-        if ((valueFormat & 0x04) != 0) xAdv = r.ReadInt16();
-        if ((valueFormat & 0x08) != 0) yAdv = r.ReadInt16();
-        if ((valueFormat & 0x10) != 0) r.Skip(2); // XPlaDevice
-        if ((valueFormat & 0x20) != 0) r.Skip(2); // YPlaDevice
-        if ((valueFormat & 0x40) != 0) r.Skip(2); // XAdvDevice
-        if ((valueFormat & 0x80) != 0) r.Skip(2); // YAdvDevice
+        if ((valueFormat & 0x01) != 0)
+        {
+            xPla = r.ReadInt16();
+        }
+
+        if ((valueFormat & 0x02) != 0)
+        {
+            yPla = r.ReadInt16();
+        }
+
+        if ((valueFormat & 0x04) != 0)
+        {
+            xAdv = r.ReadInt16();
+        }
+
+        if ((valueFormat & 0x08) != 0)
+        {
+            yAdv = r.ReadInt16();
+        }
+
+        if ((valueFormat & 0x10) != 0)
+        {
+            r.Skip(2); // XPlaDevice
+        }
+
+        if ((valueFormat & 0x20) != 0)
+        {
+            r.Skip(2); // YPlaDevice
+        }
+
+        if ((valueFormat & 0x40) != 0)
+        {
+            r.Skip(2); // XAdvDevice
+        }
+
+        if ((valueFormat & 0x80) != 0)
+        {
+            r.Skip(2); // YAdvDevice
+        }
+
         return new ValueRecord(xPla, yPla, xAdv, yAdv);
     }
 }

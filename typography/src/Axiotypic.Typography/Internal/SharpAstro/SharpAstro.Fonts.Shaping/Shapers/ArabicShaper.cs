@@ -49,7 +49,10 @@ internal sealed class ArabicShaper : ShaperBase
         var mediBit = plan.GsubFeatureMask(Medi);
         var initBit = plan.GsubFeatureMask(Init);
         var formMask = (ushort)(isolBit | finaBit | mediBit | initBit);
-        if (formMask == 0) return; // no positional-form features in the plan — nothing to select
+        if (formMask == 0)
+        {
+            return; // no positional-form features in the plan — nothing to select
+        }
 
         var cps = buffer.GlyphsMutable; // codepoints (before mapping)
         var masks = buffer.MasksMutable;
@@ -63,7 +66,9 @@ internal sealed class ArabicShaper : ShaperBase
             masks[i] = (ushort)(masks[i] & ~formMask); // clear form bits; transparent slots stay cleared
             var joiningType = UnicodeLookup.GetJoiningType(cps[i]);
             if (joiningType == JoiningType.Transparent)
+            {
                 continue;
+            }
 
             var canRight = joiningType is JoiningType.RightJoining or JoiningType.DualJoining or JoiningType.JoinCausing;
             var canLeft = joiningType is JoiningType.LeftJoining or JoiningType.DualJoining or JoiningType.JoinCausing;

@@ -46,14 +46,21 @@ internal static class GposApplier
 
     private static bool ApplySingle(ReadOnlySpan<byte> subtable, ShapeBuffer buffer, ref int i)
     {
-        if (subtable.Length < 6) return false;
+        if (subtable.Length < 6)
+        {
+            return false;
+        }
+
         var r = new BigEndianReader(subtable);
         var format = r.ReadUInt16();
         var coverageOffset = r.ReadUInt16();
         var valueFormat = r.ReadUInt16();
 
         var covIdx = Coverage.IndexOf(subtable, coverageOffset, buffer.GlyphsMutable[i]);
-        if (covIdx < 0) return false;
+        if (covIdx < 0)
+        {
+            return false;
+        }
 
         ValueRecord value;
         if (format == 1)
@@ -63,7 +70,11 @@ internal static class GposApplier
         else if (format == 2)
         {
             var valueCount = r.ReadUInt16();
-            if (covIdx >= valueCount) return false;
+            if (covIdx >= valueCount)
+            {
+                return false;
+            }
+
             r.Skip(covIdx * ValueRecord.Size(valueFormat));
             value = ValueRecord.Read(ref r, valueFormat);
         }
@@ -80,11 +91,18 @@ internal static class GposApplier
     private static bool ApplyPair(Lookup lookup, ReadOnlySpan<byte> subtable,
         ShapingFont font, ShapeBuffer buffer, ref int i)
     {
-        if (subtable.Length < 8) return false;
+        if (subtable.Length < 8)
+        {
+            return false;
+        }
+
         var format = ReadU16(subtable, 0);
 
         var second = GlyphIterator.Next(buffer, font.Gdef, lookup.Flags, lookup.MarkFilteringSet, i);
-        if (second < 0) return false;
+        if (second < 0)
+        {
+            return false;
+        }
 
         var firstGlyph = buffer.GlyphsMutable[i];
         var secondGlyph = buffer.GlyphsMutable[second];
@@ -95,12 +113,16 @@ internal static class GposApplier
         if (format == 1)
         {
             if (!TryPairFormat1(subtable, firstGlyph, secondGlyph, out v1, out v2, out valueFormat2))
+            {
                 return false;
+            }
         }
         else if (format == 2)
         {
             if (!TryPairFormat2(subtable, firstGlyph, secondGlyph, out v1, out v2, out valueFormat2))
+            {
                 return false;
+            }
         }
         else
         {
@@ -135,12 +157,22 @@ internal static class GposApplier
         var pairSetCount = r.ReadUInt16();
 
         var covIdx = Coverage.IndexOf(subtable, coverageOffset, firstGlyph);
-        if (covIdx < 0 || covIdx >= pairSetCount) return false;
+        if (covIdx < 0 || covIdx >= pairSetCount)
+        {
+            return false;
+        }
 
         var setOffsetPos = 10 + covIdx * 2;
-        if (setOffsetPos + 2 > subtable.Length) return false;
+        if (setOffsetPos + 2 > subtable.Length)
+        {
+            return false;
+        }
+
         var pairSetOffset = ReadU16(subtable, setOffsetPos);
-        if (pairSetOffset == 0 || pairSetOffset + 2 > subtable.Length) return false;
+        if (pairSetOffset == 0 || pairSetOffset + 2 > subtable.Length)
+        {
+            return false;
+        }
 
         var setBase = subtable[pairSetOffset..];
         var pairValueCount = ReadU16(setBase, 0);
@@ -154,10 +186,20 @@ internal static class GposApplier
         {
             var mid = (lo + hi) >>> 1;
             var recOffset = 2 + mid * recordSize;
-            if (recOffset + 2 > setBase.Length) return false;
+            if (recOffset + 2 > setBase.Length)
+            {
+                return false;
+            }
+
             var sg = ReadU16(setBase, recOffset);
-            if (secondGlyph < sg) hi = mid - 1;
-            else if (secondGlyph > sg) lo = mid + 1;
+            if (secondGlyph < sg)
+            {
+                hi = mid - 1;
+            }
+            else if (secondGlyph > sg)
+            {
+                lo = mid + 1;
+            }
             else
             {
                 var vr = new BigEndianReader(setBase[(recOffset + 2)..]);
@@ -187,18 +229,27 @@ internal static class GposApplier
         var class2Count = r.ReadUInt16();
 
         // First glyph must be covered (spec: coverage lists all first glyphs of the subtable).
-        if (Coverage.IndexOf(subtable, coverageOffset, firstGlyph) < 0) return false;
+        if (Coverage.IndexOf(subtable, coverageOffset, firstGlyph) < 0)
+        {
+            return false;
+        }
 
         var c1 = ClassDef.ClassOf(subtable, classDef1Offset, firstGlyph);
         var c2 = ClassDef.ClassOf(subtable, classDef2Offset, secondGlyph);
-        if (c1 >= class1Count || c2 >= class2Count) return false;
+        if (c1 >= class1Count || c2 >= class2Count)
+        {
+            return false;
+        }
 
         var v1Size = ValueRecord.Size(valueFormat1);
         var v2Size = ValueRecord.Size(valueFormat2);
         var cellSize = v1Size + v2Size;
         // Class1Records start at the 16-byte header; cell (c1,c2) is a flat index.
         var cellOffset = 16 + (c1 * class2Count + c2) * cellSize;
-        if (cellOffset + cellSize > subtable.Length) return false;
+        if (cellOffset + cellSize > subtable.Length)
+        {
+            return false;
+        }
 
         var vr = new BigEndianReader(subtable[cellOffset..]);
         v1 = ValueRecord.Read(ref vr, valueFormat1);
@@ -217,24 +268,47 @@ internal static class GposApplier
     private static bool ApplyCursive(Lookup lookup, ReadOnlySpan<byte> subtable,
         ShapingFont font, ShapeBuffer buffer, ref int i)
     {
-        if (subtable.Length < 6 || ReadU16(subtable, 0) != 1) return false;
+        if (subtable.Length < 6 || ReadU16(subtable, 0) != 1)
+        {
+            return false;
+        }
+
         var hmtx = font.Metrics;
-        if (hmtx is null) return false;
+        if (hmtx is null)
+        {
+            return false;
+        }
+
         var entryExitCount = ReadU16(subtable, 4);
         var covOffset = ReadU16(subtable, 2);
 
         var curIdx = Coverage.IndexOf(subtable, covOffset, buffer.GlyphsMutable[i]);
-        if (curIdx < 0 || curIdx >= entryExitCount) return false;
+        if (curIdx < 0 || curIdx >= entryExitCount)
+        {
+            return false;
+        }
         // EntryExitRecord = entryAnchorOffset(2), exitAnchorOffset(2); we need cur's exit.
         if (!Anchor.TryGet(subtable, ReadU16(subtable, 6 + curIdx * 4 + 2), out var exitX, out var exitY))
+        {
             return false;
+        }
 
         var next = GlyphIterator.Next(buffer, font.Gdef, lookup.Flags, lookup.MarkFilteringSet, i);
-        if (next < 0) return false;
-        var nextIdx = Coverage.IndexOf(subtable, covOffset, buffer.GlyphsMutable[next]);
-        if (nextIdx < 0 || nextIdx >= entryExitCount) return false;
-        if (!Anchor.TryGet(subtable, ReadU16(subtable, 6 + nextIdx * 4), out var entryX, out var entryY))
+        if (next < 0)
+        {
             return false;
+        }
+
+        var nextIdx = Coverage.IndexOf(subtable, covOffset, buffer.GlyphsMutable[next]);
+        if (nextIdx < 0 || nextIdx >= entryExitCount)
+        {
+            return false;
+        }
+
+        if (!Anchor.TryGet(subtable, ReadU16(subtable, 6 + nextIdx * 4), out var entryX, out var entryY))
+        {
+            return false;
+        }
 
         var xo = buffer.XOffsetsMutable;
         var adv = buffer.AdvDeltasMutable;
@@ -260,9 +334,13 @@ internal static class GposApplier
         // (HarfBuzz roots the other and attaches this one to it).
         var yDiff = entryY - exitY;
         if ((lookup.Flags & LookupFlags.RightToLeft) != 0)
+        {
             buffer.AttachCursive(i, next, yDiff);      // child = cur, parent = next
+        }
         else
+        {
             buffer.AttachCursive(next, i, -yDiff);     // child = next, parent = cur
+        }
 
         i++;
         return true;
@@ -277,7 +355,11 @@ internal static class GposApplier
     private static bool ApplyMarkToBase(ReadOnlySpan<byte> subtable,
         ShapingFont font, ShapeBuffer buffer, ref int i)
     {
-        if (subtable.Length < 12) return false;
+        if (subtable.Length < 12)
+        {
+            return false;
+        }
+
         var markCoverageOffset = ReadU16(subtable, 2);
         var baseCoverageOffset = ReadU16(subtable, 4);
         var markClassCount = ReadU16(subtable, 6);
@@ -285,19 +367,33 @@ internal static class GposApplier
         var baseArrayOffset = ReadU16(subtable, 10);
 
         var markIdx = Coverage.IndexOf(subtable, markCoverageOffset, buffer.GlyphsMutable[i]);
-        if (markIdx < 0) return false;
+        if (markIdx < 0)
+        {
+            return false;
+        }
 
         // HarfBuzz forces IgnoreMarks for the base search regardless of the lookup's flags.
         var basePos = GlyphIterator.Prev(buffer, font.Gdef, LookupFlags.IgnoreMarks, 0, i);
-        if (basePos < 0) return false;
+        if (basePos < 0)
+        {
+            return false;
+        }
 
         var baseIdx = Coverage.IndexOf(subtable, baseCoverageOffset, buffer.GlyphsMutable[basePos]);
-        if (baseIdx < 0) return false;
+        if (baseIdx < 0)
+        {
+            return false;
+        }
 
         if (!TryReadMark(subtable, markArrayOffset, markIdx, markClassCount, out var markClass, out var mx, out var my))
+        {
             return false;
+        }
+
         if (!TryReadAnchorMatrix(subtable, baseArrayOffset, baseIdx, markClass, markClassCount, out var bx, out var by))
+        {
             return false;
+        }
 
         buffer.AttachMark(i, basePos, bx - mx, by - my);
         i++;
@@ -313,7 +409,11 @@ internal static class GposApplier
     private static bool ApplyMarkToLigature(ReadOnlySpan<byte> subtable,
         ShapingFont font, ShapeBuffer buffer, ref int i)
     {
-        if (subtable.Length < 12) return false;
+        if (subtable.Length < 12)
+        {
+            return false;
+        }
+
         var markCoverageOffset = ReadU16(subtable, 2);
         var ligCoverageOffset = ReadU16(subtable, 4);
         var markClassCount = ReadU16(subtable, 6);
@@ -321,18 +421,32 @@ internal static class GposApplier
         var ligArrayOffset = ReadU16(subtable, 10);
 
         var markIdx = Coverage.IndexOf(subtable, markCoverageOffset, buffer.GlyphsMutable[i]);
-        if (markIdx < 0) return false;
+        if (markIdx < 0)
+        {
+            return false;
+        }
 
         var ligPos = GlyphIterator.Prev(buffer, font.Gdef, LookupFlags.IgnoreMarks, 0, i);
-        if (ligPos < 0) return false;
+        if (ligPos < 0)
+        {
+            return false;
+        }
 
         var ligIdx = Coverage.IndexOf(subtable, ligCoverageOffset, buffer.GlyphsMutable[ligPos]);
-        if (ligIdx < 0) return false;
+        if (ligIdx < 0)
+        {
+            return false;
+        }
 
         if (!TryReadMark(subtable, markArrayOffset, markIdx, markClassCount, out var markClass, out var mx, out var my))
+        {
             return false;
+        }
+
         if (!TryReadLigatureAnchor(subtable, ligArrayOffset, ligIdx, markClass, markClassCount, out var bx, out var by))
+        {
             return false;
+        }
 
         buffer.AttachMark(i, ligPos, bx - mx, by - my);
         i++;
@@ -343,7 +457,11 @@ internal static class GposApplier
     private static bool ApplyMarkToMark(Lookup lookup, ReadOnlySpan<byte> subtable,
         ShapingFont font, ShapeBuffer buffer, ref int i)
     {
-        if (subtable.Length < 12) return false;
+        if (subtable.Length < 12)
+        {
+            return false;
+        }
+
         var mark1CoverageOffset = ReadU16(subtable, 2);
         var mark2CoverageOffset = ReadU16(subtable, 4);
         var markClassCount = ReadU16(subtable, 6);
@@ -351,22 +469,35 @@ internal static class GposApplier
         var mark2ArrayOffset = ReadU16(subtable, 10);
 
         var mark1Idx = Coverage.IndexOf(subtable, mark1CoverageOffset, buffer.GlyphsMutable[i]);
-        if (mark1Idx < 0) return false;
+        if (mark1Idx < 0)
+        {
+            return false;
+        }
 
         // The base mark is the immediately preceding glyph WITH marks visible (HarfBuzz
         // clears only IgnoreMarks); it must itself be a mark to stack onto.
         var prevFlags = lookup.Flags & ~LookupFlags.IgnoreMarks;
         var prev = GlyphIterator.Prev(buffer, font.Gdef, prevFlags, lookup.MarkFilteringSet, i);
-        if (prev < 0 || (GlyphClass)buffer.ClassesMutable[prev] != GlyphClass.Mark) return false;
+        if (prev < 0 || (GlyphClass)buffer.ClassesMutable[prev] != GlyphClass.Mark)
+        {
+            return false;
+        }
 
         var mark2Idx = Coverage.IndexOf(subtable, mark2CoverageOffset, buffer.GlyphsMutable[prev]);
-        if (mark2Idx < 0) return false;
+        if (mark2Idx < 0)
+        {
+            return false;
+        }
 
         if (!TryReadMark(subtable, mark1ArrayOffset, mark1Idx, markClassCount, out var markClass, out var mx, out var my))
+        {
             return false;
+        }
         // Mark2Array is an anchor matrix [mark2Count][markClassCount], same shape as BaseArray.
         if (!TryReadAnchorMatrix(subtable, mark2ArrayOffset, mark2Idx, markClass, markClassCount, out var bx, out var by))
+        {
             return false;
+        }
 
         buffer.AttachMark(i, prev, bx - mx, by - my);
         i++;
@@ -381,15 +512,30 @@ internal static class GposApplier
         markClass = 0;
         x = 0;
         y = 0;
-        if (markArrayOffset <= 0 || markArrayOffset + 2 > subtable.Length) return false;
+        if (markArrayOffset <= 0 || markArrayOffset + 2 > subtable.Length)
+        {
+            return false;
+        }
+
         var markArray = subtable[markArrayOffset..];
         var markCount = ReadU16(markArray, 0);
-        if ((uint)markIndex >= markCount) return false;
+        if ((uint)markIndex >= markCount)
+        {
+            return false;
+        }
 
         var recOffset = 2 + markIndex * 4; // MarkRecord = markClass(2) + markAnchorOffset(2)
-        if (recOffset + 4 > markArray.Length) return false;
+        if (recOffset + 4 > markArray.Length)
+        {
+            return false;
+        }
+
         markClass = ReadU16(markArray, recOffset);
-        if (markClass >= markClassCount) return false;
+        if (markClass >= markClassCount)
+        {
+            return false;
+        }
+
         var anchorOffset = ReadU16(markArray, recOffset + 2);
         return Anchor.TryGet(markArray, anchorOffset, out x, out y);
     }
@@ -403,13 +549,24 @@ internal static class GposApplier
     {
         x = 0;
         y = 0;
-        if (arrayOffset <= 0 || arrayOffset + 2 > subtable.Length) return false;
+        if (arrayOffset <= 0 || arrayOffset + 2 > subtable.Length)
+        {
+            return false;
+        }
+
         var array = subtable[arrayOffset..];
         var rowCount = ReadU16(array, 0);
-        if ((uint)rowIndex >= rowCount) return false;
+        if ((uint)rowIndex >= rowCount)
+        {
+            return false;
+        }
 
         var anchorOffPos = 2 + (rowIndex * markClassCount + markClass) * 2;
-        if (anchorOffPos + 2 > array.Length) return false;
+        if (anchorOffPos + 2 > array.Length)
+        {
+            return false;
+        }
+
         var anchorOffset = ReadU16(array, anchorOffPos);
         return Anchor.TryGet(array, anchorOffset, out x, out y);
     }
@@ -421,23 +578,45 @@ internal static class GposApplier
     {
         x = 0;
         y = 0;
-        if (ligArrayOffset <= 0 || ligArrayOffset + 2 > subtable.Length) return false;
+        if (ligArrayOffset <= 0 || ligArrayOffset + 2 > subtable.Length)
+        {
+            return false;
+        }
+
         var ligArray = subtable[ligArrayOffset..];
         var ligCount = ReadU16(ligArray, 0);
-        if ((uint)ligIndex >= ligCount) return false;
+        if ((uint)ligIndex >= ligCount)
+        {
+            return false;
+        }
 
         var attachOffPos = 2 + ligIndex * 2;
-        if (attachOffPos + 2 > ligArray.Length) return false;
+        if (attachOffPos + 2 > ligArray.Length)
+        {
+            return false;
+        }
+
         var attachOffset = ReadU16(ligArray, attachOffPos);
-        if (attachOffset == 0 || attachOffset + 2 > ligArray.Length) return false;
+        if (attachOffset == 0 || attachOffset + 2 > ligArray.Length)
+        {
+            return false;
+        }
 
         var ligAttach = ligArray[attachOffset..];
         var componentCount = ReadU16(ligAttach, 0);
-        if (componentCount == 0) return false;
+        if (componentCount == 0)
+        {
+            return false;
+        }
+
         var comp = componentCount - 1; // last component (no lig-comp tracking until H4)
 
         var anchorOffPos = 2 + (comp * markClassCount + markClass) * 2;
-        if (anchorOffPos + 2 > ligAttach.Length) return false;
+        if (anchorOffPos + 2 > ligAttach.Length)
+        {
+            return false;
+        }
+
         var anchorOffset = ReadU16(ligAttach, anchorOffPos);
         return Anchor.TryGet(ligAttach, anchorOffset, out x, out y);
     }
@@ -471,8 +650,12 @@ internal static class GposApplier
         if (hmtx is not null)
         {
             for (var k = 0; k < glyphs.Length; k++)
+            {
                 if ((GlyphClass)classes[k] == GlyphClass.Mark)
+                {
                     advDeltas[k] = -hmtx.GetAdvanceWidth(glyphs[k]);
+                }
+            }
         }
 
         // 2) Resolve attachment chains (mark and cursive) — skipped entirely when no GPOS
@@ -481,8 +664,10 @@ internal static class GposApplier
         {
             var backward = buffer.Direction == ShapeDirection.RightToLeft;
             for (var k = 0; k < chains.Length; k++)
+            {
                 ResolveChain(k, hmtx, glyphs, advDeltas, xOffsets, yOffsets, chains, attachTypes,
                     backward);
+            }
         }
     }
 
@@ -491,10 +676,17 @@ internal static class GposApplier
         Span<int> chains, ReadOnlySpan<byte> attachTypes, bool backward)
     {
         var chain = chains[i];
-        if (chain == 0) return;
+        if (chain == 0)
+        {
+            return;
+        }
+
         chains[i] = 0; // clear before recursing — guards against a malformed cycle
         var j = i + chain; // parent
-        if ((uint)j >= (uint)glyphs.Length) return;
+        if ((uint)j >= (uint)glyphs.Length)
+        {
+            return;
+        }
 
         ResolveChain(j, hmtx, glyphs, advDeltas, xOffsets, yOffsets, chains, attachTypes,
             backward); // parent first
@@ -515,11 +707,19 @@ internal static class GposApplier
         if (hmtx is not null)
         {
             if (backward)
+            {
                 for (var k = j + 1; k <= i; k++)
+                {
                     xOffsets[i] += hmtx.GetAdvanceWidth(glyphs[k]) + advDeltas[k];
+                }
+            }
             else
+            {
                 for (var k = j; k < i; k++)
+                {
                     xOffsets[i] -= hmtx.GetAdvanceWidth(glyphs[k]) + advDeltas[k];
+                }
+            }
         }
     }
 

@@ -25,7 +25,9 @@ internal static class GlyphIterator
         for (var k = from + 1; k < glyphs.Length; k++)
         {
             if (!flags.SkipsGlyph(gdef, glyphs[k], (GlyphClass)classes[k], markFilteringSet))
+            {
                 return k;
+            }
         }
         return -1;
     }
@@ -38,7 +40,9 @@ internal static class GlyphIterator
         for (var k = from - 1; k >= 0; k--)
         {
             if (!flags.SkipsGlyph(gdef, glyphs[k], (GlyphClass)classes[k], markFilteringSet))
+            {
                 return k;
+            }
         }
         return -1;
     }
