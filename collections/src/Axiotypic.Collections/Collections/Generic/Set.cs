@@ -71,7 +71,7 @@ public class Set<T> : ISet<T>
         {
             if (col.Count > 0)
             {
-                _inner = new HashSet<T>(col);
+                _inner = new HashSet<T>(BackingSet.Unwrap(set));
             }
         }
         else
@@ -94,6 +94,8 @@ public class Set<T> : ISet<T>
         // ReadOnlyValueSet<T> implements ISet<T>.Add for deserializers, so wrapping one would let Add change it.
         _inner = set is ReadOnlyValueSet<T> values ? new HashSet<T>(values.InnerSet, values.InnerSet.Comparer) : set;
     }
+
+    internal ISet<T>? InnerSet => _inner;
 
     private ISet<T> Inner
     {
@@ -139,28 +141,28 @@ public class Set<T> : ISet<T>
     public bool IsProperSubsetOf(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return _inner is null ? other.Any() : _inner.IsProperSubsetOf(other);
+        return _inner is null ? other.Any() : _inner.IsProperSubsetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsProperSupersetOf(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return _inner is not null && Inner.IsProperSupersetOf(other);
+        return _inner is not null && Inner.IsProperSupersetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsSubsetOf(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return _inner is null || Inner.IsSubsetOf(other);
+        return _inner is null || Inner.IsSubsetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsSupersetOf(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return _inner is null ? !other.Any() : _inner.IsSupersetOf(other);
+        return _inner is null ? !other.Any() : _inner.IsSupersetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
@@ -174,7 +176,7 @@ public class Set<T> : ISet<T>
     public bool SetEquals(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return _inner is null ? !other.Any() : _inner.SetEquals(other);
+        return _inner is null ? !other.Any() : _inner.SetEquals(BackingSet.Unwrap(other));
     }
 
     IEnumerator IEnumerable.GetEnumerator()
@@ -209,13 +211,13 @@ public class Set<T> : ISet<T>
     /// <inheritdoc/>
     public void IntersectWith(IEnumerable<T> other)
     {
-        Inner.IntersectWith(other);
+        Inner.IntersectWith(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public void SymmetricExceptWith(IEnumerable<T> other)
     {
-        Inner.SymmetricExceptWith(other);
+        Inner.SymmetricExceptWith(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>

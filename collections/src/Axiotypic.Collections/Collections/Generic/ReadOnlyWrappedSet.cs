@@ -43,6 +43,8 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
 
     private readonly IReadOnlySet<T> _inner;
 
+    internal IReadOnlySet<T> InnerSet => _inner;
+
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlyWrappedSet{T}"/>.
     /// </summary>
@@ -62,7 +64,7 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
         {
             if (col.Count > 0)
             {
-                _inner = new HashSet<T>(col);
+                _inner = new HashSet<T>(BackingSet.Unwrap(set));
             }
             else
             {
@@ -107,25 +109,25 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
     /// <inheritdoc/>
     public bool IsProperSubsetOf(IEnumerable<T> other)
     {
-        return _inner.IsProperSubsetOf(other);
+        return _inner.IsProperSubsetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsProperSupersetOf(IEnumerable<T> other)
     {
-        return _inner.IsProperSupersetOf(other);
+        return _inner.IsProperSupersetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsSubsetOf(IEnumerable<T> other)
     {
-        return _inner.IsSubsetOf(other);
+        return _inner.IsSubsetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsSupersetOf(IEnumerable<T> other)
     {
-        return _inner.IsSupersetOf(other);
+        return _inner.IsSupersetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
@@ -137,7 +139,7 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
     /// <inheritdoc/>
     public bool SetEquals(IEnumerable<T> other)
     {
-        return _inner.SetEquals(other);
+        return _inner.SetEquals(BackingSet.Unwrap(other));
     }
 
     System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()

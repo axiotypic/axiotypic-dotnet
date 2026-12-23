@@ -81,7 +81,7 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
 
         _set = set is ReadOnlyValueSet<T> other
             ? new(other._set, other._set.Comparer)
-            : new(set, comparer: null);
+            : new(BackingSet.Unwrap(set), comparer: null);
     }
 
     /// <inheritdoc/>
@@ -170,25 +170,25 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     /// <inheritdoc/>
     public bool IsProperSubsetOf(IEnumerable<T> other)
     {
-        return _set.IsProperSubsetOf(other);
+        return _set.IsProperSubsetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsProperSupersetOf(IEnumerable<T> other)
     {
-        return _set.IsProperSupersetOf(other);
+        return _set.IsProperSupersetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsSubsetOf(IEnumerable<T> other)
     {
-        return _set.IsSubsetOf(other);
+        return _set.IsSubsetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsSupersetOf(IEnumerable<T> other)
     {
-        return _set.IsSupersetOf(other);
+        return _set.IsSupersetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
@@ -200,7 +200,7 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     /// <inheritdoc/>
     public bool SetEquals(IEnumerable<T> other)
     {
-        return _set.SetEquals(other);
+        return _set.SetEquals(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>

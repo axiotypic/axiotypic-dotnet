@@ -63,6 +63,8 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>, ICollection<T>
     private readonly HashSet<T> _set;
     private readonly bool _isReadOnly;
 
+    internal HashSet<T> InnerSet => _set;
+
     /// <summary>
     /// Initializes a new, empty <see cref="ValueSet{T}"/>.
     /// </summary>
@@ -110,7 +112,7 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>, ICollection<T>
 
         _set = set is ValueSet<T> other
             ? new(other._set, other._set.Comparer)
-            : new(set, comparer: null);
+            : new(BackingSet.Unwrap(set), comparer: null);
     }
 
     /// <inheritdoc/>
@@ -176,25 +178,25 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>, ICollection<T>
     /// <inheritdoc/>
     public bool IsProperSubsetOf(IEnumerable<T> other)
     {
-        return _set.IsProperSubsetOf(other);
+        return _set.IsProperSubsetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsProperSupersetOf(IEnumerable<T> other)
     {
-        return _set.IsProperSupersetOf(other);
+        return _set.IsProperSupersetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsSubsetOf(IEnumerable<T> other)
     {
-        return _set.IsSubsetOf(other);
+        return _set.IsSubsetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsSupersetOf(IEnumerable<T> other)
     {
-        return _set.IsSupersetOf(other);
+        return _set.IsSupersetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
@@ -206,7 +208,7 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>, ICollection<T>
     /// <inheritdoc/>
     public bool SetEquals(IEnumerable<T> other)
     {
-        return _set.SetEquals(other);
+        return _set.SetEquals(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
@@ -220,14 +222,14 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>, ICollection<T>
     public void IntersectWith(IEnumerable<T> other)
     {
         EnsureNotReadOnly();
-        _set.IntersectWith(other);
+        _set.IntersectWith(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public void SymmetricExceptWith(IEnumerable<T> other)
     {
         EnsureNotReadOnly();
-        _set.SymmetricExceptWith(other);
+        _set.SymmetricExceptWith(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
