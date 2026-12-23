@@ -91,6 +91,44 @@ public sealed class GaussianProcessConditionTests
         Assert.Equal(1, predicted[1] / b, 1e-14);
     }
 
+    [Theory]
+    [InlineData(40, 0.22, 3, -13, 0)]
+    [InlineData(60, 0.15, 1, -11, 0)]
+    [InlineData(60, 0.15, 3, -13, 200)]
+    [InlineData(90, 0.1, 1, -12, 0)]
+    public void SmallVariancesStayAccurateWhenOnlyTheSmallestEigenvalueIsSmall(int rows, double slope, int factor,
+        int exponent, int spread)
+    {
+        // The rows span the first coordinates and leave the last one free. With a linear kernel, a query with the value
+        // e in the last column therefore has the latent variance e². Every pivot exceeds a tenth of its variance, but
+        // the smallest eigenvalue of the correlation matrix is below 10^-7.
+        var data = new double[rows * (rows + 1)];
+        for (var i = 0; i < rows; i++)
+        {
+            var c = slope * (1 + 0.001 * i);
+            var scale = Math.ScaleB(1, i % 2 == 0 ? spread : -spread);
+            var rest = 1.0;
+            for (var j = 0; j < i; j++)
+            {
+                data[i * (rows + 1) + j] = -c * rest * scale;
+                rest *= Math.Sqrt(1 - c * c);
+            }
+
+            data[i * (rows + 1) + i] = rest * scale;
+        }
+
+        var x = Tensor.Create(data, [rows, rows + 1]);
+        var model = GaussianProcess.Exact(Kernels.Linear(1), 0).Fit(x, new double[rows], cancellationToken: Token);
+        var e = Math.ScaleB(factor, exponent);
+        var query = new double[2 * (rows + 1)];
+        query[rows - 1] = query[2 * rows] = 1;
+        (query[rows], query[2 * rows + 1]) = (e, -e);
+        var prediction = model.PredictJointLatent(Tensor.Create(query, [2, rows + 1]));
+        Assert.Equal(1, prediction.Covariance[0, 0] / (e * e), 1e-7);
+        Assert.Equal(-1, prediction.Covariance[0, 1] / (e * e), 1e-7);
+        Assert.Equal(1, prediction.Covariance[1, 1] / (e * e), 1e-7);
+    }
+
     private static IEnumerable<int[]> Orders(int rows)
     {
         var order = Enumerable.Range(0, rows).ToArray();

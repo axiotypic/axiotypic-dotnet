@@ -317,11 +317,6 @@ public readonly partial struct UriAsciiPath
         return _value.ToStringUpper();
     }
 
-    private static string GetString(ReadOnlySpan<char> s)
-    {
-        return UriPathStringPool.Shared.GetOrAdd(s);
-    }
-
     private const string ValidChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~/";
     private static readonly SearchValues<char> s_validChars = SearchValues.Create(ValidChars);
     private static readonly SearchValues<byte> s_validBytes = SearchValues.Create(Encoding.ASCII.GetBytes(ValidChars));

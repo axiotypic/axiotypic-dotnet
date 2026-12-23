@@ -145,14 +145,14 @@ public static class Metrics
         // Scale by a power of two before summing or squaring. Opposite extremes can
         // overflow even the subtraction, so scale those operands individually.
         var scale = Math.ScaleB(1, -Math.Clamp(Math.ILogB(largest), -1023, 1023));
-        var sum = 0.0;
+        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         for (var i = 0; i < targets.Length; i++)
         {
             var error = targets[i] - predictions[i];
             var scaled = double.IsFinite(error) ? error * scale : targets[i] * scale - predictions[i] * scale;
-            sum += squared ? scaled * scaled : Math.Abs(scaled);
+            sum.Add(squared ? scaled * scaled : Math.Abs(scaled));
         }
 
-        return (sum / targets.Length, scale);
+        return (sum.GetSum() / targets.Length, scale);
     }
 }

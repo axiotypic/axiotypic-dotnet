@@ -83,11 +83,6 @@ public readonly partial struct AlphaNumericCode
     /// </summary>
     public int Length => _value.Length;
 
-    private static string GetString(ReadOnlySpan<char> s)
-    {
-        return CodeStringPool.Shared.GetOrAdd(s);
-    }
-
     /// <summary>
     /// Returns <see langword="true"/> if <paramref name="value"/> is non-empty, no longer than
     /// <see cref="MaxLength"/>, and contains only ASCII letters or digits.

@@ -54,7 +54,7 @@ public sealed class ReadOnlyWordFeatureValueCollection
     protected override WordFeatureKey GetKeyForItem(WordFeature item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return new(item.Name, item.Layer);
+        return item.Key;
     }
 
     /// <summary>
@@ -75,6 +75,7 @@ public sealed class ReadOnlyWordFeatureValueCollection
     {
         return Create((ReadOnlySpan<WordFeature>)items);
     }
+
     /// <inheritdoc/>
     public override string ToString()
     {
@@ -107,16 +108,7 @@ public sealed class ReadOnlyWordFeatureValueCollection
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out ReadOnlyWordFeatureValueCollection result)
     {
-        // A repeated feature is refused here as a parse failure, not left to throw from the keying.
-        if (WordFeatureSerializer.TryDeserialize(s, out var features)
-            && !WordFeatureCollection.HasDuplicateFeatureNames(features))
-        {
-            result = [.. features];
-            return true;
-        }
-
-        result = default;
-        return false;
+        return ConlluText.TryReadKeyedItems(s, trimEnd: true, (WordFeature f) => f.Key, out result);
     }
 
     /// <summary>
@@ -148,6 +140,12 @@ public sealed class ReadOnlyWordFeatureValueCollection
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out ReadOnlyWordFeatureValueCollection result)
     {
+        if (s is null)
+        {
+            result = default;
+            return false;
+        }
+
         return TryParse(s.AsSpan(), provider, out result);
     }
 
