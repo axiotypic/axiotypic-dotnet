@@ -134,7 +134,7 @@ public sealed class OptimizerState<T> where T : struct, IFloatingPointIeee754<T>
                     var value = T.CreateChecked(next);
                     if (!T.IsFinite(value))
                     {
-                        throw new OverflowException("The optimizer update exceeds the parameter precision.");
+                        throw new OverflowException("The optimizer update is outside the range of the parameter type.");
                     }
 
                     _nextParameters[i] = value;
