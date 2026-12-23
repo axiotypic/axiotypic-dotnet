@@ -34,6 +34,7 @@ public sealed class GaussLegendreRule
     public ReadOnlySpan<double> Weights => _weights;
 
     /// <summary>Gets a cached rule with the specified number of nodes, from 1 through 256.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="order"/> is less than 1 or more than 256.</exception>
     public static GaussLegendreRule Create(int order)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(order, 1);

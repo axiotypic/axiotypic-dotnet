@@ -19,7 +19,12 @@ public static partial class Integrate
     /// is at most max(absolute tolerance, relative tolerance times the absolute integral).
     /// Infinite tails use a rational transformation. Endpoints are never sampled.
     /// Split at known singularities or discontinuities. A narrow peak may be missed by both rules.
+    /// If a work or precision limit stops the search, the result holds the last complete estimate
+    /// and its status names the limit.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="function"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A limit is NaN, both limits are the same infinity, or an option is
+    /// out of range.</exception>
     public static IntegrationResult GaussKronrod(Func<double, double> function, double lowerBound,
         double upperBound, IntegrationOptions? options = null)
     {
