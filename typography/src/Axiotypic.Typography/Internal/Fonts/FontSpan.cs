@@ -50,6 +50,13 @@ internal readonly ref struct FontSpan(ReadOnlySpan<byte> bytes, string? table, i
         return at <= _bytes.Length ? new(_bytes[(int)at..], table, glyph) : throw TooShort(at);
     }
 
+    /// <summary>Gets the first part, of a length that the font gives.</summary>
+    public FontSpan Take(uint length)
+    {
+        Require(length);
+        return new(_bytes[..(int)length], table, glyph);
+    }
+
     /// <summary>Checks that at least this many bytes are present.</summary>
     public void Require(long length)
     {

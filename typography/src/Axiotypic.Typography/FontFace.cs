@@ -101,6 +101,10 @@ public sealed class FontFace
     }
 
     /// <summary>Gets the distance from a glyph to the next pen position, in font units.</summary>
+    /// <remarks>
+    /// This is always the glyph's own width. A composite can take its metrics from a component. As in HarfBuzz, that
+    /// changes where its outline starts and not its width.
+    /// </remarks>
     internal int GetAdvance(int glyphId)
     {
         CheckGlyph(glyphId);

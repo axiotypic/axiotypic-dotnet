@@ -80,7 +80,7 @@ internal sealed class TrueTypeFile
         // The flags have a byte each, and every distance from one point to the next has two.
         return
         [
-            .. Words(contours.Length, points.Min(point => point.X), 0, 0, 0),
+            .. Words(contours.Length, points.Min(point => point.X), 0, 0, points.Max(point => point.Y)),
             .. Words([.. ends]),
             .. Words(0),
             .. points.Select(point => point.IsOnCurve ? (byte)1 : (byte)0),
