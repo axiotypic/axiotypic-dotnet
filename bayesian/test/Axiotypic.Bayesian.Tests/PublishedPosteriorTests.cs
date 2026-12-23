@@ -1,0 +1,186 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Diagnostics;
+using System.Globalization;
+using System.Numerics.Tensors;
+using System.Text;
+using System.Text.Json;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Bayesian;
+
+// Compares our draws with reference draws that Stan produced and posteriordb published. The seed, the chain lengths,
+// the target acceptance and the limits below were fixed before the first comparison. If a check fails, look for the
+// cause. Another seed would hide it.
+public sealed class PublishedPosteriorTests
+{
+    private const ulong Seed = 20261223;
+
+    // The nominal chance that a correct sampler fails any comparison. Every mean and mean square gets an equal share.
+    // With 32 comparisons a share is 0.001 / 32, and a normal value exceeds 4.16 in size with that probability.
+    private const double FalseAlarmRate = 0.001;
+
+    // With this many effective draws and the 10,000 of the reference, the threshold is 0.06 posterior standard deviations.
+    private const double LeastEffectiveSampleSize = 8000;
+    private const double LargestRHat = 1.01;
+
+    private static readonly JsonElement s_cases = JsonElement.Parse(File.ReadAllText(
+        Path.Combine(AppContext.BaseDirectory, "ReferenceValues", "published_posteriors.json"))).GetProperty("cases");
+
+    private static readonly int s_comparisons =
+        s_cases.EnumerateArray().Sum(c => 2 * c.GetProperty("parameters").GetArrayLength());
+
+    private static readonly double s_threshold =
+        NormalDistribution.Standard.UpperQuantile(FalseAlarmRate / s_comparisons / 2);
+
+    public static TheoryData<string> Names => [.. s_cases.EnumerateArray().Select(c => c.GetProperty("name").GetString()!)];
+
+    [Theory]
+    [Trait("Tier", "Slow")]
+    [MemberData(nameof(Names))]
+    public void DrawsMatchThePublishedPosterior(string name)
+    {
+        var result = Run(name, data => Build(name, data));
+        Assert.True(result.Sampled, result.Report);
+        Assert.True(result.Matches, result.Report);
+    }
+
+    // Reweighting the reference draws to this prior moves the mean of tau by a third of its standard deviation.
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void AWrongPriorScaleFails()
+    {
+        var result = Run("eight_schools-eight_schools_noncentered", data => EightSchools(data, tauScale: 2.5));
+        Assert.True(result.Sampled, result.Report);
+        Assert.False(result.Matches, result.Report);
+    }
+
+    private static Result Run(string name, Func<JsonElement, Model> build)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var reference = s_cases.EnumerateArray().Single(c => c.GetProperty("name").GetString() == name);
+        var options = new NutsOptions(Seed)
+        {
+            Chains = 4,
+            Warmup = 1000,
+            Draws = 20_000,
+            // Short steps. At 0.95, one of 30 trial runs of Eight Schools had a divergence.
+            TargetAcceptance = 0.99,
+        };
+        var clock = Stopwatch.StartNew();
+        var posterior = build(reference.GetProperty("data")).Sample(options, cancellationToken: token);
+        var result = Compare(name, posterior, reference, clock.Elapsed);
+        TestContext.Current.TestOutputHelper?.WriteLine(result.Report);
+        return result;
+    }
+
+    private static Model Build(string name, JsonElement data)
+    {
+        return name switch
+        {
+            "eight_schools-eight_schools_noncentered" => EightSchools(data, tauScale: 5),
+            "sblrc-blr" => LinearRegression(data),
+            _ => throw new ArgumentOutOfRangeException(nameof(name), name, "No model for this posterior."),
+        };
+    }
+
+    // Each model repeats the Stan program that the reference file links to. Stan names a parameter as we do, and counts
+    // its elements from one.
+    private static Model EightSchools(JsonElement data, double tauScale)
+    {
+        var y = Doubles(data.GetProperty("y"));
+        var schools = new Dimension("school", y.Length);
+        var model = new Model();
+        var z = model.Parameter("theta_trans", new Normal(0, 1), schools);
+        var mu = model.Parameter("mu", new Normal(0, 5));
+
+        // A half-Cauchy prior without its constant. The first term is the change of variables from tau to its logarithm.
+        var logTau = model.Parameter("log_tau");
+        var tau = model.Deterministic("tau", Functions.Exp(logTau));
+        var ratio = tau / tauScale;
+        model.AddLogDensity(logTau - Functions.Log(1 + (ratio * ratio)));
+
+        var theta = model.Deterministic("theta", mu + (tau * z), schools);
+        model.Observe("y", new Normal(theta, Expr.Constant(Doubles(data.GetProperty("sigma")))), y);
+        return model;
+    }
+
+    private static Model LinearRegression(JsonElement data)
+    {
+        var y = Doubles(data.GetProperty("y"));
+        double[] x = [.. data.GetProperty("X").EnumerateArray().SelectMany(Doubles)];
+        var columns = x.Length / y.Length;
+        var model = new Model();
+        var beta = model.Parameter("beta", new Normal(0, 10), new Dimension("column", columns));
+        var sigma = model.HalfNormal("sigma", 10);
+        var mean = Functions.Dot(new ReadOnlyTensorSpan<double>(x, [y.Length, columns]), beta);
+        model.Observe("y", new Normal(mean, sigma), y);
+        return model;
+    }
+
+    private static Result Compare(string name, Posterior posterior, JsonElement reference, TimeSpan time)
+    {
+        var parameters = reference.GetProperty("parameters");
+        var quantities = new List<Quantity>();
+        for (var i = 0; i < parameters.GetArrayLength(); i++)
+        {
+            // A name such as theta[3], or tau.
+            var label = parameters[i].GetString()!;
+            var parts = label.Split('[', ']');
+            var element = parts.Length == 1 ? 0 : int.Parse(parts[1], CultureInfo.InvariantCulture) - 1;
+            var chains = posterior[parts[0]].ByChain(element);
+            Add(label, chains, "mean", "meanError");
+            Add($"{label}^2", [.. chains.Select(c => c.Select(v => v * v).ToArray())], "meanSquare", "meanSquareError");
+
+            void Add(string quantity, IReadOnlyList<double[]> values, string mean, string error)
+            {
+                double[] all = [.. values.SelectMany(c => c)];
+                var size = ChainDiagnostics.EffectiveSampleSize(values);
+                var ours = SpanPrimitives.StandardDeviation<double>(all) / Math.Sqrt(size);
+                var theirs = reference.GetProperty(error)[i].GetDouble();
+                var difference = SpanPrimitives.Mean<double>(all) - reference.GetProperty(mean)[i].GetDouble();
+                quantities.Add(new(quantity, difference / Math.Sqrt((ours * ours) + (theirs * theirs)), size,
+                    ChainDiagnostics.RankNormalizedRHat(values)));
+            }
+        }
+
+        return new(name, posterior.Divergences, posterior.MaximumDepthHits, time, quantities);
+    }
+
+    private static double[] Doubles(JsonElement array)
+    {
+        return [.. array.EnumerateArray().Select(e => e.GetDouble())];
+    }
+
+    /// <summary>One mean or mean square. The difference is in combined Monte Carlo standard errors.</summary>
+    private sealed record Quantity(string Name, double Difference, double EffectiveSampleSize, double RHat);
+
+    private sealed record Result(string Name, int Divergences, int DepthHits, TimeSpan Time, List<Quantity> Quantities)
+    {
+        // The comparison means little unless the chains mixed. These checks do not use the reference.
+        internal bool Sampled => Divergences == 0 && DepthHits == 0
+            && Quantities.TrueForAll(q => q.EffectiveSampleSize >= LeastEffectiveSampleSize && q.RHat <= LargestRHat);
+
+        internal bool Matches => Quantities.TrueForAll(q => Math.Abs(q.Difference) <= s_threshold);
+
+        internal string Report
+        {
+            get
+            {
+                var report = new StringBuilder();
+                report.AppendLine(CultureInfo.InvariantCulture,
+                    $"{Name}. Seed {Seed}. {Time.TotalSeconds:F1} s. {Divergences} divergences. {DepthHits} depth hits.");
+                report.AppendLine(CultureInfo.InvariantCulture,
+                    $"Each difference should be at most {s_threshold:F2} combined standard errors.");
+                foreach (var q in Quantities)
+                {
+                    report.AppendLine(CultureInfo.InvariantCulture,
+                        $"  {q.Name,-12} {q.Difference,6:F2}  ESS {q.EffectiveSampleSize,6:F0}  R-hat {q.RHat:F4}");
+                }
+
+                return report.ToString();
+            }
+        }
+    }
+}
