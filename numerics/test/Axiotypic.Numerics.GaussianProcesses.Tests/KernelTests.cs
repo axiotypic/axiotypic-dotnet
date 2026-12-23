@@ -731,12 +731,14 @@ public sealed class KernelTests
     public void CovarianceResidualValidatesTheSelectedRowsAndProjectionVectors()
     {
         var kernel = Kernels.Linear(1);
-        Assert.Throws<ArgumentOutOfRangeException>("firstRow", () =>
-            kernel.CovarianceResidual(new([1], [1, 1]), -1, 0, [1], [1]));
         Assert.Throws<ArgumentOutOfRangeException>("secondRow", () =>
             kernel.CovarianceResidual(new([1], [1, 1]), 0, 1, [1], [1]));
-        Assert.Throws<ArgumentException>("features", () =>
-            kernel.CovarianceResidual(new([1, double.NaN], [2, 1]), 0, 1, [1], [1]));
+        var row = Assert.Throws<ArgumentOutOfRangeException>("firstRow", () =>
+            kernel.CovarianceResidual(new([1], [1, 1]), -1, 0, [1], [1]));
+        Assert.Equal(-1, row.ActualValue);
+        var feature = Assert.Throws<ArgumentException>("features", () =>
+            kernel.CovarianceResidual(new([1, 2, 3, double.NaN], [2, 2]), 0, 1, [1], [1]));
+        Assert.Contains("[1, 1]", feature.Message, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>("secondProjection", () =>
             kernel.CovarianceResidual(new([1], [1, 1]), 0, 0, [1], [1, 2]));
         Assert.Throws<ArgumentException>("firstProjection", () =>

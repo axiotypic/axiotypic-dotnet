@@ -50,11 +50,14 @@ public abstract class Kernel
         var rows = RowCount(features, nameof(features));
         CheckLength(destination, checked(rows * rows));
         Validate(features, nameof(features), destination);
+        using var x = new MatrixLanes<double>(features, reread: false);
+        using var y = new MatrixLanes<double>(features, reread: true);
         for (var i = 0; i < rows; i++)
         {
+            var row = x.Get(i);
             for (var j = 0; j <= i; j++)
             {
-                var covariance = CheckResult(Evaluate(features, i, features, j));
+                var covariance = CheckResult(Evaluate(row, y.Get(j)));
                 destination[i * rows + j] = destination[j * rows + i] = covariance;
             }
         }
@@ -123,14 +126,17 @@ public abstract class Kernel
 
         Validate(x, nameof(x), destination, product);
         Validate(y, nameof(y), destination, product);
+        using var left = new MatrixLanes<double>(x, reread: false);
+        using var right = new MatrixLanes<double>(y, reread: true);
         for (var i = 0; i < rows; i++)
         {
+            var features = left.Get(i);
             var row = destination.Slice(i * columns, columns);
             var needsScaling = false;
             var overflow = false;
             for (var j = 0; j < columns; j++)
             {
-                var covariance = Evaluate(x, i, y, j);
+                var covariance = Evaluate(features, right.Get(j));
                 if (meanOnly && !double.IsFinite(covariance))
                 {
                     overflow = true;
@@ -141,7 +147,7 @@ public abstract class Kernel
                 if (weights is not null && !needsScaling && !double.IsNormal(row[j]))
                 {
                     // A true zero, common with sparse features, requires no special dot product.
-                    needsScaling = row[j] != 0 || EvaluateScaled(x, i, y, j).Value != 0;
+                    needsScaling = row[j] != 0 || ExactCovariance(features, right.Get(j)).Sign != 0;
                 }
             }
 
@@ -161,7 +167,7 @@ public abstract class Kernel
                 var canceled = false;
                 if ((needsScaling && refine.IsEmpty) || !weights.TryDotFast(row, 1, out var value))
                 {
-                    value = MultiplyExact(x, i, y, weights, !refine.IsEmpty, out canceled);
+                    value = MultiplyExact(features, right, weights, !refine.IsEmpty, out canceled);
                 }
 
                 product[i] = value;
@@ -173,7 +179,7 @@ public abstract class Kernel
         }
     }
 
-    private double MultiplyExact(in ReadOnlyTensorSpan<double> x, int i, in ReadOnlyTensorSpan<double> y,
+    private double MultiplyExact(ReadOnlySpan<double> x, in MatrixLanes<double> y,
         ScaledLinearSolution weights, bool detectCancellation, out bool canceled)
     {
         // Use one precision for the row. Differently rounded copies of the same
@@ -200,7 +206,7 @@ public abstract class Kernel
                 continue;
             }
 
-            var term = ExactCovariance(x, i, y, j, weightPower);
+            var term = ExactCovariance(x, y.Get(j), weightPower);
             term.Multiply(weight, exponent);
             sum.Add(term);
             if (detectCancellation)
@@ -236,9 +242,11 @@ public abstract class Kernel
         var rows = RowCount(features, nameof(features));
         CheckLength(destination, rows);
         Validate(features, nameof(features), destination);
+        using var x = new MatrixLanes<double>(features, reread: false);
         for (var i = 0; i < rows; i++)
         {
-            destination[i] = CheckResult(Evaluate(features, i, features, i));
+            var row = x.Get(i);
+            destination[i] = CheckResult(Evaluate(row, row));
         }
     }
 
@@ -254,19 +262,19 @@ public abstract class Kernel
         ReadOnlySpan<double> firstProjection, ReadOnlySpan<double> secondProjection)
     {
         var rows = RowCount(features, nameof(features));
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)firstRow, (uint)rows, nameof(firstRow));
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)secondRow, (uint)rows, nameof(secondRow));
+        ArgumentOutOfRangeException.ThrowIfNegative(firstRow);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(firstRow, rows);
+        ArgumentOutOfRangeException.ThrowIfNegative(secondRow);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(secondRow, rows);
         if (firstProjection.Length != secondProjection.Length)
         {
             throw new ArgumentException("Projection lengths must agree.", nameof(secondProjection));
         }
 
-        Validate(features.Slice([firstRow..(firstRow + 1), 0..]), nameof(features), default);
-        if (firstRow != secondRow)
-        {
-            Validate(features.Slice([secondRow..(secondRow + 1), 0..]), nameof(features), default);
-        }
-
+        using var x = new MatrixLanes<double>(features, reread: false);
+        using var y = new MatrixLanes<double>(features, reread: false);
+        CheckFinite(x.Get(firstRow), firstRow, nameof(features));
+        CheckFinite(y.Get(secondRow), secondRow, nameof(features));
         var adjustment = new ExactProductSum();
         for (var k = 0; k < firstProjection.Length; k++)
         {
@@ -283,32 +291,35 @@ public abstract class Kernel
             adjustment.AddProduct(-firstProjection[k], secondProjection[k]);
         }
 
-        return CheckResult(RoundedCovariance(features, firstRow, features, secondRow, adjustment));
+        adjustment.Add(ExactCovariance(x.Get(firstRow), y.Get(secondRow)));
+        return CheckResult(adjustment.GetSum());
     }
 
-    internal abstract double Evaluate(in ReadOnlyTensorSpan<double> x, int i, in ReadOnlyTensorSpan<double> y, int j);
-
-    // Value × 2^Exponent. A constant covariance is already exact in its input units.
-    internal virtual (double Value, int Exponent) EvaluateScaled(in ReadOnlyTensorSpan<double> x, int i,
-        in ReadOnlyTensorSpan<double> y, int j) => (Evaluate(x, i, y, j), 0);
+    // Both rows have the same length and finite elements.
+    internal abstract double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y);
 
     // Keep linear products and component sums unrounded until the projection is subtracted.
-    internal virtual ExactProductSum ExactCovariance(in ReadOnlyTensorSpan<double> x, int i,
-        in ReadOnlyTensorSpan<double> y, int j, int weightPower = 0)
+    // The weight power adds bits for a product with a weight of about 2^weightPower.
+    internal abstract ExactProductSum ExactCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
+        int weightPower = 0);
+
+    internal double Evaluate(in ReadOnlyTensorSpan<double> x, int i, in ReadOnlyTensorSpan<double> y, int j)
     {
-        var (value, exponent) = EvaluateScaled(x, i, y, j);
-        var sum = new ExactProductSum();
-        sum.AddProduct(value, 1, exponent);
-        return sum;
+        using var left = new MatrixLanes<double>(x, reread: false);
+        using var right = new MatrixLanes<double>(y, reread: false);
+        return Evaluate(left.Get(i), right.Get(j));
     }
 
-    internal double RoundedCovariance(in ReadOnlyTensorSpan<double> x, int i,
-        in ReadOnlyTensorSpan<double> y, int j, ExactProductSum adjustment = default)
+    internal ExactProductSum ExactCovariance(in ReadOnlyTensorSpan<double> x, int i,
+        in ReadOnlyTensorSpan<double> y, int j, int weightPower = 0)
     {
-        var sum = ExactCovariance(x, i, y, j);
-        sum.Add(adjustment);
-        return sum.GetSum();
+        using var left = new MatrixLanes<double>(x, reread: false);
+        using var right = new MatrixLanes<double>(y, reread: false);
+        return ExactCovariance(left.Get(i), right.Get(j), weightPower);
     }
+
+    private protected double RoundedCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
+        ExactCovariance(x, y).GetSum();
 
     private static int RowCount(in ReadOnlyTensorSpan<double> input, string name)
     {
@@ -331,28 +342,38 @@ public abstract class Kernel
     private static void Validate(in ReadOnlyTensorSpan<double> input, string name, ReadOnlySpan<double> destination,
         ReadOnlySpan<double> product = default)
     {
-        for (var i = 0; i < input.Lengths[0]; i++)
+        Span<nint> index = stackalloc nint[2];
+        if (GuardMatrix.Overlaps(input, destination, index))
         {
-            for (nint j = 0; j < input.Lengths[1]; j++)
-            {
-                ref readonly var value = ref input[i, j];
-                if (!double.IsFinite(value))
-                {
-                    throw new ArgumentException($"Feature [{i}, {j}] must be finite.", name);
-                }
-
-                var element = new ReadOnlySpan<double>(in value);
-                if (element.Overlaps(destination))
-                {
-                    throw new ArgumentException("Destination overlaps an input element.", nameof(destination));
-                }
-
-                if (element.Overlaps(product))
-                {
-                    throw new ArgumentException("Product overlaps an input element.", nameof(product));
-                }
-            }
+            throw new ArgumentException("Destination overlaps an input element.", nameof(destination));
         }
+
+        if (GuardMatrix.Overlaps(input, product, index))
+        {
+            throw new ArgumentException("Product overlaps an input element.", nameof(product));
+        }
+
+        using var rows = new MatrixLanes<double>(input, reread: false);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            CheckFinite(rows.Get(i), i, name);
+        }
+    }
+
+    private static void CheckFinite(ReadOnlySpan<double> row, int index, string name)
+    {
+        if (VectorKernels.AllFinite(row))
+        {
+            return;
+        }
+
+        var column = 0;
+        while (double.IsFinite(row[column]))
+        {
+            column++;
+        }
+
+        throw new ArgumentException($"Feature [{index}, {column}] must be finite.", name);
     }
 
     private static double CheckResult(double value) => double.IsFinite(value)

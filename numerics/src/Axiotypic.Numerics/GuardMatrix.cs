@@ -18,9 +18,20 @@ internal static class GuardMatrix
     public static void EnsureNoOverlap<T>(in ReadOnlyTensorSpan<T> input, Span<double> destination, Span<nint> index)
         where T : struct
     {
+        if (Overlaps(input, destination, index))
+        {
+            throw new NumericsArgumentException("The output must not overlap an input.", nameof(destination));
+        }
+    }
+
+    // Whether any logical element of the input shares storage with the destination.
+    // The index workspace has one element per input dimension.
+    public static bool Overlaps<T>(in ReadOnlyTensorSpan<T> input, ReadOnlySpan<double> destination, Span<nint> index)
+        where T : struct
+    {
         if (destination.IsEmpty || input.IsEmpty || RuntimeHelpers.IsReferenceOrContainsReferences<T>())
         {
-            return;
+            return false;
         }
 
         // Strides are never negative, so the first and last elements bound the addresses. Only a
@@ -28,7 +39,7 @@ internal static class GuardMatrix
         index.Clear();
         if (MatrixOutput.Before(in destination[^1], in input[index]))
         {
-            return;
+            return false;
         }
 
         for (var i = 0; i < index.Length; i++)
@@ -38,7 +49,7 @@ internal static class GuardMatrix
 
         if (MatrixOutput.Before(in input[index], in destination[0]))
         {
-            return;
+            return false;
         }
 
         index.Clear();
@@ -48,10 +59,12 @@ internal static class GuardMatrix
             if (!MatrixOutput.Before(in element, in destination[0])
                 && !MatrixOutput.Before(in destination[^1], in element))
             {
-                throw new NumericsArgumentException("The output must not overlap an input.", nameof(destination));
+                return true;
             }
         }
         while (TensorViews.Advance(index, input.Lengths));
+
+        return false;
     }
 
     // TensorPrimitives checks overlap within each row. A strided destination

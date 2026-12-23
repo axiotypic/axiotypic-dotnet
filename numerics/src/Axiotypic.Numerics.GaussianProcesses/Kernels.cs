@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
-
 namespace Axiotypic.Numerics.GaussianProcesses;
 
 /// <summary>Covariance functions with fixed, nonnegative variance parameters.</summary>
@@ -78,8 +76,15 @@ public static class Kernels
             return true;
         }
 
-        internal override double Evaluate(in ReadOnlyTensorSpan<double> x, int i,
-            in ReadOnlyTensorSpan<double> y, int j) => variance;
+        internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y) => variance;
+
+        internal override ExactProductSum ExactCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
+            int weightPower = 0)
+        {
+            var sum = new ExactProductSum();
+            sum.AddProduct(variance, 1);
+            return sum;
+        }
     }
 
     private sealed class LinearKernel(double variance) : Kernel
@@ -91,11 +96,8 @@ public static class Kernels
             return true;
         }
 
-        internal override (double Value, int Exponent) EvaluateScaled(in ReadOnlyTensorSpan<double> x, int i,
-            in ReadOnlyTensorSpan<double> y, int j) => ExactCovariance(x, i, y, j).GetNormalizedSum();
-
-        internal override ExactProductSum ExactCovariance(in ReadOnlyTensorSpan<double> x, int i,
-            in ReadOnlyTensorSpan<double> y, int j, int weightPower = 0)
+        internal override ExactProductSum ExactCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
+            int weightPower = 0)
         {
             if (variance == 0)
             {
@@ -103,17 +105,16 @@ public static class Kernels
             }
 
             var sum = new ExactProductSum();
-            for (nint k = 0; k < x.Lengths[1]; k++)
+            for (var k = 0; k < x.Length; k++)
             {
-                sum.AddProduct(x[i, k], y[j, k]);
+                sum.AddProduct(x[k], y[k]);
             }
 
             sum.Multiply(variance);
             return sum;
         }
 
-        internal override double Evaluate(in ReadOnlyTensorSpan<double> x, int i,
-            in ReadOnlyTensorSpan<double> y, int j)
+        internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
         {
             if (variance == 0)
             {
@@ -122,10 +123,10 @@ public static class Kernels
 
             const int shift = 512;
             double dot = 0, correction = 0, tinyErrors = 0, magnitude = 0;
-            for (nint k = 0; k < x.Lengths[1]; k++)
+            for (var k = 0; k < x.Length; k++)
             {
-                var a = x[i, k];
-                var b = y[j, k];
+                var a = x[k];
+                var b = y[k];
                 // Shrink the larger factor or enlarge the smaller one before multiplying.
                 // The unscaled product can overflow or underflow even for a normal covariance.
                 if (variance != 1 && (variance < 1) == (Math.Abs(a) < Math.Abs(b)))
@@ -157,7 +158,7 @@ public static class Kernels
                     if (!double.IsFinite(product))
                     {
                         // The canceling term may come later in the row.
-                        return ExactCovariance(x, i, y, j).GetSum();
+                        return ExactCovariance(x, y).GetSum();
                     }
 
                     // For subnormal products the error itself rounds to zero. Accumulate it
@@ -180,20 +181,19 @@ public static class Kernels
             }
 
             var result = dot + (tinyErrors == 0 ? correction : correction + Math.ScaleB(tinyErrors, -shift));
-            return RequiresExactSum(result, magnitude) ? ExactCovariance(x, i, y, j).GetSum() : result;
+            return RequiresExactSum(result, magnitude) ? ExactCovariance(x, y).GetSum() : result;
         }
     }
 
     private sealed class SquaredExponentialKernel(double variance, double lengthScale) : Kernel
     {
-        private double SquaredDistance(in ReadOnlyTensorSpan<double> x, int i,
-            in ReadOnlyTensorSpan<double> y, int j)
+        private double SquaredDistance(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
         {
             double squaredDistance = 0;
-            for (nint k = 0; k < x.Lengths[1]; k++)
+            for (var k = 0; k < x.Length; k++)
             {
-                var a = x[i, k];
-                var b = y[j, k];
+                var a = x[k];
+                var b = y[k];
                 // A finite scaled distance is possible even when subtracting opposite extremes overflows.
                 var difference = a - b;
                 var scaled = double.IsFinite(difference) ? difference / lengthScale : a / lengthScale - b / lengthScale;
@@ -203,19 +203,15 @@ public static class Kernels
             return squaredDistance;
         }
 
-        internal override (double Value, int Exponent) EvaluateScaled(in ReadOnlyTensorSpan<double> x, int i,
-            in ReadOnlyTensorSpan<double> y, int j) => ExactCovariance(x, i, y, j).GetNormalizedSum();
-
-        private ExponentialArgument ExactArgument(in ReadOnlyTensorSpan<double> x, int i,
-            in ReadOnlyTensorSpan<double> y, int j)
+        private ExponentialArgument ExactArgument(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
         {
             // The leading terms of exp(-t) can cancel against other kernels or
             // projections. Even rounding t = ‖x-y‖²/(2ℓ²) can hide the next term.
             var distance = new ExactProductSum();
-            for (nint k = 0; k < x.Lengths[1]; k++)
+            for (var k = 0; k < x.Length; k++)
             {
-                var a = x[i, k];
-                var b = y[j, k];
+                var a = x[k];
+                var b = y[k];
                 if (a != b)
                 {
                     distance.AddProduct(a, a);
@@ -234,10 +230,10 @@ public static class Kernels
             return new(distance, denominator);
         }
 
-        internal override ExactProductSum ExactCovariance(in ReadOnlyTensorSpan<double> x, int i,
-            in ReadOnlyTensorSpan<double> y, int j, int weightPower = 0)
+        internal override ExactProductSum ExactCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
+            int weightPower = 0)
         {
-            var argument = ExactArgument(x, i, y, j);
+            var argument = ExactArgument(x, y);
             if (argument.Numerator.Sign == 0)
             {
                 var diagonal = new ExactProductSum();
@@ -260,10 +256,9 @@ public static class Kernels
             return sum;
         }
 
-        internal override double Evaluate(in ReadOnlyTensorSpan<double> x, int i,
-            in ReadOnlyTensorSpan<double> y, int j)
+        internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
         {
-            var squaredDistance = SquaredDistance(x, i, y, j);
+            var squaredDistance = SquaredDistance(x, y);
             // Split the exponential when it would lose precision or round to zero before
             // multiplication by a large variance.
             if (squaredDistance > 1400 && variance > 1)
@@ -316,19 +311,18 @@ public static class Kernels
             return false;
         }
 
-        internal override double Evaluate(in ReadOnlyTensorSpan<double> x, int i,
-            in ReadOnlyTensorSpan<double> y, int j)
+        internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
         {
             double sum = 0, correction = 0, magnitude = 0;
             foreach (var term in _terms.Value)
             {
-                var value = term.Evaluate(x, i, y, j);
+                var value = term.Evaluate(x, y);
                 // Compensation cannot recover bits lost by rounding each covariance into
                 // the subnormal range. A term that rounded to zero can contribute too.
                 if (term is not ConstantKernel && (double.IsSubnormal(value) ||
-                    (value == 0 && term.EvaluateScaled(x, i, y, j).Value != 0)))
+                    (value == 0 && term.ExactCovariance(x, y).Sign != 0)))
                 {
-                    return RoundedCovariance(x, i, y, j);
+                    return RoundedCovariance(x, y);
                 }
 
                 var next = sum + value;
@@ -342,19 +336,16 @@ public static class Kernels
             // that rounds down, add the exact terms to find the nearer double.
             return RequiresExactSum(result, magnitude) || (correction != 0 &&
                 2 * AdditionError(sum, correction, result) == Math.BitIncrement(result) - result)
-                ? RoundedCovariance(x, i, y, j) : result;
+                ? RoundedCovariance(x, y) : result;
         }
 
-        internal override (double Value, int Exponent) EvaluateScaled(in ReadOnlyTensorSpan<double> x, int i,
-            in ReadOnlyTensorSpan<double> y, int j) => ExactCovariance(x, i, y, j).GetNormalizedSum();
-
-        internal override ExactProductSum ExactCovariance(in ReadOnlyTensorSpan<double> x, int i,
-            in ReadOnlyTensorSpan<double> y, int j, int weightPower = 0)
+        internal override ExactProductSum ExactCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
+            int weightPower = 0)
         {
             var sum = new ExactProductSum();
             foreach (var term in _terms.Value)
             {
-                sum.Add(term.ExactCovariance(x, i, y, j, weightPower));
+                sum.Add(term.ExactCovariance(x, y, weightPower));
             }
 
             return sum;
