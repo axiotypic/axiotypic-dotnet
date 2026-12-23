@@ -104,9 +104,9 @@ internal sealed class RunningProgram : IDisposable
         }
     }
 
-    /// <summary>Stops the program and everything that it started.</summary>
-    /// <returns>Whether all of it has ended.</returns>
-    public async Task<bool> StopAsync(CancellationToken limit)
+    /// <summary>Kills the program and everything that it started.</summary>
+    /// <returns>Whether nothing was out of reach. Only <see cref="HasStoppedAsync"/> shows whether all of it has ended.</returns>
+    public bool Kill()
     {
         // Windows shows the exit code a little before the program has ended, and stopping it in that time would replace the
         // code. Once .NET has seen a code, it keeps it.
@@ -116,9 +116,14 @@ internal sealed class RunningProgram : IDisposable
         // its own. The tree has that, for as long as each program between is still running.
         // Windows can refuse the job, and then nothing shows what outlived the program that started it. So the stop is never
         // known to be complete.
-        var isKilled = _job is { } || (KillTree() && !OperatingSystem.IsWindows());
-        return await IsSoonAsync(() => !KillRest() && HasEnded(), limit).ConfigureAwait(false) && isKilled;
+        var isInReach = _job is { } || (KillTree() && !OperatingSystem.IsWindows());
+        _ = KillRest();
+        return isInReach;
     }
+
+    /// <summary>Waits for everything that <see cref="Kill"/> reaches to end, and kills what was started since.</summary>
+    /// <returns>Whether all of it has ended.</returns>
+    public Task<bool> HasStoppedAsync(CancellationToken limit) => IsSoonAsync(() => !KillRest() && HasEnded(), limit);
 
     /// <summary>
     /// Whether nothing has the captured output open any more. On Linux and macOS, only this shows a program that moved to a

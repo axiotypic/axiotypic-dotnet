@@ -104,8 +104,11 @@ public sealed class ProcessRunner : IProcessRunner
 
     private static async Task<bool> StopAsync(RunningProgram program, Task reading, TimeSpan timeout)
     {
+        // .NET looks through every process on the system for each one that it kills in a tree. That can take seconds, so it
+        // does not count as time to end, and a caller that cancels does not wait for it.
+        var isInReach = await Task.Run(program.Kill).ConfigureAwait(false);
         using var limit = new CancellationTokenSource(timeout);
-        var isStopped = await program.StopAsync(limit.Token).ConfigureAwait(false);
+        var isStopped = await program.HasStoppedAsync(limit.Token).ConfigureAwait(false) && isInReach;
         await reading.WaitAsync(limit.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
         // The end of the output shows that nothing holds it. A reading that failed does not get there, and one that goes on

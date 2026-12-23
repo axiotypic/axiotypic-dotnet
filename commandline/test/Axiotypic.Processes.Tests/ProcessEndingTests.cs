@@ -267,10 +267,55 @@ public sealed class ProcessEndingTests
         using var program = new RunningProgram(Process.Start(new ProcessStartInfo(TestProgram.FullPath, ["wait"]))!, job: null, session: null);
         var id = program.Process.Id;
 
-        var isStopped = await program.StopAsync(TestContext.Current.CancellationToken);
+        var isInReach = program.Kill();
 
-        Assert.False(isStopped);
+        Assert.False(isInReach);
         await TestProgram.AssertEndedAsync(id);
+    }
+
+    // To kill this many takes most of a second on four cores.
+    [Fact]
+    public async Task A_caller_that_cancels_does_not_wait_for_the_programs_to_be_killed()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows kills a job at once.");
+        using var cancellation = new CancellationTokenSource();
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        string[] arguments = ["-c", "i=0; while [ $i -lt 50 ]; do sleep 30 & i=$((i + 1)); done; echo ready; wait"];
+        var run = s_runner.RunAsync(new ProcessCommand("/bin/sh", arguments) { OnLine = _ => ready.TrySetResult() }, cancellation.Token);
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        var watch = Stopwatch.StartNew();
+
+        var canceled = TimeToCancel(cancellation);
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => run.InTime());
+
+        Assert.True(canceled < watch.Elapsed / 2, $"The caller waited for {canceled} of the {watch.Elapsed} that the stop took.");
+        Assert.False(exception.Result.IsStopIncomplete);
+    }
+
+    // To kill this many takes about 1.5 seconds on four cores. The caller is busy until just after the last has been killed.
+    [Fact]
+    public async Task The_time_that_a_stop_can_take_starts_once_everything_has_been_killed()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows kills a job at once.");
+        using var cancellation = new CancellationTokenSource();
+        string[] arguments = ["-c", "i=0; while [ $i -lt 100 ]; do sleep 30 & i=$((i + 1)); done; echo id $!; wait"];
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => s_runner.RunAsync(
+            new ProcessCommand("/bin/sh", arguments)
+            {
+                StopTimeout = TimeSpan.FromMilliseconds(500),
+                OnLine = line =>
+                {
+                    cancellation.Cancel();
+                    TestProgram.WaitUntilEnded(line.Content);
+                    Thread.Sleep(50);
+                },
+            },
+            cancellation.Token).InTime());
+
+        // The run still had time to wait for the caller.
+        Assert.False(exception.Result.IsOutputIncomplete);
+        Assert.False(exception.Result.IsStopIncomplete);
     }
 
     [Fact]
@@ -390,6 +435,13 @@ public sealed class ProcessEndingTests
     }
 
     private static Task<ProcessTextResult> RunAsync(ProcessCommand command) => s_runner.RunAsync(command, TestContext.Current.CancellationToken).InTime();
+
+    private static TimeSpan TimeToCancel(CancellationTokenSource cancellation)
+    {
+        var watch = Stopwatch.StartNew();
+        cancellation.Cancel();
+        return watch.Elapsed;
+    }
 
     /// <summary>Runs a program, and cancels the run when a line says that the program is ready.</summary>
     private static async Task<ProcessTextResult> RunUntilReadyAsync(params string[] steps)
