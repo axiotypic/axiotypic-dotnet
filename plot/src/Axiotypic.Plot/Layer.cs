@@ -6,7 +6,7 @@ namespace Axiotypic.Plot;
 /// <summary>A mark and its data. Make one with a method of <see cref="Mark"/>.</summary>
 /// <remarks>
 /// A layer never changes, and threads can share one. Two layers are equal when they draw the same kind of mark from equal
-/// data, with the same title and key.
+/// data, with the same title and key, and the caller chose both keys or neither. A panel can replace a key that it chose.
 /// </remarks>
 public sealed class Layer
 {
@@ -60,17 +60,24 @@ public sealed class Layer
     }
 
     /// <summary>Says whether another layer draws the same mark from equal data, with the same title and key.</summary>
+    /// <remarks>
+    /// A key that the caller chose differs from the same key when a panel chose it, because another panel keeps only the
+    /// first.
+    /// </remarks>
     public override bool Equals(object? obj)
     {
-        // Who chose the key makes no difference to what the layer draws.
         return ReferenceEquals(this, obj)
-            || (obj is Layer other && Key == other.Key && Title == other.Title && Data.Equals(other.Data));
+            || (obj is Layer other
+                && Key == other.Key
+                && _hasDefaultKey == other._hasDefaultKey
+                && Title == other.Title
+                && Data.Equals(other.Data));
     }
 
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        return HashCode.Combine(Key, Title, Data);
+        return HashCode.Combine(Key, _hasDefaultKey, Title, Data);
     }
 
     internal Layer WithDefaultKey(string key)

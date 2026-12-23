@@ -35,6 +35,32 @@ public class PanelTests
     }
 
     [Fact]
+    public void ManyDefaultKeysAvoidManyEarlierOnes()
+    {
+        const int Half = 2_000;
+        var named = Enumerable.Range(Half + 1, Half).Select(number => _points.WithKey($"layer-{number}"));
+
+        var panel = Panel.Create([.. named, .. Enumerable.Repeat(_line, Half)]);
+
+        AssertKeys([.. Enumerable.Range(Half + 1, 2 * Half).Select(number => $"layer-{number}")], panel);
+    }
+
+    [Fact]
+    public void LayersWithADefaultKeyDifferFromLayersWithTheSameKeyOfTheirOwn()
+    {
+        var panel = Plot.Points([1], [2]);
+        var chosenByPanel = panel.Layers[0];
+        var chosenByCaller = chosenByPanel.WithKey("layer-1");
+
+        // They draw alike, but a panel treats them in different ways.
+        Assert.NotEqual(chosenByPanel, chosenByCaller);
+        AssertKeys(["layer-1", "layer-2"], panel.Add(chosenByPanel));
+        Assert.Throws<ArgumentException>("layer", () => panel.Add(chosenByCaller));
+        AssertKeys(["fit"], Panel.Create(_line.WithKey("fit")).ReplaceLayer("fit", chosenByPanel));
+        AssertKeys(["layer-1"], Panel.Create(_line.WithKey("fit")).ReplaceLayer("fit", chosenByCaller));
+    }
+
+    [Fact]
     public void ADefaultKeyStaysWithItsPanel()
     {
         var first = Panel.Create(_points);
