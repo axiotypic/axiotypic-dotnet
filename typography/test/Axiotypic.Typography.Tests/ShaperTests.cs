@@ -112,6 +112,26 @@ public class ShaperTests
     }
 
     [Fact]
+    public void MarksAreSortedByClassAndEqualClassesKeepTheirOrder()
+    {
+        // Acute and grave have class 230, and the dot below has class 220.
+        var font = new MadeUpFont(
+            new Dictionary<char, ushort> { ['a'] = 1, ['\u0301'] = 2, ['\u0300'] = 3, ['\u0323'] = 4 }, [500]);
+        var plan = new ShapePlan(s_latin, [], [], []);
+
+        foreach (var count in new[] { 1, 50 })
+        {
+            var text = "a" + string.Concat(Enumerable.Repeat("\u0301\u0300\u0323", count));
+
+            var buffer = Shape(font, plan, text, ShapeDirection.LeftToRight);
+
+            Assert.Equal(
+                [1u, .. Enumerable.Repeat(4u, count), .. Enumerable.Range(0, 2 * count).Select(i => i % 2 == 0 ? 2u : 3u)],
+                buffer.GlyphIds.ToArray());
+        }
+    }
+
+    [Fact]
     public void AGlyphPastTheEndOfTheMetricsHasTheLastWidth()
     {
         var metrics = new HorizontalMetrics([500, 300]);

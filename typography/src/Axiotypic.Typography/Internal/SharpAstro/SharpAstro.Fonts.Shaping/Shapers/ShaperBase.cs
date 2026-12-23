@@ -93,7 +93,7 @@ internal abstract class ShaperBase
     /// <summary>
     /// Reorder each maximal run of combining marks (CCC &gt; 0) into ascending
     /// canonical-combining-class order (Unicode's canonical ordering algorithm), so below/above
-    /// marks land in the deterministic order GPOS and HarfBuzz expect. A stable adjacent-swap
+    /// marks land in the deterministic order GPOS and HarfBuzz expect. A stable
     /// sort preserves the typed order of equal-CCC marks; runs are delimited by starters (CCC 0),
     /// which never move. Operates on the codepoints still in the buffer (before mapping).
     /// </summary>
@@ -111,15 +111,39 @@ internal abstract class ShaperBase
                 runEnd++;
             }
 
-            for (var a = i + 1; a < runEnd; a++)
+            if (runEnd - i > 1)
             {
-                for (var b = a; b > i && UnicodeLookup.GetCombiningClass(cps[b - 1]) > UnicodeLookup.GetCombiningClass(cps[b]); b--)
-                {
-                    buffer.SwapSlots(b - 1, b);
-                }
+                SortMarks(buffer, i, runEnd - i);
             }
 
             i = runEnd;
+        }
+    }
+
+    private static void SortMarks(ShapeBuffer buffer, int start, int count)
+    {
+        // The position is in the low bits, so equal classes keep their typed order.
+        Span<ulong> order = count <= 32 ? stackalloc ulong[count] : new ulong[count];
+        var cps = buffer.GlyphsMutable;
+        for (var k = 0; k < count; k++)
+        {
+            order[k] = ((ulong)UnicodeLookup.GetCombiningClass(cps[start + k]) << 32) | (uint)k;
+        }
+
+        order.Sort();
+
+        // Move each mark at most once: fill a slot from the slot that holds its mark, then fill that one in turn.
+        for (var first = 0; first < count; first++)
+        {
+            var to = first;
+            while ((int)(uint)order[to] is var from && from != first)
+            {
+                buffer.SwapSlots(start + to, start + from);
+                order[to] = (uint)to;
+                to = from;
+            }
+
+            order[to] = (uint)to;
         }
     }
 
