@@ -199,10 +199,11 @@ public sealed class QuarantinedChangeFeedItem
         }
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var hashed = 0;
 
-        // Starts after the opening brace.
-        var previousEnd = 1;
+        // The text before this has been hashed or left out.
+        var next = 0;
+        var previousEnd = 0;
+        var afterAnother = false;
 
         foreach (var property in document.EnumerateObject())
         {
@@ -212,16 +213,33 @@ public sealed class QuarantinedChangeFeedItem
 
             if (IsSequenceNumber(property))
             {
-                // Leaves out the comma before the property as well. There is one, because Cosmos adds the property
-                // after those of the document.
-                hash.AppendData(json[hashed..previousEnd]);
-                hashed = end;
+                // Leaves out the comma before the property as well, if another property is before it.
+                if (afterAnother)
+                {
+                    hash.AppendData(json[next..previousEnd]);
+                }
+                else if (next == 0)
+                {
+                    hash.AppendData(json[..json.IndexOf((byte)'"')]);
+                }
+
+                next = end;
+            }
+            else
+            {
+                // Otherwise leaves out the comma after it, up to the quote that starts this property's name.
+                if (!afterAnother && next > 0)
+                {
+                    next += json[next..].IndexOf((byte)'"');
+                }
+
+                afterAnother = true;
             }
 
             previousEnd = end;
         }
 
-        hash.AppendData(json[hashed..]);
+        hash.AppendData(json[next..]);
 
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
