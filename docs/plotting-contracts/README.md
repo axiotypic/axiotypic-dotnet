@@ -74,6 +74,15 @@ add stay here as extensions of the real types. P2 also added to the approved sig
 | `Equals` on each of these types and on `Column<T>` | A short call and an explicit composition must give equal figures. |
 | `Panel.create` and `Mark.pointsColumns` in F# | F# cannot pass several layers to `Panel.Create`, and had no way to make a layer of points. |
 
+`Figure.Prepare` and `Figure.TryPrepare` came with P3, with `PreparedFigure`, `PreparedTable`, `PlotDiagnostic`,
+`PlotDiagnosticCode`, `PlotException` and the F# functions `Figure.prepare` and `Figure.tryPrepare`. P3 added nothing to
+the approved signatures. These members stay here until the changes that need them:
+
+| Member | Change |
+| --- | --- |
+| `Layout` and `TryLayout` on `PreparedFigure`, and the code `NotEnoughSpace` | P4 |
+| `Label` and `Text` on `PlotDiagnostic`, and the code `UnsupportedLabel` | P5 |
+
 These are the nine choices that the owner accepted with the first signatures.
 
 | Point | Accepted choice | Reason |
