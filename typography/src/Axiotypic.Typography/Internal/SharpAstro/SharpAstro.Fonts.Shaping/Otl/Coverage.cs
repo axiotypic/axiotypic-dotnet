@@ -1,6 +1,12 @@
-using SharpAstro.Fonts.IO;
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
 
-namespace SharpAstro.Fonts.Shaping.Otl;
+using Axiotypic.Typography.Internal.SharpAstro.IO;
+
+namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/Otl/Coverage.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
 /// OpenType Coverage table: the set of glyphs a lookup subtable applies to, with
@@ -34,9 +40,18 @@ internal sealed class Coverage
             {
                 var mid = (lo + hi) >>> 1;
                 var g = _glyphs[mid];
-                if (glyphId < g) hi = mid - 1;
-                else if (glyphId > g) lo = mid + 1;
-                else return mid;
+                if (glyphId < g)
+                {
+                    hi = mid - 1;
+                }
+                else if (glyphId > g)
+                {
+                    lo = mid + 1;
+                }
+                else
+                {
+                    return mid;
+                }
             }
             return -1;
         }
@@ -48,9 +63,18 @@ internal sealed class Coverage
             {
                 var mid = (lo + hi) >>> 1;
                 var r = ranges[mid];
-                if (glyphId < r.Start) hi = mid - 1;
-                else if (glyphId > r.End) lo = mid + 1;
-                else return r.StartCoverageIndex + (int)(glyphId - r.Start);
+                if (glyphId < r.Start)
+                {
+                    hi = mid - 1;
+                }
+                else if (glyphId > r.End)
+                {
+                    lo = mid + 1;
+                }
+                else
+                {
+                    return r.StartCoverageIndex + (int)(glyphId - r.Start);
+                }
             }
             return -1;
         }
@@ -71,21 +95,38 @@ internal sealed class Coverage
     /// data is malformed. Zero-allocation — no <see cref="Coverage"/> object is built.</summary>
     public static int IndexOf(ReadOnlySpan<byte> table, int offset, uint glyphId)
     {
-        if (offset <= 0 || offset + 4 > table.Length) return -1;
+        if (offset <= 0 || offset + 4 > table.Length)
+        {
+            return -1;
+        }
+
         var format = ReadU16(table, offset);
         if (format == 1)
         {
             var count = ReadU16(table, offset + 2);
             var arr = offset + 4;
-            if (arr + count * 2 > table.Length) return -1;
+            if (arr + count * 2 > table.Length)
+            {
+                return -1;
+            }
+
             int lo = 0, hi = count - 1;
             while (lo <= hi)
             {
                 var mid = (lo + hi) >>> 1;
                 var g = ReadU16(table, arr + mid * 2);
-                if (glyphId < g) hi = mid - 1;
-                else if (glyphId > g) lo = mid + 1;
-                else return mid;
+                if (glyphId < g)
+                {
+                    hi = mid - 1;
+                }
+                else if (glyphId > g)
+                {
+                    lo = mid + 1;
+                }
+                else
+                {
+                    return mid;
+                }
             }
             return -1;
         }
@@ -93,7 +134,11 @@ internal sealed class Coverage
         {
             var rangeCount = ReadU16(table, offset + 2);
             var arr = offset + 4;
-            if (arr + rangeCount * 6 > table.Length) return -1;
+            if (arr + rangeCount * 6 > table.Length)
+            {
+                return -1;
+            }
+
             int lo = 0, hi = rangeCount - 1;
             while (lo <= hi)
             {
@@ -123,27 +168,46 @@ internal sealed class Coverage
     /// </summary>
     public static bool AddToDigest(ReadOnlySpan<byte> table, int offset, ref SetDigest digest)
     {
-        if (offset <= 0 || offset + 4 > table.Length) return false;
+        if (offset <= 0 || offset + 4 > table.Length)
+        {
+            return false;
+        }
+
         var format = ReadU16(table, offset);
         if (format == 1)
         {
             var count = ReadU16(table, offset + 2);
             var arr = offset + 4;
-            if (arr + count * 2 > table.Length) return false;
-            for (var i = 0; i < count; i++) digest.Add(ReadU16(table, arr + i * 2));
+            if (arr + count * 2 > table.Length)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < count; i++)
+            {
+                digest.Add(ReadU16(table, arr + i * 2));
+            }
+
             return true;
         }
         if (format == 2)
         {
             var rangeCount = ReadU16(table, offset + 2);
             var arr = offset + 4;
-            if (arr + rangeCount * 6 > table.Length) return false;
+            if (arr + rangeCount * 6 > table.Length)
+            {
+                return false;
+            }
+
             for (var i = 0; i < rangeCount; i++)
             {
                 var rec = arr + i * 6;                 // range: start(2), end(2), startCoverageIndex(2)
                 var start = ReadU16(table, rec);
                 var end = ReadU16(table, rec + 2);
-                if (end >= start) digest.AddRange(start, end);
+                if (end >= start)
+                {
+                    digest.AddRange(start, end);
+                }
             }
             return true;
         }
@@ -160,26 +224,45 @@ internal sealed class Coverage
     /// </summary>
     public static Coverage Parse(ReadOnlySpan<byte> table, int offset)
     {
-        if (offset <= 0 || offset + 4 > table.Length) return Empty;
+        if (offset <= 0 || offset + 4 > table.Length)
+        {
+            return Empty;
+        }
+
         var r = new BigEndianReader(table[offset..]);
         var format = r.ReadUInt16();
 
         if (format == 1)
         {
             var count = r.ReadUInt16();
-            if (r.Remaining < count * 2) return Empty;
+            if (r.Remaining < count * 2)
+            {
+                return Empty;
+            }
+
             var glyphs = new ushort[count];
-            for (var i = 0; i < count; i++) glyphs[i] = r.ReadUInt16();
+            for (var i = 0; i < count; i++)
+            {
+                glyphs[i] = r.ReadUInt16();
+            }
+
             return new Coverage(glyphs);
         }
 
         if (format == 2)
         {
             var rangeCount = r.ReadUInt16();
-            if (r.Remaining < rangeCount * 6) return Empty;
+            if (r.Remaining < rangeCount * 6)
+            {
+                return Empty;
+            }
+
             var ranges = new (ushort, ushort, ushort)[rangeCount];
             for (var i = 0; i < rangeCount; i++)
+            {
                 ranges[i] = (r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16());
+            }
+
             return new Coverage(ranges);
         }
 

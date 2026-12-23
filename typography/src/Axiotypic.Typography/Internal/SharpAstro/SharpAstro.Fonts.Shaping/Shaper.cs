@@ -1,6 +1,14 @@
-using SharpAstro.Fonts.IO;
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
 
-namespace SharpAstro.Fonts.Shaping;
+using Axiotypic.Typography.Internal.Planning;
+using Axiotypic.Typography.Internal.Shaping;
+using Axiotypic.Typography.Internal.SharpAstro.IO;
+
+namespace Axiotypic.Typography.Internal.SharpAstro;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/Shaper.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
 /// The shaping entry point: dispatches a run to the shaper for its script and returns the
@@ -15,7 +23,7 @@ namespace SharpAstro.Fonts.Shaping;
 /// order. There is no normalization pass: NFC input is assumed and marks are reordered by
 /// canonical combining class, but nothing is composed/decomposed.</para>
 /// </summary>
-public static class Shaper
+internal static class Shaper
 {
     private static readonly Tag ArabicScript = new("arab");
     private static readonly DefaultShaper Default = new();
@@ -24,21 +32,27 @@ public static class Shaper
     /// <summary>
     /// Shape one single-script, single-direction run in place. The buffer must have been filled
     /// with <see cref="ShapeBuffer.AddText"/>; on return it holds glyph ids (visual order for
-    /// RTL), clusters, and position deltas in font units. <paramref name="script"/> is an
-    /// OpenType script tag (e.g. <c>latn</c>, <c>arab</c>); fonts without the script fall back
-    /// to <c>DFLT</c>.
+    /// RTL), clusters, and position deltas in font units. <paramref name="plan"/> holds the lookups
+    /// to run, resolved from <paramref name="font"/> for the run's script.
     /// </summary>
-    public static void Shape(ShapingFont font, ShapeBuffer buffer, Tag script)
+    /// <exception cref="InvalidDataException">The font asks for far more work than the text needs. The buffer then
+    /// holds a partial result: clear it before using it again.</exception>
+    public static void Shape(ShapingFont font, ShapePlan plan, ShapeBuffer buffer)
     {
         ArgumentNullException.ThrowIfNull(font);
+        ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(buffer);
-        if (buffer.Length == 0) return;
+        if (buffer.Length == 0)
+        {
+            return;
+        }
 
-        SelectShaper(script).Shape(font, buffer, script);
+        buffer.StartLimits();
+        SelectShaper(plan.Script).Shape(font, plan, buffer);
     }
 
-    /// <summary>The shaper for <paramref name="script"/>. Kept in sync with the plan built by
-    /// <see cref="ShapingFont.GetPlan"/>, which resolves the same shaper's feature set.</summary>
+    /// <summary>The shaper for <paramref name="script"/>. A <see cref="ShapePlan"/> resolves the
+    /// same shaper's feature set.</summary>
     internal static ShaperBase SelectShaper(Tag script)
         => script == ArabicScript ? Arabic : Default;
 }
