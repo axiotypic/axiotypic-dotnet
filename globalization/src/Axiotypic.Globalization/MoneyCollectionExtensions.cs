@@ -18,7 +18,10 @@ public static class MoneyCollectionExtensions
     /// <returns>The total, which is zero in the currency if there are no elements.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="selector"/> is <see langword="null"/>.</exception>
     /// <exception cref="CurrencyMismatchException">A value has another currency.</exception>
-    public static Money Sum<TSource>(this IEnumerable<TSource> source, Func<TSource, Money> selector, CurrencyCode currencyCode)
+    public static Money Sum<TSource>(
+        this IEnumerable<TSource> source,
+        Func<TSource, Money> selector,
+        CurrencyCode currencyCode)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(selector);

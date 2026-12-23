@@ -39,7 +39,13 @@ public sealed class JsonStringMoneyConverter : SpanParsableCharWritingJsonConver
     /// <inheritdoc/>
     protected override int GetMaxCharCountToWrite(Money value)
     {
-        return value.IsDefault ? 0 : Money.MaxLengthAsString;
+        if (value.IsDefault)
+        {
+            return 0;
+        }
+
+        JsonObjectMoneyConverter.ThrowIfNoCurrency(value);
+        return Money.MaxLengthAsString;
     }
 
     /// <inheritdoc/>

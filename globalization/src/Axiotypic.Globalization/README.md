@@ -90,10 +90,16 @@ Console.WriteLine(JsonSerializer.Serialize(price));                // {"amount":
   of them take midpoints away from zero, so 2.5 becomes 3, unless you name another mode. `Math.Round` gives 2.
 - **Text.** The default format and `C` round to the minor unit, or to two decimals if the currency has none. To store or
   exchange an amount as text, use `G` with the invariant culture, which keeps every digit. `N`, `F` and custom formats
-  also work.
+  are for display, and `Money.Parse` cannot always read them back.
 - **Parsing.** `Money.Parse` needs a currency code before the number. It accepts thousands separators only where the
-  culture writes them, so with the invariant culture it reads `EUR 1,250` as 1250 euros and refuses `EUR 12,50`. Text
-  such as `KWD 1,234` can mean either 1234 or 1.234, so give the culture that it was written in.
+  culture writes them, so with the invariant culture it reads `EUR 1,250` as 1250 euros and refuses `EUR 12,50`. A
+  number with separators cannot start with a zero, so it refuses `EUR 0,125` too. Text such as `KWD 1,234` can mean
+  either 1234 or 1.234, so give a culture that writes numbers in the same way. A minus sign goes before the number.
+  `USD 5-` and `USD (5)` are refused in every culture, because `EUR 5,-` is a usual way to write a whole price.
+- **Separators.** `Money` uses the separators that a culture has for numbers, in every format and when it parses. A few
+  cultures have others for currency. In `en-NL`, .NET writes 1250 euros as `€1,250`, but `Money` reads `EUR 1,250` as
+  1.25 euros. To read such text, copy the culture's `NumberFormatInfo` and set its number separators to its currency
+  ones.
 - **JSON.** The amount is a string, so that a reader that parses numbers as `double` cannot lose precision. To write
   `"GBP 12.345"` instead, put `JsonStringMoneyConverter` from `Axiotypic.Globalization.Text.Json` on the property. Both
   converters read both forms. They refuse thousands separators, and text far longer than any they write. The limit is

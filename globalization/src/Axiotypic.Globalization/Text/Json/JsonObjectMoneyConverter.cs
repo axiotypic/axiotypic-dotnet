@@ -191,6 +191,8 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
             return;
         }
 
+        ThrowIfNoCurrency(value);
+
         writer.WriteStartObject();
 
         Span<char> amountBuffer = stackalloc char[Money.MaxLengthAsString];
@@ -208,6 +210,18 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
         writer.WriteString(CurrencyPropertyName, currencyBuffer[..currencyWritten]);
 
         writer.WriteEndObject();
+    }
+
+    /// <summary>
+    /// Refuses an amount that has lost its currency, which would be read back as another amount or not at all.
+    /// </summary>
+    /// <param name="value">A value that is not the default value.</param>
+    internal static void ThrowIfNoCurrency(Money value)
+    {
+        if (value.CurrencyCode == default)
+        {
+            throw new JsonException("Cannot write a Money amount that is not zero and has no currency.");
+        }
     }
 
     private static decimal ReadAmount(ref Utf8JsonReader reader)
