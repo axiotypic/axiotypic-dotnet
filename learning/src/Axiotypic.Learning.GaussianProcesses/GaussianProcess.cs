@@ -161,7 +161,7 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
             }
         }
 
-        var covariances = new TrainingCovariances(Kernel, training, n, width);
+        var system = new TrainingSystem(Kernel, NoiseVariance, training, width, factor);
         var weights = factor.SolveScaled(orderedTargets);
         // The unhalved quadratic can overflow even for a finite log density.
         var halfQuadratic = weights.DotOrInfinity(orderedTargets, 0.5);
@@ -172,7 +172,7 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
         if (withinRetryRange && condition.RequiresRefinement)
         {
             // Recover the precision lost at subnormal or poorly resolved pivots.
-            (halfQuadratic, logDeterminant) = ScaledLikelihoodTerms(new(training, [n, width]),
+            (halfQuadratic, logDeterminant) = ScaledLikelihoodTerms(system.Rows,
                 orderedTargets, matrix, permutation, cancellationToken);
         }
 
@@ -182,8 +182,7 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
         {
             // Rounded weights can put the quadratic on either side of overflow.
             // At the midpoint even the much smaller normalization decides the tie.
-            likelihood = KernelProjection.RefineLogLikelihood(Kernel, new(training, [n, width]), covariances,
-                factor, NoiseVariance, orderedTargets, logNormalization, cancellationToken);
+            likelihood = system.RefineLogLikelihood(orderedTargets, logNormalization, cancellationToken);
             // Prediction only needs a finite estimate of the target norm.
             halfQuadratic = logNormalization - likelihood;
         }
@@ -193,8 +192,8 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
             throw new OverflowException("The log marginal likelihood exceeded the range of double precision.");
         }
 
-        return new ExactGaussianProcessModel(this, width, training, covariances, factor, weights, likelihood,
-            condition, orderedTargets, halfQuadratic);
+        return new ExactGaussianProcessModel(width, system, weights, likelihood, condition, orderedTargets,
+            halfQuadratic);
     }
 
     // Rounding can perturb a small pivot or eigenvalue substantially before

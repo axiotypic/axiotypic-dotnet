@@ -123,16 +123,17 @@ kernel operation. Compute the full covariance only on explicit request.
   precision. This can add O(n³) work. A smooth kernel with little noise gives a covariance close to singular, so
   every variance needs it, and with still less noise every mean. Evaluating the training covariances takes most
   of the time. The fitted model keeps up to 64 MiB of them for later predictions, which covers every pair of
-  about 750 rows for one squared exponential. See the [timings](../learning/benchmarks/Learning-performance.md#exact-gaussian-process).
+  about 750 rows for one squared exponential. Distant queries are almost independent, so a joint prediction
+  refines most of its pairs. Each pair adds O(n) products at high precision. See the [timings](../learning/benchmarks/Learning-performance.md#exact-gaussian-process).
   A noiseless observation has zero posterior variance at its input.
   The comments in [GaussianProcess](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcess.cs),
   [GaussianProcessCondition](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcessCondition.cs),
   [ExactGaussianProcessModel](../learning/src/Axiotypic.Learning.GaussianProcesses/ExactGaussianProcessModel.cs),
-  [KernelProjection](../learning/src/Axiotypic.Learning.GaussianProcesses/KernelProjection.cs),
-  [AffinePosterior](../learning/src/Axiotypic.Learning.GaussianProcesses/AffinePosterior.cs) and
+  [TrainingSystem](../learning/src/Axiotypic.Learning.GaussianProcesses/TrainingSystem.cs),
+  [QueryProjection](../learning/src/Axiotypic.Learning.GaussianProcesses/QueryProjection.cs) and
   [Kernels](../numerics/src/Axiotypic.Numerics.GaussianProcesses/Kernels.cs) give the tests and error bounds.
 * **Failures.** A result outside the double range throws `OverflowException`. A result within rounding error
-  of the largest double can be returned or can throw. Refinement that does not converge in 256 passes throws
+  of the largest double can be returned or can throw. Refinement that does not converge in 256 steps throws
   `InvalidOperationException`.
 * **Variances.** `ClampedVarianceCount` counts negative variances of round-off size that were set to zero. A
   materially negative variance throws `InvalidOperationException`. Joint prediction clears a row and column whose

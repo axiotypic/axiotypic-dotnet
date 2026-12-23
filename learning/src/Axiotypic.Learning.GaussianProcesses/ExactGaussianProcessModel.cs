@@ -20,11 +20,8 @@ namespace Axiotypic.Learning.GaussianProcesses;
 /// </remarks>
 public sealed class ExactGaussianProcessModel : RegressionModel
 {
-    private readonly double[] _training;
-    private readonly TrainingCovariances _covariances;
-    private readonly CholeskyFactorization _factor;
+    private readonly TrainingSystem _system;
     private readonly ScaledLinearSolution _weights;
-    private readonly AffinePosterior? _affine;
     private readonly double[] _targets;
     private readonly int _targetNormPower;
     private readonly double _refinementThreshold;
@@ -32,19 +29,16 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     private readonly double _meanThreshold;
     private readonly bool _forceMeanRefinement;
     private readonly bool _constant;
+    private readonly (double Linear, double Constant)? _affine;
 
-    private readonly record struct ProjectionCache(ExactProductSum[]?[]? Affine, KernelProjection?[]? General);
+    // An affine function is known everywhere after as many noiseless observations as it has coefficients.
+    private readonly bool _determined;
 
-    internal ExactGaussianProcessModel(ExactGaussianProcessRegressor estimator, int featureCount, double[] training,
-        TrainingCovariances covariances, CholeskyFactorization factor, ScaledLinearSolution weights,
+    internal ExactGaussianProcessModel(int featureCount, TrainingSystem system, ScaledLinearSolution weights,
         double logMarginalLikelihood, GaussianProcessCondition condition, double[] targets, double halfQuadratic)
         : base(featureCount)
     {
-        Kernel = estimator.Kernel;
-        NoiseVariance = estimator.NoiseVariance;
-        _training = training;
-        _covariances = covariances;
-        _factor = factor;
+        _system = system;
         _weights = weights;
         _targets = targets;
         _targetNormPower = halfQuadratic == 0 ? -1074 : Math.ILogB(halfQuadratic) + 1;
@@ -57,7 +51,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             // be a symptom of the error.
             _forceMeanRefinement = TensorPrimitives.MaxMagnitude<double>(targets) != 0;
         }
-        else if (factor.Order > 1 && (halfQuadratic > 0 || TensorPrimitives.MaxMagnitude<double>(targets) != 0))
+        else if (system.Order > 1 && (halfQuadratic > 0 || TensorPrimitives.MaxMagnitude<double>(targets) != 0))
         {
             // The norm of L⁻¹y is sqrt(2 * halfQuadratic). Take square roots
             // before multiplying to keep the bound finite at extreme scales.
@@ -70,21 +64,22 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             _constant = linear == 0;
             if (!_constant)
             {
-                _affine = new AffinePosterior(training, featureCount, factor, linear, constant, NoiseVariance);
+                _affine = (linear, constant);
+                _determined = NoiseVariance == 0 && system.Order == featureCount + (constant == 0 ? 0 : 1);
             }
         }
     }
 
     /// <summary>Latent covariance function used for the fit.</summary>
-    public Kernel Kernel { get; }
+    public Kernel Kernel => _system.Kernel;
 
     /// <summary>Variance of independent noise in each observation.</summary>
-    public double NoiseVariance { get; }
+    public double NoiseVariance => _system.NoiseVariance;
 
     /// <summary>Natural log probability density of the training responses under the fixed parameters.</summary>
     public double LogMarginalLikelihood { get; }
 
-    internal TrainingCovariances Covariances => _covariances;
+    internal TrainingCovariances Covariances => _system.Covariances;
 
     /// <summary>Returns the mean and variance of the latent function at each query row.</summary>
     public GaussianMarginals PredictLatent(Tensor<double> features) => PredictMarginals(features, 0);
@@ -101,7 +96,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         ArgumentNullException.ThrowIfNull(features);
         var queries = features.AsReadOnlyTensorSpan();
         var count = ValidateFeatures(queries);
-        var n = _factor.Order;
+        var n = _system.Order;
         var square = checked(count * count);
         var rectangle = checked(count * n);
         if (square > Array.MaxLength || rectangle > Array.MaxLength)
@@ -117,9 +112,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         PredictBlock(queries, means, solved, refine, covariance, count + 1);
         var clamped = 0;
         // Cache only within this prediction. A query can occur in many pairs.
-        var projections = _affine is null
-            ? new ProjectionCache(null, new KernelProjection[count])
-            : new ProjectionCache(new ExactProductSum[count][], null);
+        var projections = new QueryProjection?[count];
         var projectionNorms = new double[count];
         for (var i = 0; i < count; i++)
         {
@@ -140,8 +133,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
                     ? 0 : PosteriorCovariance(queries, i, j, covariance[i * count + j],
                         TensorPrimitives.Dot(row, solved.AsSpan(j * n, n)), projections,
                         refine[i] == CrossRefinement.Projection || refine[j] == CrossRefinement.Projection,
-                        projectionNorms[i] * projectionNorms[j],
-                        Math.Sqrt(covariance[i * count + i]) * Math.Sqrt(covariance[j * count + j]));
+                        projectionNorms[i] * projectionNorms[j]);
                 covariance[i * count + j] = covariance[j * count + i] = value;
             }
         }
@@ -170,7 +162,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     private int PredictBlocks(in ReadOnlyTensorSpan<double> queries, Span<double> means,
         Span<double> variances, double queryNoise)
     {
-        var n = _factor.Order;
+        var n = _system.Order;
         var blockSize = Math.Min(64, means.Length);
         Span<CrossRefinement> refine = stackalloc CrossRefinement[blockSize];
         var workspace = ArrayPool<double>.Shared.Rent(checked(n * blockSize));
@@ -195,8 +187,8 @@ public sealed class ExactGaussianProcessModel : RegressionModel
                         {
                             // Rounding the latent variance before adding noise can
                             // move the observation to either side of overflow.
-                            total = KernelProjection.RefineCovariance(Kernel, new(_training, [n, FeatureCount]),
-                                _covariances, _factor, NoiseVariance, block, i, i, queryNoise);
+                            var projection = Project(block, i);
+                            total = QueryProjection.Covariance(projection, projection, queryNoise);
                         }
 
                         variances[start + i] = CheckResult(total);
@@ -218,9 +210,8 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     private void PredictBlock(in ReadOnlyTensorSpan<double> queries, Span<double> means, Span<double> cross,
         Span<CrossRefinement> refine, ReadOnlySpan<double> prior, int diagonalStride = 1)
     {
-        var n = _factor.Order;
-        var training = new ReadOnlyTensorSpan<double>(_training, [n, FeatureCount]);
-        Kernel.CrossForPrediction(queries, training, _weights, cross, means, refine, prior.IsEmpty, _minimumCrossMagnitude);
+        var n = _system.Order;
+        Kernel.CrossForPrediction(queries, _system.Rows, _weights, cross, means, refine, prior.IsEmpty, _minimumCrossMagnitude);
         if (!prior.IsEmpty)
         {
             ProjectBlock(cross, refine);
@@ -233,21 +224,20 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             {
                 // Rebuild the cross terms from the original features. A flagged
                 // mean-only row can contain an unrepresentable covariance.
-                means[i] = CheckResult(KernelProjection.RefineMean(Kernel, training, _covariances, _factor,
-                    NoiseVariance, queries, i, _targets, _targetNormPower));
+                means[i] = CheckResult(_system.RefineMean(queries, i, _targets, _targetNormPower));
             }
         }
     }
 
     private void ProjectBlock(Span<double> cross, Span<CrossRefinement> refine)
     {
-        var n = _factor.Order;
+        var n = _system.Order;
         var count = refine.Length;
         Span<bool> underflowed = count <= 64 ? stackalloc bool[count] : new bool[count];
         if (count == 1)
         {
             // This solve sums in the same order as the batched one.
-            _factor.SolveLower(cross, cross, out underflowed[0]);
+            _system.Factor.SolveLower(cross, cross, out underflowed[0]);
         }
         else
         {
@@ -256,7 +246,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             var columns = n == 1
                 ? new TensorSpan<double>(cross, [1, count])
                 : new TensorSpan<double>(cross, [n, count], [1, n]);
-            _factor.SolveLowerMany(columns, underflowed);
+            _system.Factor.SolveLowerMany(columns, underflowed);
         }
 
         for (var i = 0; i < count; i++)
@@ -310,7 +300,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         // Marginal and joint predictions already have this projection.
         if (prior.IsEmpty)
         {
-            _factor.SolveLower(workspace, workspace, out var underflowed);
+            _system.Factor.SolveLower(workspace, workspace, out var underflowed);
             if (underflowed && NeedsProjectionRefinement(workspace))
             {
                 return true;
@@ -346,7 +336,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     }
 
     private double PosteriorCovariance(in ReadOnlyTensorSpan<double> queries, int i, int j, double prior,
-        double reduction, ProjectionCache projections, bool refine, double projectionBound = 0, double posteriorBound = 0)
+        double reduction, QueryProjection?[]? projections, bool refine, double projectionBound = 0)
     {
         var residual = prior - reduction;
         // Errors in the triangular solves can rotate nearly orthogonal projections.
@@ -360,39 +350,26 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             return residual;
         }
 
-        double refined;
-        if (_affine is not null)
+        if (_determined)
         {
-            refined = _affine.Covariance(queries, i, j, projections.Affine);
-        }
-        else
-        {
-            var first = Project(queries, i, projections.General);
-            var second = i == j ? first : Project(queries, j, projections.General);
-            var exactPrior = Kernel.ExactCovariance(queries, i, queries, j);
-            refined = first.InnerProduct(exactPrior, second).GetSum();
+            return 0;
         }
 
-        // The remaining features can themselves be nearly orthogonal. Only
-        // after projection can we compare this term to their joint scale.
-        if (i != j && Math.Abs(refined) <= Math.ScaleB(posteriorBound, -26))
-        {
-            refined = KernelProjection.RefineCovariance(Kernel, new(_training, [_factor.Order, FeatureCount]),
-                _covariances, _factor, NoiseVariance, queries, i, j);
-        }
-
-        return CheckResult(refined);
+        var first = Project(queries, i, projections);
+        var second = i == j ? first : Project(queries, j, projections);
+        return CheckResult(QueryProjection.Covariance(first, second));
     }
 
-    private KernelProjection Project(in ReadOnlyTensorSpan<double> queries, int row, KernelProjection?[]? cache)
+    private QueryProjection Project(in ReadOnlyTensorSpan<double> queries, int row, QueryProjection?[]? cache = null)
     {
         if (cache?[row] is { } cached)
         {
             return cached;
         }
 
-        var projection = new KernelProjection(Kernel, new(_training, [_factor.Order, FeatureCount]), _covariances,
-            _factor, NoiseVariance, queries, row);
+        QueryProjection projection = _affine is var (linear, constant)
+            ? new AffineProjection(_system, linear, constant, queries, row)
+            : new KernelProjection(_system, queries, row);
         if (cache is not null)
         {
             cache[row] = projection;
@@ -402,7 +379,8 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     }
 
     private double LatentVariance(in ReadOnlyTensorSpan<double> queries, int index, double prior,
-        ReadOnlySpan<double> solved, bool refine, ref int clamped, out double reduction, ProjectionCache projections = default)
+        ReadOnlySpan<double> solved, bool refine, ref int clamped, out double reduction,
+        QueryProjection?[]? projections = null)
     {
         reduction = TensorPrimitives.Dot(solved, solved);
         if (NoiseVariance == 0)
@@ -447,15 +425,16 @@ public sealed class ExactGaussianProcessModel : RegressionModel
 
     private bool IsTrainingRow(in ReadOnlyTensorSpan<double> queries, int row)
     {
-        for (var i = 0; i < _training.Length; i += FeatureCount)
+        for (var i = 0; i < _system.Order; i++)
         {
+            var training = _system.Row(i);
             var j = 0;
-            while (j < FeatureCount && _training[i + j] == queries[row, j])
+            while (j < training.Length && training[j] == queries[row, j])
             {
                 j++;
             }
 
-            if (j == FeatureCount)
+            if (j == training.Length)
             {
                 return true;
             }
