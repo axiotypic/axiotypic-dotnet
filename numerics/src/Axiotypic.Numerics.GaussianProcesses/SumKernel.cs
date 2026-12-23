@@ -32,6 +32,32 @@ internal sealed class SumKernel : Kernel
         return sum.TryGetSum(out var result) ? result : RoundedCovariance(x, y);
     }
 
+    internal override double EvaluateScaled(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int exponent)
+    {
+        var (affine, others) = _terms.Value;
+        var sum = new CompensatedSum(affine.EvaluateScaled(x, y, exponent));
+        foreach (var term in others)
+        {
+            sum.Add(term.EvaluateScaled(x, y, exponent));
+        }
+
+        return sum.TryGetSum(out var result) ? result : base.EvaluateScaled(x, y, exponent);
+    }
+
+    internal override bool IsZero(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        var (affine, others) = _terms.Value;
+        foreach (var term in others)
+        {
+            if (!term.IsZero(x, y))
+            {
+                return false;
+            }
+        }
+
+        return affine.IsZero(x, y);
+    }
+
     internal override ExactProductSum ExactCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
         int weightPower = 0)
     {

@@ -12,6 +12,10 @@ internal enum CrossRefinement : byte
     None,
     Mean,
     Projection,
+
+    // The lost range cannot change the variance of this query, but it can still
+    // change the covariance with another one.
+    Covariance,
 }
 
 /// <summary>Immutable covariance function over rows of finite, real-valued features.</summary>
@@ -124,7 +128,7 @@ public abstract class Kernel
         }
     }
 
-    // The fitted model replaces every flagged product by refining the solve.
+    // The fitted model replaces every flagged product, by refining the solve where it has to.
     // For mean-only predictions the cross matrix is scratch and a flagged
     // row need not be representable. Public matrix operations still check it.
     internal void CrossForPrediction(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y,
@@ -143,16 +147,24 @@ public abstract class Kernel
             if (!TryFill(features, right, row))
             {
                 (product[i], refine[i]) = meanOnly ? (0, CrossRefinement.Mean) : throw CovarianceOverflow();
+                continue;
             }
-            else if (Math.Abs(TensorPrimitives.MaxMagnitude<double>(row)) < minimumCrossMagnitude &&
-                LosesRange(features, right, row))
+
+            var largest = Math.Abs(TensorPrimitives.MaxMagnitude<double>(row));
+            if (largest < minimumCrossMagnitude && LosesRange(features, right, row))
             {
                 // Even one lost term can dominate the projection after the
                 // triangular solve. A normal entry elsewhere in the row may
                 // belong to an independent direction with zero weight.
                 (product[i], refine[i]) = (0, CrossRefinement.Projection);
             }
-            else if (weights.TryDotFast(row, 1, out product[i]))
+            else if (largest == 0)
+            {
+                // No range was lost, so every covariance is zero.
+                (product[i], refine[i]) = (0, CrossRefinement.None);
+            }
+            else if (weights.TryDotFast(row, 1, out product[i])
+                || (largest < Math.Min(1, minimumCrossMagnitude) && TryDotScaled(weights, row, out product[i])))
             {
                 refine[i] = CrossRefinement.None;
             }
@@ -165,6 +177,42 @@ public abstract class Kernel
                     : (value, canceled ? CrossRefinement.Mean : CrossRefinement.None);
             }
         }
+    }
+
+    // Multiplies a row whose product may be too small for a double. The entries must be below 1, and
+    // normal or zero. Multiplying them by 2^512 and back is then exact.
+    private static bool TryDotScaled(ScaledLinearSolution weights, Span<double> row, out double product)
+    {
+        const int exponent = 512;
+        TensorPrimitives.Multiply(row, Math.ScaleB(1, exponent), row);
+        var succeeded = weights.TryDotFast(row, 1, out product);
+        TensorPrimitives.Multiply(row, Math.ScaleB(1, -exponent), row);
+        product = Math.ScaleB(product, -exponent);
+        return succeeded;
+    }
+
+    // Writes the covariances of one row of x with every row of y, times 2^exponent. This keeps
+    // covariances that are too small for a double. Stops at the first entry that is not finite.
+    internal bool TryCrossScaled(in ReadOnlyTensorSpan<double> x, int i, in ReadOnlyTensorSpan<double> y,
+        int exponent, Span<double> row)
+    {
+        using var left = new MatrixLanes<double>(x, reread: false);
+        using var right = new MatrixLanes<double>(y, reread: true);
+        var features = left.Get(i);
+        for (var j = 0; j < row.Length; j++)
+        {
+            // Keep the digits of a normal covariance, so that a query gets the same mean from every method.
+            var other = right.Get(j);
+            var covariance = Evaluate(features, other);
+            row[j] = double.IsNormal(covariance) ? Math.ScaleB(covariance, exponent)
+                : EvaluateScaled(features, other, exponent);
+            if (!double.IsFinite(row[j]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // Writes one row of the cross-covariance matrix. Stops at the first entry that is not finite.
@@ -188,7 +236,7 @@ public abstract class Kernel
     {
         for (var j = 0; j < row.Length; j++)
         {
-            if (!double.IsNormal(row[j]) && (row[j] != 0 || ExactCovariance(x, y.Get(j)).Sign != 0))
+            if (!double.IsNormal(row[j]) && (row[j] != 0 || !IsZero(x, y.Get(j))))
             {
                 return true;
             }
@@ -302,6 +350,17 @@ public abstract class Kernel
 
     // Both rows have the same length and finite elements.
     internal abstract double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y);
+
+    // The covariance times 2^exponent, for one that may be too small for a double.
+    internal virtual double EvaluateScaled(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int exponent)
+    {
+        var covariance = ExactCovariance(x, y);
+        covariance.Multiply(1, exponent);
+        return covariance.GetSum();
+    }
+
+    // Whether ExactCovariance gives zero. A sum may answer false when its terms cancel exactly.
+    internal virtual bool IsZero(ReadOnlySpan<double> x, ReadOnlySpan<double> y) => ExactCovariance(x, y).Sign == 0;
 
     // Keep linear products and component sums unrounded until the projection is subtracted.
     // The weight power adds bits for a product with a weight of about 2^weightPower.
