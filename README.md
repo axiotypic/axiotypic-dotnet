@@ -150,7 +150,8 @@ both properties when you publish the library.
 
 The .NET build checks C#, including its formatting, and compiles F#. Separate tools check the spelling of
 documentation, scripts and workflows and the formatting of F#, and lint Markdown, Python, R, YAML and PowerShell.
-Install [pnpm](https://pnpm.io/), [uv](https://docs.astral.sh/uv/) and PowerShell 7.4 or later, then run:
+Install [Node.js](https://nodejs.org/) 22.18 or later, [pnpm](https://pnpm.io/), [uv](https://docs.astral.sh/uv/) and
+PowerShell 7.4 or later, then run:
 
 ```shell
 pnpm install
@@ -293,7 +294,7 @@ without pushing.
 - **The build checks the code style.** [.editorconfig](.editorconfig) sets formatting, file headers and code-style
   preferences. To apply them to C#, run `dotnet build Axiotypic.slnx` in the default Debug configuration, then
   `dotnet format Axiotypic.slnx`. Without the source generators that the build makes, `dotnet format` adds methods
-  that throw `NotImplementedException`. Run `dotnet fantomas .` to format F#.
+  that throw `NotImplementedException`. To format F#, run `dotnet tool restore`, then `dotnet fantomas .`.
   `pnpm lint` checks the formatting of F# and everything that is not C# or F#.
 - **Package versions are central,** in `Directory.Packages.props`. The .NET tools' versions are in
   `dotnet-tools.json`.
@@ -304,6 +305,11 @@ without pushing.
   can merge.
 - **Prose does not start a build.** If a change touches only Markdown and `cspell.config.yaml`, CI skips the five
   builds, and GitHub counts them as passed. Lint still runs. It also compiles the examples on the plotting pages.
+
+## Contributing
+
+To take a task from an issue to a merged pull request, follow the [contributor guide](CONTRIBUTING.md). To report a
+security problem, follow the [security policy](SECURITY.md).
 
 ## License
 
