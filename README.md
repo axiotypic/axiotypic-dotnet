@@ -119,8 +119,8 @@ the lists differ, so every API change shows in the pull request.
 - `PublicAPI.Unshipped.txt` lists the changes since then.
 
 To add an API, write the code, then record it. The build may fail with RS0016 until you run the second command, which
-needs the source generators that the first one builds. If several libraries changed, repeat both commands until the
-build succeeds.
+needs the source generators that the first one builds in the default Debug configuration. Without them, it leaves out
+generated members. If several libraries changed, repeat both commands until the build succeeds.
 
 ```shell
 dotnet build Axiotypic.slnx
@@ -282,7 +282,9 @@ without pushing.
 - **Warnings are errors.** NuGet vulnerability advisories remain warnings. See
   [analyzer settings](eng/analyzers.globalconfig) for rule severities. Public library APIs need XML documentation.
 - **The build checks the code style.** [.editorconfig](.editorconfig) sets formatting, file headers and code-style
-  preferences. Run `dotnet format Axiotypic.slnx` to apply them to C#, and `dotnet fantomas .` to format F#.
+  preferences. To apply them to C#, run `dotnet build Axiotypic.slnx` in the default Debug configuration, then
+  `dotnet format Axiotypic.slnx`. Without the source generators that the build makes, `dotnet format` adds methods
+  that throw `NotImplementedException`. Run `dotnet fantomas .` to format F#.
   `pnpm lint` checks the formatting of F# and everything that is not C# or F#.
 - **Package versions are central,** in `Directory.Packages.props`. The .NET tools' versions are in
   `dotnet-tools.json`.

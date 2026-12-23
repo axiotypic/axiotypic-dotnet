@@ -21,7 +21,9 @@ identifier, and never commit a secret.
 - **Warnings are errors.** Fix the code rather than suppress a rule. Where a suppression is right, keep it
   narrow and say why.
 - **Formatting:** the build enforces `.editorconfig` for C#, and `pnpm lint` checks F#. Before you commit, run
-  `dotnet format Axiotypic.slnx`, then `dotnet tool restore` and `dotnet fantomas .`.
+  `dotnet build Axiotypic.slnx` in the default Debug configuration, then `dotnet format Axiotypic.slnx`,
+  `dotnet tool restore` and `dotnet fantomas .`. Without the source generators that the build makes, `dotnet format`
+  adds methods that throw.
 - **Tasks:** the [tracking issue](https://github.com/axiotypic/axiotypic-dotnet/issues/32) holds tasks, order and
   status. Do not record progress in `docs/`.
 - **Workflows:** pin each action to a full commit SHA, with its release in a comment:
