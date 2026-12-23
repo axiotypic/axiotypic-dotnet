@@ -1,0 +1,27 @@
+{{!Licensed to the .NET Foundation under one or more agreements. The .NET Foundation licenses this file to you under the MIT license.}}
+{{!Copied from the default template of the docfx version in dotnet-tools.json. The only change is the notice.}}
+{{!master(layout/_master.tmpl)}}
+
+{{#_notice}}
+<div class="alert alert-warning" role="note">{{_notice}}</div>
+{{/_notice}}
+
+{{#isNamespace}}
+  {{>partials/namespace}}
+{{/isNamespace}}
+
+{{#_splitReference}}
+{{#isClass}}
+  {{>partials/class.memberpage}}
+{{/isClass}}
+{{/_splitReference}}
+{{^_splitReference}}
+{{#isClass}}
+  {{>partials/class}}
+{{/isClass}}
+{{/_splitReference}}
+
+{{#isEnum}}
+  {{>partials/enum}}
+{{/isEnum}}
+{{>partials/customMREFContent}}
