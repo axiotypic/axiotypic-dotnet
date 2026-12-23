@@ -954,6 +954,8 @@ least significant bit. Pack the fields numerically, independent of machine byte 
 A chain's fit stream, operation 1, supplies its random starting point before its warm-up. Each try takes one
 64-bit word u per unconstrained coordinate, in position order, and gives 4(u >> 11)/2⁵³ − 2. A rejected point uses up
 its words. Chains with given `initialPositions` take no words for a start, so warm-up begins at the first word.
+Record the library version, or the commit if you build from source, with the scheme and the seed. The scheme does not
+identify the rule for starting points, and a change to that rule changes the draws.
 
 Global resampling uses child zero. Update prediction uses the declaring batch's update number.
 For `OutcomeWithNewGroups`, operations 8 and 9 use a separate stream per
