@@ -105,35 +105,35 @@ public sealed class ConditionedGaussianProcess
     /// <exception cref="ArgumentException">A value is missing, not finite or out of range for a double.</exception>
     [OverloadResolutionPriority(-1)]
     public double[] Predict<T>(ReadOnlySpan<T> query) where T : struct, INumberBase<T> =>
-        Predict(NumericValues.ToDoubles(query, nameof(query)));
+        Predict(NumericValues.Query(query));
 
     /// <summary>Computes latent means and marginal variances at query points of any number type.</summary>
     /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
     /// <exception cref="ArgumentException">A value is missing, not finite or out of range for a double.</exception>
     [OverloadResolutionPriority(-1)]
     public GaussianProcessPrediction PredictLatent<T>(ReadOnlySpan<T> query) where T : struct, INumberBase<T> =>
-        PredictLatent(NumericValues.ToDoubles(query, nameof(query)));
+        PredictLatent(NumericValues.Query(query));
 
     /// <summary>Computes marginal moments of future noisy observations at query points of any number type.</summary>
     /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
     /// <exception cref="ArgumentException">A value is missing, not finite or out of range for a double.</exception>
     [OverloadResolutionPriority(-1)]
     public GaussianProcessPrediction PredictObservations<T>(ReadOnlySpan<T> query) where T : struct, INumberBase<T> =>
-        PredictObservations(NumericValues.ToDoubles(query, nameof(query)));
+        PredictObservations(NumericValues.Query(query));
 
     /// <summary>Computes the joint covariance of the latent curve at query points of any number type.</summary>
     /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
     /// <exception cref="ArgumentException">A value is missing, not finite or out of range for a double.</exception>
     [OverloadResolutionPriority(-1)]
     public GaussianProcessPrediction PredictJointLatent<T>(ReadOnlySpan<T> query) where T : struct, INumberBase<T> =>
-        PredictJointLatent(NumericValues.ToDoubles(query, nameof(query)));
+        PredictJointLatent(NumericValues.Query(query));
 
     /// <summary>Computes the joint covariance including independent noise at query points of any number type.</summary>
     /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
     /// <exception cref="ArgumentException">A value is missing, not finite or out of range for a double.</exception>
     [OverloadResolutionPriority(-1)]
     public GaussianProcessPrediction PredictJointObservations<T>(ReadOnlySpan<T> query) where T : struct, INumberBase<T> =>
-        PredictJointObservations(NumericValues.ToDoubles(query, nameof(query)));
+        PredictJointObservations(NumericValues.Query(query));
 
     internal GaussianProcessPrediction PredictCore(ReadOnlySpan<double> query, bool joint, bool observations,
         ReadOnlySpan<double> queryMean = default)

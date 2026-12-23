@@ -8,8 +8,8 @@ using System.Numerics;
 namespace Axiotypic.TestNumbers;
 
 /// <summary>
-/// A number whose checked conversion throws for any value but 0 and 1, as
-/// <see cref="INumberBase{TSelf}.TryConvertToChecked{TOther}"/> allows. No number in .NET throws when it becomes a double.
+/// A number whose checked conversion works for 0 and 1, declines 3 and throws for any other value, as
+/// <see cref="INumberBase{TSelf}.TryConvertToChecked{TOther}"/> allows. No number in .NET does either for a double.
 /// </summary>
 internal readonly record struct UnconvertibleNumber(int Value) : INumberBase<UnconvertibleNumber>
 {
@@ -52,10 +52,18 @@ internal readonly record struct UnconvertibleNumber(int Value) : INumberBase<Unc
     public static UnconvertibleNumber MinMagnitudeNumber(UnconvertibleNumber x, UnconvertibleNumber y) => new(int.MinMagnitude(x.Value, y.Value));
 
     public static bool TryConvertToChecked<TOther>(UnconvertibleNumber value, [MaybeNullWhen(false)] out TOther result)
-        where TOther : INumberBase<TOther> =>
-        value.Value is 0 or 1
+        where TOther : INumberBase<TOther>
+    {
+        if (value.Value == 3)
+        {
+            result = default;
+            return false;
+        }
+
+        return value.Value is 0 or 1
             ? TryConvertToTruncating(value, out result)
             : throw new OverflowException("The value does not fit.");
+    }
 
     public static bool TryConvertToSaturating<TOther>(UnconvertibleNumber value, [MaybeNullWhen(false)] out TOther result)
         where TOther : INumberBase<TOther>

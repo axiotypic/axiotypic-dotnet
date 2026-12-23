@@ -47,7 +47,7 @@ public static class GaussianProcessExtensions
         where T : struct, INumberBase<T>
     {
         ArgumentNullException.ThrowIfNull(model);
-        return model.PredictGaussianProcess(name, source, NumericValues.ToDoubles(query, nameof(query)), queryMean, seed,
+        return model.PredictGaussianProcess(name, source, NumericValues.Query(query), queryMean, seed,
             cancellationToken);
     }
 

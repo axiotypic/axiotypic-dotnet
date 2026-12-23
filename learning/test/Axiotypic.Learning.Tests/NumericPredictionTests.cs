@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics;
 using Axiotypic.TestNumbers;
 
@@ -76,9 +77,14 @@ public sealed class NumericPredictionTests
         Check(NaInt<int>.Na);
         Check(NaFloat<float>.Na);
         Check(BigInteger.Pow(10, 400));
+        // These two round to a finite double, but they are outside its range.
+        Check(new BigInteger(double.MaxValue) + 1);
+        Check(new BigInteger(double.MinValue) - 1);
         Check(new Complex(1, 1));
         // The conversion itself throws for this one.
         Assert.IsType<OverflowException>(Check(new UnconvertibleNumber(2)).InnerException);
+        // This one declines, so double.CreateChecked reports that it has no conversion.
+        Assert.IsType<NotSupportedException>(Check(new UnconvertibleNumber(3)).InnerException);
 
         static ArgumentException Check<T>(T bad) where T : struct, INumberBase<T>
         {
@@ -147,6 +153,59 @@ public sealed class NumericPredictionTests
             Assert.Equal(prediction, one);
         }
     }
+
+    [Fact]
+    public void AnOverlappingDestinationIsRejectedBeforeWriting()
+    {
+        var token = TestContext.Current.CancellationToken;
+        double[] targets = [1, 2];
+        var model = Regressors.Mean().Fit(Tensor.Create(targets, [2, 1]), targets, cancellationToken: token);
+
+        double[] doubles = [1, 3];
+        Assert.Throws<ArgumentException>("destination", () => Score(model, doubles, [2, 1], [1, 0], doubles));
+        Assert.Equal([1, 3], doubles);
+
+        long[] longs = [1, 3];
+        Assert.Throws<ArgumentException>("destination",
+            () => Score(model, longs, [2, 1], [1, 0], AsDoubles(longs)));
+        Assert.Equal([1, 3], longs);
+
+        // Output can go into the padding between the features, as it can for doubles.
+        double[] padded = [1, 0, 0, 3];
+        Score(model, padded, [2, 1], [3, 0], padded.AsSpan(1, 2));
+        Assert.Equal([1, 1.5, 1.5, 3], padded);
+        long[] spaced = [1, 0, 0, 3];
+        Score(model, spaced, [2, 1], [3, 0], AsDoubles(spaced.AsSpan(1, 2)));
+        Assert.Equal([1, BitConverter.DoubleToInt64Bits(1.5), BitConverter.DoubleToInt64Bits(1.5), 3], spaced);
+    }
+
+    [Fact]
+    public void GenericCodeDoesNotCopyDoubleFeatures()
+    {
+        double[] features = [1, 2, 3, 4];
+        var output = new double[2];
+        foreach (var model in Models())
+        {
+            Score(model, features, [2, 2], [2, 1], output);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Score(model, features, [2, 2], [2, 1], output);
+            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+    }
+
+    private static Span<double> AsDoubles(Span<long> values)
+    {
+        unsafe
+        {
+            // SAFETY: both types have eight bytes and no references.
+            return MemoryMarshal.Cast<long, double>(values);
+        }
+    }
+
+    // T is not known where this compiles, so the call always reaches the generic method.
+    private static void Score<T>(IRegressionModel model, T[] features, ReadOnlySpan<nint> lengths, ReadOnlySpan<nint> strides,
+        Span<double> destination) where T : struct, INumberBase<T> =>
+        model.PredictInto(new ReadOnlyTensorSpan<T>(features, lengths, strides), destination);
 
     private static IRegressionModel[] Models()
     {

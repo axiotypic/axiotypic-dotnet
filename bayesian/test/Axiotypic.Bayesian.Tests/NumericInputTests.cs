@@ -180,10 +180,15 @@ public sealed class NumericInputTests
         Check(NaFloat<float>.Na);
         Check(BigInteger.Pow(10, 400));
         Check(-BigInteger.Pow(10, 400));
+        // These two round to a finite double, but they are outside its range.
+        Check(new BigInteger(double.MaxValue) + 1);
+        Check(new BigInteger(double.MinValue) - 1);
         Check(new Complex(1, 1));
         // The conversion itself throws for this one.
         var error = Check(new UnconvertibleNumber(2));
         Assert.IsType<OverflowException>(error.InnerException);
+        // This one declines, so double.CreateChecked reports that it has no conversion.
+        Assert.IsType<NotSupportedException>(Check(new UnconvertibleNumber(3)).InnerException);
 
         static ArgumentException Check<T>(T bad) where T : struct, INumberBase<T>
         {
@@ -249,6 +254,56 @@ public sealed class NumericInputTests
         // One array holds the means and one the covariances with the training inputs.
         Assert.Equal(2 * array, GC.GetAllocatedBytesForCurrentThread() - before);
         Assert.Equal(means.Length, prediction.Length);
+    }
+
+    [Fact]
+    public void GenericCodeDoesNotCopyADoubleQuery()
+    {
+        double[] x = [0, 1, 2, 3];
+        var fit = GaussianProcess.Condition(x, x, 1, 1, 0.1);
+        var model = new Model();
+        model.Parameter("mean", new Normal(0, 1));
+        model.ObserveGaussianProcess("process", x, x, 1, 1, 0.1);
+        var token = TestContext.Current.CancellationToken;
+        var draws = model.SamplePrior(2, 1, token);
+        var query = new double[100];
+        Assert.Equal(Allocated(() => fit.Predict(query)), Allocated(() => Predict(query)));
+        Assert.Equal(Allocated(() => fit.PredictLatent(query)), Allocated(() => PredictLatent(query)));
+        Assert.Equal(Allocated(() => fit.PredictObservations(query)), Allocated(() => PredictObservations(query)));
+        Assert.Equal(Allocated(() => fit.PredictJointLatent(query)), Allocated(() => PredictJointLatent(query)));
+        Assert.Equal(Allocated(() => fit.PredictJointObservations(query)), Allocated(() => PredictJointObservations(query)));
+        Assert.Equal(Allocated(() => model.PredictGaussianProcess("process", draws, query, cancellationToken: token)),
+            Allocated(() => PredictProcess(query)));
+
+        // Overload priority cannot reach these calls, because T is not known where they compile.
+        object Predict<T>(T[] q) where T : struct, INumberBase<T> => fit.Predict(q);
+        object PredictLatent<T>(T[] q) where T : struct, INumberBase<T> => fit.PredictLatent(q);
+        object PredictObservations<T>(T[] q) where T : struct, INumberBase<T> => fit.PredictObservations(q);
+        object PredictJointLatent<T>(T[] q) where T : struct, INumberBase<T> => fit.PredictJointLatent(q);
+        object PredictJointObservations<T>(T[] q) where T : struct, INumberBase<T> => fit.PredictJointObservations(q);
+        object PredictProcess<T>(T[] q) where T : struct, INumberBase<T> =>
+            model.PredictGaussianProcess("process", draws, q, cancellationToken: token);
+
+        // The smallest of several runs leaves out what the first ones allocate.
+        static long Allocated(Func<object> call)
+        {
+            var least = long.MaxValue;
+            for (var i = 0; i < 10; i++)
+            {
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                call();
+                least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+            }
+
+            return least;
+        }
+    }
+
+    [Fact]
+    public void TheLargestDoublesAreInRangeAsIntegers()
+    {
+        BigInteger[] ends = [new(double.MaxValue), new(double.MinValue)];
+        Assert.Equal([double.MaxValue, double.MinValue], Expr.Constant(ends).Data!);
     }
 
     private static void AssertSame(GaussianProcessPrediction expected, GaussianProcessPrediction actual)
