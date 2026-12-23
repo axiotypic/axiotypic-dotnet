@@ -1,0 +1,112 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+open System
+open Axiotypic.Modeling
+open Axiotypic.Numerics
+open type Axiotypic.Modeling.Formulas.SeriesFormula
+
+// The predictions may differ from the closed form by rounding only. The other checks are exact.
+let tolerance = 1e-12
+
+let ages = [| 8.; 10.; 12.; 8.; 10.; 12.; 8.; 10.; 12. |]
+let groups = [| "A"; "A"; "A"; "B"; "B"; "B"; "C"; "C"; "C" |]
+let successCounts = [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |]
+let trialCounts = Array.create 9 10
+let age = Series.Create(ages, name = "age")
+let group = Series.Create(groups, name = "group", categories = CategorySet<string>([| "C"; "A"; "B" |]))
+let successes = Series.Create(successCounts, name = "successes")
+let trials = Series.Create(trialCounts, name = "trials")
+
+// A is the reference group. Each row is the intercept, age, B, C, age in B and age in C.
+let names = [| "Intercept"; "age"; "group[B]"; "group[C]"; "age:group[B]"; "age:group[C]" |]
+let matrix =
+    [|
+        [| 1.; 8.; 0.; 0.; 0.; 0. |]
+        [| 1.; 10.; 0.; 0.; 0.; 0. |]
+        [| 1.; 12.; 0.; 0.; 0.; 0. |]
+        [| 1.; 8.; 1.; 0.; 8.; 0. |]
+        [| 1.; 10.; 1.; 0.; 10.; 0. |]
+        [| 1.; 12.; 1.; 0.; 12.; 0. |]
+        [| 1.; 8.; 0.; 1.; 0.; 8. |]
+        [| 1.; 10.; 0.; 1.; 0.; 10. |]
+        [| 1.; 12.; 0.; 1.; 0.; 12. |]
+    |]
+
+let require condition message = if not condition then failwith message
+
+// The coefficients give these log odds, row by row, with no rounding. The additive model has the first four
+// columns of the crossed one.
+let check (beta: float array) (logOdds: float array) label (spec: RegressionSpec) =
+    let design = spec.Design
+    let found = design.Schema.Columns |> Seq.map _.DisplayName |> Seq.toArray
+    require (found = Array.truncate beta.Length names) $"%s{label}: found the columns %A{found}."
+    let rows = Array.init design.RowCount (fun row -> design.RowSpan(row).ToArray())
+    require (rows = Array.map (Array.truncate beta.Length) matrix) $"%s{label}: found the matrix %A{rows}."
+    match spec.Response with
+    | :? BinomialResponse as counts ->
+        require
+            (spec.Link = Link.Logit
+             && counts.Successes.ToArray() = successCounts
+             && counts.Trials.ToArray() = trialCounts)
+            $"%s{label}: the link or the counts differ."
+    | other -> failwith $"%s{label}: found the response family {other.Family}."
+
+    let means = spec.PredictMean(design.Schema.BindCoefficients(ReadOnlySpan<float>(beta)))
+    let expected = logOdds |> Array.map (fun value -> 1. / (1. + exp -value))
+    require
+        (means.Length = expected.Length
+         && Array.forall2 (fun mean value -> abs (mean - value) <= tolerance) means expected)
+        $"%s{label}: expected the predictions %A{expected}, found %A{means}."
+
+let checkCrossed = check [| -2.5; 0.25; -4.; 2.; 0.5; -0.25 |] [| -0.5; 0.; 0.5; -0.5; 1.; 2.5; -0.5; -0.5; -0.5 |]
+
+let checkAdditive = check [| -2.5; 0.25; 1.; -0.5 |] [| -0.5; 0.; 0.5; 0.5; 1.; 1.5; -1.; -0.5; 0. |]
+
+let specFor predictors = Binomial(successes, trials).On(predictors, Link.Logit)
+let a = Effect age
+let g = Effect group
+let spec = Intercept + Cross(age, group) |> specFor
+spec |> checkCrossed "series Cross"
+Intercept + a * g |> specFor |> checkCrossed "series Effect"
+Intercept + a + g |> specFor |> checkAdditive "additive series"
+
+let buildSpec includeInteraction =
+    let builder = DesignMatrixBuilder().Intercept().Continuous(age).Categorical(group)
+
+    if includeInteraction then builder.Interaction(age, group) |> ignore
+
+    RegressionSpec(builder.Build(), Response.Binomial(successes, trials), Link.Logit)
+
+buildSpec true |> checkCrossed "builder"
+buildSpec false |> checkAdditive "additive builder"
+
+// Arrays carry no names or categories, so the builder takes both.
+let arrays =
+    DesignMatrixBuilder()
+        .Intercept()
+        .Continuous("age", ReadOnlySpan<float>(ages))
+        .Categorical("group", ReadOnlySpan<string>(groups), ReadOnlySpan<string>([| "A"; "B"; "C" |]))
+        .Interaction("age", "group")
+        .Build()
+let arrayCounts = Response.Binomial(ReadOnlySpan<int>(successCounts), ReadOnlySpan<int>(trialCounts))
+RegressionSpec(arrays, arrayCounts, Link.Logit) |> checkCrossed "builder from arrays"
+
+let ageTerm = Formula.Continuous<float>("age")
+let groupTerm = Formula.Categorical<string>("group")
+let counts = Formula.Binomial("successes", "trials")
+let observations = DataFrame()
+observations.Add age
+observations.Add group
+observations.Add successes
+observations.Add trials
+counts.On(Formula.Intercept + ageTerm * groupTerm, Link.Logit).Bind(observations) |> checkCrossed "frame formula"
+counts.On(Formula.Intercept + ageTerm + groupTerm, Link.Logit).Bind(observations)
+|> checkAdditive "additive frame formula"
+
+let readAge = ReadOnlySeries.Create(ages, name = "age")
+let readGroup =
+    ReadOnlySeries.Create(groups, name = "group", categories = ReadOnlyCategorySet.Create<string>([| "C"; "A"; "B" |]))
+Intercept + Cross(readAge, readGroup) |> specFor |> checkCrossed "read-only series"
+
+spec.Without(spec.Design.Schema.Interaction("age", "group")) |> checkAdditive "interaction removed"
