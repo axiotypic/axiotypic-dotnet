@@ -96,15 +96,19 @@ The floating-point `SumChecked` overloads accept four `SummationCompensation` va
 
 | Method | Evaluation |
 | --- | --- |
-| `None` | Tensor sum for a span of the result type. Otherwise, or when that sum is not finite, left to right |
+| `None` | Tensor sum for a span of the result type. Otherwise left to right |
 | `Pairwise` | Adjacent equal-sized blocks merge into a binary tree. Remaining blocks combine largest first |
 | `KahanBabushka` | A running sum with Kahan's subtraction correction |
 | `KahanBabushkaNeumaier` | A running sum and Neumaier's correction for larger addends |
 
 Compensated sums use the same order for span and sequence inputs. The streaming pairwise method retains at most
 64 partial sums. Empty inputs return zero. NaN propagates. A lone infinity keeps its sign, and
-opposite infinities produce NaN. IEEE overflow remains infinity. An unknown method is rejected
-even for empty input.
+opposite infinities produce NaN. IEEE overflow remains infinity, so a sum that overflows before it meets an
+infinity of the other sign can also be NaN. An unknown method is rejected even for empty input.
+
+A tensor sum and a pairwise sum add separate parts, and a part can overflow although the whole sum does not. If
+the parts give NaN, the result is the sum from left to right. It is also that sum if the parts give an infinity
+and it is finite. Finite values therefore never give NaN.
 
 ## Quantiles
 

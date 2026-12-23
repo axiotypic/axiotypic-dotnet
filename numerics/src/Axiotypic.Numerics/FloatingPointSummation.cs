@@ -95,8 +95,13 @@ internal struct FloatingPointSummation<T> where T : struct, IFloatingPointIeee75
                 result = checked(result + _partials[level]);
             }
         }
-        // Two blocks can overflow in opposite directions, and their sum is NaN, which can mean that a value is
-        // missing. Finite values added one at a time never give NaN.
-        return T.IsFinite(result) ? result : _sum;
+        return ChooseSum(result, _sum);
     }
+
+    // Takes a sum of separate parts, and the running sum of the same values from left to right. Two parts can overflow in
+    // opposite directions, and their sum is NaN, which can mean that a value is missing. The running sum of finite values
+    // is never NaN. But it can overflow before it meets an infinity of the other sign, so an infinite sum of parts stays
+    // unless the running sum is finite.
+    public static T ChooseSum(T parts, T running)
+        => T.IsNaN(parts) || (T.IsInfinity(parts) && T.IsFinite(running)) ? running : parts;
 }

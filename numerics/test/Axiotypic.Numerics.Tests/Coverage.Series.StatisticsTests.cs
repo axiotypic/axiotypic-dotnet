@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
+
 namespace Axiotypic.Numerics;
 
 /// <summary>
@@ -788,6 +790,44 @@ public sealed class SeriesStatisticsCoverageTests
         // Here the running sum overflows too, and stays infinite. A plain sum can avoid that if it adds alternate values.
         var sum = SpanPrimitives.SumChecked<double>([1e308, 1e308, -1e308, -1e308], summation);
         Assert.True(sum == double.PositiveInfinity || (summation == SummationCompensation.None && sum == 0), $"{sum}");
+    }
+
+    [Fact]
+    public void SumChecked_Pairwise_KeepsAnInfinityThatTheRunningSumLoses()
+    {
+        // The running sum passes the largest double before it meets the infinity, and becomes NaN.
+        AssertSum(
+            double.NegativeInfinity,
+            [1e308, 0, 1e308, -1e308, -1e308, 0, double.NegativeInfinity, 0]);
+
+        // The running sum stays at -infinity, but the exact sum is 2e308.
+        AssertSum(double.PositiveInfinity, [0, 0, 0, -1e308, -1e308, 0, 1e308, 1e308, 1e308, 1e308]);
+
+        // Only the pairwise sum overflows. The running sum is exact.
+        AssertSum(1e308, [-1e308, 0, 1e308, 1e308]);
+
+        static void AssertSum(double expected, double[] values)
+        {
+            Assert.Equal(expected, SpanPrimitives.SumChecked<double>(values, SummationCompensation.Pairwise));
+            Assert.Equal(expected, Sequence.SumChecked<double>(values.Select(x => x), SummationCompensation.Pairwise));
+        }
+    }
+
+    [Fact]
+    public void Sum_KeepsAnInfinityThatTheRunningSumLoses()
+    {
+        // The running sum passes the largest double before it meets the infinity, and becomes NaN. The tensor sum adds
+        // every nth value separately, so it can keep the infinity. Which positions keep it depends on the hardware.
+        for (var i = 2; i < 64; i++)
+        {
+            var values = new double[64];
+            values[0] = values[1] = 1e308;
+            values[i] = double.NegativeInfinity;
+            var expected = TensorPrimitives.Sum<double>(values);
+
+            Assert.Equal(expected, Series.Create(values).Sum());
+            Assert.Equal(expected, SpanPrimitives.SumChecked<double>(values, SummationCompensation.None));
+        }
     }
 
     [Fact]
