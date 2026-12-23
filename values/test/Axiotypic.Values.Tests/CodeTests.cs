@@ -191,6 +191,29 @@ public sealed class CodeTests
     }
 
     [Fact]
+    public void Equal_codes_from_a_span_a_string_and_a_number_share_one_string()
+    {
+        // Another test can replace the shared string between two reads, but not between every pair.
+        Assert.Contains(Enumerable.Range(0, 100), static _ =>
+        {
+            var text = Code.Parse("73001".AsSpan(), null).ToString();
+            return ReferenceEquals(text, new Code(" 73001 ").ToString())
+                && ReferenceEquals(text, ((Code)73001).ToString());
+        });
+    }
+
+    [Fact]
+    public void Threads_that_read_many_codes_at_once_get_the_text_they_read()
+    {
+        // More codes than are kept, so that threads replace each other's text.
+        _ = Parallel.For(0, 20_000, static i =>
+        {
+            var text = string.Create(CultureInfo.InvariantCulture, $"RACE-{i % 2_000}");
+            Assert.Equal(text, Code.Parse(text.AsSpan(), null).ToString());
+        });
+    }
+
+    [Fact]
     public void FromInt_WithValidCode_ShouldReturnCode()
     {
         // Arrange
