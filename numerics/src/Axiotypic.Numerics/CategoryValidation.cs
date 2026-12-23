@@ -36,7 +36,7 @@ internal static class CategoryValidation
     [DoesNotReturn]
     public static void ThrowNotCategory<T>(T value)
     {
-        NumericsArgumentException.Throw($"Value {Describe($"{value}")} is not in the set.");
+        NumericsArgumentException.Throw($"Value {(value is null ? "null" : Describe($"{value}"))} is not in the set.");
     }
 
     // The value may come from a document. Do not let it add lines or long text to a log.

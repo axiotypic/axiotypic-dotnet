@@ -67,6 +67,27 @@ public sealed class CategoryLookupTests
         Assert.Throws<ArgumentException>(() => new CategoryLookup<string>(hidden, ["A"]));
         var explicitSet = ReadOnlyCategorySet.Create(view, StringComparer.OrdinalIgnoreCase);
         Assert.Equal(0, new CategoryLookup<string>(explicitSet, ["A"]).IndexOf("a"));
+
+        // A copy has storage of its own, which uses default equality.
+        Assert.Equal(-1, new CategoryLookup<string>(hidden.Copy(), ["A"]).IndexOf("a"));
+        Assert.Equal(0, new CategoryLookup<string>(hidden.ToCategorySet(), ["A"]).IndexOf("A"));
+        Assert.Equal(0, new CategoryLookup<string>(hidden.ToCategorySet().Copy(), ["A"]).IndexOf("A"));
+    }
+
+    [Fact]
+    public void ACopyThatWouldMergeCategoriesFailsInTheSameWayWithAndWithoutAnOrder()
+    {
+        var unordered = ReadOnlyCategorySet.Create(new HashSet<string>(["a", "A"]), StringComparer.OrdinalIgnoreCase);
+        var ordered = ReadOnlyCategorySet.Create(
+            ReadOnlyCategorySet.CreateOrdered("a", "A"), StringComparer.OrdinalIgnoreCase);
+
+        Assert.False(unordered.IsOrdered);
+        Assert.True(ordered.IsOrdered);
+        foreach (var categories in new[] { unordered, ordered })
+        {
+            Assert.Throws<InvalidOperationException>(() => categories.Copy());
+            Assert.Throws<InvalidOperationException>(() => categories.ToCategorySet());
+        }
     }
 
     [Fact]

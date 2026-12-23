@@ -177,14 +177,22 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     /// Creates a mutable <see cref="CategorySet{T}"/> by copying this read-only instance. The copy is
     /// ordered if this set is.
     /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The comparer of the copy treats two of the categories as equal, or a set of an unknown type is ordered and lists
+    /// null or a missing value.
+    /// </exception>
     public CategorySet<T> ToCategorySet()
     {
-        return new CategorySet<T>(CategorySet.CopyStorage(this), Comparers);
+        return new CategorySet<T>(CategorySet.CopyStorage(this), Comparers.ForCopy());
     }
 
     /// <summary>Creates a copy with its own storage, which is ordered if this set is.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// The comparer of the copy treats two of the categories as equal, or a set of an unknown type is ordered and lists
+    /// null or a missing value.
+    /// </exception>
     public ReadOnlyCategorySet<T> Copy()
     {
-        return new ReadOnlyCategorySet<T>((IReadOnlySet<T>)CategorySet.CopyStorage(this), Comparers);
+        return new ReadOnlyCategorySet<T>((IReadOnlySet<T>)CategorySet.CopyStorage(this), Comparers.ForCopy());
     }
 }

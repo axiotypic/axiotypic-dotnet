@@ -15,6 +15,12 @@ internal readonly record struct CategoryComparers<T>(
     // An empty set may still determine how future additions are compared or sorted.
     public bool PreserveWhenEmpty => IsExplicit || Sort is not null
         || (Equality is not (null or SeededEqualityComparer<T>) && Equality != EqualityComparer<T>.Default);
+
+    /// <summary>Gets the rules of a copy, which uses default equality if the rules of its source are not known.</summary>
+    public CategoryComparers<T> ForCopy()
+    {
+        return Equality is null && Sort is null ? new CategoryComparers<T>(EqualityComparer<T>.Default) : this;
+    }
 }
 
 /// <summary>Static factories for <see cref="CategorySet{T}"/>.</summary>
@@ -49,7 +55,22 @@ public static class CategorySet
         var (equality, sort, isExplicit) = GetComparers(source);
         if (source.IsOrdered)
         {
-            return new OrderedCategories<T>(source, equality);
+            var ordered = new OrderedCategories<T>(source.Count, equality);
+            foreach (var category in source)
+            {
+                if (IsMissing(category))
+                {
+                    throw new InvalidOperationException(
+                        "The ordered set lists null or a missing value, which has no place in an order.");
+                }
+
+                if (!ordered.Add(category))
+                {
+                    throw MergedCategories();
+                }
+            }
+
+            return ordered;
         }
 
         if (sort is not null)
@@ -60,10 +81,15 @@ public static class CategorySet
         var copy = new HashSet<T>(source, equality);
         if (isExplicit && copy.Count != source.Count)
         {
-            throw new InvalidOperationException("The supplied comparer treats distinct categories as equal.");
+            throw MergedCategories();
         }
 
         return copy;
+
+        static InvalidOperationException MergedCategories()
+        {
+            return new InvalidOperationException("The comparer of the copy treats two of the categories as equal.");
+        }
     }
 
     /// <summary>Creates a category set wrapping <paramref name="set"/>.</summary>
@@ -231,8 +257,12 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     }
 
     /// <summary>Creates a copy with its own storage, which is ordered if this set is.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// The comparer of the copy treats two of the categories as equal, or a set of an unknown type is ordered and lists
+    /// null or a missing value.
+    /// </exception>
     public CategorySet<T> Copy()
     {
-        return new CategorySet<T>(CategorySet.CopyStorage(this), Comparers);
+        return new CategorySet<T>(CategorySet.CopyStorage(this), Comparers.ForCopy());
     }
 }
