@@ -33,7 +33,7 @@ Everything in the middle column runs from source. No project below has a package
 | --- | --- | --- |
 | [Modeling](../numerics/src/Axiotypic.Modeling/README.md) | Builder, formulas, training schemas, coding, two-way interactions, Gaussian, Bernoulli, binomial and Poisson responses, offsets, contrasts, reductions, group indexes and [varying intercepts and slopes](../numerics/src/Axiotypic.Modeling/README.md#vary-intercepts-and-slopes-by-group) | Saved schemas |
 | [Regression](../numerics/src/Axiotypic.Numerics.Regression/README.md) | Gaussian, logistic and Poisson fits, [mixed-effects fits](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model) with dense and sparse Cholesky factorization, small-sample inference, Wald, likelihood ratio and score tests, parametric bootstrap and permutation tests, and pairs bootstrap intervals | Estimable subsets of aliased designs and saved fits |
-| [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) | Graph with reverse-mode gradients, normal and half-normal priors, [hierarchical models](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) with independent or [correlated effects](bayesian-correlated-effects.md), [shared scopes](bayesian-csharp-api.md#a-shared-scope-for-c-and-f), adaptive NUTS, split diagnostics, named posteriors, prior and posterior prediction including unseen groups, sequential importance updates, [resampling and moves](../bayesian/src/Axiotypic.Bayesian/README.md#resample-and-move), PSIS-LOO and WAIC | Further priors and likelihoods, approximate curves, saved draws and the [NetMC migration](#netmc-migration) |
+| [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) | Graph with reverse-mode gradients, normal, half-normal, [log-normal and beta priors](../bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors), a [beta-binomial likelihood](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial), [hierarchical models](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) with independent or [correlated effects](bayesian-correlated-effects.md), [shared scopes](bayesian-csharp-api.md#a-shared-scope-for-c-and-f), adaptive NUTS, split diagnostics, named posteriors, prior and posterior prediction including unseen groups, sequential importance updates, [resampling and moves](../bayesian/src/Axiotypic.Bayesian/README.md#resample-and-move), PSIS-LOO and WAIC | Further priors and likelihoods, approximate curves, saved draws and the [NetMC migration](#netmc-migration) |
 | [F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) | [Computation expression](statistical-modelling-fsharp.md#bayesian-model), component delegates shared with C# and a test project | [Checks against packed assemblies](bayesian-fsharp-api.md#further-checks-for-the-companion) |
 
 - An aliased design fails as a whole. Reporting its estimable subset needs an explicit rank tolerance and a
@@ -130,8 +130,7 @@ which now accompany the original-scale diagnostics.
    interval and coefficient order with its draws, so that an update or a saved file can rebuild it. Publish the
    old-to-new API guide with the candidate package.
 3. **Distributions.** Keep numeric distribution functions in Numerics separate from the differentiable
-   expressions in Bayesian. Close two gaps with NetMC. Its half-normal prior can have an estimated scale and
-   many values, where ours has a fixed scale and one value. Its binomial likelihood accepts any probability
+   expressions in Bayesian. Close one gap with NetMC. Its binomial likelihood accepts any probability
    expression, where ours needs a `RegressionSpec`.
 
    NetMC also accepts distributions that the caller defines, but only their density and support. It cannot draw
@@ -140,12 +139,12 @@ which now accompany the original-scale diagnostics.
    likelihood. Check that a caller's copy of a built-in distribution gives the same density, gradient, draws and LOO
    as the original.
 
-   LOO needs a response family. `Family` in Modeling has only Gaussian, binomial and Poisson, and
-   `PointwiseLogLikelihood.Family` always returns one of them. `Family` stays as it is, as
+   `Family` in Modeling has only Gaussian, binomial and Poisson. It stays as it is, as
    [decided](https://github.com/axiotypic/axiotypic-dotnet/issues/49) on 23 December 2026, so that Modeling can be
-   published. Bayesian describes beta-binomial data and a caller's distribution itself. Change what
-   `PointwiseLogLikelihood` returns before Bayesian is published. `ModelComparison` refuses models whose families
-   differ, but a binomial and a beta-binomial model of the same counts can be compared.
+   published. Bayesian describes the distribution of a response itself. `PointwiseLogLikelihood` gives its name and
+   whether each term is a probability or a density. A caller's distribution can supply both. `ModelComparison` accepts
+   different distributions of the same data, such as binomial and beta-binomial models of the same counts. It refuses to
+   compare a probability with a density.
 4. **Starting points.** R-hat can say more when the chains start apart. Unless the caller passes `initialPositions`,
    each chain therefore draws each coordinate between −2 and 2, as NetMC does. It tries up to 100 points until the
    density and its gradient are finite. The draws come from the chain's own fit stream, as the

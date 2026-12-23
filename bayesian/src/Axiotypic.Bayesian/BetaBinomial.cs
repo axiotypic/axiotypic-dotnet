@@ -1,0 +1,87 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modeling;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>Independent counts of successes whose probability varies between rows with a beta distribution.</summary>
+/// <remarks>
+/// For n trials and shapes α and β the mean is n α / (α + β). The variance is that of a binomial count with the same
+/// mean times (α + β + n) / (α + β + 1). To set the mean probability m and the concentration k = α + β, pass m k and
+/// (1 − m) k.
+/// </remarks>
+public sealed class BetaBinomial
+{
+    /// <summary>Specifies the two positive shapes, each common to all rows or with one value per row.</summary>
+    /// <param name="alpha">The first shape α. Raising it raises the probability of success.</param>
+    /// <param name="beta">The second shape β. Raising it lowers the probability of success.</param>
+    public BetaBinomial(Expr alpha, Expr beta)
+    {
+        DistributionInputs.CheckPositive(alpha, nameof(alpha));
+        DistributionInputs.CheckPositive(beta, nameof(beta));
+        Shapes = new BetaShapes(alpha, beta);
+    }
+
+    internal BetaShapes Shapes { get; }
+
+    internal void Validate(object owner, int count) =>
+        DistributionInputs.Validate(owner, count, null, Shapes.Alpha, Shapes.Beta);
+
+    internal Expr LogTerms(BinomialResponse counts)
+    {
+        // Successes, failures and the part of the log probability that depends on neither shape, each in row order.
+        var rows = counts.Count;
+        var data = new double[checked(3 * rows)];
+        for (var i = 0; i < rows; i++)
+        {
+            data[i] = counts.Successes[i];
+            data[rows + i] = counts.Trials[i] - counts.Successes[i];
+            data[(2 * rows) + i] = BetaKernels.CountTerm(data[i], data[rows + i]);
+        }
+
+        return new Expr(Operation.BetaBinomial, rows, Shapes.Alpha, Shapes.Beta, data: data);
+    }
+}
+
+/// <summary>The shapes of a beta distribution for each value of a block or row of a response.</summary>
+internal sealed record BetaShapes(Expr Alpha, Expr Beta);
+
+/// <summary>Checks shared by every distribution. They run before a name is reserved.</summary>
+internal static class DistributionInputs
+{
+    internal static void CheckPositive(Expr value, string parameter)
+    {
+        ArgumentNullException.ThrowIfNull(value, parameter);
+        if (value.Operation == Operation.Constant && Array.Exists(value.Data!, x => x <= 0))
+        {
+            throw new ArgumentOutOfRangeException(parameter);
+        }
+    }
+
+    internal static void Validate(object owner, int count, Dimension? dimension, params ReadOnlySpan<Expr> inputs)
+    {
+        var groups = dimension?.Groups;
+        foreach (var input in inputs)
+        {
+            if (input.Owner is not null && input.Owner != owner)
+            {
+                throw new ArgumentException("The distribution refers to another model.");
+            }
+
+            if (input.Length != 1 && input.Length != count)
+            {
+                throw new ArgumentException("The distribution must match the number of values.");
+            }
+
+            if (input.GroupDimension?.Groups is { } inputGroups)
+            {
+                groups ??= inputGroups;
+                if (!groups.SharesLevels(inputGroups))
+                {
+                    throw new ArgumentException("Use the same fitted group dimension for the parameter and its distribution.");
+                }
+            }
+        }
+    }
+}
