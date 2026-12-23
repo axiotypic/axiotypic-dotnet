@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers.Binary;
 using System.Reflection;
 using System.Text.Json;
 using Axiotypic.Numerics.Serialization;
@@ -84,6 +85,68 @@ public class SeededEqualityComparerTests
     }
 
     [Fact]
+    public void WideTypesThatNoSeriesHolds_AndShareADefaultHash_AreSpread()
+    {
+        UInt128[] values = [.. s_equalHalves.Select(static bits => new UInt128((ulong)bits, (ulong)bits))];
+
+        AssertSpread(values);
+        AssertSpread([.. values.Select(static value => (Int128)value)]);
+        AssertSpread([.. values.Select(NaInt<UInt128>.FromValue)]);
+        AssertSpread([.. values.Select(static value => NaInt<Int128>.FromValue((Int128)value))]);
+
+        AssertSpread([.. s_equalHalves.Select(static bits => (nint)bits)]);
+        AssertSpread([.. s_equalHalves.Select(static bits => (nuint)bits)]);
+        AssertSpread([.. s_equalHalves.Select(static bits => NaInt<nint>.FromValue((nint)bits))]);
+        AssertSpread([.. s_equalHalves.Select(static bits => NaInt<nuint>.FromValue((nuint)bits))]);
+
+        Guid[] ids = [.. values.Select(ToGuid)];
+        AssertSpread(ids);
+        AssertSpread([.. ids.Select(static id => (NaValue<Guid>)id)]);
+
+        AssertSpread([.. s_equalHalves.Select(static ticks => new TimeSpan(ticks))]);
+        AssertSpread([.. s_equalHalves.Select(static ticks => (NaValue<TimeSpan>)new TimeSpan(ticks))]);
+        AssertSpread([.. Enumerable.Range(1, Count).Select(static half => (NaValue<decimal>)new decimal(half, half, 0, false, 0))]);
+
+        // A day has too few ticks for more times than this to share a hash.
+        TimeOnly[] times = [.. s_equalHalves.Take(200).Select(static ticks => new TimeOnly(ticks))];
+        AssertSpread(times);
+        AssertSpread([.. times.Select(static time => (NaValue<TimeOnly>)time)]);
+
+        static void AssertSpread<T>(T[] values)
+            where T : IEquatable<T>
+        {
+            _ = Assert.Single(values.Select(static value => value.GetHashCode()).Distinct());
+
+            var hashes = values.Select(SeededEqualityComparer<T>.Instance!.GetHashCode!).Distinct().Count();
+            Assert.InRange(hashes, values.Length - 5, values.Length);
+        }
+
+        static Guid ToGuid(UInt128 bits)
+        {
+            Span<byte> bytes = stackalloc byte[16];
+            BinaryPrimitives.WriteUInt128LittleEndian(bytes, bits);
+            return new Guid(bytes);
+        }
+    }
+
+    [Fact]
+    public void EvenlySpacedBits_AreScatteredAcrossTheBucketsOfATable()
+    {
+        AssertScattered(static i => (ulong)i);
+        AssertScattered(static i => (ulong)(uint)i << 32);
+        AssertScattered(static i => (UInt128)(ulong)i << 64);
+        AssertScattered(static i => (UInt128)(ulong)i << 96);
+        AssertScattered(static i => (ulong)EqualHalves(i));
+
+        static void AssertScattered(Func<int, UInt128> getBits)
+        {
+            var hashes = Enumerable.Range(1, Count).Select(i => (uint)SeededHash.Compute(getBits(i))).ToArray();
+            Assert.InRange(hashes.Distinct().Count(), Count - 5, Count);
+            Assert.InRange(hashes.Select(static hash => hash % BucketCount).Distinct().Count(), 1_850, Count);
+        }
+    }
+
+    [Fact]
     public void ValueLabels_ThatShareADefaultHash_AreSpread()
     {
         ValueLabel<long>[] labels = [.. s_equalHalves.Select(static (value, i) => new ValueLabel<long>(value, $"{i}"))];
@@ -147,6 +210,8 @@ public class SeededEqualityComparerTests
         AssertEqual(NaInt<DateTime64>.Na, NaInt<DateTime64>.Na);
         AssertEqual(NaValue<DateTime>.Na, NaValue<DateTime>.Na);
         AssertEqual(NaValue<bool>.Na, NaValue<bool>.Na);
+        AssertEqual(NaValue<Guid>.Na, NaValue<Guid>.Na);
+        AssertEqual((NaValue<decimal>)1m, (NaValue<decimal>)1.00m);
 
         static void AssertEqual<T>(T x, T y)
             where T : IEquatable<T>
