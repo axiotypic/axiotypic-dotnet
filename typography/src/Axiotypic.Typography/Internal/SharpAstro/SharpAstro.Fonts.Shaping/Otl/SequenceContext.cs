@@ -101,8 +101,7 @@ internal static class SequenceContext
             return false;
         }
 
-        var delta = ApplyLookupRecords(runner, BigEndianReader.From(subtable, recordsPos), recordCount, inputPos[..glyphCount], buffer, depth);
-        i = inputPos[glyphCount - 1] + 1 + delta;
+        i = ApplyLookupRecords(runner, BigEndianReader.From(subtable, recordsPos), recordCount, inputPos, glyphCount, buffer, depth);
         return true;
     }
 
@@ -214,8 +213,7 @@ internal static class SequenceContext
             }
         }
 
-        var delta = ApplyLookupRecords(runner, BigEndianReader.From(subtable, recordsPos), recordCount, inputPos[..inputCount], buffer, depth);
-        i = inputPos[inputCount - 1] + 1 + delta;
+        i = ApplyLookupRecords(runner, BigEndianReader.From(subtable, recordsPos), recordCount, inputPos, inputCount, buffer, depth);
         return true;
     }
 
@@ -277,8 +275,7 @@ internal static class SequenceContext
             }
         }
 
-        var delta = ApplyLookupRecords(runner, BigEndianReader.From(rule, recordsPos), recordCount, inputPos[..glyphCount], buffer, depth);
-        i = inputPos[glyphCount - 1] + 1 + delta;
+        i = ApplyLookupRecords(runner, BigEndianReader.From(rule, recordsPos), recordCount, inputPos, glyphCount, buffer, depth);
         return true;
     }
 
@@ -378,8 +375,7 @@ internal static class SequenceContext
             }
         }
 
-        var delta = ApplyLookupRecords(runner, BigEndianReader.From(rule, recordsPos), recordCount, inputPos[..inputCount], buffer, depth);
-        i = inputPos[inputCount - 1] + 1 + delta;
+        i = ApplyLookupRecords(runner, BigEndianReader.From(rule, recordsPos), recordCount, inputPos, inputCount, buffer, depth);
         return true;
     }
 
@@ -471,35 +467,75 @@ internal static class SequenceContext
 
     /// <summary>
     /// Apply the subtable's seqLookupRecords: each (sequenceIndex, lookupListIndex) runs the
-    /// referenced lookup at the input glyph with that sequence index. Returns the net buffer
-    /// length change so the caller can advance past the (possibly resized) matched input.
-    /// A cumulative delta shifts later positions when an earlier nested lookup grows/shrinks
-    /// the run (correct for records applied in sequence-index order — the usual case).
+    /// referenced lookup at the input glyph with that sequence index. The index counts in the sequence
+    /// as the records before it left it. The first <paramref name="count"/> positions are those of the matched
+    /// glyphs, and the rest is room for new ones. Returns the position after the sequence, where matching goes on.
     /// </summary>
     private static int ApplyLookupRecords(LookupRunner runner, ReadOnlySpan<byte> records,
-        int recordCount, ReadOnlySpan<int> inputPositions, ShapeBuffer buffer, int depth)
+        int recordCount, Span<int> positions, int count, ShapeBuffer buffer, int depth)
     {
-        var totalDelta = 0;
+        var matched = count;
+        var end = positions[count - 1] + 1;
         for (var r = 0; r < recordCount; r++)
         {
             var seqIndex = ReadU16(records, r * 4);
             var lookupIndex = ReadU16(records, r * 4 + 2);
-            if (seqIndex >= inputPositions.Length)
+            if (seqIndex >= Math.Max(matched, count))
             {
-                throw LayoutException.Damaged($"changes glyph {seqIndex} of a sequence of {inputPositions.Length}");
+                throw LayoutException.Damaged($"changes glyph {seqIndex} of a sequence of {matched}");
             }
 
-            var pos = inputPositions[seqIndex] + totalDelta;
-            if ((uint)pos >= (uint)buffer.Length)
+            // An earlier record can have removed the glyph.
+            if (seqIndex >= count || positions[seqIndex] >= buffer.Length)
             {
                 continue;
             }
 
+            var position = positions[seqIndex];
             var before = buffer.Length;
-            runner.ApplyNested(lookupIndex, buffer, pos, depth);
-            totalDelta += buffer.Length - before;
+            runner.ApplyNested(lookupIndex, buffer, position, depth);
+            var change = buffer.Length - before;
+            end += change;
+            if (end < position)
+            {
+                // The nested lookup also took glyphs after the sequence. As in HarfBuzz, go on at the glyph that it made.
+                change += position - end;
+                end = position;
+            }
+
+            count = ChangeSequence(positions, count, seqIndex + 1, change);
         }
-        return totalDelta;
+
+        return end;
+    }
+
+    /// <summary>
+    /// Follow a change in the number of glyphs: add places for new glyphs from <paramref name="next"/>, or remove places
+    /// there, and move the rest. Returns the new number of places.
+    /// </summary>
+    private static int ChangeSequence(Span<int> positions, int count, int next, int change)
+    {
+        // No more places can go than there are.
+        change = Math.Max(change, next - count);
+        if (count + change > positions.Length)
+        {
+            throw LayoutException.Unsupported($"makes a sequence of {count + change} glyphs");
+        }
+
+        var rest = positions[(next + Math.Max(0, -change))..count];
+        rest.CopyTo(positions[(next + Math.Max(0, change))..]);
+        for (var k = next; k < next + change; k++)
+        {
+            positions[k] = positions[k - 1] + 1;
+        }
+
+        count += change;
+        for (var k = next + Math.Max(0, change); k < count; k++)
+        {
+            positions[k] += change;
+        }
+
+        return count;
     }
 
     /// <summary>Read a uint16 count at <paramref name="pos"/> and advance past it.</summary>

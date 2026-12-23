@@ -88,7 +88,7 @@ internal sealed class LayoutTable
 
     /// <summary>
     /// Find the language system for a script and a language, and visit its features. A script that is
-    /// absent falls back to 'DFLT', and a language that is absent to the script's default LangSys.
+    /// absent falls back to 'DFLT', 'dflt' or 'latn', and a language that is absent to the script's default LangSys.
     /// The features of only one LangSys apply: a named one repeats those that it shares with the default.
     /// </summary>
     /// <param name="script">The OpenType script tag.</param>
@@ -97,7 +97,11 @@ internal sealed class LayoutTable
     /// <exception cref="TypographyException">The LangSys names a feature or a lookup that the table does not have.</exception>
     public void VisitFeatures(Tag script, Tag? language, Action<Tag, ushort[], bool> visit)
     {
-        if (!_scripts.TryGetValue(script, out var langSystems) && !_scripts.TryGetValue(DfltScript, out langSystems))
+        // Old fonts have a default script in small letters, or list everything under Latin. HarfBuzz looks there too.
+        if (!_scripts.TryGetValue(script, out var langSystems)
+            && !_scripts.TryGetValue(DfltScript, out langSystems)
+            && !_scripts.TryGetValue(new("dflt"), out langSystems)
+            && !_scripts.TryGetValue(new("latn"), out langSystems))
         {
             return;
         }
@@ -383,7 +387,10 @@ internal sealed class LayoutTable
                 }
 
                 resolvedType = wrappedType;
-                subtables.Add(From(subStart + (long)extensionOffset));
+                if (extensionOffset != 0)
+                {
+                    subtables.Add(From(subStart + (long)extensionOffset));
+                }
             }
             else
             {

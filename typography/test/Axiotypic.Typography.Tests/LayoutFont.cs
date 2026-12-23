@@ -53,6 +53,22 @@ internal static class LayoutFont
         return new(2, 1, 8, 1, 14, 1, 1, 1, 2, 1, 1);
     }
 
+    /// <summary>Substitution type 4: joins glyphs into one.</summary>
+    public static Lookup Join(int ligature, params int[] glyphs)
+    {
+        return new(4, [1, 8, 1, 14, 1, 1, glyphs[0], 1, 4, ligature, glyphs.Length, .. glyphs[1..]]);
+    }
+
+    /// <summary>Substitution type 5, format 3: runs other lookups at places in a sequence of glyphs.</summary>
+    public static Lookup RunAt(int[] glyphs, params (int Place, int Lookup)[] records)
+    {
+        var coverages = 6 + (2 * glyphs.Length) + (4 * records.Length);
+        return new(5, [
+            3, glyphs.Length, records.Length, .. glyphs.Select((_, i) => coverages + (6 * i)),
+            .. records.SelectMany(record => new[] { record.Place, record.Lookup }),
+            .. glyphs.SelectMany(glyph => new[] { 1, 1, glyph })]);
+    }
+
     /// <summary>Position type 2, format 1: changes the advance of the first glyph of a pair.</summary>
     public static Lookup AddToPair(int first, int second, int change)
     {

@@ -198,11 +198,15 @@ internal sealed class ShapeBuffer
         _length++;
     }
 
-    /// <summary>Replace the glyph id at <paramref name="index"/> in place (GSUB single substitution).</summary>
-    internal void Substitute(int index, uint glyphId, GlyphClass glyphClass)
+    /// <summary>Replace the glyph id at <paramref name="index"/> in place (GSUB single substitution).
+    /// Without a class, the new glyph keeps that of the old one.</summary>
+    internal void Substitute(int index, uint glyphId, GlyphClass? glyphClass)
     {
         GlyphsMutable[index] = glyphId;
-        ClassesMutable[index] = (byte)glyphClass;
+        if (glyphClass is { } known)
+        {
+            ClassesMutable[index] = (byte)known;
+        }
     }
 
     /// <summary>Add positioning deltas (font units) to the glyph at <paramref name="index"/> (GPOS).</summary>
@@ -345,8 +349,9 @@ internal sealed class ShapeBuffer
     /// skipped (marks) are preserved, shifting left to close the gaps. Clusters across the whole
     /// span [first..last] merge to their minimum — the HarfBuzz cluster-level-0 rule A4's caret
     /// mapping expects. The rest of the last cluster, such as a mark on the last component, merges too.
+    /// Without a class from the font, a glyph joined only with marks keeps its class, so that joined marks stay a mark.
     /// </summary>
-    internal void Ligate(ReadOnlySpan<int> componentIndices, uint ligatureGlyph)
+    internal void Ligate(ReadOnlySpan<int> componentIndices, uint ligatureGlyph, GlyphClass? glyphClass)
     {
         var first = componentIndices[0];
         var last = componentIndices[^1];
@@ -371,8 +376,14 @@ internal sealed class ShapeBuffer
             }
         }
 
+        var joinsOnlyMarks = true;
+        foreach (var component in componentIndices[1..])
+        {
+            joinsOnlyMarks &= (GlyphClass)_classes[component] == GlyphClass.Mark;
+        }
+
         _glyphs[first] = ligatureGlyph;
-        _classes[first] = (byte)GlyphClass.Ligature;
+        _classes[first] = (byte)(glyphClass ?? (joinsOnlyMarks ? (GlyphClass)_classes[first] : GlyphClass.Ligature));
         for (var k = first; k <= last; k++)
         {
             _clusters[k] = minCluster;

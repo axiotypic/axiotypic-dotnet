@@ -60,6 +60,10 @@ internal sealed class GdefTable
         return cls is >= 1 and <= 4 ? (GlyphClass)cls : GlyphClass.None;
     }
 
+    /// <summary>The class of a glyph, or null if the font gives no classes at all. A substitution then keeps the class
+    /// that the shaper found from the character.</summary>
+    public GlyphClass? FindGlyphClass(uint glyphId) => HasGlyphClasses ? GetGlyphClass(glyphId) : null;
+
     /// <summary>Mark-attachment class for the MarkAttachmentType lookupFlag filter (0 = unclassified).</summary>
     public int GetMarkAttachClass(uint glyphId) => _markAttachClasses.GetClass(glyphId);
 

@@ -16,6 +16,13 @@ public class LayoutErrorTests
         Assert.Equal([1], Shape(WithLookup(Replace(2, 1))));
     }
 
+    [Fact]
+    public void AnAbsentExtensionSubtableIsNotAnError()
+    {
+        // The lookup has type 7, which gives the place of a subtable of type 4. The place is zero.
+        Assert.Equal([1], Shape(WithLookup(new Lookup(7, 1, 4, 0, 0))));
+    }
+
     [Theory]
     [InlineData(1, new[] { 9, 6, 0 }, "uses format 9")] // A format of single substitution
     [InlineData(1, new[] { 9, 6, 0, 1, 1, 2 }, "uses format 9")] // Read as format 1, it would not match glyph 1

@@ -32,12 +32,15 @@ internal sealed class ArabicShaper : ShaperBase
     private static readonly Tag Init = new("init");
 
     // Application order is by lookup index regardless of this list; the order only fixes which
-    // features exist and their mask-bit numbering. Matches the plan's Arabic feature set.
+    // features exist and their mask-bit numbering. HarfBuzz runs these by default too.
     internal override Tag[] GsubFeatures { get; } =
-        [new("locl"), new("ccmp"), Isol, Fina, Medi, Init, new("rlig"), new("calt"), new("liga")];
+        [
+            new("locl"), new("ccmp"), Isol, Fina, Medi, Init, new("rlig"), new("calt"), new("rclt"), new("liga"),
+            new("clig"), new("mset"),
+        ];
 
     internal override Tag[] GposFeatures { get; } =
-        [new("curs"), new("kern"), new("mark"), new("mkmk")];
+        [new("curs"), new("dist"), new("kern"), new("mark"), new("mkmk"), new("abvm"), new("blwm")];
 
     internal override Tag[] PerGlyphFeatures { get; } = [Isol, Fina, Medi, Init];
 

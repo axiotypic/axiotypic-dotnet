@@ -116,6 +116,45 @@ public class ShapePlannerTests
         Assert.Equal([expected], Glyphs(file, "A"));
     }
 
+    [Theory]
+    [InlineData("latn", "latn", 3)]
+    [InlineData("dflt", "latn", 2)]
+    [InlineData("dflt", "DFLT", 3)]
+    [InlineData("cyrl", "armn", 1)]
+    public void AScriptThatTheFontLacksUsesAnotherOne(string first, string second, int expected)
+    {
+        // Greek text looks for 'grek', 'DFLT', 'dflt' and 'latn', in that order.
+        var file = Create(500, 500, 500, 500);
+        LanguageSystem[] systems = first == second
+            ? [new(first, null, null, 1)]
+            : [new(first, null, null, 0), new(second, null, null, 1)];
+        file.Tables["GSUB"] = TableOf(systems, [new("liga", 0), new("liga", 1)], Replace(1, 2), Replace(1, 3));
+
+        Assert.Equal([expected], Glyphs(new TextStyle(file.Load(), 1), "A", "Grek"));
+    }
+
+    [Theory]
+    [InlineData("Latn", "GSUB", "locl ccmp rlig calt rclt liga clig")]
+    [InlineData("Latn", "GPOS", "curs dist kern mark mkmk abvm blwm")]
+    [InlineData("Arab", "GSUB", "locl ccmp rlig calt rclt liga clig mset")]
+    [InlineData("Arab", "GPOS", "curs dist kern mark mkmk abvm blwm")]
+    public void TheUsualFeaturesRunWithoutARequest(string script, string table, string tags)
+    {
+        ArgumentNullException.ThrowIfNull(tags);
+
+        // HarfBuzz 15 runs these by default. The last two are not usual, so they do not run.
+        foreach (var tag in (string[])[.. tags.Split(' '), "salt", "zzzz"])
+        {
+            var file = Create(500, 500, 400);
+            file.Tables[table] = TableOf(
+                [new("DFLT", null, null, 0)], [new(tag, 0)], table == "GSUB" ? Replace(1, 2) : AddToPair(1, 1, -100));
+
+            var advance = Shape(new TextStyle(file.Load(), 1), "AA", script)[0].Advance;
+
+            Assert.Equal((tag, tag is "salt" or "zzzz" ? 500 : 400), (tag, advance));
+        }
+    }
+
     [Fact]
     public void AFeatureThatTheFontLacksIsReportedOnlyWhenItIsTurnedOn()
     {
@@ -153,11 +192,11 @@ public class ShapePlannerTests
         return Shape(new TextStyle(file.Load(), 1) { Features = [.. features] }, text);
     }
 
-    private static (int Glyph, int Advance)[] Shape(TextStyle style, string text)
+    private static (int Glyph, int Advance)[] Shape(TextStyle style, string text, string script = "Latn")
     {
         var buffer = new ShapeBuffer();
         buffer.AddText(text);
-        return [.. RunShaper.Shape(style, new(new(0, text.Length), "Latn"), buffer).Select(glyph => (glyph.GlyphId, glyph.Advance))];
+        return [.. RunShaper.Shape(style, new(new(0, text.Length), script), buffer).Select(glyph => (glyph.GlyphId, glyph.Advance))];
     }
 
     private static int[] Glyphs(TrueTypeFile file, string text, params FontFeature[] features)
@@ -165,8 +204,8 @@ public class ShapePlannerTests
         return [.. Shape(file, text, features).Select(glyph => glyph.Glyph)];
     }
 
-    private static int[] Glyphs(TextStyle style, string text)
+    private static int[] Glyphs(TextStyle style, string text, string script = "Latn")
     {
-        return [.. Shape(style, text).Select(glyph => glyph.Glyph)];
+        return [.. Shape(style, text, script).Select(glyph => glyph.Glyph)];
     }
 }

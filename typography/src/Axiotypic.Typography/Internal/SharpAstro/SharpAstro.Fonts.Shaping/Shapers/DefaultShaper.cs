@@ -19,8 +19,8 @@ internal sealed class DefaultShaper : ShaperBase
     // rlig is only meaningful once a shaper assigns joining masks but is harmless to enable
     // generally (HarfBuzz enables it by default too).
     internal override Tag[] GsubFeatures { get; } =
-        [new("locl"), new("ccmp"), new("liga"), new("clig"), new("calt"), new("rlig")];
+        [new("locl"), new("ccmp"), new("liga"), new("clig"), new("calt"), new("rclt"), new("rlig")];
 
     internal override Tag[] GposFeatures { get; } =
-        [new("kern"), new("mark"), new("mkmk")];
+        [new("curs"), new("dist"), new("kern"), new("mark"), new("mkmk"), new("abvm"), new("blwm")];
 }

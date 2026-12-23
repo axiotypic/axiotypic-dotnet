@@ -125,7 +125,7 @@ internal static class GsubApplier
         }
 
         var newGid = ReadU16(subtable, substitutesPos + covIdx * 2);
-        buffer.Substitute(i, newGid, font.Gdef.GetGlyphClass(newGid));
+        buffer.Substitute(i, newGid, font.Gdef.FindGlyphClass(newGid));
         return true;
     }
 
@@ -150,7 +150,7 @@ internal static class GsubApplier
         {
             var delta = r.ReadInt16();
             var newGid = (uint)((gid + delta) & 0xFFFF);
-            buffer.Substitute(i, newGid, font.Gdef.GetGlyphClass(newGid));
+            buffer.Substitute(i, newGid, font.Gdef.FindGlyphClass(newGid));
             i++;
             return true;
         }
@@ -164,7 +164,7 @@ internal static class GsubApplier
         // substituteGlyphIDs[] follows glyphCount; each is a uint16.
         r.Skip(covIdx * 2);
         var substitute = r.ReadUInt16();
-        buffer.Substitute(i, substitute, font.Gdef.GetGlyphClass(substitute));
+        buffer.Substitute(i, substitute, font.Gdef.FindGlyphClass(substitute));
         i++;
         return true;
     }
@@ -213,11 +213,19 @@ internal static class GsubApplier
 
         Span<uint> outGlyphs = stackalloc uint[glyphCount];
         Span<byte> outClasses = stackalloc byte[glyphCount];
+
+        // Without classes in the font, the parts of a mark are marks, and those of a ligature are letters.
+        var inherited = (GlyphClass)buffer.ClassesMutable[i];
+        if (inherited == GlyphClass.Ligature)
+        {
+            inherited = GlyphClass.Base;
+        }
+
         for (var g = 0; g < glyphCount; g++)
         {
             var gid = ReadU16(seq, 2 + g * 2);
             outGlyphs[g] = gid;
-            outClasses[g] = (byte)font.Gdef.GetGlyphClass(gid);
+            outClasses[g] = (byte)(font.Gdef.FindGlyphClass(gid) ?? inherited);
         }
 
         buffer.ReplaceWithSequence(i, outGlyphs, outClasses);
@@ -268,7 +276,7 @@ internal static class GsubApplier
         }
 
         var newGid = ReadU16(set, 2); // alternates[0]
-        buffer.Substitute(i, newGid, font.Gdef.GetGlyphClass(newGid));
+        buffer.Substitute(i, newGid, font.Gdef.FindGlyphClass(newGid));
         i++;
         return true;
     }
@@ -329,7 +337,7 @@ internal static class GsubApplier
             if (TryMatchComponents(lookup, font, buffer, i, setBase, ligatureOffset,
                     componentCount, components, out var matchedCount))
             {
-                buffer.Ligate(components[..matchedCount], ligatureGlyph);
+                buffer.Ligate(components[..matchedCount], ligatureGlyph, font.Gdef.FindGlyphClass(ligatureGlyph));
                 i++; // one glyph now sits where the first component was
                 return true;
             }
