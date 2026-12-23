@@ -12,12 +12,13 @@ program. Examples are:
 
 - Input that makes a package use far more time or memory than its size explains, or that ends the process.
 - Input that a package should treat as plain text, but that acts as SQL, a command or terminal control codes.
+- A safeguard that gives the wrong answer, such as a check of a SQL deployment that permits a script that no one reviewed.
 - A secret that a package writes to an error, a log or its output, where its documentation does not say that it can.
 - A way for someone else to change a published package or the workflow that publishes it.
 
-A wrong result, or an error that only the program's own code can cause, is an ordinary bug.
-[Open an issue](https://github.com/axiotypic/axiotypic-dotnet/issues/new/choose) for it. If you are unsure, report the problem
-in private.
+If a wrong result or another error has no effect on security, open a
+[public issue](https://github.com/axiotypic/axiotypic-dotnet/issues/new/choose). If you are unsure, report it in
+private.
 
 ## Report a problem
 

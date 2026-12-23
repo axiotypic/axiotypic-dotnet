@@ -294,7 +294,7 @@ without pushing.
 - **The build checks the code style.** [.editorconfig](.editorconfig) sets formatting, file headers and code-style
   preferences. To apply them to C#, run `dotnet build Axiotypic.slnx` in the default Debug configuration, then
   `dotnet format Axiotypic.slnx`. Without the source generators that the build makes, `dotnet format` adds methods
-  that throw `NotImplementedException`. Run `dotnet fantomas .` to format F#.
+  that throw `NotImplementedException`. To format F#, run `dotnet tool restore`, then `dotnet fantomas .`.
   `pnpm lint` checks the formatting of F# and everything that is not C# or F#.
 - **Package versions are central,** in `Directory.Packages.props`. The .NET tools' versions are in
   `dotnet-tools.json`.

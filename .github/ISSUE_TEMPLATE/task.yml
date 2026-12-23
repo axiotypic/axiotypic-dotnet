@@ -1,12 +1,15 @@
 name: Task
 description: Propose work that one to four pull requests can finish.
-labels: [task]
 body:
   - type: markdown
     attributes:
       value: >
         This form is for work on the [plan](https://github.com/axiotypic/axiotypic-dotnet/issues/32).
         To report a bug or ask a question, open a blank issue.
+
+
+        A maintainer links the task to its stream, records what blocks it and adds the `task` label. Only then does it
+        appear in the list of ready tasks.
 
 
         Issues are public. To report a security problem, follow the
@@ -47,9 +50,9 @@ body:
     attributes:
       label: Blocked by
       description: >
-        Link each issue that must finish first, and say why. If there is none, write "Nothing". After you create the
-        issue, also add each one under **Relationships**. The list of ready tasks reads those links, not this text. If
-        you cannot add them, a maintainer can.
+        Link each issue that must finish first, and say why. If there is none, write "Nothing". If you have triage
+        access, also add each one under **Relationships** after you create the issue. The list of ready tasks reads
+        those links, not this text.
     validations:
       required: true
   - type: dropdown

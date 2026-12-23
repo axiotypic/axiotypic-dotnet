@@ -24,6 +24,8 @@ Open the list of ready tasks under "Find work" in the
 and the plan that it links.
 
 To propose a new task for the plan, use the [task form](https://github.com/axiotypic/axiotypic-dotnet/issues/new?template=task.yml).
+A maintainer then links it to its stream, records what blocks it and adds the `task` label. After that, it appears in
+the list of ready tasks.
 
 ## 2. Assign it
 
