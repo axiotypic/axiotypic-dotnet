@@ -42,20 +42,26 @@ use the shared failures:
 - `ServiceUnavailableOutcome`
 
 Every case carries a list of [notifications](https://github.com/axiotypic/axiotypic-dotnet/blob/main/outcomes/src/Axiotypic.Notifications/README.md).
-A successful case can hold warnings but not errors.
+A successful case can hold warnings but not errors: giving it one throws an `ArgumentException`.
+
+Every case also gets a new `ResultId`, which counts in equality. Two calls to `new NotFoundOutcome()` therefore
+return outcomes that are not equal. To compare only the case, use a type pattern such as `is NotFoundOutcome`.
 
 ## The common view
 
-For a `partial` union that implements `IOutcomeUnion`, the generator in this package adds `AsOutcome`. It
-returns the selected case as an `Outcome`, so shared code can read `IsSuccess` and `Notifications` without
-knowing the union.
+For a `partial` union that implements `IOutcomeUnion`, the generator in this package adds `AsOutcome`, unless the
+union declares it. It returns the selected case as an `Outcome`, so shared code can read `IsSuccess` and
+`Notifications` without knowing the union. A `default` union has no case, and `AsOutcome` throws an
+`InvalidOperationException` for it.
 
-A `default` union has no case, and `AsOutcome` throws an `InvalidOperationException` for it. Use unions within
-a process. They have no serialized form of their own.
+The generator checks the cases of every union that implements the contract, even one that declares `AsOutcome`.
+
+Map an outcome to a response type before you send it to a client. `JsonSerializer` writes a union as its selected
+case, with the `ResultId` and every notification, and cannot read a union of several records back.
 
 | Diagnostic | Meaning |
 | --- | --- |
-| `AXOG0001` | The union or a type that contains it is not `partial`, or is `file`-scoped |
+| `AXOG0001` | The union needs an `AsOutcome`, but it or a type that contains it is not `partial`, or is `file`-scoped |
 | `AXOG0002` | A case is not a sealed record that inherits the success or failure base |
 
 ## Use your own contract
