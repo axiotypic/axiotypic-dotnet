@@ -71,7 +71,8 @@ public sealed class FourierPlan
     /// <summary>Number of complex values in the input and output.</summary>
     public int Length { get; }
 
-    /// <summary>Precomputes a plan for a positive length whose radix-2 workspace fits in an array.</summary>
+    /// <summary>Precomputes a plan for a transform of 1 to 2^29 values.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The length is less than 1 or more than 2^29.</exception>
     public static FourierPlan Create(int length)
     {
         ValidateLength(length);
@@ -103,10 +104,11 @@ public sealed class FourierPlan
     internal static void ValidateLength(int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
-        // The largest power of two representable as a positive Int32 is 2^30.
-        if (!BitOperations.IsPow2(length) && length > 1 << 29)
+        // A longer signal has more real and imaginary parts than one span of doubles can hold, or needs a
+        // convolution longer than 2^30, the largest power of two in an Int32.
+        if (length > 1 << 29)
         {
-            throw new ArgumentOutOfRangeException(nameof(length), "The convolution needs more than 2^30 elements.");
+            throw new ArgumentOutOfRangeException(nameof(length), "A complex transform can have at most 2^29 values.");
         }
     }
 
