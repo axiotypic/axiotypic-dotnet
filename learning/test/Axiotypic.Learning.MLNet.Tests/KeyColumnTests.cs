@@ -1,0 +1,90 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Microsoft.ML;
+using Microsoft.ML.Data;
+
+namespace Axiotypic.Learning.MLNet;
+
+public sealed class KeyColumnTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void AMissingKeyIsNullAndTheFirstLabelIsZero()
+    {
+        // ML.NET learns the labels from the first view. It gives key 0 to a text that it did not see there.
+        var context = new MLContext(seed: 1);
+        var training = context.Data.LoadFromEnumerable([new Named("b"), new Named("a"), new Named("b")]);
+        var transform = context.Transforms.Conversion.MapValueToKey("Key", nameof(Named.Text)).Fit(training);
+        var view = transform.Transform(context.Data.LoadFromEnumerable([new Named("a"), new Named("?"), new Named("b")]));
+        Assert.Equal([2, 0, 1], Example.Column<uint>(view, "Key"));
+
+        var keys = KeyColumn.Read(view, "Key", Token);
+
+        Assert.Equal(["b", "a"], keys.Labels);
+        Assert.Equal([1, null, 0], keys.Rows);
+        Assert.Throws<OperationCanceledException>(() => KeyColumn.Read(view, "Key", new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
+    public void MLNetReadsTheKeysBack()
+    {
+        var context = new MLContext(seed: 1);
+        var view = new KeyColumn(["b", "a"], [1, null, 0]).ToDataView("Key");
+
+        Assert.Equal([2, 0, 1], Example.Column<uint>(view, "Key"));
+        var text = context.Transforms.Conversion.MapKeyToValue("Text", "Key").Fit(view).Transform(view);
+        Assert.Equal(["a", "", "b"], Example.Column<string>(text, "Text").Select(value => value ?? ""));
+        var slots = context.Transforms.Conversion.MapKeyToVector("Slots", "Key").Fit(view).Transform(view);
+        Assert.Equal([[0, 1], [0, 0], [1, 0]], Example.Vectors<float>(slots, "Slots"));
+
+        var again = KeyColumn.Read(view, "Key", Token);
+        Assert.Equal(["b", "a"], again.Labels);
+        Assert.Equal([1, null, 0], again.Rows);
+    }
+
+    [Theory]
+    [InlineData(DataKind.Byte)]
+    [InlineData(DataKind.UInt16)]
+    [InlineData(DataKind.UInt32)]
+    [InlineData(DataKind.UInt64)]
+    public void EveryKeyTypeIsRead(DataKind kind)
+    {
+        Func<int, ArrayColumn> create = kind switch
+        {
+            DataKind.Byte => count => Column(typeof(byte), count, (int row, ref byte value) => value = (byte)row),
+            DataKind.UInt16 => count => Column(typeof(ushort), count, (int row, ref ushort value) => value = (ushort)row),
+            DataKind.UInt32 => count => Column(typeof(uint), count, (int row, ref uint value) => value = (uint)row),
+            _ => count => Column(typeof(ulong), count, (int row, ref ulong value) => value = (ulong)row),
+        };
+
+        Assert.Equal([null, 0, 1], KeyColumn.Read(new ArrayDataView(3, [create(2)]), "Key", Token).Rows);
+
+        // A key above the number of labels has no meaning.
+        Assert.Throws<InvalidDataException>(() => KeyColumn.Read(new ArrayDataView(4, [create(2)]), "Key", Token));
+
+        static ArrayColumn Column<T>(Type type, int count, RowGetter<T> getter)
+        {
+            var annotations = new DataViewSchema.Annotations.Builder();
+            DataViews.AddNames(annotations, "KeyValues", [.. Enumerable.Range(0, count).Select(label => $"label {label}")]);
+            return ArrayColumn.Create("Key", new KeyDataViewType(type, count), getter, annotations.ToAnnotations());
+        }
+    }
+
+    [Fact]
+    public void AColumnWithoutKeysOrLabelsIsRefused()
+    {
+        var unlabeled = new ArrayDataView(1, [ArrayColumn.Create("Key", new KeyDataViewType(typeof(uint), 2),
+            (int _, ref uint value) => value = 1)]);
+
+        Assert.Throws<ArgumentException>(() => KeyColumn.Read(unlabeled, "Key", Token));
+        Assert.Throws<ArgumentException>(() => KeyColumn.Read(DataViews.FromMatrix(Example.Matrix), "Features", Token));
+        Assert.Throws<ArgumentException>(() => new KeyColumn([], []));
+        Assert.Throws<ArgumentException>(() => new KeyColumn(["a", "a"], [0]));
+        Assert.Throws<ArgumentException>(() => new KeyColumn(["a"], [1]));
+        Assert.Empty(KeyColumn.Read(new KeyColumn(["a"], []).ToDataView("Key"), "Key", Token).Rows);
+    }
+
+    private sealed record Named(string Text);
+}
