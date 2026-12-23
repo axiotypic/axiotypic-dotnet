@@ -98,6 +98,22 @@ public sealed class OutcomeUnionGeneratorTests
         Assert.Equal(expected, diagnostic.Location.SourceTree!.GetText(Token).ToString(diagnostic.Location.SourceSpan));
     }
 
+    [Theory]
+    [InlineData("public partial union Choice(NotFoundOutcome) : IOutcomeUnion { public Outcome AsOutcome => (Outcome)Value!; }")]
+    [InlineData("public union Choice(NotFoundOutcome) : IOutcomeUnion { public Outcome AsOutcome => (Outcome)Value!; }")]
+    [InlineData("""
+        public partial union Choice(NotFoundOutcome) : IOutcomeUnion;
+        public partial union Choice { public Outcome AsOutcome => (Outcome)Value!; }
+        """)]
+    public void Leaves_a_union_that_declares_AsOutcome_alone(string declaration)
+    {
+        var (output, generator) = Compile("using Axiotypic.Outcomes; " + declaration);
+
+        Assert.Empty(generator.Diagnostics);
+        Assert.Empty(generator.GeneratedTrees);
+        Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
     [Fact]
     public void Duplicate_case_lists_do_not_break_other_unions()
     {

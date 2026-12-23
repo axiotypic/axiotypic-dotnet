@@ -66,6 +66,12 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
             return null;
         }
 
+        // A union that declares the property itself needs no other.
+        if (!symbol.GetMembers("AsOutcome").IsEmpty)
+        {
+            return null;
+        }
+
         // While a union is being edited, more than one part may list cases. Let the compiler
         // diagnose that error without submitting the same hint name twice and losing all output.
         if (symbol.DeclaringSyntaxReferences.Length > 1)

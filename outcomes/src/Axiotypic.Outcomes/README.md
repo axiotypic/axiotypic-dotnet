@@ -46,9 +46,9 @@ A successful case can hold warnings but not errors.
 
 ## The common view
 
-For a `partial` union that implements `IOutcomeUnion`, the generator in this package adds `AsOutcome`. It
-returns the selected case as an `Outcome`, so shared code can read `IsSuccess` and `Notifications` without
-knowing the union.
+For a `partial` union that implements `IOutcomeUnion`, the generator in this package adds `AsOutcome`, unless the
+union declares it. It returns the selected case as an `Outcome`, so shared code can read `IsSuccess` and
+`Notifications` without knowing the union.
 
 A `default` union has no case, and `AsOutcome` throws an `InvalidOperationException` for it. Use unions within
 a process. They have no serialized form of their own.
