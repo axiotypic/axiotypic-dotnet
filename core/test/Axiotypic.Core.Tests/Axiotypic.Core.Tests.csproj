@@ -6,6 +6,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Using Include="Axiotypic.Testing" />
     <ProjectReference Include="../../src/Axiotypic.Core/Axiotypic.Core.csproj" />
     <Using Include="System.Globalization" />
   </ItemGroup>

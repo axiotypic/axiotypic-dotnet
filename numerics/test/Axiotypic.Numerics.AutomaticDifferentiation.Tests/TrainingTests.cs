@@ -144,7 +144,7 @@ public sealed class TrainingTests
         var parameters = Enumerable.Repeat(1d, plan.ParameterLength).ToArray();
         double Run() => plan.Forward(inputs, parameters, workspace).Backward().Parameters[0];
         Assert.Equal(72, Run());
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         double sum = 0;
         for (var i = 0; i < 100; i++)
         {

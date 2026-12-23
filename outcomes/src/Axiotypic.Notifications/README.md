@@ -31,6 +31,8 @@ case-insensitive name or the corresponding integer from 0 to 5. Missing or inval
 `JsonException`.
 
 Codes and levels use their own converters, so generated JSON schemas and OpenAPI documents leave their types
-open. Describe them with a schema transformer if your clients need the details.
+open. In ASP.NET Core, add
+[Axiotypic.OpenApi](https://github.com/axiotypic/axiotypic-dotnet/blob/main/openapi/src/Axiotypic.OpenApi/README.md)
+to describe them.
 
 `AddDebug` and `AddTrace` are compiled only into callers that define `DEBUG`.

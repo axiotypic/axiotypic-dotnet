@@ -13,12 +13,12 @@ namespace Axiotypic.Collections.Generic;
 /// Equality and hashing depend on the stored entries, independently of each dictionary's lookup or sort comparer.
 /// Iteration order is ignored, but the number of occurrences of each equal key/value pair matters.
 /// For example, string keys "a" and "A" are distinct even in case-insensitive dictionaries.
-/// Comparisons take expected linear time; dictionaries with custom comparers or unknown implementations
-/// may also require linear temporary storage.
+/// Comparisons take expected linear time. Dictionaries that are sorted, have custom comparers or are of an unknown
+/// type can also need temporary storage for the entries that follow the first difference in their order.
 /// </remarks>
 /// <typeparam name="TKey">The dictionary key type.</typeparam>
 /// <typeparam name="TValue">The dictionary value type.</typeparam>
-public class DictionaryEqualityComparer<TKey, TValue>
+public sealed class DictionaryEqualityComparer<TKey, TValue>
     : IEqualityComparer<IReadOnlyDictionary<TKey, TValue>>,
       IEqualityComparer<IDictionary<TKey, TValue>>
     where TKey : notnull
@@ -79,8 +79,8 @@ public class DictionaryEqualityComparer<TKey, TValue>
         }
 
         // Both sources must have unique keys under default equality before lookup can match their entries.
-        var dictionaryX = GetDictionary(x);
-        var dictionaryY = GetDictionary(y);
+        var dictionaryX = BackingDictionary.Find(x);
+        var dictionaryY = BackingDictionary.Find(y);
         if (dictionaryX is not null && dictionaryY is not null)
         {
             if (UsesDefaultKeyEquality(dictionaryX.Comparer) && UsesDefaultKeyEquality(dictionaryY.Comparer))
@@ -104,21 +104,43 @@ public class DictionaryEqualityComparer<TKey, TValue>
             }
         }
 
+        return EqualsInAnyOrder(x, y, count);
+    }
+
+    private bool EqualsInAnyOrder(IEnumerable<KeyValuePair<TKey, TValue>> x, IEnumerable<KeyValuePair<TKey, TValue>> y, int count)
+    {
+        using var left = x.GetEnumerator();
+        using var right = y.GetEnumerator();
+
+        // Skip the entries that match in order. Sorted dictionaries that are equal usually match throughout,
+        // and then need no storage. The & makes both sides advance, even when the left one has ended.
+        bool hasLeft, hasRight;
+        while ((hasLeft = left.MoveNext()) & (hasRight = right.MoveNext()) && _entryComparer.Equals(left.Current, right.Current))
+        {
+            count--;
+        }
+
+        if (!hasLeft || !hasRight)
+        {
+            return hasLeft == hasRight;
+        }
+
         // A source comparer may distinguish keys that default equality considers equal. Count whole entries
         // so neither repeated keys nor repeated key/value pairs can match the same occurrence twice.
         // Update each count by reference before the next insertion; keep zero counts to avoid removal lookups.
-        var entries = new Dictionary<KeyValuePair<TKey, TValue>, int>(count, _entryComparer);
+        var entries = new Dictionary<KeyValuePair<TKey, TValue>, int>(Math.Max(count, 0), _entryComparer);
         var remaining = 0;
-        foreach (var entry in x)
+        do
         {
-            ref var occurrences = ref CollectionsMarshal.GetValueRefOrAddDefault(entries, entry, out _);
+            ref var occurrences = ref CollectionsMarshal.GetValueRefOrAddDefault(entries, left.Current, out _);
             occurrences++;
             remaining++;
         }
+        while (left.MoveNext());
 
-        foreach (var entry in y)
+        do
         {
-            ref var occurrences = ref CollectionsMarshal.GetValueRefOrNullRef(entries, entry);
+            ref var occurrences = ref CollectionsMarshal.GetValueRefOrNullRef(entries, right.Current);
             if (Unsafe.IsNullRef(ref occurrences) || occurrences == 0)
             {
                 return false;
@@ -127,6 +149,7 @@ public class DictionaryEqualityComparer<TKey, TValue>
             occurrences--;
             remaining--;
         }
+        while (right.MoveNext());
 
         return remaining == 0;
     }
@@ -147,18 +170,6 @@ public class DictionaryEqualityComparer<TKey, TValue>
         }
 
         return true;
-    }
-
-    private static Dictionary<TKey, TValue>? GetDictionary(IEnumerable<KeyValuePair<TKey, TValue>> source)
-    {
-        // Subclasses can reimplement the dictionary interfaces with a different view of the entries.
-        return source switch
-        {
-            Dictionary<TKey, TValue> value when value.GetType() == typeof(Dictionary<TKey, TValue>) => value,
-            ValueDictionary<TKey, TValue> value => value.InnerDictionary,
-            ReadOnlyValueDictionary<TKey, TValue> value when value.GetType() == typeof(ReadOnlyValueDictionary<TKey, TValue>) => value.InnerDictionary,
-            _ => null
-        };
     }
 
     private static bool UsesDefaultKeyEquality(IEqualityComparer<TKey> comparer)

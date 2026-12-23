@@ -248,7 +248,7 @@ public sealed class StochasticOptimizerTests
             var state = rule.Start<double>([1, 2, 3], [new(2), new(1, Frozen: true)]);
             double[] gradient = [3, -4, 9];
             state.Step(gradient, maxGradientNorm: 1);
-            var before = GC.GetAllocatedBytesForCurrentThread();
+            var before = AllocationCounter.Start();
             for (var i = 0; i < 100; i++)
             {
                 state.Step(gradient, maxGradientNorm: 1);
