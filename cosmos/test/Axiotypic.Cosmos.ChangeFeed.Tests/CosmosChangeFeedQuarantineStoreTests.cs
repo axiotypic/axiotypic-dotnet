@@ -217,6 +217,38 @@ public sealed class CosmosChangeFeedQuarantineStoreTests : IDisposable
     }
 
     [Theory]
+    [InlineData("database", "\"another\"")]
+    [InlineData("container", "\"another\"")]
+    [InlineData("partition", "\"another\"")]
+    [InlineData("id", "\"another\"")]
+    [InlineData("etag", "null")]
+    [InlineData("ts", "\"2026-08-01T10:00:01+00:00\"")]
+    [InlineData("document_type", "null")]
+    [InlineData("document_version", "2")]
+    public async Task RefusesARecordOfADifferentSource(string property, string json)
+    {
+        await QuarantineAsync(Record("plain", day: 1, leaseToken: "0"));
+
+        var stored = Assert.Single(_gateway.Read("quarantine"));
+        stored["source"]![property] = JsonNode.Parse(json);
+        _gateway.Write("quarantine", stored.ToJsonString());
+
+        await AssertRefusesAsync(Record("plain", day: 2, leaseToken: "0"));
+    }
+
+    [Fact]
+    public async Task RefusesARecordWithoutASource()
+    {
+        await QuarantineAsync(Record("plain", day: 1, leaseToken: "0"));
+
+        var stored = Assert.Single(_gateway.Read("quarantine"));
+        stored["source"] = null;
+        _gateway.Write("quarantine", stored.ToJsonString());
+
+        await AssertRefusesAsync(Record("plain", day: 2, leaseToken: "0"));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task RefusesAMatchingHashBesideADifferentDocument(bool leaveOutDocument)

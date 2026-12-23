@@ -272,7 +272,9 @@ public sealed class ChangeFeedBatchProcessor
         CancellationToken cancellationToken)
     {
         var now = _timeProvider.GetUtcNow();
-        var source = ShortenDocumentType(provenance);
+
+        // Cosmos limits the length of an id and a partition key value, but the type can be any text.
+        var source = provenance with { DocumentType = Shorten(provenance.DocumentType) };
 
         var record = CreateRecord(CanKeepDocument(document));
 
@@ -318,25 +320,6 @@ public sealed class ChangeFeedBatchProcessor
         return JsonSerializer
             .SerializeToUtf8Bytes(record, ChangeFeedJsonContext.Shared.QuarantinedChangeFeedItem)
             .Length;
-    }
-
-    // Cosmos limits the length of an id and a partition key value, but the type can be any text.
-    private static ChangeFeedItemProvenance ShortenDocumentType(ChangeFeedItemProvenance provenance)
-    {
-        return provenance.DocumentType is not { Length: > MaxTextLength }
-            ? provenance
-            : new ChangeFeedItemProvenance
-            {
-                DatabaseName = provenance.DatabaseName,
-                ContainerName = provenance.ContainerName,
-                Partition = provenance.Partition,
-                Id = provenance.Id,
-                ETag = provenance.ETag,
-                Timestamp = provenance.Timestamp,
-                DocumentType = Shorten(provenance.DocumentType),
-                DocumentVersion = provenance.DocumentVersion,
-                LeaseToken = provenance.LeaseToken,
-            };
     }
 
     private bool CanKeepDocument(JsonElement document)

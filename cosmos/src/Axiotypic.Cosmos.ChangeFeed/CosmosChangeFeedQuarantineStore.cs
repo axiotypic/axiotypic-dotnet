@@ -77,26 +77,14 @@ public sealed class CosmosChangeFeedQuarantineStore : IChangeFeedQuarantineStore
         return string.Equals(existing.Id, candidate.Id, StringComparison.Ordinal)
             && string.Equals(existing.Partition, candidate.Partition, StringComparison.Ordinal)
             && string.Equals(existing.Processor, candidate.Processor, StringComparison.Ordinal)
-            && Equivalent(existing.Source, candidate.Source)
+            && EquivalentSource(existing.Source, candidate.Source)
             && EquivalentDocument(existing, candidate);
     }
 
-    private static bool Equivalent(ChangeFeedItemProvenance? existing, ChangeFeedItemProvenance? candidate)
+    // A stored source can be null, whatever its type says. The lease can change between deliveries.
+    private static bool EquivalentSource(ChangeFeedItemProvenance? existing, ChangeFeedItemProvenance candidate)
     {
-        if (existing is null || candidate is null)
-        {
-            return existing is null && candidate is null;
-        }
-
-        // Not the lease, which can change between deliveries.
-        return string.Equals(existing.DatabaseName, candidate.DatabaseName, StringComparison.Ordinal)
-            && string.Equals(existing.ContainerName, candidate.ContainerName, StringComparison.Ordinal)
-            && string.Equals(existing.Partition, candidate.Partition, StringComparison.Ordinal)
-            && string.Equals(existing.Id, candidate.Id, StringComparison.Ordinal)
-            && string.Equals(existing.ETag, candidate.ETag, StringComparison.Ordinal)
-            && existing.Timestamp == candidate.Timestamp
-            && string.Equals(existing.DocumentType, candidate.DocumentType, StringComparison.Ordinal)
-            && existing.DocumentVersion == candidate.DocumentVersion;
+        return existing is not null && existing with { LeaseToken = candidate.LeaseToken } == candidate;
     }
 
     private static bool EquivalentDocument(

@@ -11,7 +11,7 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// <summary>
 /// Where a change feed item came from. It holds enough to find the source document again.
 /// </summary>
-public sealed class ChangeFeedItemProvenance
+public sealed record ChangeFeedItemProvenance
 {
     /// <summary>
     /// The partition value recorded when the source document's partition key could not be read.
