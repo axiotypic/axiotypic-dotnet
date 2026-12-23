@@ -292,6 +292,22 @@ public sealed class ChangeFeedBatchProcessorTests
     }
 
     [Fact]
+    public async Task WaitsBeforeEachRetry()
+    {
+        _options.RetryDelay = TimeSpan.FromHours(1);
+        _options.MaxRetryDelay = TimeSpan.FromHours(1);
+        _ = _itemProcessor.ThenThrows(new TimeoutException()).ThenThrows(new TimeoutException());
+        var time = new ImpatientTimeProvider();
+
+        await CreateBatchProcessor(timeProvider: time).ProcessBatchAsync(
+            _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], TestContext.Current.CancellationToken);
+
+        // Each delay is random, but the chance that one is zero is less than 1 in 3 million.
+        Assert.Equal(2, time.Delays.Count);
+        Assert.All(time.Delays, delay => Assert.InRange(delay, TimeSpan.FromMilliseconds(1), _options.MaxRetryDelay));
+    }
+
+    [Fact]
     public async Task RecordsEveryAttemptWithTheFirstAndLastFailure()
     {
         _ = _itemProcessor
@@ -342,6 +358,22 @@ public sealed class ChangeFeedBatchProcessorTests
         Assert.Null(record.Document);
         Assert.NotNull(record.DocumentHash);
         Assert.Equal("order-1", record.Source.Id);
+    }
+
+    // Cosmos accepts an item of up to 2 MB, and adds properties of its own to it.
+    [Theory]
+    [InlineData(1_990_000, true)]
+    [InlineData(2_000_000, false)]
+    public async Task LeavesOutADocumentThatWouldMakeTheRecordTooLarge(int length, bool kept)
+    {
+        _options.MaxQuarantinedDocumentBytes = int.MaxValue;
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+
+        await RunAsync(JsonElement.Parse($$"""{ "id": "large", "partition": "p", "note": "{{new string('n', length)}}" }"""));
+
+        var record = Assert.Single(_quarantine.Items);
+        Assert.Equal(kept, record.Document.HasValue);
+        Assert.Equal(!kept, record.DocumentTruncated);
     }
 
     [Theory]
@@ -591,7 +623,8 @@ public sealed class ChangeFeedBatchProcessorTests
 
     private ChangeFeedBatchProcessor CreateBatchProcessor(
         IChangeFeedFailureClassifier? classifier = null,
-        IChangeFeedMetrics? metrics = null)
+        IChangeFeedMetrics? metrics = null,
+        TimeProvider? timeProvider = null)
     {
         return new ChangeFeedBatchProcessor(
             ProcessorName,
@@ -599,8 +632,22 @@ public sealed class ChangeFeedBatchProcessorTests
             _quarantine,
             classifier ?? ChangeFeedFailureClassifier.Default,
             metrics ?? _metrics,
-            TimeProvider.System,
+            timeProvider ?? TimeProvider.System,
             NullLogger.Instance);
+    }
+
+    /// <summary>
+    /// Records each delay, and does not wait for it.
+    /// </summary>
+    private sealed class ImpatientTimeProvider : TimeProvider
+    {
+        public List<TimeSpan> Delays { get; } = [];
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Delays.Add(dueTime);
+            return base.CreateTimer(callback, state, TimeSpan.Zero, period);
+        }
     }
 
     private sealed class Contrary : IChangeFeedFailureClassifier

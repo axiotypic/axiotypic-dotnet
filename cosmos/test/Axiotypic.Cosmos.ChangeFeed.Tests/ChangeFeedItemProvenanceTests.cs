@@ -76,6 +76,14 @@ public sealed class ChangeFeedItemProvenanceTests
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1), provenance.Timestamp);
     }
 
+    [Theory]
+    [InlineData("""{ "id": "first", "id": "last" }""")]
+    [InlineData("""{ "id": "first", "id": "last", "\uD800": 0 }""")]
+    public void ReadsTheLastOfTwoPropertiesWithOneName(string json)
+    {
+        Assert.Equal("last", Read(json)?.Id);
+    }
+
     [Fact]
     public void ReturnsNullWithoutAnIdWhenAPropertyNameCannotBeDecoded()
     {

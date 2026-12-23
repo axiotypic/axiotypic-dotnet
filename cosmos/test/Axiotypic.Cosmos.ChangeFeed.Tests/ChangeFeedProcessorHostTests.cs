@@ -357,6 +357,28 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
     }
 
     [Fact]
+    public async Task StartsFromTheBeginning()
+    {
+        _gateway.Write("orders", """{ "id": "before", "partition": "customer-1", "_ts": 1700000000 }""");
+
+        using var host = TestHost.Create(_client, options => options.StartFromBeginning = true);
+
+        Assert.Equal(["before"], (await RunUntilAsync(host, r => !r.Items.IsEmpty)).Ids);
+    }
+
+    [Fact]
+    public async Task ReadsAnIdleFeedAtThePollInterval()
+    {
+        using var host = TestHost.Create(_client, options => options.PollInterval = TimeSpan.FromMilliseconds(20));
+        var started = TimeProvider.System.GetTimestamp();
+
+        _ = await RunUntilAsync(host, _ => FeedReads() > 6);
+
+        // The SDK's default is five seconds, which would make this at least 30.
+        Assert.InRange(TimeProvider.System.GetElapsedTime(started), TimeSpan.Zero, TimeSpan.FromSeconds(25));
+    }
+
+    [Fact]
     public async Task StartsFromTheStartTime()
     {
         _gateway.Write("orders", """{ "id": "before", "partition": "customer-1", "_ts": 1700000000 }""");
@@ -469,6 +491,22 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
 
         Assert.Equal("order-1", Assert.Single(store.Items).Source.Id);
         Assert.Empty(_gateway.Read("quarantine"));
+    }
+
+    [Fact]
+    public async Task UsesTheClassifierRegisteredForEveryProcessor()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+
+        using var host = TestHost.Create(_client, configureServices: services => services
+            .AddSingleton<IChangeFeedFailureClassifier, EverythingIsPermanent>());
+
+        host.Services.GetRequiredService<ItemRecorder>().Handle = (_, _) => throw new TimeoutException();
+
+        var recorder = await RunUntilAsync(host, r => _gateway.Read("quarantine").Count == 1 || r.Items.Count > 1);
+
+        _ = Assert.Single(recorder.Items);
+        _ = Assert.Single(_gateway.Read("quarantine"));
     }
 
     [Fact]
