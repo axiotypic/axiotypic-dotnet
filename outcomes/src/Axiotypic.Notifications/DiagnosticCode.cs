@@ -5,7 +5,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Notifications.Text.Json.Serialization;
-using CommunityToolkit.HighPerformance.Buffers;
 
 namespace Axiotypic.Notifications;
 
@@ -61,7 +60,8 @@ public readonly struct DiagnosticCode
     /// </remarks>
     private readonly string? _code;
 
-    private static readonly StringPool s_pool = new(512);
+    // The last text read into each slot. Threads share it without a lock, and a race only makes another copy.
+    private static readonly string?[] s_recent = new string?[512];
 
     /// <summary>
     /// Initializes a <see cref="DiagnosticCode"/> from a string.
@@ -90,8 +90,7 @@ public readonly struct DiagnosticCode
     /// <see cref="MaxLength"/> or shorter than <see cref="MinLength"/> or if <paramref name="code"/>
     /// does not start with 3 or 4 upper case ASCII characters and then 6-8 ASCII digits.</exception>
     /// <remarks>
-    /// If the same span of characters is already pooled, then no new copy is made. Otherwise a copy of
-    /// the characters is made and pooled.
+    /// Recent codes are kept, and the span is copied only if its text is not among them.
     /// </remarks>
     public DiagnosticCode(ReadOnlySpan<char> code) : this(code, false)
     {
@@ -104,7 +103,20 @@ public readonly struct DiagnosticCode
             EnsureValidCode(code);
         }
 
-        _code = s_pool.GetOrAdd(code);
+        _code = GetText(code);
+    }
+
+    private static string GetText(ReadOnlySpan<char> code)
+    {
+        ref var slot = ref s_recent[(uint)string.GetHashCode(code, StringComparison.Ordinal) % (uint)s_recent.Length];
+        var text = slot;
+        if (text is null || !code.SequenceEqual(text))
+        {
+            text = code.ToString();
+            slot = text;
+        }
+
+        return text;
     }
 
     /// <summary>
