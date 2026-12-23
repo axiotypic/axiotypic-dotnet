@@ -7,12 +7,12 @@ namespace Axiotypic.Numerics.DifferentialEquations;
 
 internal sealed class OdeEventTracker
 {
-    // Resolve the crossing down to adjacent representable times. An absolute
+    // Resolve the crossing to about one spacing of doubles at its time. An absolute
     // tolerance in ordinary time units could consume an entire short step.
     private static readonly ScalarSolverOptions s_rootOptions = new()
     {
         AbsoluteTolerance = double.Epsilon,
-        RelativeTolerance = 0,
+        RelativeTolerance = DenseMatrix.MachineEpsilon,
         // Close to time zero, a bracket can take over 1,000 bisections to become that narrow.
         MaxIterations = 5000,
         MaxEvaluations = 5000,

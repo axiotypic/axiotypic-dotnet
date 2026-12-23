@@ -118,6 +118,32 @@ public sealed class EventTests
     }
 
     [Theory]
+    [InlineData(OdeMethod.RK4)]
+    [InlineData(OdeMethod.RK23)]
+    [InlineData(OdeMethod.RK45)]
+    public void ASimpleCrossingTakesFewEventCallsToTheNearestTime(OdeMethod method)
+    {
+        var calls = 0;
+        var result = Ode.Solve(static (_, y, dy) => (dy[0], dy[1]) = (y[1], -y[0]), 0, [1, 0], 40, new()
+        {
+            Method = method,
+            InitialStep = method == OdeMethod.RK4 ? 0.0625 : 0,
+            Events = [new((_, y) =>
+            {
+                calls++;
+                return y[0];
+            })],
+        });
+        Assert.Equal(13, result.Events.Count);
+        Assert.InRange(calls - 1 - result.AcceptedSteps, 13, 13 * 8);
+        foreach (var hit in result.Events)
+        {
+            // The slope is at most one, so one spacing of doubles in time bounds the residual.
+            Assert.Equal(0, hit.State[0], Math.BitIncrement(hit.Time) - hit.Time + 1e-16);
+        }
+    }
+
+    [Theory]
     [InlineData(0, 1e-280, 4e-281)]
     [InlineData(1e13, 1, 0.0625)]
     public void EventLocationResolvesShortBracketsAtDifferentTimeScales(double start, double step, double offset)
