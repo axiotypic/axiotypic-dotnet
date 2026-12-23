@@ -87,9 +87,10 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task DoesNotReportABatchThatAShutdownStopsAsAnError(bool asAnotherException)
+    [InlineData("cancellation")]
+    [InlineData("another exception")]
+    [InlineData("nothing")]
+    public async Task DoesNotReportABatchThatAShutdownStopsAsAnError(string throws)
     {
         _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
         var metrics = new RecordingChangeFeedMetrics();
@@ -105,9 +106,12 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
             {
                 await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (asAnotherException)
+            catch (OperationCanceledException) when (throws is not "cancellation")
             {
-                throw new IOException("Operation cancelled by user.");
+                if (throws is "another exception")
+                {
+                    throw new IOException("Operation cancelled by user.");
+                }
             }
         };
 

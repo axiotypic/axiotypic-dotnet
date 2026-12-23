@@ -78,7 +78,7 @@ public sealed class ChangeFeedBatchProcessor
     /// <param name="leaseToken">The lease that the batch was delivered under.</param>
     /// <param name="changes">The delivered documents, as raw JSON.</param>
     /// <param name="cancellationToken">Canceled when the host shuts down or loses the lease. The batch is then
-    /// abandoned, and is not counted as failed.</param>
+    /// abandoned, even if its last item was processed, and is not counted as failed.</param>
     /// <returns>A task that completes when the batch can be checkpointed. If it fails, the batch must be
     /// delivered again.</returns>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled. If that
@@ -96,11 +96,14 @@ public sealed class ChangeFeedBatchProcessor
 
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             foreach (var document in changes)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-
                 await ProcessItemAsync(itemProcessor, document, leaseToken, cancellationToken).ConfigureAwait(false);
+
+                // After the last item too. The quarantine store can return without storing a record when it is canceled.
+                cancellationToken.ThrowIfCancellationRequested();
             }
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
@@ -145,6 +148,10 @@ public sealed class ChangeFeedBatchProcessor
         {
             var exception = await TryProcessAsync(itemProcessor, item, cancellationToken).ConfigureAwait(false);
 
+            // Before the result is used. The item processor can return early when it is canceled, and some clients
+            // report a cancellation as an exception of their own.
+            cancellationToken.ThrowIfCancellationRequested();
+
             if (exception is null)
             {
                 _metrics.RecordProcessed(_processorName);
@@ -161,10 +168,6 @@ public sealed class ChangeFeedBatchProcessor
 
                 return;
             }
-
-            // Whatever the item processor threw, it can be the result of the cancellation. Some clients report one
-            // as an exception of their own.
-            cancellationToken.ThrowIfCancellationRequested();
 
             // The item processor's own classification comes before the classifier's.
             var kind = exception is ChangeFeedItemException classified

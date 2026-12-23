@@ -489,6 +489,44 @@ public sealed class ChangeFeedBatchProcessorTests
         Assert.Equal(0, _metrics.BatchesFailed);
     }
 
+    // It can have stopped before the item was finished.
+    [Fact]
+    public async Task AbandonsTheBatchWhenTheItemProcessorReturnsAfterCancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+
+        _itemProcessor.Fallback = _ =>
+        {
+            cancellation.Cancel();
+            return null;
+        };
+
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => CreateBatchProcessor().ProcessBatchAsync(
+                _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], cancellation.Token));
+
+        Assert.Equal(0, _metrics.Processed);
+        Assert.Equal(0, _metrics.BatchesProcessed);
+        Assert.Equal(0, _metrics.BatchesFailed);
+    }
+
+    [Theory]
+    [InlineData("""{ "id": "order-1", "partition": "customer-1" }""")]
+    [InlineData("""{ "partition": "customer-1" }""")]
+    public async Task AbandonsTheBatchWhenTheQuarantineStoreReturnsAfterCancellation(string json)
+    {
+        using var cancellation = new CancellationTokenSource();
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        _quarantine.Storing = cancellation.Cancel;
+
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => CreateBatchProcessor().ProcessBatchAsync(
+                _itemProcessor, LeaseToken, [JsonElement.Parse(json)], cancellation.Token));
+
+        Assert.Equal(0, _metrics.BatchesProcessed);
+        Assert.Equal(0, _metrics.BatchesFailed);
+    }
+
     [Fact]
     public async Task DoesNotQuarantineAnItemAfterCancellation()
     {
