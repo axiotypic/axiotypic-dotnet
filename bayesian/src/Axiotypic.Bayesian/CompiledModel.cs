@@ -150,14 +150,14 @@ public sealed partial class CompiledModel : ILogDensity
 
     /// <summary>Evaluates with a private pooled workspace, safe for simultaneous calls.</summary>
     public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
-        => EvaluatePooled(position, gradient, initializing: false);
+        => EvaluatePooled(position, gradient, out _);
 
-    internal double EvaluatePooled(ReadOnlySpan<double> position, Span<double> gradient, bool initializing)
+    internal double EvaluatePooled(ReadOnlySpan<double> position, Span<double> gradient, out Rejection rejection)
     {
         var buffer = ArrayPool<double>.Shared.Rent(WorkspaceLength);
         try
         {
-            return EvaluateCore(position, gradient, buffer.AsSpan(0, WorkspaceLength), initializing);
+            return EvaluateCore(position, gradient, buffer.AsSpan(0, WorkspaceLength), out rejection);
         }
         finally
         {
@@ -171,9 +171,10 @@ public sealed partial class CompiledModel : ILogDensity
     /// position, returning negative infinity and filling the gradient with NaN.
     /// </remarks>
     public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient, Span<double> workspace)
-        => EvaluateCore(position, gradient, workspace, initializing: false);
+        => EvaluateCore(position, gradient, workspace, out _);
 
-    private double EvaluateCore(ReadOnlySpan<double> position, Span<double> gradient, Span<double> workspace, bool initializing)
+    private double EvaluateCore(ReadOnlySpan<double> position, Span<double> gradient, Span<double> workspace,
+        out Rejection rejection)
     {
         if (position.Length != CoordinateCount)
         {
@@ -198,12 +199,7 @@ public sealed partial class CompiledModel : ILogDensity
             step.Forward(position, values, output);
             if (!VectorKernels.AllFinite(output))
             {
-                // A bad proposal is a rejection. A bad starting point needs an actionable error.
-                if (initializing && step.Node.Process is { } process)
-                {
-                    throw new ArgumentException(process.FailureMessage);
-                }
-
+                rejection = new Rejection(FiniteDensity: false, step.Node.Process);
                 return Reject(gradient);
             }
         }
@@ -215,8 +211,10 @@ public sealed partial class CompiledModel : ILogDensity
             _steps[i].Reverse(values, derivatives, gradient);
         }
 
+        rejection = default;
         if (!VectorKernels.AllFinite(gradient))
         {
+            rejection = new Rejection(FiniteDensity: true, Process: null);
             return Reject(gradient);
         }
 

@@ -67,9 +67,10 @@ because a second pass corrects for the rounding of the mean. Adding the average 
 would correct the mean too. Decide whether posterior summaries should do so before setting tolerances for the harder
 NIST datasets.
 
-The starting points matter. By default every chain starts at zero, which is too far away at these offsets. With the
-default, the posterior standard deviation came out as 0.45 at 1e8 and 47,000 at 1e12. R-hat stayed near 1 in both runs,
-so it did not reveal the failure.
+The starting points matter. The trial also started every chain at zero, which is too far away at these offsets. The
+posterior standard deviation then came out as 0.45 at 1e8 and 47,000 at 1e12. R-hat stayed near 1 in both runs, so it did
+not reveal the failure. By default each chain now starts at a random point within 2 of zero, which is just as far from
+the data. Pass `initialPositions` near the data for these fits.
 
 ## Work in priority order
 

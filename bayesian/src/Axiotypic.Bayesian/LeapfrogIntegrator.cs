@@ -61,17 +61,33 @@ public sealed class LeapfrogIntegrator
         ValidateMomentum(momentum);
 
         var state = new LeapfrogState(this);
-        position.CopyTo(state.TrialPosition);
-        momentum.CopyTo(state.TrialMomentum);
-        var logDensity = _target is CompiledModel model
-            ? model.EvaluatePooled(state.TrialPosition, state.TrialGradient, initializing: true)
-            : EvaluateTrial(state);
-        if (!CommitIfFinite(state, logDensity))
+        if (!TryStart(state, position, momentum, out var rejection))
         {
-            throw new ArgumentException("The initial log density, gradient and Hamiltonian must all be finite.");
+            throw new ArgumentException(rejection.Process?.FailureMessage
+                ?? "The initial log density, gradient and Hamiltonian must all be finite.");
         }
 
         return state;
+    }
+
+    // The caller has checked both vectors. The rejection has a meaning only when this returns false.
+    internal bool TryStart(LeapfrogState state, ReadOnlySpan<double> position, ReadOnlySpan<double> momentum,
+        out Rejection rejection)
+    {
+        position.CopyTo(state.TrialPosition);
+        momentum.CopyTo(state.TrialMomentum);
+        double logDensity;
+        if (_target is CompiledModel model)
+        {
+            logDensity = model.EvaluatePooled(state.TrialPosition, state.TrialGradient, out rejection);
+        }
+        else
+        {
+            logDensity = EvaluateTrial(state);
+            rejection = new Rejection(double.IsFinite(logDensity), Process: null);
+        }
+
+        return CommitIfFinite(state, logDensity);
     }
 
     internal LeapfrogState WithMomentum(LeapfrogState source, ReadOnlySpan<double> momentum)
@@ -170,6 +186,10 @@ public sealed class LeapfrogIntegrator
         return true;
     }
 }
+
+// Why a target has no usable value at a position. A compiled model reports negative infinity and NaN for both causes,
+// so it says separately whether the density was finite and which Gaussian process failed, if one did.
+internal readonly record struct Rejection(bool FiniteDensity, GaussianProcessNode? Process);
 
 /// <summary>A trajectory endpoint with a consistent cached log density, gradient and energy.</summary>
 /// <remarks>Views are borrowed until the next step. Use <see cref="Copy()"/> to retain an independent endpoint.</remarks>
