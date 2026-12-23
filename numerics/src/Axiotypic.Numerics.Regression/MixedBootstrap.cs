@@ -29,10 +29,9 @@ public sealed partial class ParametricBootstrapTest
             MaxDegreeOfParallelism = maxDegreeOfParallelism,
         };
         cancellationToken.ThrowIfCancellationRequested();
-        if (reduced.Status != FitStatus.Success || full.Status != FitStatus.Success ||
-            reduced.Method != full.Method || reduced.Method == MixedModelMethod.RestrictedMaximumLikelihood)
+        if (reduced.Method != full.Method || reduced.Method == MixedModelMethod.RestrictedMaximumLikelihood)
         {
-            throw new ArgumentException("Supply successful Gaussian ML fits or Laplace fits for both models.");
+            throw new ArgumentException("Supply Gaussian ML fits or Laplace fits for both models.");
         }
 
         var small = reduced.Specification;
@@ -133,9 +132,9 @@ public sealed partial class ParametricBootstrapTest
             small = a.Status;
             var b = GeneralizedLinearMixedModel.Fit(full.Specification.WithResponse(response), reduced.Method, factorization: full.Factorization);
             large = b.Status;
-            if (small == FitStatus.Success && large == FitStatus.Success)
+            if (a.Value is MixedModelFit first && b.Value is MixedModelFit second)
             {
-                return new(small, large, MixedStatistic(a, b));
+                return new(small, large, MixedStatistic(first, second));
             }
         }
         catch (ArithmeticException)

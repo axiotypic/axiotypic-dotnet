@@ -66,11 +66,6 @@ public sealed class PairsBootstrap
     {
         ArgumentNullException.ThrowIfNull(fit);
         ArgumentOutOfRangeException.ThrowIfLessThan(replicates, 2);
-        if (fit.Status != FitStatus.Success)
-        {
-            throw new ArgumentException("Supply a successful fit.", nameof(fit));
-        }
-
         if (contrast is not null && contrast.Schema != fit.Schema)
         {
             throw new ArgumentException("Use a contrast from the fitted schema.", nameof(contrast));
@@ -165,7 +160,7 @@ public sealed class PairsBootstrap
         {
             var fit = GeneralizedLinearModel.Fit(spec.SelectRows(indices));
             status = fit.Status;
-            return new(status, status == FitStatus.Success ? Evaluate(fit, contrast) : null);
+            return new(status, fit.Value is RegressionFit refit ? Evaluate(refit, contrast) : null);
         }
         catch (ArithmeticException)
         {
