@@ -187,20 +187,41 @@ public sealed class OdeSolution
     }
 }
 
-// Contiguous blocks avoid per-step objects. The polynomial spans the original
-// step even if a terminal event shortened the interval on which it is valid.
-internal sealed class OdeHistory(double initialTime)
+// A step stores its length, the state at its start and its polynomial. The polynomial spans the original step even if
+// a terminal event shortened the interval on which it is valid. A single growing array would be copied each time it
+// fills and would end with unused space, so small steps share a block and large steps get one each.
+internal sealed class OdeHistory
 {
-    private readonly List<double> _data = [];
+    private const int BlockLength = 128;
 
-    internal List<double> Times { get; } = [initialTime];
+    private readonly List<double[]> _blocks = [];
+    private readonly int _dimension;
+    private readonly int _width;
+    private readonly int _stepsPerBlock;
+
+    internal OdeHistory(double initialTime, int dimension)
+    {
+        _dimension = dimension;
+        _width = 1 + (1 + OdeInterpolation.Width) * dimension;
+        _stepsPerBlock = Math.Max(1, BlockLength / _width);
+        Times = [initialTime];
+    }
+
+    internal List<double> Times { get; }
 
     internal void Append(double time, double h, ReadOnlySpan<double> state, ReadOnlySpan<double> coefficients)
     {
+        var index = Times.Count - 1;
+        if (index % _stepsPerBlock == 0)
+        {
+            _blocks.Add(new double[_stepsPerBlock * _width]);
+        }
+
+        var step = Step(index);
+        step[0] = h;
+        state.CopyTo(step[1..]);
+        coefficients.CopyTo(step[(1 + _dimension)..]);
         Times.Add(time);
-        _data.Add(h);
-        _data.AddRange(state);
-        _data.AddRange(coefficients);
     }
 
     internal void Evaluate(double time, Span<double> destination)
@@ -221,16 +242,17 @@ internal sealed class OdeHistory(double initialTime)
             }
         }
 
-        var n = destination.Length;
-        var width = 1 + (1 + OdeInterpolation.Width) * n;
-        var block = CollectionsMarshal.AsSpan(_data).Slice(lo * width, width);
-        var state = block.Slice(1, n);
+        ReadOnlySpan<double> step = Step(lo);
+        var state = step.Slice(1, _dimension);
         if (time == Times[lo])
         {
             state.CopyTo(destination);
             return;
         }
 
-        OdeInterpolation.Evaluate(time - Times[lo], block[0], state, block[(n + 1)..], destination);
+        OdeInterpolation.Evaluate(time - Times[lo], step[0], state, step[(1 + _dimension)..], destination);
     }
+
+    private Span<double> Step(int index) =>
+        _blocks[index / _stepsPerBlock].AsSpan(index % _stepsPerBlock * _width, _width);
 }

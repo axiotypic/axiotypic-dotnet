@@ -255,7 +255,7 @@ public static partial class Ode
 
     private sealed class Solver(OdeFunction function, double start, double[] initial, double target, OdeOptions options)
     {
-        private readonly OdeHistory? _history = options.DenseOutput ? new(start) : null;
+        private readonly OdeHistory? _history = options.DenseOutput ? new(start, initial.Length) : null;
         private readonly OdeEventTracker? _events = options.Events.Count == 0
             ? null : new([.. options.Events], initial.Length);
         private int _accepted;
