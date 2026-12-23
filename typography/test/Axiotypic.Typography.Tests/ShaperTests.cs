@@ -222,6 +222,23 @@ public class ShaperTests
     }
 
     [Fact]
+    public void AFontThatMultipliesGlyphsWithoutEndIsRejected()
+    {
+        // Each lookup turns glyph 1 into 16 of itself, so the fourth would make 65,536 from one letter.
+        ushort[] sixteen = [1, 8, 1, 14, 1, 1, 1, 16, .. Enumerable.Repeat<ushort>(1, 16)];
+        var font = new MadeUpFont(
+            new Dictionary<char, ushort> { ['a'] = 1 },
+            [500],
+            MadeUpFont.LayoutTableOf((2, sixteen), (2, sixteen), (2, sixteen), (2, sixteen)));
+
+        var allowed = new ShapePlan(s_latin, [new(0, 1), new(1, 1), new(2, 1)], [], []);
+        Assert.Equal(4096, Shape(font, allowed, "a", ShapeDirection.LeftToRight).Length);
+
+        var tooMany = new ShapePlan(s_latin, [new(0, 1), new(1, 1), new(2, 1), new(3, 1)], [], []);
+        Assert.Throws<InvalidDataException>(() => Shape(font, tooMany, "a", ShapeDirection.LeftToRight));
+    }
+
+    [Fact]
     public void AGlyphPastTheEndOfTheMetricsHasTheLastWidth()
     {
         var metrics = new HorizontalMetrics([500, 300]);

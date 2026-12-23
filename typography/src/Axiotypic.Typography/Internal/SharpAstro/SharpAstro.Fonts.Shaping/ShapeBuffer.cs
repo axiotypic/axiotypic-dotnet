@@ -70,6 +70,11 @@ internal sealed class ShapeBuffer
     private int _gapStart;
     private int _gapLength;
 
+    // Far more than text needs, so only a damaged or hostile font reaches a limit.
+    private const int MinLimit = 16_384;
+    private const int MaxGlyphsPerCharacter = 64;
+    private int _maxLength = int.MaxValue;
+
     // Largest input codepoint added since Clear (AddText), and whether any GPOS mark/cursive
     // attachment was recorded — cheap signals that let the shaper skip the canonical-mark passes
     // for sub-U+0300 runs, and the finish pass's chain resolution when nothing attached.
@@ -126,6 +131,17 @@ internal sealed class ShapeBuffer
         _maxCodepoint = 0;
         _hasAttachments = false;
     }
+
+    /// <summary>
+    /// Set how much work a font can ask for, from the length of the text. Run it before the first lookup.
+    /// </summary>
+    internal void StartLimits()
+    {
+        _maxLength = Limit(MaxGlyphsPerCharacter);
+    }
+
+    private int Limit(int perCharacter)
+        => (int)Math.Clamp((long)_length * perCharacter, MinLimit, int.MaxValue);
 
     /// <summary>
     /// Append one run of text as unshaped codepoints. Ill-formed UTF-16 yields U+FFFD
@@ -247,6 +263,10 @@ internal sealed class ShapeBuffer
     {
         var n = glyphs.Length;
         var delta = n - 1;
+        if (delta > _maxLength - _length)
+        {
+            throw new InvalidDataException("The font makes too many glyphs from this text.");
+        }
 
         // With the gap right after the slot, the sequence can grow into it.
         MoveGap(index + 1);
