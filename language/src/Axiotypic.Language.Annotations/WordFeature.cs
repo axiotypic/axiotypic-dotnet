@@ -229,73 +229,41 @@ public sealed record WordFeature
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out WordFeature result)
     {
-        if (s.Length >= 3)
+        result = default;
+        var separator = s.IndexOf('=');
+
+        if (separator <= 0 || !TryParseName(s[..separator], provider, out var name, out var layer))
         {
-            var i = s.IndexOf('=');
-
-            if (i > 0 && i <= s.Length - 2
-                && TryParseName(s[..i], provider, out var name, out var layer))
-            {
-                var valuesSpan = s[(i + 1)..];
-
-                var c = valuesSpan.IndexOf(',');
-
-                if (c < 0)
-                {
-                    if (AlphaNumericCode.TryParse(valuesSpan, provider, out var value))
-                    {
-                        result = new(name, layer, [value]);
-                        return true;
-                    }
-                    else
-                    {
-                        result = default;
-                        return false;
-                    }
-                }
-
-                var values = new List<AlphaNumericCode>();
-                var remaining = valuesSpan;
-
-                while (true)
-                {
-                    var separatorIndex = remaining.IndexOf(',');
-                    var v = (separatorIndex < 0 ? remaining : remaining[..separatorIndex]).Trim();
-
-                    if (!v.IsEmpty)
-                    {
-                        if (AlphaNumericCode.TryParse(v, provider, out var value))
-                        {
-                            values.Add(value);
-                        }
-                        else
-                        {
-                            result = default;
-                            return false;
-                        }
-                    }
-
-                    if (separatorIndex < 0)
-                    {
-                        break;
-                    }
-
-                    remaining = remaining[(separatorIndex + 1)..];
-                }
-
-                if (values.Count == 0)
-                {
-                    result = default;
-                    return false;
-                }
-
-                result = new(name, layer, values);
-                return true;
-            }
+            return false;
         }
 
-        result = default;
-        return false;
+        var values = new List<AlphaNumericCode>(1);
+        var valuesSpan = s[(separator + 1)..];
+
+        foreach (var range in valuesSpan.Split(','))
+        {
+            var item = valuesSpan[range].Trim();
+
+            if (item.IsEmpty)
+            {
+                continue;
+            }
+
+            if (!AlphaNumericCode.TryParse(item, provider, out var value))
+            {
+                return false;
+            }
+
+            values.Add(value);
+        }
+
+        if (values.Count == 0)
+        {
+            return false;
+        }
+
+        result = new(name, layer, values);
+        return true;
     }
 
     // A feature name is bare (Number) or layered (Number[psor]); both parts are alphanumeric codes.

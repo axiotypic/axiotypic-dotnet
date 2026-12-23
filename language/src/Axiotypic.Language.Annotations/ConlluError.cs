@@ -7,7 +7,7 @@ namespace Axiotypic.Language.Annotations;
 /// Says where parsing failed. It holds only numbers, so that a <c>TryParse</c> that fails creates no text.
 /// </summary>
 /// <param name="Field">The <see cref="ConlluFieldIndex"/> of the field that is not valid, or -1 if the row does not have
-/// ten fields with content.</param>
+/// ten fields.</param>
 /// <param name="Line">The line in the parsed text, starting at 0.</param>
 /// <param name="ExpectedWord">The number of the word that should come next, or 0 if the numbering is not the problem.</param>
 internal readonly record struct ConlluError(int Field, int Line = 0, int ExpectedWord = 0)
@@ -48,15 +48,13 @@ internal readonly record struct ConlluError(int Field, int Line = 0, int Expecte
 
         foreach (var range in row.Split('\t'))
         {
-            var value = row[range];
-
-            if (field == Field || (Field < 0 && value.IsEmpty))
+            if (field == Field)
             {
                 var expected = ExpectedWord > 0
                     ? string.Create(CultureInfo.InvariantCulture, $" Expected word {ExpectedWord}.")
                     : "";
 
-                return $"{s_fieldNames[field]} '{value}' is not valid.{expected}";
+                return $"{s_fieldNames[field]} '{row[range]}' is not valid.{expected}";
             }
 
             field++;

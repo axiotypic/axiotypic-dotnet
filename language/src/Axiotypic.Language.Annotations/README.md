@@ -55,6 +55,7 @@ token keeps its own row and attributes separate from its words.
 - The reader does not check that each `HEAD` is a word in the sentence, or that the heads form a tree.
 - `_` in `LEMMA` or `XPOS` is read as no value, even if the lemma is an underscore. `UPOS` must have
   a value.
+- An empty `FEATS`, `DEPS` or `MISC` column is read as `_`, although CoNLL-U does not allow an empty column.
 - The writer keeps features in the order you give. Universal Dependencies requires alphabetical order.
 - Writing throws a `FormatException` for content that CoNLL-U cannot represent, such as an
   empty field, a tab or line break in a field, a negative head, a token without

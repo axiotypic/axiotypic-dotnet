@@ -50,7 +50,7 @@ public readonly struct TokenIndex
         if (end is not null && emptyId is not null && end.Value != start)
         {
             ThrowHelper.ThrowArgumentException(
-                "Cannot have both a range and an emptyId", nameof(end));
+                nameof(end), "An index cannot have both a range and an empty-node number.");
         }
 
         if (emptyId is not null)
@@ -363,11 +363,14 @@ public readonly struct TokenIndex
     }
 
     /// <summary>
-    /// Parses a CoNLL-U number, which has digits only: no sign and no spaces.
+    /// Parses a CoNLL-U number, which has digits only: no sign, no spaces and no null characters, which
+    /// <see cref="int"/> allows at the end.
     /// </summary>
     internal static bool TryParseNumber(ReadOnlySpan<char> s, out int result)
     {
-        return int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out result);
+        result = 0;
+        return !s.EndsWith('\0')
+            && int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out result);
     }
 
     /// <summary>

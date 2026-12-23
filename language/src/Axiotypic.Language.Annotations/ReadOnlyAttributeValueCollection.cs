@@ -143,6 +143,12 @@ public sealed class ReadOnlyAttributeValueCollection
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out ReadOnlyAttributeValueCollection result)
     {
+        if (s is null)
+        {
+            result = default;
+            return false;
+        }
+
         return TryParse(s.AsSpan(), provider, out result);
     }
 

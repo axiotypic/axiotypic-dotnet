@@ -128,14 +128,20 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
     /// <inheritdoc/>
     public static Word Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {
-        if (TryParse(s, provider, out var token, out var field))
-        {
-            return token;
-        }
+        string reason;
 
-        var reason = s.ContainsAny('\r', '\n')
-            ? "A word has one row, without a line break."
-            : new ConlluError(field).Describe(s);
+        if (s.ContainsAny('\r', '\n'))
+        {
+            reason = "A word has one row, without a line break.";
+        }
+        else if (TryParse(s, provider, out var word, out var field))
+        {
+            return word;
+        }
+        else
+        {
+            reason = new ConlluError(field).Describe(s);
+        }
 
         return ThrowHelper.ThrowFormatException<Word>($"Cannot parse {nameof(Word)}. {reason}");
     }
@@ -161,11 +167,18 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out Word result)
     {
+        if (s.ContainsAny('\r', '\n'))
+        {
+            result = default;
+            return false;
+        }
+
         return TryParse(s, provider, out result, out _);
     }
 
     /// <summary>
     /// Parses a row. <paramref name="field"/> is the last field that was read, for <see cref="ConlluError"/>.
+    /// The caller checks that <paramref name="s"/> has no line break.
     /// </summary>
     internal static bool TryParse(
         ReadOnlySpan<char> s,
@@ -174,11 +187,6 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
         out int field)
     {
         field = -1;
-
-        if (s.Length < 19)
-        {
-            return Fail(out result);
-        }
 
         Span<Range> fields = stackalloc Range[11];
 

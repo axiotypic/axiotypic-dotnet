@@ -201,6 +201,12 @@ public sealed class ReadOnlyWordFeatureCollection
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out ReadOnlyWordFeatureCollection result)
     {
+        if (s is null)
+        {
+            result = default;
+            return false;
+        }
+
         return TryParse(s.AsSpan(), provider, out result);
     }
 

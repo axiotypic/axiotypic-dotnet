@@ -273,6 +273,12 @@ public sealed class WordFeatureCollection
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out WordFeatureCollection result)
     {
+        if (s is null)
+        {
+            result = default;
+            return false;
+        }
+
         return TryParse(s.AsSpan(), provider, out result);
     }
 
