@@ -46,24 +46,6 @@ public readonly struct Money
     /// <summary>The length of a standard format with the largest precision.</summary>
     private const int MaxStandardFormatLength = 10;
 
-    private static readonly decimal[] s_subUnitFactors =
-    [
-        1m,
-        10m,
-        100m,
-        1000m,
-        10000m,
-        100000m,
-        1000000m,
-        10000000m,
-        100000000m,
-        1000000000m,
-        10000000000m
-    ];
-
-    // Must equal s_subUnitFactors.Length - 1
-    private const byte MaxSubUnitDecimals = 10;
-
     /// <summary>
     /// A zero, no-currency <see cref="Money"/> value with <see cref="CurrencyCode.NoCurrency"/>
     /// (ISO 4217 "XXX"). This is <em>not</em> the same as <c>default(Money)</c>, which has an
@@ -120,19 +102,21 @@ public readonly struct Money
     }
 
     /// <summary>
-    /// Initializes a <see cref="Money"/> from a number of sub-units (e.g. cents) of <paramref name="currency"/>.
+    /// Initializes a <see cref="Money"/> from a number of minor units, such as cents.
     /// </summary>
-    /// <param name="units">The amount expressed in the smallest sub-unit.</param>
-    /// <param name="decimals">The number of decimal digits the currency uses. Must be at most 10.</param>
-    /// <param name="currency">The currency.</param>
+    /// <param name="units">The amount in minor units.</param>
+    /// <param name="decimals">The number of decimal digits in the minor unit, such as 2 for cents.</param>
+    /// <param name="currencyCode">The currency.</param>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="decimals"/> is more than 10.
+    /// <paramref name="decimals"/> is more than 28, the most that a <see cref="decimal"/> can hold.
     /// </exception>
-    public Money(long units, byte decimals, CurrencyCode currency)
+    public Money(long units, byte decimals, CurrencyCode currencyCode)
     {
-        Guard.IsLessThanOrEqualTo(decimals, MaxSubUnitDecimals);
-        Amount = decimal.Divide(units, s_subUnitFactors[decimals]);
-        CurrencyCode = currency;
+        Guard.IsLessThanOrEqualTo(decimals, (byte)28);
+
+        // One minor unit. The product is exact, because it has the same digits as units.
+        Amount = units * new decimal(1, 0, 0, false, decimals);
+        CurrencyCode = currencyCode;
     }
 
     /// <summary>Gets the monetary amount.</summary>
@@ -161,10 +145,10 @@ public readonly struct Money
     public bool IsDefault => Amount == decimal.Zero && CurrencyCode == default;
 
     /// <summary>Adds two <see cref="Money"/> values with matching currencies.</summary>
-    public static Money Add(in Money baseValue, in Money m2)
+    public static Money Add(in Money left, in Money right)
     {
-        EnsureCurrenciesMatch(in baseValue, in m2);
-        return new Money(decimal.Add(baseValue.Amount, m2.Amount), baseValue.CurrencyCode);
+        EnsureCurrenciesMatch(left.CurrencyCode, right.CurrencyCode);
+        return new Money(decimal.Add(left.Amount, right.Amount), left.CurrencyCode);
     }
 
     /// <summary>Adds <paramref name="amount"/> to <paramref name="money"/>.</summary>
@@ -204,38 +188,38 @@ public readonly struct Money
     /// Multiplies a <see cref="Money"/> value by a specified amount.
     /// </summary>
     /// <param name="money">A <see cref="Money"/> value.</param>
-    /// <param name="multiple">A <see cref="decimal"/> multiple.</param>
+    /// <param name="multiplier">A <see cref="decimal"/> multiplier.</param>
     /// <returns>
     /// A <see cref="Money"/> value with an amount equal to the amount of the
-    /// <paramref name="money" /> multiplied by <paramref name="multiple" /> with the same
+    /// <paramref name="money" /> multiplied by <paramref name="multiplier" /> with the same
     /// currency unit as <paramref name="money" />.
     /// </returns>
-    public static Money Multiply(in Money money, decimal multiple)
+    public static Money Multiply(in Money money, decimal multiplier)
     {
-        return new(decimal.Multiply(money.Amount, multiple), money.CurrencyCode);
+        return new(decimal.Multiply(money.Amount, multiplier), money.CurrencyCode);
     }
 
     /// <summary>
     /// Multiplies a <see cref="Money"/> value by a specified amount.
     /// </summary>
     /// <param name="money">A <see cref="Money"/> value.</param>
-    /// <param name="multiple">A <see cref="decimal"/> multiple.</param>
+    /// <param name="multiplier">A <see cref="decimal"/> multiplier.</param>
     /// <returns>
     ///     A <see cref="Money"/> value with an amount equal to the amount of the
-    ///     <paramref name="money" /> multiplied by <paramref name="multiple" /> with the same
+    ///     <paramref name="money" /> multiplied by <paramref name="multiplier" /> with the same
     ///     currency unit as
     ///     <paramref name="money" />.
     /// </returns>
-    public static Money operator *(Money money, decimal multiple)
+    public static Money operator *(Money money, decimal multiplier)
     {
-        return Multiply(money, multiple);
+        return Multiply(money, multiplier);
     }
 
-    /// <summary>Subtracts <paramref name="subtractionValue"/> from <paramref name="baseValue"/> with matching currencies.</summary>
-    public static Money Subtract(in Money baseValue, in Money subtractionValue)
+    /// <summary>Subtracts <paramref name="right"/> from <paramref name="left"/> with matching currencies.</summary>
+    public static Money Subtract(in Money left, in Money right)
     {
-        EnsureCurrenciesMatch(in baseValue, in subtractionValue);
-        return Subtract(in baseValue, subtractionValue.Amount);
+        EnsureCurrenciesMatch(left.CurrencyCode, right.CurrencyCode);
+        return Subtract(in left, right.Amount);
     }
 
     /// <summary>Subtracts a decimal <paramref name="amount"/> from <paramref name="money"/>.</summary>
@@ -256,28 +240,28 @@ public readonly struct Money
     /// Compares two <see cref="Money"/> values. Both operands must share the same currency
     /// — comparison across currencies is not defined and throws.
     /// </summary>
-    /// <param name="baseValue">The first value to compare.</param>
-    /// <param name="comparison">The second value to compare.</param>
+    /// <param name="left">The first value to compare.</param>
+    /// <param name="right">The second value to compare.</param>
     /// <returns>
     /// A signed number indicating the relative values of the two amounts:
-    /// negative if <paramref name="baseValue"/> is less, zero if equal, positive if greater.
+    /// negative if <paramref name="left"/> is less, zero if equal, positive if greater.
     /// </returns>
     /// <exception cref="CurrencyMismatchException">
-    /// <paramref name="baseValue"/> and <paramref name="comparison"/> have different currencies.
+    /// <paramref name="left"/> and <paramref name="right"/> have different currencies.
     /// Use <see cref="TryCompare"/> for a non-throwing alternative.
     /// </exception>
-    public static int Compare(in Money baseValue, in Money comparison)
+    public static int Compare(in Money left, in Money right)
     {
-        EnsureCurrenciesMatch(in baseValue, in comparison);
-        return decimal.Compare(baseValue.Amount, comparison.Amount);
+        EnsureCurrenciesMatch(left.CurrencyCode, right.CurrencyCode);
+        return decimal.Compare(left.Amount, right.Amount);
     }
 
     /// <summary>
     /// Attempts to compare two <see cref="Money"/> values, returning <see langword="false"/>
     /// if their currencies differ rather than throwing.
     /// </summary>
-    /// <param name="m1">The first value to compare.</param>
-    /// <param name="m2">The second value to compare.</param>
+    /// <param name="left">The first value to compare.</param>
+    /// <param name="right">The second value to compare.</param>
     /// <param name="result">
     /// On success, a signed number indicating the relative amounts (negative / zero / positive).
     /// On failure, <c>0</c>.
@@ -286,30 +270,30 @@ public readonly struct Money
     /// <see langword="true"/> if the values share a currency and were compared;
     /// <see langword="false"/> if the currencies differ.
     /// </returns>
-    public static bool TryCompare(in Money m1, in Money m2, out int result)
+    public static bool TryCompare(in Money left, in Money right, out int result)
     {
-        if (m1.CurrencyCode != m2.CurrencyCode)
+        if (left.CurrencyCode != right.CurrencyCode)
         {
             result = 0;
             return false;
         }
 
-        result = decimal.Compare(m1.Amount, m2.Amount);
+        result = decimal.Compare(left.Amount, right.Amount);
         return true;
     }
 
-    /// <summary>Compares this value to <paramref name="obj"/>.</summary>
-    /// <param name="obj">The value to compare against.</param>
+    /// <summary>Compares this value to <paramref name="other"/>.</summary>
+    /// <param name="other">The value to compare against.</param>
     /// <returns>
     /// A signed number indicating the relative amounts (negative / zero / positive).
     /// </returns>
     /// <exception cref="CurrencyMismatchException">
-    /// This value and <paramref name="obj"/> have different currencies. Use
+    /// This value and <paramref name="other"/> have different currencies. Use
     /// <see cref="TryCompare"/> for a non-throwing alternative.
     /// </exception>
-    public int CompareTo(Money obj)
+    public int CompareTo(Money other)
     {
-        return Compare(this, obj);
+        return Compare(this, other);
     }
 
     /// <inheritdoc cref="IComparable.CompareTo(object)" />
@@ -323,7 +307,7 @@ public readonly struct Money
         {
             null => 1,
             Money money => Compare(this, money),
-            _ => throw new ArgumentException("A Money value is required for comparison.")
+            _ => throw new ArgumentException("A Money value is required for comparison.", nameof(obj))
         };
     }
 
@@ -340,21 +324,21 @@ public readonly struct Money
     }
 
     /// <summary>Determines whether two <see cref="Money"/> values are equal.</summary>
-    public static bool Equals(in Money m1, in Money m2)
+    public static bool Equals(in Money left, in Money right)
     {
-        return decimal.Equals(m1.Amount, m2.Amount) && m1.CurrencyCode == m2.CurrencyCode;
+        return decimal.Equals(left.Amount, right.Amount) && left.CurrencyCode == right.CurrencyCode;
     }
 
     /// <summary>Determines whether two <see cref="Money"/> values are equal.</summary>
-    public static bool operator ==(Money m1, Money m2)
+    public static bool operator ==(Money left, Money right)
     {
-        return Equals(m1, m2);
+        return Equals(left, right);
     }
 
     /// <summary>Determines whether two <see cref="Money"/> values are not equal.</summary>
-    public static bool operator !=(Money m1, Money m2)
+    public static bool operator !=(Money left, Money right)
     {
-        return !Equals(m1, m2);
+        return !Equals(left, right);
     }
 
     /// <summary>Rounds <paramref name="value"/> to the specified <paramref name="decimals"/> using <paramref name="mode"/>.</summary>
@@ -395,13 +379,9 @@ public readonly struct Money
     /// </returns>
     public Money RoundToCurrencyPrecision(MidpointRounding mode)
     {
-        var info = CurrencyCode.TryGetCurrencyInfo();
-        if (info is null)
-        {
-            return this;
-        }
-
-        return new Money(Amount, CurrencyCode, (byte)info.DecimalDigits, mode);
+        return CurrencyCode.TryGetCurrencyInfo() is { } info
+            ? new Money(Math.Round(Amount, info.DecimalDigits, mode), CurrencyCode)
+            : this;
     }
 
     /// <summary>Creates a <see cref="Money"/> denominated in British Pounds.</summary>
@@ -422,75 +402,41 @@ public readonly struct Money
         return new(amount, CurrencyCode.UsDollar);
     }
 
-    /// <summary>Sums an enumeration of <see cref="Money"/> values; all currencies must match.</summary>
+    /// <summary>Adds <see cref="Money"/> values. All of them must have the same currency.</summary>
+    /// <param name="values">The values to add.</param>
+    /// <returns>The total, or <see cref="Zero"/> if there are no values.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is <see langword="null"/>.</exception>
+    /// <exception cref="CurrencyMismatchException">The values have different currencies.</exception>
     public static Money Sum(IEnumerable<Money> values)
     {
         ArgumentNullException.ThrowIfNull(values);
 
-        var totalAmount = decimal.Zero;
-        var code = CurrencyCode.NoCurrency;
-
-        using var enumerator = values.GetEnumerator();
-
-        if (enumerator.MoveNext())
+        // An enumerator can take three times as long, once a process has added up more than one type of collection.
+        return values switch
         {
-            code = enumerator.Current.CurrencyCode;
-            totalAmount = enumerator.Current.Amount;
-
-            while (enumerator.MoveNext())
-            {
-                EnsureCurrenciesMatch(code, enumerator.Current.CurrencyCode);
-                totalAmount += enumerator.Current.Amount;
-            }
-        }
-
-        return new Money(totalAmount, code);
+            Money[] array => Sum(array.AsSpan()),
+            List<Money> list => Sum(CollectionsMarshal.AsSpan(list)),
+            _ => values.Sum(static value => value),
+        };
     }
 
-    /// <summary>Sums a list of <see cref="Money"/> values; all currencies must match.</summary>
-    public static Money Sum(IList<Money> values)
+    private static Money Sum(ReadOnlySpan<Money> values)
     {
-        ArgumentNullException.ThrowIfNull(values);
-
-        var totalAmount = decimal.Zero;
-
-        var code = CurrencyCode.NoCurrency;
-
-        if (values.Count > 0)
+        if (values.IsEmpty)
         {
-            code = values[0].CurrencyCode;
-
-            foreach (var v in values)
-            {
-                EnsureCurrenciesMatch(code, v.CurrencyCode);
-                totalAmount += v.Amount;
-            }
+            return Zero;
         }
 
-        return new Money(totalAmount, code);
-    }
+        var currencyCode = values[0].CurrencyCode;
+        var amount = decimal.Zero;
 
-    /// <summary>Sums an array of <see cref="Money"/> values; all currencies must match.</summary>
-    public static Money Sum(Money[] values)
-    {
-        ArgumentNullException.ThrowIfNull(values);
-
-        var totalAmount = decimal.Zero;
-
-        var code = CurrencyCode.NoCurrency;
-
-        if (values.Length > 0)
+        foreach (var value in values)
         {
-            code = values[0].CurrencyCode;
-
-            foreach (var v in values)
-            {
-                EnsureCurrenciesMatch(code, v.CurrencyCode);
-                totalAmount += v.Amount;
-            }
+            EnsureCurrenciesMatch(currencyCode, value.CurrencyCode);
+            amount += value.Amount;
         }
 
-        return new Money(totalAmount, code);
+        return new Money(amount, currencyCode);
     }
 
     /// <summary>
@@ -670,17 +616,11 @@ public readonly struct Money
         return HashCode.Combine(Amount, CurrencyCode);
     }
 
-    private static void EnsureCurrenciesMatch(in Money baseValue, in Money m2)
+    internal static void EnsureCurrenciesMatch(CurrencyCode left, CurrencyCode right)
     {
-        EnsureCurrenciesMatch(baseValue.CurrencyCode, m2.CurrencyCode);
-    }
-
-    internal static void EnsureCurrenciesMatch(CurrencyCode c1, CurrencyCode c2)
-    {
-        if (c1 != c2)
+        if (left != right)
         {
-            CurrencyMismatchException.Throw(
-                "Money values with different currencies cannot be combined or compared.");
+            throw new CurrencyMismatchException("Money values with different currencies cannot be combined or compared.");
         }
     }
 
@@ -781,56 +721,34 @@ public readonly struct Money
 
     internal static bool TryParse(ReadOnlySpan<char> s, NumberStyles amountStyle, IFormatProvider? provider, out Money result)
     {
-        if (decimal.TryParse(s, amountStyle, provider, out var noCurrencyAmount))
+        if (decimal.TryParse(s, amountStyle, provider, out var amount))
         {
-            result = new Money(noCurrencyAmount, CurrencyCode.NoCurrency);
+            result = new Money(amount, CurrencyCode.NoCurrency);
             return true;
         }
 
+        result = default;
         s = s.Trim();
 
-        if (s.Length < 4
-            || !char.IsAsciiLetter(s[0])
-            || !char.IsAsciiLetter(s[1])
-            || !char.IsAsciiLetter(s[2])
-            || char.IsAsciiLetter(s[3]))
+        if (s.Length <= CurrencyCode.Length
+            || !CurrencyCode.TryParse(s[..CurrencyCode.Length], provider, out var currencyCode))
         {
-            return Failed(out result);
+            return false;
         }
 
-        Span<char> currency =
-        [
-            char.ToUpperInvariant(s[0]),
-            char.ToUpperInvariant(s[1]),
-            char.ToUpperInvariant(s[2]),
-        ];
+        s = s[CurrencyCode.Length..].TrimStart();
 
-        if (!CurrencyCode.TryParse(currency, null, out var currencyCode))
+        if (currencyCode.TryGetCurrencyInfo()?.Symbol is { } symbol && s.StartsWith(symbol, StringComparison.Ordinal))
         {
-            return Failed(out result);
+            s = s[symbol.Length..].TrimStart();
         }
 
-        var amountSpan = s[3..].TrimStart();
-        var currencyInfo = currencyCode.TryGetCurrencyInfo();
-
-        if (currencyInfo?.Symbol is { Length: > 0 } symbol
-            && amountSpan.StartsWith(symbol.AsSpan(), StringComparison.Ordinal))
+        if (!decimal.TryParse(s, amountStyle, provider, out amount))
         {
-            amountSpan = amountSpan[symbol.Length..].TrimStart();
-        }
-
-        if (!decimal.TryParse(amountSpan, amountStyle, provider, out var amount))
-        {
-            return Failed(out result);
+            return false;
         }
 
         result = new Money(amount, currencyCode);
         return true;
-
-        static bool Failed(out Money result)
-        {
-            result = default;
-            return false;
-        }
     }
 }

@@ -55,39 +55,56 @@ public class MoneyTests
         Assert.Equal(CurrencyCode.UsDollar, m.CurrencyCode);
     }
 
-    [Fact]
-    public void Sum_OverIteratorSource_DoesNotThrow()
+    // Sum reads arrays and lists directly and enumerates the rest, so each case runs through all three.
+    private static IEnumerable<Money>[] AsEachKindOfCollection(params Money[] values)
     {
-        // `Select` returns an iterator that throws on Reset; the prior implementation
-        // called Reset() and would throw NotSupportedException here.
-        decimal[] amounts = [10m, 20m, 30m];
-        var source = amounts.Select(a => new Money(a, CurrencyCode.UsDollar));
-
-        var sum = Money.Sum(source);
-
-        Assert.Equal(60m, sum.Amount);
-        Assert.Equal(CurrencyCode.UsDollar, sum.CurrencyCode);
+        return [values, values.ToList(), values.Select(value => value)];
     }
 
     [Fact]
-    public void Sum_OverEmptyEnumerable_ReturnsZeroNoCurrency()
+    public void Sum_AddsTheAmounts()
     {
-        var sum = Money.Sum(Enumerable.Empty<Money>());
-
-        Assert.Equal(decimal.Zero, sum.Amount);
-        Assert.Equal(CurrencyCode.NoCurrency, sum.CurrencyCode);
+        foreach (var values in AsEachKindOfCollection(Money.UsDollar(10.25m), Money.UsDollar(-20m), Money.UsDollar(30.5m)))
+        {
+            Assert.Equal(Money.UsDollar(20.75m), Money.Sum(values));
+        }
     }
 
     [Fact]
-    public void Sum_OverMismatchedCurrencies_Throws()
+    public void Sum_OfNoValues_IsZeroWithNoCurrency()
     {
-        Money[] source =
-        [
-            new(10m, CurrencyCode.UsDollar),
-            new(20m, CurrencyCode.BritishPound),
-        ];
+        foreach (var values in AsEachKindOfCollection())
+        {
+            Assert.Equal(Money.Zero, Money.Sum(values));
+        }
+    }
 
-        _ = Assert.Throws<CurrencyMismatchException>(() => Money.Sum(source.AsEnumerable()));
+    [Fact]
+    public void Sum_OfDifferentCurrencies_Throws()
+    {
+        foreach (var values in AsEachKindOfCollection(Money.UsDollar(10m), Money.UsDollar(5m), Money.BritishPound(20m)))
+        {
+            _ = Assert.Throws<CurrencyMismatchException>(() => Money.Sum(values));
+        }
+    }
+
+    [Fact]
+    public void Sum_OfNull_Throws()
+    {
+        _ = Assert.Throws<ArgumentNullException>("values", () => Money.Sum(null!));
+        _ = Assert.Throws<ArgumentNullException>("source", () => ((IEnumerable<int>)null!).Sum(value => new Money(value)));
+        _ = Assert.Throws<ArgumentNullException>("selector", () => Enumerable.Range(1, 1).Sum((Func<int, Money>)null!));
+    }
+
+    [Fact]
+    public void Sum_WithSelector_AddsTheSelectedAmounts()
+    {
+        int[] pounds = [10, 20, 30];
+
+        Assert.Equal(Money.BritishPound(60m), pounds.Sum(value => Money.BritishPound(value)));
+        Assert.Equal(Money.Zero, Array.Empty<int>().Sum(value => Money.BritishPound(value)));
+        _ = Assert.Throws<CurrencyMismatchException>(
+            () => pounds.Sum(value => value == 30 ? Money.Euro(value) : Money.BritishPound(value)));
     }
 
     [Fact]
@@ -241,7 +258,7 @@ public class MoneyTests
         { 0, 100L, 100m },                    // 0 decimal places: 100 sub-units = 100 whole units
         { 2, 12345L, 123.45m },               // 2 decimal places: 12345 sub-units = 123.45
         { 4, 100005L, 10.0005m },             // 4 decimal places: 100005 sub-units = 10.0005
-        { 10, 12345678901L, 1.2345678901m },  // 10 decimal places
+        { 28, long.MinValue, -0.0000000009223372036854775808m }, // the most that a decimal can hold
     };
 
     [Theory]
@@ -253,24 +270,53 @@ public class MoneyTests
         Assert.Equal(CurrencyCode.UsDollar, m.CurrencyCode);
     }
 
+    [Fact]
+    public void Money_FromSubUnits_KeepsTheDecimalPlaces()
+    {
+        Assert.Equal("USD 12.50", new Money(1250L, 2, CurrencyCode.UsDollar).ToString("G", CultureInfo.InvariantCulture));
+        Assert.Equal("USD 0.00", new Money(0L, 2, CurrencyCode.UsDollar).ToString("G", CultureInfo.InvariantCulture));
+    }
+
     [Theory]
-    [InlineData(11)]
-    [InlineData(20)]
+    [InlineData(29)]
     [InlineData(byte.MaxValue)]
-    public void Money_FromSubUnits_DecimalsAboveTen_Throws(byte decimals)
+    public void Money_FromSubUnits_MoreDecimalsThanADecimalHolds_Throws(byte decimals)
     {
         _ = Assert.Throws<ArgumentOutOfRangeException>(
             () => new Money(100L, decimals, CurrencyCode.UsDollar));
     }
 
     [Fact]
-    public void Add()
+    public void Arithmetic_KeepsTheCurrency()
     {
-        var m1 = new Money(143.45m, CurrencyCode.UsDollar);
-        var m2 = new Money(648.57m, CurrencyCode.UsDollar);
-        var m3 = Money.Add(m1, m2);
-        Assert.Equal(792.02m, m3.Amount);
-        Assert.Equal(CurrencyCode.UsDollar, m3.CurrencyCode);
+        var money = Money.UsDollar(143.45m);
+
+        Assert.Equal(Money.UsDollar(792.02m), Money.Add(money, Money.UsDollar(648.57m)));
+        Assert.Equal(Money.UsDollar(143.95m), money + 0.5m);
+        Assert.Equal(Money.UsDollar(-505.12m), Money.Subtract(money, Money.UsDollar(648.57m)));
+        Assert.Equal(Money.UsDollar(142.95m), money - 0.5m);
+        Assert.Equal(Money.UsDollar(286.90m), money * 2m);
+        Assert.Equal(Money.UsDollar(71.725m), money / 2m);
+    }
+
+    [Fact]
+    public void Arithmetic_WithDifferentCurrencies_Throws()
+    {
+        _ = Assert.Throws<CurrencyMismatchException>(() => Money.Add(Money.UsDollar(1m), Money.Euro(1m)));
+        _ = Assert.Throws<CurrencyMismatchException>(() => Money.Subtract(Money.UsDollar(1m), Money.Euro(1m)));
+    }
+
+    [Fact]
+    public void CompareTo_OrdersByAmount()
+    {
+        IComparable ten = Money.UsDollar(10m);
+
+        Assert.True(ten.CompareTo(Money.UsDollar(9m)) > 0);
+        Assert.True(ten.CompareTo(Money.UsDollar(11m)) < 0);
+        Assert.Equal(0, ten.CompareTo(Money.UsDollar(10.00m)));
+        Assert.True(ten.CompareTo(null) > 0);
+        _ = Assert.Throws<CurrencyMismatchException>(() => ten.CompareTo(Money.Euro(10m)));
+        _ = Assert.Throws<ArgumentException>("obj", () => ten.CompareTo(10m));
     }
 
     [Fact]

@@ -22,23 +22,16 @@ public static class MoneyCollectionExtensions
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(selector);
 
-        CurrencyCode? currencyCode = default;
-        decimal amount = 0;
+        CurrencyCode? currencyCode = null;
+        var amount = decimal.Zero;
 
         foreach (var item in source)
         {
-            var val = selector(item);
+            var money = selector(item);
 
-            if (!currencyCode.HasValue)
-            {
-                currencyCode = val.CurrencyCode;
-            }
-            else
-            {
-                Money.EnsureCurrenciesMatch(currencyCode.Value, val.CurrencyCode);
-            }
-
-            amount += val.Amount;
+            currencyCode ??= money.CurrencyCode;
+            Money.EnsureCurrenciesMatch(currencyCode.Value, money.CurrencyCode);
+            amount += money.Amount;
         }
 
         return new Money(amount, currencyCode ?? CurrencyCode.NoCurrency);

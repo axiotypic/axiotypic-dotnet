@@ -32,18 +32,6 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// <inheritdoc/>
     public static int MaxSerializedByteLength => Length;
 
-    /// <inheritdoc/>
-    public int CompareTo(CountryCode other)
-    {
-        return _value.CompareToIgnoreCase(other._value);
-    }
-
-    /// <inheritdoc/>
-    public override int GetHashCode()
-    {
-        return AsciiChar2Comparer.IgnoreCase.GetHashCode(_value);
-    }
-
     /// <summary>
     /// Initializes a new instance of <see cref="CountryCode"/> from the underlying value.
     /// </summary>
@@ -61,14 +49,6 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
         }
 
         _value = value.ToUpper();
-    }
-
-    /// <summary>
-    /// Determines if the specified value is equal to this value. Country code comparisons are case-insensitive.
-    /// </summary>
-    public bool Equals(CountryCode other)
-    {
-        return _value.EqualsIgnoreCase(other._value);
     }
 
     /// <summary>
@@ -303,8 +283,7 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// <exception cref="FormatException">The region has no assigned two-letter code, such as 001 (world).</exception>
     public static CountryCode FromRegionInfo(RegionInfo regionInfo)
     {
-        return regionInfo is null
-            ? throw new ArgumentNullException(nameof(regionInfo))
-            : Parse(regionInfo.TwoLetterISORegionName, CultureInfo.InvariantCulture);
+        ArgumentNullException.ThrowIfNull(regionInfo);
+        return Parse(regionInfo.TwoLetterISORegionName, CultureInfo.InvariantCulture);
     }
 }

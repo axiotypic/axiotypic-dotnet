@@ -399,11 +399,6 @@ public readonly partial struct LanguageTag
     /// <param name="otherLangPart">The language part to compare against, as ASCII characters.</param>
     public bool LanguagePartEquals(ReadOnlySpan<AsciiChar> otherLangPart)
     {
-        if (_value.IsEmpty)
-        {
-            return otherLangPart.IsEmpty;
-        }
-
         return GetLanguagePartSpan().SequenceEqual(otherLangPart, AsciiCharComparer.IgnoreCase);
     }
 
@@ -413,13 +408,10 @@ public readonly partial struct LanguageTag
     /// </summary>
     public ReadOnlySpan<AsciiChar> GetLanguagePartSpan()
     {
-        if (_value.IsEmpty)
-        {
-            return default;
-        }
-
         var span = _value.AsSpan();
         var index = span.IndexOf((AsciiChar)'-');
+
+        // A tag such as x-custom or i-klingon has no language part, so give all of it.
         return index is < 0 or 1 ? span : span[..index];
     }
 
@@ -429,14 +421,8 @@ public readonly partial struct LanguageTag
     /// </summary>
     public LanguageTag GetLanguagePart()
     {
-        if (_value.IsEmpty)
-        {
-            return default;
-        }
-
-        var span = _value.AsSpan();
-        var index = span.IndexOf((AsciiChar)'-');
-        return index is < 0 or 1 ? this : new(_value[..index], true);
+        var length = GetLanguagePartSpan().Length;
+        return length == Length ? this : new(_value[..length], true);
     }
 
     /// <summary>
