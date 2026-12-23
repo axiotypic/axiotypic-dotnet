@@ -1,9 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.ComponentModel;
 using System.Text;
 using System.Text.RegularExpressions;
+using Axiotypic.Processes;
 
 namespace Axiotypic.Sql.Deployment;
 
@@ -11,10 +11,13 @@ namespace Axiotypic.Sql.Deployment;
 internal sealed record PublishRunResult(bool Succeeded, string Output, DatabaseIdentity? Created = null);
 
 /// <summary>Runs sqlpackage as the settings say, and writes what it prints to the log.</summary>
-internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter log)
+internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter log, IProcessRunner runner)
 {
     private const string VersionVariable = "DacVersion";
     private const string VersionVariableUse = $"$({VersionVariable})";
+
+    /// <summary>What sqlpackage and the Azure CLI write in. On Windows, that is the console's code page.</summary>
+    internal static Encoding ConsoleEncoding => OperatingSystem.IsWindows() ? Console.OutputEncoding : Encoding.UTF8;
 
     /// <summary>
     /// The arguments a publish of <paramref name="dacpac"/> takes beside its profile: the settings' own, the
@@ -201,6 +204,10 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
         return explanation is [.., not ('.' or '!' or '?')] ? $"{explanation}." : explanation;
     }
 
+    /// <summary>Whether a run ended with something that could not be stopped, and that may still change the database.</summary>
+    internal static bool MayStillRun(Exception exception) =>
+        exception is ProcessStopException or ProcessCanceledException { Result.IsStopIncomplete: true };
+
     // The arguments that carry a credential go in a response file only its owner can read, not on the command
     // line, where any process on the machine could read them.
     private async Task<(int ExitCode, string Output)> RunAsync(
@@ -228,13 +235,30 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
                 all.Add($"@{path}");
             }
 
-            return await ChildProcess.RunAsync(settings.FileName, all, settings.WorkingDirectory, redact, onLine, cancellationToken).ConfigureAwait(false);
+            var result = await runner.RunAsync(
+                new ProcessCommand(settings.FileName, all)
+                {
+                    WorkingDirectory = settings.WorkingDirectory,
+                    Encoding = ConsoleEncoding,
+                    Redact = redact,
+                    OnLine = line => onLine?.Invoke(line.Content),
+                },
+                cancellationToken).ConfigureAwait(false);
+            // sqlpackage itself can have ended with 0 while something that it started goes on.
+            return result.IsStopIncomplete
+                ? throw new ProcessCanceledException(result, cancellationToken)
+                : (result.ExitCode, string.Concat(result.Lines.Select(line => line.Content + Environment.NewLine)));
         }
-        catch (Win32Exception exception)
+        catch (ProcessStartException exception)
         {
             throw new SqlDeploymentException(
-                $"'{settings.FileName}' could not be started: {exception.Message}. Install sqlpackage with 'dotnet tool install --global microsoft.sqlpackage', or name it in the settings.",
+                $"{exception.Message} Install sqlpackage with 'dotnet tool install --global microsoft.sqlpackage', or name it in the settings.",
                 exception);
+        }
+        catch (Exception exception) when (MayStillRun(exception))
+        {
+            await log.WriteLineAsync(exception.Message.AsMemory(), CancellationToken.None).ConfigureAwait(false);
+            throw;
         }
         finally
         {

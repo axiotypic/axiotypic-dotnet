@@ -9,6 +9,11 @@
     <Project Path="collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
     <Project Path="collections/test/Axiotypic.Collections.Tests/Axiotypic.Collections.Tests.csproj" />
   </Folder>
+  <Folder Name="/Command line/">
+    <Project Path="commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
+    <Project Path="commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj" />
+    <Project Path="commandline/test/Axiotypic.Processes.Tests/Axiotypic.Processes.Tests.csproj" />
+  </Folder>
   <Folder Name="/Core/">
     <Project Path="core/src/Axiotypic.Core/Axiotypic.Core.csproj" />
     <Project Path="core/test/Axiotypic.Core.Tests/Axiotypic.Core.Tests.csproj" />

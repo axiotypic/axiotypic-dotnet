@@ -42,6 +42,18 @@ public sealed class ExactGaussianProcessTests
     }
 
     [Fact]
+    public void APipelineWithAGaussianProcessCannotBeSaved()
+    {
+        var pipeline = Pipeline.Start(Transforms.Standardize())
+            .Then(GaussianProcess.Exact(Kernels.Linear(variance: 1), noiseVariance: 1))
+            .Fit(Column(GaussianExample.X.ToArray()), GaussianExample.Y.ToArray(), cancellationToken: Token);
+        using var stream = new MemoryStream();
+        var error = Assert.Throws<NotSupportedException>(() => pipeline.Save(stream));
+        Assert.StartsWith($"UnknownStep. The model '{pipeline.Model.GetType().Name}'", error.Message, StringComparison.Ordinal);
+        Assert.Equal(0, stream.Length);
+    }
+
+    [Fact]
     public void ParallelFoldsMatchTheEquivalentPenalizedLinearPipeline()
     {
         var x = Column(-1, 0, 1, 2, 4, 9, 1000);

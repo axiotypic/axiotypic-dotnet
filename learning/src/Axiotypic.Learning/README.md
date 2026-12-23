@@ -106,6 +106,71 @@ first such fold if several fail. A failure takes precedence over a cancellation:
 well, the exception comes from the first fold, in fold order, that failed before the run stopped.
 Other metrics include `MeanAbsoluteError` and `RSquared`. R² is undefined (`NaN`) for constant targets.
 
+## Save and load a pipeline
+
+Save a fitted pipeline to predict in another program or on another day.
+
+```csharp
+using (var file = File.Create("ridge.pipeline"))
+{
+    model.Save(file);
+}
+
+using var saved = File.OpenRead("ridge.pipeline");
+var loaded = Pipeline.Load<RidgeRegressionModel>(saved);
+double later = loaded.Predict(query)[0]; // The same bits as model.Predict(query)[0]
+```
+
+F# uses the same methods.
+
+```fsharp
+open System.IO
+
+let save (model: FittedPipeline<RidgeRegressionModel>) path =
+    use file = File.Create path
+    model.Save file
+
+let load path =
+    use file = File.OpenRead path
+    Pipeline.Load<RidgeRegressionModel> file
+```
+
+Use `Pipeline.Load<IRegressionModel>` if you do not know which model a file holds. The file is for prediction only, so
+training cannot continue from it. It keeps features by position and not by name. Pass new rows with the columns in the
+training order. A query with another number of features fails, as it did before. Bits can differ between kinds of
+processor or .NET versions, as they do without a file.
+
+**Steps.** A file holds the standardizer, then a ridge, ordinary least squares or mean model from this library. A pipeline
+with any other model cannot be saved. This includes a Gaussian process, a pipeline inside a pipeline and a model of
+your own.
+
+**Privacy.** `model.TrainingData` says what the file keeps from the training rows. It is `None` for ordinary least squares
+and the mean. That does not make a file anonymous, because the means, scales and coefficients come from the rows.
+An ordinary least squares file can also hold one training target exactly. If the targets lie close together for their size,
+the model measures them from the one nearest zero, and it needs that value to predict.
+It is `Derived` for ridge. The file then also holds the number of rows and exact sums made from the standardized
+columns and the targets, or exact results made from those sums. With few rows, these can reveal the rows. The one
+exception is a ridge fit in which every feature is constant and the intercept is not penalized. It keeps only the mean,
+so it gives `None`.
+
+**Ridge.** The file keeps the state that the model has at the time. If no query has needed another solve yet, it holds the
+sums, and the loaded model solves when a query needs it. Two saves of one model can therefore differ, but they give the
+same predictions. Other threads can predict during a save. The sums grow with the square of the number of features. A
+file for 800 features and random data had 9 MB.
+
+**Errors.** `Save` checks everything first. If it cannot save a pipeline it throws `NotSupportedException` and writes
+nothing. `Load` throws `FormatException` for a file that is damaged, cut short, from a newer version, too large or of
+another model type. Each message starts with a fixed word, such as `UnknownStep`, `UnknownVersion` or `Truncated`.
+
+**Files from other people.** Both methods take a `SavedFileLimits` from `Axiotypic.Numerics.Serialization`. Lower the
+limits if you load files from people you do not know. `Load` checks the sums of a ridge model in pairs. Only a solve
+can show that all of them fit together, so a query can still throw `FormatException`, and a wide model can take long
+to solve. Exact results can also hold very long numbers that take little space in the file, so a query can use much more
+memory than the size of the file suggests. The checksum finds accidental damage. It does not show who wrote a file.
+
+[Rules for saved files](../../../docs/saved-files.md) describes the layout. The
+[saved pipeline tests](../../test/Axiotypic.Learning.Tests/SavedPipelineTests.cs) show the exact text of version 1.
+
 ## Data and ownership
 
 * `Fit` borrows its inputs for the call. A fitted model owns its state and supports concurrent prediction.

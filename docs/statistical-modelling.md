@@ -583,7 +583,8 @@ With sum coding and the same interaction structure, it is the unweighted mean of
 there. Full indicators give one coefficient per level in a one-factor model without an intercept.
 Allow one full-indicator factor in an intercept-free design. Reject interactions with it when the
 other main effect is present, since the interaction columns sum to that effect. Never switch coding
-implicitly when the intercept is omitted. Check numerical rank at fit time.
+implicitly when the intercept is omitted. Report an error if a category then has no chosen coding, unless
+one category uses full indicators. Check numerical rank at fit time.
 
 - Reuse the declared keys of a [category set](../numerics/src/Axiotypic.Numerics/IReadOnlyCategorySet.cs).
   For ordered categories keep the declared order. Ordinal values remain categorical unless the caller

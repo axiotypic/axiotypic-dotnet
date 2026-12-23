@@ -1,0 +1,10 @@
+{
+  "solution": {
+    "path": "../Axiotypic.slnx",
+    "projects": [
+      "commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj",
+      "commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj",
+      "commandline/test/Axiotypic.Processes.Tests/Axiotypic.Processes.Tests.csproj"
+    ]
+  }
+}

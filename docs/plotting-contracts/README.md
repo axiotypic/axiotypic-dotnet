@@ -62,6 +62,10 @@ D2 also added to the approved signatures. Each `PictureBuilder` method that take
 an array, because F# does not convert an array written inside a call to a span. The owner approved this on
 22 December 2026.
 
+`Column<T>` and the `Copy`, `Share` and `FromSeries` factories came with P1. The check uses the real library for those.
+`Copy` also has an overload that takes an array, for the same reason as in D2. The `FromTensor` and `FromNullable`
+stubs stay until P9 and P8 add them, as extensions of the real `Column`.
+
 | Point | Accepted choice | Reason |
 | --- | --- | --- |
 | Where the bridge finds the font size | `GlyphRun` holds the face and the em size. | The bridge receives only the line. It cannot scale an outline without the size, and no page listed one. |

@@ -151,6 +151,19 @@ internal struct ExactProductSum
         return shift >= 0 ? (_sum << shift) / divisor._sum : _sum / (divisor._sum << -shift);
     }
 
+    // The same value as an odd integer times a power of two, or two zeros. Equal
+    // values give equal parts, whatever steps produced them.
+    internal readonly (BigInteger Odd, int Exponent) GetOddPart()
+    {
+        if (_sum.IsZero)
+        {
+            return default;
+        }
+
+        var shift = (int)BigInteger.TrailingZeroCount(_sum);
+        return (_sum >> shift, _exponent + shift);
+    }
+
     internal static ExactProductSum FromFixedPoint(BigInteger value, int fractionalBits) =>
         new() { _sum = value, _exponent = -fractionalBits };
 
