@@ -23,7 +23,7 @@ namespace Axiotypic.Numerics;
 /// Element-wise arithmetic is unchecked, so an integer sum, difference, product or negation that overflows wraps. An
 /// integer division by zero throws. For the smallest signed integer, <c>Abs</c>, <c>CopySign</c> with a positive sign
 /// and, in 32 bits or more, division by -1 throw. For <see cref="NaInt{T}"/>, a division by zero gives NA, and a result
-/// that is the value that marks NA throws.
+/// that is the value that marks NA throws. <c>Difference</c> compares rows of one series, and it is checked.
 /// </para>
 /// </remarks>
 public static partial class SeriesPrimitives
