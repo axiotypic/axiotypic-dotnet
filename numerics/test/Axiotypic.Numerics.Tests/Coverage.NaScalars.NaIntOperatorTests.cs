@@ -184,6 +184,30 @@ public class NaScalarsNaIntOperatorTests
     }
 
     [Fact]
+    public void CheckedDivision_OfTheSmallestValueByMinusOne_Throws()
+    {
+        AssertThrows<sbyte>();
+        AssertThrows<short>();
+        AssertThrows<long>();
+
+        static void AssertThrows<T>()
+            where T : struct, IBinaryInteger<T>, IMinMaxValue<T>
+        {
+            NaInt<T> smallest = T.MinValue;
+            NaInt<T> seven = T.CreateChecked(7);
+            var minusOne = -T.One;
+
+            _ = Assert.Throws<OverflowException>(() => checked(smallest / minusOne));
+            _ = Assert.Throws<OverflowException>(() => checked(smallest / new NaInt<T>(minusOne)));
+            Assert.Equal(-seven, checked(seven / minusOne));
+            Assert.Equal(new NaInt<T>(T.CreateChecked(-3)), checked(seven / new NaInt<T>(T.CreateChecked(-2))));
+            Assert.True(checked(smallest / T.Zero).IsNa);
+            Assert.True(checked(NaInt<T>.Na / minusOne).IsNa);
+            Assert.True(checked(smallest / NaInt<T>.Na).IsNa);
+        }
+    }
+
+    [Fact]
     public void Arithmetic_LandingOnTheSentinel_ThrowsOverflowExceptionRatherThanReturningNa()
     {
         var byteMax = NaInt<byte>.MaxValue;

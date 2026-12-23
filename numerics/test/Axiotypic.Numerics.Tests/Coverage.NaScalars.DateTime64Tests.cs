@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace Axiotypic.Numerics;
@@ -207,6 +208,7 @@ public class NaScalarsDateTime64Tests
     [InlineData("Add", MaxMilliseconds, 1L)]
     [InlineData("-", MinMilliseconds, 1L)]
     [InlineData("*", MaxMilliseconds, 2L)]
+    [InlineData("/", MaxMilliseconds, -1L)]
     [InlineData("&", MinMilliseconds, -(1L << 45))]
     [InlineData("|", MaxMilliseconds, long.MaxValue >> 16)]
     [InlineData("^", MaxMilliseconds, -1L)]
@@ -535,6 +537,8 @@ public class NaScalarsDateTime64Tests
         Assert.Equal(42L, NaScalarsMath.CreateTruncating<DateTime64, nuint>(42).TotalMilliseconds);
         Assert.Equal(42L, NaScalarsMath.CreateChecked<DateTime64, BigInteger>(42).TotalMilliseconds);
         Assert.Equal(42L, NaScalarsMath.CreateSaturating<DateTime64, BFloat16>((BFloat16)42.5f).TotalMilliseconds);
+        Assert.Equal(42L, NaScalarsMath.CreateChecked<DateTime64, NFloat>((NFloat)42.5).TotalMilliseconds);
+        Assert.Equal(42L, NaScalarsMath.CreateSaturating<DateTime64, Decimal64>((Decimal64)42.5m).TotalMilliseconds);
     }
 
     [Fact]

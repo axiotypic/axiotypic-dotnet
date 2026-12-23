@@ -471,8 +471,9 @@ public sealed class SavitzkyGolay
         return ScaleDerivative(sum, exponent);
     }
 
-    // Samples that share a weight cancel exactly here, whatever their size. The compensated sum then loses
-    // less than the rounding of the weights themselves. The caller keeps the samples between the two limits.
+    // The two samples at equal distances from the center cancel exactly here, whatever their size. Others cancel to
+    // within the compensated sum, whose error is far below the effect of rounding the weights. The caller keeps the
+    // samples between the two limits.
     private double PairedDot(ReadOnlySpan<double> window)
     {
         var sign = int.IsOddInteger(Derivative) ? -1.0 : 1.0;

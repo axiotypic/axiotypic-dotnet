@@ -339,6 +339,13 @@ public sealed class SavitzkyGolayTests
         }
     }
 
+    [Theory]
+    [InlineData(new[] { 1.3e308, 1.3e308, 1, 1.3e308, 1.3e308 }, 0, 1, 18.0 / 35)]
+    [InlineData(new[] { 1.3e308, 1.3e308, 1, 1.3e308, 1.3e308 }, 2, 1, 2.0 / 7)]
+    [InlineData(new[] { -1.3e308, 0, 1, 0, 1.3e308 }, 1, 2, 0.2)]
+    public void PairsThatOverflowAreSummedExactly(double[] samples, int derivative, double delta, double expected) =>
+        Assert.Equal(expected, SavitzkyGolay.Filter(samples, 5, 2, derivative, delta)[2] / 1.3e308, 1e-14);
+
     [Fact]
     public void InvalidArgumentsAreRejectedBeforeWriting()
     {

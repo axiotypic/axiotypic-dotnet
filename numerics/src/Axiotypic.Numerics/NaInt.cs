@@ -320,9 +320,7 @@ public readonly struct NaInt<T>
     /// <exception cref="OverflowException">The integer division overflows or equals the NA sentinel.</exception>
     public static NaInt<T> operator checked /(NaInt<T> x, NaInt<T> y)
     {
-        return x.IsNa | y.IsNa | (y._value == T.Zero)
-            ? Na
-            : new(checked(x._value / y._value), false);
+        return y.IsNa ? Na : checked(x / y._value);
     }
 
     /// <summary>Divides by a raw <typeparamref name="T"/>. Returns NA if <paramref name="x"/> is NA or <paramref name="y"/> is zero.</summary>
@@ -338,9 +336,13 @@ public readonly struct NaInt<T>
     /// <exception cref="OverflowException">The integer division overflows or equals the NA sentinel.</exception>
     public static NaInt<T> operator checked /(NaInt<T> x, T y)
     {
-        return x.IsNa | (y == T.Zero)
-            ? Na
-            : new(checked(x._value / y), false);
+        if (x.IsNa | (y == T.Zero))
+        {
+            return Na;
+        }
+
+        // sbyte and short have no checked division of their own, so it would wrap the smallest value. Negate it instead.
+        return new(checked(T.IsNegative(y) && y == -T.One ? -x._value : x._value / y), false);
     }
 
     /// <summary>
