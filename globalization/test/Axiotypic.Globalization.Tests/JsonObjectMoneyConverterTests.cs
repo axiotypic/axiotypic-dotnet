@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using Axiotypic.Globalization.Text.Json;
@@ -173,6 +174,128 @@ public class JsonObjectMoneyConverterTests
         var expected = Enumerable.Repeat(new Money(10m, CurrencyCode.UsDollar), 1_000).ToArray();
 
         return (Encoding.UTF8.GetBytes($"[{string.Join(',', Enumerable.Repeat(item, expected.Length))}]"), expected);
+    }
+
+    [Theory]
+    [InlineData("""{"Amount":"1.50","CURRENCY":"GBP"}""")]
+    [InlineData("""{"\u0041\u004d\u004f\u0055\u004e\u0054":"1.50","\u0043\u0055\u0052\u0052\u0045\u004e\u0043\u0059":"GBP"}""")]
+    [InlineData("""{"amounts":"1.50","Amount":"1.50","currencies":1,"Currency":"GBP"}""")]
+    [InlineData("""{"a name that is much longer than either name that Money reads":"9","Amount":"1.50","Currency":"GBP"}""")]
+    public void Deserialize_WithCaseInsensitiveNames(string json)
+    {
+        Assert.Equal(new Money(1.5m, CurrencyCode.BritishPound), JsonSerializer.Deserialize<Money>(json, JsonSerializerOptions.Web));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Money>(json));
+    }
+
+    [Fact]
+    public void Deserialize_AcceptsTheLongestAmountWithEachCharacterEscaped()
+    {
+        var expected = new Money(-0.0000000000000000000000000001m, CurrencyCode.BritishPound);
+        var amount = Escape(expected.Amount.ToString(CultureInfo.InvariantCulture));
+        var json = $$"""{"amount":"{{amount}}","currency":"{{Escape("GBP")}}"}""";
+
+        Assert.Equal(expected, JsonSerializer.Deserialize<Money>(json));
+        Assert.Equal(expected, JsonSerializer.Deserialize<Money>($"\"{Escape("GBP ")}{amount}\""));
+
+        static string Escape(string text)
+        {
+            return string.Concat(text.Select(character => $"\\u{(int)character:x4}"));
+        }
+    }
+
+    [Fact]
+    public void Deserialize_WithTextOverTheLimit_Throws()
+    {
+        var expected = new Money(1m, CurrencyCode.BritishPound);
+
+        Assert.Equal(expected, JsonSerializer.Deserialize<Money>(ObjectForm(256)));
+        Assert.Equal(expected, JsonSerializer.Deserialize<Money>(StringForm(256)));
+        Assert.Equal(expected, JsonSerializer.Deserialize<Money>(StringForm(256), s_stringConverterOptions));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Money>(ObjectForm(257)));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Money>(StringForm(257)));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Money>(StringForm(257), s_stringConverterOptions));
+
+        // The length of a value that is split across segments comes from another property.
+        Assert.Equal(expected, ReadFromOneByteSegments(ObjectForm(256)));
+        _ = Assert.Throws<JsonException>(() => ReadFromOneByteSegments(ObjectForm(257)));
+
+        Assert.Equal(expected, JsonSerializer.Deserialize<Money>(NumberForm(256)));
+        Assert.Equal(expected, ReadFromOneByteSegments(NumberForm(256)));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Money>(NumberForm(257)));
+        _ = Assert.Throws<JsonException>(() => ReadFromOneByteSegments(NumberForm(257)));
+
+        static string ObjectForm(int length)
+        {
+            return $$"""{"amount":"{{"1".PadLeft(length)}}","currency":"GBP"}""";
+        }
+
+        static string NumberForm(int length)
+        {
+            return $$"""{"amount":{{"1.".PadRight(length, '0')}},"currency":"GBP"}""";
+        }
+
+        static string StringForm(int length)
+        {
+            return $"\"GBP{"1".PadLeft(length - 3)}\"";
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"amount":"@"}""")]
+    [InlineData("""{"currency":"@"}""")]
+    [InlineData("""{"@":0}""")]
+    [InlineData("\"@\"")]
+    public void Read_DoesNotCopyLongText(string template)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        var json = Encoding.UTF8.GetBytes(template.Replace("@", new string('1', 1 << 20), StringComparison.Ordinal));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        _ = Assert.Throws<JsonException>(() =>
+        {
+            var reader = new Utf8JsonReader(json);
+            _ = reader.Read();
+            return JsonObjectMoneyConverter.Default.Read(ref reader, typeof(Money), JsonSerializerOptions.Web);
+        });
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1 << 17);
+    }
+
+    [Theory]
+    [InlineData("""{"Amount":"12.50","note":"ignore me","curr\u0065ncy":"GBP"}""")]
+    [InlineData("""{"amount":12.50,"Currency":"G\u0042P"}""")]
+    [InlineData("\"GBP 12.50\"")]
+    public void Read_FromOneByteSegments(string json)
+    {
+        Assert.Equal(new Money(12.5m, CurrencyCode.BritishPound), ReadFromOneByteSegments(json));
+    }
+
+    private static Money ReadFromOneByteSegments(string json)
+    {
+        var segments = Encoding.UTF8.GetBytes(json).Select(value => new Segment([value])).ToArray();
+        for (var i = 1; i < segments.Length; i++)
+        {
+            segments[i - 1].Append(segments[i]);
+        }
+
+        var reader = new Utf8JsonReader(new ReadOnlySequence<byte>(segments[0], 0, segments[^1], 1));
+        _ = reader.Read();
+
+        return JsonObjectMoneyConverter.Default.Read(ref reader, typeof(Money), JsonSerializerOptions.Web);
+    }
+
+    private sealed class Segment : ReadOnlySequenceSegment<byte>
+    {
+        public Segment(byte[] bytes)
+        {
+            Memory = bytes;
+        }
+
+        public void Append(Segment next)
+        {
+            next.RunningIndex = RunningIndex + Memory.Length;
+            Next = next;
+        }
     }
 
     [Theory]
