@@ -2,11 +2,12 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Text.RegularExpressions;
 
 namespace Axiotypic.Typography;
 
 /// <summary>How to set a text: the font, its size, the language and the font features. It is immutable.</summary>
-public sealed class TextStyle
+public sealed partial class TextStyle
 {
     // Each pair chooses between two forms of the same characters.
     private static readonly ImmutableArray<(string First, string Second)> s_alternatives =
@@ -45,6 +46,7 @@ public sealed class TextStyle
     /// <remarks>
     /// Only the first part of the tag matters. A font with nothing special for the language uses its ordinary forms.
     /// Layout reports a language that the library does not know. <c>und</c> means the same as <see langword="null"/>.
+    /// The irregular tags that BCP 47 keeps from older rules, such as <c>en-GB-oed</c>, are not accepted.
     /// </remarks>
     /// <exception cref="ArgumentException">The value does not have the form of a language tag.</exception>
     public string? Language
@@ -52,7 +54,7 @@ public sealed class TextStyle
         get;
         init
         {
-            if (value is not null && !IsLanguageTag(value))
+            if (value is not null && !LanguageTag().IsMatch(value))
             {
                 throw new ArgumentException($"'{value}' is not a language tag. Use one such as 'en' or 'sr-Cyrl'.", nameof(value));
             }
@@ -76,12 +78,21 @@ public sealed class TextStyle
         }
     } = [];
 
-    private static bool IsLanguageTag(string value)
-    {
-        var parts = value.Split('-');
-        return parts[0].All(char.IsAsciiLetter)
-            && parts.All(part => part.Length is >= 1 and <= 8 && part.All(char.IsAsciiLetterOrDigit));
-    }
+    // RFC 5646, section 2.1: a language, script, region, variants, extensions and a private part, or the last alone.
+    [GeneratedRegex(
+        """
+        \A(?:
+            (?:[A-Za-z]{2,3}(?:-[A-Za-z]{3}){0,3}|[A-Za-z]{4,8})
+            (?:-[A-Za-z]{4})?
+            (?:-(?:[A-Za-z]{2}|[0-9]{3}))?
+            (?:-(?:[A-Za-z0-9]{5,8}|[0-9][A-Za-z0-9]{3}))*
+            (?:-[A-WYZa-wyz0-9](?:-[A-Za-z0-9]{2,8})+)*
+            (?:-[Xx](?:-[A-Za-z0-9]{1,8})+)?
+            |[Xx](?:-[A-Za-z0-9]{1,8})+
+        )\z
+        """,
+        RegexOptions.IgnorePatternWhitespace | RegexOptions.CultureInvariant)]
+    private static partial Regex LanguageTag();
 
     private static void CheckFeatures(ImmutableArray<FontFeature> features)
     {

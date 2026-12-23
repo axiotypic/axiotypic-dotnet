@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
-using Axiotypic.Typography.Internal.Fonts;
 using Axiotypic.Typography.Internal.Planning;
 using Axiotypic.Typography.Internal.SharpAstro;
 using Axiotypic.Typography.Internal.Unicode;
@@ -33,11 +32,6 @@ internal static class RunShaper
         for (var i = 0; i < buffer.Length; i++)
         {
             var glyph = buffer.GlyphIds[i];
-            if (glyph >= style.Face.GlyphCount)
-            {
-                throw FontError.Damaged($"A lookup makes glyph {glyph}, and the font has {style.Face.GlyphCount} glyphs.");
-            }
-
             // The buffer has only the changes, so they start from the width of the glyph that the lookups left.
             glyphs.Add(new(
                 (int)glyph,

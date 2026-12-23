@@ -39,7 +39,14 @@ public class TextStyleTests
     [Theory]
     [InlineData("sr")]
     [InlineData("sr-Cyrl-RS")]
+    [InlineData("SR-cyrl-rs")]
     [InlineData("de-1996")]
+    [InlineData("es-419")]
+    [InlineData("zh-yue-Hant-HK")]
+    [InlineData("de-1901-1996")]
+    [InlineData("sr-x-test")]
+    [InlineData("en-u-hc-h12-t-es-x-u-1")]
+    [InlineData("x-test")]
     [InlineData("zz")] // Layout reports it, because the form is right.
     public void ALanguageHasTheFormOfALanguageTag(string language)
     {
@@ -53,6 +60,18 @@ public class TextStyleTests
     [InlineData("Serbian (Cyrillic)")]
     [InlineData("1996")]
     [InlineData("unreasonable")]
+    [InlineData("s")]
+    [InlineData("sr-x")] // Something has to follow the x.
+    [InlineData("x")]
+    [InlineData("en-u")]
+    [InlineData("en-u-x-test")]
+    [InlineData("en-u-1")]
+    [InlineData("sr-RS-Cyrl")]
+    [InlineData("sr-RS-RS")]
+    [InlineData("sr-12")]
+    [InlineData("s\u0440")]
+    [InlineData("\u212Ao")] // The sign for kelvin, which some comparisons take for a k.
+    [InlineData("sr\n")]
     public void OtherTextIsNotALanguage(string language)
     {
         Assert.Throws<ArgumentException>(() => new TextStyle(s_face, 1) { Language = language });

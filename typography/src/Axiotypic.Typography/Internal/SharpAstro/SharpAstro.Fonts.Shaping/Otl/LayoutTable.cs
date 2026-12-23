@@ -93,8 +93,9 @@ internal sealed class LayoutTable
     /// </summary>
     /// <param name="script">The OpenType script tag.</param>
     /// <param name="language">The OpenType language system tag, or null for the default.</param>
-    /// <param name="visit">Receives the tag of each feature, its lookups and whether it is the required feature.</param>
-    /// <exception cref="TypographyException">The LangSys names a feature or a lookup that the table does not have.</exception>
+    /// <param name="visit">Receives the tag of each feature, its lookups and whether it is the required feature. A lookup can be
+    /// absent from the table, which matters only if the feature is on.</param>
+    /// <exception cref="TypographyException">The LangSys names a feature that the table does not have.</exception>
     public void VisitFeatures(Tag script, Tag? language, Action<Tag, ushort[], bool> visit)
     {
         // Old fonts have a default script in small letters, or list everything under Latin. HarfBuzz looks there too.
@@ -130,14 +131,6 @@ internal sealed class LayoutTable
             }
 
             var (tag, lookups) = _features[index];
-            foreach (var lookup in lookups)
-            {
-                if (lookup >= Lookups.Length)
-                {
-                    throw LayoutException.Damaged($"selects lookup {lookup}, which it does not have").In($"Table '{Name}'");
-                }
-            }
-
             visit(tag, lookups, isRequired);
         }
     }

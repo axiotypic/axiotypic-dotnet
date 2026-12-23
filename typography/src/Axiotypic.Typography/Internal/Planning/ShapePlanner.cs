@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Axiotypic.Typography.Internal.Fonts;
 using Axiotypic.Typography.Internal.Shaping;
 using Axiotypic.Typography.Internal.SharpAstro;
 using Axiotypic.Typography.Internal.SharpAstro.IO;
@@ -90,6 +91,11 @@ internal static class ShapePlanner
 
                 foreach (var lookup in lookups)
                 {
+                    if (lookup >= table.Lookups.Length)
+                    {
+                        throw LayoutException.Damaged($"selects lookup {lookup}, which it does not have").In($"Table '{table.Name}'");
+                    }
+
                     masks[lookup] = (ushort)(masks.GetValueOrDefault(lookup) | mask);
                 }
             });

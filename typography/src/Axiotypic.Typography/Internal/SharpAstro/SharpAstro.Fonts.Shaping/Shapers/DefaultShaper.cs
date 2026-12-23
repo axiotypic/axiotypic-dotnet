@@ -22,5 +22,5 @@ internal sealed class DefaultShaper : ShaperBase
         [new("locl"), new("ccmp"), new("liga"), new("clig"), new("calt"), new("rclt"), new("rlig")];
 
     internal override Tag[] GposFeatures { get; } =
-        [new("curs"), new("dist"), new("kern"), new("mark"), new("mkmk"), new("abvm"), new("blwm")];
+        [new("locl"), new("curs"), new("dist"), new("kern"), new("mark"), new("mkmk"), new("abvm"), new("blwm")];
 }

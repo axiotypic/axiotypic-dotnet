@@ -28,6 +28,8 @@ internal sealed class FaceShapingFont : ShapingFont
         Metrics = new(advances);
     }
 
+    public override int GlyphCount => _face.GlyphCount;
+
     public override HorizontalMetrics Metrics { get; }
 
     public override uint GetGlyphId(uint scalar)

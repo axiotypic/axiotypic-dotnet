@@ -40,7 +40,7 @@ internal sealed class ArabicShaper : ShaperBase
         ];
 
     internal override Tag[] GposFeatures { get; } =
-        [new("curs"), new("dist"), new("kern"), new("mark"), new("mkmk"), new("abvm"), new("blwm")];
+        [new("locl"), new("curs"), new("dist"), new("kern"), new("mark"), new("mkmk"), new("abvm"), new("blwm")];
 
     internal override Tag[] PerGlyphFeatures { get; } = [Isol, Fina, Medi, Init];
 

@@ -54,6 +54,51 @@ public class SubstitutionTests
         Assert.Contains("makes a sequence of 94 glyphs", diagnostic.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ALongSequenceIsUnsupportedOnlyIfItMatches()
+    {
+        var sixtyFour = Enumerable.Repeat(1, 64).ToArray();
+        var lookup = Replace(1, 29);
+
+        // Each rule needs more than 64 glyphs, and then its first, last or no glyph differs.
+        Assert.Equal([1], Glyphs(new string('A', 65), RunAt([1, .. Enumerable.Repeat(2, 64)], (0, 1)), lookup).Distinct());
+        Assert.Equal([1], Glyphs(new string('A', 66), RunAt([1, .. sixtyFour, 2], (0, 1)), lookup).Distinct());
+        AssertUnsupported("depends on a sequence of 65 glyphs", RunAt([1, .. sixtyFour], (0, 1)), lookup);
+        Assert.Equal(29, Glyphs(new string('A', 64), RunAt(sixtyFour, (0, 1)), lookup)[0]);
+
+        // The same holds for a ligature, which can have 16 glyphs.
+        Assert.Equal([1], Glyphs(new string('A', 30), Join(30, [.. sixtyFour[..17], 2])).Distinct());
+        AssertUnsupported("has a ligature of 17 glyphs", Join(30, sixtyFour[..17]));
+
+        static void AssertUnsupported(string reason, params Lookup[] lookups)
+        {
+            var exception = Assert.Throws<TypographyException>(() => Glyphs(new string('A', 65), lookups));
+            var diagnostic = Assert.Single(exception.Diagnostics);
+            Assert.Equal(TextDiagnosticCode.UnsupportedLookup, diagnostic.Code);
+            Assert.Contains(reason, diagnostic.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(65, 0, 65)]
+    [InlineData(0, 65, 0)]
+    public void TheGlyphsAroundASequenceHaveNoLimit(int before, int after, int expected)
+    {
+        // Each rule replaces an A that has 65 others on one side. Type 6 runs lookup 1, and type 8 replaces the glyph itself.
+        var chain = new Lookup(6, [3, .. Around(8, before), 1, Start(8), .. Around(8, after), 1, 0, 1, 1, 1, 1]);
+        var reverse = new Lookup(8, [1, Start(6), .. Around(6, before), .. Around(6, after), 1, 29, 1, 1, 1]);
+
+        Assert.Equal([expected], Changed(Glyphs(new string('A', 66), chain, Replace(1, 29))));
+        Assert.Equal([expected], Changed(Glyphs(new string('A', 66), reverse)));
+
+        // The list of glyphs, which has only A, comes after the numbers of the rule.
+        int Start(int numbers) => 2 * (numbers + before + after);
+
+        int[] Around(int numbers, int count) => [count, .. Enumerable.Repeat(Start(numbers), count)];
+
+        static int[] Changed(int[] glyphs) => [.. Enumerable.Range(0, glyphs.Length).Where(i => glyphs[i] == 29)];
+    }
+
     [Theory]
     [InlineData(3, 0)]
     [InlineData(2, 500)]

@@ -97,6 +97,23 @@ public class LayoutErrorTests
     }
 
     [Fact]
+    public void AMissingLookupMattersOnlyIfItsFeatureIsOn()
+    {
+        var file = Create(500, 500, 500);
+        file.Tables["GSUB"] = TableOf(
+            [new("latn", null, null, 0, 1, 2)], [new("ccmp", 0), new("liga", 4), new("smcp", 5)], Replace(1, 2));
+
+        // Small capitals are off unless a style asks for them.
+        Assert.Equal([2], Shape(new TextStyle(file.Load(), 1) { Features = [new("liga", 0)] }));
+
+        // No choice turns off a required feature.
+        file.Tables["GSUB"] = TableOf([new("latn", null, 0)], [new("liga", 4)], Replace(1, 2));
+        var exception = Assert.Throws<TypographyException>(
+            () => Shape(new TextStyle(file.Load(), 1) { Features = [new("liga", 0)] }));
+        Assert.Equal(TextDiagnosticCode.UnsupportedFont, Assert.Single(exception.Diagnostics).Code);
+    }
+
+    [Fact]
     public void ALookupThatSelectsAMissingSetOfMarksIsDamaged()
     {
         // GDEF says that glyph 1 is a mark, and has no sets.
@@ -109,13 +126,24 @@ public class LayoutErrorTests
             file);
     }
 
-    [Fact]
-    public void AGlyphThatTheFontLacksIsDamaged()
+    public static TheoryData<int, int[]> LookupsThatMakeGlyph40 => new()
+    {
+        { 1, [1, 6, 39, 1, 1, 1] },
+        { 1, [2, 8, 1, 40, 1, 1, 1] },
+        { 2, [1, 8, 1, 14, 1, 1, 1, 2, 1, 40] },
+        { 3, [1, 8, 1, 14, 1, 1, 1, 1, 40] },
+        { 4, [1, 8, 1, 14, 1, 1, 1, 1, 4, 40, 1] },
+        { 8, [1, 12, 0, 0, 1, 40, 1, 1, 1] },
+    };
+
+    [Theory]
+    [MemberData(nameof(LookupsThatMakeGlyph40))]
+    public void AGlyphThatTheFontLacksIsDamagedEvenIfALaterLookupReplacesIt(int type, int[] subtable)
     {
         AssertRejected(
             TextDiagnosticCode.UnsupportedFont,
-            "The font is damaged. A lookup makes glyph 40, and the font has 2 glyphs.",
-            WithLookup(Replace(1, 40)));
+            "The font is damaged. Lookup 0 in table 'GSUB' makes glyph 40, and the font has 2 glyphs.",
+            WithLookup(new Lookup(type, subtable), Replace(40, 1)));
     }
 
     [Fact]

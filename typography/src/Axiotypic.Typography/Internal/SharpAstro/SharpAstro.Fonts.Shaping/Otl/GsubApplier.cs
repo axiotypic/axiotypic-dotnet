@@ -34,9 +34,6 @@ internal static class GsubApplier
     // are 2–4 glyphs; the cap bounds the stack buffers for the output glyphs/classes).
     private const int MaxSequence = 32;
 
-    // Backtrack/lookahead sequences longer than this are not supported (bounds the stack buffers).
-    private const int MaxContext = 64;
-
     public static bool Apply(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
         ShapeBuffer buffer, ref int i, int depth)
     {
@@ -96,36 +93,14 @@ internal static class GsubApplier
             throw LayoutException.MissingEntry();
         }
 
-        Span<int> backPos = stackalloc int[MaxContext];
-        if (!SequenceContext.CollectBackward(font, lookup, buffer, i, backtrackCount, backPos))
+        if (!SequenceContext.MatchBackward(font, lookup, buffer, i, subtable, SequenceContext.ByCoverage, subtable, backtrackCovPos, backtrackCount)
+            || !SequenceContext.MatchForward(font, lookup, buffer, i, subtable, SequenceContext.ByCoverage, subtable, lookaheadCovPos, lookaheadCount, []))
         {
             return false;
-        }
-
-        for (var k = 0; k < backtrackCount; k++)
-        {
-            if (!Coverage.Covers(subtable, ReadU16(subtable, backtrackCovPos + k * 2), buffer.GlyphsMutable[backPos[k]]))
-            {
-                return false;
-            }
-        }
-
-        Span<int> aheadPos = stackalloc int[MaxContext];
-        if (!SequenceContext.CollectForward(font, lookup, buffer, i, lookaheadCount, aheadPos))
-        {
-            return false;
-        }
-
-        for (var k = 0; k < lookaheadCount; k++)
-        {
-            if (!Coverage.Covers(subtable, ReadU16(subtable, lookaheadCovPos + k * 2), buffer.GlyphsMutable[aheadPos[k]]))
-            {
-                return false;
-            }
         }
 
         var newGid = ReadU16(subtable, substitutesPos + covIdx * 2);
-        buffer.Substitute(i, newGid, font.Gdef.FindGlyphClass(newGid));
+        Substitute(font, buffer, i, newGid);
         return true;
     }
 
@@ -150,7 +125,7 @@ internal static class GsubApplier
         {
             var delta = r.ReadInt16();
             var newGid = (uint)((gid + delta) & 0xFFFF);
-            buffer.Substitute(i, newGid, font.Gdef.FindGlyphClass(newGid));
+            Substitute(font, buffer, i, newGid);
             i++;
             return true;
         }
@@ -164,7 +139,7 @@ internal static class GsubApplier
         // substituteGlyphIDs[] follows glyphCount; each is a uint16.
         r.Skip(covIdx * 2);
         var substitute = r.ReadUInt16();
-        buffer.Substitute(i, substitute, font.Gdef.FindGlyphClass(substitute));
+        Substitute(font, buffer, i, substitute);
         i++;
         return true;
     }
@@ -223,7 +198,7 @@ internal static class GsubApplier
 
         for (var g = 0; g < glyphCount; g++)
         {
-            var gid = ReadU16(seq, 2 + g * 2);
+            var gid = CheckGlyph(font, ReadU16(seq, 2 + g * 2));
             outGlyphs[g] = gid;
             outClasses[g] = (byte)(font.Gdef.FindGlyphClass(gid) ?? inherited);
         }
@@ -276,7 +251,7 @@ internal static class GsubApplier
         }
 
         var newGid = ReadU16(set, 2); // alternates[0]
-        buffer.Substitute(i, newGid, font.Gdef.FindGlyphClass(newGid));
+        Substitute(font, buffer, i, newGid);
         i++;
         return true;
     }
@@ -337,6 +312,7 @@ internal static class GsubApplier
             if (TryMatchComponents(lookup, font, buffer, i, setBase, ligatureOffset,
                     componentCount, components, out var matchedCount))
             {
+                CheckGlyph(font, ligatureGlyph);
                 buffer.Ligate(components[..matchedCount], ligatureGlyph, font.Gdef.FindGlyphClass(ligatureGlyph));
                 i++; // one glyph now sits where the first component was
                 return true;
@@ -372,18 +348,31 @@ internal static class GsubApplier
                 return false;
             }
 
-            if (c == components.Length)
+            // Compare past the limit too, because a ligature that does not match is not a problem.
+            if (c < components.Length)
             {
-                throw LayoutException.Unsupported($"has a ligature of {componentCount} glyphs");
+                components[c] = next;
             }
 
-            components[c] = next;
             pos = next;
+        }
+
+        if (componentCount > components.Length)
+        {
+            throw LayoutException.Unsupported($"has a ligature of {componentCount} glyphs");
         }
 
         matchedCount = componentCount;
         return true;
     }
+
+    private static void Substitute(ShapingFont font, ShapeBuffer buffer, int i, uint glyph)
+        => buffer.Substitute(i, CheckGlyph(font, glyph), font.Gdef.FindGlyphClass(glyph));
+
+    // Check each glyph when a lookup makes it. A later lookup could replace it and hide the damage.
+    private static uint CheckGlyph(ShapingFont font, uint glyph)
+        => glyph < font.GlyphCount ? glyph
+            : throw LayoutException.Damaged($"makes glyph {glyph}, and the font has {font.GlyphCount} glyphs");
 
     private static ushort ReadU16(ReadOnlySpan<byte> data, int offset)
         => BigEndianReader.ReadUInt16At(data, offset);

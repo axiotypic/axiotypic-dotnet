@@ -135,9 +135,9 @@ public class ShapePlannerTests
 
     [Theory]
     [InlineData("Latn", "GSUB", "locl ccmp rlig calt rclt liga clig")]
-    [InlineData("Latn", "GPOS", "curs dist kern mark mkmk abvm blwm")]
+    [InlineData("Latn", "GPOS", "locl curs dist kern mark mkmk abvm blwm")]
     [InlineData("Arab", "GSUB", "locl ccmp rlig calt rclt liga clig mset")]
-    [InlineData("Arab", "GPOS", "curs dist kern mark mkmk abvm blwm")]
+    [InlineData("Arab", "GPOS", "locl curs dist kern mark mkmk abvm blwm")]
     public void TheUsualFeaturesRunWithoutARequest(string script, string table, string tags)
     {
         ArgumentNullException.ThrowIfNull(tags);
@@ -153,6 +153,22 @@ public class ShapePlannerTests
 
             Assert.Equal((tag, tag is "salt" or "zzzz" ? 500 : 400), (tag, advance));
         }
+    }
+
+    [Theory]
+    [InlineData("sr", 1, 420)]
+    [InlineData("sr", 0, 500)]
+    [InlineData("es", 1, 500)]
+    public void ALanguageCanMoveGlyphs(string language, int value, int expected)
+    {
+        var file = Create(500, 500);
+        file.Tables["GPOS"] = TableOf([new("latn", "SRB ", null, 0)], [new("locl", 0)], AddToPair(1, 1, -80));
+        var usual = new TextStyle(file.Load(), 1) { Language = language };
+
+        // The usual value of the feature is 1.
+        var style = value == 1 ? usual : new TextStyle(file.Load(), 1) { Language = language, Features = [new("locl", value)] };
+
+        Assert.Equal([(1, expected), (1, 500)], Shape(style, "AA"));
     }
 
     [Fact]
