@@ -1,0 +1,263 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections.Immutable;
+using System.Globalization;
+
+namespace Axiotypic.Plot;
+
+/// <summary>Checks a figure and works out its limits and tables. It goes on after a fault, to find the others.</summary>
+internal static class Preparation
+{
+    /// <summary>Returns the prepared figure, or null when <paramref name="faults"/> has an item.</summary>
+    public static PreparedFigure? Prepare(Figure figure, out ImmutableArray<PlotDiagnostic> faults)
+    {
+        var found = ImmutableArray.CreateBuilder<PlotDiagnostic>();
+        var panels = ImmutableArray.CreateBuilder<PreparedPanel>(figure.Panels.Length);
+        foreach (var panel in figure.Panels)
+        {
+            var key = string.Create(CultureInfo.InvariantCulture, $"panel-{panels.Count + 1}");
+            panels.Add(new PanelPreparation(key, panel, found).Prepare());
+        }
+
+        faults = found.DrainToImmutable();
+        return faults.IsEmpty ? new(figure.Title, panels.MoveToImmutable()) : null;
+    }
+}
+
+/// <summary>Prepares one panel. When it reports a fault, the panel that it returns is not complete.</summary>
+internal sealed class PanelPreparation(string key, Panel panel, ImmutableArray<PlotDiagnostic>.Builder faults)
+{
+    private readonly ScalePreparation _x = new("x", panel.X, key, faults);
+    private readonly ScalePreparation _y = new("y", panel.Y, key, faults);
+
+    public PreparedPanel Prepare()
+    {
+        // The limits of an axis come before the layers, so that the faults follow the order of the figure.
+        _x.CheckLimits();
+        _y.CheckLimits();
+        var layers = ImmutableArray.CreateRange(panel.Layers, layer => layer.Data.Prepare(layer, this));
+        return new(key, _x.Finish(), _y.Finish(), layers);
+    }
+
+    public PreparedLayer PreparePair<TX, TY>(Layer layer, PairData<TX, TY> data)
+        where TX : notnull
+        where TY : notnull
+    {
+        var runs = FindRuns(data.X, data.Y);
+        _x.Add(layer.Key!, data.X, runs);
+        _y.Add(layer.Key!, data.Y, runs);
+        return new(
+            layer.Key!,
+            data.Kind,
+            layer.Title,
+            [new PreparedColumn<TX>("x", data.X), new PreparedColumn<TY>("y", data.Y)],
+            runs,
+            new RowSource(),
+            null);
+    }
+
+    public PreparedLayer PrepareFittedLine<T>(Layer layer, FittedLineData data, Column<T> x)
+        where T : notnull
+    {
+        ImmutableArray<RowRun> runs = [new(0, x.Values.Length)];
+        _x.Add(layer.Key!, x, runs);
+        var fit = data.Fit;
+        var y = ImmutableArray<double>.Empty;
+        if (!double.IsFinite(fit.Slope) || !double.IsFinite(fit.Intercept))
+        {
+            Report(string.Create(
+                CultureInfo.InvariantCulture,
+                $"The fit of layer '{layer.Key}' has the slope {fit.Slope} and the intercept {fit.Intercept}. Both must be finite."));
+        }
+        else if (NumberReader.Find<T>() is { } reader)
+        {
+            // A limit such as 2⁵³ + 1 has no double, so LinearRegressionResult.Predict would move it. Work with the exact limit
+            // and round only the result. For a limit that a double can hold, this gives the same bits as Predict.
+            var (slope, intercept) = (ExactNumber.FromDouble(fit.Slope), ExactNumber.FromDouble(fit.Intercept));
+            y = ImmutableArray.CreateRange(x.Values, value => ((slope * reader.ToExact(value)) + intercept).ToDouble());
+            if (y.All(double.IsFinite))
+            {
+                _y.Add(layer.Key!, Column.Share(y), runs);
+            }
+            else
+            {
+                Report($"The fitted line of layer '{layer.Key}' reaches a value that is too large for a Double.");
+            }
+        }
+
+        return new(
+            layer.Key!,
+            MarkKind.Line,
+            layer.Title,
+            [new PreparedColumn<T>("x", x), new PreparedColumn<double>("y", Column.Share(y))],
+            runs,
+            new FitSource(fit),
+            new([
+                new PreparedColumn<double>("intercept", Column.Share([fit.Intercept])),
+                new PreparedColumn<double>("slope", Column.Share([fit.Slope])),
+            ]));
+
+        void Report(string message)
+        {
+            faults.Add(new(PlotDiagnosticCode.InvalidData, message, key, layer.Key, "y"));
+        }
+    }
+
+    private static ImmutableArray<RowRun> FindRuns<TX, TY>(Column<TX> x, Column<TY> y)
+        where TX : notnull
+        where TY : notnull
+    {
+        var runs = ImmutableArray.CreateBuilder<RowRun>();
+        var start = 0;
+        for (var row = 0; row <= x.Values.Length; row++)
+        {
+            if (row < x.Values.Length && x.IsValid(row) && y.IsValid(row))
+            {
+                continue;
+            }
+
+            if (row > start)
+            {
+                runs.Add(new(start, row - start));
+            }
+
+            start = row + 1;
+        }
+
+        return runs.DrainToImmutable();
+    }
+}
+
+/// <summary>Checks the values that the layers put on one axis, and finds its limits.</summary>
+internal sealed class ScalePreparation(
+    string name, Axis? axis, string panel, ImmutableArray<PlotDiagnostic>.Builder faults)
+{
+    private const string NumbersOnly = "A linear axis takes only number types, such as Int32, Double and Decimal.";
+
+    private PreparedDomain? _limits;
+    private ExactNumber? _smallest;
+    private ExactNumber? _largest;
+    private bool _hasOnlyIntegers = true;
+
+    public void CheckLimits()
+    {
+        if (axis?.Domain is not { } domain)
+        {
+            return;
+        }
+
+        if (domain.ToExact() is not { } limits)
+        {
+            Report(
+                PlotDiagnosticCode.AxisTypeMismatch,
+                $"The {name} axis of panel '{panel}' has {Describe(domain.ValueType)} limits. {NumbersOnly}");
+        }
+        else if (limits.Start == limits.End)
+        {
+            Report(
+                PlotDiagnosticCode.InvalidData,
+                $"The {name} axis of panel '{panel}' starts and ends at {limits.Start}. Give it two different limits.");
+        }
+        else
+        {
+            _limits = limits;
+        }
+    }
+
+    /// <summary>Reports a type that the axis cannot place and each infinite value, and takes the others into the limits.</summary>
+    public void Add<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
+        where T : notnull
+    {
+        var reader = NumberReader.Find<T>();
+        if (reader is null || column.Categories is not null)
+        {
+            ReportType(layer, typeof(T), column.Categories is not null);
+            return;
+        }
+
+        // Compare in the caller's type, which is exact and fast. Only the two limits need a fraction.
+        var hasValue = false;
+        T smallest = default!, largest = default!;
+        foreach (var run in runs)
+        {
+            for (var row = run.Start; row < run.Start + run.Length; row++)
+            {
+                var value = column.Values[row];
+                if (!reader.IsFinite(value))
+                {
+                    Report(
+                        PlotDiagnosticCode.InvalidData,
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Layer '{layer}' has an infinite value in row {row} of its {name} channel. A linear axis needs finite values."),
+                        layer,
+                        row);
+                    continue;
+                }
+
+                smallest = !hasValue || Comparer<T>.Default.Compare(value, smallest) < 0 ? value : smallest;
+                largest = !hasValue || Comparer<T>.Default.Compare(value, largest) > 0 ? value : largest;
+                hasValue = true;
+            }
+        }
+
+        if (hasValue)
+        {
+            var (low, high) = (reader.ToExact(smallest), reader.ToExact(largest));
+            _smallest = _smallest is { } first && first.CompareTo(low) <= 0 ? first : low;
+            _largest = _largest is { } last && last.CompareTo(high) >= 0 ? last : high;
+            _hasOnlyIntegers &= reader.IsInteger;
+        }
+    }
+
+    public PreparedScale Finish()
+    {
+        return new(ScaleKind.Linear, axis?.Title, _limits ?? FindLimits());
+    }
+
+    private PreparedDomain? FindLimits()
+    {
+        if (_smallest is not { } smallest || _largest is not { } largest)
+        {
+            return null;
+        }
+
+        if (smallest != largest)
+        {
+            return new(smallest, largest);
+        }
+
+        // One value has no width to scale by. Put it in the middle of limits that suit its size.
+        var step = _hasOnlyIntegers || smallest.IsZero ? ExactNumber.FromInteger(1) : smallest.TenthOfMagnitude();
+        return new(smallest - step, smallest + step);
+    }
+
+    private void ReportType(string layer, Type type, bool hasCategories)
+    {
+        var limits = axis?.Domain is { } domain ? $" with {Describe(domain.ValueType)} limits" : "";
+        var kind = axis is null ? "is not set, so it is linear" : $"is linear{limits}";
+        var advice = hasCategories
+            ? "A category is not an amount, so a linear axis cannot place it."
+            : NumbersOnly;
+        Report(
+            PlotDiagnosticCode.AxisTypeMismatch,
+            $"The {name} axis of panel '{panel}' {kind}, but layer '{layer}' has " +
+            $"{(hasCategories ? "categories of type " : "")}{Describe(type)}{(hasCategories ? "" : " values")} " +
+            $"in its {name} channel. {advice}",
+            layer);
+    }
+
+    private void Report(PlotDiagnosticCode code, string message, string? layer = null, int? row = null)
+    {
+        faults.Add(new(code, message, panel, layer, name, row));
+    }
+
+    // Writes NaInt`1 as NaInt<Int32>.
+    private static string Describe(Type type)
+    {
+        return type.IsGenericType
+            ? $"{type.Name.Split('`')[0]}<{string.Join(", ", type.GetGenericArguments().Select(Describe))}>"
+            : type.Name;
+    }
+}
