@@ -185,6 +185,7 @@ words:
   - itemsize
   - jacobians
   - kahan
+  - KaTeX
   - keepdims
   - kenward
   - krmodcomp
