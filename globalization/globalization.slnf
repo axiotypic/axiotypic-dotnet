@@ -2,7 +2,7 @@
   "solution": {
     "path": "../Axiotypic.slnx",
     "projects": [
-      "values/src/Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj",
+      "core/src/Axiotypic.Core/Axiotypic.Core.csproj",
       "values/src/Axiotypic.Values.Abstractions/Axiotypic.Values.Abstractions.csproj",
       "values/src/Axiotypic.Values.Generators/Axiotypic.Values.Generators.csproj",
       "values/src/Axiotypic.Values/Axiotypic.Values.csproj",

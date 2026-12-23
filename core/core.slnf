@@ -1,0 +1,9 @@
+{
+  "solution": {
+    "path": "../Axiotypic.slnx",
+    "projects": [
+      "core/src/Axiotypic.Core/Axiotypic.Core.csproj",
+      "core/test/Axiotypic.Core.Tests/Axiotypic.Core.Tests.csproj"
+    ]
+  }
+}

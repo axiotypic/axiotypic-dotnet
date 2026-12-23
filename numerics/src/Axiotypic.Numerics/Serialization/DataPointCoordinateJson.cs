@@ -4,6 +4,7 @@
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Axiotypic.Text.Json;
 
 namespace Axiotypic.Numerics.Serialization;
 

@@ -135,7 +135,7 @@ namespace Axiotypic.Numerics.Serialization;
 [JsonSerializable(typeof(NaValue<DateTime>))]
 [JsonSerializable(typeof(NaValue<DateTimeOffset>))]
 [JsonSerializable(typeof(NaValue<string>))]
-// NaValueJsonConverter<T> needs these where another context lacks them.
+// The element types that NaValue<T> wraps in a series.
 [JsonSerializable(typeof(bool))]
 [JsonSerializable(typeof(char))]
 [JsonSerializable(typeof(DateTime))]

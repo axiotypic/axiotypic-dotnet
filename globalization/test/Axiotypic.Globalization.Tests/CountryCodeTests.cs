@@ -4,7 +4,6 @@
 using System.Text;
 using System.Text.Json;
 using Axiotypic.Globalization.Text.Json;
-using Axiotypic.Values.Primitives;
 
 namespace Axiotypic.Globalization.Tests;
 

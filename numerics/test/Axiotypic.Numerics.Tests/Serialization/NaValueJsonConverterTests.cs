@@ -2,10 +2,10 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace Axiotypic.Numerics.Serialization;
 
+// Core tests the converters. These check them with the options of this library.
 public class NaValueJsonConverterTests
 {
     private static readonly DateTime s_day = new(2026, 11, 13, 1, 2, 3, DateTimeKind.Utc);
@@ -38,75 +38,15 @@ public class NaValueJsonConverterTests
         AssertRoundTrip(NaValue<DateTimeOffset>.Na, "null", options);
     }
 
-    [Fact]
-    public void AnyOtherType_RoundTripsThroughItsOwnConverter()
-    {
-        AssertRoundTrip<NaValue<int>>(5, "5", JsonSerializerOptions.Default);
-        AssertRoundTrip(NaValue<int>.Na, "null", JsonSerializerOptions.Default);
-        AssertRoundTrip<NaValue<DateOnly>>(new DateOnly(2026, 11, 13), "\"2026-11-13\"", JsonSerializerOptions.Default);
-        AssertRoundTrip<NaValue<Guid>>(
-            Guid.Empty, "\"00000000-0000-0000-0000-000000000000\"", JsonSerializerOptions.Default);
-    }
-
-    [Fact]
-    public void TheOptions_ApplyToTheValue()
-    {
-        var text = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString };
-        AssertRoundTrip<NaValue<int>>(5, "\"5\"", text);
-
-        var custom = new JsonSerializerOptions { Converters = { new YesNoConverter() } };
-        AssertRoundTrip<NaValue<bool>>(true, "\"yes\"", custom);
-        AssertRoundTrip(NaValue<bool>.Na, "null", custom);
-    }
-
-    [Fact]
-    public void AContextWithoutTheValueType_RoundTripsProperties()
-    {
-        var options = NaValueJsonContext.Default.Options;
-        Assert.False(options.TryGetTypeInfo<bool>(out _));
-
-        AssertRoundTrip(
-            new NaValueJsonRecord("a", true, NaValue<DateTime>.Na, null),
-            """{"Text":"a","Flag":true,"Day":null,"Extra":null}""",
-            options);
-        AssertRoundTrip(
-            new NaValueJsonRecord(NaValue<string>.Na, NaValue<bool>.Na, s_day, 'c'),
-            """{"Text":null,"Flag":null,"Day":"2026-11-13T01:02:03Z","Extra":"c"}""",
-            options);
-
-        // Only the caller's context can supply a type that no series holds.
-        _ = Assert.Throws<NotSupportedException>(() => JsonSerializer.Serialize<NaValue<Guid>>(Guid.Empty, options));
-    }
-
     [Theory]
-    [InlineData("\"true\"")]
-    [InlineData("1")]
-    [InlineData("{\"HasValue\":true,\"Value\":true,\"IsNa\":false}")]
-    public void AValueOfAnotherType_ThrowsJsonException(string json)
+    [InlineData(CoverageJson.Reflected)]
+    [InlineData(CoverageJson.SourceGenerated)]
+    public void Trilean_RoundTripsAsTrueFalseOrNull(string optionsName)
     {
-        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<NaValue<bool>>(json));
-    }
+        var options = CoverageJson.Options(optionsName);
 
-    private sealed class YesNoConverter : JsonConverter<bool>
-    {
-        public override bool Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        {
-            return reader.GetString() == "yes";
-        }
-
-        public override void Write(Utf8JsonWriter writer, bool value, JsonSerializerOptions options)
-        {
-            writer.WriteStringValue(value ? "yes" : "no");
-        }
+        AssertRoundTrip(Trilean.True, "true", options);
+        AssertRoundTrip(Trilean.False, "false", options);
+        AssertRoundTrip(Trilean.Na, "null", options);
     }
 }
-
-internal sealed record NaValueJsonRecord(
-    NaValue<string> Text,
-    NaValue<bool> Flag,
-    NaValue<DateTime> Day,
-    NaValue<char>? Extra);
-
-[JsonSerializable(typeof(NaValueJsonRecord))]
-[JsonSerializable(typeof(NaValue<Guid>))]
-internal sealed partial class NaValueJsonContext : JsonSerializerContext;
