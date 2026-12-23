@@ -73,16 +73,20 @@ public sealed class ProcessRunner : IProcessRunner
         // The caller can also cancel while the program is being stopped for running too long.
         var isCanceled = cancellationToken.IsCancellationRequested;
         // The program can end between the limit and the lines above. What it started must be stopped all the same.
-        var isStopped = (isEnded && !limit.IsCancellationRequested) || await StopAsync(program, reading, command.StopTimeout).ConfigureAwait(false);
+        var (isStopped, hadLeftOther) = isEnded && !limit.IsCancellationRequested ? (true, false)
+            : await StopAsync(program, reading, command.StopTimeout).ConfigureAwait(false);
 
         // The reading is canceled only below, so an exception is from a stream, the encoding or the caller's function.
         var isFailed = reading.IsFaulted || reading.IsCanceled;
-        var isOutputIncomplete = !reading.IsCompletedSuccessfully;
+        var exitCode = program.Process.HasExited ? program.Process.ExitCode : -1;
+        // What a successful program left behind could have written more. For any other exit code, an exception says that the
+        // run was stopped.
+        var isOutputIncomplete = !reading.IsCompletedSuccessfully || (exitCode is 0 && !isRead && hadLeftOther);
         capture.Close();
         // Nothing waits for the writing. Windows may not be able to cancel it, and something that the program left running
         // can hold the input open without reading it.
         await finished.CancelAsync().ConfigureAwait(false);
-        var result = capture.CreateResult(program.Process.HasExited ? program.Process.ExitCode : -1, isStopIncomplete: !isStopped, isOutputIncomplete);
+        var result = capture.CreateResult(exitCode, isStopIncomplete: !isStopped, isOutputIncomplete);
         if (isFailed)
         {
             try
@@ -95,25 +99,27 @@ public sealed class ProcessRunner : IProcessRunner
             }
         }
 
-        // One that had already succeeded did all of its work, so its caller must hear of that. A stopped one never ends
-        // with 0.
-        return isEnded || result.ExitCode is 0 ? result
+        // One that had already succeeded did its own work, so its caller must hear of that. A stopped one never ends with 0.
+        return isEnded || exitCode is 0 ? result
             : isCanceled ? throw new ProcessCanceledException(result, cancellationToken)
             : throw new ProcessTimeoutException(result, command.Timeout);
     }
 
-    private static async Task<bool> StopAsync(RunningProgram program, Task reading, TimeSpan timeout)
+    /// <summary>Stops everything.</summary>
+    /// <returns>Whether all of it has ended, and whether a program that had ended by itself had left something running.</returns>
+    private static async Task<(bool IsStopped, bool HadLeftOther)> StopAsync(RunningProgram program, Task reading, TimeSpan timeout)
     {
         // .NET looks through every process on the system for each one that it kills in a tree. That can take seconds, so it
         // does not count as time to end, and a caller that cancels does not wait for it.
-        var isInReach = await Task.Run(program.Kill).ConfigureAwait(false);
+        var (isInReach, hadLeftOther) = await Task.Run(program.Kill).ConfigureAwait(false);
         using var limit = new CancellationTokenSource(timeout);
         var isStopped = await program.HasStoppedAsync(limit.Token).ConfigureAwait(false) && isInReach;
         await reading.WaitAsync(limit.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
         // The end of the output shows that nothing holds it. A reading that failed does not get there, and one that goes on
         // may be waiting only for the caller's function. So ask the system.
-        return isStopped && (reading.IsCompletedSuccessfully || await program.IsOutputReleasedAsync(limit.Token).ConfigureAwait(false));
+        isStopped = isStopped && (reading.IsCompletedSuccessfully || await program.IsOutputReleasedAsync(limit.Token).ConfigureAwait(false));
+        return (isStopped, hadLeftOther);
     }
 
     private static string? FindInPath(string program) => ProgramPath.Find(program, Environment.GetEnvironmentVariable("PATH"));

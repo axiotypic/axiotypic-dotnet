@@ -165,6 +165,7 @@ public sealed class ProcessEndingTests
         // The system can give the number away after the first look at it, too.
         Assert.False(session.KillMembers(hasProgramEnded: true, OperatingSystem.IsLinux()));
         Assert.False(session.KillMembers(hasProgramEnded: true, isLinux: false));
+        Assert.False(session.HasOther(hasProgramEnded: true, isLinux: false));
         Assert.True(TestProgram.IsRunning(other.Id));
         _ = session.Kill(hasProgramEnded: false);
         await TestProgram.AssertEndedAsync(other.Id);
@@ -177,6 +178,8 @@ public sealed class ProcessEndingTests
 
         Assert.Equal(0, result.ExitCode);
         Assert.False(result.IsStopIncomplete);
+        // It could have written more.
+        Assert.True(result.IsOutputIncomplete);
         await TestProgram.AssertEndedAsync(TestProgram.Ids(result));
     }
 
@@ -271,8 +274,11 @@ public sealed class ProcessEndingTests
         var other = int.Parse((await leader.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!, CultureInfo.InvariantCulture);
         Assert.True(TestProgram.IsRunning(other));
 
-        var hadAny = new UnixSession(leader.Id).KillMembers(hasProgramEnded: false, isLinux: false);
+        var session = new UnixSession(leader.Id);
+        var hasOther = session.HasOther(hasProgramEnded: false, isLinux: false);
+        var hadAny = session.KillMembers(hasProgramEnded: false, isLinux: false);
 
+        Assert.True(hasOther);
         Assert.True(hadAny);
         await TestProgram.AssertEndedAsync(leader.Id, other);
     }
@@ -284,7 +290,7 @@ public sealed class ProcessEndingTests
         using var program = new RunningProgram(Process.Start(new ProcessStartInfo(TestProgram.FullPath, ["wait"]))!, job: null, session: null);
         var id = program.Process.Id;
 
-        var isInReach = program.Kill();
+        var (isInReach, _) = program.Kill();
 
         Assert.False(isInReach);
         await TestProgram.AssertEndedAsync(id);

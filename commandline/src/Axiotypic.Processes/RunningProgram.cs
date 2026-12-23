@@ -105,8 +105,11 @@ internal sealed class RunningProgram : IDisposable
     }
 
     /// <summary>Kills the program and everything that it started.</summary>
-    /// <returns>Whether nothing was out of reach. Only <see cref="HasStoppedAsync"/> shows whether all of it has ended.</returns>
-    public bool Kill()
+    /// <returns>
+    /// Whether nothing was out of reach, and whether a program that had ended by itself had left something running. Only
+    /// <see cref="HasStoppedAsync"/> shows whether all of it has ended.
+    /// </returns>
+    public (bool IsInReach, bool HadLeftOther) Kill()
     {
         // Windows shows the exit code a little before the program has ended, and stopping it in that time would replace the
         // code. Once .NET has seen a code, it keeps it.
@@ -117,8 +120,10 @@ internal sealed class RunningProgram : IDisposable
         // Windows can refuse the job, and then nothing shows what outlived the program that started it. So the stop is never
         // known to be complete.
         var isInReach = _job is { } || (KillTree() && !OperatingSystem.IsWindows());
+        // A program that has ended starts nothing more, so what is there now is all that it left.
+        var hadLeftOther = HasOther();
         _ = KillRest();
-        return isInReach;
+        return (isInReach, hadLeftOther);
     }
 
     /// <summary>Waits for everything that <see cref="Kill"/> reaches to end, and kills what was started since.</summary>
@@ -202,6 +207,10 @@ internal sealed class RunningProgram : IDisposable
     /// Whether the program has ended, and not only set its exit code. Until then, Windows keeps its files open.
     /// </summary>
     private bool HasEnded() => Process.WaitForExit(0);
+
+    /// <summary>Whether something that the program started is running. It is also true if the system does not say.</summary>
+    private bool HasOther() =>
+        OperatingSystem.IsWindows() ? _job?.HasOther(Process.Id) is not false : _session?.HasOther(Process.HasExited, OperatingSystem.IsLinux()) is true;
 
     private bool KillRest() => OperatingSystem.IsWindows() ? _job?.Kill() is true : _session?.Kill(Process.HasExited) is true;
 

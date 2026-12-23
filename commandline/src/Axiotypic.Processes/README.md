@@ -146,12 +146,13 @@ default. A timeout or a cancellation ends the wait.
 
 A timeout gives a `ProcessTimeoutException`. A cancellation gives a `ProcessCanceledException`, which is an
 `OperationCanceledException`. The `Result` of each has the output so far. If the program had already ended with exit code
-0, the run succeeds instead, because the program did all of its work. The first reason to stop counts. So if you cancel
+0, the run succeeds instead, because the program did its own work. The first reason to stop counts. So if you cancel
 while the run is stopping a program that took too long, it is still a timeout.
 
-`IsOutputIncomplete` is `true` if the run ended before it had read all of the output. This happens when `OnLine` or
-`Redact` is still busy after `StopTimeout`, or when something that is still running holds the output open. Check it before
-you rely on the output of a run that has a timeout or that you canceled, even if the run succeeded.
+`IsOutputIncomplete` is `true` if the result may lack some of the output. This happens when `OnLine` or `Redact` is still
+busy after `StopTimeout`, or when something that is still running holds the output open. It also happens when the program
+succeeded and the run then stopped something that the program had left behind, which could have written more. Check it
+before you rely on the output of a run that has a timeout or that you canceled, even if the run succeeded.
 
 The run kills the program and everything that it started. It then waits up to `StopTimeout` for them to end. If something
 is still running after that, `IsStopIncomplete` is `true` and the message says so.

@@ -32,12 +32,15 @@ public class ProcessResult
     public bool IsStopIncomplete { get; init; }
 
     /// <summary>
-    /// Whether the run ended before it had read everything that was written. After a timeout or a cancellation, this happens
-    /// when <see cref="ProcessCommand.OnLine"/> or <see cref="ProcessCommand.Redact"/> is still busy after
+    /// Whether the result may lack some of the output. After a timeout or a cancellation, this happens when
+    /// <see cref="ProcessCommand.OnLine"/> or <see cref="ProcessCommand.Redact"/> is still busy after
     /// <see cref="ProcessCommand.StopTimeout"/>, or something that is still running holds the output open. It is also
     /// <see langword="true"/> in a <see cref="ProcessStopException"/>.
     /// </summary>
-    /// <remarks>The exit code can still be 0, because the program had done all of its work.</remarks>
+    /// <remarks>
+    /// The exit code can still be 0, because the program had ended by itself before the run was stopped. This is then also
+    /// <see langword="true"/> if the run stopped something that the program had left behind, which could have written more.
+    /// </remarks>
     public bool IsOutputIncomplete { get; init; }
 
     /// <summary>Throws unless the exit code is 0.</summary>
