@@ -19,8 +19,13 @@ function Build-LocalPackage {
   $project = @(Get-ChildItem -Path "$Source/src/$Id/$Id.*proj" -File)
   if ($project.Count -ne 1) { throw "Expected a single project for $Id under $Source/src." }
   $options = @()
-  # Historical code cannot be updated for new SDK warnings. Keep checkout builds strict.
-  if ($TaggedSource) { $options += '-p:TreatWarningsAsErrors=false' }
+  if ($TaggedSource) {
+    # Historical code cannot be updated for new SDK warnings. Keep checkout builds strict.
+    $options += '-p:TreatWarningsAsErrors=false'
+  } else {
+    # Pack a library before its first release too, while its project still sets IsPackable to false.
+    $options += "-p:CustomBeforeDirectoryBuildTargets=$PSScriptRoot/Unpublished.targets", "-p:UnpublishedPackage=$Id"
+  }
   if ($Baseline) {
     $options += '-p:EnablePackageValidation=true', "-p:PackageValidationBaselinePath=$Baseline"
   }

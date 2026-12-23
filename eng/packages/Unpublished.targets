@@ -1,0 +1,13 @@
+<Project>
+  <!-- Packs one library whose project sets IsPackable to false, so that a family can check its packages before it
+       publishes them. PackageBuild.ps1 imports this file just before Directory.Build.targets, which then gives the
+       library everything that a published package gets. UnpublishedPackage names the library, because the projects that
+       it references build with the same command-line properties and must keep their own settings. -->
+  <PropertyGroup Condition=" '$(MSBuildProjectName)' == '$(UnpublishedPackage)' and '$(IsPackable)' == 'false' ">
+    <IsPackable>true</IsPackable>
+    <!-- Until its first release a library needs no API lists and no documentation, unless its project asks for them.
+         The ordinary build still runs every analyzer. -->
+    <RunAnalyzers Condition=" '$(TrackPublicApi)' != 'true' ">false</RunAnalyzers>
+    <NoWarn Condition=" '$(RequireDocumentation)' != 'true' ">$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+</Project>

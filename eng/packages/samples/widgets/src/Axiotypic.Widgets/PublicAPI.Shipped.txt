@@ -1,0 +1,3 @@
+#nullable enable
+Axiotypic.Widgets.WidgetLabel
+static Axiotypic.Widgets.WidgetLabel.Format(string! name, int count) -> string!

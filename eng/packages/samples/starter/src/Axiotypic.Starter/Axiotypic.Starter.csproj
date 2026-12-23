@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>The smallest library that can join the package checks. The checks test themselves with it.</Description>
+  </PropertyGroup>
+</Project>

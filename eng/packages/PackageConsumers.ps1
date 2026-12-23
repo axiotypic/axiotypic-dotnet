@@ -1,23 +1,23 @@
 #Requires -Version 7.2
 
-function Test-UnitMismatch {
-  param([string] $Project, [string] $Build)
-  # Build only after the same project has succeeded without the intentionally invalid expression.
-  $PSNativeCommandUseErrorActionPreference = $false
-  $log = & dotnet build $Project -c Release --no-restore --artifacts-path $Build -p:CheckUnitMismatch=true 2>&1
-  if (!$LASTEXITCODE -or "$log" -notmatch 'error FS0001:.*decimal<minute>.*decimal<s>') {
-    throw "Expected the F# compiler to reject seconds as minutes. $log"
+function Assert-BuildRejected {
+  # A build that fails for any other reason says nothing about the code that the compiler must reject.
+  param([string] $Consumer, [hashtable] $Build, [int] $ExitCode, [string] $Log)
+  if (!$ExitCode) { throw "$Consumer must fail to build with $($Build.Property), but it succeeded." }
+  if ($Log -cnotmatch $Build.Error) {
+    throw "$Consumer must fail to build with $($Build.Property) and the error '$($Build.Error)'. $Log"
   }
 }
 
 function Invoke-PackageConsumer {
   param([string] $Directory, [string] $Consumer, [string] $Work, [hashtable] $Versions,
-        [string[]] $Expected, [bool] $Stable, [string] $FixtureDirectory, [switch] $CheckUnitMismatch)
+        [string[]] $Expected, [bool] $Stable, [string] $FixtureDirectory, [hashtable[]] $FailingBuilds)
   $project = (Get-Item "$Directory/$Consumer/$Consumer.*proj").FullName
   $build = Join-Path $Work 'build'
   $cache = Join-Path $Work 'cache'
+  $options = @(if ($FixtureDirectory) { "-p:FixtureDirectory=$FixtureDirectory" })
   Invoke-DotNet restore $project --configfile "$Work/NuGet.config" --packages $cache `
-    --artifacts-path $build --no-http-cache --verbosity quiet
+    --artifacts-path $build --no-http-cache --verbosity quiet @options
   $assets = Get-Content "$build/obj/$Consumer/project.assets.json" -Raw | ConvertFrom-Json -AsHashtable
   Assert-ConsumerGraph $assets.libraries $Consumer $Versions $Expected $Stable
 
@@ -31,9 +31,16 @@ function Invoke-PackageConsumer {
   }
 
   $output = Join-Path $Work $Consumer
-  Invoke-DotNet publish $project -c Release --no-restore --artifacts-path $build -o $output --verbosity quiet `
-    "-p:FixtureDirectory=$FixtureDirectory"
-  if ($CheckUnitMismatch) { Test-UnitMismatch $project $build }
+  Invoke-DotNet publish $project -c Release --no-restore --artifacts-path $build -o $output --verbosity quiet @options
+  # The same project has just built without the property, so only the code that the property adds can fail.
+  foreach ($failing in $FailingBuilds) {
+    $log = & {
+      $PSNativeCommandUseErrorActionPreference = $false
+      & dotnet build $project -c Release --no-restore --artifacts-path $build "-p:$($failing.Property)=true" @options 2>&1
+    }
+    Assert-BuildRejected $Consumer $failing $LASTEXITCODE "$log"
+    Write-Output "Rejected $Consumer with $($failing.Property)"
+  }
   $executable = if ($IsWindows) { "$output/$Consumer.exe" } else { "$output/$Consumer" }
   & $executable
   if ($LASTEXITCODE) { throw "$Consumer failed with exit code $LASTEXITCODE." }

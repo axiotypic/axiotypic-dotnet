@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Orders for widgets. The package checks test themselves with this library.</Description>
+    <!-- In development, with no API lists and no documentation. The package checks pack it anyway. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Axiotypic.Widgets/Axiotypic.Widgets.csproj" />
+  </ItemGroup>
+</Project>

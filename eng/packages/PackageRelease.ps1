@@ -45,6 +45,15 @@ function Assert-VersionAdvance {
   }
 }
 
+function Test-Packable {
+  # Ask MSBuild for the value that the release packs with. The project file alone can hold a condition or a
+  # property, or leave the value to a file that it imports.
+  param([string] $Project)
+  $packable = dotnet msbuild $Project -getProperty:IsPackable -p:Configuration=Release
+  if ($LASTEXITCODE) { throw "Cannot read IsPackable from $Project. $packable" }
+  return "$packable".Trim() -ne 'false'
+}
+
 function Get-PendingApiList {
   # The unshipped lists that hold changes, for the libraries that a release publishes. A library in development can
   # draft its API before its first release. Its IsPackable is false, so a release leaves its lists alone.
@@ -53,12 +62,7 @@ function Get-PendingApiList {
     if (!@(Get-Content -LiteralPath $file.FullName | Where-Object { $_ -and $_ -cne '#nullable enable' }).Count) {
       continue
     }
-    # Ask MSBuild for the value that the release packs with. The project file alone can hold a condition or a
-    # property, or leave the value to a file that it imports.
-    $project = "$($file.DirectoryName)/$($file.Directory.Name).csproj"
-    $packable = dotnet msbuild $project -getProperty:IsPackable -p:Configuration=Release
-    if ($LASTEXITCODE) { throw "Cannot read IsPackable from $project. $packable" }
-    if ("$packable".Trim() -ne 'false') { $file }
+    if (Test-Packable "$($file.DirectoryName)/$($file.Directory.Name).csproj") { $file }
   }
 }
 
