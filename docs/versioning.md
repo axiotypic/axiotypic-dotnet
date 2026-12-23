@@ -32,7 +32,7 @@ behave differently from its documentation. Examples include:
 - dropping a target framework, or moving a dependency to a new major version;
 - changing a stored or exchanged format, such as a Measurements catalog, so that existing data no longer reads.
 
-The [public API baselines](../README.md#public-api-baselines) show every API change in its pull request, which
+The [public API baselines](../CONTRIBUTING.md#public-api-baselines) show every API change in its pull request, which
 helps to tell a breaking change from an addition.
 
 [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) record the size of each change. `feat`
@@ -80,6 +80,9 @@ followed by one of two labels.
    git push origin v<version>
    ```
 
+   Only an organization owner can push a `v*` tag, and the repository's rules stop everyone from moving or deleting
+   one. Check the version and the commit before you push.
+
 4. Check the [Publish workflow](../.github/workflows/publish.yml). It checks that the tag is on `main`, matches
    `eng/Version.props`, advances past every earlier release and leaves no unshipped API changes. It packs every
    package and runs two sets of checks on the tagged commit:
@@ -97,12 +100,16 @@ followed by one of two labels.
    [the one for Measurements](../measurements/eng/PackageContract.jsonc). Delete the `CompatibilitySuppressions.xml` files
    under the `src` directories of those families.
 
-Only the job that pushes the packages receives the `FEEDZ_PUBLISH_TOKEN` secret.
+The `release` environment holds the `FEEDZ_PUBLISH_TOKEN` secret and accepts only `v*` tags. Only the job that pushes
+the packages uses that environment.
 
 ### Recover from a failed release
 
 - Nothing is pushed until every check passes. If a run fails before the push, fix the problem and release a new
-  version. A tag whose run pushed nothing may be deleted and pushed again on the corrected commit.
+  version. The failed tag can stay.
+- Only an organization owner can remove a tag. In the repository's settings, under Rules, disable the
+  **immutable tags** ruleset, delete the tag and enable the ruleset again. Do this only for a tag whose run pushed
+  nothing.
 - About 3 calibration runs in 1,000 fail by chance. Rerunning the failed job repeats the same seed, so it fails again.
   A new tag gets a new seed. [Look for the cause](numerical-validation.md#what-the-committed-check-does) before you
   push one, and do not push one only to get another seed.

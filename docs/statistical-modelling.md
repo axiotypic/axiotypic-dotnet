@@ -373,7 +373,7 @@ extension methods. Numerics retains `LinearRegression.Fit(x, y)` and the
 [least-squares and multiple regression APIs](../numerics/Least-squares.md). Regression uses those
 results for Gaussian models and adds term metadata, contrast tests and schema-based predictions.
 
-Follow the [family layout](../README.md#layout-of-a-family) for tests, benchmarks and solution filters. All
+Follow the [family layout](development.md#layout-of-a-family) for tests, benchmarks and solution filters. All
 packages take [one version](versioning.md#one-version) and ship together. Keep shared types in one assembly
 initially. A separate package for each kind of term, response or contrast would force consumers to
 coordinate versions for one design.
