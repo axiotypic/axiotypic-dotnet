@@ -30,7 +30,10 @@ public abstract record Outcome : IHasNotifications
     /// <summary>Indicates whether the operation succeeded.</summary>
     public abstract bool IsSuccess { get; }
 
-    /// <summary>Gets an ordered snapshot. Successful cases can carry warnings and information.</summary>
+    /// <summary>Gets an ordered snapshot. A successful case can hold warnings but not errors.</summary>
+    /// <exception cref="ArgumentNullException">The list is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The list is a default array or holds <see langword="null"/>, or a
+    /// successful case is given an error.</exception>
     public IReadOnlyList<Notification> Notifications
     {
         get;

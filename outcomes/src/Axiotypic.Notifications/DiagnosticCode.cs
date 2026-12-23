@@ -8,8 +8,8 @@ using Axiotypic.Notifications.Text.Json.Serialization;
 namespace Axiotypic.Notifications;
 
 /// <summary>
-/// A short alphanumeric identifier for a diagnostic, consisting of 3 or 4 upper case ASCII
-/// letters followed by 6 to 8 ASCII digits (for example, <c>ABC123456</c>).
+/// Identifies a kind of diagnostic by 3 or 4 uppercase ASCII letters followed by 6 to 8 ASCII digits, such as
+/// <c>ABC123456</c>.
 /// </summary>
 [JsonConverter(typeof(JsonStringDiagnosticCodeConverter))]
 public readonly struct DiagnosticCode
@@ -65,10 +65,8 @@ public readonly struct DiagnosticCode
     /// Initializes a <see cref="DiagnosticCode"/> from a string.
     /// </summary>
     /// <param name="code">The diagnostic code.</param>
-    /// <exception cref="ArgumentNullException">Thrown if <paramref name="code"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown if <paramref name="code"/> is longer than
-    /// <see cref="MaxLength"/> or shorter than <see cref="MinLength"/> or if <paramref name="code"/>
-    /// does not start with 3 or 4 upper case ASCII characters and then 6-8 ASCII digits.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="code"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid code.</exception>
     /// <remarks>
     /// The code keeps <paramref name="code"/> itself, so a literal needs no lookup and no copy.
     /// </remarks>
@@ -84,9 +82,7 @@ public readonly struct DiagnosticCode
     /// Initializes a <see cref="DiagnosticCode"/> from a span of characters.
     /// </summary>
     /// <param name="code">The diagnostic code.</param>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown if <paramref name="code"/> is longer than
-    /// <see cref="MaxLength"/> or shorter than <see cref="MinLength"/> or if <paramref name="code"/>
-    /// does not start with 3 or 4 upper case ASCII characters and then 6-8 ASCII digits.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid code.</exception>
     /// <remarks>
     /// Recent codes are kept, and the span is copied only if its text is not among them.
     /// </remarks>
@@ -157,6 +153,9 @@ public readonly struct DiagnosticCode
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// The order is ordinal, and an empty code comes first.
+    /// </remarks>
     public int CompareTo(DiagnosticCode other)
     {
         return StringComparer.Ordinal.Compare(_code, other._code);
@@ -331,14 +330,19 @@ public readonly struct DiagnosticCode
     /// <summary>
     /// Parses a string into a <see cref="DiagnosticCode"/>.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="s"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a valid code.</exception>
     public static DiagnosticCode Parse(string s)
     {
         return Parse(s, null);
     }
 
     /// <summary>
-    /// Parses a string into a <see cref="DiagnosticCode"/> using <see cref="CultureInfo.InvariantCulture"/>.
+    /// Parses a string into a <see cref="DiagnosticCode"/>. A code has the same form in every culture, so this is the
+    /// same as <see cref="Parse(string)"/>.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="s"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a valid code.</exception>
     public static DiagnosticCode ParseInvariant(string s)
     {
         return Parse(s, CultureInfo.InvariantCulture);
@@ -354,15 +358,17 @@ public readonly struct DiagnosticCode
     /// <summary>
     /// Parses a span of characters into a <see cref="DiagnosticCode"/>.
     /// </summary>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a valid code.</exception>
     public static DiagnosticCode Parse(ReadOnlySpan<char> s)
     {
         return Parse(s, null);
     }
 
     /// <summary>
-    /// Parses a span of characters into a <see cref="DiagnosticCode"/> using
-    /// <see cref="CultureInfo.InvariantCulture"/>.
+    /// Parses a span of characters into a <see cref="DiagnosticCode"/>. A code has the same form in every culture, so
+    /// this is the same as <see cref="Parse(ReadOnlySpan{char})"/>.
     /// </summary>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a valid code.</exception>
     public static DiagnosticCode ParseInvariant(ReadOnlySpan<char> s)
     {
         return Parse(s, CultureInfo.InvariantCulture);
@@ -431,6 +437,8 @@ public readonly struct DiagnosticCode
     /// <summary>
     /// Implicitly converts the specified string to a <see cref="DiagnosticCode"/>.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="code"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid code.</exception>
     public static implicit operator DiagnosticCode(string code)
     {
         return FromString(code);
@@ -439,6 +447,8 @@ public readonly struct DiagnosticCode
     /// <summary>
     /// Creates a <see cref="DiagnosticCode"/> from the specified string.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="code"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid code.</exception>
     public static DiagnosticCode FromString(string code)
     {
         return new(code);
