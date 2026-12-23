@@ -137,18 +137,6 @@ internal sealed class RunningProgram : IDisposable
     public Task<bool> IsOutputReleasedAsync(CancellationToken limit) =>
         IsSoonAsync(() => _session is null || !(UnixPipe.HasWriter(Process.StandardOutput) || UnixPipe.HasWriter(Process.StandardError)), limit);
 
-    // Temporary.
-    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    public bool Lists(int id) => _job!.Lists(id);
-
-    // Temporary.
-    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    public Task<bool> StopAsBeforeAsync(CancellationToken limit)
-    {
-        _ = Process.HasExited;
-        return IsSoonAsync(() => !_job!.KillAsBefore() && HasEnded(), limit);
-    }
-
     public void Dispose()
     {
         if (OperatingSystem.IsWindows())
