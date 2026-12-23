@@ -75,6 +75,10 @@ it adds two relative errors:
 - **`arithmeticError`** allows for rounding the mean once, rounding each deviation from it by half a unit in the last
   place, and adding n terms. The last part is the square root of n half units.
 
+The allowance is an estimate that depends on the data, not a limit on the error of our method. It ignores terms that
+cancel. The PiDigits autocorrelation is a small sum of large terms of both signs, and its error is more than twice the
+allowance on some processors. It still has the digits that the test requires.
+
 The digits are −log10 of the sum, rounded down, and at most the 15 that NIST prints. The script stops if a certified
 value is not the exact result for NIST's decimal data, to the digits printed.
 
