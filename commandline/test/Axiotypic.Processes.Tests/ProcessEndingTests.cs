@@ -102,7 +102,7 @@ public sealed class ProcessEndingTests
         using var directory = new TestDirectory();
         using var cancellation = new CancellationTokenSource();
 
-        var run = s_runner.RunInTerminalAsync(TestProgram.Command("start-and-wait", "fill:512", $"hold-in:{directory.FullName}", "wait"), cancellation.Token);
+        var run = s_runner.RunInTerminalAsync(TestProgram.Command("start-and-wait", "fill:1024", $"hold-in:{directory.FullName}", "wait"), cancellation.Token);
         var file = await WaitForFileAsync(directory);
         using var child = SafeProcessHandle.Open(int.Parse(Path.GetFileName(file), CultureInfo.InvariantCulture));
         await cancellation.CancelAsync();
@@ -120,7 +120,7 @@ public sealed class ProcessEndingTests
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows has jobs.");
         using var directory = new TestDirectory();
-        var process = Process.Start(new ProcessStartInfo(TestProgram.FullPath, ["start-and-wait", "fill:512", $"hold-in:{directory.FullName}", "wait"]) { StartSuspended = true })!;
+        var process = Process.Start(new ProcessStartInfo(TestProgram.FullPath, ["start-and-wait", "fill:1024", $"hold-in:{directory.FullName}", "wait"]) { StartSuspended = true })!;
         using var program = new RunningProgram(process, WindowsJob.TryCreate(process.SafeHandle), session: null);
         using var inner = WindowsJob.TryCreate(process.SafeHandle);
         process.SafeHandle.Resume();
