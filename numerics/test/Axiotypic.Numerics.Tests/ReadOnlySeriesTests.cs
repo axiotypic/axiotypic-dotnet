@@ -65,6 +65,42 @@ public sealed class ReadOnlySeriesTests
         JsonRoundtrip(NumericsJsonSharedOptions.SourceGenerated);
     }
 
+    [Fact]
+    public void Equality_WithASeries_TreatsNullAsNullAndNotAsAnEmptySeries()
+    {
+        Assert.False(ReadOnlySeries<int>.Empty.Equals((Series<int>?)null));
+        AssertOperators(false, ReadOnlySeries<int>.Empty, null);
+        AssertOperators(false, null, Series.Create<int>([]));
+        AssertOperators(true, ReadOnlySeries<int>.Empty, Series.Create<int>([]));
+        AssertOperators(true, null, null);
+
+        static void AssertOperators(bool expected, ReadOnlySeries<int>? view, Series<int>? series)
+        {
+            Assert.Equal(expected, view == series);
+            Assert.Equal(expected, series == view);
+            Assert.Equal(!expected, view != series);
+            Assert.Equal(!expected, series != view);
+        }
+    }
+
+    [Fact]
+    public void Equality_WithASeries_ComparesNamesAndElementsWhateverTheCategoriesAre()
+    {
+        var categories = CategorySet.Create([1, 2, 3]);
+        var series = Series.Create([1, 2, 3], "x", categories);
+        var view = ReadOnlySeries.Create([1, 2, 3], "x");
+        _ = categories.Remove(3);
+
+        Assert.True(series.Equals(view));
+        Assert.True(view.Equals(series));
+        Assert.True(view.Equals((object)series));
+        Assert.True(view == series);
+        Assert.True(series == view);
+        Assert.False(view != series);
+        Assert.False(view == Series.Create([1, 2, 3], "y"));
+        Assert.True(Series.Create([1, 2, 4], "x") != view);
+    }
+
     private static void JsonRoundtrip(JsonSerializerOptions options)
     {
         // Arrange

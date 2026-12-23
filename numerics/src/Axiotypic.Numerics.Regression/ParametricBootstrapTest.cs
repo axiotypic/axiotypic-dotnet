@@ -6,7 +6,7 @@ using Axiotypic.Modeling;
 namespace Axiotypic.Numerics.Regression;
 
 /// <summary>One simulated comparison, indexed in generation order. A null status means no fit was returned.</summary>
-public readonly record struct BootstrapReplicate(FitStatus? ReducedStatus, FitStatus? FullStatus, double Statistic)
+public readonly record struct ParametricBootstrapReplicate(FitStatus? ReducedStatus, FitStatus? FullStatus, double Statistic)
 {
     /// <summary>Whether both fits and the comparison produced a finite statistic.</summary>
     public bool Succeeded => ReducedStatus == FitStatus.Success && FullStatus == FitStatus.Success
@@ -16,7 +16,7 @@ public readonly record struct BootstrapReplicate(FitStatus? ReducedStatus, FitSt
 /// <summary>Upper-tail parametric bootstrap of a nested F or likelihood-ratio statistic for fixed or mixed models.</summary>
 public sealed partial class ParametricBootstrapTest
 {
-    private ParametricBootstrapTest(double statistic, ulong seed, BootstrapReplicate[] replicates)
+    private ParametricBootstrapTest(double statistic, ulong seed, ParametricBootstrapReplicate[] replicates)
     {
         Statistic = statistic;
         Seed = seed;
@@ -41,7 +41,7 @@ public sealed partial class ParametricBootstrapTest
     /// <summary>Gets the seed for replaying the experiment.</summary>
     public ulong Seed { get; }
     /// <summary>Gets every requested replicate, including failures, in stream order.</summary>
-    public IReadOnlyList<BootstrapReplicate> Replicates { get; }
+    public IReadOnlyList<ParametricBootstrapReplicate> Replicates { get; }
     /// <summary>Gets the number of failed simulations, refits or comparisons.</summary>
     public int Failed { get; }
     /// <summary>Gets the number of successful statistics at least as large as the observed statistic.</summary>
@@ -74,11 +74,6 @@ public sealed partial class ParametricBootstrapTest
             CancellationToken = cancellationToken,
         };
         cancellationToken.ThrowIfCancellationRequested();
-        if (reduced.Status != FitStatus.Success || full.Status != FitStatus.Success)
-        {
-            throw new ArgumentException("Both observed fits must have succeeded.");
-        }
-
         var observed = CompareStatistic(reduced, full);
         if (!double.IsFinite(observed) || (reduced is GaussianFit gaussian &&
             (!(gaussian.ResidualStandardDeviation > 0) || !double.IsFinite(gaussian.ResidualStandardDeviation))))
@@ -91,7 +86,7 @@ public sealed partial class ParametricBootstrapTest
             throw new InvalidOperationException("The expected count exceeds the supported simulation range.");
         }
 
-        var results = new BootstrapReplicate[replicates];
+        var results = new ParametricBootstrapReplicate[replicates];
         Parallel.For(0, replicates, options, i =>
         {
             // Use a separate seed domain from inference and an independent child per replicate.
@@ -106,7 +101,7 @@ public sealed partial class ParametricBootstrapTest
             ? large.CompareNested(small).Statistic
             : LikelihoodRatioTest.Compare(reduced, full).Statistic;
 
-    private static BootstrapReplicate Refit(RegressionFit reduced, RegressionSpec full, IRandomSource rng)
+    private static ParametricBootstrapReplicate Refit(RegressionFit reduced, RegressionSpec full, IRandomSource rng)
     {
         FitStatus? small = null;
         FitStatus? large = null;
@@ -117,11 +112,11 @@ public sealed partial class ParametricBootstrapTest
             small = a.Status;
             var b = GeneralizedLinearModel.Fit(full.WithResponse(response));
             large = b.Status;
-            if (small == FitStatus.Success && large == FitStatus.Success)
+            if (a.Value is RegressionFit first && b.Value is RegressionFit second)
             {
                 try
                 {
-                    return new(small, large, CompareStatistic(a, b));
+                    return new(small, large, CompareStatistic(first, second));
                 }
                 catch (InvalidOperationException)
                 {

@@ -10,7 +10,7 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Stores related data as a collection of columns (<see cref="ReadOnlySeries"/>).
+/// A set of related data, organized as a collection of columns (<see cref="ReadOnlySeries"/>) of equal length.
 /// </summary>
 [JsonConverter(typeof(ReadOnlyDataFrameJsonConverter))]
 [CollectionBuilder(typeof(ReadOnlyDataFrame), nameof(Create))]
@@ -30,14 +30,14 @@ public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnly
     }
 
     /// <summary>Creates an unnamed read-only data frame from the supplied <paramref name="columns"/>.</summary>
-    /// <exception cref="ArgumentNullException"><paramref name="columns"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="columns"/> is <see langword="null"/> or contains <see langword="null"/>.</exception>
     /// <exception cref="NumericsArgumentException">The columns are not all of equal length.</exception>
     public ReadOnlyDataFrame(ReadOnlyListCollection<ReadOnlySeries> columns) : this(columns, null)
     {
     }
 
     /// <summary>Creates a read-only data frame from the supplied <paramref name="columns"/> with the given <paramref name="name"/>.</summary>
-    /// <exception cref="ArgumentNullException"><paramref name="columns"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="columns"/> is <see langword="null"/> or contains <see langword="null"/>.</exception>
     /// <exception cref="NumericsArgumentException">The columns are not all of equal length.</exception>
     public ReadOnlyDataFrame(ReadOnlyListCollection<ReadOnlySeries> columns, string? name)
     {

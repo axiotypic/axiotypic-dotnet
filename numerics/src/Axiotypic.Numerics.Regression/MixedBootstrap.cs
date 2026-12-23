@@ -29,10 +29,9 @@ public sealed partial class ParametricBootstrapTest
             MaxDegreeOfParallelism = maxDegreeOfParallelism,
         };
         cancellationToken.ThrowIfCancellationRequested();
-        if (reduced.Status != FitStatus.Success || full.Status != FitStatus.Success ||
-            reduced.Method != full.Method || reduced.Method == MixedModelMethod.RestrictedMaximumLikelihood)
+        if (reduced.Method != full.Method || reduced.Method == MixedModelMethod.RestrictedMaximumLikelihood)
         {
-            throw new ArgumentException("Supply successful Gaussian ML fits or Laplace fits for both models.");
+            throw new ArgumentException("Supply Gaussian ML fits or Laplace fits for both models.");
         }
 
         var small = reduced.Specification;
@@ -61,7 +60,7 @@ public sealed partial class ParametricBootstrapTest
 
         var design = new MixedDesign(small);
         design.Update(reduced.Factors);
-        var results = new BootstrapReplicate[replicates];
+        var results = new ParametricBootstrapReplicate[replicates];
         Parallel.For(0, replicates, options, i =>
         {
             var rng = new Philox(((UInt128)0x4D495842 << 96) | seed, (uint)i);
@@ -89,7 +88,7 @@ public sealed partial class ParametricBootstrapTest
         return statistic > 0 ? statistic : double.NaN;
     }
 
-    private static BootstrapReplicate RefitMixed(MixedModelFit reduced, MixedModelFit full,
+    private static ParametricBootstrapReplicate RefitMixed(MixedModelFit reduced, MixedModelFit full,
         MixedDesign design, IRandomSource rng)
     {
         FitStatus? small = null;
@@ -133,9 +132,9 @@ public sealed partial class ParametricBootstrapTest
             small = a.Status;
             var b = GeneralizedLinearMixedModel.Fit(full.Specification.WithResponse(response), reduced.Method, factorization: full.Factorization);
             large = b.Status;
-            if (small == FitStatus.Success && large == FitStatus.Success)
+            if (a.Value is MixedModelFit first && b.Value is MixedModelFit second)
             {
-                return new(small, large, MixedStatistic(a, b));
+                return new(small, large, MixedStatistic(first, second));
             }
         }
         catch (ArithmeticException)

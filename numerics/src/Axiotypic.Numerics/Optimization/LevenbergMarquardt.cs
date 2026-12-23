@@ -16,6 +16,8 @@ namespace Axiotypic.Numerics.Optimization;
 public delegate void ResidualJacobian(ReadOnlySpan<double> point, Span<double> residuals, Span<double> jacobian);
 
 /// <summary>Writes all residuals at the supplied point for a fit with numerical derivatives.</summary>
+/// <param name="point">Current parameter vector.</param>
+/// <param name="residuals">Destination for one residual per observation.</param>
 public delegate void ResidualFunction(ReadOnlySpan<double> point, Span<double> residuals);
 
 /// <summary>Unconstrained nonlinear least squares with adaptive Levenberg–Marquardt damping.</summary>
@@ -66,7 +68,7 @@ public static partial class LevenbergMarquardt
     private static LevenbergMarquardtResult Fit(ResidualJacobian? analytic, ResidualFunction? numerical,
         ReadOnlySpan<double> initialPoint, int residualCount, LevenbergMarquardtOptions options)
     {
-        if (initialPoint.IsEmpty || !IsFinite(initialPoint))
+        if (initialPoint.IsEmpty || !VectorKernels.AllFinite(initialPoint))
         {
             throw new ArgumentException("Supply at least one parameter and only finite values.", nameof(initialPoint));
         }
@@ -109,9 +111,6 @@ public static partial class LevenbergMarquardt
 
         static bool Valid(double tolerance) => double.IsFinite(tolerance) && tolerance >= 0;
     }
-
-    private static bool IsFinite(ReadOnlySpan<double> values) =>
-        double.IsFinite(TensorPrimitives.MaxMagnitude(values));
 
     private ref struct Solver
     {
@@ -240,7 +239,9 @@ public static partial class LevenbergMarquardt
                         return tiny && rejection != SolverStatus.NonFiniteValue ? SolverStatus.Converged : rejection;
                     }
 
-                    var next = IsFinite(_trial) && Evaluate(_trial, _values) ? DenseMatrix.Norm(_values) : double.NaN;
+                    var next = VectorKernels.AllFinite(_trial) && Evaluate(_trial, _values)
+                        ? DenseMatrix.Norm(_values)
+                        : double.NaN;
                     if (!double.IsFinite(next))
                     {
                         rejection = SolverStatus.NonFiniteValue;
@@ -295,11 +296,11 @@ public static partial class LevenbergMarquardt
             {
                 _jacobian.Fill(double.NaN);
                 _analytic(point, residuals, _jacobian);
-                return IsFinite(residuals) && IsFinite(_jacobian);
+                return VectorKernels.AllFinite(residuals) && VectorKernels.AllFinite(_jacobian);
             }
 
             _numerical!(point, residuals);
-            return IsFinite(residuals);
+            return VectorKernels.AllFinite(residuals);
         }
 
         private SolverStatus Differentiate(ReadOnlySpan<double> point, ReadOnlySpan<double> residuals)
@@ -329,7 +330,7 @@ public static partial class LevenbergMarquardt
                 _trial[j] = x;
             }
 
-            return IsFinite(_jacobian) ? SolverStatus.Converged : SolverStatus.NonFiniteValue;
+            return VectorKernels.AllFinite(_jacobian) ? SolverStatus.Converged : SolverStatus.NonFiniteValue;
         }
 
         private SolverStatus DifferenceColumn(int column, double x, double h, ReadOnlySpan<double> residuals, out bool flat)

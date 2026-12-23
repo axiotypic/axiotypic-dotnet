@@ -8,7 +8,6 @@ public static partial class Integrate
 {
     private static readonly IntegrationOptions s_defaults = new();
     private const int NodesPerPanel = 15;
-    private const double MachineEpsilon = 2.2204460492503131e-16;
 
     /// <summary>Approximates a definite integral with an adaptive embedded 7/15 Gauss–Kronrod rule.</summary>
     /// <param name="function">Deterministic integrand. Exceptions propagate to the caller.</param>
@@ -20,7 +19,12 @@ public static partial class Integrate
     /// is at most max(absolute tolerance, relative tolerance times the absolute integral).
     /// Infinite tails use a rational transformation. Endpoints are never sampled.
     /// Split at known singularities or discontinuities. A narrow peak may be missed by both rules.
+    /// If a work or precision limit stops the search, the result holds the last complete estimate
+    /// and its status names the limit.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="function"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A limit is NaN, both limits are the same infinity, or an option is
+    /// out of range.</exception>
     public static IntegrationResult GaussKronrod(Func<double, double> function, double lowerBound,
         double upperBound, IntegrationOptions? options = null)
     {
@@ -283,7 +287,7 @@ public static partial class Integrate
             difference = deviation * ratio * Math.Sqrt(ratio);
         }
 
-        var floor = 50 * MachineEpsilon * absolute;
+        var floor = 50 * DoubleConstants.MachineEpsilon * absolute;
         var error = Math.Max(difference, floor);
         nearRoundoff = error <= 100 * floor;
         panel = new(segment, ScaleByHalfWidth(segment.A, segment.B, result, exponent),

@@ -154,6 +154,8 @@ public static partial class SpanPrimitives
 
     /// <summary>Sorts a rank-one tensor in place to compute its median.</summary>
     /// <inheritdoc cref="Median{T, TResult, TComparer}(Span{T}, TComparer, MedianMethod)"/>
+    /// <exception cref="NumericsArgumentException">The tensor does not have rank one, or repeats an
+    /// element.</exception>
     [OverloadResolutionPriority(-1)]
     public static TResult Median<T, TResult, TComparer>(
         TensorSpan<T> span,

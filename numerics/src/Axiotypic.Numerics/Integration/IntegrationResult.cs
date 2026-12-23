@@ -26,8 +26,8 @@ public enum IntegrationStatus
 }
 
 /// <summary>An adaptive integral and its diagnostics.</summary>
-/// <param name="Value">The last complete estimate, or NaN if none is available.</param>
-/// <param name="EstimatedAbsoluteError">Estimated absolute error, not a guaranteed bound.</param>
+/// <param name="Value">The last complete estimate, or NaN if there is none or a value was not finite.</param>
+/// <param name="EstimatedAbsoluteError">Estimated absolute error, not a guaranteed bound. NaN if the value is NaN.</param>
 /// <param name="Evaluations">Actual number of integrand calls.</param>
 /// <param name="Subintervals">Number of subintervals in the reported estimate.</param>
 /// <param name="Status">Reason for termination.</param>
@@ -39,6 +39,7 @@ public readonly record struct IntegrationResult(
 }
 
 /// <summary>A fixed-rule estimate using two resolutions.</summary>
+/// <remarks>The value and the error are both NaN if a sample or either result is not finite.</remarks>
 /// <param name="Value">The estimate at the finer resolution.</param>
 /// <param name="EstimatedAbsoluteError">Estimated absolute error, not a guaranteed bound.</param>
 /// <param name="Evaluations">Number of integrand calls across both resolutions.</param>

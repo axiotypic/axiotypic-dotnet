@@ -95,11 +95,7 @@ public static partial class Triangular
                 }
             }
 
-            var diagonal = unitDiagonal ? 1 : DenseMatrix.Read(matrix[i, i], nameof(matrix));
-            if (diagonal == 0)
-            {
-                throw new InvalidOperationException("The triangular matrix is singular.");
-            }
+            var diagonal = ReadDiagonal(matrix, i, unitDiagonal);
 
             // Keep the original right-hand side in the panel until this row has been solved.
             // Each column independently reuses the exact recovery path of the vector solve.

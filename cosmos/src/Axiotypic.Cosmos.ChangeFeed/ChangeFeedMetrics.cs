@@ -113,8 +113,9 @@ internal sealed class ChangeFeedMetrics : IChangeFeedMetrics
     {
         _ = _lastProcessed.AddOrUpdate(
             processorName,
-            timestamp,
-            (_, existing) => timestamp > existing ? timestamp : existing);
+            static (_, added) => added,
+            static (_, existing, added) => added > existing ? added : existing,
+            timestamp);
     }
 
     public void RecordEstimatedPendingItems(string processorName, long pendingItems)

@@ -11,6 +11,7 @@ command and the shell:
   143 if a command takes too long to stop. Here you choose each code.
 - **Errors.** You list the exceptions that you expect, and a user sees only their message.
 - **Cancellation.** Ctrl+C is told apart from other cancellations, such as an HTTP request that took too long.
+- **Results.** A user chooses text, a table or JSON with `--output`.
 - **Tests.** A test can run a whole command line in memory.
 
 ## Write a tool
@@ -101,6 +102,236 @@ let main args = tool.RunAsync(args).GetAwaiter().GetResult()
 
 A command writes to `parsed.InvocationConfiguration.Output` and `Error`, and not to `Console`. In the finished tool they
 are the console. In a test they are whatever the test supplies.
+
+## Write a result
+
+This tool lists how many lines each file has. The user chooses the format with `--output` or `-o`.
+
+```csharp
+using System.CommandLine;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Axiotypic.CommandLine;
+
+var results = new ResultWriter<FileCount[]>
+{
+    Text = (counts, text) =>
+    {
+        foreach (var count in counts)
+        {
+            text.WriteLine($"{count.File} has {count.Lines} lines");
+        }
+    },
+    Table = counts => new Table<FileCount>(
+        counts,
+        new("File", count => count.File),
+        new("Lines", count => count.Lines) { Alignment = TableAlignment.Right })
+    {
+        Notes = [$"{counts.Sum(count => count.Lines)} lines in all"],
+        EmptyMessage = "There are no files.",
+    },
+    Json = CounterJson.Default.FileCountArray,
+};
+
+var files = new Argument<string[]>("files") { Description = "The files to read." };
+var format = results.CreateOption(OutputFormat.Table);
+var list = new Command("list", "List files and how many lines they have.") { files, format };
+list.SetAction((parsed, cancellationToken) =>
+{
+    FileCount[] counts = [.. parsed.GetRequiredValue(files).Select(file => new FileCount(file, File.ReadLines(file).Count()))];
+    return results.WriteAsync(counts, parsed.GetRequiredValue(format), parsed.InvocationConfiguration.Output, cancellationToken);
+});
+
+return await new CommandLineRunner(new RootCommand("Counts what is in files.") { list })
+{
+    ParseErrorExitCode = 2,
+    FailureExitCode = 3,
+    CancellationExitCode = 4,
+    IsExpected = exception => exception is FileNotFoundException,
+}.RunAsync(args);
+
+internal sealed record FileCount(string File, int Lines);
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(FileCount[]))]
+internal sealed partial class CounterJson : JsonSerializerContext;
+```
+
+The same tool in F#:
+
+```fsharp
+open System
+open System.CommandLine
+open System.IO
+open System.Text.Json
+open System.Threading
+open System.Threading.Tasks
+open Axiotypic.CommandLine
+
+type FileCount = { File: string; Lines: int }
+
+let results =
+    ResultWriter<FileCount[]>(
+        Text =
+            (fun counts text ->
+                for count in counts do
+                    text.WriteLine $"{count.File} has {count.Lines} lines"),
+        Table =
+            (fun counts ->
+                Table<FileCount>(
+                    counts,
+                    TableColumn<_>("File", (fun count -> box count.File)),
+                    TableColumn<_>("Lines", (fun count -> box count.Lines), Alignment = TableAlignment.Right),
+                    Notes = [| $"{counts |> Array.sumBy _.Lines} lines in all" |],
+                    EmptyMessage = "There are no files."
+                )),
+        Json = JsonSerializerOptions.Web.GetTypeInfo<FileCount[]>()
+    )
+
+let list =
+    let files = Argument<string[]>("files", Description = "The files to read.")
+    let format = results.CreateOption OutputFormat.Table
+    let command = Command("list", "List files and how many lines they have.")
+    command.Add files
+    command.Add format
+
+    command.SetAction(
+        Func<ParseResult, CancellationToken, Task<int>>(fun parsed cancellationToken ->
+            task {
+                let counts =
+                    [| for file in parsed.GetRequiredValue files -> { File = file; Lines = File.ReadAllLines(file).Length } |]
+
+                do!
+                    results.WriteAsync(
+                        counts,
+                        parsed.GetRequiredValue format,
+                        parsed.InvocationConfiguration.Output,
+                        cancellationToken
+                    )
+
+                return 0
+            })
+    )
+
+    command
+
+[<EntryPoint>]
+let main args =
+    let root = RootCommand "Counts what is in files."
+    root.Add list
+
+    CommandLineRunner(
+        root,
+        ParseErrorExitCode = 2,
+        FailureExitCode = 3,
+        CancellationExitCode = 4,
+        IsExpected = (fun problem -> problem :? FileNotFoundException)
+    )
+        .RunAsync(args)
+        .GetAwaiter()
+        .GetResult()
+```
+
+F# has no source generator for JSON, so `GetTypeInfo` here uses reflection. That does not work with trimming or Native
+AOT. A tool in F# that you publish in one of these ways can take the type information from a C# project.
+
+```console
+$ counter list notes.txt report.txt
+File        Lines
+----------  -----
+notes.txt       5
+report.txt   1200
+
+1205 lines in all
+
+$ counter list notes.txt --output json
+[{"file":"notes.txt","lines":5}]
+```
+
+Write only the result to `parsed.InvocationConfiguration.Output`. Write messages, warnings and progress to `Error`, so that
+another program can read the output. The whole result is made before any of it is written, so a command that fails or is
+canceled writes no part of it.
+
+### Choose the formats
+
+A command supports the formats that you set: `Text`, `Table`, `Json` or some of them. The option accepts only those, and
+help and completion list only those. You choose the default, and other names if you like:
+
+```csharp
+var format = results.CreateOption(OutputFormat.Text, "--format", "-f");
+```
+
+A tool can have a switch in place of the option:
+
+```csharp
+var json = new Option<bool>("--json") { Description = "Write JSON." };
+// In the action:
+var chosen = parsed.GetValue(json) ? OutputFormat.Json : OutputFormat.Text;
+```
+
+### JSON
+
+The document is exactly what `JsonSerializer` makes with the type information that you give. The package adds no wrapper,
+property or naming policy, so a tool can keep a format that it has published. A line ending follows the document, and no
+byte order mark comes before it.
+
+The document is always valid UTF-8. The console of Windows often has another encoding. In that case, characters outside
+ASCII are written as escapes such as `\u00C5`, which mean the same in JSON.
+
+### Tables
+
+- **Columns line up**, also with Chinese, Japanese and Korean text, separate accents and emoji. Terminals do not all agree
+  on the width of an emoji, so a row that has one can still be out of line.
+- **Nothing is cut off.** On a terminal that is too narrow, long values go over more lines in their own column. If the
+  output goes to a file or another program, each row stays on one line, however long. `TableWidth` sets a limit of your
+  own.
+- **A line break in a value is shown as `\n`**, so one row never looks like two.
+- **`Title`** comes before the rows and **`Notes`** after them. **`EmptyMessage`** takes the place of the columns when there
+  are no rows.
+
+`TableWriter` replaces the way that tables are written. It writes to the output itself, so it should make the whole table
+before it writes. This one uses [Spectre.Console](https://spectreconsole.net), which this package does not depend on:
+
+```csharp
+TableWriter = (table, output) =>
+{
+    var view = new Spectre.Console.Table();
+    foreach (var column in table.Columns)
+    {
+        view.AddColumn(new Spectre.Console.TableColumn(new Text(column.Heading)));
+    }
+
+    foreach (var row in table.Rows)
+    {
+        view.AddRow(row.Select(value => new Text(value)));
+    }
+
+    var console = AnsiConsole.Create(new AnsiConsoleSettings { Out = new AnsiConsoleOutput(output) });
+    if (Console.IsOutputRedirected)
+    {
+        // Without a terminal, Spectre.Console cannot tell how wide the table can be.
+        console.Profile.Width = 10_000;
+    }
+
+    console.Write(view);
+},
+```
+
+### Text
+
+`WriteLine` takes only an interpolated string, `$"..."`. That is how it tells your own words from the values between them.
+
+### Values in text and tables
+
+Control characters in a value are shown as escapes, such as `\u001B`. A file name or a message from a server then cannot
+move the cursor, change colors or hide other output. Your own words in a line of text stay as they are.
+
+The console of Windows often has an encoding that lacks many characters. A value then has `?`, or a character that looks
+alike, in their place, and columns still line up. Some of these encodings write an arrow or a bullet as a control
+character. In a value, such a character is shown as an escape too, such as `\u2190`.
+
+Numbers and dates use the invariant culture, so the output is the same on every computer. Set `Culture` to use another.
+A column has a `Format`, such as `N0`, and a value in a line of text can have one too, as in `$"{size:N0}"`.
 
 ## How a run ends
 

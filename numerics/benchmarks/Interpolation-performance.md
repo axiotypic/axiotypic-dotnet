@@ -25,11 +25,15 @@ can reuse the previous interval or advance to the next one. Scattered queries
 usually require a binary search.
 
 On 4,096 samples the one-shot Savitzky–Golay smoother took 14.6 µs and allocated
-35,584 bytes. Reusing the filter and output buffer took 12.8 µs for smoothing
+35,440 bytes. Reusing the filter and output buffer took 12.8 µs for smoothing
 and 15.0 µs for the first derivative. Away from the ends, the filter computes
 several outputs at once with SIMD. Batch interpolation, both moving
 averages and the reused filters reported zero managed allocation after warmup
 on these signals.
+
+The times of `SmoothMirror` are older than the current code, which filters the
+padded ends with SIMD. On a shared x64 Linux machine, a mirrored signal of 1,000
+samples with a 101-sample window took 18 µs instead of 46 µs.
 
 | Method | Length | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: |
@@ -42,8 +46,8 @@ on these signals.
 | EvaluateSplineRandom | 128 | 1,258.2 ns | 8.20 ns | 0 B |
 | SimpleMovingAverage | 128 | 496.1 ns | 2.59 ns | 0 B |
 | ExponentialMovingAverage | 128 | 152.8 ns | 2.17 ns | 0 B |
-| CreateSavitzkyGolay | 128 | 1,017.0 ns | 5.62 ns | 2792 B |
-| FitAndSmooth | 128 | 1,966.9 ns | 6.93 ns | 3840 B |
+| CreateSavitzkyGolay | 128 | 1,017.0 ns | 5.62 ns | 2648 B |
+| FitAndSmooth | 128 | 1,966.9 ns | 6.93 ns | 3696 B |
 | Smooth | 128 | 906.9 ns | 6.49 ns | 0 B |
 | Differentiate | 128 | 925.0 ns | 3.98 ns | 0 B |
 | SmoothMirror | 128 | 2,856.9 ns | 5.75 ns | 0 B |
@@ -56,8 +60,8 @@ on these signals.
 | EvaluateSplineRandom | 4096 | 248,475.9 ns | 1,383.38 ns | 0 B |
 | SimpleMovingAverage | 4096 | 17,662.0 ns | 64.52 ns | 0 B |
 | ExponentialMovingAverage | 4096 | 5,945.6 ns | 4.51 ns | 0 B |
-| CreateSavitzkyGolay | 4096 | 989.9 ns | 0.86 ns | 2792 B |
-| FitAndSmooth | 4096 | 14,560.4 ns | 79.80 ns | 35584 B |
+| CreateSavitzkyGolay | 4096 | 989.9 ns | 0.86 ns | 2648 B |
+| FitAndSmooth | 4096 | 14,560.4 ns | 79.80 ns | 35440 B |
 | Smooth | 4096 | 12,796.6 ns | 17.39 ns | 0 B |
 | Differentiate | 4096 | 14,989.8 ns | 29.83 ns | 0 B |
 | SmoothMirror | 4096 | 14,990.9 ns | 71.04 ns | 0 B |

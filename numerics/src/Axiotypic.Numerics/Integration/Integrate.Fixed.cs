@@ -7,6 +7,9 @@ public static partial class Integrate
 {
     /// <summary>Integrates a function on a finite interval with exactly <paramref name="order"/> Gauss–Legendre nodes.</summary>
     /// <remarks>Orders 1 through 256 are supported. Equal bounds skip evaluation. A non-finite sample returns NaN.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="function"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A limit is not finite, or <paramref name="order"/> is outside
+    /// 1 through 256.</exception>
     public static double GaussLegendre(Func<double, double> function, double lowerBound, double upperBound, int order = 16)
     {
         ValidateFinite(function, lowerBound, upperBound);
@@ -16,6 +19,9 @@ public static partial class Integrate
 
     /// <summary>Integrates with Gauss–Legendre orders n and floor(n/2), using the absolute difference to estimate error.</summary>
     /// <remarks>The higher order must be between 2 and 256. The two rules do not generally share nodes.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="function"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A limit is not finite, or <paramref name="order"/> is outside
+    /// 2 through 256.</exception>
     public static QuadratureEstimate EstimateGaussLegendre(Func<double, double> function, double lowerBound,
         double upperBound, int order = 16)
     {
@@ -34,6 +40,9 @@ public static partial class Integrate
 
     /// <summary>Composite trapezoidal integration on a finite interval with an error estimate from nested grids.</summary>
     /// <remarks>Use a positive even number of intervals. The estimate is one third of the absolute change on halving the spacing.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="function"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A limit is not finite, or <paramref name="intervals"/> is not a
+    /// positive even number.</exception>
     public static QuadratureEstimate Trapezoid(Func<double, double> function, double lowerBound, double upperBound,
         int intervals = 64)
     {
@@ -43,6 +52,9 @@ public static partial class Integrate
 
     /// <summary>Composite Simpson integration on a finite interval with an error estimate from nested grids.</summary>
     /// <remarks>Use a positive multiple of four intervals. The estimate is one fifteenth of the absolute change on halving the spacing.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="function"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A limit is not finite, or <paramref name="intervals"/> is not a
+    /// positive multiple of four.</exception>
     public static QuadratureEstimate Simpson(Func<double, double> function, double lowerBound, double upperBound,
         int intervals = 64)
     {

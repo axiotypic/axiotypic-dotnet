@@ -7,20 +7,15 @@ using Axiotypic.Modeling;
 namespace Axiotypic.Numerics.Regression;
 
 /// <summary>Least-squares estimates and classical inference for independent Gaussian errors of common variance.</summary>
-/// <remarks>Only status, specification, schema, observation count and availability are valid after a failed fit.</remarks>
 public sealed partial class GaussianFit : RegressionFit
 {
-    private readonly LeastSquaresResult? _solution;
-    private readonly CoefficientVector? _coefficients;
     private readonly double[]? _restored;
     private readonly double[]? _constantCovariance;
 
-    internal GaussianFit(RegressionSpec spec, FitStatus status) : base(spec, status, 0) { }
-
-    internal GaussianFit(RegressionSpec spec, LeastSquaresResult solution) : this(spec, FitStatus.Success)
+    internal GaussianFit(RegressionSpec spec, LeastSquaresResult solution) : base(spec, 0)
     {
-        _solution = solution;
-        _coefficients = Schema.BindCoefficients(solution.Coefficients);
+        Solution = solution;
+        Coefficients = Schema.BindCoefficients(solution.Coefficients);
         if (solution is not MultipleLinearRegressionResult)
         {
             var error = InterceptStandardError;
@@ -37,13 +32,13 @@ public sealed partial class GaussianFit : RegressionFit
         }
     }
 
-    internal LeastSquaresResult Solution => _solution ?? throw Unavailable();
+    internal LeastSquaresResult Solution { get; }
 
     /// <summary>Whether residual degrees of freedom are available to estimate the variance.</summary>
-    public bool HasResidualVariance => Status == FitStatus.Success && DegreesOfFreedom > 0;
+    public bool HasResidualVariance => DegreesOfFreedom > 0;
 
     /// <summary>Gets the estimates bound to the original coefficient order.</summary>
-    public override CoefficientVector Coefficients => _coefficients ?? throw Unavailable();
+    public override CoefficientVector Coefficients { get; }
     /// <summary>Gets the number of identifiable columns in the full-rank fit.</summary>
     public override int Rank => Solution.Rank;
     /// <summary>Gets the fitted means including the known offsets.</summary>

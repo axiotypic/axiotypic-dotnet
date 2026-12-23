@@ -2,8 +2,11 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <RootNamespace>Axiotypic.Learning</RootNamespace>
+    <!-- A test writes doubles over integers to check for overlap. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../bayesian/test/Axiotypic.Bayesian.Tests/UnconvertibleNumber.cs" Link="UnconvertibleNumber.cs" />
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <Using Include="Axiotypic.Testing" />
     <Compile Include="../../../numerics/test/ModelingReference/GaussianExample.cs" Link="GaussianExample.cs" />

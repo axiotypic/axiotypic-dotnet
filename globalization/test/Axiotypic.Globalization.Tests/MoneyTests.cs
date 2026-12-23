@@ -55,39 +55,105 @@ public class MoneyTests
         Assert.Equal(CurrencyCode.UsDollar, m.CurrencyCode);
     }
 
-    [Fact]
-    public void Sum_OverIteratorSource_DoesNotThrow()
+    public static TheoryData<decimal, byte, decimal> MidpointCases => new()
     {
-        // `Select` returns an iterator that throws on Reset; the prior implementation
-        // called Reset() and would throw NotSupportedException here.
-        decimal[] amounts = [10m, 20m, 30m];
-        var source = amounts.Select(a => new Money(a, CurrencyCode.UsDollar));
+        { 2.5m, 0, 3m },
+        { -2.5m, 0, -3m },
+        { 3.5m, 0, 4m },
+        { 1.005m, 2, 1.01m },
+        { -1.005m, 2, -1.01m },
+        { 1.0049m, 2, 1.00m },
+        { 0.00005m, 4, 0.0001m },
+    };
 
-        var sum = Money.Sum(source);
+    [Theory]
+    [MemberData(nameof(MidpointCases))]
+    public void Rounding_WithNoMode_TakesMidpointsAwayFromZero(decimal amount, byte decimals, decimal expected)
+    {
+        var money = Money.UsDollar(amount);
 
-        Assert.Equal(60m, sum.Amount);
-        Assert.Equal(CurrencyCode.UsDollar, sum.CurrencyCode);
+        Assert.Equal(new Money(expected), new Money(amount, decimals));
+        Assert.Equal(Money.UsDollar(expected), new Money(amount, CurrencyCode.UsDollar, decimals));
+        Assert.Equal(Money.UsDollar(expected), Money.Round(money, decimals));
+        Assert.Equal(
+            "USD " + expected.ToString($"F{decimals}", CultureInfo.InvariantCulture),
+            money.ToString($"F{decimals}", CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [MemberData(nameof(RoundingModeCases))]
+    public void Round_WithAMode_UsesIt(decimal amount, byte decimals, MidpointRounding mode, decimal expected)
+    {
+        Assert.Equal(Money.UsDollar(expected), Money.Round(Money.UsDollar(amount), decimals, mode));
+    }
+
+    // Sum reads arrays and lists directly and enumerates the rest, so each case runs through all three.
+    private static IEnumerable<Money>[] AsEachKindOfCollection(params Money[] values)
+    {
+        return [values, values.ToList(), values.Select(value => value)];
     }
 
     [Fact]
-    public void Sum_OverEmptyEnumerable_ReturnsZeroNoCurrency()
+    public void Sum_AddsTheAmounts()
     {
-        var sum = Money.Sum(Enumerable.Empty<Money>());
-
-        Assert.Equal(decimal.Zero, sum.Amount);
-        Assert.Equal(CurrencyCode.NoCurrency, sum.CurrencyCode);
+        foreach (var values in AsEachKindOfCollection(Money.UsDollar(10.25m), Money.UsDollar(-20m), Money.UsDollar(30.5m)))
+        {
+            Assert.Equal(Money.UsDollar(20.75m), Money.Sum(values));
+        }
     }
 
     [Fact]
-    public void Sum_OverMismatchedCurrencies_Throws()
+    public void Sum_OfNoValues_IsZeroWithNoCurrency()
     {
-        Money[] source =
-        [
-            new(10m, CurrencyCode.UsDollar),
-            new(20m, CurrencyCode.BritishPound),
-        ];
+        foreach (var values in AsEachKindOfCollection())
+        {
+            Assert.Equal(Money.Zero, Money.Sum(values));
+        }
+    }
 
-        _ = Assert.Throws<CurrencyMismatchException>(() => Money.Sum(source.AsEnumerable()));
+    [Fact]
+    public void Sum_OfDifferentCurrencies_Throws()
+    {
+        foreach (var values in AsEachKindOfCollection(Money.UsDollar(10m), Money.UsDollar(5m), Money.BritishPound(20m)))
+        {
+            _ = Assert.Throws<CurrencyMismatchException>(() => Money.Sum(values));
+        }
+    }
+
+    [Fact]
+    public void Sum_OfAListThatEnumeratesOtherValues_AddsThoseValues()
+    {
+        IEnumerable<Money> values = new ListOfPositives { Money.UsDollar(1m), Money.UsDollar(-3m) };
+
+        Assert.Equal(Money.UsDollar(1m), Money.Sum(values));
+        Assert.Equal(Money.UsDollar(1m), values.Sum(value => value));
+    }
+
+    private sealed class ListOfPositives : List<Money>, IEnumerable<Money>
+    {
+        IEnumerator<Money> IEnumerable<Money>.GetEnumerator()
+        {
+            return FindAll(value => value.Amount > 0).GetEnumerator();
+        }
+    }
+
+    [Fact]
+    public void Sum_OfNull_Throws()
+    {
+        _ = Assert.Throws<ArgumentNullException>("values", () => Money.Sum(null!));
+        _ = Assert.Throws<ArgumentNullException>("source", () => ((IEnumerable<int>)null!).Sum(value => new Money(value)));
+        _ = Assert.Throws<ArgumentNullException>("selector", () => Enumerable.Range(1, 1).Sum((Func<int, Money>)null!));
+    }
+
+    [Fact]
+    public void Sum_WithSelector_AddsTheSelectedAmounts()
+    {
+        int[] pounds = [10, 20, 30];
+
+        Assert.Equal(Money.BritishPound(60m), pounds.Sum(value => Money.BritishPound(value)));
+        Assert.Equal(Money.Zero, Array.Empty<int>().Sum(value => Money.BritishPound(value)));
+        _ = Assert.Throws<CurrencyMismatchException>(
+            () => pounds.Sum(value => value == 30 ? Money.Euro(value) : Money.BritishPound(value)));
     }
 
     [Fact]
@@ -241,7 +307,7 @@ public class MoneyTests
         { 0, 100L, 100m },                    // 0 decimal places: 100 sub-units = 100 whole units
         { 2, 12345L, 123.45m },               // 2 decimal places: 12345 sub-units = 123.45
         { 4, 100005L, 10.0005m },             // 4 decimal places: 100005 sub-units = 10.0005
-        { 10, 12345678901L, 1.2345678901m },  // 10 decimal places
+        { 28, long.MinValue, -0.0000000009223372036854775808m }, // the most that a decimal can hold
     };
 
     [Theory]
@@ -253,24 +319,53 @@ public class MoneyTests
         Assert.Equal(CurrencyCode.UsDollar, m.CurrencyCode);
     }
 
+    [Fact]
+    public void Money_FromSubUnits_KeepsTheDecimalPlaces()
+    {
+        Assert.Equal("USD 12.50", new Money(1250L, 2, CurrencyCode.UsDollar).ToString("G", CultureInfo.InvariantCulture));
+        Assert.Equal("USD 0.00", new Money(0L, 2, CurrencyCode.UsDollar).ToString("G", CultureInfo.InvariantCulture));
+    }
+
     [Theory]
-    [InlineData(11)]
-    [InlineData(20)]
+    [InlineData(29)]
     [InlineData(byte.MaxValue)]
-    public void Money_FromSubUnits_DecimalsAboveTen_Throws(byte decimals)
+    public void Money_FromSubUnits_MoreDecimalsThanADecimalHolds_Throws(byte decimals)
     {
         _ = Assert.Throws<ArgumentOutOfRangeException>(
             () => new Money(100L, decimals, CurrencyCode.UsDollar));
     }
 
     [Fact]
-    public void Add()
+    public void Arithmetic_KeepsTheCurrency()
     {
-        var m1 = new Money(143.45m, CurrencyCode.UsDollar);
-        var m2 = new Money(648.57m, CurrencyCode.UsDollar);
-        var m3 = Money.Add(m1, m2);
-        Assert.Equal(792.02m, m3.Amount);
-        Assert.Equal(CurrencyCode.UsDollar, m3.CurrencyCode);
+        var money = Money.UsDollar(143.45m);
+
+        Assert.Equal(Money.UsDollar(792.02m), Money.Add(money, Money.UsDollar(648.57m)));
+        Assert.Equal(Money.UsDollar(143.95m), money + 0.5m);
+        Assert.Equal(Money.UsDollar(-505.12m), Money.Subtract(money, Money.UsDollar(648.57m)));
+        Assert.Equal(Money.UsDollar(142.95m), money - 0.5m);
+        Assert.Equal(Money.UsDollar(286.90m), money * 2m);
+        Assert.Equal(Money.UsDollar(71.725m), money / 2m);
+    }
+
+    [Fact]
+    public void Arithmetic_WithDifferentCurrencies_Throws()
+    {
+        _ = Assert.Throws<CurrencyMismatchException>(() => Money.Add(Money.UsDollar(1m), Money.Euro(1m)));
+        _ = Assert.Throws<CurrencyMismatchException>(() => Money.Subtract(Money.UsDollar(1m), Money.Euro(1m)));
+    }
+
+    [Fact]
+    public void CompareTo_OrdersByAmount()
+    {
+        IComparable ten = Money.UsDollar(10m);
+
+        Assert.True(ten.CompareTo(Money.UsDollar(9m)) > 0);
+        Assert.True(ten.CompareTo(Money.UsDollar(11m)) < 0);
+        Assert.Equal(0, ten.CompareTo(Money.UsDollar(10.00m)));
+        Assert.True(ten.CompareTo(null) > 0);
+        _ = Assert.Throws<CurrencyMismatchException>(() => ten.CompareTo(Money.Euro(10m)));
+        _ = Assert.Throws<ArgumentException>("obj", () => ten.CompareTo(10m));
     }
 
     [Fact]
@@ -402,7 +497,7 @@ public class MoneyTests
     [MemberData(nameof(ParseValues))]
     public void Parse(string value, decimal amount, string currencyCode)
     {
-        var m1 = Money.Parse(value, null);
+        var m1 = Money.Parse(value, CultureInfo.InvariantCulture);
         Assert.Equal(amount, m1.Amount);
         Assert.Equal(CurrencyCode.Parse(currencyCode, CultureInfo.InvariantCulture), m1.CurrencyCode);
     }
@@ -411,27 +506,37 @@ public class MoneyTests
     [MemberData(nameof(ParseValues))]
     public void TryParse(string value, decimal amount, string currencyCode)
     {
-        var result = Money.TryParse(value, null, out var money);
-        Assert.True(result);
+        Assert.True(Money.TryParse(value, CultureInfo.InvariantCulture, out var money));
         Assert.Equal(amount, money.Amount);
         Assert.Equal(CurrencyCode.Parse(currencyCode, CultureInfo.InvariantCulture), money.CurrencyCode);
+
+        var text = money.ToString("G", CultureInfo.InvariantCulture);
+        Assert.True(Money.TryParse(text, CultureInfo.InvariantCulture, out var parsed));
+        Assert.Equal(money, parsed);
     }
 
-    [Theory]
-    [MemberData(nameof(ParseValues))]
-#pragma warning disable xUnit1026 // Theory methods should use all of their parameters
-    public void TryParseToStringRoundtrip(string value, decimal amount, string currencyCode)
-#pragma warning restore xUnit1026 // Theory methods should use all of their parameters
+    [Fact]
+    public void Parse_WithNoProvider_UsesTheCurrentCulture()
     {
-        var result = Money.TryParse(value, CultureInfo.InvariantCulture, out var money);
-        Assert.True(result);
+        var previousCulture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
 
-        var stringValue = money.ToString("G", CultureInfo.InvariantCulture);
+        try
+        {
+            Assert.Equal(Money.Euro(1234.5m), Money.Parse("EUR 1.234,50", null));
+            Assert.True(Money.TryParse("EUR 1.234,50", null, out var money));
+            Assert.Equal(Money.Euro(1234.5m), money);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
+    }
 
-        var result2 = Money.TryParse(stringValue, CultureInfo.InvariantCulture, out var money2);
-
-        Assert.True(result2);
-        Assert.Equal(money, money2);
+    [Fact]
+    public void Parse_IgnoresWhereTheThousandsSeparatorsAre()
+    {
+        Assert.Equal(Money.Euro(1250m), Money.Parse("EUR 12,50", CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -524,6 +629,111 @@ public class MoneyTests
         Assert.Equal(expected, money.ToString(format, CultureInfo.InvariantCulture));
     }
 
+    [Theory]
+    [InlineData("C#,##0.00")]
+    [InlineData("C2x")]
+    [InlineData("Rs 0.00")]
+    [InlineData("P0.0")]
+    [InlineData("N999999999#")] // the largest precision
+    [InlineData("N0000000000001#")]
+    [InlineData("0.00;(0.00);zero")]
+    [InlineData("#,##0.00 'a literal much longer than any standard format'")]
+    public void ToString_WithCustomFormat_FormatsTheAmountAsDecimalDoes(string format)
+    {
+        foreach (var amount in new[] { 1234.5m, -1234.5m, 0m })
+        {
+            Assert.Equal(
+                $"GBP {amount.ToString(format, CultureInfo.InvariantCulture)}",
+                Money.BritishPound(amount).ToString(format, CultureInfo.InvariantCulture));
+        }
+    }
+
+    [Theory]
+    [InlineData("C300", "GBP £", "N300")]
+    [InlineData("N300", "GBP ", "N300")]
+    [InlineData("F5000", "GBP ", "F5000")]
+    [InlineData("n002", "GBP ", "N2")]
+    [InlineData("N3\0x", "GBP ", "N3")] // .NET reads no further than a NUL
+    [InlineData("C\0", "GBP £", "N2")]
+    public void ToString_WithPrecision_HasThatManyDecimals(string format, string prefix, string amountFormat)
+    {
+        const decimal amount = -1234.5m;
+
+        Assert.Equal(
+            prefix + amount.ToString(amountFormat, CultureInfo.InvariantCulture),
+            Money.BritishPound(amount).ToString(format, CultureInfo.InvariantCulture));
+        Assert.Equal(
+            amount.ToString(amountFormat, CultureInfo.InvariantCulture),
+            new Money(amount, default(CurrencyCode)).ToString(format, CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData("P")]
+    [InlineData("P\0")]
+    [InlineData("e3")]
+    [InlineData("Q2")]
+    [InlineData("N1000000000")]
+    [InlineData("G1000000000")]
+    [InlineData("C99999999999999999999")]
+    [InlineData("N1000000000#")] // .NET checks the precision before it finds that the format is custom
+    [InlineData("Q1000000000 x")]
+    public void TryFormat_WithUnsupportedFormat_ThrowsForAnyBufferAndValue(string format)
+    {
+        foreach (var money in new[] { Money.BritishPound(1m), Money.Zero, default })
+        {
+            _ = Assert.Throws<FormatException>(() => money.TryFormat([], out _, format, CultureInfo.InvariantCulture));
+            _ = Assert.Throws<FormatException>(() => money.TryFormat(new char[128], out _, format, CultureInfo.InvariantCulture));
+            _ = Assert.Throws<FormatException>(() => money.ToString(format, CultureInfo.InvariantCulture));
+        }
+    }
+
+    [Theory]
+    [InlineData("C", 1234.5)]
+    [InlineData("N", 1234.5)]
+    [InlineData("G", 1234.5)]
+    [InlineData("0.0", 1234.5)]
+    [InlineData("#", 0)]
+    public void TryFormat_ReturnsFalseUntilTheBufferIsLongEnough(string format, decimal amount)
+    {
+        var money = Money.BritishPound(amount);
+        var expected = money.ToString(format, CultureInfo.InvariantCulture);
+
+        for (var length = 0; length < expected.Length; length++)
+        {
+            Assert.False(money.TryFormat(new char[length], out var none, format, CultureInfo.InvariantCulture));
+            Assert.Equal(0, none);
+        }
+
+        var buffer = new char[expected.Length];
+        Assert.True(money.TryFormat(buffer, out var written, format, CultureInfo.InvariantCulture));
+        Assert.Equal(expected, buffer.AsSpan(0, written));
+    }
+
+    [Fact]
+    public void MaxLengthAsString_HoldsEveryStandardFormatInEveryCulture()
+    {
+        // CLF has the most decimal digits, and GBP has a symbol.
+        CurrencyCode[] currencies = [CurrencyCode.ParseInvariant("CLF"), CurrencyCode.BritishPound];
+        decimal[] amounts = [decimal.MinValue, -0.0000000000000000000000000001m];
+        var buffer = new char[Money.MaxLengthAsString];
+
+        foreach (var culture in CultureInfo.GetCultures(CultureTypes.AllCultures))
+        {
+            foreach (var currency in currencies)
+            {
+                foreach (var amount in amounts)
+                {
+                    foreach (var format in new[] { "C", "N", "F", "G" })
+                    {
+                        Assert.True(
+                            new Money(amount, currency).TryFormat(buffer, out _, format, culture),
+                            $"{currency} {amount} in {format} for '{culture.Name}'");
+                    }
+                }
+            }
+        }
+    }
+
     public static TheoryData<decimal, string> TestValues => new()
     {
         { decimal.Zero, CurrencyCode.BritishPound.ToString() },
@@ -564,7 +774,7 @@ public class MoneyTests
         { "EUR         -.01", -0.01m, CurrencyCode.Euro.ToString() },
         { "  AUD     -1,100  ", -1100m, CurrencyCode.AustralianDollar.ToString() },
         { "  NZD     -9,506,100.23  ", -9506100.23m, CurrencyCode.NewZealandDollar.ToString() },
-        { $"  NZD     {decimal.MinValue}  ", decimal.MinValue, CurrencyCode.NewZealandDollar.ToString() },
-        { $"  NZD     {decimal.MaxValue}  ", decimal.MaxValue, CurrencyCode.NewZealandDollar.ToString() }
+        { string.Create(CultureInfo.InvariantCulture, $"  NZD     {decimal.MinValue}  "), decimal.MinValue, CurrencyCode.NewZealandDollar.ToString() },
+        { string.Create(CultureInfo.InvariantCulture, $"  NZD     {decimal.MaxValue}  "), decimal.MaxValue, CurrencyCode.NewZealandDollar.ToString() }
     };
 }

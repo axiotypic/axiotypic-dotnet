@@ -124,11 +124,6 @@ public sealed partial class MixedModelFit
             throw new ArgumentException("Use a contrast from the fitted population schema.", nameof(contrast));
         }
 
-        if (Status != FitStatus.Success)
-        {
-            throw Unavailable();
-        }
-
         if (_inference is null)
         {
             throw new InvalidOperationException("Satterthwaite inference requires a Gaussian mixed model.");

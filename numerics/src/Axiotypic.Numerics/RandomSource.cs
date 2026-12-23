@@ -7,7 +7,7 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// A random source that supplies 32-bit words from pairs in its 64-bit stream.
-/// Instances are mutable. Use a separate instance per independent stream.
+/// Instances are mutable. Use each on one thread at a time, and a separate one for each independent stream.
 /// </summary>
 public abstract class RandomSource : IRandomSource
 {

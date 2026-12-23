@@ -2,10 +2,6 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Design matrices and reusable statistical model specifications.</Description>
-    <!-- Not packaged yet. The build already checks the API and its documentation for the first release. -->
-    <IsPackable>false</IsPackable>
-    <RequireDocumentation>true</RequireDocumentation>
-    <TrackPublicApi>true</TrackPublicApi>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />

@@ -35,8 +35,8 @@ public abstract partial class Series : SeriesBase, ISeries
     public string? Name { get; set; }
 
     /// <summary>
-    /// Returns the element at <paramref name="index"/> boxed into a
-    /// type-erased <see cref="SeriesValue"/>.
+    /// Gets the element at <paramref name="index"/> as a <see cref="SeriesValue"/>. A <see cref="decimal"/> or 128-bit
+    /// integer is boxed.
     /// </summary>
     public abstract SeriesValue GetValue(int index);
 
@@ -145,8 +145,7 @@ public abstract partial class Series : SeriesBase, ISeries
     }
 
     /// <summary>
-    /// Collection-initializer-friendly overload that copies <paramref name="values"/>
-    /// into a fresh array.
+    /// Creates a series with a copy of <paramref name="values"/>. Collection expressions call this method.
     /// </summary>
     public static Series<T> Create<T>(ReadOnlySpan<T> values)
         where T : IEquatable<T>

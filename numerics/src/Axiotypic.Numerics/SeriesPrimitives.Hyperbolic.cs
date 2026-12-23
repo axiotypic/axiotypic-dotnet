@@ -13,34 +13,23 @@ public static partial class SeriesPrimitives
         where T : struct, IHyperbolicFunctions<T>
     {
         // TensorPrimitives subtracts 1 from an exponential, which loses every significant bit near zero.
-        return Map(x, static (values, result) =>
-        {
-            for (var i = 0; i < values.Length; i++)
-            {
-                result[i] = T.Sinh(values[i]);
-            }
-        });
+        return MapEach(x, T.Sinh);
     }
 
     /// <summary>Element-wise hyperbolic cosine.</summary>
     public static Series<T> Cosh<T>(this IReadOnlySeries<T> x)
         where T : struct, IHyperbolicFunctions<T>
     {
-        return Map(x, TensorPrimitives.Cosh);
+        // TensorPrimitives rounds the exponent before it takes the exponential, which loses three digits near 700.
+        return MapEach(x, T.Cosh);
     }
 
     /// <summary>Element-wise hyperbolic tangent.</summary>
     public static Series<T> Tanh<T>(this IReadOnlySeries<T> x)
         where T : struct, IHyperbolicFunctions<T>
     {
-        // TensorPrimitives subtracts 1 from an exponential, which loses every significant bit near zero.
-        return Map(x, static (values, result) =>
-        {
-            for (var i = 0; i < values.Length; i++)
-            {
-                result[i] = T.Tanh(values[i]);
-            }
-        });
+        // As for Sinh.
+        return MapEach(x, T.Tanh);
     }
 
     /// <summary>Element-wise inverse hyperbolic sine.</summary>

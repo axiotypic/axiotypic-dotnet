@@ -176,6 +176,7 @@ public class LanguageTagTests
     [InlineData("zh-CN", "zh")]
     [InlineData("zh", "zh")]
     [InlineData("uz-Latn-UZ", "uz")]
+    [InlineData("x-custom", "x-custom")]
     public void GetLanguagePart(string code, string part)
     {
         Assert.Equal(part, LanguageTag.ParseInvariant(code).GetLanguagePart().ToString());
@@ -809,6 +810,48 @@ public class LanguageTagTests
         Assert.Equal(LanguageTag.EnglishIreland, code);
     }
 
+    [Theory]
+    [InlineData("de_phoneboo")] // the name that .NET on Linux gives de-u-co-phonebk
+    [InlineData("en_US")]
+    [InlineData("en-x-abcdefgh-abcdefgh-abcdefgh-abcd")] // 36 characters
+    public void FromCultureInfo_WhenTheNameIsNotATag_Throws(string name)
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => LanguageTag.FromCultureInfo(new NamedCulture(name)));
+    }
+
+    // The names of real cultures depend on the host.
+    private sealed class NamedCulture(string name) : CultureInfo("")
+    {
+        public override string Name { get; } = name;
+    }
+
+    [Theory]
+    [InlineData("en-gb", "en-GB")]
+    [InlineData("und", "")]
+    public void GetCultureInfo_ReturnsTheCulture(string tag, string expected)
+    {
+        Assert.Equal(expected, LanguageTag.FromString(tag).GetCultureInfo().Name);
+    }
+
+    [Theory]
+    [InlineData("zh-hant-tw")]
+    [InlineData("en-x-custom")]
+    public void GetCultureInfo_WhenTheNameDependsOnTheHost_ReturnsWhatDotNetHas(string tag)
+    {
+        Assert.Equal(CultureInfo.GetCultureInfo(tag), LanguageTag.FromString(tag).GetCultureInfo());
+    }
+
+    [Fact]
+    public void Default_IsEmptyTextThatCannotBeReadBack()
+    {
+        var json = JsonSerializer.Serialize(default(LanguageTag));
+
+        Assert.Equal("\"\"", json);
+        Assert.Equal("", default(LanguageTag).ToString());
+        Assert.False(LanguageTag.TryParse("", CultureInfo.InvariantCulture, out _));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<LanguageTag>(json));
+    }
+
     [Fact]
     public void FromCultureInfo_WithInvariantCulture_ReturnsUndetermined()
     {
@@ -847,7 +890,9 @@ public class LanguageTagTests
         var empty = default(LanguageTag);
         Assert.True(empty.GetLanguagePartSpan().IsEmpty);
         Assert.Equal(default(LanguageTag), empty.GetLanguagePart());
+        Assert.True(empty.LanguagePartEquals(empty));
         Assert.False(empty.LanguagePartEquals(LanguageTag.EnglishIreland));
+        Assert.False(LanguageTag.EnglishIreland.LanguagePartEquals(empty));
 
         var grandfathered = LanguageTag.ParseInvariant("i-klingon");
         Assert.Equal(9, grandfathered.GetLanguagePartSpan().Length);

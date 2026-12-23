@@ -15,7 +15,8 @@ internal static class Selection
     /// <summary>
     /// Reorders <paramref name="values"/> so that the elements at <paramref name="lower"/> and
     /// <paramref name="upper"/> are the ones that sorting would put there. The two positions are the same or
-    /// next to each other. The order of the other elements is unspecified.
+    /// next to each other. Afterwards no element before <paramref name="lower"/> is larger than the one there, and
+    /// none after <paramref name="upper"/> is smaller than the one there.
     /// </summary>
     /// <remarks>
     /// The time is linear for most inputs. The number of partitions is limited, and what then remains is sorted, so

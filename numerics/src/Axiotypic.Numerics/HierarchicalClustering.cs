@@ -11,12 +11,18 @@ namespace Axiotypic.Numerics;
 /// </summary>
 /// <remarks>
 /// Each row is one observation. Distances must be finite and nonnegative. Time and space are quadratic
-/// in the number of observations. On ties the previous neighbor in the chain is preferred, then the
-/// lowest active slot. The merged cluster keeps the higher slot.
+/// in the number of observations, and <c>Fit</c> also takes time in proportion to the number of columns to compute the
+/// distances. On ties the previous neighbor in the chain is preferred, then the lowest active slot. The merged cluster
+/// keeps the higher slot.
 /// </remarks>
 public static class HierarchicalClustering
 {
     /// <summary>Clusters at least two rows. Ward linkage requires the Euclidean metric.</summary>
+    /// <exception cref="NumericsArgumentException">There are fewer than two rows, a distance is not finite, or Ward
+    /// linkage has another metric.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The method or metric is not a named one.</exception>
+    /// <exception cref="OverflowException">There are more than 65,536 rows, or a Ward distance is outside the range of a
+    /// double.</exception>
     public static Dendrogram Fit<T>(in ReadOnlyTensorSpan<T> observations,
         LinkageMethod method = LinkageMethod.Single, DistanceMetric metric = DistanceMetric.Euclidean)
         where T : struct, INumberBase<T>
@@ -32,6 +38,9 @@ public static class HierarchicalClustering
     }
 
     /// <summary>Clusters a copy of a condensed distance vector. For Ward linkage supply observations to Fit.</summary>
+    /// <exception cref="NumericsArgumentException">The length is not a number of pairs, a distance is negative or not
+    /// finite, or the method is Ward linkage.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The method is not a named one.</exception>
     public static Dendrogram FromDistances(ReadOnlySpan<double> distances, LinkageMethod method = LinkageMethod.Single)
     {
         ValidateMethod(method);
