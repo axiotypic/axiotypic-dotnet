@@ -197,7 +197,7 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
         return obj switch
         {
             ReadOnlySeries<T> ros => Equals(ros),
-            Series<T> series => Equals((IReadOnlySeries<T>)series),
+            Series<T> series => Equals(series),
             _ => false,
         };
     }
@@ -220,6 +220,14 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
     /// <summary>Returns <see langword="true"/> when <paramref name="other"/>'s name and elements match this series.</summary>
     public bool Equals(ReadOnlySeries<T>? other)
     {
+        return other is not null && Name == other.Name && Equals(other.AsReadOnlySpan());
+    }
+
+    /// <summary>Returns <see langword="true"/> when <paramref name="other"/>'s name and elements match this series.</summary>
+    public bool Equals(Series<T>? other)
+    {
+        // Without this overload the compiler would convert the argument to a read-only series, which makes null an
+        // empty series and checks every category again.
         return other is not null && Name == other.Name && Equals(other.AsReadOnlySpan());
     }
 
@@ -370,8 +378,8 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
     }
 
     /// <summary>
-    /// Returns <see langword="true"/> when both operands are <see langword="null"/>,
-    /// or when both are non-null and equal by value (sequence equality).
+    /// Returns <see langword="true"/> when both operands are <see langword="null"/>, or when neither is and their names
+    /// and elements match.
     /// </summary>
     public static bool operator ==(ReadOnlySeries<T>? left, ReadOnlySeries<T>? right)
     {
@@ -382,6 +390,30 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
     public static bool operator !=(ReadOnlySeries<T>? left, ReadOnlySeries<T>? right)
     {
         return !(left == right);
+    }
+
+    /// <inheritdoc cref="op_Equality(ReadOnlySeries{T}?, ReadOnlySeries{T}?)"/>
+    public static bool operator ==(ReadOnlySeries<T>? left, Series<T>? right)
+    {
+        return left is null ? right is null : left.Equals(right);
+    }
+
+    /// <summary>Negation of <see cref="op_Equality(ReadOnlySeries{T}?, Series{T}?)"/>.</summary>
+    public static bool operator !=(ReadOnlySeries<T>? left, Series<T>? right)
+    {
+        return !(left == right);
+    }
+
+    /// <inheritdoc cref="op_Equality(ReadOnlySeries{T}?, ReadOnlySeries{T}?)"/>
+    public static bool operator ==(Series<T>? left, ReadOnlySeries<T>? right)
+    {
+        return right == left;
+    }
+
+    /// <summary>Negation of <see cref="op_Equality(Series{T}?, ReadOnlySeries{T}?)"/>.</summary>
+    public static bool operator !=(Series<T>? left, ReadOnlySeries<T>? right)
+    {
+        return !(right == left);
     }
 
     /// <summary>
