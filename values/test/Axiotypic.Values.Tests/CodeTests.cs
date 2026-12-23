@@ -203,6 +203,22 @@ public sealed class CodeTests
     }
 
     [Fact]
+    public void New_WithAString_DoesNotCopyIt()
+    {
+        // More strings than are kept, so most calls find other text in the slot.
+        var texts = Enumerable.Range(0, 2_000).Select(static i => $"KEEP-{i}").ToArray();
+        _ = new Code(texts[0]);
+
+        var before = AllocationCounter.Start();
+        foreach (var text in texts)
+        {
+            _ = new Code(text);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
     public void Threads_that_read_many_codes_at_once_get_the_text_they_read()
     {
         // More codes than are kept, so that threads replace each other's text.

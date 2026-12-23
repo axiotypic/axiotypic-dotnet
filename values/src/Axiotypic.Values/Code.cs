@@ -55,7 +55,7 @@ public readonly record struct Code
         }
 
         // An empty code is always held as null, so that it matches Empty in every comparison.
-        _code = code.Length == 0 ? null : GetText(code);
+        _code = code.Length == 0 ? null : GetText(code, code);
     }
 
     private Code(ReadOnlySpan<char> code, bool valid)
@@ -63,13 +63,14 @@ public readonly record struct Code
         _code = GetText(code);
     }
 
-    private static string GetText(ReadOnlySpan<char> code)
+    // Pass the text as a string too if there is one, so that it is kept rather than copied.
+    private static string GetText(ReadOnlySpan<char> code, string? existing = null)
     {
         ref var slot = ref s_recent[(uint)string.GetHashCode(code, StringComparison.Ordinal) % (uint)s_recent.Length];
         var text = slot;
         if (text is null || !code.SequenceEqual(text))
         {
-            text = code.ToString();
+            text = existing ?? code.ToString();
             slot = text;
         }
 
