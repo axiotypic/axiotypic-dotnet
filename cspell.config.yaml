@@ -378,6 +378,7 @@ words:
   - treebank
   - tridiagonal
   - tril
+  - trimmable
   - triu
   - Tsang
   - ttest
