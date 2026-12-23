@@ -199,7 +199,8 @@ internal sealed class FormulaPlan
         // If a declaration already shows too few levels, let the builder report that. Until it is corrected, no change to
         // the intercept or to another category's coding gives a valid model.
         if (!_inputs.Any(input => input.LacksLevels) && Coding.FindMissingChoice(_intercept,
-            _inputs.ConvertAll(input => (input.Name, input.UsesIndicators, input.UsesDefaultCoding)), _interactions) is { } error)
+            _inputs.ConvertAll(input => (input.Name, input.UsesIndicators, input.UsesDefaultCoding)), _interactions,
+            _blocks.Any(block => block.Plan._intercept)) is { } error)
         {
             throw new ArgumentException(error, nameof(terms));
         }

@@ -72,7 +72,7 @@ public sealed class Coding
     // The interactions are read only for an error, so a valid design does not scan them.
     internal static string? FindMissingChoice(bool intercept,
         IReadOnlyCollection<(string Name, bool UsesIndicators, bool UsesDefaultCoding)> inputs,
-        IEnumerable<(string Left, string Right)> interactions)
+        IEnumerable<(string Left, string Right)> interactions, bool varyingIntercept = false)
     {
         if (intercept || inputs.Any(input => input.UsesIndicators))
         {
@@ -93,8 +93,11 @@ public sealed class Coding
         var alone = missing.Where(name => !interacting.Contains(name)).ToArray();
         var indicators = alone.Length == 0 ? "Or choose a"
             : $"Or use Coding.Indicators() for {List(alone, "or")} to give each of its levels a column. Or choose another";
-        return $"The model has no intercept, and no coding was chosen for the {(one ? "category" : "categories")} {names}. " +
-            $"Add Intercept. {indicators} coding for {(one ? "" : "each of ")}{names}: Coding.Treatment(reference), which " +
+
+        // An intercept that varies by group has a mean of zero, so it does not replace this one. The caller can see it.
+        var outside = varyingIntercept ? " outside Varying" : "";
+        return $"The model has no intercept{outside}, and no coding was chosen for the {(one ? "category" : "categories")} {names}. " +
+            $"Add Intercept{outside}. {indicators} coding for {(one ? "" : "each of ")}{names}: Coding.Treatment(reference), which " +
             "holds the reference level at zero, or Coding.Sum(), which makes the level effects add to zero.";
 
         static string List(IEnumerable<string> names, string conjunction)

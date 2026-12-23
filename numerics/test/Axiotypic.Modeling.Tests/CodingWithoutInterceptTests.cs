@@ -211,7 +211,19 @@ public sealed class CodingWithoutInterceptTests
     {
         var response = Formula.Gaussian("y");
         var varying = Formula.Varying(Formula.Intercept, Formula.Group<string>("h"));
-        Assert.Throws<ArgumentException>("terms", () => response.On(Formula.Categorical<string>("g") + varying));
+        const string Start = "The model has no intercept outside Varying, and no coding was chosen for the category 'g'. " +
+            "Add Intercept outside Varying. Or use Coding.Indicators() for 'g'";
+        var error = Assert.Throws<ArgumentException>("terms", () => response.On(Formula.Categorical<string>("g") + varying));
+        Assert.StartsWith(Start, error.Message, StringComparison.Ordinal);
+        error = Assert.Throws<ArgumentException>("terms", () => SeriesFormula.Gaussian(s_y).On(
+            SeriesFormula.Categorical(s_g) + SeriesFormula.Varying(SeriesFormula.Intercept, s_h)));
+        Assert.StartsWith(Start, error.Message, StringComparison.Ordinal);
+
+        // A slope that varies by group is not an intercept, so the message does not mention Varying.
+        var slope = Formula.Varying(Formula.Continuous<double>("x"), Formula.Group<string>("h"));
+        error = Assert.Throws<ArgumentException>("terms", () => response.On(Formula.Categorical<string>("g") + slope));
+        Assert.StartsWith("The model has no intercept, and", error.Message, StringComparison.Ordinal);
+
         DataFrame frame = [s_y, s_g, s_h];
         var spec = response.On(Formula.Intercept + Formula.Categorical<string>("g") + varying).Bind(frame);
         Assert.Equal(3, spec.Design.ColumnCount);
