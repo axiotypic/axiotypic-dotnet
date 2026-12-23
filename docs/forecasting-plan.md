@@ -1,8 +1,10 @@
 # A plan for forecasting and financial planning
 
-**Proposal.** Nothing here is agreed or scheduled yet. It adds what someone needs to forecast income, spending or demand,
-put a tested range on a yearly total, and turn the result into a budget. The [workplan](workplan.md) keeps its order:
-this work follows the releases that are already in hand.
+**Accepted on 23 December 2026.** Add what someone needs to forecast income, spending or demand, put a tested range on a
+yearly total, and turn the result into a budget. Most of this follows the releases of Modeling and Regression, Learning
+and Bayesian, which the [workplan](workplan.md#why-this-order) puts first.
+
+The [forecasting stream](https://github.com/axiotypic/axiotypic-dotnet/issues/232) holds the tasks and shows what is built.
 
 Pricing of options, portfolio choice and market risk are [out of scope](#later-or-elsewhere).
 
@@ -212,16 +214,16 @@ is still needed. Choose one under the [open decision on datasets](https://github
 | Many short series at once | Pooling them is a good use of [hierarchical models](hierarchical-formulas.md) in Bayesian. Design it after part 3 |
 | Option pricing, yield curves, volatility and portfolio choice | A different audience. [QLNet](https://www.nuget.org/packages/QLNet), a port of QuantLib, covers pricing and yield curves |
 
-## Decisions needed
+## Decisions
 
-1. Is this in scope for the repository, and does it wait for the current releases? This plan recommends yes to both.
-   Parts 1 and 5 are small enough to go earlier if someone is free.
-2. Is one filter the right engine, rather than exponential smoothing first and a filter later? One engine means less code
-   and fewer disagreements between methods. Smoothing alone would be quicker to build.
-3. How should the model average over several settings? A grid is enough for one or two. A trend and a season need three
-   or four. The choices are the NUTS sampler in Bayesian, which adds a dependency, or weighted draws within Forecasting.
-   Decide after measuring how well each holds the yearly total.
-4. Should Forecasting be its own library in the `numerics` family, as proposed?
+Accepting the plan settled three choices:
 
-After the plan is accepted, open a stream and its tasks from the [tracking
-issue](https://github.com/axiotypic/axiotypic-dotnet/issues/32), and keep status there.
+1. Forecasting is in scope, and it waits for the three releases. Parts 1 and 5 depend on nothing else, so they can start
+   sooner.
+2. One filter is the engine. It means less code and fewer disagreements between methods. Exponential smoothing alone
+   would be quicker to build.
+3. Forecasting is its own library in the `numerics` family.
+
+One choice is open. A grid is enough to average over one or two settings, but a trend and a season need three or four.
+The candidates are the NUTS sampler in Bayesian, which adds a dependency, and weighted draws within Forecasting. Part 3
+first measures how well each holds the yearly total.

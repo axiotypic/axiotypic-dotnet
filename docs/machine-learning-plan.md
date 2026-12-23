@@ -103,7 +103,7 @@ as a backlog. Read each row from left to right. The last column needs separate d
 | Neural | Dense layers, activations, logits losses, gradients, SGD and Adam, training checkpoints | Dropout, normalization, embeddings, convolutions, pooling, residual connections | Recurrent networks, attention and transformers, pretrained weights, mixed precision |
 | Special tasks | Interoperate with existing ML.NET models and ONNX predictors | Lagged features and rolling evaluation, anomaly scores | Native forecasting, survival, recommendation, vision and language models where justified |
 
-A separate [proposal](forecasting-plan.md) covers forecasts of one series over time, and tests of them on past data.
+A separate [plan](forecasting-plan.md) covers forecasts of one series over time, and tests of them on past data.
 
 ## Parallel workstreams
 
