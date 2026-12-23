@@ -86,10 +86,27 @@ public sealed class TrainingCovariancesTests
         limited.Covariances.ByteLimit = limit;
         Assert.Equal(Bits(Fit(kernel).PredictLatent(query)), Bits(limited.PredictLatent(query)));
 
-        // A squared exponential needs at least 1,138 bits for each pair, so few of them fit.
-        var before = limited.Covariances.Evaluations;
-        _ = limited.PredictLatent(Column(0.31));
-        Assert.True(limited.Covariances.Evaluations - before >= Pairs - limit / (1138 / 8));
+        // A model that keeps nothing evaluates every pair again. The larger limit holds some of them, but not most.
+        var nothingKept = Fit(kernel);
+        nothingKept.Covariances.ByteLimit = 0;
+        var every = LaterEvaluations(nothingKept);
+        var again = LaterEvaluations(limited);
+        if (limit == 0)
+        {
+            Assert.Equal(every, again);
+        }
+        else
+        {
+            Assert.InRange(again, 1, every * 4 / 5);
+        }
+
+        long LaterEvaluations(ExactGaussianProcessModel model)
+        {
+            _ = model.PredictLatent(query);
+            var before = model.Covariances.Evaluations;
+            _ = model.PredictLatent(Column(0.31));
+            return model.Covariances.Evaluations - before;
+        }
     }
 
     private static ExactGaussianProcessModel Fit(Kernel kernel)

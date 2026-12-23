@@ -102,7 +102,8 @@ split. `FoldAssignments` and `Predictions` follow input order. `MeanFoldScore` w
 fold equally. Finite scores use the same cancellation-aware mean as the mean regressor.
 A `NaN` score or infinities of opposite signs produce `NaN`. `PooledScore` scores all
 held-out predictions together. A failed fold aborts the run with its own exception, or that of the
-first such fold if several fail.
+first such fold if several fail. A failure takes precedence over a cancellation: if the run is canceled as
+well, the exception comes from the first fold, in fold order, that failed before the run stopped.
 Other metrics include `MeanAbsoluteError` and `RSquared`. R² is undefined (`NaN`) for constant targets.
 
 ## Data and ownership

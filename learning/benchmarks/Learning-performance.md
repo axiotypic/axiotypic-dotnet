@@ -72,7 +72,7 @@ scratch storage. These measurements exclude the first rental. Extreme scales and
 cancellation can require temporary integer storage. With noise variance 0.01 the squared
 exponential benchmark does not exercise the additional solves used to refine a nearly canceled
 mean or posterior covariance, including cases where a projection underflows during the triangular
-solve. [Smaller noise](#little-noise) requires them for every query. For a small mean, an extra
+solve. [Smaller noise](#little-noise) requires them for the variance at every query. For a small mean, an extra
 triangular solve can distinguish a distant query from a prediction that needs higher precision.
 The GP fit retains the ordered responses for those mean retries,
 adding one double per training row. It holds two dense square matrices and one permutation
@@ -89,7 +89,9 @@ covariances that a model keeps after a refined prediction.
 
 [RefinedGaussianProcessBenchmarks](Axiotypic.Learning.Benchmarks/RefinedGaussianProcessBenchmarks.cs)
 fits the same curve with noise variance 10⁻⁶ and predicts at 10 points. The training covariance
-is then close to singular, so the model refines every mean and variance at high precision. The
+is then close to singular, so the model refines every variance at high precision. These means are
+not close to zero, so they need no refinement and `PredictInto` costs the same as with more noise.
+Every mean needs it once the noise variance is below about 1.5 × 10⁻⁸ of the kernel variance. The
 first prediction evaluates each pair of training rows to more than 1,000 bits. The model keeps
 the results, so later predictions take less time. FitAndPredictLatent includes the fit.
 

@@ -38,7 +38,8 @@ public static class Validation
     /// Each fit receives only training rows, in source order. With multiple workers the plan and metric
     /// must support concurrent calls. Each fit uses one worker. A failed fold aborts the run with its own
     /// exception. If several folds fail, the exception comes from the first of them in fold order,
-    /// whatever the number of workers.
+    /// whatever the number of workers. A failure takes precedence over a cancellation. If the run is canceled as
+    /// well, the exception comes from the first fold, in fold order, that failed before the run stopped.
     /// </remarks>
     public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
         double[] targets, KFoldSplit split, RegressionMetric metric, FitOptions? options = null,
@@ -75,8 +76,8 @@ public static class Validation
         {
             var workers = new ParallelOptions
             {
+                // Each fold checks the token. The loop's own exception would replace that of a failed fold.
                 MaxDegreeOfParallelism = Math.Min(run.MaxDegreeOfParallelism, split.Folds),
-                CancellationToken = cancellationToken,
             };
             var failures = new ExceptionDispatchInfo?[split.Folds];
             var loop = Parallel.For(0, split.Folds, workers, (fold, state) =>
@@ -84,6 +85,10 @@ public static class Validation
                 try
                 {
                     EvaluateFold(fold);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    // Not a failure of this fold. The check after the loop reports it, unless a fold failed.
                 }
 #pragma warning disable CA1031 // The exception is rethrown after the loop.
                 catch (Exception error)

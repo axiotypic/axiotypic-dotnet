@@ -9,7 +9,7 @@ using BenchmarkDotNet.Attributes;
 namespace Axiotypic.Learning.Benchmarks;
 
 /// <summary>
-/// Exact GP prediction at 10 points with so little noise that every result is refined at high precision.
+/// Exact GP prediction at 10 points with so little noise that every variance is refined at high precision.
 /// </summary>
 [MemoryDiagnoser]
 public class RefinedGaussianProcessBenchmarks

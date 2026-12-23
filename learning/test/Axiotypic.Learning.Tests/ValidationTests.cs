@@ -246,6 +246,54 @@ public sealed class ValidationTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void AFailedFoldIsReportedWhenTheCallerThenCancels(int workers)
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+        using var running = new ManualResetEventSlim();
+        using var failed = new ManualResetEventSlim();
+        double Fail(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions)
+        {
+            if (targets[0] == 1)
+            {
+                // With several workers let a later fold start first, so that it is running when this one fails.
+                _ = running.Wait(workers == 1 ? 0 : 1000, token);
+                failed.Set();
+                throw new ArithmeticException("The first fold failed.");
+            }
+
+            running.Set();
+            failed.Wait(token);
+            cancellation.Cancel();
+            return 0;
+        }
+
+        var error = Assert.Throws<ArithmeticException>(() => Validation.CrossValidate(Regressors.Mean(),
+            Column([1, 2, 3, 4]), [1, 2, 3, 4], Splits.KFold(4, shuffle: false), Fail,
+            new FitOptions(maxDegreeOfParallelism: workers), cancellation.Token));
+        Assert.Equal("The first fold failed.", error.Message);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AFoldThatCancelsItselfIsAFailure(int workers)
+    {
+        using var own = new CancellationTokenSource();
+        own.Cancel();
+        double Fail(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions) =>
+            targets[0] == 2 ? throw new OperationCanceledException("The second fold stopped.", own.Token) : 0;
+
+        var error = Assert.Throws<OperationCanceledException>(() => Validation.CrossValidate(Regressors.Mean(),
+            Column([1, 2, 3, 4]), [1, 2, 3, 4], Splits.KFold(4, shuffle: false), Fail,
+            new FitOptions(maxDegreeOfParallelism: workers), TestContext.Current.CancellationToken));
+        Assert.Equal(own.Token, error.CancellationToken);
+    }
+
     [Fact]
     public void InvalidSplitsAndDataFailBeforeFitting()
     {
