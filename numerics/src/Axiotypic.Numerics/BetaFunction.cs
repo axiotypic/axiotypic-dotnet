@@ -11,13 +11,17 @@ internal readonly struct BetaFunction
     private readonly double _scale;
 
     public BetaFunction(double a, double b)
+        : this(a, b, GammaFunctions.StirlingError(a), GammaFunctions.StirlingError(b), GammaFunctions.StirlingError(a + b))
+    {
+    }
+
+    /// <summary>Initializes the function from its shapes and the Stirling errors of each and of their sum.</summary>
+    public BetaFunction(double a, double b, double errorOfA, double errorOfB, double errorOfSum)
     {
         _a = a;
         _b = b;
 
-        var correction = GammaFunctions.StirlingError(a + b)
-            - GammaFunctions.StirlingError(a)
-            - GammaFunctions.StirlingError(b);
+        var correction = errorOfSum - errorOfA - errorOfB;
 
         // √(ab / (a + b)) without overflow.
         _scale = Math.Exp(correction) * Math.Sqrt(a / (a + b)) * Math.Sqrt(b) / NormalFunctions.SqrtTwoPi;
