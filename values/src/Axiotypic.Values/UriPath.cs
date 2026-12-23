@@ -215,11 +215,6 @@ public readonly partial struct UriPath : IComparableValue<UriPath, CharSequence>
         return !_value.IsEmpty && _value[0] == value;
     }
 
-    private static string GetString(ReadOnlySpan<char> s)
-    {
-        return UriPathStringPool.Shared.GetOrAdd(s);
-    }
-
     /// <summary>
     /// Returns <see langword="true"/> if <paramref name="value"/> is a valid <see cref="UriPath"/>.
     /// </summary>
