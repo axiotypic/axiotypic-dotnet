@@ -313,6 +313,17 @@ public sealed partial class CompiledModel : ILogDensity
                 case Operation.LogLogistic:
                     VectorFunctions.LogLogistic(x, output);
                     return;
+                case Operation.LogGamma:
+                    BetaKernels.LogGamma(x, output);
+                    return;
+                case Operation.BetaLogit:
+                    // The right operand joins the first shape to the second.
+                    var split = Node.Right!.Left!.Length;
+                    BetaKernels.LogDensity(x, y[..split], y[split..], output);
+                    return;
+                case Operation.BetaBinomial:
+                    BetaKernels.LogProbability(Node.Data, x, y, output);
+                    return;
                 default:
                     throw new InvalidOperationException("Unknown graph operation.");
             }
@@ -430,6 +441,14 @@ public sealed partial class CompiledModel : ILogDensity
                     }
 
                     return;
+                case Operation.BetaLogit:
+                    var split = Node.Right!.Left!.Length;
+                    BetaKernels.AccumulateDensityDerivatives(upstream, x, y[..split], y[split..], LeftActive ? dx : default,
+                        RightActive ? dy[..split] : default, RightActive ? dy[split..] : default);
+                    return;
+                case Operation.BetaBinomial:
+                    BetaKernels.AccumulateProbabilityDerivatives(upstream, Node.Data, x, y, dx, dy);
+                    return;
                 case Operation.Divide:
                     DivideReverse(upstream, values.Slice(Start, Node.Length), dx, dy, x, y);
                     return;
@@ -450,6 +469,9 @@ public sealed partial class CompiledModel : ILogDensity
                         dx[i] += upstream[i] / x[i];
                     }
 
+                    return;
+                case Operation.LogGamma:
+                    BetaKernels.AccumulateLogGammaDerivative(dx, upstream, x);
                     return;
                 case Operation.PartialCorrelation:
                     for (var i = 0; i < dx.Length; i++)

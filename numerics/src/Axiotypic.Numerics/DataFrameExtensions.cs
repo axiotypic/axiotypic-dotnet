@@ -14,7 +14,7 @@ public static class DataFrameExtensions
     /// (with <paramref name="series"/> set to the column) and
     /// <see langword="false"/> otherwise.
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="dataFrame"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="dataFrame"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
     public static bool TryGetSeries(
         this IReadOnlyDataFrame dataFrame,
         string name,

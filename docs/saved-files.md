@@ -1,8 +1,8 @@
 # Rules for saved files
 
-Four libraries will save a model to a file: design schemas in Modeling, fits in Regression, draws in Bayesian and
-pipelines in Learning. This page gives them one set of rules. A saved file outlives the program that wrote it, so each
-rule takes the simple choice that a later version can extend.
+Four libraries save a model to a file, or will do so: design schemas in Modeling, fits in Regression, draws in Bayesian
+and pipelines in Learning. This page gives them one set of rules. A saved file outlives the program that wrote it, so
+each rule takes the simple choice that a later version can extend.
 
 Four tasks write the code:
 
@@ -240,7 +240,7 @@ defaults also loads with them.
 | Limit | Default | Based on |
 | --- | --- | --- |
 | Whole file | 1 GiB | 4 chains of 1,000 draws for about 33,500 values, at 8 bytes each |
-| Manifest | 16 MiB | About 430,000 keys of 36 characters, the length of a UUID. The parser needs more memory than the text: a trial with the worst case took 192 MiB. |
+| Manifest | 16 MiB | About 430,000 keys of 36 characters, the length of a UUID. The parser needs more memory than the text: in a trial, 16 MiB of empty JSON arrays took 368 MiB. |
 | Header | 2 MiB | 4,096 arrays with the longest names and shapes need about 1.4 MiB |
 | Nesting in the manifest | 16 levels | The deepest planned file is a pipeline that embeds a varying block, at 11 levels |
 | Arrays in a file | 4,096, with the manifest and the checksum | About 1,000 model variables with four arrays each |
@@ -267,7 +267,8 @@ size, a shift or a number of steps, such as an exponent.
 
 ## Errors
 
-- **Saving** something unsupported throws `NotSupportedException`.
+- **Saving** something unsupported throws `NotSupportedException`. A caller that replaces a file saves to a new file and
+  then moves it over the old one, because `File.Create` empties the old file before `Save` can fail.
 - **Loading** a bad file throws `FormatException`. Both messages start with a fixed word, as in the catalog format. The
   table below lists the words.
 - **Using** an operation that needs the training data after a reload throws `InvalidOperationException`. Its message
@@ -308,7 +309,7 @@ The documentation must say so. With few rows, `derived` values can reveal the ro
 - **Only registered types load.** In version 1 the list is part of the library, and applications cannot add to it.
   Saving an application's own step or model fails.
 - **No functions are saved.** A caller who used one, such as an F# prediction function, supplies it again.
-- Use `JsonDocument` and `Utf8JsonWriter`, not reflection-based serialization. A trimmed or [Native
+- Use `JsonElement` and `Utf8JsonWriter`, not reflection-based serialization. A trimmed or [Native
   AOT](https://learn.microsoft.com/dotnet/core/deploying/native-aot/) program can then read a file. A trial program
   that wrote and read this layout gave the same results with and without Native AOT on Linux x64, and no warnings.
 

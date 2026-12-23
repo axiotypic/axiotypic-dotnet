@@ -27,6 +27,7 @@ public sealed class Philox : RandomSource
     }
 
     /// <summary>Creates a generator from a non-negative seed and an optional child stream index.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="seed"/> is negative.</exception>
     public Philox(int seed, uint? stream = null) : this(SeedSequence.FromInt32(seed), stream)
     {
     }

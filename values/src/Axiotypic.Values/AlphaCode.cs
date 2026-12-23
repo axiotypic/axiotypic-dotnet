@@ -43,18 +43,8 @@ public readonly partial struct AlphaCode
     /// a letter.
     /// </exception>
     /// <exception cref="FormatException"><paramref name="code"/> contains a non-ASCII character.</exception>
-    public AlphaCode(string code)
+    public AlphaCode(string code) : this(code is not null ? code.AsSpan() : throw new ArgumentNullException(nameof(code)))
     {
-        ArgumentNullException.ThrowIfNull(code);
-
-        if (code.Length is 0 or > MaxLength)
-        {
-            ThrowHelper.ThrowArgumentOutOfRangeException(nameof(code), $"Invalid {nameof(AlphaCode)} value.");
-        }
-
-        var parsed = AsciiString.Parse(code, CultureInfo.InvariantCulture);
-        EnsureIsValidValue(parsed);
-        _value = parsed;
     }
 
     /// <summary>
@@ -93,11 +83,6 @@ public readonly partial struct AlphaCode
     /// </summary>
     public int Length => _value.Length;
 
-    private static string GetString(ReadOnlySpan<char> s)
-    {
-        return CodeStringPool.Shared.GetOrAdd(s);
-    }
-
     /// <summary>
     /// Returns <see langword="true"/> if <paramref name="value"/> is non-empty, no longer than
     /// <see cref="MaxLength"/>, and contains only ASCII letters.
@@ -129,19 +114,10 @@ public readonly partial struct AlphaCode
     /// <inheritdoc/>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out AlphaCode result)
     {
-        if (s.Length is 0 or > MaxLength)
+        if (s.Length is 0 or > MaxLength || !s.ContainsOnlyAsciiLetters())
         {
             result = default;
             return false;
-        }
-
-        for (var i = 0; i < s.Length; i++)
-        {
-            if (!char.IsAsciiLetter(s[i]))
-            {
-                result = default;
-                return false;
-            }
         }
 
         result = new AlphaCode(AsciiString.Parse(s, provider), true);
@@ -178,19 +154,10 @@ public readonly partial struct AlphaCode
     /// <inheritdoc/>
     public static bool TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out AlphaCode result)
     {
-        if (utf8Text.Length is 0 or > MaxLength)
+        if (utf8Text.Length is 0 or > MaxLength || !utf8Text.ContainsOnlyAsciiLetters())
         {
             result = default;
             return false;
-        }
-
-        for (var i = 0; i < utf8Text.Length; i++)
-        {
-            if (!char.IsAsciiLetter((char)utf8Text[i]))
-            {
-                result = default;
-                return false;
-            }
         }
 
         result = new AlphaCode(AsciiString.Parse(utf8Text, provider), true);

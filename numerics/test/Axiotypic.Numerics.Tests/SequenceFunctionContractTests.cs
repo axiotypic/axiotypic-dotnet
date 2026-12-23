@@ -8,6 +8,22 @@ namespace Axiotypic.Numerics;
 public class SequenceFunctionContractTests
 {
     [Fact]
+    public void Sequence_OfASeries_ReadsItsStorage()
+    {
+        var series = Series.Create(Enumerable.Range(0, 10_000).Select(i => (double)(i % 7)).ToArray());
+        IEnumerable<double> values = series;
+        _ = Sequence.Variance(values); // Compile it first.
+
+        var before = AllocationCounter.Start();
+        var variance = Sequence.Variance(values);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(series.Variance(), variance);
+        Assert.Equal(series.Variance(), Sequence.Variance(values.Select(x => x)));
+        Assert.True(allocated < 10_000, $"Allocated {allocated} bytes.");
+    }
+
+    [Fact]
     public void HarmonicMean_PreservesTheResidualWhenLargeReciprocalsCancel()
     {
         var x = double.ScaleB(1, -900);

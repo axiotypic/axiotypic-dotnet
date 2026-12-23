@@ -96,6 +96,105 @@ for (var i = 0; i < args.Length; i++)
 
             WriteLine(output, $"{Directory.GetFileSystemEntries("/proc/self/fd").Length - before}");
             break;
+        // What a run throws when this program can open only three more files. The value is its limit, and Linux shows how
+        // many it has. The first run loads what the second needs.
+        case "run-with-few-files":
+            var start = new ProcessCommand("true");
+            await new ProcessRunner().RunAsync(start).ConfigureAwait(false);
+            var count = int.Parse(value, System.Globalization.CultureInfo.InvariantCulture) - Directory.GetFileSystemEntries("/proc/self/fd").Length - 3;
+            List<FileStream> files = [.. Enumerable.Range(0, count).Select(_ => File.OpenRead("/dev/null"))];
+            var thrown = "(none)";
+            try
+            {
+                await new ProcessRunner().RunAsync(start).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is ProcessStartException or IOException)
+            {
+                thrown = exception.GetType().Name;
+            }
+
+            files.ForEach(file => file.Dispose());
+            WriteLine(output, thrown);
+            break;
+        // Whether a file with this number is open in this program, in one whose output it reads and in one in the terminal.
+        // Only Linux shows it.
+        case "has-file":
+            var look = new ProcessCommand("sh", ["-c", $"test -e /proc/$$/fd/{value}"]);
+            var captured = await new ProcessRunner().RunAsync(look).ConfigureAwait(false);
+            var inTerminal = await new ProcessRunner().RunInTerminalAsync(look).ConfigureAwait(false);
+            WriteLine(output, $"{Path.Exists($"/proc/self/fd/{value}")} {captured.ExitCode is 0} {inTerminal.ExitCode is 0}");
+            break;
+        // Stops a run while this program can open no more files, and gives them back once the stop has killed the program.
+        // The value is a script for bash, which is stopped when it writes a line. Without one, a program in the terminal is
+        // stopped at once.
+        case "stop-with-no-files":
+            // .NET needs files to load its parts and to start threads, and ends this program if there are none. So stop a run
+            // and start the threads of the pool while there still are.
+            try
+            {
+                await new ProcessRunner().RunAsync(new ProcessCommand("sleep", ["30"]) { Timeout = TimeSpan.FromMilliseconds(50) }).ConfigureAwait(false);
+            }
+            catch (ProcessTimeoutException)
+            {
+            }
+
+            await Task.WhenAll(Enumerable.Range(0, Environment.ProcessorCount).Select(_ => Task.Run(() => Thread.Sleep(50)))).ConfigureAwait(false);
+            using (var cancellation = new CancellationTokenSource())
+            {
+                List<FileStream> taken = [];
+                void Stop()
+                {
+                    var programs = FindStarted();
+                    TakeFiles(taken);
+                    _ = GiveBackAsync(programs);
+                    cancellation.Cancel();
+                }
+
+                // On a busy machine, the stop can take any time to start. It kills the program only after it has looked for
+                // what the program started, so the files must be gone until then. A script that has ended by itself is not
+                // killed, and then the delay gives the stop time to look.
+                async Task GiveBackAsync(List<Process> programs)
+                {
+                    await Task.Delay(300).ConfigureAwait(false);
+                    while (!programs.TrueForAll(program => program.HasExited))
+                    {
+                        await Task.Delay(10).ConfigureAwait(false);
+                    }
+
+                    taken.ForEach(file => file.Dispose());
+                }
+
+                try
+                {
+                    if (value.Length is 0)
+                    {
+                        var run = new ProcessRunner().RunInTerminalAsync(new ProcessCommand("sleep", ["30"]), cancellation.Token);
+                        Stop();
+                        await run.ConfigureAwait(false);
+                    }
+
+                    await new ProcessRunner().RunAsync(
+                        new ProcessCommand("bash", ["-c", value])
+                        {
+                            OnLine = line =>
+                            {
+                                WriteLine(output, line.Content);
+                                Stop();
+                            },
+                        },
+                        cancellation.Token).ConfigureAwait(false);
+                }
+                catch (IOException exception)
+                {
+                    WriteLine(output, exception.Message);
+                }
+                catch (ProcessCanceledException exception)
+                {
+                    WriteLine(output, $"exit code {exception.Result.ExitCode}, {(exception.Result.IsStopIncomplete ? "incomplete" : "complete")}");
+                }
+            }
+
+            break;
         case "run-in-terminal":
             return (await new ProcessRunner().RunInTerminalAsync(new ProcessCommand(Environment.ProcessPath!, rest)).ConfigureAwait(false)).ExitCode;
         case "exit":
@@ -107,6 +206,27 @@ for (var i = 0; i < args.Length; i++)
 }
 
 return 0;
+
+// The programs that this one started and that are still running. Only Linux shows them as files.
+static List<Process> FindStarted() =>
+    [.. LinuxProcess.Ids().Select(LinuxProcess.Find).OfType<LinuxProcess>()
+        .Where(process => process.IsRunning && process.Parent == Environment.ProcessId)
+        .Select(process => Process.TryGetProcessById(process.Id, out var program) ? program : null).OfType<Process>()];
+
+static void TakeFiles(List<FileStream> files)
+{
+    try
+    {
+        while (true)
+        {
+            files.Add(File.OpenRead("/dev/null"));
+        }
+    }
+    catch (IOException)
+    {
+        // That was the last one.
+    }
+}
 
 // Console would write in the console's code page on Windows.
 static void WriteLine(Stream stream, string text) => stream.Write(Encoding.UTF8.GetBytes(text + Environment.NewLine));

@@ -29,7 +29,8 @@ internal static class ReportCommand
         {
             var directory = Path.GetFullPath(
                 parsed.GetValue(output) ?? Path.Combine("artifacts", "sql-report", $"{parsed.GetValue(database)}-{parsed.GetValue(environment)}"));
-            var deployer = new SqlDeployer(await server.SettingsAsync(parsed, cancellationToken).ConfigureAwait(false), Console.Out);
+            var deployer = new SqlDeployer(
+                await server.SettingsAsync(parsed, cancellationToken).ConfigureAwait(false), parsed.InvocationConfiguration.Output);
             var verdict = await deployer.ReportAsync(
                 new ReportRequest
                 {
@@ -43,7 +44,7 @@ internal static class ReportCommand
                     OutputDirectory = directory,
                 },
                 cancellationToken).ConfigureAwait(false);
-            return await Summary.WriteAsync(verdict, directory).ConfigureAwait(false);
+            return await Summary.WriteAsync(verdict, directory, parsed.InvocationConfiguration).ConfigureAwait(false);
         });
         return command;
     }

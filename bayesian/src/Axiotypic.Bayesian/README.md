@@ -39,6 +39,39 @@ declaration order. Inspect `target.Parameters` for each block's offset, length, 
 and whether the position is on the log scale. A compiled model captures the graph as it stands.
 Adding another factor later leaves earlier compilations unchanged.
 
+## Pass other number types
+
+Observations, constants, and the inputs and query points of a Gaussian process can have any number type that implements
+`INumberBase<T>`, such as `int`, `float` or `decimal`. The library converts each value to `double` once and then
+calculates as before. Every result is a `double`.
+
+```csharp
+using Axiotypic.Bayesian;
+
+int[] days = [0, 1, 2, 3];
+float[] change = [1f, 0.2f, -0.7f, -0.4f];
+
+var model = new Model();
+var mean = model.Parameter("mean", new Normal(0, 1));
+model.Observe("change", new Normal(mean, 1), change);
+model.ObserveGaussianProcess("trend", days, change, lengthScale: 1, variance: 1, noiseVariance: 0.1);
+```
+
+The conversion can round. A `double` has 53 bits of precision, so a `long` beyond 2⁵³ or a `decimal` such as `0.1m` can
+change slightly. A value that is missing, not finite or out of range for a `double` raises `ArgumentException` with the
+name of the argument. The failed call adds nothing to the model.
+
+These calls accept other types:
+
+- `Observe` with a `Normal` likelihood on `Model`, `ModelScope` and `UpdateModel`
+- `Expr.Constant` with a vector
+- `GaussianProcess`, `ObserveGaussianProcess` and `PredictGaussianProcess` on `Model`
+- `GaussianProcess.Condition`, `At` on a latent process, and each prediction method of a `ConditionedGaussianProcess`
+
+In C#, a collection expression that fits `double`, such as `[1, 2]`, still means doubles. In F#, wrap an array of another
+type in a span, as in `model.Observe("change", likelihood, ReadOnlySpan change)`. An array of floats needs no span. F#
+calls `GaussianProcessExtensions.Condition` for other types, because it cannot see a static extension member from C#.
+
 ## Compile logistic regression
 
 ```csharp
@@ -331,6 +364,76 @@ var draws = sites.SamplePrior(draws: 100, seed: 7); // draws common first, then 
 - The posterior keeps the dimension. Use `Dimension.ForGroups` to declare one value per fitted group.
 - `ModelScope` and `UpdateModel` accept the same arguments. In an update the scale can be a fitted
   value, such as `batch.Fitted("common")`.
+
+### Use log-normal and beta priors
+
+`LogNormal` declares positive values. `Beta` declares values between 0 and 1. In this example each of three clinics
+has its own rate. The clinics share a mean rate and a concentration, which says how close their rates are.
+
+```csharp
+var clinics = new Model();
+var clinic = new Dimension("clinic", 3);
+var mean = clinics.Beta("mean", 2, 2);
+var concentration = clinics.LogNormal("concentration", logMean: 2, logSd: 1);
+var rates = clinics.Beta("rate", mean * concentration, (1 - mean) * concentration, clinic);
+```
+
+| Prior | Parameters | Mean | Variance | Coordinate |
+| --- | --- | --- | --- | --- |
+| `LogNormal` | μ = `logMean` and σ = `logSd`, the mean and standard deviation of the logarithm | exp(μ + σ²/2) | (exp(σ²) − 1) exp(2μ + σ²) | ln x |
+| `Beta` | Shapes α = `alpha` and β = `beta` | α/(α + β) | αβ/((α + β)²(α + β + 1)) | Log odds, ln(x/(1 − x)) |
+
+- The median of a log-normal value is exp(μ). `logMean` is not the logarithm of the mean.
+- To set the mean m and the concentration k = α + β of a beta prior, pass m k and (1 − m) k, as above. With known
+  counts, a Beta(α, β) prior becomes Beta(α + successes, β + failures).
+- Each log density includes every constant and the change of variables to the coordinate in the table.
+- Each input can have one value for all elements or one per element, and it can depend on earlier parameters.
+- σ, α and β must be positive and finite. A constant that is not throws `ArgumentException` or a subclass before the
+  name is reserved. If an expression gives a value that is not positive, the density rejects that position. A prior
+  draw or an update throws `ArithmeticException`.
+- A beta value very close to 0 or 1 can round to 0 or 1 in the draws. The model keeps the log odds, so
+  `Functions.Log(p)` and `Functions.Log(1 - p)` stay finite if `p` is the beta value itself. An update keeps them too,
+  so `p` can be `batch.Fitted("rate")`. To use one value per group, take the logarithm before you look up the rows, as
+  in `Functions.ByRow(groups, Functions.Log(1 - p))`. The logarithm of a value that was already looked up can be
+  infinite.
+- `1 - p` rounds to 0 where the log odds of p are above about 36.7. The density then rejects a shape such as
+  `(1 - p) * k`, so the fit leaves out those values of p. If your data or prior favor values that close to 1, write
+  `Functions.Exp(Functions.Log(1 - p))` in place of `1 - p`. This works for log odds up to about 745.
+- A log-normal value that rounds to 0 or overflows throws `ArithmeticException`.
+- `Functions.LogGamma` gives ln Γ(z) for your own densities. Its derivative is the digamma function. A z that is not
+  positive makes the density reject the position.
+
+## Fit counts that vary more than a binomial
+
+A binomial model gives every row with the same predictors the same probability. Real counts often vary more. A
+beta-binomial model gives each row its own probability from a beta distribution, and then removes that probability from
+the model by integration. No parameter per row is needed.
+
+```csharp
+var tests = Response.Binomial([1, 9, 5, 2, 8, 10, 0, 6], 10);
+var overdispersed = new Model();
+var rate = overdispersed.Beta("rate", 2, 2);
+var size = overdispersed.LogNormal("size", 1, 1);
+overdispersed.Observe("passes", new BetaBinomial(rate * size, (1 - rate) * size), tests);
+overdispersed.Outcome("next", new BetaBinomial(rate * size, (1 - rate) * size), trials: [20]);
+```
+
+For n trials the mean count is nα/(α + β). With p = α/(α + β), the variance is
+n p (1 − p)(α + β + n)/(α + β + 1). As α + β grows, the counts approach a binomial distribution. With one trial per
+row the two models are the same, so the data cannot tell you α + β.
+
+- α and β have the same meaning and the same checks as in `Beta`. Each has one value for all rows or one per row.
+- The log probability includes every constant. It stays accurate for up to 2,147,483,647 trials and for large shapes,
+  where a difference of `Functions.LogGamma` values would not.
+- `Observe` takes a `BinomialResponse` from Modeling, so a binomial regression can use the same counts. A missing count
+  is an error.
+- `Predict` returns nα/(α + β). `Simulate` draws a probability for each row and then a count.
+- To use a design matrix, pass its probabilities: `spec.PredictMean(beta) * size` and
+  `(1 - spec.PredictMean(beta)) * size`. A probability that rounds to 0 or 1 gives a shape of 0, which the density
+  rejects.
+- If the rate can be very close to 1, replace `1 - rate` with `Functions.Exp(Functions.Log(1 - rate))`, as
+  [explained above](#use-log-normal-and-beta-priors). The same form works for `spec.PredictMean(beta)`.
+- Use [leave-one-out scores](#compare-predictive-accuracy) to compare this model with a binomial model.
 
 ## Take a leapfrog step
 
@@ -668,16 +771,16 @@ double predictedMean = means["y"].ChainValues(0)[20, 2];
 double replicatedValue = after["y"].ChainValues(0)[20, 2];
 ```
 
-- `SamplePrior` samples Gaussian blocks and positive half-normal scales in declaration order,
+- `SamplePrior` samples normal, half-normal, log-normal, beta and correlation priors in declaration order,
   then evaluates the named calculations. A conditional prior sees the preceding draws, including
   shared scales and group effects. It ignores observations. A free parameter or custom log factor
   prevents direct prior sampling because the sampler cannot infer a generative law from a density.
 - `Predict` returns deterministic calculations and the conditional mean of each response on its
-  observed scale. For binomial data this is trials times probability. Use `spec.PredictMean(beta)`
+  observed scale. For binomial and beta-binomial data this is trials times mean probability. Use `spec.PredictMean(beta)`
   in a named deterministic calculation for the probability per trial.
 - `Simulate` draws each response once per joint draw. Gaussian process responses preserve the
   joint covariance. Ordinary Gaussian outcomes add independent observation errors.
-  Binomial outcomes use their own trial counts and Poisson outcomes use their
+  Binomial and beta-binomial outcomes use their own trial counts and Poisson outcomes use their
   exposure-adjusted means. Count generation uses Numerics' `NextBinomial` and `NextPoisson`.
   An invalid scale, non-finite predictor or unrepresentable count stops simulation.
   Observations and ordinary `Outcome` declarations share a stream per chain, so adding one can
@@ -741,7 +844,7 @@ unchanged. You can also start with `SamplePrior` for importance sampling from th
   the result, including any dimension and coefficient labels. `RetainAll()` carries all variables forward.
   `FittedCoefficients` checks the design schema when used in a regression. Only expressions from
   the new graph can be combined. Declare a fresh name for each new variable.
-- `Observe` supports Gaussian, grouped binomial and Poisson observations. Use
+- `Observe` supports Gaussian, grouped binomial, beta-binomial and Poisson observations. Use
   `AddLogLikelihood` for a custom scalar increment. New parameters and deterministic expressions
   appear in the result automatically. Keep at least one variable.
 - `UpdatedPosterior` supports `Keep`, summaries, joint events, prediction and further updates.
@@ -770,8 +873,8 @@ var expected = group.Predict(expanded)["nextVisit"].Summary();
 var future = group.Simulate(expanded, seed: 130)["nextVisit"].Summary();
 ```
 
-New Gaussian and half-normal parameters are drawn from their conditional priors in declaration
-order. The proposal density cancels the new prior in the importance ratio. Each parent gets
+New normal, half-normal, log-normal and beta parameters are drawn from their conditional priors in
+declaration order. The proposal density cancels the new prior in the importance ratio. Each parent gets
 `drawsEach` consecutive proposals within its chain. Without new parameters each parent appears
 once. The update stream uses the seed (the original seed by default), cumulative update number
 and chain. More proposals improve coverage of new parameters only. They cannot recover regions
@@ -936,7 +1039,7 @@ one unit of this response is held out. Check that they do not leak that unit's o
 `AsTensorSpan()` borrows the stored values in **[chain, draw, observation]** order.
 `CopyTo(destination)` accepts a writable view of that shape, including strided storage.
 The tensor needs eight bytes per value. The posterior's equal weights remain separate in
-`Source`. One Gaussian value, one Poisson count or one entire binomial count is one observation.
+`Source`. One Gaussian value, one Poisson count or one entire binomial or beta-binomial count is one observation.
 To leave out a participant with several visits, score `observed.ByGroup(participantIds).Loo()`.
 This sums the log likelihoods within each draw before scoring. Group keys follow first appearance.
 
@@ -955,7 +1058,11 @@ This sums the log likelihoods within each draw before scoring. Group keys follow
   is the sample standard deviation of the unit differences times the square root of the unit count.
   It is undefined for one unit and can be imprecise in very small examples like this one.
 
-Compare the same criterion, response name, family, observations, trial counts and grouping.
+Compare the same criterion, response name, observations, trial counts and grouping. The distributions can
+differ. For example, you can compare a binomial and a beta-binomial model of the same counts. Both models must
+give probabilities, or both must give densities. `Kind` on the log likelihood says which. A comparison of a
+probability with a density is refused, because a density depends on the unit of measurement. `Distribution` names
+the distribution for display.
 Labels may differ if they group the same rows together. For example, `[0, 0, 1, 1]` and
 `[5, 5, 7, 7]` give the same two units. Each model retains its own keys for display.
 Keep both data sets in identical unit order. The comparison checks values, so it cannot
@@ -979,6 +1086,12 @@ A chain's fit stream, operation 1, supplies its random starting point before its
 its words. Chains with given `initialPositions` take no words for a start, so warm-up begins at the first word.
 Record the library version, or the commit if you build from source, with the scheme and the seed. The scheme does not
 identify the rule for starting points, and a change to that rule changes the draws.
+
+Prior draws and the new parameters of an update take their words in declaration order, then element order. A normal,
+half-normal or log-normal element takes one normal value. A beta element takes one gamma value for α and then one for β.
+Each gamma value uses [Marsaglia and Tsang's method](https://doi.org/10.1145/358407.358414). Every try takes a normal
+value and then a uniform one. A shape below 1 takes one more uniform value after the accepted try. A uniform value of 0
+is drawn again. A beta-binomial outcome takes a beta draw and then a binomial count for each row.
 
 Global resampling uses child zero. Update prediction uses the declaring batch's update number.
 For `OutcomeWithNewGroups`, operations 8 and 9 use a separate stream per

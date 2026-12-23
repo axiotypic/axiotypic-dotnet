@@ -78,6 +78,17 @@ public sealed class LinearAlgebraTests
         Assert.Equal(Math.Sqrt(32), Math.Abs(qr.GetR()[0] / scale), 1e-14);
     }
 
+    [Theory]
+    [InlineData(10_000, 1.5e-156)]
+    [InlineData(1_000_000, 1.5e-157)]
+    public void NormKeepsItsPrecisionWhenSubnormalSquaresHaveANormalSum(int length, double value)
+    {
+        var values = new double[length];
+        Array.Fill(values, value);
+        var expected = value * Math.Sqrt(length);
+        Assert.Equal(expected, DenseMatrix.Norm(values), 1e-15 * expected);
+    }
+
     [Fact]
     public void OverflowingProjectionPreservesUnaffectedCoordinates()
     {
@@ -618,6 +629,44 @@ public sealed class LinearAlgebraTests
         Assert.Equal<double[]>([1, 3, 4, 2, 0, 0, 0, 1], columns);
     }
 
+    [Theory]
+    [InlineData(31)]
+    [InlineData(33)]
+    [InlineData(70)]
+    public void PivotedCholeskyMatchesTheFactorOfThePermutedMatrix(int order)
+    {
+        // GGᵀ + I/4 with random G. Create uses vectorized products once a row of L has 32 entries.
+        var rng = new Pcg64Dxsm(41);
+        var g = new double[order * order];
+        for (var i = 0; i < g.Length; i++)
+        {
+            g[i] = rng.NextDouble() - 0.5;
+        }
+
+        var data = new double[order * order];
+        Matrix.Gram(new ReadOnlyTensorSpan<double>(g, [order, order]), new TensorSpan<double>(data, [order, order]));
+        for (var i = 0; i < order; i++)
+        {
+            data[i * order + i] += 0.25;
+        }
+
+        var (factor, p) = CholeskyFactorization.CreatePivoted(
+            new ReadOnlyTensorSpan<double>(data, [order, order]), 1e-12);
+        var permuted = new double[order * order];
+        for (var i = 0; i < order; i++)
+        {
+            for (var j = 0; j < order; j++)
+            {
+                permuted[i * order + j] = data[p[i] * order + p[j]];
+            }
+        }
+
+        Assert.NotEqual(Enumerable.Range(0, order), p);
+        Assert.Equal(Enumerable.Range(0, order), p.Order());
+        var expected = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(permuted, [order, order])).GetL();
+        Assert.All(factor.GetL().Zip(expected), pair => Assert.Equal(pair.Second, pair.First, 1e-13));
+    }
+
     [Fact]
     public void PivotedCholeskyUsesTheOriginalDiagonalAsTheToleranceScale()
     {
@@ -633,6 +682,53 @@ public sealed class LinearAlgebraTests
         var (diagonal, _) = CholeskyFactorization.CreatePivoted(scaled, 0.5);
         Assert.Equal(Math.Sqrt(1e300), diagonal.GetLDiagonal(0));
         Assert.Equal(Math.Sqrt(1e-300), diagonal.GetLDiagonal(1));
+    }
+
+    [Fact]
+    public void PivotedCholeskyReproducesAWideMatrix()
+    {
+        // Columns of every length up to 67 cover full vectors and each possible remainder.
+        const int n = 67;
+        var random = new Philox(11);
+        var a = new double[n * n];
+        for (var i = 0; i < n; i++)
+        {
+            for (var j = 0; j <= i; j++)
+            {
+                a[i * n + j] = a[j * n + i] = random.NextDouble() - 0.5 + (i == j ? n + i : 0);
+            }
+        }
+
+        var (factor, permutation) = CholeskyFactorization.CreatePivoted(new ReadOnlyTensorSpan<double>(a, [n, n]), 1e-12);
+        Assert.Equal(Enumerable.Range(0, n), permutation.Order());
+        var lower = factor.GetL();
+        var x = new double[n];
+        for (var i = 0; i < n; i++)
+        {
+            for (var j = 0; j < n; j++)
+            {
+                var product = 0.0;
+                for (var k = 0; k < n; k++)
+                {
+                    product += lower[i * n + k] * lower[j * n + k];
+                }
+
+                Assert.Equal(a[permutation[i] * n + permutation[j]], product, 1e-12);
+                x[i] += a[permutation[i] * n + permutation[j]];
+            }
+        }
+
+        // The right-hand side A 1 has the solution 1 through both stored triangles.
+        Assert.All(factor.Solve(x), value => Assert.Equal(1, value, 1e-13));
+    }
+
+    [Fact]
+    public void PivotedCholeskyStopsWhenCanceled()
+    {
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        Assert.Throws<OperationCanceledException>(() => CholeskyFactorization.CreatePivoted(
+            new ReadOnlyTensorSpan<double>([1], [1, 1]), 0, source.Token));
     }
 
     [Theory]
@@ -706,7 +802,7 @@ public sealed class LinearAlgebraTests
         var solution = factor.SolveScaled([-1e16, 1]);
         double[] vector = [0, 2];
         Assert.Equal(2, solution.Dot(vector));
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         double total = 0;
         for (var i = 0; i < 10; i++)
         {
@@ -884,6 +980,31 @@ public sealed class LinearAlgebraTests
             CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>([1, 2, 2, 1], [2, 2])));
         Assert.Throws<NumericsArgumentException>(() =>
             CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>([1, 1, 1, 1], [2, 2])));
+    }
+
+    [Theory]
+    [InlineData(1e-300, 1e200)]
+    [InlineData(1e-320, 1e200)]
+    [InlineData(double.Epsilon, double.MaxValue)]
+    public void CholeskyRejectsIndefiniteInputsWhoseFactorWouldOverflow(double diagonal, double coupling)
+    {
+        double[] data = [diagonal, coupling, coupling, 1];
+        Assert.Throws<NumericsArgumentException>("matrix", () =>
+            CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(data, [2, 2])));
+        Assert.Throws<NumericsArgumentException>("matrix", () =>
+            CholeskyFactorization.CreatePivoted(new ReadOnlyTensorSpan<double>(data, [2, 2]), 0));
+    }
+
+    [Theory]
+    [InlineData(double.MaxValue)]
+    [InlineData(double.Epsilon)]
+    public void CholeskyFactorsTheExtremePositiveDefiniteDiagonals(double diagonal)
+    {
+        double[] data = [diagonal, 0, 0, diagonal];
+        var matrix = new ReadOnlyTensorSpan<double>(data, [2, 2]);
+        double[] expected = [Math.Sqrt(diagonal), 0, 0, Math.Sqrt(diagonal)];
+        Assert.Equal(expected, CholeskyFactorization.Create(matrix).GetL());
+        Assert.Equal(expected, CholeskyFactorization.CreatePivoted(matrix, 0).Factor.GetL());
     }
 
     [Fact]

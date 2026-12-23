@@ -33,6 +33,9 @@ Console.WriteLine(copy!.Sentences[0].Text); // Birds fly.
 A word's `HeadIndex` points to its parent by the one-based word index. Zero marks the root.
 Use `sentence.ToString()` to format a sentence as CoNLL-U.
 
+`Tokens` and `Words` refuse edits, even through `ICollection<T>`. To change them, make a copy, such as
+`sentence with { Tokens = [.. sentence.Tokens, token] }`.
+
 ## How token and word attributes combine
 
 A single-word token and its word share one CoNLL-U row. The reader exposes the row's
@@ -49,17 +52,20 @@ token keeps its own row and attributes separate from its words.
   `Comments` keeps the other comments, which are written after `# text`.
 - Without a `# text` comment, the reader joins the token texts with spaces, except after
   `SpaceAfter=No`. Without an `Id`, the writer uses `Index` as the `sent_id`.
+- CoNLL-U text does not hold the `DocumentId` or the `Index` of a sentence. JSON holds both.
 - The reader supports basic Universal Dependencies and multiword tokens. It skips
   enhanced dependencies (the `DEPS` column), empty-node rows, and features on the row
   of a multiword token, such as `Typo=Yes`.
 - The reader does not check that each `HEAD` is a word in the sentence, or that the heads form a tree.
 - `_` in `LEMMA` or `XPOS` is read as no value, even if the lemma is an underscore. `UPOS` must have
   a value.
+- An empty `FEATS`, `DEPS` or `MISC` column is read as `_`, although CoNLL-U does not allow an empty column.
 - The writer keeps features in the order you give. Universal Dependencies requires alphabetical order.
 - Writing throws a `FormatException` for content that CoNLL-U cannot represent, such as an
   empty field, a tab or line break in a field, a negative head, a token without
-  consecutive words, or words that are not numbered in order from 1. A line break in
-  `Text` is written as a space. White space around `Id` and `Text` is not kept.
+  consecutive words, a token of one word whose text differs from the form of the word, or
+  words that are not numbered in order from 1. A line break in `Text` is written as a space.
+  White space around `Id` and `Text` is not kept.
 - Dependency tags support one lowercase ASCII subtype after a universal base relation,
   such as `nmod:gen`. The reader checks the syntax and the 32-character limit.
   The treebank defines the meaning of each subtype.
@@ -70,6 +76,9 @@ token keeps its own row and attributes separate from its words.
 - Token forms and lemmas use `TokenText`, which accepts 1 to 1,024 UTF-16 code units.
   Language-specific tags (the `XPOS` column) use `PosTag`, which accepts 1 to 64 UTF-16 code
   units in any script, such as `名詞-普通名詞-一般`.
+- No text can contain half of a surrogate pair, which is what remains when a string is cut in the middle
+  of a character such as an emoji. JSON and UTF-8 files cannot hold it. To replace each half with U+FFFD first,
+  use `Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(text))`.
 - `IAnnotator` is the interface for supplying an annotation service. The package
   does not include a trained language model.
 

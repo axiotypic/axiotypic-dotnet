@@ -40,9 +40,7 @@ public static partial class SpanPrimitives
             return TResult.CreateChecked(Skewness<T, double>(span));
         }
 
-        var n = (double)span.Length;
-        var factor = TResult.CreateChecked(Math.Sqrt(n * (n - 1.0)) / (n - 2.0));
-        return factor * PopulationSkewness<T, TResult>(span);
+        return AdjustSkewness(PopulationSkewness<T, TResult>(span), span.Length);
     }
 
     /// <summary>Gets the population skewness of a non-empty sequence of numbers.</summary>
@@ -74,15 +72,33 @@ public static partial class SpanPrimitives
             return TResult.CreateChecked(PopulationSkewness<T, double>(span));
         }
 
+        return GetStandardizedMoments<T, TResult>(span).Skewness;
+    }
+
+    /// <summary>Gets the sample skewness from the population skewness of at least three values.</summary>
+    private static TResult AdjustSkewness<TResult>(TResult population, double n)
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        return TResult.CreateChecked(Math.Sqrt(n * (n - 1.0)) / (n - 2.0)) * population;
+    }
+
+    /// <summary>
+    /// Gets the population skewness and the population excess kurtosis. Both are NaN if every value is the same.
+    /// </summary>
+    private static (TResult Skewness, TResult Kurtosis) GetStandardizedMoments<T, TResult>(ReadOnlySpan<T> span)
+        where T : struct, INumberBase<T>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
         var center = new SampleCenter<T, TResult>(span);
 
         if (center.IsConstant)
         {
-            return TResult.NaN;
+            return (TResult.NaN, TResult.NaN);
         }
 
         var squares = TResult.Zero;
         var cubes = TResult.Zero;
+        var fourths = TResult.Zero;
 
         foreach (var item in span)
         {
@@ -90,10 +106,13 @@ public static partial class SpanPrimitives
             var square = deviation * deviation;
             squares += square;
             cubes += square * deviation;
+            fourths += square * square;
         }
 
         var count = TResult.CreateChecked(span.Length);
         var variance = squares / count;
-        return cubes / count / (variance * TResult.Sqrt(variance));
+        return (
+            cubes / count / (variance * TResult.Sqrt(variance)),
+            (fourths / count / (variance * variance)) - TResult.CreateChecked(3));
     }
 }

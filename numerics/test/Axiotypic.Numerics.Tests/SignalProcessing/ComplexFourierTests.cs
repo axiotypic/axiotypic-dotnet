@@ -256,6 +256,7 @@ public sealed class ComplexFourierTests
         Assert.Throws<ArgumentOutOfRangeException>(() => FourierPlan.Create(-1));
         Assert.Throws<ArgumentOutOfRangeException>(() => FourierPlan.Create(0));
         Assert.Throws<ArgumentOutOfRangeException>(() => FourierPlan.Create((1 << 29) + 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => FourierPlan.Create(1 << 30));
         Assert.Throws<ArgumentOutOfRangeException>(() => FourierPlan.Create(int.MaxValue));
         Assert.Throws<ArgumentOutOfRangeException>(() => Fourier.Forward([]));
         Assert.Throws<ArgumentOutOfRangeException>(() => Fourier.Inverse([]));

@@ -34,7 +34,7 @@ public static partial class LbfgsB
     {
         ArgumentNullException.ThrowIfNull(objective);
         var n = initialPoint.Length;
-        if (n == 0 || !double.IsFinite(Lbfgs.Norm(initialPoint)))
+        if (n == 0 || !VectorKernels.AllFinite(initialPoint))
         {
             throw new ArgumentException("Supply at least one parameter and only finite values.", nameof(initialPoint));
         }

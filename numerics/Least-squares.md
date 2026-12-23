@@ -84,21 +84,14 @@ indicator. The first slope estimates the change in the response per unit increas
 of that predictor while holding the indicator fixed. `Predict` takes predictors in
 the original order. The fitted intercept is supplied by the model.
 
-If you only need predictions, `MultipleLinearRegression.FitPredictor(x, y)` returns the
-intercept, slopes and a `Predict` method using the same scaled solve. It skips the fitted
-values, residual statistics and coefficient covariance. The retained state grows with the
-number of predictors, independently of the observation count. Call `Predict` to preserve
-the solver's origin shifts when feature values have large offsets. Prediction accounts
-for rounding in the subtraction of a training origin, so a small query value can still
-contribute when the training values are large. If scaling a feature or forming a product
-loses range, prediction recomputes the row with exact products of the fitted weights
-and the input terms. Each compensated subtotal is checked against the sum of the
-magnitudes of its terms. This detects cancellation within the main sum or the origin
-correction. The same retry protects small residuals when the two subtotals nearly
-cancel or two separately scaled parts of the response cancel.
-The retry can allocate temporary integer storage.
-Computing the dot product directly from the reported slopes can lose a contribution
-when a slope rounds to zero.
+If you only need predictions, `MultipleLinearRegression.FitPredictor(x, y)` returns the intercept,
+slopes and a `Predict` method from the same scaled solve. It skips the fitted values, residual
+statistics and covariance, and its size depends only on the number of predictors.
+
+Call `Predict` instead of forming the dot product from the reported slopes. It keeps the origin
+shifts and scales of the solver, so it stays accurate for features with large offsets and for a slope
+that rounds to zero. When terms cancel or leave the range of a double, it computes the row again with
+exact sums, which can allocate temporary integer storage.
 
 | Convention | Default | `includeIntercept: false` |
 | --- | --- | --- |

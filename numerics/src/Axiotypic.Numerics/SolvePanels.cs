@@ -34,7 +34,7 @@ internal static class SolvePanels
         // Check the entire input before overwriting any panel in an in-place solve.
         if ((long)rows * count <= int.MaxValue && rightHandSide.TryGetSpan([0, 0], rows * count, out var all))
         {
-            EnsureFinite(all);
+            DenseMatrix.CheckEntries(all, nameof(rightHandSide));
             return count;
         }
 
@@ -42,28 +42,17 @@ internal static class SolvePanels
         {
             if (rightHandSide.TryGetSpan([i, 0], count, out var row))
             {
-                EnsureFinite(row);
+                DenseMatrix.CheckEntries(row, nameof(rightHandSide));
                 continue;
             }
 
             for (var j = 0; j < count; j++)
             {
-                if (!double.IsFinite(rightHandSide[i, j]))
-                {
-                    throw new NumericsArgumentException("All entries must be finite.", nameof(rightHandSide));
-                }
+                _ = DenseMatrix.Read(rightHandSide[i, j], nameof(rightHandSide));
             }
         }
 
         return count;
-    }
-
-    private static void EnsureFinite(ReadOnlySpan<double> rightHandSide)
-    {
-        if (!TensorPrimitives.IsFiniteAll(rightHandSide))
-        {
-            throw new NumericsArgumentException("All entries must be finite.", nameof(rightHandSide));
-        }
     }
 
     internal static void Read(ReadOnlyTensorSpan<double> rightHandSide, Span<double> panel,

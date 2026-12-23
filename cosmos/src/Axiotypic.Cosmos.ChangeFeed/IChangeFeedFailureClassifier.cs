@@ -9,8 +9,8 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// <remarks>
 /// It is not asked about a <see cref="ChangeFeedItemException"/>, which already says.
 /// Register an implementation to use what you know about the systems your processor writes to, such as
-/// a database's error numbers. A keyed service whose key is the processor name applies to that
-/// processor. An unkeyed service applies to every processor without one. Otherwise the host uses
+/// a database's error numbers. A keyed singleton whose key is the processor name applies to that
+/// processor. An unkeyed singleton applies to every processor without one. Otherwise the host uses
 /// <see cref="ChangeFeedFailureClassifier"/>, which an implementation can also derive from.
 /// </remarks>
 public interface IChangeFeedFailureClassifier

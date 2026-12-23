@@ -1,11 +1,16 @@
-using System.Text;
-using SharpAstro.Fonts.Shaping.Otl;
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
 
-namespace SharpAstro.Fonts.Shaping;
+using Axiotypic.Typography.Internal.SharpAstro.Otl;
+
+namespace Axiotypic.Typography.Internal.SharpAstro;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/ShapeBuffer.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>Direction a run is laid out in. The engine does not do bidi (UAX #9) —
 /// callers pass pre-segmented single-direction runs, exactly like HarfBuzz.</summary>
-public enum ShapeDirection
+internal enum ShapeDirection
 {
     LeftToRight,
     RightToLeft,
@@ -42,7 +47,7 @@ internal enum AttachType : byte
 ///
 /// <para>Not thread-safe; use one buffer per shaping thread.</para>
 /// </summary>
-public sealed class ShapeBuffer
+internal sealed class ShapeBuffer
 {
     private uint[] _glyphs = new uint[64];
     private int[] _clusters = new int[64];
@@ -56,7 +61,21 @@ public sealed class ShapeBuffer
     // the positioning-finish propagation pass — HarfBuzz's attach_chain, same delta model.
     private int[] _attachChain = new int[64];
     private byte[] _attachType = new byte[64];
+    private int[] _bases = [];
     private int _length;
+
+    // While substitutions run, the arrays can have a gap of unused slots: slot i is at i before _gapStart and at
+    // i + _gapLength from there on. A lookup walks forward, so moving the gap to each change costs little, where
+    // moving the rest of the run would cost its whole length each time.
+    private int _gapStart;
+    private int _gapLength;
+
+    // Far more than text needs, so only a damaged or hostile font reaches a limit.
+    private const int MinLimit = 16_384;
+    private const int MaxGlyphsPerCharacter = 64;
+    private const int MaxNestedLookupsPerCharacter = 1024;
+    private int _maxLength = int.MaxValue;
+    private int _nestedLookupsLeft = int.MaxValue;
 
     // Largest input codepoint added since Clear (AddText), and whether any GPOS mark/cursive
     // attachment was recorded — cheap signals that let the shaper skip the canonical-mark passes
@@ -96,10 +115,10 @@ public sealed class ShapeBuffer
     public ReadOnlySpan<int> YOffsets => _yOffsets.AsSpan(0, _length);
 
     // Mutable views for the shaper/appliers (same assembly).
-    internal Span<uint> GlyphsMutable => _glyphs.AsSpan(0, _length);
+    internal Slots<uint> GlyphsMutable => new(_glyphs.AsSpan(0, _length + _gapLength), _gapStart, _gapLength);
     internal Span<int> ClustersMutable => _clusters.AsSpan(0, _length);
-    internal Span<ushort> MasksMutable => _masks.AsSpan(0, _length);
-    internal Span<byte> ClassesMutable => _classes.AsSpan(0, _length);
+    internal Slots<ushort> MasksMutable => new(_masks.AsSpan(0, _length + _gapLength), _gapStart, _gapLength);
+    internal Slots<byte> ClassesMutable => new(_classes.AsSpan(0, _length + _gapLength), _gapStart, _gapLength);
     internal Span<int> AdvDeltasMutable => _advDeltas.AsSpan(0, _length);
     internal Span<int> XOffsetsMutable => _xOffsets.AsSpan(0, _length);
     internal Span<int> YOffsetsMutable => _yOffsets.AsSpan(0, _length);
@@ -110,9 +129,33 @@ public sealed class ShapeBuffer
     public void Clear()
     {
         _length = 0;
+        _gapLength = 0;
         _maxCodepoint = 0;
         _hasAttachments = false;
     }
+
+    /// <summary>
+    /// Set how much work a font can ask for, from the length of the text. Run it before the first lookup.
+    /// </summary>
+    internal void StartLimits()
+    {
+        _maxLength = Limit(MaxGlyphsPerCharacter);
+        _nestedLookupsLeft = Limit(MaxNestedLookupsPerCharacter);
+    }
+
+    /// <summary>
+    /// Count one lookup that another lookup runs. Nesting multiplies them, so a limit on its depth is not enough.
+    /// </summary>
+    internal void CountNestedLookup()
+    {
+        if (_nestedLookupsLeft-- == 0)
+        {
+            throw new InvalidDataException("The font runs too many nested lookups for this text.");
+        }
+    }
+
+    private int Limit(int perCharacter)
+        => (int)Math.Clamp((long)_length * perCharacter, MinLimit, int.MaxValue);
 
     /// <summary>
     /// Append one run of text as unshaped codepoints. Ill-formed UTF-16 yields U+FFFD
@@ -126,27 +169,39 @@ public sealed class ShapeBuffer
         var cluster = clusterOffset;
         foreach (var rune in text.EnumerateRunes())
         {
-            EnsureCapacity(_length + 1);
-            _glyphs[_length] = (uint)rune.Value;
-            if ((uint)rune.Value > _maxCodepoint) _maxCodepoint = (uint)rune.Value;
-            _clusters[_length] = cluster;
-            _masks[_length] = ushort.MaxValue; // all features apply until a shaper assigns per-glyph masks (H4)
-            _classes[_length] = 0;
-            _advDeltas[_length] = 0;
-            _xOffsets[_length] = 0;
-            _yOffsets[_length] = 0;
-            _attachChain[_length] = 0;
-            _attachType[_length] = 0;
-            _length++;
+            Add((uint)rune.Value, cluster);
             cluster += rune.Utf16SequenceLength;
         }
+    }
+
+    /// <summary>
+    /// Append one unshaped codepoint, with the start of its cluster in the source text.
+    /// </summary>
+    internal void Add(uint codepoint, int cluster)
+    {
+        EnsureCapacity(_length + 1);
+        _glyphs[_length] = codepoint;
+        if (codepoint > _maxCodepoint)
+        {
+            _maxCodepoint = codepoint;
+        }
+
+        _clusters[_length] = cluster;
+        _masks[_length] = ushort.MaxValue; // all features apply until a shaper assigns per-glyph masks (H4)
+        _classes[_length] = 0;
+        _advDeltas[_length] = 0;
+        _xOffsets[_length] = 0;
+        _yOffsets[_length] = 0;
+        _attachChain[_length] = 0;
+        _attachType[_length] = 0;
+        _length++;
     }
 
     /// <summary>Replace the glyph id at <paramref name="index"/> in place (GSUB single substitution).</summary>
     internal void Substitute(int index, uint glyphId, GlyphClass glyphClass)
     {
-        _glyphs[index] = glyphId;
-        _classes[index] = (byte)glyphClass;
+        GlyphsMutable[index] = glyphId;
+        ClassesMutable[index] = (byte)glyphClass;
     }
 
     /// <summary>Add positioning deltas (font units) to the glyph at <paramref name="index"/> (GPOS).</summary>
@@ -175,6 +230,32 @@ public sealed class ShapeBuffer
     }
 
     /// <summary>
+    /// Find, for each glyph, the last glyph before it that is not a mark. Run it after the last substitution.
+    /// </summary>
+    internal void FindBases()
+    {
+        if (_bases.Length < _length)
+        {
+            _bases = new int[_glyphs.Length];
+        }
+
+        var last = -1;
+        for (var i = 0; i < _length; i++)
+        {
+            _bases[i] = last;
+            if ((GlyphClass)_classes[i] != GlyphClass.Mark)
+            {
+                last = i;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The last glyph before <paramref name="index"/> that is not a mark, or −1 if none, from <see cref="FindBases"/>.
+    /// </summary>
+    internal int PreviousUnmarked(int index) => _bases[index];
+
+    /// <summary>
     /// Record a GPOS cursive attachment (type 3): <paramref name="childIndex"/> connects to
     /// <paramref name="parentIndex"/> so their entry/exit anchors align on the cross-stream
     /// (y) axis. The main-stream (advance) adjustment is applied in place by the caller; only
@@ -191,7 +272,7 @@ public sealed class ShapeBuffer
 
     /// <summary>Set the GDEF glyph class at <paramref name="index"/> (used when a substitution
     /// changes what a slot holds — the new glyph's class is re-derived from GDEF).</summary>
-    internal void SetClass(int index, GlyphClass glyphClass) => _classes[index] = (byte)glyphClass;
+    internal void SetClass(int index, GlyphClass glyphClass) => ClassesMutable[index] = (byte)glyphClass;
 
     /// <summary>
     /// Replace the single glyph at <paramref name="index"/> with the <paramref name="glyphs"/>
@@ -203,21 +284,21 @@ public sealed class ShapeBuffer
     internal void ReplaceWithSequence(int index, ReadOnlySpan<uint> glyphs, ReadOnlySpan<byte> classes)
     {
         var n = glyphs.Length;
+        var delta = n - 1;
+        if (delta > _maxLength - _length)
+        {
+            throw new InvalidDataException("The font makes too many glyphs from this text.");
+        }
+
+        // With the gap right after the slot, the sequence can grow into it.
+        MoveGap(index + 1);
+        if (delta > _gapLength)
+        {
+            GrowGap(delta);
+        }
+
         var cluster = _clusters[index];
         var mask = _masks[index];
-        var delta = n - 1;
-
-        if (delta > 0)
-        {
-            EnsureCapacity(_length + delta);
-            // Shift the tail right (from the end, so we don't clobber unread slots).
-            for (var k = _length - 1; k > index; k--) CopySlot(k, k + delta);
-        }
-        else if (delta < 0) // n == 0 → delete: pull the tail left over the slot.
-        {
-            for (var k = index + 1; k < _length; k++) CopySlot(k, k - 1);
-        }
-
         for (var t = 0; t < n; t++)
         {
             var at = index + t;
@@ -231,13 +312,19 @@ public sealed class ShapeBuffer
             _attachChain[at] = 0;
             _attachType[at] = 0;
         }
+        _gapStart += delta;
+        _gapLength -= delta;
         _length += delta;
     }
 
     /// <summary>Swap two slots and all their parallel data (canonical mark reordering).</summary>
     internal void SwapSlots(int a, int b)
     {
-        if (a == b) return;
+        if (a == b)
+        {
+            return;
+        }
+
         (_glyphs[a], _glyphs[b]) = (_glyphs[b], _glyphs[a]);
         (_clusters[a], _clusters[b]) = (_clusters[b], _clusters[a]);
         (_masks[a], _masks[b]) = (_masks[b], _masks[a]);
@@ -256,37 +343,63 @@ public sealed class ShapeBuffer
     /// the remaining component slots are removed. Glyphs <em>between</em> components that were
     /// skipped (marks) are preserved, shifting left to close the gaps. Clusters across the whole
     /// span [first..last] merge to their minimum — the HarfBuzz cluster-level-0 rule A4's caret
-    /// mapping expects.
+    /// mapping expects. The rest of the last cluster, such as a mark on the last component, merges too.
     /// </summary>
     internal void Ligate(ReadOnlySpan<int> componentIndices, uint ligatureGlyph)
     {
         var first = componentIndices[0];
         var last = componentIndices[^1];
+        MoveGap(last + 1);
 
         // Merge clusters to the minimum over the whole covered span (components + intervening marks).
         var minCluster = _clusters[first];
         for (var k = first + 1; k <= last; k++)
-            if (_clusters[k] < minCluster) minCluster = _clusters[k];
+        {
+            if (_clusters[k] < minCluster)
+            {
+                minCluster = _clusters[k];
+            }
+        }
+
+        var lastCluster = _clusters[last];
+        if (lastCluster != minCluster)
+        {
+            for (var k = _gapStart + _gapLength; k < _length + _gapLength && _clusters[k] == lastCluster; k++)
+            {
+                _clusters[k] = minCluster;
+            }
+        }
 
         _glyphs[first] = ligatureGlyph;
         _classes[first] = (byte)GlyphClass.Ligature;
-        for (var k = first; k <= last; k++) _clusters[k] = minCluster;
+        for (var k = first; k <= last; k++)
+        {
+            _clusters[k] = minCluster;
+        }
 
         // Compact out the non-first component slots, keeping everything else (marks).
         // componentIndices is ascending; walk source positions, dropping components 1..n-1.
         var write = first + 1;
         var ci = 1; // next component to drop
-        for (var read = first + 1; read < _length; read++)
+        for (var read = first + 1; read <= last; read++)
         {
             if (ci < componentIndices.Length && read == componentIndices[ci])
             {
                 ci++; // drop this component slot
                 continue;
             }
-            if (write != read) CopySlot(read, write);
+            if (write != read)
+            {
+                CopySlot(read, write);
+            }
+
             write++;
         }
-        _length = write;
+
+        var removed = _gapStart - write;
+        _gapStart = write;
+        _gapLength += removed;
+        _length -= removed;
     }
 
     private void CopySlot(int from, int to)
@@ -316,9 +429,61 @@ public sealed class ShapeBuffer
         Array.Reverse(_attachType, 0, _length);
     }
 
+    /// <summary>Move the slots together again. Everything but the substitutions needs them so.</summary>
+    internal void CloseGap()
+    {
+        MoveGap(_length);
+        _gapLength = 0;
+    }
+
+    private void MoveGap(int start)
+    {
+        if (start < _gapStart)
+        {
+            CopySlots(start, start + _gapLength, _gapStart - start);
+        }
+        else
+        {
+            CopySlots(_gapStart + _gapLength, _gapStart, start - _gapStart);
+        }
+
+        _gapStart = start;
+    }
+
+    // Gives the gap all the free capacity, so that it seldom has to grow again.
+    private void GrowGap(int needed)
+    {
+        EnsureCapacity(_length + needed);
+        var length = _glyphs.Length - _length;
+        CopySlots(_gapStart + _gapLength, _gapStart + length, _length - _gapStart);
+        _gapLength = length;
+    }
+
+    private void CopySlots(int from, int to, int count)
+    {
+        if (from == to || count == 0)
+        {
+            return;
+        }
+
+        Array.Copy(_glyphs, from, _glyphs, to, count);
+        Array.Copy(_clusters, from, _clusters, to, count);
+        Array.Copy(_masks, from, _masks, to, count);
+        Array.Copy(_classes, from, _classes, to, count);
+        Array.Copy(_advDeltas, from, _advDeltas, to, count);
+        Array.Copy(_xOffsets, from, _xOffsets, to, count);
+        Array.Copy(_yOffsets, from, _yOffsets, to, count);
+        Array.Copy(_attachChain, from, _attachChain, to, count);
+        Array.Copy(_attachType, from, _attachType, to, count);
+    }
+
     private void EnsureCapacity(int needed)
     {
-        if (needed <= _glyphs.Length) return;
+        if (needed <= _glyphs.Length)
+        {
+            return;
+        }
+
         var newSize = Math.Max(needed, _glyphs.Length * 2);
         Array.Resize(ref _glyphs, newSize);
         Array.Resize(ref _clusters, newSize);
@@ -329,5 +494,15 @@ public sealed class ShapeBuffer
         Array.Resize(ref _yOffsets, newSize);
         Array.Resize(ref _attachChain, newSize);
         Array.Resize(ref _attachType, newSize);
+    }
+
+    /// <summary>One array of the run, read past the gap.</summary>
+    internal readonly ref struct Slots<T>(Span<T> slots, int gapStart, int gapLength)
+    {
+        private readonly Span<T> _slots = slots;
+
+        public int Length => _slots.Length - gapLength;
+
+        public ref T this[int index] => ref _slots[index < gapStart ? index : index + gapLength];
     }
 }

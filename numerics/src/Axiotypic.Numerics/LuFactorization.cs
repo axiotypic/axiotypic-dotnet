@@ -80,6 +80,7 @@ public sealed class LuFactorization
     public ReadOnlySpan<int> RowPermutation => _permutation;
 
     /// <summary>Factors a finite, nonempty rectangular matrix in double precision.</summary>
+    /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
     public static LuFactorization Create<T>(in ReadOnlyTensorSpan<T> matrix) where T : struct, INumberBase<T>
     {
         var (rows, columns) = DenseMatrix.Shape(matrix);
@@ -118,6 +119,8 @@ public sealed class LuFactorization
     }
 
     /// <summary>Solves a nonsingular square system with one right-hand side.</summary>
+    /// <exception cref="InvalidOperationException">The matrix is rectangular or U has a zero pivot.</exception>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public double[] Solve(ReadOnlySpan<double> rightHandSide)
     {
         var result = new double[ColumnCount];
@@ -127,6 +130,7 @@ public sealed class LuFactorization
 
     /// <summary>Writes the solution of a square system. The destination may overlap the right-hand side.</summary>
     /// <exception cref="InvalidOperationException">The matrix is rectangular or U has a zero pivot.</exception>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public void Solve(ReadOnlySpan<double> rightHandSide, Span<double> destination)
     {
         EnsureSolvable();
@@ -155,6 +159,7 @@ public sealed class LuFactorization
     /// <remarks>Both matrices must have RowCount rows and the same column count. They may coincide exactly
     /// for an in-place solve. Otherwise their elements must not overlap.</remarks>
     /// <exception cref="InvalidOperationException">The matrix is rectangular or U has a zero pivot.</exception>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public void SolveMany(in ReadOnlyTensorSpan<double> rightHandSide, in TensorSpan<double> destination)
     {
         EnsureSolvable();

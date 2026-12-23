@@ -50,7 +50,7 @@ internal static partial class ChangeFeedLog
     [LoggerMessage(
         EventId = 5,
         Level = LogLevel.Information,
-        Message = "Processor '{ProcessorName}' projected item '{ItemId}' on attempt {Attempt}")]
+        Message = "Processor '{ProcessorName}' processed item '{ItemId}' on attempt {Attempt}")]
     public static partial void ItemRecoveredAfterRetries(
         ILogger logger,
         string processorName,
@@ -61,7 +61,7 @@ internal static partial class ChangeFeedLog
     [LoggerMessage(
         EventId = 6,
         Level = LogLevel.Error,
-        Message = "Processor '{ProcessorName}' could not project item '{ItemId}' after {Attempt} attempts; the batch was not checkpointed and will be redelivered")]
+        Message = "Processor '{ProcessorName}' could not process item '{ItemId}' after {Attempt} attempts; the batch was not checkpointed and will be redelivered")]
     public static partial void BatchFailedAfterRetries(
         ILogger logger,
         string processorName,
@@ -139,4 +139,16 @@ internal static partial class ChangeFeedLog
         Level = LogLevel.Warning,
         Message = "Processor '{ProcessorName}' could not record a metric")]
     public static partial void RecordMetricFailed(ILogger logger, string processorName, Exception exception);
+
+    [LoggerMessage(
+        EventId = 16,
+        Level = LogLevel.Information,
+        Message = "Processor '{ProcessorName}' stopped partway through a batch for lease {LeaseToken}, which will be delivered again")]
+    public static partial void BatchCanceled(ILogger logger, string processorName, string leaseToken);
+
+    [LoggerMessage(
+        EventId = 17,
+        Level = LogLevel.Information,
+        Message = "Processor '{ProcessorName}' lost lease {LeaseToken} to another instance, which continues from the last checkpoint")]
+    public static partial void LeaseLost(ILogger logger, string processorName, string leaseToken);
 }

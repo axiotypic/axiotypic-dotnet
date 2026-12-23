@@ -57,7 +57,7 @@ public interface IChangeFeedMetrics
 
     /// <summary>
     /// Records the Cosmos SDK's estimate of how many items the processor has yet to read
-    /// (<c>estimated_pending_items</c>).
+    /// (<c>estimated_pending_items</c>). It counts one for each lease with no saved position.
     /// </summary>
     /// <param name="processorName">The processor name.</param>
     /// <param name="pendingItems">The estimated number of items.</param>

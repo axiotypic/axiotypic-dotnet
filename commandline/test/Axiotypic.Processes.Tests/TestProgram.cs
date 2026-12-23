@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using Microsoft.Win32.SafeHandles;
 
 namespace Axiotypic.Processes.Tests;
 
@@ -22,9 +23,15 @@ internal static class TestProgram
     public static List<int> Ids(ProcessResult result) =>
         [.. Assert.IsType<ProcessTextResult>(result).Lines
             .Where(line => line.Content.StartsWith("id ", StringComparison.Ordinal))
-            .Select(line => int.Parse(line.Content[3..], CultureInfo.InvariantCulture))];
+            .Select(line => Id(line.Content))];
 
-    /// <summary>Fails if any of the processes is still running after a short time.</summary>
+    /// <summary>The number in a line that the step "id" wrote.</summary>
+    public static int Id(string line) => int.Parse(line[3..], CultureInfo.InvariantCulture);
+
+    /// <summary>Waits in a caller's function, which cannot await, for the process that wrote its number to end.</summary>
+    public static void WaitUntilEnded(string line) => Assert.True(SpinWait.SpinUntil(() => !IsRunning(Id(line)), TimeSpan.FromSeconds(20)));
+
+    /// <summary>Fails if any of the processes is still running after a short time. After this, their files are closed.</summary>
     public static async Task AssertEndedAsync(params IEnumerable<int> ids)
     {
         foreach (var id in ids)
@@ -34,6 +41,16 @@ internal static class TestProgram
             {
                 Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Process {id} is still running.");
                 await Task.Delay(10, TestContext.Current.CancellationToken);
+            }
+
+            // Windows shows the exit code a little before a process has ended and its files are closed. The lines above go by
+            // the code, and so does Process.WaitForExitAsync. This waits for the end.
+            if (OperatingSystem.IsWindows() && SafeProcessHandle.TryOpen(id, out var handle))
+            {
+                using (handle)
+                {
+                    await handle.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+                }
             }
         }
     }

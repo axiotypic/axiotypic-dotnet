@@ -2,12 +2,20 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Modeling;
 
 namespace Axiotypic.Bayesian;
 
-internal sealed record ObservedFactor(string Name, Family Family, Expr Terms, double[] Data, int[]? Trials,
-    Expr? ProcessMean = null);
+/// <summary>What the exponential of one log likelihood term measures.</summary>
+public enum LikelihoodKind
+{
+    /// <summary>The probability of a value that can be counted, such as a number of successes.</summary>
+    Probability,
+    /// <summary>The probability density of a continuous value. It depends on the unit of measurement.</summary>
+    Density,
+}
+
+internal sealed record ObservedFactor(string Name, string Distribution, LikelihoodKind Kind, Expr Terms, double[] Data,
+    int[]? Trials, Expr? ProcessMean = null);
 
 public sealed partial class Model
 {
@@ -93,8 +101,14 @@ public sealed partial class PointwiseLogLikelihood
     public Posterior Source { get; }
     /// <summary>Gets the name supplied to Observe.</summary>
     public string Name => _observed.Name;
-    /// <summary>Gets the observation family.</summary>
-    public Family Family => _observed.Family;
+    /// <summary>Gets the name of the distribution of the response, for display.</summary>
+    /// <remarks>
+    /// Built-in likelihoods give Normal, Binomial, BetaBinomial, Poisson or GaussianProcess. Do not use the name to
+    /// decide whether two models can be compared.
+    /// </remarks>
+    public string Distribution => _observed.Distribution;
+    /// <summary>Gets whether each term is the logarithm of a probability or of a density.</summary>
+    public LikelihoodKind Kind => _observed.Kind;
     /// <summary>Gets zero-based row numbers, or group keys in first-appearance order after grouping.</summary>
     public IReadOnlyList<int> Units { get; }
     /// <summary>Borrows the dense [chain, draw, unit] tensor, retaining a singleton unit axis.</summary>

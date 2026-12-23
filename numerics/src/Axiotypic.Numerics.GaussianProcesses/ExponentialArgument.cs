@@ -10,8 +10,8 @@ internal readonly record struct ExponentialArgument(ExactProductSum Numerator, E
 {
     internal int Power => Numerator.Sign == 0 ? int.MinValue : Numerator.MagnitudeExponent - Denominator.MagnitudeExponent;
 
-    // t > 2^(Power - 1) > precision, so exp(−t) < 2^-precision.
-    internal bool IsNegligible(int precision) => Power >= 14 && Power > Math.ILogB(precision) + 1;
+    // Whether exp(−t) < 2^-precision. This needs t > precision × ln 2, and ln 2 < 0.7.
+    internal bool IsNegligible(int precision) => Numerator.GetSum(Denominator) > 0.7 * precision;
 
     internal ExactProductSum ExpNegative(int precision)
     {

@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Collections.Frozen;
-
 namespace Axiotypic.Globalization;
 
 /// <summary>
@@ -11,13 +9,15 @@ namespace Axiotypic.Globalization;
 /// </summary>
 internal static class Iso4217
 {
-    private static readonly Entry[] s_entries =
+    // In alphabetical order, which s_index relies on. A code with no decimal digits is one that ISO 4217 gives no minor
+    // unit, as for precious metals and the codes for testing and for no currency.
+    private static readonly CurrencyInfo[] s_entries =
     [
         new("AED", 784, 2),
         new("AFN", 971, 2),
         new("ALL", 8, 2),
         new("AMD", 51, 2),
-        new("ANG", 532, 2, withdrawn: true),
+        new("ANG", 532, 2, isWithdrawn: true),
         new("AOA", 973, 2),
         new("ARS", 32, 2),
         new("AUD", 36, 2, "$"),
@@ -26,7 +26,7 @@ internal static class Iso4217
         new("BAM", 977, 2),
         new("BBD", 52, 2),
         new("BDT", 50, 2),
-        new("BGN", 975, 2, withdrawn: true),
+        new("BGN", 975, 2, isWithdrawn: true),
         new("BHD", 48, 3),
         new("BIF", 108, 0),
         new("BMD", 60, 2),
@@ -141,7 +141,7 @@ internal static class Iso4217
         new("SGD", 702, 2),
         new("SHP", 654, 2),
         new("SLE", 925, 2),
-        new("SLL", 694, 2, withdrawn: true),
+        new("SLL", 694, 2, isWithdrawn: true),
         new("SOS", 706, 2),
         new("SRD", 968, 2),
         new("SSP", 728, 2),
@@ -194,32 +194,22 @@ internal static class Iso4217
         new("ZAR", 710, 2),
         new("ZMW", 967, 2),
         new("ZWG", 924, 2),
-        new("ZWL", 932, 2, withdrawn: true),
+        new("ZWL", 932, 2, isWithdrawn: true),
     ];
 
-    private static readonly FrozenDictionary<AsciiChar3, Entry> s_lookup = s_entries.ToFrozenDictionary(entry => entry.Code);
+    private static readonly LetterCodeIndex s_index =
+        LetterCodeIndex.Create(Array.ConvertAll(s_entries, static entry => (AsciiChar3)entry.Code));
 
-    public static IReadOnlyList<Entry> Entries => s_entries;
-
+    /// <summary>Returns whether a code is in the list, in either case.</summary>
     public static bool Contains(AsciiChar3 code)
     {
-        return s_lookup.ContainsKey(code);
+        return s_index.Contains(code);
     }
 
-    /// <summary>
-    /// One code. <see cref="DecimalDigits"/> is <see langword="null"/> where ISO 4217 gives no minor unit, as for
-    /// precious metals and the codes for testing and for no currency.
-    /// </summary>
-    public sealed class Entry(string code, int numericCode, int? decimalDigits, string? symbol = null, bool withdrawn = false)
+    /// <summary>Finds a code, in either case.</summary>
+    public static CurrencyInfo? Find(AsciiChar3 code)
     {
-        public AsciiChar3 Code { get; } = (AsciiChar3)code;
-
-        public int NumericCode { get; } = numericCode;
-
-        public int? DecimalDigits { get; } = decimalDigits;
-
-        public string? Symbol { get; } = symbol;
-
-        public bool IsWithdrawn { get; } = withdrawn;
+        var index = s_index.IndexOf(code);
+        return index < 0 ? null : s_entries[index];
     }
 }

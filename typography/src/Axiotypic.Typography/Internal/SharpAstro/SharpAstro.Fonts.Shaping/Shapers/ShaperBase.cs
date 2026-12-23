@@ -1,10 +1,16 @@
-using System.Globalization;
-using System.Text;
-using SharpAstro.Fonts.IO;
-using SharpAstro.Fonts.Shaping.Otl;
-using SharpAstro.Fonts.Shaping.Ucd;
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
 
-namespace SharpAstro.Fonts.Shaping;
+using Axiotypic.Typography.Internal.Planning;
+using Axiotypic.Typography.Internal.Shaping;
+using Axiotypic.Typography.Internal.SharpAstro.IO;
+using Axiotypic.Typography.Internal.SharpAstro.Otl;
+using Axiotypic.Typography.Internal.Unicode;
+
+namespace Axiotypic.Typography.Internal.SharpAstro;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/Shapers/ShaperBase.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
 /// Base for the per-script shapers. Owns the shared pipeline — bracket mirroring and reversal
@@ -13,9 +19,11 @@ namespace SharpAstro.Fonts.Shaping;
 /// Subclasses contribute the feature set and any per-glyph mask assignment
 /// (<see cref="ArabicShaper"/> for cursive joining; <see cref="DefaultShaper"/> adds nothing).
 ///
-/// <para>There is no normalization pass: the engine assumes NFC input, reorders marks by
-/// canonical combining class, but never composes/decomposes. Shapers are stateless singletons,
-/// safe to share across threads.</para>
+/// <para>There is no normalization pass: the engine reorders marks by canonical combining class,
+/// but never composes/decomposes. <see cref="MappedRun"/> does that first, for the face, and also
+/// decides the clusters. Reordering and merging then change nothing. They remain for text added
+/// with <see cref="ShapeBuffer.AddText"/>. Shapers are stateless singletons, safe to share across
+/// threads.</para>
 /// </summary>
 internal abstract class ShaperBase
 {
@@ -30,13 +38,13 @@ internal abstract class ShaperBase
     internal virtual Tag[] PerGlyphFeatures => [];
 
     /// <summary>Shape one single-script, single-direction run in place (see <see cref="Shaper.Shape"/>).</summary>
-    public void Shape(ShapingFont font, ShapeBuffer buffer, Tag script)
+    public void Shape(ShapingFont font, ShapePlan plan, ShapeBuffer buffer)
     {
-        var plan = font.GetPlan(script, buffer.Direction);
-
         // Bracket mirroring is a codepoint remap on RTL runs, before cmap (HarfBuzz's mirror pass).
         if (buffer.Direction == ShapeDirection.RightToLeft)
+        {
             MirrorCodepoints(buffer);
+        }
 
         // Canonical mark ordering + grapheme-cluster merging run on codepoints, before cmap.
         // Reordering is the only "normalization" the engine does; merging gives each combining
@@ -63,7 +71,9 @@ internal abstract class ShaperBase
         GposApplier.Finish(font, buffer);
 
         if (buffer.Direction == ShapeDirection.RightToLeft)
+        {
             buffer.Reverse();
+        }
     }
 
     /// <summary>Assign per-glyph feature masks (default: none). Runs on codepoints, before cmap.</summary>
@@ -75,13 +85,15 @@ internal abstract class ShaperBase
     {
         var cps = buffer.GlyphsMutable; // codepoints at this point
         for (var i = 0; i < cps.Length; i++)
-            cps[i] = BidiMirroring.Get(cps[i]);
+        {
+            cps[i] = UnicodeLookup.GetMirror(cps[i]);
+        }
     }
 
     /// <summary>
     /// Reorder each maximal run of combining marks (CCC &gt; 0) into ascending
     /// canonical-combining-class order (Unicode's canonical ordering algorithm), so below/above
-    /// marks land in the deterministic order GPOS and HarfBuzz expect. A stable adjacent-swap
+    /// marks land in the deterministic order GPOS and HarfBuzz expect. A stable
     /// sort preserves the typed order of equal-CCC marks; runs are delimited by starters (CCC 0),
     /// which never move. Operates on the codepoints still in the buffer (before mapping).
     /// </summary>
@@ -92,13 +104,46 @@ internal abstract class ShaperBase
         var i = 0;
         while (i < n)
         {
-            if (CanonicalCombiningClass.Get(cps[i]) == 0) { i++; continue; }
+            if (UnicodeLookup.GetCombiningClass(cps[i]) == 0) { i++; continue; }
             var runEnd = i + 1;
-            while (runEnd < n && CanonicalCombiningClass.Get(cps[runEnd]) != 0) runEnd++;
-            for (var a = i + 1; a < runEnd; a++)
-                for (var b = a; b > i && CanonicalCombiningClass.Get(cps[b - 1]) > CanonicalCombiningClass.Get(cps[b]); b--)
-                    buffer.SwapSlots(b - 1, b);
+            while (runEnd < n && UnicodeLookup.GetCombiningClass(cps[runEnd]) != 0)
+            {
+                runEnd++;
+            }
+
+            if (runEnd - i > 1)
+            {
+                SortMarks(buffer, i, runEnd - i);
+            }
+
             i = runEnd;
+        }
+    }
+
+    private static void SortMarks(ShapeBuffer buffer, int start, int count)
+    {
+        // The position is in the low bits, so equal classes keep their typed order.
+        Span<ulong> order = count <= 32 ? stackalloc ulong[count] : new ulong[count];
+        var cps = buffer.GlyphsMutable;
+        for (var k = 0; k < count; k++)
+        {
+            order[k] = ((ulong)UnicodeLookup.GetCombiningClass(cps[start + k]) << 32) | (uint)k;
+        }
+
+        order.Sort();
+
+        // Move each mark at most once: fill a slot from the slot that holds its mark, then fill that one in turn.
+        for (var first = 0; first < count; first++)
+        {
+            var to = first;
+            while ((int)(uint)order[to] is var from && from != first)
+            {
+                buffer.SwapSlots(start + to, start + from);
+                order[to] = (uint)to;
+                to = from;
+            }
+
+            order[to] = (uint)to;
         }
     }
 
@@ -113,10 +158,10 @@ internal abstract class ShaperBase
         for (var i = 0; i < glyphs.Length; i++)
         {
             var codepoint = glyphs[i];
-            var gid = font.Font.GetGlyphId(codepoint);
+            var gid = font.GetGlyphId(codepoint);
             glyphs[i] = gid;
             var cls = synthesize
-                ? (IsUnicodeMark(codepoint) ? GlyphClass.Mark : GlyphClass.Base)
+                ? (UnicodeLookup.IsMark(codepoint) ? GlyphClass.Mark : GlyphClass.Base)
                 : font.Gdef.GetGlyphClass(gid);
             classes[i] = (byte)cls;
         }
@@ -126,22 +171,27 @@ internal abstract class ShaperBase
     /// Merge each combining mark's cluster into the preceding glyph's (HarfBuzz cluster level 0):
     /// a base and the marks that follow it form one grapheme and share the base's cluster, so
     /// caret/hit-testing treats "q + combining acute" as a single editing unit. Consecutive marks
-    /// chain the value leftward to the base. Operates on codepoints; a leading mark keeps its own
-    /// cluster.
+    /// chain the value leftward to the base. Operates on codepoints. Marks at the start of the run have
+    /// no base, so they share the earliest of their clusters, wherever sorting put it.
     /// </summary>
     private static void MergeGraphemeClusters(ShapeBuffer buffer)
     {
         var cps = buffer.GlyphsMutable; // codepoints at this point
         var clusters = buffer.ClustersMutable;
-        for (var i = 1; i < cps.Length; i++)
-            if (IsUnicodeMark(cps[i]))
-                clusters[i] = clusters[i - 1];
-    }
+        for (var i = 1; i < cps.Length && UnicodeLookup.IsMark(cps[i - 1]); i++)
+        {
+            if (UnicodeLookup.IsMark(cps[i]))
+            {
+                clusters[0] = Math.Min(clusters[0], clusters[i]);
+            }
+        }
 
-    private static bool IsUnicodeMark(uint codepoint)
-        => Rune.TryCreate(codepoint, out var rune)
-           && Rune.GetUnicodeCategory(rune) is
-              UnicodeCategory.NonSpacingMark or
-              UnicodeCategory.SpacingCombiningMark or
-              UnicodeCategory.EnclosingMark;
+        for (var i = 1; i < cps.Length; i++)
+        {
+            if (UnicodeLookup.IsMark(cps[i]))
+            {
+                clusters[i] = clusters[i - 1];
+            }
+        }
+    }
 }

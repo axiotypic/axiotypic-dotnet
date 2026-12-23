@@ -23,6 +23,17 @@ public sealed class ValidationTests
         Assert.True(double.IsNaN(Metrics.RSquared([3, 3], [3, 3])));
     }
 
+    [Fact]
+    public void ErrorsDoNotDriftWithTheNumberOfRows()
+    {
+        // Every term rounds in the same direction, so the error of a plain sum grows with the count.
+        var targets = new double[1_000_000];
+        var predictions = Enumerable.Repeat(0.1, targets.Length).ToArray();
+        var tolerance = 4 * (Math.BitIncrement(0.1) - 0.1);
+        Assert.Equal(0.1, Metrics.MeanAbsoluteError(targets, predictions), tolerance);
+        Assert.Equal(0.1, Metrics.RootMeanSquaredError(targets, predictions), tolerance);
+    }
+
     [Theory]
     [InlineData(1e-200)]
     [InlineData(1e200)]

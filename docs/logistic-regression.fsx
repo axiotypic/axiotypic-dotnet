@@ -41,10 +41,9 @@ let factor = Formula.Categorical<string>("group")
 let recipe = Formula.Binomial("hits", "trials").On(Formula.Intercept + a * factor, Link.Logit)
 
 for spec in [ built; direct; recipe.Bind(frame) ] do
-    let full = GeneralizedLinearModel.Fit(spec)
-    if full.Status <> FitStatus.Success then failwithf "Fit failed with %A" full.Status
+    let full = GeneralizedLinearModel.Fit(spec).GetFitOrThrow()
     let interaction = full.Schema.Interaction("age", "group")
-    let reduced = spec.Without(interaction) |> GeneralizedLinearModel.Fit
+    let reduced = GeneralizedLinearModel.Fit(spec.Without(interaction)).GetFitOrThrow()
     if full.Rank <> 6 || reduced.Rank <> 4 then failwith "Unexpected rank"
     let joint = full.WaldTest(Contrast.ForTerm(interaction).EqualTo())
     let comparison = LikelihoodRatioTest.Compare(reduced, full)

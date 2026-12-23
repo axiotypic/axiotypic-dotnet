@@ -24,7 +24,7 @@ public sealed class GaussianRangeTests
         Assert.Equal(3 + Math.Sqrt(2), fit.GetPredictionIntervals(design, level: 0.5)[1].Upper / scale, 12);
         Assert.Equal(3 - Math.Sqrt(0.5), fit.GetConfidenceIntervals(design, level: 0.5)[1].Lower / scale, 12);
 
-        var smaller = GeneralizedLinearModel.FitGaussian(fit.Specification.Without(fit.Schema.Term("x")));
+        var smaller = GeneralizedLinearModel.FitGaussian(fit.Specification.Without(fit.Schema.Term("x"))).GetFitOrThrow();
         Assert.Equal(1, smaller.GetCoefficientTest(0).StandardError / scale, 12);
         var rows = smaller.Schema.Transform(1);
         // The 75th percentile of t with two degrees of freedom is √(2/3).
@@ -76,7 +76,7 @@ public sealed class GaussianRangeTests
         var design = new DesignMatrixBuilder().Intercept()
             .Continuous<double>("x", [-1, 0, 1, -1, 0, 1, -1, 0, 1]).Build();
         var fit = Fit(design, [-b, b, b, -b, b, b, -b, b, b]);
-        var reduced = GeneralizedLinearModel.FitGaussian(fit.Specification.Without(fit.Schema.Term("x")));
+        var reduced = GeneralizedLinearModel.FitGaussian(fit.Specification.Without(fit.Schema.Term("x"))).GetFitOrThrow();
         Assert.Equal(21, fit.CompareNested(reduced).Statistic, 11);
     }
 
@@ -87,7 +87,7 @@ public sealed class GaussianRangeTests
         var design = new DesignMatrixBuilder().Continuous<double>("x", [1, 0, 0, 0])
             .Continuous<double>("z", [0, 1, 0, 0]).Build();
         var fit = Fit(design, [b, b, b, -b]);
-        var reduced = GeneralizedLinearModel.FitGaussian(fit.Specification.Without(fit.Schema.Term("z")));
+        var reduced = GeneralizedLinearModel.FitGaussian(fit.Specification.Without(fit.Schema.Term("z"))).GetFitOrThrow();
         Assert.Equal(1, fit.CompareNested(reduced).Statistic, 12);
     }
 
@@ -111,7 +111,7 @@ public sealed class GaussianRangeTests
     {
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [0, 1, 2, 3]).Build();
         var fit = Fit(design, constant ? [2, 2, 2, 2] : [1, 3, 5, 7]);
-        var reduced = GeneralizedLinearModel.FitGaussian(fit.Specification.Without(fit.Schema.Term("x")));
+        var reduced = GeneralizedLinearModel.FitGaussian(fit.Specification.Without(fit.Schema.Term("x"))).GetFitOrThrow();
         var a = Contrast.ForColumn(fit.Schema.Columns[0]);
         var b = Contrast.ForColumn(fit.Schema.Columns[1]);
         Assert.Equal(0, fit.ResidualSumOfSquares);
@@ -122,5 +122,5 @@ public sealed class GaussianRangeTests
     }
 
     private static GaussianFit Fit(DesignMatrix design, double[] values) =>
-        GeneralizedLinearModel.FitGaussian(new RegressionSpec(design, Response.Gaussian(values), Link.Identity));
+        GeneralizedLinearModel.FitGaussian(new RegressionSpec(design, Response.Gaussian(values), Link.Identity)).GetFitOrThrow();
 }

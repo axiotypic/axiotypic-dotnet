@@ -42,11 +42,14 @@ public static class PhiloxStreams
 
     /// <summary>Creates a fresh generator for an operation, run and zero-based logical job.</summary>
     /// <remarks>Use one generator per job. Run and job must each fit in an unsigned 32-bit word.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The operation is unknown or <see cref="RandomStreamOperation.None"/>, or the run or job does not fit.
+    /// </exception>
     public static Philox Create(ulong seed, RandomStreamOperation operation, long run = 0, long job = 0)
     {
         if (operation == RandomStreamOperation.None || !Enum.IsDefined(operation))
         {
-            throw new ArgumentOutOfRangeException(nameof(operation));
+            throw new ArgumentOutOfRangeException(nameof(operation), operation, "The operation is unknown.");
         }
 
         ArgumentOutOfRangeException.ThrowIfNegative(run);

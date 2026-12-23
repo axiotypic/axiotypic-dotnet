@@ -11,6 +11,8 @@ namespace Axiotypic.Numerics;
 public static partial class Distances
 {
     /// <summary>Returns the number of distinct pairs of rows.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The count is negative.</exception>
+    /// <exception cref="OverflowException">There are more than 65,536 rows.</exception>
     public static int CondensedLength(int rowCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(rowCount);
@@ -18,6 +20,10 @@ public static partial class Distances
     }
 
     /// <summary>Returns the strict upper triangle of pairwise row distances in row-major order.</summary>
+    /// <exception cref="NumericsArgumentException">The tensor does not have rank two or has empty
+    /// rows.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The metric is not a named one.</exception>
+    /// <exception cref="OverflowException">There are more than 65,536 rows.</exception>
     public static double[] Pairwise<T>(in ReadOnlyTensorSpan<T> observations,
         DistanceMetric metric = DistanceMetric.Euclidean)
         where T : struct, INumberBase<T>
@@ -32,6 +38,10 @@ public static partial class Distances
     /// <summary>
     /// Writes the strict upper triangle in row-major order to a non-overlapping destination.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">The tensor does not have rank two or has empty rows, or the
+    /// destination is too short or overlaps it.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The metric is not a named one.</exception>
+    /// <exception cref="OverflowException">There are more than 65,536 rows.</exception>
     public static void Pairwise<T>(in ReadOnlyTensorSpan<T> observations, Span<double> destination,
         DistanceMetric metric = DistanceMetric.Euclidean)
         where T : struct, INumberBase<T>
@@ -42,6 +52,10 @@ public static partial class Distances
     /// <summary>
     /// Writes distances between rows of x and y in row-major order. The destination must not overlap either input.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">A tensor does not have rank two or has empty rows, the two have
+    /// different numbers of columns, or the destination is too short or overlaps an input.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The metric is not a named one.</exception>
+    /// <exception cref="OverflowException">There are more than <see cref="int.MaxValue"/> pairs.</exception>
     public static void Cross<T>(in ReadOnlyTensorSpan<T> x, in ReadOnlyTensorSpan<T> y, Span<double> destination,
         DistanceMetric metric = DistanceMetric.Euclidean)
         where T : struct, INumberBase<T>
@@ -163,6 +177,8 @@ public static partial class Distances
     }
 
     /// <summary>Expands a condensed vector into a row-major symmetric matrix with a zero diagonal.</summary>
+    /// <exception cref="NumericsArgumentException">The input length is not a number of pairs, or the destination is
+    /// too short or overlaps the input.</exception>
     public static void ToSquare(ReadOnlySpan<double> condensed, Span<double> destination)
     {
         var n = RowCount(condensed, nameof(condensed));
@@ -187,6 +203,8 @@ public static partial class Distances
     /// <summary>
     /// Writes the strict upper triangle of a symmetric, zero-diagonal matrix to a non-overlapping destination.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">The matrix is not square and symmetric with a zero diagonal, or the
+    /// destination is too short or overlaps it.</exception>
     public static void ToCondensed(in ReadOnlyTensorSpan<double> square, Span<double> destination)
     {
         MatrixLanes<double>.Validate(square);

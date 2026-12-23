@@ -3,8 +3,15 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="UnicodeData/**/*.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fonts/*.json;Fonts/*.ttf;Fonts/*.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
+  </ItemGroup>
+  <!-- NoticeTests compares these paths with the notices. The build records them because a CI build maps
+       [CallerFilePath] to /_/. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="../../src/Axiotypic.Typography/Internal/SharpAstro/**/*" Value="SharpAstro" />
+    <Content Include="../../src/Axiotypic.Typography/THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

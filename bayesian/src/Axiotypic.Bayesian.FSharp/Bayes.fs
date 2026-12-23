@@ -4,6 +4,7 @@
 namespace Axiotypic.Bayesian.FSharp
 
 open System
+open System.Numerics
 open Axiotypic.Modeling
 open Axiotypic.Bayesian
 
@@ -53,11 +54,30 @@ module ModelProgram =
     let halfNormal name scale = Step(fun context -> context.HalfNormal(name, scale))
     let halfNormalExpr name (scale: Expr) = Step(fun context -> context.HalfNormal(name, scale))
     let halfNormalOn name dimension (scale: Expr) = Step(fun context -> context.HalfNormal(name, scale, dimension))
+    let logNormal name (logMean: float) (logSd: float) =
+        Step(fun context -> context.LogNormal(name, Expr.Constant logMean, Expr.Constant logSd))
+
+    let logNormalExpr name logMean logSd = Step(fun context -> context.LogNormal(name, logMean, logSd))
+    let logNormalOn name dimension logMean logSd =
+        Step(fun context -> context.LogNormal(name, logMean, logSd, dimension))
+
+    let beta name (alpha: float) (beta: float) =
+        Step(fun context -> context.Beta(name, Expr.Constant alpha, Expr.Constant beta))
+
+    let betaExpr name alpha beta = Step(fun context -> context.Beta(name, alpha, beta))
+    let betaOn name dimension alpha beta = Step(fun context -> context.Beta(name, alpha, beta, dimension))
     let deterministic name value = Step(fun context -> context.Deterministic(name, value))
 
     let observeValues name (likelihood: Normal) (observed: float array) =
         let data = Array.copy observed
         Step(fun context -> context.Observe(name, likelihood, ReadOnlySpan<float>(data)))
+
+    let observeNumeric name (likelihood: Normal) (observed: 'T array) =
+        let data = Array.copy observed
+        Step(fun context -> context.Observe<'T>(name, likelihood, ReadOnlySpan<'T>(data)))
+
+    let observeBetaBinomial name (likelihood: BetaBinomial) (counts: BinomialResponse) =
+        Step(fun context -> context.Observe(name, likelihood, counts))
 
     let coefficients name schema prior = Step(fun context -> context.Coefficients(name, schema, prior))
     let designColumn design column = Functions.DesignColumn(design, column)

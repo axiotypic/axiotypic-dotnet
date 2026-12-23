@@ -1,12 +1,16 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Bayesian;
 
 internal enum Operation
 {
     Parameter, Fitted, Constant, Add, Subtract, Multiply, Divide, Negate, Exp, Log, Logistic, LogLogistic, Sum, Gather, Dot,
     PartialCorrelation, LogSechSquaredHalf, Concat, PredictiveNormal, GaussianProcess,
+    LogGamma, BetaLogit, BetaBinomial,
 }
 
 /// <summary>An immutable scalar or vector expression. Arithmetic is elementwise and broadcasts a single value.</summary>
@@ -58,6 +62,13 @@ public sealed class Expr
 
     /// <summary>Copies a nonempty vector of finite values.</summary>
     public static Expr Constant(ReadOnlySpan<double> values) => Constant(values, nameof(values));
+
+    /// <summary>Converts a nonempty vector of any number type to doubles.</summary>
+    /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
+    /// <exception cref="ArgumentException">A value is missing, not finite or out of range for a double.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static Expr Constant<T>(ReadOnlySpan<T> values) where T : struct, INumberBase<T> =>
+        Constant(NumericValues.ToDoubles(values, nameof(values)), nameof(values));
 
     internal static Expr Constant(ReadOnlySpan<double> values, string parameter)
     {

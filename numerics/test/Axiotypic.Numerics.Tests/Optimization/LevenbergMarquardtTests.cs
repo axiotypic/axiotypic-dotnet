@@ -88,6 +88,67 @@ public sealed class LevenbergMarquardtTests
     }
 
     [Fact]
+    public void AnUnusedParameterDoesNotSlowTheFitWhenTheJacobianShrinks()
+    {
+        // The derivative of x cubed vanishes at the solution. Each full step removes a third of x.
+        var options = new LevenbergMarquardtOptions { FunctionTolerance = 0, StepTolerance = 0, MaxIterations = 40 };
+        static void Cubic(ReadOnlySpan<double> point, Span<double> residuals, Span<double> jacobian)
+        {
+            residuals[0] = point[0] * point[0] * point[0];
+            jacobian.Clear();
+            jacobian[0] = 3 * point[0] * point[0];
+        }
+
+        var alone = LevenbergMarquardt.Minimize(Cubic, [3], 1, options);
+        var fit = LevenbergMarquardt.Minimize(Cubic, [3, 7], 1, options);
+
+        Assert.Equal(3 * Math.Pow(2.0 / 3, 40), alone.Point.Span[0], 1e-15);
+        Assert.Equal(alone.Point.Span[0], fit.Point.Span[0], 1e-6 * alone.Point.Span[0]);
+        Assert.Equal(7, fit.Point.Span[1]);
+    }
+
+    [Theory]
+    [InlineData(1e-170)]
+    [InlineData(1e170)]
+    public void AZeroColumnBesideColumnsOfVeryDifferentSizesGivesTheExactFit(double factor)
+    {
+        var fit = LevenbergMarquardt.Minimize((x, r, j) =>
+        {
+            r[0] = x[0] - 3;
+            r[1] = factor * (x[1] - 2);
+            j.Clear();
+            j[0] = 1;
+            j[4] = factor;
+        }, [1, 1, 7], 2);
+
+        Assert.True(fit.Converged);
+        Assert.Equal(3, fit.Point.Span[0], 1e-12);
+        Assert.Equal(2, fit.Point.Span[1], 1e-12);
+        Assert.Equal(7, fit.Point.Span[2]);
+    }
+
+    [Theory]
+    [InlineData(1e-100)]
+    [InlineData(1e-170)]
+    [InlineData(1e-300)]
+    public void AnUnusedParameterStillConvergesWhenTheJacobianAlmostVanishes(double factor)
+    {
+        // The first step leaves the start, where the slope is one. The square of the later slope can underflow.
+        var fit = LevenbergMarquardt.Minimize((x, r, j) =>
+        {
+            var start = x[0] == 1;
+            r[0] = start ? 10 : 1 + factor * x[0];
+            j[0] = start ? 1 : factor;
+            j[1] = 0;
+        }, [1, 7], 1);
+
+        Assert.Equal(SolverStatus.Converged, fit.Status);
+        Assert.Equal(1, fit.Iterations);
+        Assert.Equal(1, fit.ResidualNorm, 1e-15);
+        Assert.Equal(7, fit.Point.Span[1]);
+    }
+
+    [Fact]
     public void NumericalJacobianUsesAvailableSideAtDomainBoundary()
     {
         var invalid = 0;

@@ -37,6 +37,18 @@ optional declaration. Symbolic expressions belong to one graph.
 `bayes` body this happens at build time. Copy mutable data before creating the program
 if subsequent builds should see the same values. Sampling is always explicit.
 
+`observeValues` takes an array of floats. Use `observeNumeric` for an array of another number type, such as `int` or
+`decimal`. It converts each value to a float when the program is built, which can round. See
+[other number types](../Axiotypic.Bayesian/README.md#pass-other-number-types).
+
+```fsharp
+let counts =
+    bayes {
+        let! mean = parameter "mean" (Normal(0., 10.))
+        do! observeNumeric "counts" (Normal(mean, Expr.FromDouble 1.)) [| 3; 5; 4 |]
+    }
+```
+
 ## Estimated half-normal scales
 
 `halfNormal` takes a fixed scale and declares one value. Use `halfNormalExpr` to estimate the scale of one
@@ -51,6 +63,27 @@ let spreads =
 ```
 
 For a fixed scale on a dimension, pass `Expr.FromDouble 1.`.
+
+## Log-normal and beta priors
+
+`logNormal` declares a positive value from the mean and standard deviation of its logarithm. `beta` declares a value
+between 0 and 1 from its shapes α and β. Both have an `Expr` and an `On` form, like `halfNormal`.
+`observeBetaBinomial` fits counts of successes that vary more than a binomial allows.
+
+```fsharp
+open Axiotypic.Modeling
+
+let passes (counts: BinomialResponse) =
+    bayes {
+        let! rate = beta "rate" 2. 2.
+        let! size = logNormal "size" 1. 1.
+        do! observeBetaBinomial "passes" (BetaBinomial(rate * size, (Expr.FromDouble 1. - rate) * size)) counts
+    }
+```
+
+See the core README for the
+[mean and variance](../Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors) of each prior and for the
+[beta-binomial](../Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial) distribution.
 
 ## Varying intercepts and slopes
 

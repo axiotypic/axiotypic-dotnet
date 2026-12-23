@@ -166,7 +166,7 @@ public class TrileanTests
     {
         Trilean[] values = [Trilean.True, Trilean.False, Trilean.Na];
         var equal = 0;
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
 
         for (var i = 0; i < 300; i++)
         {

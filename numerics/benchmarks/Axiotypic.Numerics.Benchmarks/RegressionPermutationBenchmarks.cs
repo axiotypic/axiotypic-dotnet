@@ -79,8 +79,8 @@ public class RegressionPermutationBenchmarks
         var term = design.Schema.Term("treatment");
         _gaussian = new RegressionSpec(design, Response.Gaussian(values), Link.Identity);
         _logistic = new RegressionSpec(design, Response.Bernoulli(outcomes), Link.Logit);
-        _linear = GeneralizedLinearModel.Fit(_gaussian.Without(term));
-        _count = GeneralizedLinearModel.Fit(_logistic.Without(term));
+        _linear = GeneralizedLinearModel.Fit(_gaussian.Without(term)).GetFitOrThrow();
+        _count = GeneralizedLinearModel.Fit(_logistic.Without(term)).GetFitOrThrow();
         if (Exchangeable().Failed + FreedmanLane().Failed + Score().Failed != 0)
         {
             throw new InvalidOperationException("Every permuted comparison must be defined.");
