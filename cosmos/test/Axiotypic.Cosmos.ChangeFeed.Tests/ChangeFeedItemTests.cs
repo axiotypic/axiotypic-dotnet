@@ -31,12 +31,12 @@ public sealed partial class ChangeFeedItemTests
         AssertPermanent(() => item.Deserialize<Order>(JsonSerializerOptions.Web));
     }
 
-    // System.Text.Json does not report these as a JsonException.
+    // System.Text.Json does not report this as a JsonException.
     [Theory]
+    [InlineData("{}")]
     [InlineData("""{ "id": "order-1" }""")]
-    [InlineData("""{ "id": "order-1", "_t": "placed" }""")]
-    [InlineData("""{ "_t": "placed", "total": -1 }""")]
-    public void TreatsWhateverReadingTheDocumentThrowsAsAPermanentFailure(string json)
+    [InlineData("""{ "id": "order-1", "\ud800": 1 }""")]
+    public void TreatsADocumentWithoutATypeDiscriminatorAsAPermanentFailure(string json)
     {
         var item = Item(json);
 
@@ -44,14 +44,48 @@ public sealed partial class ChangeFeedItemTests
         AssertPermanent(() => item.Deserialize<OrderEvent>(JsonSerializerOptions.Web), nameof(OrderEvent));
     }
 
-    // It would fail for every document, so they must not all be quarantined.
+    // Each would fail for every document, so they must not all be quarantined.
     [Fact]
     public void DoesNotBlameTheDocumentForATypeThatIsSetUpWrongly()
     {
-        var item = Item("{}");
+        var item = Item("""{ "id": "order-1", "kind": "x" }""");
 
         _ = Assert.Throws<InvalidOperationException>(() => item.Deserialize<TwoOfOneName>(options: null));
         _ = Assert.Throws<InvalidOperationException>(() => item.Deserialize<TwoOfOneName>(new JsonSerializerOptions()));
+
+        // The parameter does not have the name of a property.
+        _ = Assert.Throws<InvalidOperationException>(() => item.Deserialize<Unbound>(JsonSerializerOptions.Web));
+        _ = Assert.Throws<InvalidOperationException>(() => item.Deserialize(OrderContext.Default.Unbound));
+
+        _ = Assert.Throws<NotSupportedException>(() => item.Deserialize<NoDerivedType>(JsonSerializerOptions.Web));
+        _ = Assert.Throws<NotSupportedException>(() => item.Deserialize(OrderContext.Default.NoDerivedType));
+        _ = Assert.Throws<NotSupportedException>(() => item.Deserialize<NoDiscriminator>(JsonSerializerOptions.Web));
+
+        // It can be read without a discriminator, but not with a property of this type.
+        _ = Assert.Throws<NotSupportedException>(() => item.Deserialize<UnsupportedProperty>(JsonSerializerOptions.Web));
+    }
+
+    // The serializer throws the same exception as for a document without a discriminator. This document has one, and
+    // AllowOutOfOrderMetadataProperties lets the serializer find it.
+    [Fact]
+    public void DoesNotBlameTheDocumentForADiscriminatorThatIsNotFirst()
+    {
+        var item = Item("""{ "id": "order-1", "_t": "placed", "total": 12.50 }""");
+
+        _ = Assert.Throws<NotSupportedException>(() => item.Deserialize<OrderEvent>(JsonSerializerOptions.Web));
+        _ = Assert.Throws<NotSupportedException>(() => item.Deserialize(OrderContext.Default.OrderEvent));
+
+        var options = new JsonSerializerOptions(JsonSerializerOptions.Web) { AllowOutOfOrderMetadataProperties = true };
+        Assert.Equal(new OrderPlaced(12.50m), item.Deserialize<OrderEvent>(options));
+    }
+
+    [Fact]
+    public void LeavesWhatAConstructorThrowsToTheClassifier()
+    {
+        var item = Item("""{ "_t": "placed", "total": -1 }""");
+
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => item.Deserialize<OrderEvent>(JsonSerializerOptions.Web));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => item.Deserialize(OrderContext.Default.OrderEvent));
     }
 
     [Fact]
@@ -102,6 +136,26 @@ public sealed partial class ChangeFeedItemTests
         public decimal Total { get; }
     }
 
+    internal abstract record NoDerivedType;
+
+    [JsonDerivedType(typeof(WithoutDiscriminator))]
+    internal abstract record NoDiscriminator;
+
+    internal sealed record WithoutDiscriminator : NoDiscriminator;
+
+    [JsonDerivedType(typeof(WithDiscriminator), "x")]
+    internal record UnsupportedProperty
+    {
+        public Type? Kind { get; init; }
+    }
+
+    internal sealed record WithDiscriminator : UnsupportedProperty;
+
+    internal sealed class Unbound(string identifier)
+    {
+        public string Id { get; } = identifier;
+    }
+
     internal sealed class TwoOfOneName
     {
         [JsonPropertyName("total")]
@@ -114,5 +168,7 @@ public sealed partial class ChangeFeedItemTests
     [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
     [JsonSerializable(typeof(Order))]
     [JsonSerializable(typeof(OrderEvent))]
+    [JsonSerializable(typeof(NoDerivedType))]
+    [JsonSerializable(typeof(Unbound))]
     internal sealed partial class OrderContext : JsonSerializerContext;
 }

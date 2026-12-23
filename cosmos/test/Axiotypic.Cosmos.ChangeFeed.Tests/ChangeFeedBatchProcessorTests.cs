@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Axiotypic.Cosmos.ChangeFeed.Tests;
@@ -197,6 +198,30 @@ public sealed class ChangeFeedBatchProcessorTests
         Assert.Equal("customer-1", record.Partition);
         Assert.True(record.DocumentTruncated);
         Assert.Equal(["permanent"], _metrics.QuarantineReasons);
+    }
+
+    [Fact]
+    public async Task RetriesAConverterThatFailsOnce()
+    {
+        var options = new JsonSerializerOptions { Converters = { new FailsOnce() } };
+        _itemProcessor.Fallback = item =>
+        {
+            try
+            {
+                _ = item.Deserialize<Uri>(options);
+                return null;
+            }
+            catch (TimeoutException exception)
+            {
+                return exception;
+            }
+        };
+
+        await RunAsync(TestDocuments.Order("order-1"));
+
+        Assert.Equal("order-1", Assert.Single(_itemProcessor.Processed).Provenance.Id);
+        Assert.Equal(1, _metrics.Retries);
+        Assert.Empty(_quarantine.Items);
     }
 
     [Fact]
@@ -708,6 +733,28 @@ public sealed class ChangeFeedBatchProcessorTests
             return exception is NotSupportedException
                 ? ChangeFeedItemFailureKind.Permanent
                 : base.Classify(exception);
+        }
+    }
+
+    private sealed class FailsOnce : JsonConverter<Uri>
+    {
+        private bool _failed;
+
+        public override Uri Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (!_failed)
+            {
+                _failed = true;
+                throw new TimeoutException("The lookup timed out.");
+            }
+
+            reader.Skip();
+            return new Uri("https://example.com");
+        }
+
+        public override void Write(Utf8JsonWriter writer, Uri value, JsonSerializerOptions options)
+        {
+            throw new NotSupportedException();
         }
     }
 }
