@@ -238,6 +238,7 @@ words:
   - monic
   - Moré
   - msbuild
+  - msbuilddisablenodereuse
   - multiclass
   - multilabel
   - multinomial
@@ -294,6 +295,7 @@ words:
   - posteriori
   - Potra
   - precomposed
+  - printfn
   - Pryce
   - pscustomobject
   - pseudoinverse

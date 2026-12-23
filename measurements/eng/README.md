@@ -5,6 +5,7 @@ it runs. From the root of a Git checkout with the release tags, run:
 
 ```shell
 dotnet run --project eng/src/Axiotypic.Engineering -- check-packages measurements
+dotnet run --project eng/src/Axiotypic.Engineering -- check-trimming measurements
 ```
 
 The [package contract](PackageContract.jsonc) lists the packages, their dependencies and the graph of each consumer. The
@@ -14,8 +15,13 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 | --- | --- |
 | Definitions.Tests | Catalog exchange, units, bounds and ordinal categories without recording or Numerics |
 | Recording.Tests | Exact conversions, missing responses, attempts and timestamps with full trimming and JSON reflection off |
+| Recording.FSharp.Tests | Dataset exchange, a unit conversion and a missing response from F# |
 | Projection.Tests | Categories, exact decimals, missing values and frame mapping without Observations |
 | Analysis.FSharp.Tests | Measured mean, missing rows and conversion from seconds into minutes |
+
+The second command publishes the two Recording consumers as ordinary, trimmed and Native AOT programs. Each form must write
+the same dataset. Analysis.FSharp.Tests cannot join them yet. It uses the `UnitBinding` union in Axiotypic.Values.FSharp,
+and the methods that F# adds to a union use reflection that gives trim and Native AOT warnings.
 
 A separate F# build must reject seconds passed to the minutes binding with FS0001.
 

@@ -19,6 +19,14 @@ internal sealed record SamplePackage(string Id, string Version = SamplePackage.R
 
     public string Notes { get; init; } = "See the release.";
 
+    public string License { get; init; } = """<license type="expression">MIT</license>""";
+
+    /// <summary>The text of LICENSE.txt, if the package holds that file.</summary>
+    public string? LicenseText { get; init; }
+
+    /// <summary>Files that come before LICENSE.txt. An archive can hold one name twice.</summary>
+    public IReadOnlyList<(string Name, string Content)> OtherFiles { get; init; } = [];
+
     public string Content { get; init; } = "Assembly";
 
     public bool HasSymbols { get; init; }
@@ -36,7 +44,7 @@ internal sealed record SamplePackage(string Id, string Version = SamplePackage.R
             <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata>
               <id>{Id}</id><version>{Version}</version><authors>Axiotypic</authors>
               <description>Example</description><releaseNotes>{Notes}</releaseNotes>
-              <readme>README.md</readme><license type="expression">MIT</license>
+              <readme>README.md</readme>{License}
               <projectUrl>{Repository}</projectUrl>
               <repository type="git" url="{Repository}" commit="{Commit}" />
               <dependencies><group targetFramework="net11.0">{dependencies}</group></dependencies>
@@ -50,7 +58,13 @@ internal sealed record SamplePackage(string Id, string Version = SamplePackage.R
             ($"package/services/metadata/core-properties/{Guid.NewGuid():N}.psmdcp", $"{Guid.NewGuid()}"),
             ("[Content_Types].xml", "<Types />"),
             ("_rels/.rels", $"{Guid.NewGuid()}"),
+            .. OtherFiles,
         ];
+        if (LicenseText is not null)
+        {
+            entries.Add(("LICENSE.txt", LicenseText));
+        }
+
         if (IsSigned)
         {
             entries.Add((".signature.p7s", "Repository signature"));

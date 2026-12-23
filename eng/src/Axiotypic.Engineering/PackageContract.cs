@@ -37,6 +37,8 @@ internal sealed record ContractSettings
     public string? Fixtures { get; init; }
 
     public IReadOnlyList<FailingBuild> FailingBuilds { get; init; } = [];
+
+    public IReadOnlyList<string> TrimmedConsumers { get; init; } = [];
 }
 
 // A misspelled optional setting would otherwise turn off the check that it asks for.
@@ -168,6 +170,9 @@ internal sealed class PackageContract
         RejectUnknown(
             Settings.FailingBuilds.Select(build => build.Consumer).Where(name => !Settings.Consumers.ContainsKey(name)),
             "failingBuilds names no consumer");
+        RejectUnknown(
+            Settings.TrimmedConsumers.Where(name => !Settings.Consumers.ContainsKey(name)),
+            "trimmedConsumers names no consumer");
         // An empty expression matches every log, so any failure would pass for the expected one.
         if (Settings.FailingBuilds.Any(build =>
             string.IsNullOrWhiteSpace(build.Property) || string.IsNullOrWhiteSpace(build.Error)))
