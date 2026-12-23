@@ -79,6 +79,7 @@ public static partial class Matrix
     /// with <c>default(T)</c> and longer rows are truncated.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A row is null.</exception>
     public static NumericMatrix<T> Create<T>(IReadOnlyList<IReadOnlyList<T>> source)
         where T : struct, INumber<T>
     {

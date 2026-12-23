@@ -9,7 +9,9 @@ using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
-/// <summary>The part of a square matrix used in a triangular solve, before any transposition.</summary>
+/// <summary>
+/// The triangle of a square matrix that an operation reads. For a triangular solve, this is before any transposition.
+/// </summary>
 public enum Triangle
 {
     /// <summary>Use entries on and below the diagonal.</summary>
@@ -30,6 +32,7 @@ public static partial class Triangular
     /// Use transpose to solve with the transpose of the selected triangle.
     /// </remarks>
     /// <exception cref="InvalidOperationException">A required diagonal entry is zero.</exception>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public static void Solve<T>(in ReadOnlyTensorSpan<T> matrix, ReadOnlySpan<double> rightHandSide,
         Span<double> destination, Triangle triangle, bool transpose = false, bool unitDiagonal = false)
         where T : struct, INumberBase<T>
@@ -50,6 +53,7 @@ public static partial class Triangular
     /// is never read when unitDiagonal is true. Transposition applies to the selected triangle.
     /// </remarks>
     /// <exception cref="InvalidOperationException">A required diagonal entry is zero.</exception>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public static void SolveMany<T>(in ReadOnlyTensorSpan<T> matrix, in ReadOnlyTensorSpan<double> rightHandSide,
         in TensorSpan<double> destination, Triangle triangle, bool transpose = false, bool unitDiagonal = false)
         where T : struct, INumberBase<T>

@@ -22,7 +22,7 @@ public readonly struct NumericMatrix<T> : IEquatable<NumericMatrix<T>>
 {
     private readonly Memory2D<T> _data;
 
-    /// <summary>The shared empty matrix.</summary>
+    /// <summary>An empty matrix.</summary>
     public static readonly NumericMatrix<T> Empty;
 
     /// <summary>Creates a matrix of the given dimensions backed by a fresh <c>T[rows*columns]</c>, zero-initialized.</summary>
@@ -44,14 +44,21 @@ public readonly struct NumericMatrix<T> : IEquatable<NumericMatrix<T>>
     {
     }
 
-    /// <summary>Wraps a flat row-major <paramref name="data"/> array of <c>rows*columns</c> elements as a matrix.</summary>
+    /// <summary>
+    /// Wraps the first <c>rows*columns</c> elements of a flat row-major <paramref name="data"/> array as a matrix.
+    /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A dimension is negative.</exception>
+    /// <exception cref="ArgumentException"><paramref name="data"/> has too few elements.</exception>
     public NumericMatrix(T[] data, int rows, int columns)
         : this(new Memory2D<T>(data ?? throw new ArgumentNullException(nameof(data)), rows, columns))
     {
     }
 
-    /// <summary>Builds a matrix by copying a jagged <paramref name="data"/> array into a 2-D array.</summary>
+    /// <summary>
+    /// Builds a matrix by copying a jagged <paramref name="data"/> array into a 2-D array. Every row must have the same
+    /// length. <see cref="Matrix.Create{T}(IReadOnlyList{IReadOnlyList{T}})"/> pads or truncates rows instead.
+    /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">A row is null or has a different length from the first row.</exception>
     public NumericMatrix(T[][] data)

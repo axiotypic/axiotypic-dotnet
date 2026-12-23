@@ -38,10 +38,10 @@ public sealed class SvdFactorization
         (_u, _v) = rows >= columns ? (work, right) : (right, work);
     }
 
-    /// <summary>Number of observations.</summary>
+    /// <summary>Number of rows in the input.</summary>
     public int RowCount { get; }
 
-    /// <summary>Number of variables.</summary>
+    /// <summary>Number of columns in the input.</summary>
     public int ColumnCount { get; }
 
     /// <summary>Singular values in descending order, including zeros.</summary>
@@ -52,6 +52,7 @@ public sealed class SvdFactorization
 
     /// <summary>Copies and decomposes a nonempty finite rectangular matrix in double precision.</summary>
     /// <exception cref="InvalidOperationException">The Jacobi iteration did not converge.</exception>
+    /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
     public static SvdFactorization Create<T>(in ReadOnlyTensorSpan<T> matrix) where T : struct, INumberBase<T>
         => Create(matrix, nameof(matrix));
 
@@ -63,6 +64,8 @@ public sealed class SvdFactorization
     }
 
     /// <summary>Computes descending singular values without accumulating singular vectors.</summary>
+    /// <exception cref="InvalidOperationException">The Jacobi iteration did not converge.</exception>
+    /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
     public static double[] ComputeSingularValues<T>(in ReadOnlyTensorSpan<T> matrix) where T : struct, INumberBase<T>
     {
         var (m, n) = DenseMatrix.Shape(matrix);
@@ -109,6 +112,7 @@ public sealed class SvdFactorization
     /// Counts singular values strictly above σ₁ times the specified finite, nonnegative tolerance.
     /// The default is max(m,n) times 2⁻⁵². Zero keeps every positive singular value.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="relativeTolerance"/> is negative or not finite.</exception>
     public int GetRank(double? relativeTolerance = null)
     {
         ValidateTolerance(relativeTolerance);
@@ -149,6 +153,8 @@ public sealed class SvdFactorization
     }
 
     /// <summary>Returns the minimum-norm least-squares solution using the cutoff in <see cref="GetRank"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="relativeTolerance"/> is negative or not finite.</exception>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public double[] Solve(ReadOnlySpan<double> rightHandSide, double? relativeTolerance = null)
     {
         var result = new double[ColumnCount];
@@ -157,6 +163,8 @@ public sealed class SvdFactorization
     }
 
     /// <summary>Writes the minimum-norm solution. Input and destination may overlap.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="relativeTolerance"/> is negative or not finite.</exception>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public void Solve(ReadOnlySpan<double> rightHandSide, Span<double> destination, double? relativeTolerance = null)
     {
         DenseMatrix.CheckVectors(rightHandSide, RowCount, destination, ColumnCount);
@@ -191,6 +199,8 @@ public sealed class SvdFactorization
     }
 
     /// <summary>Returns the n by m Moore-Penrose pseudoinverse of the retained matrix in row-major order.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="relativeTolerance"/> is negative or not finite.</exception>
+    /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
     public double[] GetPseudoInverse(double? relativeTolerance = null)
     {
         var rank = GetRank(relativeTolerance);

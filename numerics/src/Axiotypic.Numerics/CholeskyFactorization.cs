@@ -91,6 +91,7 @@ public sealed partial class CholeskyFactorization
     /// Factors a nonempty square matrix in double precision. Both triangles are read and must agree
     /// exactly after conversion. All entries must be finite and the matrix must be positive definite.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">The matrix does not meet these requirements.</exception>
     public static CholeskyFactorization Create<T>(in ReadOnlyTensorSpan<T> matrix) where T : struct, INumberBase<T>
     {
         var (order, _) = DenseMatrix.Shape(matrix, square: true);
@@ -107,6 +108,7 @@ public sealed partial class CholeskyFactorization
     /// <param name="matrix">A nonempty finite square matrix whose triangles agree exactly after conversion.</param>
     /// <param name="relativeTolerance">A finite threshold in [0, 1). Each selected ratio must exceed it.</param>
     /// <exception cref="NumericsArgumentException">The matrix is invalid or fails the pivot test.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="relativeTolerance"/> is not in [0, 1).</exception>
     public static (CholeskyFactorization Factor, int[] Permutation) CreatePivoted<T>(
         in ReadOnlyTensorSpan<T> matrix, double relativeTolerance) where T : struct, INumberBase<T> =>
         CreatePivoted(matrix, relativeTolerance, CancellationToken.None);
@@ -256,6 +258,7 @@ public sealed partial class CholeskyFactorization
     }
 
     /// <summary>Solves a system with one right-hand side.</summary>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public double[] Solve(ReadOnlySpan<double> rightHandSide)
     {
         var result = new double[Order];
@@ -276,6 +279,7 @@ public sealed partial class CholeskyFactorization
     }
 
     /// <summary>Writes the solution. The destination may overlap the right-hand side.</summary>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public void Solve(ReadOnlySpan<double> rightHandSide, Span<double> destination)
     {
         var solution = CopyRightHandSide(rightHandSide, destination);
@@ -287,6 +291,7 @@ public sealed partial class CholeskyFactorization
     /// <summary>Solves A X = B with one right-hand side per column, reusing both triangular factors.</summary>
     /// <remarks>Both matrices must have Order rows and the same column count. They may coincide exactly
     /// for an in-place solve. Otherwise their elements must not overlap.</remarks>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public void SolveMany(in ReadOnlyTensorSpan<double> rightHandSide, in TensorSpan<double> destination)
     {
         Triangular.SolveBatch(FactorView, rightHandSide, destination, Triangle.Lower, solveUpper: true);
@@ -294,6 +299,7 @@ public sealed partial class CholeskyFactorization
 
     /// <summary>Solves L x = b, or Lᵀ x = b when transposed, directly from the stored factor.</summary>
     /// <remarks>The destination may overlap the right-hand side.</remarks>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public void SolveLower(ReadOnlySpan<double> rightHandSide, Span<double> destination, bool transpose = false)
     {
         var solution = CopyRightHandSide(rightHandSide, destination);
@@ -303,6 +309,7 @@ public sealed partial class CholeskyFactorization
     /// <summary>Solves L X = B, or Lᵀ X = B when transposed, with one right-hand side per column.</summary>
     /// <remarks>Both matrices must have Order rows and the same column count. They may coincide exactly
     /// for an in-place solve. Otherwise their elements must not overlap.</remarks>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public void SolveLowerMany(in ReadOnlyTensorSpan<double> rightHandSide, in TensorSpan<double> destination,
         bool transpose = false)
     {

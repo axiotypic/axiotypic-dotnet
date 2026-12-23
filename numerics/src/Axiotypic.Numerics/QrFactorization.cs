@@ -56,6 +56,7 @@ public sealed class QrFactorization
     /// Factors a nonempty, finite matrix in double precision. With pivoting, each step selects
     /// the remaining column with the largest residual norm, keeping the first on ties.
     /// </summary>
+    /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
     public static QrFactorization Create<T>(in ReadOnlyTensorSpan<T> matrix, bool pivotColumns = false)
         where T : struct, INumberBase<T>
     {
@@ -126,6 +127,8 @@ public sealed class QrFactorization
     /// Solves a square system or minimizes the residual for a tall full-column-rank system.
     /// Returns n coefficients in the original column order for a right-hand side of length m.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The system is wide or numerically rank deficient.</exception>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public double[] Solve(ReadOnlySpan<double> rightHandSide)
     {
         var result = new double[ColumnCount];
@@ -184,6 +187,7 @@ public sealed class QrFactorization
     /// A diagonal of R within max(m,n) times machine precision of the largest diagonal is treated as zero.
     /// </summary>
     /// <exception cref="InvalidOperationException">The system is wide or numerically rank deficient.</exception>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public void Solve(ReadOnlySpan<double> rightHandSide, Span<double> destination)
     {
         DenseMatrix.CheckVectors(rightHandSide, RowCount, destination, ColumnCount);
@@ -213,6 +217,7 @@ public sealed class QrFactorization
     /// a square solve may overwrite the identical right-hand side view.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The system is wide or numerically rank deficient.</exception>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public void SolveMany(in ReadOnlyTensorSpan<double> rightHandSide, in TensorSpan<double> destination)
     {
         var count = SolvePanels.Validate(rightHandSide, destination, RowCount, ColumnCount);
