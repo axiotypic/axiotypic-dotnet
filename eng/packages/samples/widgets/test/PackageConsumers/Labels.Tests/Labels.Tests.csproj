@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup Condition="'$(CheckCountType)' == 'true'">
+    <DefineConstants>$(DefineConstants);CHECK_COUNT_TYPE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Axiotypic.Widgets" />
+    <None Include="$(FixtureDirectory)/labels-v1.txt" Link="labels-v1.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -144,15 +144,16 @@ documentation, comments and names. Put a correct word that the dictionaries lack
 ### Validate packages
 
 Use PowerShell 7.2 or later, the .NET SDK and a checkout with release tags. The first two scripts test the package and
-release rules. The [Measurements checks](measurements/eng/README.md) compare the public APIs of all three
-Measurements packages with their baseline release and exercise standalone C# and F# consumers using a local NuGet
-feed. None of them needs package credentials.
+release rules. The third checks one family's packages: it compares their public APIs with a baseline release, checks
+their contents, and restores them from a local NuGet feed into standalone programs that it then runs. None of them needs
+package credentials. [Measurements](measurements/eng/README.md) has these checks so far. To add another family, follow
+the [guide](eng/packages/README.md#add-a-family).
 
 ```powershell
 git fetch origin --tags
 ./eng/packages/Test-PackageChecks.ps1
 ./eng/packages/Test-PackageRelease.ps1
-./measurements/eng/Validate-Packages.ps1
+./eng/packages/Validate-Packages.ps1 measurements
 ```
 
 ### Update the Python reference values
@@ -214,9 +215,10 @@ To release, follow [publish a release](docs/versioning.md#publish-a-release):
 2. Tag the merge commit `v<version>` and push the tag.
 
 `publish.yml` checks that the tag is on `main`, matches the version, advances past every earlier release and has
-no unshipped API changes. It builds and tests the whole solution, packs and validates every package and pushes them
-to feedz.io in dependency order. It then creates a GitHub release. A manual run from `main` rehearses all of this
-without pushing.
+no unshipped API changes. It builds and tests the whole solution and packs every package. It
+[validates the packages](#validate-packages) of each family that has a package contract. It then pushes every package to
+feedz.io in dependency order and creates a GitHub release. A manual run from `main` rehearses all of this without
+pushing.
 
 ## Rules
 
