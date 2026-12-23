@@ -373,7 +373,7 @@ internal static class GposApplier
         }
 
         // HarfBuzz forces IgnoreMarks for the base search regardless of the lookup's flags.
-        var basePos = GlyphIterator.Prev(buffer, font.Gdef, LookupFlags.IgnoreMarks, 0, i);
+        var basePos = buffer.PreviousUnmarked(i);
         if (basePos < 0)
         {
             return false;
@@ -426,7 +426,7 @@ internal static class GposApplier
             return false;
         }
 
-        var ligPos = GlyphIterator.Prev(buffer, font.Gdef, LookupFlags.IgnoreMarks, 0, i);
+        var ligPos = buffer.PreviousUnmarked(i);
         if (ligPos < 0)
         {
             return false;
@@ -662,18 +662,27 @@ internal static class GposApplier
         // attachment was recorded (the common case: no marks/cursive), avoiding the per-glyph walk.
         if (buffer.HasAttachments)
         {
+            // pens[k] is the sum of the advances before glyph k, so the advances between two glyphs are one subtraction.
+            var pens = new int[glyphs.Length + 1];
+            if (hmtx is not null)
+            {
+                for (var k = 0; k < glyphs.Length; k++)
+                {
+                    pens[k + 1] = pens[k] + hmtx.GetAdvanceWidth(glyphs[k]) + advDeltas[k];
+                }
+            }
+
             var path = new int[glyphs.Length + 1];
             var backward = buffer.Direction == ShapeDirection.RightToLeft;
             for (var k = 0; k < chains.Length; k++)
             {
-                ResolveChain(k, hmtx, glyphs, advDeltas, path, xOffsets, yOffsets, chains, attachTypes, backward);
+                ResolveChain(k, pens, path, xOffsets, yOffsets, chains, attachTypes, backward);
             }
         }
     }
 
     // A loop and not recursion: a chain can be as long as the run, and a stack overflow ends the process.
-    private static void ResolveChain(int i, HorizontalMetrics? hmtx, ReadOnlySpan<uint> glyphs,
-        ReadOnlySpan<int> advDeltas, Span<int> path, Span<int> xOffsets, Span<int> yOffsets,
+    private static void ResolveChain(int i, ReadOnlySpan<int> pens, Span<int> path, Span<int> xOffsets, Span<int> yOffsets,
         Span<int> chains, ReadOnlySpan<byte> attachTypes, bool backward)
     {
         // Follow the links from this glyph to its last ancestor. Each glyph in the path is followed by its parent.
@@ -695,12 +704,11 @@ internal static class GposApplier
         // Then place each glyph after its parent.
         for (var k = last - 1; k >= 0; k--)
         {
-            FollowParent(path[k], path[k + 1], hmtx, glyphs, advDeltas, xOffsets, yOffsets, attachTypes, backward);
+            FollowParent(path[k], path[k + 1], pens, xOffsets, yOffsets, attachTypes, backward);
         }
     }
 
-    private static void FollowParent(int i, int j, HorizontalMetrics? hmtx, ReadOnlySpan<uint> glyphs,
-        ReadOnlySpan<int> advDeltas, Span<int> xOffsets, Span<int> yOffsets,
+    private static void FollowParent(int i, int j, ReadOnlySpan<int> pens, Span<int> xOffsets, Span<int> yOffsets,
         ReadOnlySpan<byte> attachTypes, bool backward)
     {
         if ((AttachType)attachTypes[i] == AttachType.Cursive)
@@ -716,23 +724,7 @@ internal static class GposApplier
         // side of the pen the parent sits on (horizontal layout → y-advance 0 throughout).
         xOffsets[i] += xOffsets[j];
         yOffsets[i] += yOffsets[j];
-        if (hmtx is not null)
-        {
-            if (backward)
-            {
-                for (var k = j + 1; k <= i; k++)
-                {
-                    xOffsets[i] += hmtx.GetAdvanceWidth(glyphs[k]) + advDeltas[k];
-                }
-            }
-            else
-            {
-                for (var k = j; k < i; k++)
-                {
-                    xOffsets[i] -= hmtx.GetAdvanceWidth(glyphs[k]) + advDeltas[k];
-                }
-            }
-        }
+        xOffsets[i] += backward ? pens[i + 1] - pens[j + 1] : pens[j] - pens[i];
     }
 
     private static ushort ReadU16(ReadOnlySpan<byte> data, int offset)

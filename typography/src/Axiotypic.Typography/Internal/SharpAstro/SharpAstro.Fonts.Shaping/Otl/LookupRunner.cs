@@ -44,6 +44,12 @@ internal sealed class LookupRunner
     /// <summary>Run the planned lookups over the whole buffer, in lookup-index order.</summary>
     public void Run(ImmutableArray<ShapePlan.PlannedLookup> planned, ShapeBuffer buffer)
     {
+        if (!_isSubstitution)
+        {
+            // Positioning changes no glyph or class, so one search for the bases serves every lookup.
+            buffer.FindBases();
+        }
+
         foreach (var p in planned)
         {
             if (p.LookupIndex >= _table.Lookups.Length)

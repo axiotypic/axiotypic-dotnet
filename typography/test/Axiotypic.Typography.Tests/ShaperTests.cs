@@ -170,6 +170,31 @@ public class ShaperTests
     }
 
     [Fact]
+    public void EveryMarkOnALetterAttachesToThatLetter()
+    {
+        // Position type 4 puts mark 2, whose anchor is (10, 10), on letter 1, whose anchor is (100, 200).
+        var positions = MadeUpFont.LayoutTableOf((4, [
+            1, 12, 18, 1, 24, 36, // Format, coverage offsets for marks and letters, one mark class, two array offsets
+            1, 1, 2, // Mark coverage: a list of one glyph, 2
+            1, 1, 1, // Letter coverage: a list of one glyph, 1
+            1, 0, 6, 1, 10, 10, // Mark array: one mark of class 0, its anchor offset and its anchor
+            1, 4, 1, 100, 200, // Letter array: one letter, its anchor offset and its anchor
+        ]));
+        var font = new MadeUpFont(
+            new Dictionary<char, ushort> { ['a'] = 1, ['\u0301'] = 2 }, [500, 500, 120], positions: positions);
+        var plan = new ShapePlan(s_latin, [], [new PlannedLookup(0, 1)], []);
+
+        // Forward, the pen has passed the letter. Backward, it has not reached it.
+        var forward = Shape(font, plan, "aa\u0301\u0301", ShapeDirection.LeftToRight);
+        Assert.Equal([0, 0, -410, -410], forward.XOffsets);
+        Assert.Equal([0, 0, 190, 190], forward.YOffsets);
+
+        var backward = Shape(font, plan, "aa\u0301\u0301", ShapeDirection.RightToLeft);
+        Assert.Equal([90, 90, 0, 0], backward.XOffsets);
+        Assert.Equal([190, 190, 0, 0], backward.YOffsets);
+    }
+
+    [Fact]
     public void AGlyphPastTheEndOfTheMetricsHasTheLastWidth()
     {
         var metrics = new HorizontalMetrics([500, 300]);

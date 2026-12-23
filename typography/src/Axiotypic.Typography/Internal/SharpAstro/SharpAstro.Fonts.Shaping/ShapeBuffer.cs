@@ -61,6 +61,7 @@ internal sealed class ShapeBuffer
     // the positioning-finish propagation pass — HarfBuzz's attach_chain, same delta model.
     private int[] _attachChain = new int[64];
     private byte[] _attachType = new byte[64];
+    private int[] _bases = [];
     private int _length;
 
     // Largest input codepoint added since Clear (AddText), and whether any GPOS mark/cursive
@@ -182,6 +183,32 @@ internal sealed class ShapeBuffer
         _attachType[markIndex] = (byte)AttachType.Mark;
         _hasAttachments = true;
     }
+
+    /// <summary>
+    /// Find, for each glyph, the last glyph before it that is not a mark. Run it after the last substitution.
+    /// </summary>
+    internal void FindBases()
+    {
+        if (_bases.Length < _length)
+        {
+            _bases = new int[_glyphs.Length];
+        }
+
+        var last = -1;
+        for (var i = 0; i < _length; i++)
+        {
+            _bases[i] = last;
+            if ((GlyphClass)_classes[i] != GlyphClass.Mark)
+            {
+                last = i;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The last glyph before <paramref name="index"/> that is not a mark, or −1 if none, from <see cref="FindBases"/>.
+    /// </summary>
+    internal int PreviousUnmarked(int index) => _bases[index];
 
     /// <summary>
     /// Record a GPOS cursive attachment (type 3): <paramref name="childIndex"/> connects to
