@@ -66,6 +66,37 @@ internal sealed class SumKernel : Kernel
         return sum.TryGetSum(0, out var result) ? result : base.EvaluateScaled(x, y);
     }
 
+    internal override bool TryGetVariance(out ExactProductSum variance)
+    {
+        var (affine, others) = _terms.Value;
+        if (!affine.TryGetVariance(out variance))
+        {
+            return false;
+        }
+
+        foreach (var term in others)
+        {
+            if (!term.TryGetVariance(out var addend))
+            {
+                return false;
+            }
+
+            variance.Add(addend);
+        }
+
+        return true;
+    }
+
+    internal override bool Cancels(ReadOnlySpan<double> x, ReadOnlySpan<double> y, double scaledCovariance)
+    {
+        // Only the affine term can be negative. Subtracting it leaves the total of the others, which are positive.
+        var affine = _terms.Value.Affine;
+        var covariance = affine.Evaluate(x, y);
+        var scaled = double.IsNormal(covariance) ? Math.ScaleB(covariance, CompensatedSum.ScaledPower)
+            : affine.EvaluateScaled(x, y);
+        return scaledCovariance - scaled > 2 * Math.Abs(scaledCovariance);
+    }
+
     internal override bool IsZero(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
         var (affine, others) = _terms.Value;

@@ -157,6 +157,68 @@ public sealed class DistantQueryTests
     }
 
     [Fact]
+    public void MeansFromCovariancesWhoseTermsCancelAreStillRefined()
+    {
+        // The linear term cancels all but a small part of the squared exponential in the first two rows, and that part
+        // is mostly rounding error. Swapping the first two features swaps those rows and leaves the query unchanged, so
+        // the mean is zero. The covariance with the third row rounds to zero.
+        var kernel = Kernels.SquaredExponential(1, 1) + Kernels.Linear(1.8084240588695486e-117);
+        var x = Tensor.Create(new double[] { 23.1, 0.1, 1, 0.1, 23.1, 1, 35, 35, 0 }, [3, 3]);
+        double[] point = [0, 0, -1];
+        var query = Tensor.Create(point, [1, 3]);
+        var model = GaussianProcess.Exact(kernel, 1).Fit(x, [1e135, -1e135, 0], cancellationToken: Token);
+        Assert.Equal(0, Assert.Single(model.Predict(query)));
+        Assert.Equal(0, model.PredictLatent(query).Mean[0]);
+        Assert.Equal(0, model.PredictJointLatent(query).Mean[0]);
+    }
+
+    [Fact]
+    public void RepeatedQueriesOfALinearKernelShareOneVarianceWhereACovarianceLosesRange()
+    {
+        // The first feature squared lies halfway between two doubles, and the second adds too little to show.
+        var x = Tensor.Create(new double[] { 0, 0, 1 }, [1, 3]);
+        double[] point = [134217727, 1e-9, 1e-310];
+        var model = GaussianProcess.Exact(Kernels.Linear(1), 0).Fit(x, [1], cancellationToken: Token);
+        CheckRepeated(model, Tensor.Create([.. point, .. point], [2, 3]), 18014398241046530);
+        Assert.Equal(18014398241046530, model.PredictLatent(Tensor.Create(point, [1, 3])).Variance[0]);
+    }
+
+    [Theory]
+    [InlineData(0, 0.01, 37.5)]
+    [InlineData(0, 1e-9, 12)] // An ill-conditioned fit refines variances that have lost no range.
+    [InlineData(700, 1e-9, 12)]
+    [InlineData(-700, 1e-9, 12)]
+    public void AVarianceJustBelowTheMidpointOfTwoDoublesRoundsDown(int power, double relativeNoise, double nearest)
+    {
+        // In units of 2^power the exact prior variance is 1.5 + 3 × 2^-53, which rounds up to an even significand. The
+        // training data reduce it by far less than one unit in the last place, but still take it below the midpoint.
+        var unit = Math.ScaleB(1, power);
+        var noise = relativeNoise * unit;
+        var kernel = Kernels.SquaredExponential(unit, LengthScale)
+            + Kernels.SquaredExponential((0.5 + 3 * Math.ScaleB(1, -53)) * unit, LengthScale);
+        var (x, y) = Curve(count: 8, range: 0.2);
+        var model = GaussianProcess.Exact(kernel, noise).Fit(Column(x), new double[8], cancellationToken: Token);
+        foreach (var distance in new[] { nearest, 38, 45, 50, 51, 52, 53, 54, 60, 66 })
+        {
+            var point = x[^1] + distance * LengthScale;
+            var expected = Exact(kernel, noise, x, y, Column(point), 0, 0).Covariance;
+
+            // A few tens of length scales away, the exact calculation can no longer tell the reduction from zero.
+            if (distance == nearest || distance == 66)
+            {
+                Assert.Equal(distance == 66 ? 2 : 1, (expected / unit - 1.5) * Math.ScaleB(1, 52));
+            }
+
+            Assert.Equal(expected, model.PredictLatent(Column(point)).Variance[0]);
+            CheckRepeated(model, Column(point, point), expected);
+        }
+
+        // Responses of zero have a mean of zero, and this variance needs no exact arithmetic.
+        var query = Column(x[^1] + nearest * LengthScale);
+        Assert.Equal(ResultBytes(), Allocated(() => model.PredictLatent(query)));
+    }
+
+    [Fact]
     public void JointPredictionsOfDistantQueriesMatchTheExactCalculation()
     {
         var (x, y) = Curve(count: 8, range: 16);
@@ -178,6 +240,16 @@ public sealed class DistantQueryTests
                 Assert.Equal(joint.Covariance[i, j], joint.Covariance[j, i]);
             }
         }
+    }
+
+    // The difference of two identical predictions has zero variance only if all four entries agree.
+    private static void CheckRepeated(ExactGaussianProcessModel model, Tensor<double> queries, double variance)
+    {
+        var covariance = model.PredictJointLatent(queries).Covariance;
+        Assert.Equal(variance, covariance[0, 0]);
+        Assert.Equal(variance, covariance[0, 1]);
+        Assert.Equal(variance, covariance[1, 0]);
+        Assert.Equal(variance, covariance[1, 1]);
     }
 
     // A mean from rounded weights carries their error, near the training rows and far from them alike.

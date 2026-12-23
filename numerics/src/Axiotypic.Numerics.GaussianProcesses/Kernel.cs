@@ -49,6 +49,17 @@ public abstract class Kernel
         return false;
     }
 
+    // Returns the prior variance without rounding, if it is the same at every row.
+    internal virtual bool TryGetVariance(out ExactProductSum variance)
+    {
+        variance = default;
+        return false;
+    }
+
+    // Whether a negative term leaves less than half of the positive ones, given their sum in units of 2^-512. The
+    // rounding error of the positive terms can then be a much greater part of the sum.
+    internal virtual bool Cancels(ReadOnlySpan<double> x, ReadOnlySpan<double> y, double scaledCovariance) => false;
+
     /// <summary>Returns a kernel that adds this covariance and <paramref name="other"/>.</summary>
     public Kernel Add(Kernel other)
     {
@@ -200,10 +211,12 @@ public abstract class Kernel
     }
 
     // Writes the covariances of one row of x with every row of y, in units of 2^-512. This keeps
-    // covariances that are too small for a double. Stops at the first entry that is not finite.
+    // covariances that are too small for a double. Stops at the first entry that is not finite. Reports
+    // whether an entry can have lost digits because its terms cancel.
     internal bool TryCrossScaled(in ReadOnlyTensorSpan<double> x, int i, in ReadOnlyTensorSpan<double> y,
-        Span<double> row)
+        Span<double> row, out bool canceled)
     {
+        canceled = false;
         using var left = new MatrixLanes<double>(x, reread: false);
         using var right = new MatrixLanes<double>(y, reread: true);
         var features = left.Get(i);
@@ -218,6 +231,8 @@ public abstract class Kernel
             {
                 return false;
             }
+
+            canceled = canceled || Cancels(features, other, row[j]);
         }
 
         return true;

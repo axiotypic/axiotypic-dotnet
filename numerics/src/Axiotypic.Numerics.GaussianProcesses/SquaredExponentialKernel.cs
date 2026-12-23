@@ -36,6 +36,13 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
         return Math.ScaleB(half, CompensatedSum.ScaledPower) * variance * half;
     }
 
+    internal override bool TryGetVariance(out ExactProductSum exact)
+    {
+        exact = default;
+        exact.AddProduct(variance, 1);
+        return true;
+    }
+
     // The test in ExactCovariance with a rounded distance. LiftPower leaves far more room than the rounding needs.
     internal override bool IsZero(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
         0.5 * SquaredDistance(x, y) > 0.7 * (Precision(0) + LiftPower);
@@ -46,8 +53,7 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
         var argument = ExactArgument(x, y);
         if (argument.Numerator.Sign == 0)
         {
-            var diagonal = new ExactProductSum();
-            diagonal.AddProduct(variance, 1);
+            TryGetVariance(out var diagonal);
             return diagonal;
         }
 
