@@ -61,6 +61,11 @@ public sealed class OptimizerState<T> where T : struct, IFloatingPointIeee754<T>
     /// <param name="maxGradientNorm">Optional positive finite bound on the trainable gradient norm, before momentum.</param>
     /// <returns>The Euclidean norm before clipping, or positive infinity if it exceeds double precision.</returns>
     /// <remarks>An invalid input or unrepresentable update leaves parameters, history and step count unchanged.</remarks>
+    /// <exception cref="ArgumentException">The gradient has the wrong length or a value that is not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The learning rate or norm bound is not positive and finite.
+    /// </exception>
+    /// <exception cref="OverflowException">An updated parameter is outside the range of its type.</exception>
     public double Step(ReadOnlySpan<T> gradient, double? learningRate = null, double? maxGradientNorm = null)
     {
         if (gradient.Length != _parameters.Length)

@@ -223,9 +223,9 @@ its true loss rises by more than the rounding error. The
 
 After a trial overshoots, interpolation chooses the next step between the best step so far and the
 overshoot. The search bisects that bracket instead if the overshoot gave a non-finite value or the
-bracket has barely shrunk. Before any step has been accepted, it divides a non-finite trial by ten,
-because the domain can be far smaller than the first step. An objective can therefore return
-infinity or NaN outside its domain.
+bracket has barely shrunk. Until a trial in the current search has reduced the loss enough, it
+divides a step that gives a non-finite value by ten, because the domain can be far smaller than
+that step. An objective can therefore return infinity or NaN outside its domain.
 
 Far from a minimum, the saved pairs can describe the wrong curvature. When a line search
 along a quasi-Newton direction fails, the solver drops the pairs and tries steepest descent
@@ -436,6 +436,8 @@ uv run --locked nist_nonlinear.py
 uv run --locked optimization_models.py
 uv run --locked scalar_minimization.py
 uv run --locked root_finding.py
+uv run --locked losses.py
+uv run --locked stochastic_optimizers.py
 ```
 
 - SciPy's L-BFGS-B with no bounds supplies unconstrained solutions for chained Rosenbrock

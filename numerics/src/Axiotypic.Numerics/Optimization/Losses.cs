@@ -25,6 +25,12 @@ public enum LossReduction
 public static class Losses
 {
     /// <summary>Returns half the squared error and writes the scaled residuals, prediction minus target.</summary>
+    /// <exception cref="ArgumentException">
+    /// There is no observation, an input is not finite, the lengths differ, or the storage overlaps in a way
+    /// that is not allowed.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The reduction is not defined.</exception>
+    /// <exception cref="NotSupportedException">The type is not float or double.</exception>
     /// <exception cref="OverflowException">A gradient is outside the range of the output type.</exception>
     public static double HalfSquaredError<T>(ReadOnlySpan<T> predictions, ReadOnlySpan<T> targets,
         Span<T> gradient, LossReduction reduction = LossReduction.Mean) where T : struct, IFloatingPointIeee754<T>
@@ -69,6 +75,14 @@ public static class Losses
     }
 
     /// <summary>Returns binary cross-entropy for labels 0 or 1 and writes the scaled sigmoid residuals.</summary>
+    /// <exception cref="ArgumentException">
+    /// There is no observation, a logit is not finite, the lengths differ, or the storage overlaps in a way
+    /// that is not allowed.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A label is not 0 or 1, or the reduction is not defined.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The type is not float or double.</exception>
     public static double BinaryCrossEntropyFromLogits<T>(ReadOnlySpan<T> logits, ReadOnlySpan<int> labels,
         Span<T> gradient, LossReduction reduction = LossReduction.Mean) where T : struct, IFloatingPointIeee754<T>
     {
@@ -103,6 +117,14 @@ public static class Losses
 
     /// <summary>Returns cross-entropy for [observations, classes] logits and writes scaled softmax residuals.</summary>
     /// <remarks>Supply one zero-based label per row. At least two classes are required.</remarks>
+    /// <exception cref="ArgumentException">
+    /// There is no observation or only one class, a logit is not finite, the shapes differ, or the storage overlaps
+    /// in a way that is not allowed.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A label is outside the class range, or the reduction is not defined.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The type is not float or double.</exception>
     public static double CrossEntropyFromLogits<T>(in ReadOnlyTensorSpan<T> logits, ReadOnlySpan<int> labels,
         in TensorSpan<T> gradient, LossReduction reduction = LossReduction.Mean) where T : struct, IFloatingPointIeee754<T>
     {

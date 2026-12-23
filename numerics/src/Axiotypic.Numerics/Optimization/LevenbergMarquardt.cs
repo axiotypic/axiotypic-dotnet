@@ -16,6 +16,8 @@ namespace Axiotypic.Numerics.Optimization;
 public delegate void ResidualJacobian(ReadOnlySpan<double> point, Span<double> residuals, Span<double> jacobian);
 
 /// <summary>Writes all residuals at the supplied point for a fit with numerical derivatives.</summary>
+/// <param name="point">Current parameter vector.</param>
+/// <param name="residuals">Destination for one residual per observation.</param>
 public delegate void ResidualFunction(ReadOnlySpan<double> point, Span<double> residuals);
 
 /// <summary>Unconstrained nonlinear least squares with adaptive Levenberg–Marquardt damping.</summary>
