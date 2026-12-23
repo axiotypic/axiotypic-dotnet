@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Globalization.Text.Json;
@@ -122,6 +123,9 @@ public readonly struct Money
     public bool IsNegative => Amount < decimal.Zero;
 
     /// <summary>Creates zero in a currency.</summary>
+    /// <param name="currencyCode">
+    /// The currency. If it was never set, the result is the default value, which cannot be added to other amounts.
+    /// </param>
     public static Money Zero(CurrencyCode currencyCode)
     {
         return new(decimal.Zero, currencyCode);
@@ -197,7 +201,12 @@ public readonly struct Money
 
     private static byte GetMinorUnitDecimals(CurrencyCode currencyCode)
     {
-        return (byte)CurrencyInfo.GetInfo(currencyCode).DecimalDigits;
+        return CurrencyInfo.TryGetInfo(currencyCode, out var info)
+            ? (byte)info.DecimalDigits
+            : throw new InvalidOperationException(
+                currencyCode == default
+                    ? "An amount with no currency has no minor unit. Give the number of decimals."
+                    : $"ISO 4217 gives {currencyCode} no minor unit. Give the number of decimals.");
     }
 
     private static decimal GetMinorUnit(byte decimals)
@@ -418,7 +427,9 @@ public readonly struct Money
 
     /// <summary>Adds <see cref="Money"/> values that are all in one currency.</summary>
     /// <param name="values">The values to add.</param>
-    /// <param name="currencyCode">The currency of the values and of the total.</param>
+    /// <param name="currencyCode">
+    /// The currency of the values and of the total. If it was never set, the sum of no values is the default value.
+    /// </param>
     /// <returns>The total, which is zero in the currency if there are no values.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="values"/> is <see langword="null"/>.</exception>
     /// <exception cref="CurrencyMismatchException">A value has another currency.</exception>
@@ -646,7 +657,19 @@ public readonly struct Money
     {
         if (left != right)
         {
-            throw new CurrencyMismatchException("Money values with different currencies cannot be combined or compared.");
+            ThrowCurrencyMismatch(left, right);
+        }
+    }
+
+    [DoesNotReturn]
+    private static void ThrowCurrencyMismatch(CurrencyCode left, CurrencyCode right)
+    {
+        throw new CurrencyMismatchException(
+            $"Money values with different currencies cannot be combined or compared: {Name(left)} and {Name(right)}.");
+
+        static string Name(CurrencyCode currencyCode)
+        {
+            return currencyCode == default ? "no currency" : currencyCode.ToString();
         }
     }
 
@@ -739,7 +762,9 @@ public readonly struct Money
             return money;
         }
 
-        return ThrowHelper.ThrowFormatException<Money>($"Could not parse {nameof(Money)}");
+        return ThrowHelper.ThrowFormatException<Money>(
+            $"Could not parse {nameof(Money)}. The text needs a currency code, then a number with the separators of "
+            + "the culture, such as 'EUR 1250.00'.");
     }
 
     /// <inheritdoc cref="TryParse(string?, IFormatProvider?, out Money)"/>
@@ -766,9 +791,7 @@ public readonly struct Money
             s = s[symbol.Length..].TrimStart();
         }
 
-        // Most text has no separators, and then there is nothing more to check.
-        if (!decimal.TryParse(s, amountStyle & ~NumberStyles.AllowThousands, provider, out var amount)
-            && !(decimal.TryParse(s, amountStyle, provider, out amount) && HasUsualSeparators(s, provider)))
+        if (!decimal.TryParse(s, amountStyle, provider, out var amount) || !HasUsualSeparators(s, provider))
         {
             return false;
         }
@@ -781,37 +804,121 @@ public readonly struct Money
     /// Returns whether the thousands separators in a number are where the culture writes them, because .NET ignores
     /// where they are.
     /// </summary>
-    /// <param name="number">A number that .NET can parse.</param>
+    /// <param name="number">A number that .NET can parse with thousands separators.</param>
     /// <param name="provider">The culture, or <see langword="null"/> for the current culture.</param>
     private static bool HasUsualSeparators(ReadOnlySpan<char> number, IFormatProvider? provider)
     {
         var format = NumberFormatInfo.GetInstance(provider);
 
-        // Keep the integer part, without its sign. .NET ignores NUL characters at the end, and white space before them.
-        var integer = number[number.IndexOfAnyInRange('0', '9')..].TrimEnd('\0').TrimEnd();
+        // Leave out the sign. .NET ignores NUL characters at the end, and white space before them.
+        number = number[number.IndexOfAnyInRange('0', '9')..].TrimEnd('\0').TrimEnd();
 
-        if (integer.IndexOf(format.NumberDecimalSeparator, StringComparison.Ordinal) is >= 0 and var decimalPoint)
+        var (digits, separators) = CountIntegerPart(number, format);
+
+        if (separators == 0)
         {
-            integer = integer[..decimalPoint];
-        }
-        else if (integer.IndexOfAny('e', 'E') is >= 0 and var exponent)
-        {
-            integer = integer[..exponent];
+            return true;
         }
 
-        Span<char> usual = stackalloc char[MaxLengthAsString];
+        // The sizes of the groups from the right. The last size repeats, and zero means that the rest is one group.
+        var sizes = format.NumberGroupSizes;
+        var digitsAfter = 0L;
 
-        if (!decimal.TryParse(integer, NumberStyles.AllowThousands, provider, out var value)
-            || !value.TryFormat(usual, out var length, "N0", provider)
-            || length != integer.Length)
+        for (var i = 0; i < separators; i++)
+        {
+            var size = GetSize(i);
+
+            if (size == 0)
+            {
+                return false;
+            }
+
+            digitsAfter += size;
+        }
+
+        var digitsBefore = digits - digitsAfter;
+        var mostBefore = GetSize(separators) is > 0 and var last ? last : digits;
+
+        // A zero at the start is refused, because 0,125 is more likely to have a decimal comma.
+        if (number[0] == '0' || digitsBefore < 1 || digitsBefore > mostBefore)
         {
             return false;
         }
 
-        for (var i = 0; i < length; i++)
+        // There are as many separators as there should be, so check that each one has the right digits after it.
+        while (separators > 0)
         {
-            // .NET reads an ordinary space as the no-break space that some cultures use, so separators can differ.
-            if (integer[i] != usual[i] && (char.IsAsciiDigit(integer[i]) || char.IsAsciiDigit(usual[i])))
+            if (char.IsAsciiDigit(number[0]))
+            {
+                digits--;
+                number = number[1..];
+                continue;
+            }
+
+            if (digits != digitsAfter)
+            {
+                return false;
+            }
+
+            separators--;
+            digitsAfter -= GetSize(separators);
+            number = number[format.NumberGroupSeparator.Length..];
+        }
+
+        return true;
+
+        int GetSize(int index)
+        {
+            return sizes.Length == 0 ? 0 : sizes[Math.Min(index, sizes.Length - 1)];
+        }
+    }
+
+    /// <summary>
+    /// Counts the digits and the thousands separators before the decimal separator, the exponent or the end.
+    /// </summary>
+    private static (int Digits, int Separators) CountIntegerPart(ReadOnlySpan<char> number, NumberFormatInfo format)
+    {
+        var digits = 0;
+        var separators = 0;
+
+        while (!number.IsEmpty)
+        {
+            if (char.IsAsciiDigit(number[0]))
+            {
+                digits++;
+                number = number[1..];
+            }
+
+            // As in .NET, text that can be either separator is the decimal separator.
+            else if (!StartsWithSeparator(number, format.NumberDecimalSeparator)
+                && StartsWithSeparator(number, format.NumberGroupSeparator))
+            {
+                separators++;
+                number = number[format.NumberGroupSeparator.Length..];
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return (digits, separators);
+    }
+
+    /// <summary>
+    /// Returns whether text starts with a separator. As in .NET, a space matches the no-break spaces that some cultures
+    /// use, because few people can type those.
+    /// </summary>
+    private static bool StartsWithSeparator(ReadOnlySpan<char> text, string separator)
+    {
+        if (separator.Length == 0 || text.Length < separator.Length)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < separator.Length; i++)
+        {
+            if (text[i] != separator[i] && !(text[i] == ' ' && separator[i] is '\u00A0' or '\u202F'))
             {
                 return false;
             }

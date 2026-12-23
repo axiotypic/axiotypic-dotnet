@@ -14,7 +14,9 @@ public static class MoneyCollectionExtensions
     /// <typeparam name="TSource">The type of the elements.</typeparam>
     /// <param name="source">The elements.</param>
     /// <param name="selector">Gets the value to add from an element.</param>
-    /// <param name="currencyCode">The currency of the values and of the total.</param>
+    /// <param name="currencyCode">
+    /// The currency of the values and of the total. If it was never set, the sum of no values is the default value.
+    /// </param>
     /// <returns>The total, which is zero in the currency if there are no elements.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="selector"/> is <see langword="null"/>.</exception>
     /// <exception cref="CurrencyMismatchException">A value has another currency.</exception>

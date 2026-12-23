@@ -83,8 +83,9 @@ Console.WriteLine(JsonSerializer.Serialize(price));                // {"amount":
   currency, use `IsZero`, `IsPositive` and `IsNegative`.
 - **Minor units.** Many payment services count in cents. `Money.FromMinorUnits(1250, CurrencyCode.UsDollar)` is 12.50 US
   dollars, and `ToMinorUnits` turns it back into 1250. ISO 4217 gives the size of the unit, and the yen has no smaller
-  one, so 1250 units of yen are 1250 yen. If a service uses another size, pass the number of decimals. `ToMinorUnits`
-  throws if the amount has more decimals than the unit, so round it first.
+  one, so 1250 units of yen are 1250 yen. If a service uses another size, or ISO 4217 gives the currency no minor unit,
+  as for gold and `XXX`, pass the number of decimals. `ToMinorUnits` throws if the amount has more decimals than the
+  unit, so round it first.
 - **Rounding.** An amount is a `decimal`, which holds 28 or 29 significant digits. `RoundToCurrencyPrecision` rounds it
   to the currency's minor unit. `Round` and the constructors that take a number of decimals round it to that number. All
   of them take midpoints away from zero, so 2.5 becomes 3, unless you name another mode. `Math.Round` gives 2.
