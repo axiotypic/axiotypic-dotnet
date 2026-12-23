@@ -3,6 +3,7 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Reusable reverse-mode differentiation plans for dense matrix operations.</Description>
     <IsPackable>false</IsPackable>
+    <RequireDocumentation>true</RequireDocumentation>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />

@@ -93,11 +93,19 @@ different batch shape, including a short last batch.
   the workspace. Copy them first if needed later. Updating the optimizer can invalidate its
   parameter view, so finish every reverse pass before stepping.
 - Invalid shapes, mismatched graphs, nonfinite inputs or seeds and insufficient workspace
-  raise argument exceptions. An arithmetic overflow in either pass raises `OverflowException`.
-  Discard affected views after an error. The next forward pass can reuse the same workspace.
-  Matrix products, sums and gradient accumulation use the selected precision.
+  raise argument exceptions. An arithmetic overflow in either pass raises `OverflowException`,
+  and so does a matrix, buffer or workspace of more than 2,147,483,647 elements. `Backward()`
+  raises `InvalidOperationException` if the output is not a scalar.
+- Discard affected views after an error. The next forward pass can reuse the same workspace.
+- Matrix products, sums and gradient accumulation use the selected precision. The order of
+  their sums depends on the processor's vector width, so rounding can differ between
+  machines. This normally affects only the last digits. If large positive and negative terms
+  nearly cancel, it can affect the whole result, and a small gradient can become zero. Terms
+  near the largest finite number can overflow in one order and cancel in another.
 
 [Reference cases](../../test/Axiotypic.Numerics.Tests/ReferenceValues/reverse_mode.py)
-check a tied two-layer network against NumPy and SciPy. See the
+check a tied two-layer network against NumPy and SciPy.
+[Random graphs](../../test/Axiotypic.Numerics.AutomaticDifferentiation.Tests/RandomGraphTests.cs)
+check every operation and broadcast shape against a direct evaluation. See the
 [performance measurements](../../benchmarks/Differentiation-performance.md) for a comparison
 with hand-written forward and reverse operations.

@@ -37,6 +37,30 @@ public sealed class CollectionWriterTests
     }
 
     [Fact]
+    public void WriteToString_ThrowsWhenACollectionContainsItself()
+    {
+        var list = new ListCollection<object>();
+        list.Add(list);
+        var dictionary = new ValueDictionary<string, object>();
+        dictionary.Add("self", dictionary);
+
+        _ = Assert.Throws<InsufficientExecutionStackException>(list.ToString);
+        _ = Assert.Throws<InsufficientExecutionStackException>(dictionary.ToString);
+    }
+
+    [Fact]
+    public void WriteToString_WritesNestedCollections()
+    {
+        var list = new ListCollection<object>();
+        for (var depth = 0; depth < 64; depth++)
+        {
+            list = new ListCollection<object> { list };
+        }
+
+        Assert.Equal(new string('[', 65) + new string(']', 65), list.ToString().Replace("\"", "", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void WriteToString_QuotesOtherNumericTypes()
     {
         CheckQuoted<nint>(1);

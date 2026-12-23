@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
-using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -13,8 +12,9 @@ namespace Axiotypic.Collections.Generic;
 /// </summary>
 /// <typeparam name="T">The type of element stored in the collection.</typeparam>
 /// <remarks>
-///     <see cref="ICollection{T}"/> is implemented explicitly to support deserialization and <see cref="IList"/>
-///     is implemented to support certain data-binding scenarios.
+///     <see cref="ICollection{T}"/> is implemented explicitly to support deserialization. Its <c>Add</c> and
+///     <c>Clear</c> can change the collection, and its <c>Remove</c> throws <see cref="NotSupportedException"/>.
+///     <see cref="IList"/> supports data binding, and its members that would change the collection also throw.
 ///     <c>==</c> compares contents, as <c>Equals</c> does.
 /// </remarks>
 [CollectionBuilder(typeof(ReadOnlyValueCollection), nameof(ReadOnlyValueCollection.Create))]
@@ -25,7 +25,7 @@ public class ReadOnlyValueCollection<T>
       IEquatable<ReadOnlyValueCollection<T>>
 {
     /// <summary>
-    /// An empty <see cref="ReadOnlyValueCollection{T}"/>.
+    /// An empty <see cref="ReadOnlyValueCollection{T}"/> that every caller shares and that rejects changes.
     /// </summary>
     // Cannot use collection expression because this is the empty used by the builder when supplied with no items.
     public static readonly ReadOnlyValueCollection<T> Empty = new(isReadOnly: true);
@@ -60,7 +60,6 @@ public class ReadOnlyValueCollection<T>
     /// Unsafely creates a <see cref="ReadOnlyValueCollection{T}"/> using the provided list as its backing store.
     /// This should only be done when the caller is the only holder of the list, and does not mutate it after constructing this collection.
     /// </summary>
-    [EditorBrowsable(EditorBrowsableState.Never)]
     internal ReadOnlyValueCollection(List<T> items)
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -109,7 +108,11 @@ public class ReadOnlyValueCollection<T>
 
     object ICollection.SyncRoot => this;
 
-    object? IList.this[int index] { get => this[index]; set => throw new NotSupportedException("Cannot change a read-only collection."); }
+    object? IList.this[int index]
+    {
+        get => this[index];
+        set => throw ReadOnlyGuard.Error();
+    }
 
     /// <summary>
     /// Returns a <see cref="ReadOnlySpan{T}"/> over the underlying storage of the collection.
@@ -121,28 +124,21 @@ public class ReadOnlyValueCollection<T>
 
     void ICollection<T>.Add(T item)
     {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only collection.");
-        }
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
 
         _items.Add(item); // JsonSerialization
     }
 
     void ICollection<T>.Clear()
     {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only collection.");
-        }
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
 
         _items.Clear(); // JsonSerialization
     }
 
     bool ICollection<T>.Remove(T item)
     {
-        ThrowHelper.ThrowNotSupportedException("Cannot remove items from a read-only collection.");
-        return false;
+        throw ReadOnlyGuard.Error();
     }
 
 #pragma warning restore CA1033 // Interface methods should be callable by child types
@@ -162,10 +158,7 @@ public class ReadOnlyValueCollection<T>
     /// <inheritdoc/>
     public virtual bool Equals(ReadOnlyValueCollection<T>? other)
     {
-        return other is not null
-            && (ReferenceEquals(this, other)
-                || (Count == other.Count
-                    && CollectionsMarshal.AsSpan(_items).SequenceEqual(CollectionsMarshal.AsSpan(other._items))));
+        return ReferenceEquals(this, other) || (other is not null && AsSpan().SequenceEqual(other.AsSpan()));
     }
 
     /// <inheritdoc/>
@@ -193,14 +186,7 @@ public class ReadOnlyValueCollection<T>
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        var hash = new HashCode();
-
-        foreach (var i in this)
-        {
-            hash.Add(i);
-        }
-
-        return hash.ToHashCode();
+        return ReadOnlyValueCollection.ContentHashCode(AsSpan());
     }
 
     /// <summary>
@@ -231,12 +217,12 @@ public class ReadOnlyValueCollection<T>
 
     int IList.Add(object? value)
     {
-        throw new NotSupportedException("Cannot change a read-only collection.");
+        throw ReadOnlyGuard.Error();
     }
 
     void IList.Clear()
     {
-        throw new NotSupportedException("Cannot change a read-only collection.");
+        throw ReadOnlyGuard.Error();
     }
 
     bool IList.Contains(object? value) => ((IList)_items).Contains(value);
@@ -245,17 +231,17 @@ public class ReadOnlyValueCollection<T>
 
     void IList.Insert(int index, object? value)
     {
-        throw new NotSupportedException("Cannot change a read-only collection.");
+        throw ReadOnlyGuard.Error();
     }
 
     void IList.Remove(object? value)
     {
-        throw new NotSupportedException("Cannot change a read-only collection.");
+        throw ReadOnlyGuard.Error();
     }
 
     void IList.RemoveAt(int index)
     {
-        throw new NotSupportedException("Cannot change a read-only collection.");
+        throw ReadOnlyGuard.Error();
     }
 
     void ICollection.CopyTo(Array array, int index)

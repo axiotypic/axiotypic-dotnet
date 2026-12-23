@@ -20,7 +20,7 @@ public sealed class ValueDictionary<TKey, TValue>
     where TKey : notnull
 {
     /// <summary>
-    /// An empty <see cref="ValueDictionary{TKey, TValue}"/>.
+    /// An empty <see cref="ValueDictionary{TKey, TValue}"/> that every caller shares and that rejects changes.
     /// </summary>
     public static readonly ValueDictionary<TKey, TValue> Empty = new(isReadOnly: true);
 
@@ -48,9 +48,8 @@ public sealed class ValueDictionary<TKey, TValue>
     /// <remarks>Lookups use the default comparer, whatever comparer the source has.</remarks>
     public ValueDictionary(IEnumerable<KeyValuePair<TKey, TValue>> collection)
     {
-#pragma warning disable IDE0028 // Simplify collection initialization
-        _inner = new(collection);
-#pragma warning restore IDE0028 // Simplify collection initialization
+        ArgumentNullException.ThrowIfNull(collection);
+        _inner = new(BackingDictionary.Find(collection) ?? collection);
     }
 
     /// <summary>
@@ -58,11 +57,8 @@ public sealed class ValueDictionary<TKey, TValue>
     /// </summary>
     /// <remarks>Lookups use the default comparer, whatever comparer the source has.</remarks>
     public ValueDictionary(IDictionary<TKey, TValue> source)
+        : this((source ?? throw new ArgumentNullException(nameof(source))).AsEnumerable())
     {
-#pragma warning disable IDE0028 // Simplify collection initialization
-        _inner = new(source);
-#pragma warning restore IDE0028 // Simplify collection initialization
-
     }
 
     /// <inheritdoc/>
@@ -71,7 +67,7 @@ public sealed class ValueDictionary<TKey, TValue>
         get => _inner[key];
         set
         {
-            EnsureNotReadOnly();
+            ReadOnlyGuard.ThrowIf(_isReadOnly);
             _inner[key] = value;
         }
     }
@@ -93,31 +89,23 @@ public sealed class ValueDictionary<TKey, TValue>
     /// <inheritdoc/>
     public bool IsReadOnly => _isReadOnly;
 
-    private void EnsureNotReadOnly()
-    {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only dictionary.");
-        }
-    }
-
     /// <inheritdoc/>
     public void Add(TKey key, TValue value)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _inner.Add(key, value);
     }
 
     void ICollection<KeyValuePair<TKey, TValue>>.Add(KeyValuePair<TKey, TValue> item)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         ((IDictionary<TKey, TValue>)_inner).Add(item);
     }
 
     /// <inheritdoc/>
     public void Clear()
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _inner.Clear();
     }
 
@@ -160,7 +148,7 @@ public sealed class ValueDictionary<TKey, TValue>
     /// </summary>
     public static bool operator ==(ValueDictionary<TKey, TValue>? left, ValueDictionary<TKey, TValue>? right)
     {
-        return DictionaryEqualityComparer<TKey, TValue>.Default.Equals((IDictionary<TKey, TValue>?)left, right);
+        return left?.Equals(right) ?? right is null;
     }
 
     /// <summary>
@@ -168,7 +156,7 @@ public sealed class ValueDictionary<TKey, TValue>
     /// </summary>
     public static bool operator !=(ValueDictionary<TKey, TValue>? left, ValueDictionary<TKey, TValue>? right)
     {
-        return !DictionaryEqualityComparer<TKey, TValue>.Default.Equals((IDictionary<TKey, TValue>?)left, right);
+        return !(left == right);
     }
 
     /// <inheritdoc/>
@@ -186,13 +174,13 @@ public sealed class ValueDictionary<TKey, TValue>
     /// <inheritdoc/>
     public bool Remove(TKey key)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return _inner.Remove(key);
     }
 
     bool ICollection<KeyValuePair<TKey, TValue>>.Remove(KeyValuePair<TKey, TValue> item)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return ((ICollection<KeyValuePair<TKey, TValue>>)_inner).Remove(item);
     }
 

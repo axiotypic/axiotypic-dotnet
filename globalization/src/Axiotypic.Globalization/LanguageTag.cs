@@ -8,7 +8,6 @@ using System.Text.Json.Serialization;
 using Axiotypic.Hashing;
 using Axiotypic.Values;
 using Axiotypic.Values.Text.Json.Serialization;
-using CommunityToolkit.HighPerformance.Buffers;
 
 namespace Axiotypic.Globalization;
 
@@ -197,12 +196,6 @@ public readonly partial struct LanguageTag
     public override int GetHashCode()
     {
         return AsciiStringComparer.IgnoreCase.GetHashCode(_value);
-    }
-
-    // The value generator calls this method when formatting a tag.
-    private static string GetString(ReadOnlySpan<char> s)
-    {
-        return LanguageTagStringPool.Shared.GetOrAdd(s);
     }
 
     /// <summary>
@@ -437,14 +430,6 @@ public readonly partial struct LanguageTag
         var span = _value.AsSpan();
         var index = span.IndexOf((AsciiChar)'-');
         return index is < 0 or 1 ? this : new(_value[..index], true);
-    }
-
-    /// <summary>
-    /// A shared pool for caching strings created by <see cref="LanguageTag"/>.
-    /// </summary>
-    private static class LanguageTagStringPool
-    {
-        public static readonly StringPool Shared = new(128);
     }
 
     /// <summary>The language tag <c>en</c> (English).</summary>
