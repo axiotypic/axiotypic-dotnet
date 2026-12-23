@@ -75,6 +75,66 @@ public class UnicodeDataTests
         AssertEveryScalar(scalar => expected[scalar] is "Mn" or "Mc" or "Me", UnicodeLookup.IsMark);
     }
 
+    [Fact]
+    public void DecompositionMatchesUnicodeForEveryCharacter()
+    {
+        // The file lists every character that any normalization form changes, and a few of them twice.
+        var expected = UnicodeDataFile.ReadLines("NormalizationTest.txt")
+            .Where(fields => fields.Length > 4 && fields[0].Split(' ').Length == 1)
+            .DistinctBy(fields => fields[0])
+            .ToDictionary(fields => UnicodeDataFile.ParseText(fields[0]), fields => UnicodeDataFile.ParseText(fields[2]));
+        Assert.True(expected.Count > 17_000);
+
+        AssertEveryScalar(
+            scalar =>
+            {
+                var text = char.ConvertFromUtf32((int)scalar);
+                return expected.GetValueOrDefault(text, text);
+            },
+            scalar =>
+            {
+                Span<uint> parts = stackalloc uint[UnicodeLookup.MaxParts];
+                return string.Concat(
+                    parts[..UnicodeLookup.Decompose(scalar, parts)].ToArray().Select(part => char.ConvertFromUtf32((int)part)));
+            });
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void ScriptMatchesUnicodeForEveryCharacter()
+    {
+        var codes = UnicodeDataFile.ReadLines("PropertyValueAliases.txt")
+            .Where(fields => fields[0] == "sc")
+            .ToDictionary(fields => fields[2], fields => fields[1]);
+        var expected = UnicodeDataFile.ReadProperty("Scripts.txt", "Unknown");
+
+        // A character that inherits its script has none to inherit when it stands alone.
+        AssertEveryScalar(
+            scalar => codes[expected[scalar]] is var code && code == "Zinh" ? "Zyyy" : code,
+            scalar => Assert.Single(UnicodeLookup.SplitScripts(char.ConvertFromUtf32((int)scalar))).Script);
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void ACharacterStaysInARunOnlyIfItsScriptAllows()
+    {
+        var scripts = UnicodeDataFile.ReadProperty("Scripts.txt", "Unknown");
+        var extensions = UnicodeDataFile.ReadProperty("ScriptExtensions.txt", "");
+
+        // A character in the same grapheme, such as a mark, stays with its letter whatever its script.
+        AssertEveryScalar(
+            scalar => UnicodeLookup.GetGraphemeLength(AfterLatin(scalar)) > 1
+                || (extensions[scalar].Length > 0
+                    ? extensions[scalar].Split(' ').Contains("Latn")
+                    : scripts[scalar] is "Latin" or "Common" or "Inherited"),
+            scalar => UnicodeLookup.SplitScripts(AfterLatin(scalar)).Count == 1);
+
+        static string AfterLatin(uint scalar)
+        {
+            return "a" + char.ConvertFromUtf32((int)scalar);
+        }
+    }
+
     private static void AssertEveryScalar<T>(Func<uint, T> expected, Func<uint, T> actual)
     {
         var count = 0;
