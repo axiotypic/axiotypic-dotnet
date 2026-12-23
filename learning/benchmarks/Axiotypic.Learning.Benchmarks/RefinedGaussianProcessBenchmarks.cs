@@ -49,4 +49,8 @@ public class RefinedGaussianProcessBenchmarks
     /// <summary>Predict again from the covariances that the model has kept.</summary>
     [Benchmark]
     public GaussianMarginals PredictLatent() => _model.PredictLatent(_query);
+
+    /// <summary>Predict the covariances between the points as well.</summary>
+    [Benchmark]
+    public JointGaussianPrediction PredictJointLatent() => _model.PredictJointLatent(_query);
 }

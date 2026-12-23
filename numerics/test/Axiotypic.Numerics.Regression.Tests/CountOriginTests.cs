@@ -22,8 +22,7 @@ public sealed class CountOriginTests
         var design = new DesignMatrixBuilder().Intercept().Continuous("year", years)
             .Continuous("square", years.Select(year => year * year).ToArray()).Build();
         int[] events = [12, 15, 11, 14, 18, 13, 17, 16, 21, 15, 19, 18, 23, 20, 19, 24, 26, 22, 25, 27, 24];
-        var fit = GeneralizedLinearModel.FitPoisson(new RegressionSpec(design, Response.Poisson(events), Link.Log));
-        Assert.Equal(FitStatus.Success, fit.Status);
+        var fit = GeneralizedLinearModel.FitPoisson(new RegressionSpec(design, Response.Poisson(events), Link.Log)).GetFitOrThrow();
         double[] expected = [-2211.4376182572059, 2.1664923697868617, -0.0005297573697223787];
         double[] errors = [6305.1670808050982, 6.272150882022597, 0.0015598159618007357];
         for (var i = 0; i < expected.Length; i++)
@@ -78,7 +77,7 @@ public sealed class CountOriginTests
         {
             var design = new DesignMatrixBuilder().Intercept()
                 .Continuous("date", Enumerable.Range(first, events.Length).ToArray()).Build();
-            var fit = GeneralizedLinearModel.Fit(new RegressionSpec(design, Response.Poisson(events), Link.Log));
+            var fit = GeneralizedLinearModel.Fit(new RegressionSpec(design, Response.Poisson(events), Link.Log)).GetFitOrThrow();
             return PairsBootstrap.ConfidenceIntervals(fit, 999, 21,
                 cancellationToken: TestContext.Current.CancellationToken);
         }
@@ -94,11 +93,11 @@ public sealed class CountOriginTests
         // Every outcome is zero below the origin and one from it onwards.
         double[] split = [0, 0, 0, 1, 1, 1, 1, 1];
         double[] missing = [0, 0, 0, 1, 1, 1, 1, double.NaN];
-        Assert.Equal(FitStatus.MissingData, Fit(aliased, Response.Bernoulli<double>(missing)).Status);
-        Assert.Equal(FitStatus.RankDeficient, Fit(aliased, Response.Bernoulli<double>(split)).Status);
-        Assert.Equal(FitStatus.RankDeficient, Fit(aliased, Response.Poisson(new int[8])).Status);
-        Assert.Equal(FitStatus.Separated, Fit(single, Response.Bernoulli<double>(split)).Status);
-        Assert.Equal(FitStatus.Separated, Fit(single, Response.Poisson(new int[8])).Status);
+        Assert.IsType<MissingData>(Fit(aliased, Response.Bernoulli<double>(missing)).Value);
+        Assert.IsType<RankDeficient>(Fit(aliased, Response.Bernoulli<double>(split)).Value);
+        Assert.IsType<RankDeficient>(Fit(aliased, Response.Poisson(new int[8])).Value);
+        Assert.IsType<Separated>(Fit(single, Response.Bernoulli<double>(split)).Value);
+        Assert.IsType<Separated>(Fit(single, Response.Poisson(new int[8])).Value);
     }
 
     [Fact]
@@ -110,20 +109,19 @@ public sealed class CountOriginTests
         var design = new DesignMatrixBuilder().Intercept().Categorical("g", groups, [0, 1, 2])
             .Continuous("x", Enumerable.Range(0, N).Select(i => 50 + i * 7 % 41 / 2.0).ToArray()).Build();
         var events = groups.Select((group, i) => group == 2 ? 0 : i * 11 % 5).ToArray();
-        Assert.Equal(FitStatus.Separated, Fit(design, Response.Poisson(events)).Status);
-        Assert.Equal(FitStatus.Separated, Fit(design, Response.Binomial(events, 4)).Status);
+        Assert.IsType<Separated>(Fit(design, Response.Poisson(events)).Value);
+        Assert.IsType<Separated>(Fit(design, Response.Binomial(events, 4)).Value);
     }
 
     private static double[] Shifted(double origin) =>
         Enumerable.Range(-3, s_counts.Length).Select(value => origin + value).ToArray();
 
-    private static RegressionFit Fit(DesignMatrix design, Response response) => GeneralizedLinearModel.Fit(
+    private static FitResult<RegressionFit> Fit(DesignMatrix design, Response response) => GeneralizedLinearModel.Fit(
         new RegressionSpec(design, response, response is PoissonResponse ? Link.Log : Link.Logit));
 
     private static void CheckSlope(DesignMatrix design, Response response, double slope, double error)
     {
-        var fit = Fit(design, response);
-        Assert.Equal(FitStatus.Success, fit.Status);
+        var fit = Fit(design, response).GetFitOrThrow();
         var estimate = fit.Estimate(Contrast.ForTerm(fit.Schema.Term("x")))[0];
         Assert.Equal(slope, estimate.Estimate, 1e-8);
         Assert.Equal(error, estimate.StandardError, 1e-8);

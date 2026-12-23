@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Values.Generators.Model;
 
-internal sealed record DivisibleValueTypeGenerationSpec : AddableValueTypeSpec
+internal sealed record DivisibleValueTypeSpec : AddableValueTypeSpec
 {
     public bool UseGenericMultiply { get; set; }
 

@@ -79,39 +79,14 @@ public sealed class UnitOfLength : UnitOfMeasure<double>, IRepeatableHash64
     /// <returns><see langword="true"/> if a matching unit was found; otherwise, <see langword="false"/>.</returns>
     public static bool TryParse(ReadOnlySpan<char> abbreviation, [NotNullWhen(true)] out UnitOfLength? unitOfLength)
     {
-        unitOfLength = null;
-        var trimmed = abbreviation.Trim();
-
-        switch (trimmed.Length)
+        unitOfLength = abbreviation.Trim() switch
         {
-            case 2 when trimmed[0] == 'm' && trimmed[1] == 'm':
-                unitOfLength = Millimeter;
-                break;
-            case 2 when trimmed[0] == 'c' && trimmed[1] == 'm':
-                unitOfLength = Centimeter;
-                break;
-            case 2:
-            {
-                if (trimmed[0] == 'k' && trimmed[1] == 'm')
-                {
-                    unitOfLength = Kilometer;
-                }
-
-                break;
-            }
-            case 1:
-            {
-                if (trimmed[0] == 'm')
-                {
-                    unitOfLength = Meter;
-                }
-
-                break;
-            }
-
-            default:
-                break;
-        }
+            "mm" => Millimeter,
+            "cm" => Centimeter,
+            "m" => Meter,
+            "km" => Kilometer,
+            _ => null,
+        };
 
         return unitOfLength is not null;
     }
@@ -128,10 +103,7 @@ public sealed class UnitOfLength : UnitOfMeasure<double>, IRepeatableHash64
             "millimeter" => "millimetre",
             _ => Name,
         };
-        var h0 = RepeatableHash64Provider.Default.GetRepeatableHashCode(BaseUnits);
-        var h1 = RepeatableHash64Provider.Default.GetRepeatableHashCode(Abbreviation);
-        var h2 = RepeatableHash64Provider.Default.GetRepeatableHashCode(name);
-        return RepeatableHash64Provider.Default.CombineHashCodes(h0, h1, h2);
+
+        return UnitOfMeasureHash.Combine(this, name);
     }
 }
-

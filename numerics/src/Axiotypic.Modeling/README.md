@@ -1,8 +1,14 @@
 # Axiotypic.Modeling
 
 Build an immutable design from spans or typed Numerics series. Keep the resulting schema to encode
-prediction data with the original column order, centers, scales and category rules. The development project
-has packaging disabled. Gaussian, binomial and Poisson responses, fixed offsets and contrasts work from source.
+prediction data with the original column order, centers, scales and category rules. Gaussian, binomial and
+Poisson responses, fixed offsets and contrasts are available.
+
+Releases after 0.20.0 include this package.
+
+You can [save a schema](#save-and-load-a-schema) and load it in a later run. A fit from
+[Regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md)
+cannot be saved yet. To use one in a later run, keep the training data and fit the model again.
 
 ## Build a design
 

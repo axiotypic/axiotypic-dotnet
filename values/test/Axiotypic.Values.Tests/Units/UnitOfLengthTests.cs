@@ -44,6 +44,19 @@ public class UnitOfLengthTests
         Assert.Equal(UnitOfLength.Kilometer, unit);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("M")]
+    [InlineData("KM")]
+    [InlineData("mmm")]
+    [InlineData("k m")]
+    public void TryParse_WithUnknownAbbreviation_ShouldReturnFalseAndNullUnit(string value)
+    {
+        Assert.False(UnitOfLength.TryParse(value, out var unit));
+        Assert.Null(unit);
+    }
+
     [Fact]
     public void InterfaceBaseUnitOfMeasure_returns_base_unit()
     {

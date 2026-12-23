@@ -27,7 +27,7 @@ public interface IUnitOfMeasure<T>
     string Abbreviation { get; }
 
     /// <summary>
-    /// Gets the base unit of measure (where <see cref="BaseUnits"/> typically equals 1).
+    /// Gets the unit that <see cref="BaseUnits"/> counts. Its own <see cref="BaseUnits"/> is 1.
     /// </summary>
     IUnitOfMeasure<T> BaseUnitOfMeasure { get; }
 }

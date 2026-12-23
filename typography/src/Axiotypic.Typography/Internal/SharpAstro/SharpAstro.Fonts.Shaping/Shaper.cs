@@ -20,8 +20,8 @@ namespace Axiotypic.Typography.Internal.SharpAstro;
 /// context). Two shapers select by script: <see cref="ArabicShaper"/> for <c>arab</c> (cursive
 /// joining → positional forms) and <see cref="DefaultShaper"/> for everything else (Latin, Greek,
 /// Cyrillic, CJK, and RTL Hebrew). RTL runs are bracket-mirrored and reversed into visual
-/// order. There is no normalization pass: NFC input is assumed and marks are reordered by
-/// canonical combining class, but nothing is composed/decomposed.</para>
+/// order. There is no normalization pass: marks are reordered by canonical combining class, but
+/// nothing is composed/decomposed. <see cref="MappedRun"/> does that before shaping.</para>
 /// </summary>
 internal static class Shaper
 {
@@ -31,9 +31,9 @@ internal static class Shaper
 
     /// <summary>
     /// Shape one single-script, single-direction run in place. The buffer must have been filled
-    /// with <see cref="ShapeBuffer.AddText"/>; on return it holds glyph ids (visual order for
-    /// RTL), clusters, and position deltas in font units. <paramref name="plan"/> holds the lookups
-    /// to run, resolved from <paramref name="font"/> for the run's script.
+    /// with <see cref="MappedRun.AddTo"/> or <see cref="ShapeBuffer.AddText"/>; on return it holds
+    /// glyph ids (visual order for RTL), clusters, and position deltas in font units.
+    /// <paramref name="plan"/> holds the lookups to run, resolved from <paramref name="font"/> for the run's script.
     /// </summary>
     /// <exception cref="InvalidDataException">The font asks for far more work than the text needs. The buffer then
     /// holds a partial result: clear it before using it again.</exception>

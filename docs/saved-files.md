@@ -1,8 +1,8 @@
 # Rules for saved files
 
-Four libraries will save a model to a file: design schemas in Modeling, fits in Regression, draws in Bayesian and
-pipelines in Learning. This page gives them one set of rules. A saved file outlives the program that wrote it, so each
-rule takes the simple choice that a later version can extend.
+Four libraries save a model to a file, or will do so: design schemas in Modeling, fits in Regression, draws in Bayesian
+and pipelines in Learning. This page gives them one set of rules. A saved file outlives the program that wrote it, so
+each rule takes the simple choice that a later version can extend.
 
 Four tasks write the code:
 
@@ -308,7 +308,7 @@ The documentation must say so. With few rows, `derived` values can reveal the ro
 - **Only registered types load.** In version 1 the list is part of the library, and applications cannot add to it.
   Saving an application's own step or model fails.
 - **No functions are saved.** A caller who used one, such as an F# prediction function, supplies it again.
-- Use `JsonDocument` and `Utf8JsonWriter`, not reflection-based serialization. A trimmed or [Native
+- Use `JsonElement` and `Utf8JsonWriter`, not reflection-based serialization. A trimmed or [Native
   AOT](https://learn.microsoft.com/dotnet/core/deploying/native-aot/) program can then read a file. A trial program
   that wrote and read this layout gave the same results with and without Native AOT on Linux x64, and no warnings.
 

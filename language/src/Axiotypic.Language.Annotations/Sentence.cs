@@ -1,9 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Text.Unicode;
 using Axiotypic.Collections.Generic;
 using Axiotypic.Globalization;
 using Axiotypic.Hashing;
@@ -13,12 +13,16 @@ namespace Axiotypic.Language.Annotations;
 /// <summary>
 /// A linguistically-annotated sentence, composed of one or more <see cref="Token"/>s.
 /// </summary>
-public record Sentence : ISpanFormattable, IRepeatableHash64
+/// <remarks>
+/// <see cref="Id"/>, <see cref="DocumentId"/>, <see cref="Text"/> and <see cref="Comments"/> refuse half of a surrogate
+/// pair with an <see cref="ArgumentException"/>.
+/// </remarks>
+public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
 {
     private ReadOnlyValueCollection<Word>? _words;
 
     /// <summary>
-    /// The 1-based index of the sentence within its document.
+    /// The 1-based index of the sentence within its document. CoNLL-U does not hold it, so the reader leaves it at 1.
     /// </summary>
     [JsonPropertyName("index")]
     public int Index { get; init; } = 1;
@@ -28,13 +32,13 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     /// when there is none.
     /// </summary>
     [JsonPropertyName("sent_id")]
-    public string? Id { get; init; }
+    public string? Id { get; init => field = SurrogatePairs.ThrowIfIncomplete(value); }
 
     /// <summary>
-    /// The optional identifier of the containing document.
+    /// The optional identifier of the containing document. The CoNLL-U reader and writer ignore it.
     /// </summary>
     [JsonPropertyName("doc_id")]
-    public string? DocumentId { get; init; }
+    public string? DocumentId { get; init => field = SurrogatePairs.ThrowIfIncomplete(value); }
 
     /// <summary>
     /// The optional language of the sentence.
@@ -46,10 +50,11 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     /// The text of the sentence.
     /// </summary>
     [JsonPropertyName("text")]
-    public required string Text { get; init => field = value ?? ""; } = "";
+    public required string Text { get; init => field = SurrogatePairs.ThrowIfIncomplete(value) ?? ""; } = "";
 
     /// <summary>
-    /// The tokens that make up the sentence.
+    /// The tokens that make up the sentence. The collection refuses edits. To change the tokens, copy the sentence
+    /// with <c>sentence with { Tokens = [...] }</c>.
     /// </summary>
     [JsonPropertyName("tokens")]
     public required ReadOnlyValueCollection<Token> Tokens
@@ -57,7 +62,8 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
         get;
         init
         {
-            field = NonNullItems.OrEmpty(value);
+            // An edit would leave Words out of date.
+            field = FixedValueCollection<Token>.From(NonNullItems.OrEmpty(value));
             // A record copy can inherit a populated cache from its source.
             _words = null;
         }
@@ -77,7 +83,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
                 return words;
             }
 
-            words = [.. Tokens.SelectMany(t => t.Words)];
+            words = new FixedValueCollection<Word>([.. Tokens.SelectMany(t => t.Words)]);
             return Interlocked.CompareExchange(ref _words, words, null) ?? words;
         }
     }
@@ -90,7 +96,19 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     /// and <see cref="Text"/>. The writer skips a comment here that would repeat one of them.
     /// </remarks>
     [JsonPropertyName("comments")]
-    public required ReadOnlyValueCollection<string> Comments { get; init => field = NonNullItems.OrEmpty(value); } = [];
+    public required ReadOnlyValueCollection<string> Comments
+    {
+        get;
+        init
+        {
+            field = NonNullItems.OrEmpty(value);
+
+            foreach (var comment in field)
+            {
+                _ = SurrogatePairs.ThrowIfIncomplete(comment, nameof(value));
+            }
+        }
+    } = [];
 
     /// <inheritdoc/>
     public virtual bool Equals(Sentence? other)
@@ -138,51 +156,9 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     /// <inheritdoc/>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        var buffer = ArrayPool<char>.Shared.Rent(GetCharCount());
-
-        try
-        {
-            if (TryFormat(buffer, out var charsWritten, default, default))
-            {
-                return new(buffer, 0, charsWritten);
-            }
-            else
-            {
-                ThrowHelper.ThrowFormatException("Failed to format sentence.");
-                return string.Empty;
-            }
-        }
-        finally
-        {
-            ArrayPool<char>.Shared.Return(buffer);
-        }
-    }
-
-    internal int GetCharCount()
-    {
-        var count = SentIdPrefix.Length
-            + (Id?.Length ?? ConlluText.GetCharCount(Index))
-            + 1
-            + TextPrefix.Length
-            + Text.Length
-            + 1
-            + 1;
-
-        if (Language is not null)
-        {
-            count += LangPrefix.Length
-                + Language.Value.Length
-                + 1;
-        }
-
-        count += OtherComments.Sum(c => c.Length + 1);
-
-        foreach (var token in Tokens)
-        {
-            count += token.GetCharCount() + 1;
-        }
-
-        return count;
+        const int estimatedRowCharCount = 80;
+        var charCount = Text.Length + Comments.Sum(c => c.Length + 1) + (Tokens.Count * estimatedRowCharCount);
+        return ConlluText.Format(this, charCount: charCount);
     }
 
     private IEnumerable<string> OtherComments => Comments.Where(c =>
@@ -205,6 +181,22 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
 
         value = default;
         return false;
+    }
+
+#pragma warning disable CA1033 // Only the serializer calls this, so a derived type does not need it.
+    void IJsonOnSerializing.OnSerializing()
+    {
+        ThrowIfACommentHasHalfASurrogatePair();
+    }
+#pragma warning restore CA1033
+
+    // An edit through ICollection skips the check of the property.
+    private void ThrowIfACommentHasHalfASurrogatePair()
+    {
+        if (Comments.Any(c => !Utf16.IsValid(c)))
+        {
+            throw new FormatException(SurrogatePairs.ErrorMessage);
+        }
     }
 
     private const string SentIdPrefix = "# sent_id = ";
@@ -230,6 +222,8 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
         {
             throw new FormatException("A comment must start with '#' and cannot contain a line break.");
         }
+
+        ThrowIfACommentHasHalfASurrogatePair();
 
         ThrowIfNotNumberedFromOne();
 
@@ -342,8 +336,11 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
         LanguageTag? language = null;
         string? text = null;
         var comments = new List<string>();
-        var rows = new List<string>();
-        var rowLines = new List<int>();
+        var tokens = new List<Token>();
+        var tokenBuilder = new ConlluTokenBuilder();
+        var tokenRow = ReadOnlySpan<char>.Empty; // the first row of the token
+        var tokenLineNumber = 0;
+        var nextIndex = 1;
         var lineNumber = 0;
         var hasRows = false;
         var hasEnded = false;
@@ -370,16 +367,44 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
                 hasRows = true;
 
                 // A tab before the first field means that the ID is empty, so count it.
-                if (line.Count('\t') != 9)
+                if (!ConlluText.HasTenFields(line))
                 {
                     line = untrimmed;
                 }
 
-                if (!IsEmptyNode(line))
+                if (IsEmptyNode(line))
                 {
-                    rows.Add(line.ToString());
-                    rowLines.Add(lineNumber);
+                    continue;
                 }
+
+                if (!tokenBuilder.IsIncomplete)
+                {
+                    tokenRow = line;
+                    tokenLineNumber = lineNumber;
+                }
+
+                if (!tokenBuilder.TryAdd(line, out var token, out var error))
+                {
+                    throw CreateLineException(lineNumber, error.Describe(line));
+                }
+
+                if (token is null)
+                {
+                    continue;
+                }
+
+                if (token.Words[0].Index != nextIndex)
+                {
+                    error = new(ConlluError.IdField, ExpectedWord: nextIndex);
+                    throw CreateLineException(tokenLineNumber, error.Describe(tokenRow));
+                }
+
+                tokens.Add(token);
+                nextIndex += token.Words.Count;
+            }
+            else if (!Utf16.IsValid(line))
+            {
+                throw CreateLineException(lineNumber, SurrogatePairs.ErrorMessage);
             }
             else if (TryReadComment(line, "sent_id", out var value))
             {
@@ -401,26 +426,29 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
             }
         }
 
-        var tokens = ParseTokens([.. rows], rowLines).ToArray();
+        if (tokenBuilder.IsIncomplete)
+        {
+            throw CreateLineException(tokenLineNumber, tokenBuilder.MissingWordError.Describe(tokenRow));
+        }
 
         return new Sentence
         {
             Id = id,
             Language = language,
             Text = text ?? JoinTokens(tokens),
-            Tokens = [.. tokens],
-            Comments = [.. comments]
+            Tokens = new FixedValueCollection<Token>(tokens),
+            Comments = comments.Count == 0 ? [] : ReadOnlyValueCollection.CreateUnsafe(comments)
         };
     }
 
     private static bool IsEmptyNode(ReadOnlySpan<char> row)
     {
-        return row.Count('\t') == 9
-            && TokenIndex.TryParse(row[..row.IndexOf('\t')], CultureInfo.InvariantCulture, out var index)
+        return ConlluText.HasTenFields(row)
+            && TokenIndex.TryParse(new ConlluRowReader(row).Next, CultureInfo.InvariantCulture, out var index)
             && index.IsEmptyNode;
     }
 
-    private static string JoinTokens(Token[] tokens)
+    private static string JoinTokens(List<Token> tokens)
     {
         var text = new StringBuilder();
         var separator = "";
@@ -439,40 +467,5 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     private static FormatException CreateLineException(int lineNumber, string message)
     {
         return new(string.Create(CultureInfo.InvariantCulture, $"Line {lineNumber}: {message}"));
-    }
-
-    private static IEnumerable<Token> ParseTokens(string[] lines, List<int> lineNumbers)
-    {
-        var nextIndex = 1;
-
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var firstRow = i;
-            var line = lines[i];
-            var tabIndex = line.IndexOf('\t', StringComparison.Ordinal);
-            if (tabIndex > 0
-                && TokenIndex.TryParse(line.AsSpan(0, tabIndex), CultureInfo.InvariantCulture, out var tokenIndex)
-                && tokenIndex.IsMultiwordIndex)
-            {
-                // If too few rows are left, the token parser reports the word that is missing.
-                var wordCount = (int)Math.Min((long)tokenIndex.End - tokenIndex.Start + 1, lines.Length - 1 - i);
-                line = string.Join('\n', lines.AsSpan(i, wordCount + 1));
-                i += wordCount;
-            }
-
-            if (!Token.TryParse(line, CultureInfo.InvariantCulture, out var token, out var error))
-            {
-                throw CreateLineException(lineNumbers[firstRow + error.Line], error.Describe(line));
-            }
-
-            if (token.Words[0].Index != nextIndex)
-            {
-                error = new(ConlluFieldIndex.Id, ExpectedWord: nextIndex);
-                throw CreateLineException(lineNumbers[firstRow], error.Describe(line));
-            }
-
-            nextIndex += token.Words.Count;
-            yield return token;
-        }
     }
 }

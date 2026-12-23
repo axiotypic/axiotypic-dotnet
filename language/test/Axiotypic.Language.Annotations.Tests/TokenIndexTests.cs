@@ -66,6 +66,12 @@ public class TokenIndexTests
     [InlineData("1. 2")]
     [InlineData("1-2-3")]
     [InlineData("1.2.3")]
+    [InlineData("1.2-3")]
+    [InlineData("1-2.3")]
+    [InlineData("1\0")]
+    [InlineData("1-2\0")]
+    [InlineData("1.2\0")]
+    [InlineData("\u0661")]
     public void TryParse_WithOutOfRangeOrMalformedInput_ReturnsFalseWithoutThrowing(string input)
     {
         var result = TokenIndex.TryParse(input, CultureInfo.InvariantCulture, out var actual);
@@ -178,7 +184,9 @@ public class TokenIndexTests
     [Fact]
     public void CannotCombineARangeWithAnEmptyNode()
     {
-        Assert.Throws<ArgumentException>(() => new TokenIndex(1, 2, emptyId: 1));
+        var exception = Assert.Throws<ArgumentException>("end", () => new TokenIndex(1, 2, emptyId: 1));
+        Assert.StartsWith("An index cannot have both a range and an empty-node number.", exception.Message, StringComparison.Ordinal);
+
         var node = new TokenIndex(2, 2, emptyId: 1);
         Assert.Equal(node, TokenIndex.ParseInvariant(node.ToString()));
     }

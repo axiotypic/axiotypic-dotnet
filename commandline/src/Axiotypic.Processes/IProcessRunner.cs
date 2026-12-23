@@ -20,8 +20,8 @@ public interface IProcessRunner
     /// <returns>The exit code and the lines. A nonzero exit code is a result, not an exception.</returns>
     /// <exception cref="ProgramNotFoundException">There is no such program.</exception>
     /// <exception cref="ProcessStartException">The program is there, but could not be started.</exception>
-    /// <exception cref="ProcessTimeoutException">The program ran for longer than <see cref="ProcessCommand.Timeout"/>. The
-    /// exception has the output so far.</exception>
+    /// <exception cref="ProcessTimeoutException">The run took longer than <see cref="ProcessCommand.Timeout"/>. The exception
+    /// has the output so far.</exception>
     /// <exception cref="ProcessCanceledException">The run was canceled after the program had started. The exception has the
     /// output so far.</exception>
     /// <exception cref="ProcessStopException">Reading the output failed, or a function in the command threw, and something
@@ -41,9 +41,15 @@ public interface IProcessRunner
     /// <summary>Runs a program that writes straight to the terminal, or to wherever this program's own output goes.</summary>
     /// <param name="command">What to run, and how. It cannot have an <see cref="ProcessCommand.OnLine"/> or a
     /// <see cref="ProcessCommand.Redact"/>, because nothing reads the output.</param>
-    /// <param name="cancellationToken">Stops the program and everything that it started.</param>
+    /// <param name="cancellationToken">Stops the program and what it started. On Linux and macOS, it does not reach a program
+    /// whose parent has ended.</param>
     /// <returns>The exit code.</returns>
-    /// <inheritdoc cref="RunAsync" path="/exception"/>
+    /// <exception cref="ProgramNotFoundException">There is no such program.</exception>
+    /// <exception cref="ProcessStartException">The program is there, but could not be started.</exception>
+    /// <exception cref="ProcessTimeoutException">The program ran for longer than
+    /// <see cref="ProcessCommand.Timeout"/>.</exception>
+    /// <exception cref="ProcessCanceledException">The run was canceled after the program had started.</exception>
+    /// <exception cref="OperationCanceledException">The run was canceled before the program had started.</exception>
     /// <exception cref="ArgumentException"><paramref name="command"/> has a function that works on lines.</exception>
     Task<ProcessResult> RunInTerminalAsync(ProcessCommand command, CancellationToken cancellationToken = default);
 }

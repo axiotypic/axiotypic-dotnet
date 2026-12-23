@@ -19,7 +19,7 @@ public sealed class PairsBootstrapTests
         var offset = Offset.Fixed(x);
         var values = x.Select(v => 4 + 3 * v + v % 3).ToArray();
         var spec = new RegressionSpec(design, Response.Gaussian(values), Link.Identity, offset);
-        var fit = GeneralizedLinearModel.Fit(spec);
+        var fit = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
         var contrast = Contrast.Stack(Contrast.ForColumn(fit.Schema.Columns[0]), Contrast.Difference(design, 15, 0));
         var joint = PairsBootstrap.ConfidenceIntervals(fit, 199, 64, contrast, method: method, maxDegreeOfParallelism: 4,
             cancellationToken: token);
@@ -80,7 +80,7 @@ public sealed class PairsBootstrapTests
         var rate = new RegressionSpec(design, Response.Poisson(counts), Link.Log, Offset.LogExposure<int>(sizes));
         foreach (var spec in new[] { logit, rate })
         {
-            var fit = GeneralizedLinearModel.Fit(spec);
+            var fit = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
             var result = PairsBootstrap.ConfidenceIntervals(fit, 199, 37, method: method, cancellationToken: token);
             Assert.Equal(0, result.Failed);
             Assert.Equal(0, result.FailedJackknife);
@@ -114,7 +114,7 @@ public sealed class PairsBootstrapTests
         var design = new DesignMatrixBuilder().Intercept()
             .Categorical<string>("g", ["a", "a", "a", "b"], levels: ["a", "b"], coding: Coding.Treatment("a")).Build();
         var spec = new RegressionSpec(design, Response.Gaussian([1, 2, 3, 6]), Link.Identity);
-        var fit = GeneralizedLinearModel.Fit(spec);
+        var fit = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
         var result = PairsBootstrap.ConfidenceIntervals(fit, 100, 282,
             method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(100, result.Replicates.Count);
@@ -132,7 +132,7 @@ public sealed class PairsBootstrapTests
     {
         var spec = new RegressionSpec(new DesignMatrixBuilder(4).Intercept().Build(),
             Response.Bernoulli([0, 0, 0, 1]), Link.Logit);
-        var result = PairsBootstrap.ConfidenceIntervals(GeneralizedLinearModel.Fit(spec), 100, 7,
+        var result = PairsBootstrap.ConfidenceIntervals(GeneralizedLinearModel.Fit(spec).GetFitOrThrow(), 100, 7,
             method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated,
             cancellationToken: TestContext.Current.CancellationToken);
         Assert.InRange(result.Failed, 1, 99);
@@ -148,7 +148,7 @@ public sealed class PairsBootstrapTests
         var token = TestContext.Current.CancellationToken;
         var spec = new RegressionSpec(new DesignMatrixBuilder(5).Intercept().Build(),
             Response.Gaussian([1, 3, 4, 7, 10]), Link.Identity);
-        var fit = GeneralizedLinearModel.Fit(spec);
+        var fit = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
         var both = PairsBootstrap.ConfidenceIntervals(fit, 99, 159, level: 0.9, cancellationToken: token);
         var greater = PairsBootstrap.ConfidenceIntervals(fit, 99, 159, level: 0.95,
             alternative: AlternativeHypothesis.Greater, cancellationToken: token);
@@ -162,7 +162,7 @@ public sealed class PairsBootstrapTests
         var token = TestContext.Current.CancellationToken;
         var design = new DesignMatrixBuilder(3).Intercept().Build();
         var spec = new RegressionSpec(design, Response.Gaussian([1, 2, 3]), Link.Identity);
-        var fit = GeneralizedLinearModel.Fit(spec);
+        var fit = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
         var wrong = Contrast.ForColumn(new DesignMatrixBuilder(3).Intercept().Build().Schema.Columns[0]);
         Assert.Throws<ArgumentException>("contrast", () =>
             PairsBootstrap.ConfidenceIntervals(fit, 10, 1, wrong, cancellationToken: token));

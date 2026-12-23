@@ -3,12 +3,12 @@
 
 namespace Axiotypic.Processes;
 
-/// <summary>Thrown when a program ran for too long and was stopped.</summary>
+/// <summary>Thrown when a run took longer than <see cref="ProcessCommand.Timeout"/> and had to be stopped.</summary>
 public sealed class ProcessTimeoutException : TimeoutException
 {
     /// <summary>Initializes an exception.</summary>
     /// <param name="result">The output so far, and whether everything was stopped.</param>
-    /// <param name="timeout">How long the program could run.</param>
+    /// <param name="timeout">How long the run could take.</param>
     public ProcessTimeoutException(ProcessResult result, TimeSpan timeout)
         : base(Stopped.Describe(result, $"did not end within {timeout:c}"))
     {
@@ -22,6 +22,6 @@ public sealed class ProcessTimeoutException : TimeoutException
     /// </summary>
     public ProcessResult Result { get; }
 
-    /// <summary>How long the program could run.</summary>
+    /// <summary>How long the run could take.</summary>
     public TimeSpan Timeout { get; }
 }
