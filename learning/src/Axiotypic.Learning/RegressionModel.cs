@@ -44,7 +44,7 @@ public abstract class RegressionModel : IRegressionModel
     /// <inheritdoc/>
     public void PredictInto(in ReadOnlyTensorSpan<double> features, Span<double> destination)
     {
-        if (CheckWidth(features) != destination.Length)
+        if (DenseData.CheckWidth(features, FeatureCount) != destination.Length)
         {
             throw new ArgumentException("Supply one destination element per row.", nameof(destination));
         }
@@ -56,19 +56,8 @@ public abstract class RegressionModel : IRegressionModel
     /// <summary>Checks the prediction shape and finite inputs and returns the observation count.</summary>
     protected int ValidateFeatures(in ReadOnlyTensorSpan<double> features)
     {
-        var rows = CheckWidth(features);
+        var rows = DenseData.CheckWidth(features, FeatureCount);
         DenseData.CheckFeatures(features);
-        return rows;
-    }
-
-    private int CheckWidth(in ReadOnlyTensorSpan<double> features)
-    {
-        var (rows, columns) = DenseData.Shape(features);
-        if (columns != FeatureCount)
-        {
-            throw new ArgumentException($"Expected {FeatureCount} features per row.", nameof(features));
-        }
-
         return rows;
     }
 
