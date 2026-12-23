@@ -169,24 +169,32 @@ internal sealed class ShapeBuffer
         var cluster = clusterOffset;
         foreach (var rune in text.EnumerateRunes())
         {
-            EnsureCapacity(_length + 1);
-            _glyphs[_length] = (uint)rune.Value;
-            if ((uint)rune.Value > _maxCodepoint)
-            {
-                _maxCodepoint = (uint)rune.Value;
-            }
-
-            _clusters[_length] = cluster;
-            _masks[_length] = ushort.MaxValue; // all features apply until a shaper assigns per-glyph masks (H4)
-            _classes[_length] = 0;
-            _advDeltas[_length] = 0;
-            _xOffsets[_length] = 0;
-            _yOffsets[_length] = 0;
-            _attachChain[_length] = 0;
-            _attachType[_length] = 0;
-            _length++;
+            Add((uint)rune.Value, cluster);
             cluster += rune.Utf16SequenceLength;
         }
+    }
+
+    /// <summary>
+    /// Append one unshaped codepoint, with the start of its cluster in the source text.
+    /// </summary>
+    internal void Add(uint codepoint, int cluster)
+    {
+        EnsureCapacity(_length + 1);
+        _glyphs[_length] = codepoint;
+        if (codepoint > _maxCodepoint)
+        {
+            _maxCodepoint = codepoint;
+        }
+
+        _clusters[_length] = cluster;
+        _masks[_length] = ushort.MaxValue; // all features apply until a shaper assigns per-glyph masks (H4)
+        _classes[_length] = 0;
+        _advDeltas[_length] = 0;
+        _xOffsets[_length] = 0;
+        _yOffsets[_length] = 0;
+        _attachChain[_length] = 0;
+        _attachType[_length] = 0;
+        _length++;
     }
 
     /// <summary>Replace the glyph id at <paramref name="index"/> in place (GSUB single substitution).</summary>
