@@ -433,6 +433,107 @@ public sealed class KernelTests
         Assert.Equal<double[]>([4e8, 5e15 + 1], result);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(200)]
+    public void SumsWithSquaredExponentialsAllocateNothingAtAnyDistance(double range)
+    {
+        // Exact arithmetic allocates. Neither ties in the last place nor correlations
+        // that round to zero or a subnormal value may require it.
+        const int count = 64;
+        var values = new double[count];
+        for (var i = 0; i < count; i++)
+        {
+            values[i] = range * i / count;
+        }
+
+        var kernel = Kernels.Constant(1) + Kernels.Linear(0.3) + Kernels.SquaredExponential(0.7, 0.9);
+        var features = new ReadOnlyTensorSpan<double>(values, [count, 1]);
+        var result = new double[count * count];
+        kernel.Symmetric(features, result);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        kernel.Symmetric(features, result);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        for (var i = 0; i < count; i++)
+        {
+            for (var j = 0; j < count; j++)
+            {
+                var difference = (values[i] - values[j]) / 0.9;
+                var expected = 1 + 0.3 * values[i] * values[j] + 0.7 * Math.Exp(-0.5 * difference * difference);
+                Assert.Equal(expected, result[i * count + j], 1e-15 * expected);
+            }
+        }
+    }
+
+    [Fact]
+    public void ConstantPlusLinearRoundsTheSumOnce()
+    {
+        // The dot product alone rounds to 1 and loses nearly 2^-53. With the constant the
+        // excess over 1 is almost 1.5 × 2^-53, which is nearer to the next double.
+        var kernel = Kernels.Constant(Math.ScaleB(1, -54)) + Kernels.Linear(1);
+        var x = new ReadOnlyTensorSpan<double>([1, 1], [1, 2]);
+        var y = new ReadOnlyTensorSpan<double>([1, Math.ScaleB(1, -53) - Math.ScaleB(1, -80)], [1, 2]);
+        var result = new double[1];
+        kernel.Cross(x, y, result);
+        Assert.Equal(Math.BitIncrement(1.0), result[0]);
+    }
+
+    [Fact]
+    public void CancelingSumsOfSeveralVariancesKeepTheirRoundingErrors()
+    {
+        // Neither 0.1 + 0.2 nor the sum of the slopes is a double. After cancellation
+        // the rounding error of that sum is millions of times the last place of the result.
+        const double shrink = 1 - 1e-7;
+        AssertNearest(Kernels.Constant(0.1) + Kernels.Constant(0.2) + Kernels.Linear(1), 1, -0.3 * shrink);
+        AssertNearest(Kernels.Linear(0.1) + Kernels.Linear(0.2) + Kernels.Constant(0.3), 1, -shrink);
+
+        static void AssertNearest(Kernel kernel, double x, double y)
+        {
+            var result = new double[1];
+            kernel.Cross(new([x], [1, 1]), new([y], [1, 1]), result);
+            // The residual accumulates the terms exactly and rounds once.
+            Assert.Equal(kernel.CovarianceResidual(new([x, y], [2, 1]), 0, 1, [], []), result[0]);
+        }
+    }
+
+    [Fact]
+    public void AProductErrorSurvivesWhenTheScaledFeatureIsBarelyNormal()
+    {
+        // The variance times y is about 2^-1014. Its rounding error is subnormal,
+        // but x is near 2^52 and lifts it back into view when the terms cancel.
+        var kernel = Kernels.Constant(1.3012278260409784E-290) + Kernels.Linear(1.176313210826513);
+        const double x = 3600056693920887;
+        const double y = -3.072721398113007E-306;
+        var result = new double[1];
+        kernel.Cross(new([x], [1, 1]), new([y], [1, 1]), result);
+        var exact = kernel.CovarianceResidual(new([x, y], [2, 1]), 0, 1, [], []);
+        Assert.Equal(exact, result[0], 1e-15 * Math.Abs(exact));
+    }
+
+    [Fact]
+    public void GroupingAndTheOrderOfAffineTermsDoNotChangeASum()
+    {
+        // None of these variances, or their sums, is exact in binary.
+        var constant = Kernels.Constant(0.1);
+        var linear = Kernels.Linear(0.2);
+        var smooth = Kernels.SquaredExponential(0.3, 0.7);
+        var features = new ReadOnlyTensorSpan<double>([0.1, -0.4, 1.3, 2.9, -1.7, 0.6], [3, 2]);
+        var expected = new double[9];
+        var actual = new double[9];
+        (constant + linear + smooth + constant + linear).Symmetric(features, expected);
+        foreach (var kernel in new[]
+        {
+            constant + (linear + (smooth + (constant + linear))),
+            (linear + constant) + smooth + (linear + constant),
+            smooth + Kernels.Constant(0.2) + Kernels.Linear(0.4),
+        })
+        {
+            kernel.Symmetric(features, actual);
+            Assert.Equal(expected, actual);
+        }
+    }
+
     [Fact]
     public void WideLinearProductsAgreeAcrossDenseAndTransposedRows()
     {

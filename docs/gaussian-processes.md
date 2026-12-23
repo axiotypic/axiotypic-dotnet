@@ -129,8 +129,8 @@ kernel operation. Compute the full covariance only on explicit request.
   [GaussianProcessCondition](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcessCondition.cs),
   [ExactGaussianProcessModel](../learning/src/Axiotypic.Learning.GaussianProcesses/ExactGaussianProcessModel.cs),
   [KernelProjection](../learning/src/Axiotypic.Learning.GaussianProcesses/KernelProjection.cs),
-  [AffinePosterior](../learning/src/Axiotypic.Learning.GaussianProcesses/AffinePosterior.cs) and
-  [Kernels](../numerics/src/Axiotypic.Numerics.GaussianProcesses/Kernels.cs) give the tests and error bounds.
+  [AffinePosterior](../learning/src/Axiotypic.Learning.GaussianProcesses/AffinePosterior.cs) and the
+  [kernel project](../numerics/src/Axiotypic.Numerics.GaussianProcesses) give the tests and error bounds.
 * **Failures.** A result outside the double range throws `OverflowException`. A result within rounding error
   of the largest double can be returned or can throw. Refinement that does not converge in 256 passes throws
   `InvalidOperationException`.

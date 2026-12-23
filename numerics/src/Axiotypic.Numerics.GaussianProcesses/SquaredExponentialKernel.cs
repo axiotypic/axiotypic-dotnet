@@ -1,0 +1,90 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics.GaussianProcesses;
+
+internal sealed class SquaredExponentialKernel(double variance, double lengthScale) : Kernel
+{
+    internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        var squaredDistance = SquaredDistance(x, y);
+        // Split the exponential when it would lose precision or round to zero before
+        // multiplication by a large variance.
+        if (squaredDistance > 1400 && variance > 1)
+        {
+            var half = Math.Exp(-0.25 * squaredDistance);
+            return variance * half * half;
+        }
+
+        return variance * Math.Exp(-0.5 * squaredDistance);
+    }
+
+    internal override ExactProductSum ExactCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
+        int weightPower = 0)
+    {
+        var argument = ExactArgument(x, y);
+        if (argument.Numerator.Sign == 0)
+        {
+            var diagonal = new ExactProductSum();
+            diagonal.AddProduct(variance, 1);
+            return diagonal;
+        }
+
+        // Two correlations can differ by a displacement far below the
+        // spacing of the rounded distance. Keep that difference down to
+        // the subnormal limit after variance and weight scaling, with guard bits.
+        // For tiny t also preserve a surviving cubic correction t³/6.
+        var precision = Math.Max(1074 + 64 + Math.Max(0, Math.ILogB(variance) + weightPower), 80 - 3 * argument.Power);
+        if (argument.IsNegligible(precision))
+        {
+            return default;
+        }
+
+        var sum = argument.ExpNegative(precision);
+        sum.Multiply(variance);
+        return sum;
+    }
+
+    private double SquaredDistance(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        double squaredDistance = 0;
+        for (var k = 0; k < x.Length; k++)
+        {
+            var a = x[k];
+            var b = y[k];
+            // A finite scaled distance is possible even when subtracting opposite extremes overflows.
+            var difference = a - b;
+            var scaled = double.IsFinite(difference) ? difference / lengthScale : a / lengthScale - b / lengthScale;
+            squaredDistance = Math.FusedMultiplyAdd(scaled, scaled, squaredDistance);
+        }
+
+        return squaredDistance;
+    }
+
+    private ExponentialArgument ExactArgument(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        // The leading terms of exp(-t) can cancel against other kernels or
+        // projections. Even rounding t = ‖x-y‖²/(2ℓ²) can hide the next term.
+        var distance = new ExactProductSum();
+        for (var k = 0; k < x.Length; k++)
+        {
+            var a = x[k];
+            var b = y[k];
+            if (a != b)
+            {
+                distance.AddProduct(a, a);
+                distance.AddProduct(-a, b, 1);
+                distance.AddProduct(b, b);
+            }
+        }
+
+        if (distance.Sign == 0)
+        {
+            return new(default, ExactProductSum.FromFixedPoint(1, 0));
+        }
+
+        var denominator = new ExactProductSum();
+        denominator.AddProduct(lengthScale, lengthScale, 1);
+        return new(distance, denominator);
+    }
+}
