@@ -48,6 +48,7 @@ public sealed class CalibrationTests
     private static readonly Settings Short = new(Datasets: 500, Warmup: 150, Thinning: 10);
 
     [Theory]
+    [Trait("Tier", "Slow")]
     [InlineData(Family.Gaussian)]
     [InlineData(Family.Binomial)]
     [InlineData(Family.Poisson)]
@@ -60,6 +61,7 @@ public sealed class CalibrationTests
     // This error widens the posterior without moving its center, so a check of the average rank would miss it.
     // Rounding differs between platforms and changes the chains. With 500 datasets that alone could hide the error.
     [Fact]
+    [Trait("Tier", "Slow")]
     public void AnOmittedCorrelationJacobianFails()
     {
         var result = Run(Family.Gaussian, Short with { Datasets = 1000 }, Seed, new(OmittedJacobian: Correlation));
@@ -69,6 +71,7 @@ public sealed class CalibrationTests
     // As a group scale nears zero the likelihood levels off, so without the Jacobian the density has no finite
     // integral. The chains drift until the scale rounds to zero, and the library then refuses to return the draws.
     [Theory]
+    [Trait("Tier", "Slow")]
     [InlineData("group.intercept.scale")]
     [InlineData("group.slope.scale")]
     public void AnOmittedGroupScaleJacobianStopsTheRun(string parameter)
@@ -81,6 +84,7 @@ public sealed class CalibrationTests
 
     // The scheduled workflow sets a new seed for each run. To repeat a failure, set the seed that its report gives.
     [Theory(Explicit = true)]
+    [Trait("Tier", "Acceptance")]
     [InlineData(Family.Gaussian)]
     [InlineData(Family.Binomial)]
     [InlineData(Family.Poisson)]
@@ -95,6 +99,7 @@ public sealed class CalibrationTests
 
     // The data say more about this scale than about the others, so its Jacobian matters less and needs more datasets.
     [Fact(Explicit = true)]
+    [Trait("Tier", "Acceptance")]
     public void AnOmittedResidualScaleJacobianFailsInALongRun()
     {
         var result = Run(Family.Gaussian, Short with { Datasets = 3000 }, Seed, new(OmittedJacobian: "sigma"));
@@ -102,6 +107,7 @@ public sealed class CalibrationTests
     }
 
     [Theory(Explicit = true)]
+    [Trait("Tier", "Acceptance")]
     [InlineData(Family.Binomial)]
     [InlineData(Family.Poisson)]
     public void AnOmittedCorrelationJacobianFailsWithCounts(Family family)
@@ -112,6 +118,7 @@ public sealed class CalibrationTests
 
     // An error in the likelihood alone. The fit reads every trial count or exposure as one more than it is.
     [Theory(Explicit = true)]
+    [Trait("Tier", "Acceptance")]
     [InlineData(Family.Binomial)]
     [InlineData(Family.Poisson)]
     public void WrongTrialsOrExposuresFail(Family family)
@@ -123,6 +130,7 @@ public sealed class CalibrationTests
     // The prior is a calibrated answer for every parameter, so only the log likelihood shows that the data are unused.
     // See Modrák et al., doi:10.1214/23-BA1404.
     [Theory(Explicit = true)]
+    [Trait("Tier", "Acceptance")]
     [InlineData(Family.Gaussian)]
     [InlineData(Family.Binomial)]
     [InlineData(Family.Poisson)]

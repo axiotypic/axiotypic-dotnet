@@ -38,6 +38,7 @@ public sealed class ProcessTests
     }
 
     [Fact]
+    [Trait("Tier", "Functional")]
     public async Task A_process_that_ended_well_before_it_was_canceled_is_not_canceled()
     {
         using var cancellation = new CancellationTokenSource();
@@ -58,6 +59,7 @@ public sealed class ProcessTests
     }
 
     [Fact]
+    [Trait("Tier", "Functional")]
     public async Task A_process_that_is_still_running_when_it_is_canceled_is_ended()
     {
         using var cancellation = new CancellationTokenSource();
@@ -84,6 +86,7 @@ public sealed class ProcessTests
     }
 
     [Theory]
+    [Trait("Tier", "Functional")]
     [InlineData(false)]
     [InlineData(true)]
     public async Task A_run_that_is_canceled_leaves_no_verdict_from_the_run_before_it(bool upgradeCheck)

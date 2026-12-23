@@ -150,6 +150,7 @@ $selections = [ordered]@{
   'Directory.Packages.props' = 'first,fourth'
   'first/Directory.Packages.props' = 'first'
   '.github/workflows/packages.yml' = 'first,fourth'
+  '.github/workflows/full.yml' = 'first,fourth'
   '.github/workflows/ci.yml' = ''
 }
 foreach ($path in $selections.Keys) {

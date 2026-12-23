@@ -9,6 +9,7 @@ namespace Axiotypic.Learning;
 public sealed class RidgeConditionTests
 {
     [Theory]
+    [Trait("Tier", "Slow")]
     [InlineData(false)]
     [InlineData(true)]
     public void GrowthAboveTheDiagonalCanCorruptEvenLargeSlopes(bool penalizeIntercept)

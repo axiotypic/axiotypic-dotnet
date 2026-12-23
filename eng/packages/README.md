@@ -39,10 +39,10 @@ these:
 - the family itself
 - another family that it builds from, except that family's tests, benchmarks and `eng/`
 - `eng/`, `.editorconfig`, `global.json`, `NuGet.config` or a root `Directory.*` file
-- the Packages or Publish workflow
+- the Packages, Full checks or Publish workflow
 
-The [Publish workflow](../../.github/workflows/publish.yml) checks every family with a contract, and pushes nothing unless
-they all pass.
+The [full checks](../../.github/workflows/full.yml) check every family with a contract each night. The
+[Publish workflow](../../.github/workflows/publish.yml) runs them too, and pushes nothing unless they all pass.
 
 ## Add a family
 

@@ -46,8 +46,9 @@ General-purpose .NET libraries.
 - **Benchmarks.** Optional `*.Benchmarks` projects use BenchmarkDotNet. CI builds them without running them.
 - **Versions and releases.** All families share one version and release together. See [releases](#releases).
 - **CI.** Pull requests and pushes to `main` build and test the whole solution on Ubuntu and Windows
-  (x64 and Arm64), and [check spelling and lint](#check-spelling-and-lint). Releases build and test the whole
-  solution on Ubuntu 26.04 (Arm64), and pack and publish on Ubuntu 26.04 (x64).
+  (x64 and Arm64), and [check spelling and lint](#check-spelling-and-lint). The code analyzers run
+  once, on Ubuntu Arm64. The other builds also run F# scripts from `docs/`. The [full checks](.github/workflows/full.yml)
+  add the tests that need a SQL Server and the packages of every family. They run each night and before a release.
 
 ## Design proposals
 
@@ -76,9 +77,38 @@ dotnet test --solution Axiotypic.slnx
 
 To check one family, substitute its solution filter in both commands, for example `numerics/numerics.slnf`.
 
+### Run the fast tests while you work
+
+This builds a family without the code analyzers and runs only its fast tests:
+
+```shell
+dotnet test --solution numerics/numerics.slnf -p:RunAnalyzers=false --filter-not-trait "Tier=*"
+```
+
+Before you commit, run the two commands above. They include the analyzers, which report style errors and changes to the
+public API, and the tests that this leaves out.
+
+A test is fast unless it has one of these marks:
+
+| Mark | Meaning |
+| --- | --- |
+| `[Trait("Tier", "Slow")]` | Runs inside the test process, but takes more than about two seconds when the whole solution is tested |
+| `[Trait("Tier", "Functional")]` | Needs a server or starts another program |
+| `[Trait("Tier", "Acceptance")]` | Runs only on request, to decide whether a release is fit to ship |
+
+- **What to mark.** Mark a method, or a class when most of its tests qualify. Add up the cases of a theory. Do not mark
+  a test that is slow only when it runs first, because the next test would then pay for the same startup.
+- **Finding slow tests.** Add `--show-slowest-tests 20` to a test command.
+- **One group.** Use `--filter-trait "Tier=Functional"`. Acceptance tests also need `--explicit on`.
+- **CI.** Pull requests ignore the marks and run every test except the acceptance tests and those that need a SQL Server.
+  The full checks add the ones that need a SQL Server, and so does a pull request that changes the SQL deployment code.
+
+### Tests that need a SQL Server
+
 The deployment tests in `sql/` that need a SQL Server are skipped unless `AXIOTYPIC_SQL_TESTS_CONNECTION` holds a
 connection string. Use a local server and a login that may create databases. The tests also need `sqlpackage` on the
-path. They create databases whose names start with `axiotypic-sql-test-` and drop each one.
+path. They create databases whose names start with `axiotypic-sql-test-` and drop each one. The
+[SQL Server workflow](.github/workflows/sql-server.yml) runs them all, and shows how to start a server in a container.
 
 ### Public API baselines
 
@@ -89,8 +119,8 @@ the lists differ, so every API change shows in the pull request.
 - `PublicAPI.Unshipped.txt` lists the changes since then.
 
 To add an API, write the code, then record it. The build may fail with RS0016 until you run the second command, which
-needs the source generators that the first one builds. If several libraries changed, repeat both commands until the
-build succeeds.
+needs the source generators that the first one builds in the default Debug configuration. Without them, it leaves out
+generated members. If several libraries changed, repeat both commands until the build succeeds.
 
 ```shell
 dotnet build Axiotypic.slnx
@@ -140,6 +170,30 @@ Add `--fix` to the Markdown, Python and R commands to correct what the tool can.
 `dotnet fantomas .` after `pnpm lint:fsharp` or `dotnet tool restore` has installed it. Use US English in
 documentation, comments and names. Put a correct word that the dictionaries lack in the `words` list in
 `cspell.config.yaml`.
+
+### Write a script
+
+Write a new script in C#, as a
+[file-based app](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps), and not in PowerShell. The SDK that
+`global.json` names builds the file and runs it. The [check of the plotting examples](docs/plotting-contracts/Check.cs)
+is one to copy.
+
+```shell
+dotnet run --file path/to/Script.cs -- <arguments>
+```
+
+- **Logic in a second file.** Keep the script short. Put the rest in a file that it names with `#:include`, and compile
+  that file into `eng/test/Axiotypic.Engineering.Tests` to test it. The SDK then keeps the built script and rebuilds it
+  when either file changes. With `#:project`, or a wildcard in `#:include`, it does more work on every run.
+- **`--` before the arguments.** Without it, a script that is already built takes longer to start.
+- **`#:property IsPackable=false`.** Otherwise the script gets the settings of a published library.
+- **Paths.** Find the script's own directory with `AppContext.GetData("EntryPointFileDirectoryPath")`. CI changes the
+  value of `[CallerFilePath]`.
+- **Secrets.** Build the script in an earlier step that has no secret. Then give the secret to
+  `dotnet run --no-build --file`, so that no build can read it.
+
+The SDK builds a script with the same rules as the rest of the C#, but only when the script runs. The solution holds the
+files that the tests compile, and not the script itself. To format the script, run `dotnet format path/to/Script.cs`.
 
 ### Validate packages
 
@@ -215,10 +269,11 @@ To release, follow [publish a release](docs/versioning.md#publish-a-release):
 2. Tag the merge commit `v<version>` and push the tag.
 
 `publish.yml` checks that the tag is on `main`, matches the version, advances past every earlier release and has
-no unshipped API changes. It builds and tests the whole solution and packs every package. It
-[validates the packages](#validate-packages) of each family that has a package contract. It then pushes every package to
-feedz.io in dependency order and creates a GitHub release. A manual run from `main` rehearses all of this without
-pushing.
+no unshipped API changes. It runs the [full checks](.github/workflows/full.yml), which also
+[validate the packages](#validate-packages) of each family that has a package contract, and the
+[long calibration](docs/numerical-validation.md#what-the-committed-check-does). When everything passes, it pushes every
+package to feedz.io in dependency order and creates a GitHub release. A manual run from `main` rehearses all of this
+without pushing.
 
 ## Rules
 
@@ -227,7 +282,9 @@ pushing.
 - **Warnings are errors.** NuGet vulnerability advisories remain warnings. See
   [analyzer settings](eng/analyzers.globalconfig) for rule severities. Public library APIs need XML documentation.
 - **The build checks the code style.** [.editorconfig](.editorconfig) sets formatting, file headers and code-style
-  preferences. Run `dotnet format Axiotypic.slnx` to apply them to C#, and `dotnet fantomas .` to format F#.
+  preferences. To apply them to C#, run `dotnet build Axiotypic.slnx` in the default Debug configuration, then
+  `dotnet format Axiotypic.slnx`. Without the source generators that the build makes, `dotnet format` adds methods
+  that throw `NotImplementedException`. Run `dotnet fantomas .` to format F#.
   `pnpm lint` checks the formatting of F# and everything that is not C# or F#.
 - **Package versions are central,** in `Directory.Packages.props`. The .NET tools' versions are in
   `dotnet-tools.json`.

@@ -1,0 +1,51 @@
+name: Full checks
+
+# Every check that a release needs, except the long calibration, which fails by chance about 3 times in 1,000 and so
+# runs weekly and before a release. This runs each night, so a fault in what pull requests leave out shows within a
+# day, and the publish workflow runs it before it pushes anything. It runs even when main has not changed, because the
+# runner images change too.
+
+on:
+  schedule:
+    - cron: '41 1 * * *'
+  # A change to this workflow runs it. A called workflow has its own trigger where it needs one.
+  pull_request:
+    paths:
+      - '.github/workflows/full.yml'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # The same five builds as ci.yml, but each one runs the analyzers and the F# scripts. The job is not called build,
+  # because the rules for main require checks with the names that ci.yml gives.
+  solution:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - ubuntu-26.04
+          - ubuntu-26.04-arm
+          - windows-2025-vs2026
+          - windows-11-vs2026-arm
+        hardware-intrinsics: [true]
+        include:
+          - runner: ubuntu-26.04
+            hardware-intrinsics: false
+    uses: ./.github/workflows/build.yml
+    with:
+      runner: ${{ matrix.runner }}
+      solution: Axiotypic.slnx
+      hardware-intrinsics: ${{ matrix.hardware-intrinsics }}
+
+  sql-server:
+    name: SQL Server
+    uses: ./.github/workflows/sql-server.yml
+
+  packages:
+    name: Packages
+    uses: ./.github/workflows/packages.yml
+    with:
+      every-family: true
