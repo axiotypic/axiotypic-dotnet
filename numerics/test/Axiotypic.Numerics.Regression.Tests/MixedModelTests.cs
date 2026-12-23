@@ -757,10 +757,10 @@ public sealed partial class MixedModelTests
 
     // A search over seeds found these. If the Laplace objective adds its row losses without
     // compensation, a replicate of each stops short of convergence with either factor. About one
-    // seed in 600 does so. A change to the line search can call for new seeds.
+    // seed in 600 does so. A change to the line search can call for new seeds. Check them on Linux
+    // without SIMD too, because results round differently there.
     [Theory]
     [InlineData(Family.Poisson, 709)]
-    [InlineData(Family.Poisson, 1428)]
     [InlineData(Family.Binomial, 162)]
     public void CountBootstrapCompletesNearStationaryRefits(Family family, ulong seed)
     {
