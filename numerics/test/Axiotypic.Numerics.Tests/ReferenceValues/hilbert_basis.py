@@ -8,6 +8,7 @@ disagree.
 
 import json
 from importlib.metadata import version
+from math import nextafter
 from pathlib import Path
 
 from mpmath import cos, diff, erfc, exp, mp, mpf, pi, quad, sin, sqrt
@@ -82,6 +83,9 @@ def densities():
         (1e-300, 1e-160, 1e-160),
         (3e200, 1e-200, 1e200),
         (1e300, 1e300, 1),
+        # The square of a rounded weight overflows here, but the density does not.
+        (0, 0.5, 1.4343515973679446e308),
+        (2e-300, 5e300, 7.43669065681134e28),
     ]
     for point in points:
         yield dict(zip(("frequency", "lengthScale", "variance"), map(float, point), strict=True)) | {
@@ -121,15 +125,7 @@ def weights():
         }
 
 
-def functions():
-    cases = [
-        ("unit", 0, 1, 8, range(1, 9), [-1, -0.99, -0.3, 0, 1e-9, 0.5, 0.75, 1]),
-        ("shifted", 10.3, 2.7, 6, range(1, 7), [7.7, 9, 10.3, 11.123, 12.9]),
-        ("far from zero", -1e6, 0.5, 5, range(1, 6), [-1000000.4375, -1e6, -999999.6]),
-        ("many functions", 3, 40, 3000, [1, 2, 3, 1024, 2999, 3000], [-36.9, 0.1, 3, 17, 42.5]),
-        ("tiny units", 0, 1e-200, 4, range(1, 5), [-9e-201, 3e-201, 1e-200]),
-        ("huge units", 1e307, 1.5e308, 4, range(1, 5), [-1.3e308, 0, 1.2e308]),
-    ]
+def functions(cases):
     for name, center, half_width, count, columns, inputs in cases:
         yield {
             "name": name,
@@ -140,6 +136,24 @@ def functions():
             "inputs": list(map(float, inputs)),
             "values": [float(function(j, mpf(x), mpf(center), mpf(half_width))) for x in inputs for j in columns],
         }
+
+
+def function_cases():
+    return [
+        ("unit", 0, 1, 8, range(1, 9), [-1, -0.99, -0.3, 0, 1e-9, 0.5, 0.75, 1]),
+        ("shifted", 10.3, 2.7, 6, range(1, 7), [7.7, 9, 10.3, 11.123, 12.9]),
+        ("far from zero", -1e6, 0.5, 5, range(1, 6), [-1000000.4375, -1e6, -999999.6]),
+        ("many functions", 3, 40, 3000, [1, 2, 3, 1024, 2999, 3000], [-36.9, 0.1, 3, 17, 42.5]),
+        ("tiny units", 0, 1e-200, 4, range(1, 5), [-9e-201, 3e-201, 1e-200]),
+        ("huge units", 1e307, 1.5e308, 4, range(1, 5), [-1.3e308, 0, 1.2e308]),
+    ]
+
+
+def end_cases():
+    """The first inputs inside the ends, where a function is far smaller than its amplitude."""
+    for center, half_width in ((0.0, 1.0), (0.1, 0.3), (1e6, 0.3), (10.3, 2.7), (-5.0, 0.1)):
+        inputs = [nextafter(center - half_width, center), nextafter(center + half_width, center)]
+        yield (f"center {center}, half-width {half_width}", center, half_width, 8, range(1, 9), inputs)
 
 
 def error_bound(reach, half_width, count, scale):
@@ -195,7 +209,8 @@ if __name__ == "__main__":
         "versions": {"mpmath": version("mpmath")},
         "densities": list(densities()),
         "weights": list(weights()),
-        "functions": list(functions()),
+        "functions": list(functions(function_cases())),
+        "ends": list(functions(end_cases())),
         "covariances": list(covariances()),
     }
     Path(__file__).with_suffix(".json").write_text(

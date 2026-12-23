@@ -267,11 +267,13 @@ let curve =
 
 * **Order.** Coefficient j belongs to ωⱼ, so frequencies rise from the lowest. Every function is zero at the lower
   end and rises from there. A saved draw of z or w × z needs this order, the center, the half-width and the count.
+  A draw of z also needs the length scale and variance of the same draw, or the weights. The product w × z already
+  includes them.
 * **Accuracy.** Let r be the largest distance from the center to an input, now or in a later prediction. The implied
   covariance differs from the exact kernel by at most the error in this table, at any length scale that meets both
   conditions.
 
-  | Half-width at least | Count at least | Largest error |
+  | Half-width at least | Count at least | Largest error, before rounding |
   | --- | --- | --- |
   | r + 2ℓ | 2L / ℓ | 0.5% of the variance |
   | r + 3ℓ | 4L / ℓ | 10⁻⁷ of the variance |
@@ -280,6 +282,10 @@ let curve =
   The first term is the variance above the highest frequency, because S falls and its tail is an integral.
   The second term is the effect of the ends. By the Poisson summation formula, the sum over all j is the kernel plus
   copies of it reflected in the ends.
+
+  The table and the bound describe exact arithmetic. Rounding adds an error that is usually far smaller. It can exceed
+  the variance itself if the length scale and variance are so small that the weights fall below 2.2 × 10⁻³⁰⁸, where a
+  double has fewer digits.
 * **A short length scale.** With too few functions the curve cannot turn quickly enough and loses variance. At
   m = L / (2ℓ) the average variance over the interval is below 57% of the exact one.
 * **A long length scale.** Every function is zero at both ends of the interval, so inputs near them get too little

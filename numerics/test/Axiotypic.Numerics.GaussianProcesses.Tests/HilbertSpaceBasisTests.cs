@@ -19,6 +19,7 @@ public sealed class HilbertSpaceBasisTests
 
     public static TheoryData<string> WeightCases => ReferenceFile.Names(s_reference.GetProperty("weights"));
     public static TheoryData<string> FunctionCases => ReferenceFile.Names(s_reference.GetProperty("functions"));
+    public static TheoryData<string> EndCases => ReferenceFile.Names(s_reference.GetProperty("ends"));
     public static TheoryData<string> CovarianceCases => ReferenceFile.Names(s_reference.GetProperty("covariances"));
 
     // The weight is (2π)^¼ σ √ℓ exp(−E) with E = (ℓω)² / 4. The factors before the exponential contribute 5 errors, the
@@ -135,6 +136,38 @@ public sealed class HilbertSpaceBasisTests
                 var tolerance = (8 * functions[k] + 5) * Rounding / Math.Sqrt(basis.HalfWidth);
                 AssertClose(expected[i * functions.Length + k], actual[i * basis.Count + functions[k] - 1], tolerance);
             }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(EndCases))]
+    public void TheFirstInputInsideEachEndKeepsItsSmallValues(string name)
+    {
+        var data = ReferenceFile.Find(s_reference.GetProperty("ends"), name);
+        var basis = new HilbertSpaceBasis(Number(data, "center"), Number(data, "halfWidth"), data.GetProperty("count").GetInt32());
+        var expected = ReferenceFile.Doubles(data.GetProperty("values"));
+        var actual = new double[expected.Length];
+        basis.Evaluate(ReferenceFile.Doubles(data.GetProperty("inputs")), new TensorSpan<double>(actual, [2, basis.Count]));
+
+        // The errors are relative here: 1 in the distance to the end, 2 to scale it, 2 for the sine and 3 for the amplitude.
+        Assert.All(expected.Zip(actual), pair => AssertClose(pair.First, pair.Second, 8 * Rounding * Math.Abs(pair.First)));
+        Assert.True(actual[0] > 0);
+        Assert.True(actual[basis.Count] > 0);
+    }
+
+    [Fact]
+    public void FunctionsAreReflectedInTheCenter()
+    {
+        var basis = new HilbertSpaceBasis(0, 1, 8);
+        double[] inputs = [Math.BitDecrement(1.0), 0.9, 0.3, 1e-9, double.Epsilon];
+        var right = new double[inputs.Length * 8];
+        var left = new double[inputs.Length * 8];
+        basis.Evaluate(inputs, new TensorSpan<double>(right, [inputs.Length, 8]));
+        basis.Evaluate([.. inputs.Select(x => -x)], new TensorSpan<double>(left, [inputs.Length, 8]));
+        for (var i = 0; i < right.Length; i++)
+        {
+            // The first, third and later odd-numbered functions are symmetric. The others change sign.
+            Assert.Equal(i % 2 == 0 ? left[i] : -left[i], right[i]);
         }
     }
 
@@ -347,6 +380,11 @@ public sealed class HilbertSpaceBasisTests
     public void AResultOutsideTheDoubleRangeIsReported()
     {
         Assert.Throws<OverflowException>(() => HilbertSpaceBasis.SpectralDensity(0, 1e200, 1e200));
+
+        // The largest variance whose density rounds to a double, and the next one.
+        const double largest = 1.434351597367945e308;
+        Assert.Equal(double.MaxValue, HilbertSpaceBasis.SpectralDensity(0, 0.5, largest));
+        Assert.Throws<OverflowException>(() => HilbertSpaceBasis.SpectralDensity(0, 0.5, Math.BitIncrement(largest)));
         var single = new double[1];
         var narrow = new HilbertSpaceBasis(0, 1e-300, 1);
         Assert.Throws<OverflowException>(() => narrow.Weights(1e-310, 1e308, single, new double[1], new double[1]));

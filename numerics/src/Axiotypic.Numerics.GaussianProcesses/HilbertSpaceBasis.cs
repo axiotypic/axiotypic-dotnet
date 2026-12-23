@@ -18,13 +18,16 @@ namespace Axiotypic.Numerics.GaussianProcesses;
 /// <b>Coefficient order.</b> Element j − 1 of the weights and column j − 1 of the basis matrix belong to ωⱼ, so
 /// frequencies rise from the lowest. The first function has no zero inside the interval and is positive
 /// there. Every function rises from zero at the lower end. Saved coefficients depend on this order and these signs,
-/// and on the center, half-width and count. If the count grows, the earlier functions stay the same.
+/// and on the center, half-width and count. Saved values of z also need the length scale and variance of the same draw,
+/// or the weights. If the count grows, the earlier functions stay the same.
 /// </para>
 /// <para>
 /// <b>Error.</b> Let the inputs lie within r of the center, with r &lt; L. For length scale ℓ, the covariance differs
 /// from the exact one by at most 2 × variance × (erfc(mπℓ / (√8 L)) + Σₙ exp(−2((L − r + 2nL) / ℓ)²)) for n = 0, 1, ….
 /// A half-width of at least r + 2ℓ with a count of at least 2L / ℓ keeps this below 0.5% of the variance.
 /// A half-width of at least r + 3ℓ with a count of at least 4L / ℓ keeps it below 10⁻⁷ of the variance.
+/// These limits hold in exact arithmetic. Rounding adds an error that is usually far smaller, but it can exceed the
+/// variance if the weights are subnormal.
 /// </para>
 /// <para>
 /// <b>Where it fails.</b> If the length scale is short for the count, the waves are too slow to follow the
@@ -107,7 +110,8 @@ public sealed class HilbertSpaceBasis
         // Riutort-Mayol et al., spectral density of the squared exponential kernel, in one dimension.
         // √S stays in the normal range wherever S does not round to zero.
         var root = Damp(RootPeriod * Math.Sqrt(variance), Math.Sqrt(lengthScale), Decay(lengthScale * angularFrequency));
-        return CheckResult(root * root);
+        var density = root * root;
+        return double.IsFinite(density) ? density : CheckResult(ExactDensity(angularFrequency, lengthScale, variance));
     }
 
     /// <summary>Writes the basis matrix, with one row per input and one column per basis function.</summary>
@@ -137,12 +141,13 @@ public sealed class HilbertSpaceBasis
         for (var i = 0; i < inputs.Length; i++)
         {
             // Riutort-Mayol et al., eigenvalue problem of the Laplacian: −φ″ = λφ with φ zero at both ends has
-            // λⱼ = ωⱼ² and the eigenfunctions φⱼ. Work in units of the half-width, and let SinPi reduce the angle,
-            // so that each function is exactly zero at the ends. An end can round to a value just outside, so clamp.
-            var position = Math.Clamp((inputs[i] - Center) / HalfWidth, -1, 1) + 1;
+            // λⱼ = ωⱼ² and the eigenfunctions φⱼ. Measure from the nearer end, because the distance to the other one can
+            // round to the whole width. By reflection, φⱼ(c + d) = (−1)ʲ⁺¹ φⱼ(c − d).
+            var distance = DistanceToNearerEnd(inputs[i], out var isUpper) / HalfWidth;
             for (var j = 0; j < Count; j++)
             {
-                destination[i, j] = _amplitude * double.SinPi((j + 1.0) * position / 2);
+                var value = _amplitude * double.SinPi((j + 1.0) * distance / 2);
+                destination[i, j] = isUpper && (j & 1) == 1 ? -value : value;
             }
         }
     }
@@ -168,8 +173,8 @@ public sealed class HilbertSpaceBasis
     /// <remarks>The derivatives are those of the weight √S(ωⱼ), not of its logarithm or of the density.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The length scale or variance is not finite and positive.</exception>
     /// <exception cref="ArgumentException">A destination does not have one element per basis function, or two overlap.</exception>
-    /// <exception cref="OverflowException">A derivative exceeds the range of double precision. The contents of the
-    /// destinations are then unspecified.</exception>
+    /// <exception cref="OverflowException">A derivative exceeds the range of double precision, or is within a few
+    /// roundings of its end. The contents of the destinations are then unspecified.</exception>
     public void Weights(double lengthScale, double variance, Span<double> weights,
         Span<double> lengthScaleDerivatives, Span<double> varianceDerivatives)
     {
@@ -196,6 +201,36 @@ public sealed class HilbertSpaceBasis
                 CheckResult(Damp(RootPeriod / 2 * deviation * ((1 - t) * (1 + t)), 1 / root, decay));
             varianceDerivatives[j] = CheckResult(Damp(RootPeriod / 2 * root, 1 / deviation, decay));
         }
+    }
+
+    // An end can round to a value just outside the interval. Its distance is zero.
+    private double DistanceToNearerEnd(double input, out bool isUpper)
+    {
+        // The offset and its error add up to input − center exactly (Knuth's two-sum). Beside an end, the error can be
+        // most of the distance.
+        var offset = input - Center;
+        var subtracted = input - offset;
+        var error = input - (offset + subtracted) + (subtracted - Center);
+        isUpper = offset > 0;
+        return Math.Max(0, isUpper ? HalfWidth - offset - error : HalfWidth + offset + error);
+    }
+
+    // Roundings can take a density just below the largest double above it, so calculate such a density to 107 bits.
+    private static double ExactDensity(double angularFrequency, double lengthScale, double variance)
+    {
+        var squared = new ExactProductSum();
+        squared.AddProduct(lengthScale, angularFrequency);
+        squared.Multiply(squared);
+        var density = new ExponentialArgument(squared, ExactProductSum.FromFixedPoint(2, 0)).ExpNegative(128);
+
+        // √(2π) as the sum of two doubles.
+        var rootTwoPi = new ExactProductSum();
+        rootTwoPi.AddProduct(2.5066282746310007, 1);
+        rootTwoPi.AddProduct(-1.8328579980459167e-16, 1);
+        density.Multiply(rootTwoPi);
+        density.Multiply(lengthScale);
+        density.Multiply(variance);
+        return density.GetSum();
     }
 
     // Riutort-Mayol et al., approximate covariance and linear model: k(x, y) ≈ Σⱼ S(ωⱼ) φⱼ(x) φⱼ(y), so the
