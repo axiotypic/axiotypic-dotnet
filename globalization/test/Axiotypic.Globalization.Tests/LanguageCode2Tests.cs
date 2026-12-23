@@ -50,12 +50,23 @@ public sealed class LanguageCode2Tests
     }
 
     [Fact]
-    public void NormalisesUpperCaseOnInput()
+    public void NormalizesUpperCaseOnInput()
     {
         var code = LanguageCode2.FromAsciiChar2(new AsciiChar2("EN"));
         Assert.Equal(LanguageCode2.English, code);
         Assert.Equal("en", code.ToString());
         Assert.Equal(code.GetRepeatableHashCode(), LanguageCode2.English.GetRepeatableHashCode());
+    }
+
+    [Fact]
+    public void Default_ThrowsWhenRead()
+    {
+        var code = default(LanguageCode2);
+
+        _ = Assert.Throws<InvalidOperationException>(() => code.ToString());
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(code));
+        Assert.Equal(default, code);
+        Assert.NotEqual(LanguageCode2.English, code);
     }
 
     [Theory]

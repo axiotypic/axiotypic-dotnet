@@ -39,7 +39,7 @@ public static partial class Fourier
         WriteFrequencies(length, destination, spacing, real: true);
     }
 
-    /// <summary>Rotates a spectrum right by floor(length / 2) to place zero frequency in the centre.</summary>
+    /// <summary>Rotates a spectrum right by floor(length / 2) to place zero frequency in the center.</summary>
     public static T[] Shift<T>(ReadOnlySpan<T> input)
     {
         var result = new T[input.Length];
@@ -47,7 +47,7 @@ public static partial class Fourier
         return result;
     }
 
-    /// <summary>Centres a spectrum in a separate destination or in place. Partial overlap is invalid.</summary>
+    /// <summary>Centers a spectrum in a separate destination or in place. Partial overlap is invalid.</summary>
     public static void Shift<T>(ReadOnlySpan<T> input, Span<T> destination) =>
         RotateLeft(input, destination, input.Length - input.Length / 2);
 

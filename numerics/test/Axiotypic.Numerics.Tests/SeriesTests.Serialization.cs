@@ -222,7 +222,7 @@ public partial class SeriesTests
     }
 
     [Fact]
-    public void SerializeDeserialize_Int64_Categorical_Labelled_Reflected()
+    public void SerializeDeserialize_Int64_Categorical_Labeled_Reflected()
     {
         TestSerializeDeserialize(
             [-1, -2, 3, 4],
@@ -232,7 +232,7 @@ public partial class SeriesTests
     }
 
     [Fact]
-    public void SerializeDeserialize_Int64_Categorical_Labelled_SourceGenerated()
+    public void SerializeDeserialize_Int64_Categorical_Labeled_SourceGenerated()
     {
         TestSerializeDeserialize(
             [-1, -2, 3, 4],

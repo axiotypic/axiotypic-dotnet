@@ -424,7 +424,7 @@ on the supplied implementation and runtime. Use these APIs for simulation only.
 
 ### Reproducing a stream
 
-The 0.7.0 stream convention follows NumPy's [PCG64DXSM](https://numpy.org/doc/stable/reference/random/bit_generators/pcg64dxsm.html)
+The streams follow NumPy's [PCG64DXSM](https://numpy.org/doc/stable/reference/random/bit_generators/pcg64dxsm.html)
 and [Philox4x64-10](https://numpy.org/doc/stable/reference/random/bit_generators/philox.html).
 For a child stream, the equivalent NumPy seed is `np.random.SeedSequence(seed, spawn_key=(stream,))`.
 The raw words, uniform draws, bounded integers and one-dimensional shuffle have exact reference
@@ -676,7 +676,8 @@ Supply one timestamp per value in nondecreasing order. Equal times retain their 
 `DateTimeOffset` and `DateTime64` use UTC periods. `DateTime` uses the supplied wall-clock times.
 The result has `period` and `value` columns and skips periods that contain no observations.
 Values keep their type, and the mean of a period is the one that `SpanPrimitives.Mean` gives. An integer mean
-drops its fraction, so resample `double` values to keep it.
+drops its fraction, so resample `double` values to keep it. An integer sum wraps on overflow, so widen narrow
+integers first.
 
 ## Missing values
 
@@ -685,6 +686,8 @@ types that are not numbers, such as `string` and `bool`.
 
 `NaInt<T>` reserves `T.MaxValue` for NA, so it cannot hold that value. The constructor and `Parse` reject it with
 `ArgumentOutOfRangeException`. Arithmetic or a checked conversion that reaches it throws `OverflowException`.
+
+`CopySign` returns NA when the value or the sign is NA. With a plain `double`, it copies the sign bit of a NaN.
 
 `==` is false when either side is NA, but `Equals` treats two NA values as equal. `<` and `>` are also false for NA in
 `NaInt<T>` and `NaFloat<T>`, while `NaValue<T>` orders NA before every other value.
@@ -726,7 +729,7 @@ throws `EmptySequenceException`.
 `CategoryCodes` gives the position of each element's category, and NA for a missing element. `CategoryCounts` counts
 the elements in the order the set lists its categories. It skips missing elements unless an unordered set
 explicitly lists the missing value. Even if a comparer treats NaN as equal to zero, NaN has no rank
-and does not count towards zero. Counts and copies preserve the comparers of the built-in hash,
+and does not count toward zero. Counts and copies preserve the comparers of the built-in hash,
 frozen and sorted sets, including immutable sets. A sorted set's iteration order does not make it ordinal.
 `Median`, `Quantile` and the other numeric statistics ignore categories.
 
@@ -851,7 +854,8 @@ the same rules, as a coordinate or as a property of another type: a value is a n
 
 `NaValue<T>` is written as the plain value and `Trilean` as `true` or `false`. NA is `null` in both, so a
 nullable `NaValue<T>?` or `Trilean?` that holds NA reads back as null. A `SeriesValue` carries its data-type
-tag, as in `{"d":"int32","v":5}`, and the tag comes first. It writes a date in UTC.
+tag, as in `{"d":"int32","v":5}`, and the tag comes first. It keeps the ticks of a `DateTime` but not its kind,
+and writes them as UTC, so convert a local time first.
 
 A series or a `SeriesValue` can hold `Int128`, `UInt128` and their `NaInt<T>` forms, but JSON excludes them.
 Writing one throws `NotSupportedException`, and a payload naming one of their tags fails with

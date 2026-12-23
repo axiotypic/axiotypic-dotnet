@@ -9,7 +9,7 @@ public static partial class LevenbergMarquardt
 {
     // Solve min ||R z - b|| with ||z|| <= radius in scaled, pivoted coordinates.
     // Add rows sqrt(lambda) I to R, eliminating them by orthogonal rotations.
-    // Rejected trial steps reuse the same factorisation of the tall Jacobian.
+    // Rejected trial steps reuse the same factorization of the tall Jacobian.
     private static double ComputeStep(ReadOnlySpan<double> r, ReadOnlySpan<double> rhs, double radius,
         Span<double> triangle, Span<double> step, Span<double> work, out double predicted)
     {

@@ -1,0 +1,123 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Numerics.GaussianProcesses;
+
+namespace Axiotypic.Learning.GaussianProcesses;
+
+/// <summary>
+/// A smooth kernel with little noise makes every prediction refine its result from the exact training covariances.
+/// </summary>
+public sealed class TrainingCovariancesTests
+{
+    private const int Rows = 24;
+    private const int Pairs = Rows * (Rows + 1) / 2;
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void LaterQueriesReuseTheCovariancesOfTheFirst()
+    {
+        var model = Fit(Kernels.SquaredExponential(1, 0.3));
+        Assert.Equal(0, model.Covariances.Evaluations);
+        _ = model.PredictLatent(Column(0.31));
+        Assert.Equal(Pairs, model.Covariances.Evaluations);
+
+        _ = model.PredictLatent(Column(0.52, 0.77));
+        _ = model.Predict(Column(0.12));
+        _ = model.PredictObservations(Column(0.98));
+        _ = model.PredictJointLatent(Column(0.44, 0.45, 2.5));
+        Assert.Equal(Pairs, model.Covariances.Evaluations);
+    }
+
+    [Fact]
+    public void AQueryThatNeedsMorePrecisionEvaluatesThePairsOnceMore()
+    {
+        // A distant query has a large prior variance, which amplifies errors in the training covariances.
+        var kernel = Kernels.Linear(1) + Kernels.SquaredExponential(1, 0.3);
+        var model = Fit(kernel);
+        var near = Bits(model.PredictLatent(Column(0.31)));
+        Assert.Equal(Pairs, model.Covariances.Evaluations);
+        var far = Column(1e60);
+        Assert.Equal(Bits(Fit(kernel).PredictLatent(far)), Bits(model.PredictLatent(far)));
+        Assert.Equal(2 * Pairs, model.Covariances.Evaluations);
+
+        // The more precise entries also serve the queries that need less.
+        Assert.Equal(near, Bits(model.PredictLatent(Column(0.31))));
+        Assert.Equal(2 * Pairs, model.Covariances.Evaluations);
+    }
+
+    [Fact]
+    public async Task ConcurrentPredictionsMatchASequentialRun()
+    {
+        // The magnitudes make some queries ask for more precision while others are running.
+        var kernel = Kernels.Linear(1) + Kernels.SquaredExponential(1, 0.3);
+        var queries = Enumerable.Range(0, 48).Select(i => Column(i / 48.0, Math.ScaleB(1 + i / 48.0, i % 8 * 25))).ToArray();
+        var sequential = Fit(kernel);
+        var expected = queries.Select(query => Bits(sequential.PredictLatent(query))).ToArray();
+
+        for (var repeat = 0; repeat < 4; repeat++)
+        {
+            var model = Fit(kernel);
+            var actual = new long[queries.Length][];
+            using var start = new Barrier(8);
+            var threads = Enumerable.Range(0, 8).Select(worker => Task.Factory.StartNew(() =>
+            {
+                start.SignalAndWait(Token);
+                for (var i = worker; i < queries.Length; i += 8)
+                {
+                    actual[i] = Bits(model.PredictLatent(queries[i]));
+                }
+            }, Token, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+            await Task.WhenAll(threads);
+            Assert.Equal(expected, actual);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(20_000)]
+    public void AModelAboveTheLimitEvaluatesTheRestAgain(int limit)
+    {
+        var kernel = Kernels.SquaredExponential(1, 0.3);
+        var query = Column(0.31, 0.52);
+        var limited = Fit(kernel);
+        limited.Covariances.ByteLimit = limit;
+        Assert.Equal(Bits(Fit(kernel).PredictLatent(query)), Bits(limited.PredictLatent(query)));
+
+        // A model that keeps nothing evaluates every pair again. The larger limit holds some of them, but not most.
+        var nothingKept = Fit(kernel);
+        nothingKept.Covariances.ByteLimit = 0;
+        var every = LaterEvaluations(nothingKept);
+        var again = LaterEvaluations(limited);
+        if (limit == 0)
+        {
+            Assert.Equal(every, again);
+        }
+        else
+        {
+            Assert.InRange(again, 1, every * 4 / 5);
+        }
+
+        long LaterEvaluations(ExactGaussianProcessModel model)
+        {
+            _ = model.PredictLatent(query);
+            var before = model.Covariances.Evaluations;
+            _ = model.PredictLatent(Column(0.31));
+            return model.Covariances.Evaluations - before;
+        }
+    }
+
+    private static ExactGaussianProcessModel Fit(Kernel kernel)
+    {
+        var x = Enumerable.Range(0, Rows).Select(i => i / (Rows - 1.0)).ToArray();
+        var y = Array.ConvertAll(x, value => Math.Sin(6 * value));
+        return GaussianProcess.Exact(kernel, noiseVariance: 1e-10).Fit(Column(x), y, cancellationToken: Token);
+    }
+
+    private static Tensor<double> Column(params double[] values) => Tensor.Create(values, [values.Length, 1]);
+
+    private static long[] Bits(GaussianMarginals result) =>
+        Array.ConvertAll([.. result.Mean, .. result.Variance], BitConverter.DoubleToInt64Bits);
+}

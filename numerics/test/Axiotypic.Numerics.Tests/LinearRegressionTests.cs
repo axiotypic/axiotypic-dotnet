@@ -18,7 +18,7 @@ public sealed class LinearRegressionTests
             var fit = LinearRegression.Fit(x.AsSpan(0, n), y.AsSpan(0, n));
 
             // Compute the textbook formula with unbounded integers. Subtracting the two terms in xx
-            // would lose all the digits for neighbouring large predictors in double precision.
+            // would lose all the digits for neighboring large predictors in double precision.
             BigInteger sumX = 0, sumY = 0, sumXX = 0, sumYY = 0, sumXY = 0;
             for (var i = 0; i < n; i++)
             {
@@ -166,7 +166,7 @@ public sealed class LinearRegressionTests
     }
 
     [Fact]
-    public void NeighbouringIntegers_FarFromZeroKeepTheirResidual()
+    public void NeighboringIntegers_FarFromZeroKeepTheirResidual()
     {
         const long M = 1L << 60;
         long[] x = [0, M, M + 1];

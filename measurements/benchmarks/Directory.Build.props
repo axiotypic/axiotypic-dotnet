@@ -1,8 +1,0 @@
-<Project>
-  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
-  <!-- Both the benchmarks and the runner BenchmarkDotNet generates here are JIT executables. -->
-  <PropertyGroup>
-    <IsPackable>false</IsPackable>
-    <IsAotCompatible>false</IsAotCompatible>
-  </PropertyGroup>
-</Project>

@@ -96,20 +96,12 @@ public static class ValueParser
         where T : IEquatable<T>, IUtf8SpanParsable<T>
         where TValue : struct, IValue<TValue, T>
     {
-        if (TValue.MaxSerializedCharLength > 0)
+        if (typeof(T) == typeof(AsciiString)
+            && TValue.MaxSerializedCharLength > 0
+            && utf8Text.Length > TValue.MaxSerializedCharLength)
         {
-            if (typeof(T) == typeof(AsciiString) && utf8Text.Length > TValue.MaxSerializedCharLength)
-            {
-                result = default;
-                return false;
-            }
-
-            if ((typeof(T) == typeof(CharSequence) || typeof(T) == typeof(string))
-                && utf8Text.Length > (long)TValue.MaxSerializedCharLength * 3)
-            {
-                result = default;
-                return false;
-            }
+            result = default;
+            return false;
         }
 
         if (T.TryParse(utf8Text, provider, out var valueResult) && TValue.TryFromValue(valueResult, out result))

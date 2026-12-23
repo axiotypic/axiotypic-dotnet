@@ -247,7 +247,7 @@ public sealed class PosteriorVariable
     public IReadOnlyList<ElementSummary> Summaries(double level = 0.9) =>
         Enumerable.Range(0, Length).Select(i => Summary(i, level)).ToArray();
 
-    /// <summary>Summarises one element, retaining chain boundaries for R-hat and ESS.</summary>
+    /// <summary>Summarizes one element, retaining chain boundaries for R-hat and ESS.</summary>
     public ElementSummary Summary(int element = 0, double level = 0.9)
     {
         if (level is not (> 0 and < 1))

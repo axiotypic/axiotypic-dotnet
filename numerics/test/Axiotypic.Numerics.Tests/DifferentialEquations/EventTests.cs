@@ -193,6 +193,17 @@ public sealed class EventTests
         Assert.Equal(4, result.Events[3].Time);
     }
 
+    [Theory]
+    [InlineData(1e-60)]
+    [InlineData(1e-310)]
+    public void ACrossingVeryCloseToZeroIsLocated(double time)
+    {
+        // A sign has no slope to interpolate, so each iteration can only halve the bracket.
+        var result = Ode.Solve((_, _) => 1, 0, 0, 1, new() { Events = [new((_, y) => y[0] >= time ? 1 : -1)] });
+        Assert.Equal(OdeStatus.Converged, result.Status);
+        Assert.Equal(1, Assert.Single(result.Events).Time / time, 1e-12);
+    }
+
     [Fact]
     public void ReducingMaxStepSeparatesCrossingsOfASingleEvent()
     {

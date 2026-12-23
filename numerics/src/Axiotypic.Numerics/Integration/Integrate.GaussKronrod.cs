@@ -54,7 +54,7 @@ public static partial class Integrate
             return Failure(count > options.MaxIntervals ? IntegrationStatus.IntervalLimit : IntegrationStatus.EvaluationLimit, 0);
         }
 
-        // Keep the two tails independent. Cancelling large values at +x and -x
+        // Keep the two tails independent. Canceling large values at +x and -x
         // inside a single integrand can hide a divergent improper integral.
         var first = leftTail ? new Segment(0, 1, rightTail ? 0 : b, Tail: -1)
             : rightTail ? new Segment(0, 1, a, Tail: 1) : new Segment(a, b);
@@ -192,7 +192,7 @@ public static partial class Integrate
     private readonly record struct Panel(Segment Segment, double Value, double Error);
 
     // Reproduce the symmetric nodes and weights with integration.py --print-rule.
-    // The centre and every second positive node also belong to the Gauss rule.
+    // The center and every second positive node also belong to the Gauss rule.
     private static ReadOnlySpan<double> Nodes =>
     [
         0.0, 0.2077849550078984676, 0.4058451513773971669, 0.5860872354676911303,

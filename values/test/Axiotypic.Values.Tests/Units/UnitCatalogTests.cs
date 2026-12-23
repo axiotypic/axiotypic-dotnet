@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Values.Units;
 
-public class UnitCatalogueTests
+public class UnitCatalogTests
 {
     [Theory]
     [InlineData("")]
@@ -23,13 +23,13 @@ public class UnitCatalogueTests
     }
 
     [Fact]
-    public void NullAndUninitialisedCodesAreInvalid()
+    public void NullAndUninitializedCodesAreInvalid()
     {
         Assert.False(UnitCode.TryParse(null, out var code));
         Assert.Throws<ArgumentNullException>(() => UnitCode.Parse(null!));
         Assert.Equal(string.Empty, code.Text);
-        Assert.Throws<ArgumentException>(() => UnitCatalogue.Default.TryResolve(QuantityKind.Count, code, out _, out _));
-        Assert.Throws<ArgumentException>(() => UnitCatalogue.Default.Resolve(QuantityKind.Mass, default));
+        Assert.Throws<ArgumentException>(() => UnitCatalog.Default.TryResolve(QuantityKind.Count, code, out _, out _));
+        Assert.Throws<ArgumentException>(() => UnitCatalog.Default.Resolve(QuantityKind.Mass, default));
     }
 
     [Theory]
@@ -38,7 +38,7 @@ public class UnitCatalogueTests
     public void InvalidKindsAreArgumentErrors(QuantityKind kind)
     {
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            UnitCatalogue.Default.TryResolve(kind, KnownUnits.Second.Code, out _, out _));
+            UnitCatalog.Default.TryResolve(kind, KnownUnits.Second.Code, out _, out _));
     }
 
     [Fact]
@@ -47,10 +47,10 @@ public class UnitCatalogueTests
         Check(QuantityKind.Duration, "s", KnownUnits.Second);
         Check(QuantityKind.Duration, "min", KnownUnits.Minute);
         Check(QuantityKind.Duration, "h", KnownUnits.Hour);
-        Check(QuantityKind.Length, "mm", KnownUnits.Millimetre);
-        Check(QuantityKind.Length, "cm", KnownUnits.Centimetre);
-        Check(QuantityKind.Length, "m", KnownUnits.Metre);
-        Check(QuantityKind.Length, "km", KnownUnits.Kilometre);
+        Check(QuantityKind.Length, "mm", KnownUnits.Millimeter);
+        Check(QuantityKind.Length, "cm", KnownUnits.Centimeter);
+        Check(QuantityKind.Length, "m", KnownUnits.Meter);
+        Check(QuantityKind.Length, "km", KnownUnits.Kilometer);
         Check(QuantityKind.Mass, "g", KnownUnits.Gram);
         Check(QuantityKind.Mass, "kg", KnownUnits.Kilogram);
         Check(QuantityKind.Count, "1", KnownUnits.One, ConversionKind.IdentityOnly);
@@ -67,8 +67,8 @@ public class UnitCatalogueTests
             Assert.Equal(expected.Code, code);
             Assert.Equal(kind, expected.Kind);
             Assert.Equal(conversion, expected.ConversionKind);
-            Assert.Same(expected, UnitCatalogue.Default.Resolve(kind, code));
-            Assert.True(UnitCatalogue.Default.TryResolve(kind, code, out var actual, out var error));
+            Assert.Same(expected, UnitCatalog.Default.Resolve(kind, code));
+            Assert.True(UnitCatalog.Default.TryResolve(kind, code, out var actual, out var error));
             Assert.Same(expected, actual);
             Assert.Equal(UnitResolutionError.None, error);
         }
@@ -83,10 +83,10 @@ public class UnitCatalogueTests
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
             Assert.NotEqual(UnitCode.Parse("MIN"), KnownUnits.Minute.Code);
             Assert.Equal("min", KnownUnits.Minute.Code.ToString());
-            Assert.Same(KnownUnits.Minute, UnitCatalogue.Default.Resolve(QuantityKind.Duration, UnitCode.Parse("min")));
+            Assert.Same(KnownUnits.Minute, UnitCatalog.Default.Resolve(QuantityKind.Duration, UnitCode.Parse("min")));
             Assert.Equal("lb", UnitOfMass.Pound.Abbreviation);
             Assert.Throws<NotSupportedException>(() =>
-                UnitCatalogue.Default.Resolve(QuantityKind.Mass, UnitCode.Parse(UnitOfMass.Pound.Abbreviation)));
+                UnitCatalog.Default.Resolve(QuantityKind.Mass, UnitCode.Parse(UnitOfMass.Pound.Abbreviation)));
         }
         finally
         {
@@ -103,10 +103,10 @@ public class UnitCatalogueTests
     public void VisibleTextMayBeUnsupported(string text)
     {
         Assert.True(UnitCode.TryParse(text, out var code));
-        Assert.False(UnitCatalogue.Default.TryResolve(QuantityKind.Mass, code, out var unit, out var error));
+        Assert.False(UnitCatalog.Default.TryResolve(QuantityKind.Mass, code, out var unit, out var error));
         Assert.Null(unit);
         Assert.Equal(UnitResolutionError.UnsupportedCode, error);
-        Assert.Throws<NotSupportedException>(() => UnitCatalogue.Default.Resolve(QuantityKind.Mass, code));
+        Assert.Throws<NotSupportedException>(() => UnitCatalog.Default.Resolve(QuantityKind.Mass, code));
     }
 
     [Theory]
@@ -115,9 +115,9 @@ public class UnitCatalogueTests
     public void KnownCodeCannotBeUsedForAnotherKind(string text)
     {
         var code = UnitCode.Parse(text);
-        Assert.False(UnitCatalogue.Default.TryResolve(QuantityKind.Duration, code, out var unit, out var error));
+        Assert.False(UnitCatalog.Default.TryResolve(QuantityKind.Duration, code, out var unit, out var error));
         Assert.Null(unit);
         Assert.Equal(UnitResolutionError.WrongKind, error);
-        Assert.Throws<ArgumentException>(() => UnitCatalogue.Default.Resolve(QuantityKind.Duration, code));
+        Assert.Throws<ArgumentException>(() => UnitCatalog.Default.Resolve(QuantityKind.Duration, code));
     }
 }

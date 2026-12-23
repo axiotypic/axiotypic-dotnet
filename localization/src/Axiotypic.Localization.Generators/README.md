@@ -63,8 +63,9 @@ var score = Messages.Default.Score("Ada", 12, french);
 ## Provider and key names
 
 Use a non-generic partial class that can be instantiated with `new()`. Records, abstract classes,
-static classes and file-local classes cannot serve as providers. You can escape a keyword in C#
-with `@`. For example, the resource type `@string` reads `string.restext`.
+static classes, file-local classes and classes inside a file-local type cannot serve as providers.
+You can escape a keyword in C# with `@`. For example, the resource type `@string` reads
+`string.restext`.
 
 Each key becomes a method. Choose a valid C# identifier distinct from the provider's name. Keys that
 differ only by case are duplicates. Start the key at the beginning of the line and put at most one
@@ -75,9 +76,13 @@ The provider reserves `Default`, `ResourceManager`, `s_stringsResourceManager`, 
 
 ## Placeholders and cultures
 
-- `{name}` takes a `ReadOnlySpan<char>`. Use `{points:int}`, `{day:DateOnly}` or another C# type
-  to format a value. Spaces around the type are ignored. A numbered placeholder such as `{0}` becomes
+- `{name}` takes a `ReadOnlySpan<char>`. To format a value, add its type, such as `{points:int}` or
+  `{day:DateOnly}`. Spaces around the type are ignored. A numbered placeholder such as `{0}` becomes
   the parameter `arg0`.
+- Type names that work alone are the C# keywords, `Guid`, `Uri`, `DateTime`, `DateTimeOffset`,
+  `DateOnly`, `TimeOnly` and `TimeSpan`. Give any other type its full name, such as
+  `{version:System.Version}`. The text after `:` is always a type, so .NET format strings and
+  alignment, such as `{0:N2}` and `{0,10}`, do not work.
 - A translation can repeat or move a placeholder. Keep its original name and case. Omit the type or
   keep the original type. Write `{{` and `}}` for literal braces. The build decodes `\u007b` to a single
   brace, which would start a placeholder. Braces inside an argument stay literal.

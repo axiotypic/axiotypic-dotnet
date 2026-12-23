@@ -1,7 +1,7 @@
 // Numerical reference for docs/multiple-varying-slopes.md. Run after a Release build of the Numerics filter.
 // Lewandowski, Kurowicka and Joe (2009), https://doi.org/10.1016/j.jmva.2009.04.008
 // The coordinates are logits of symmetric beta variates, twice the Fisher transform.
-// This script favours readable calculations and independent checks over allocation efficiency.
+// This script favors readable calculations and independent checks over allocation efficiency.
 
 // The test output includes the transitive dependencies needed to resolve the tensor overloads.
 #I "../numerics/test/Axiotypic.Numerics.Tests/bin/Release/net11.0"
@@ -47,7 +47,7 @@ type Lkj(order: int, eta: float) =
                 t[index i j] <- 2. * Math.Asinh(d.Sample(rng) / sqrt d.DegreesOfFreedom)
         t
 
-    // Returns L and the normalised log density with respect to the input coordinates.
+    // Returns L and the normalized log density with respect to the input coordinates.
     member _.Forward(t: float[]) =
         if t.Length <> count || not (Array.forall Double.IsFinite t) then
             invalidArg "t" "Expected one finite coordinate per strict lower entry."
@@ -129,7 +129,7 @@ let checkTransform q eta =
             let jacobian = (remaining - l[i, j] ** 2.) / (2. * sqrt remaining)
             fromFactor <- fromFactor + log normalizer + log jacobian
             remaining <- remaining - l[i, j] ** 2.
-    check "normalised density" 1e-10 fromFactor lp
+    check "normalized density" 1e-10 fromFactor lp
 
     let dL = Array2D.init q q (fun i j -> cos (float (i * q + j)))
     let score v =

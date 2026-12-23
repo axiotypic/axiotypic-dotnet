@@ -9,14 +9,14 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// An immutable 3-D point with X, Y, and Z coordinates of type <typeparamref name="T"/>.
-/// JSON-serialised as <c>{ "x": …, "y": …, "z": … }</c>.
+/// JSON-serialized as <c>{ "x": …, "y": …, "z": … }</c>.
 /// </summary>
 /// <typeparam name="T">The numeric type used for all three coordinates.</typeparam>
 public readonly record struct DataPoint3D<T> : IDataPoint<T>
     where T : struct, INumber<T>
 {
     /// <summary>
-    /// Initialises a new <see cref="DataPoint3D{T}"/> with the specified coordinates.
+    /// Initializes a new <see cref="DataPoint3D{T}"/> with the specified coordinates.
     /// </summary>
     [SetsRequiredMembers]
     public DataPoint3D(T x, T y, T z)

@@ -8,15 +8,15 @@ internal static class ExampleSentenceDefinitions
     /// <summary>
     /// Example sentence with 3 multiple modal verbs.
     /// </summary>
-    public const string HeCanSwimAndMustPractiseEveryDay = """
-        # text = He can swim and must practise every day, but he might rest tomorrow.
+    public const string HeCanSwimAndMustPracticeEveryDay = """
+        # text = He can swim and must practice every day, but he might rest tomorrow.
         #
         1	He	he	PRON	PRP	Case=Nom|Gender=Masc|Number=Sing|Person=3|PronType=Prs	3	nsubj	_	_
         2	can	can	AUX	MD	VerbForm=Fin	3	aux	_	_
         3	swim	swim	VERB	VB	VerbForm=Inf	0	root	_	_
         4	and	and	CCONJ	CC	_	6	cc	_	_
         5	must	must	AUX	MD	VerbForm=Fin	6	aux	_	_
-        6	practise	practise	VERB	VB	VerbForm=Inf	3	conj	_	_
+        6	practice	practice	VERB	VB	VerbForm=Inf	3	conj	_	_
         7	every	every	DET	DT	PronType=Tot	8	det	_	_
         8	day	day	NOUN	NN	Number=Sing	6	obl:unmarked	_	_
         9	,	,	PUNCT	,	_	13	punct	_	_

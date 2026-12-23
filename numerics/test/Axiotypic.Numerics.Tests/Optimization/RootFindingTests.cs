@@ -75,7 +75,7 @@ public sealed class RootFindingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Budgets_IncludeInitialisationAndRetainTheBestSample(bool brent)
+    public void Budgets_IncludeInitializationAndRetainTheBestSample(bool brent)
     {
         foreach (var budget in new[] { 1, 2, 3, 5 })
         {

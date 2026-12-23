@@ -87,7 +87,7 @@ public sealed class SeriesValueJsonConverter : JsonConverter<SeriesValue>
         writer.WriteStartObject();
         writer.WriteString(NumericsPropertyNames.DataType, Series.GetDataTypeLabel(value.DataType));
         writer.WritePropertyName(NumericsPropertyNames.Values);
-        SeriesJsonCodec.Get(value.DataType).WriteValue(writer, value, options);
+        SeriesJsonCodec.Get(value.DataType).WriteValue(writer, value);
         writer.WriteEndObject();
     }
 }

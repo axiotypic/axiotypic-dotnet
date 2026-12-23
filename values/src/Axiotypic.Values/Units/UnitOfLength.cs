@@ -11,29 +11,29 @@ namespace Axiotypic.Values.Units;
 /// </summary>
 public sealed class UnitOfLength : UnitOfMeasure<double>, IRepeatableHash64
 {
-    /// <summary>The kilometre, equal to 1,000,000 millimetres.</summary>
-    public static readonly UnitOfLength Kilometre = new(1_000_000, "kilometre", "km");
+    /// <summary>The kilometer, equal to 1,000,000 millimeters.</summary>
+    public static readonly UnitOfLength Kilometer = new(1_000_000, "kilometer", "km");
 
-    /// <summary>The metre, equal to 1,000 millimetres.</summary>
-    public static readonly UnitOfLength Metre = new(1_000, "metre", "m");
+    /// <summary>The meter, equal to 1,000 millimeters.</summary>
+    public static readonly UnitOfLength Meter = new(1_000, "meter", "m");
 
-    /// <summary>The centimetre, equal to 10 millimetres.</summary>
-    public static readonly UnitOfLength Centimetre = new(10, "centimetre", "cm");
+    /// <summary>The centimeter, equal to 10 millimeters.</summary>
+    public static readonly UnitOfLength Centimeter = new(10, "centimeter", "cm");
 
-    /// <summary>The millimetre, the base unit used for length values.</summary>
-    public static readonly UnitOfLength Millimetre = new(1, "millimetre", "mm");
+    /// <summary>The millimeter, the base unit used for length values.</summary>
+    public static readonly UnitOfLength Millimeter = new(1, "millimeter", "mm");
 
     private UnitOfLength(double units, string name, string abbreviation) : base(units, name, abbreviation)
     {
     }
 
     /// <inheritdoc/>
-    public override UnitOfMeasure<double> BaseUnitOfMeasure => Millimetre;
+    public override UnitOfMeasure<double> BaseUnitOfMeasure => Millimeter;
 
     /// <summary>
     /// Parses the abbreviation of a unit of length (for example, "mm", "cm", "m" or "km").
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a recognised abbreviation.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a recognized abbreviation.</exception>
     public static UnitOfLength Parse(string abbreviation)
     {
         if (TryParse(abbreviation, out var unitOfLength))
@@ -47,7 +47,7 @@ public sealed class UnitOfLength : UnitOfMeasure<double>, IRepeatableHash64
     /// <summary>
     /// Parses the abbreviation of a unit of length (for example, "mm", "cm", "m" or "km").
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a recognised abbreviation.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a recognized abbreviation.</exception>
     public static UnitOfLength Parse(ReadOnlySpan<char> abbreviation)
     {
         if (TryParse(abbreviation, out var unitOfLength))
@@ -85,16 +85,16 @@ public sealed class UnitOfLength : UnitOfMeasure<double>, IRepeatableHash64
         switch (trimmed.Length)
         {
             case 2 when trimmed[0] == 'm' && trimmed[1] == 'm':
-                unitOfLength = Millimetre;
+                unitOfLength = Millimeter;
                 break;
             case 2 when trimmed[0] == 'c' && trimmed[1] == 'm':
-                unitOfLength = Centimetre;
+                unitOfLength = Centimeter;
                 break;
             case 2:
             {
                 if (trimmed[0] == 'k' && trimmed[1] == 'm')
                 {
-                    unitOfLength = Kilometre;
+                    unitOfLength = Kilometer;
                 }
 
                 break;
@@ -103,7 +103,7 @@ public sealed class UnitOfLength : UnitOfMeasure<double>, IRepeatableHash64
             {
                 if (trimmed[0] == 'm')
                 {
-                    unitOfLength = Metre;
+                    unitOfLength = Meter;
                 }
 
                 break;
@@ -119,9 +119,18 @@ public sealed class UnitOfLength : UnitOfMeasure<double>, IRepeatableHash64
     /// <inheritdoc/>
     public ulong GetRepeatableHashCode()
     {
+        // Hash the names that 0.20.0 and earlier releases gave, so that hashes stored then still match.
+        var name = Name switch
+        {
+            "kilometer" => "kilometre",
+            "meter" => "metre",
+            "centimeter" => "centimetre",
+            "millimeter" => "millimetre",
+            _ => Name,
+        };
         var h0 = RepeatableHash64Provider.Default.GetRepeatableHashCode(BaseUnits);
         var h1 = RepeatableHash64Provider.Default.GetRepeatableHashCode(Abbreviation);
-        var h2 = RepeatableHash64Provider.Default.GetRepeatableHashCode(Name);
+        var h2 = RepeatableHash64Provider.Default.GetRepeatableHashCode(name);
         return RepeatableHash64Provider.Default.CombineHashCodes(h0, h1, h2);
     }
 }

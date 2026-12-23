@@ -5,7 +5,7 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// A serializable, contiguous sequence of values of known length and data type.
-/// Optionally named, labelled or categorised for use with a <see cref="DataFrame"/>.
+/// Optionally named, labeled or categorized for use with a <see cref="DataFrame"/>.
 /// </summary>
 /// <typeparam name="T">The element type.</typeparam>
 public interface ISeries<T>
@@ -39,7 +39,7 @@ public interface ISeries<T>
 
     /// <summary>
     /// Provides labels for data values in the series. There is no guarantee that every data value is
-    /// labelled, nor that every label is associated with a data value.
+    /// labeled, nor that every label is associated with a data value.
     /// </summary>
     new IValueLabelCollection<T> ValueLabels { get; }
 }

@@ -44,12 +44,27 @@ public sealed partial class MixedModelTests
             + 0.2 * Math.Cos(0.9 * i)).ToArray();
         var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity)
             .WithVarying(Groups(school), design).WithVarying(readers, design);
-        var dense = Fit(spec);
+        var dense = Fit(spec, factorization: MixedModelFactorization.Dense);
         var sparse = Fit(spec, factorization: MixedModelFactorization.Sparse);
         CompareFactors(dense, sparse);
         Assert.Equal(0, sparse.Varying[1].Modes[0, 0]);
         Assert.Equal(dense.KenwardRoger.GetCoefficientTest(0).DegreesOfFreedom,
             sparse.KenwardRoger.GetCoefficientTest(0).DegreesOfFreedom, 5);
+    }
+
+    [Theory]
+    [InlineData(3, MixedModelFactorization.Sparse)]
+    [InlineData(2, MixedModelFactorization.Dense)]
+    public void AutomaticIsSparseWhenGroupCoordinatesOutnumberPopulationCoefficients(int count, MixedModelFactorization expected)
+    {
+        var rows = Enumerable.Range(0, 4 * count).ToArray();
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", rows.Select(i => i % 4 - 1.5).ToArray()).Build();
+        var y = rows.Select(i => 3.0 * (i / 4) + (i % 4) + Math.Sin(i)).ToArray();
+        var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity)
+            .WithVarying(Groups(rows.Select(i => i / 4).ToArray()), new DesignMatrixBuilder(rows.Length).Intercept().Build());
+        var fit = Fit(spec);
+        Success(fit);
+        Assert.Equal(expected, fit.Factorization);
     }
 
     [Fact]
@@ -99,7 +114,7 @@ public sealed partial class MixedModelTests
         var spec = new RegressionSpec(design, Response.Gaussian([1d, 2, 3, 2, 3, 1, 3, 2, 1]), Link.Identity)
             .WithVarying(Groups([1, 1, 1, 2, 2, 2, 3, 3, 3]), design);
         var fit = Fit(spec, factorization: MixedModelFactorization.Sparse);
-        CompareFactors(Fit(spec), fit);
+        CompareFactors(Fit(spec, factorization: MixedModelFactorization.Dense), fit);
         Assert.True(fit.IsSingular);
         Assert.Throws<ArgumentOutOfRangeException>(() => Fit(spec, factorization: (MixedModelFactorization)100));
     }

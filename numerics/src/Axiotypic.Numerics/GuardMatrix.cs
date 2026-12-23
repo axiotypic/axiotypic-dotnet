@@ -3,7 +3,6 @@
 
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using CommunityToolkit.HighPerformance;
 
 namespace Axiotypic.Numerics;
@@ -24,24 +23,20 @@ internal static class GuardMatrix
             return;
         }
 
-        // Compare against the two extreme addresses first. Only a shared range needs
-        // a full traversal to distinguish the logical elements from padding.
-        for (var i = 0; i < index.Length; i++)
-        {
-            index[i] = input.Strides[i] < 0 ? input.Lengths[i] - 1 : 0;
-        }
-
-        if (EndsBefore(in destination[^1], in input[index]))
+        // Strides are never negative, so the first and last elements bound the addresses. Only a
+        // shared range needs a full traversal to distinguish the logical elements from padding.
+        index.Clear();
+        if (MatrixOutput.Before(in destination[^1], in input[index]))
         {
             return;
         }
 
         for (var i = 0; i < index.Length; i++)
         {
-            index[i] = input.Strides[i] < 0 ? 0 : input.Lengths[i] - 1;
+            index[i] = input.Lengths[i] - 1;
         }
 
-        if (EndsBefore(in input[index], in destination[0]))
+        if (MatrixOutput.Before(in input[index], in destination[0]))
         {
             return;
         }
@@ -50,25 +45,13 @@ internal static class GuardMatrix
         do
         {
             ref readonly var element = ref input[index];
-            if (!EndsBefore(in element, in destination[0]) && !EndsBefore(in destination[^1], in element))
+            if (!MatrixOutput.Before(in element, in destination[0])
+                && !MatrixOutput.Before(in destination[^1], in element))
             {
                 throw new NumericsArgumentException("The output must not overlap an input.", nameof(destination));
             }
         }
         while (TensorViews.Advance(index, input.Lengths));
-    }
-
-    // A shared buffer may be viewed through different numeric types. Compare the last byte of
-    // the first element with the first byte of the second without taking any unmanaged pointers.
-    private static bool EndsBefore<T, U>(in T first, in U second) where T : struct where U : struct
-    {
-        // Neither type contains references. Only the addresses of the byte views are used.
-        unsafe
-        {
-            var x = MemoryMarshal.AsBytes(new ReadOnlySpan<T>(in first));
-            var y = MemoryMarshal.AsBytes(new ReadOnlySpan<U>(in second));
-            return Unsafe.IsAddressLessThan(in x[^1], in y[0]);
-        }
     }
 
     // TensorPrimitives checks overlap within each row. A strided destination

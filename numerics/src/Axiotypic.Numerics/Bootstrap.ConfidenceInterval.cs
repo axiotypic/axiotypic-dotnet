@@ -100,7 +100,7 @@ public static partial class Bootstrap
             acceleration = Acceleration(jackknife.Values);
         }
 
-        return Summarise(estimate, values, level, method, alternative, bias, acceleration);
+        return Summarize(estimate, values, level, method, alternative, bias, acceleration);
     }
 
     /// <summary>Computes an interval from existing replicates without modifying their order.</summary>
@@ -126,7 +126,7 @@ public static partial class Bootstrap
         using var buffer = new ResampleBuffer<double>(replicates.Length);
         replicates.CopyTo(buffer.Values);
         var bias = Bias(estimate, replicates, method);
-        return Summarise(estimate, buffer.Values, level, method, alternative, bias,
+        return Summarize(estimate, buffer.Values, level, method, alternative, bias,
             double.IsFinite(bias) ? Acceleration(jackknife) : double.NaN);
     }
 
@@ -145,7 +145,7 @@ public static partial class Bootstrap
         TTest.Validate(alternative);
     }
 
-    private static BootstrapResult Summarise(double estimate, Span<double> values, double level,
+    private static BootstrapResult Summarize(double estimate, Span<double> values, double level,
         BootstrapIntervalMethod method, AlternativeHypothesis alternative, double bias, double acceleration)
     {
         var error = double.NaN;

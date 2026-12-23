@@ -9,7 +9,7 @@ namespace Axiotypic.Numerics.Serialization;
 
 /// <summary>
 /// Extension methods for registering Numerics-specific converters on a
-/// <see cref="JsonSerializerOptions"/>.
+/// <see cref="JsonSerializerOptions"/> or on a list of converters.
 /// </summary>
 public static class JsonSerializerOptionsExtensions
 {

@@ -22,10 +22,11 @@ public partial class ValueTypesGenerator
             var writer = new SourceWriter();
 
             // Only conversions, formatting and arithmetic use the guard. Equality and comparison
-            // must still work for an uninitialised instance.
+            // must still work for an uninitialized instance.
             var readValue = spec.RejectDefault ? GuardedValueMethodName + "()" : "_value";
 
             // A type can implement a generic-math interface explicitly and need not support arithmetic with int.
+            // The operators are checked, because a wrapped result can be a valid value and so pass validation.
             void WriteGenericOperator(string operatorToken, string name, string constraint, string summary, bool binary = false)
             {
                 var parameters = binary
@@ -42,7 +43,7 @@ public partial class ValueTypesGenerator
                                     public static {{spec.ValueTypeName}} operator {{operatorToken}}({{parameters}})
                                     {
                                         return ({{spec.ValueTypeName}})__{{name}}({{arguments}});
-                                        static __T __{{name}}<__T>({{operands}}) where __T : {{constraint}} => {{expression}};
+                                        static __T __{{name}}<__T>({{operands}}) where __T : {{constraint}} => checked({{expression}});
                                     }
                                     """);
             }
@@ -430,7 +431,7 @@ public partial class ValueTypesGenerator
                             : "new string(buffer[..charsWritten])";
 
                     var fallbackStatement = !spec.EmitTryFormatMethod
-                        ? "throw new global::System.FormatException($\"Format '{format}' is invalid or exceeded the maximum buffer length.\");"
+                        ? $"throw new {GlobalTypes.FormatException}($\"Format '{{format}}' is invalid or exceeded the maximum buffer length.\");"
                         : spec.UseGetStringSpan
                             ? $"return GetString({GlobalTypes.MemoryExtensions}.AsSpan({formattedValue}));"
                             : $"return GetString({formattedValue});";
@@ -845,12 +846,13 @@ public partial class ValueTypesGenerator
 
                     // IDivisibleValue requires these operators on the wrapper only. The underlying
                     // type may provide an ordinary operator without the corresponding interface.
+                    // The cast is checked because dividing sbyte or short values gives an int.
                     writer.WriteBlock(
                         $"""
                          /// <summary>
                          /// {summary}
                          /// </summary>
-                         public static {spec.ValueTypeName} operator {token}({spec.ValueTypeName} left, {spec.ValueTypeName} right) => ({spec.ValueTypeName})(left.{readValue} {token} right.{readValue});
+                         public static {spec.ValueTypeName} operator {token}({spec.ValueTypeName} left, {spec.ValueTypeName} right) => ({spec.ValueTypeName})checked(({spec.ContainedValueTypeName})(left.{readValue} {token} right.{readValue}));
                          """);
                 }
             }

@@ -13,14 +13,14 @@ public class VolumeTests
 
     public static TheoryData<string, double, UnitOfVolume> ParseData => new()
     {
-        { "2.5 L", 2.5, UnitOfVolume.Litre },
-        { "  -3  mL  ", -3, UnitOfVolume.Millilitre },
-        { "1e3 cc", 1000, UnitOfVolume.CubicCentimetre },
-        { "7 m3", 7, UnitOfVolume.CubicMetre },
-        { "7 m³", 7, UnitOfVolume.CubicMetre },
-        { "+4 mm³", 4, UnitOfVolume.CubicMillimetre },
-        { "5 μL", 5, UnitOfVolume.Microlitre },
-        { "1,250.5 l", 1250.5, UnitOfVolume.Litre },
+        { "2.5 L", 2.5, UnitOfVolume.Liter },
+        { "  -3  mL  ", -3, UnitOfVolume.Milliliter },
+        { "1e3 cc", 1000, UnitOfVolume.CubicCentimeter },
+        { "7 m3", 7, UnitOfVolume.CubicMeter },
+        { "7 m³", 7, UnitOfVolume.CubicMeter },
+        { "+4 mm³", 4, UnitOfVolume.CubicMillimeter },
+        { "5 μL", 5, UnitOfVolume.Microliter },
+        { "1,250.5 l", 1250.5, UnitOfVolume.Liter },
     };
 
     [Theory]
@@ -62,7 +62,7 @@ public class VolumeTests
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
-            var volume = Volume.Litre(2.5);
+            var volume = Volume.Liter(2.5);
 
             Assert.Equal("2,5 L", volume.ToString());
             Assert.Equal(volume, Volume.Parse("2,5 L", null));
@@ -86,11 +86,11 @@ public class VolumeTests
     {
         Volume[] volumes =
         [
-            Volume.Litre(0.1),
-            Volume.Millilitre(-1.7976931348623157E+300),
-            Volume.CubicCentimetre(5E-324),
-            Volume.CubicMetre(1d / 3),
-            Volume.Litre(0),
+            Volume.Liter(0.1),
+            Volume.Milliliter(-1.7976931348623157E+300),
+            Volume.CubicCentimeter(5E-324),
+            Volume.CubicMeter(1d / 3),
+            Volume.Liter(0),
         ];
 
         var read = JsonSerializer.Deserialize<Volume[]>(JsonSerializer.Serialize(volumes))!;
@@ -124,35 +124,35 @@ public class VolumeTests
     // ------------------------------------------------------------------
 
     [Fact]
-    public void CubicMetre_sets_amount_and_units()
+    public void CubicMeter_sets_amount_and_units()
     {
-        var v = Volume.CubicMetre(2.5);
+        var v = Volume.CubicMeter(2.5);
         Assert.Equal(2.5, v.Amount);
-        Assert.Same(UnitOfVolume.CubicMetre, v.Units);
+        Assert.Same(UnitOfVolume.CubicMeter, v.Units);
     }
 
     [Fact]
-    public void CubicCentimetre_sets_amount_and_units()
+    public void CubicCentimeter_sets_amount_and_units()
     {
-        var v = Volume.CubicCentimetre(100);
+        var v = Volume.CubicCentimeter(100);
         Assert.Equal(100, v.Amount);
-        Assert.Same(UnitOfVolume.CubicCentimetre, v.Units);
+        Assert.Same(UnitOfVolume.CubicCentimeter, v.Units);
     }
 
     [Fact]
-    public void Litre_sets_amount_and_units()
+    public void Liter_sets_amount_and_units()
     {
-        var v = Volume.Litre(3.0);
+        var v = Volume.Liter(3.0);
         Assert.Equal(3.0, v.Amount);
-        Assert.Same(UnitOfVolume.Litre, v.Units);
+        Assert.Same(UnitOfVolume.Liter, v.Units);
     }
 
     [Fact]
-    public void Millilitre_sets_amount_and_units()
+    public void Milliliter_sets_amount_and_units()
     {
-        var v = Volume.Millilitre(500);
+        var v = Volume.Milliliter(500);
         Assert.Equal(500, v.Amount);
-        Assert.Same(UnitOfVolume.Millilitre, v.Units);
+        Assert.Same(UnitOfVolume.Milliliter, v.Units);
     }
 
     // ------------------------------------------------------------------
@@ -162,16 +162,16 @@ public class VolumeTests
     [Fact]
     public void Equal_same_amount_and_unit()
     {
-        var a = Volume.Litre(1.5);
-        var b = Volume.Litre(1.5);
+        var a = Volume.Liter(1.5);
+        var b = Volume.Liter(1.5);
         Assert.Equal(a, b);
     }
 
     [Fact]
     public void Not_equal_different_amount()
     {
-        var a = Volume.Litre(1.0);
-        var b = Volume.Litre(2.0);
+        var a = Volume.Liter(1.0);
+        var b = Volume.Liter(2.0);
         Assert.NotEqual(a, b);
     }
 
@@ -182,16 +182,16 @@ public class VolumeTests
     [Fact]
     public void CompareTo_same_units_less()
     {
-        var small = Volume.Litre(1);
-        var large = Volume.Litre(5);
+        var small = Volume.Liter(1);
+        var large = Volume.Liter(5);
         Assert.True(small.CompareTo(large) < 0);
     }
 
     [Fact]
     public void CompareTo_same_units_equal()
     {
-        var a = Volume.Litre(3);
-        var b = Volume.Litre(3);
+        var a = Volume.Liter(3);
+        var b = Volume.Liter(3);
         Assert.Equal(0, a.CompareTo(b));
     }
 
@@ -200,19 +200,19 @@ public class VolumeTests
     // ------------------------------------------------------------------
 
     [Fact]
-    public void CompareTo_cross_unit_litre_vs_millilitre()
+    public void CompareTo_cross_unit_liter_vs_milliliter()
     {
-        var litres = Volume.Litre(1);
-        var millilitres = Volume.Millilitre(1000);
-        Assert.Equal(0, litres.CompareTo(millilitres));
+        var liters = Volume.Liter(1);
+        var milliliters = Volume.Milliliter(1000);
+        Assert.Equal(0, liters.CompareTo(milliliters));
     }
 
     [Fact]
-    public void CompareTo_cross_unit_cubic_metre_vs_litre()
+    public void CompareTo_cross_unit_cubic_meter_vs_liter()
     {
-        var cubicMetre = Volume.CubicMetre(1);
-        var litres = Volume.Litre(1000);
-        Assert.Equal(0, cubicMetre.CompareTo(litres));
+        var cubicMeter = Volume.CubicMeter(1);
+        var liters = Volume.Liter(1000);
+        Assert.Equal(0, cubicMeter.CompareTo(liters));
     }
 
     // ------------------------------------------------------------------
@@ -222,8 +222,8 @@ public class VolumeTests
     [Fact]
     public void Operator_less_than()
     {
-        var a = Volume.Litre(1);
-        var b = Volume.Litre(2);
+        var a = Volume.Liter(1);
+        var b = Volume.Liter(2);
         Assert.True(a < b);
         Assert.False(b < a);
     }
@@ -231,8 +231,8 @@ public class VolumeTests
     [Fact]
     public void Operator_greater_than()
     {
-        var a = Volume.Litre(2);
-        var b = Volume.Litre(1);
+        var a = Volume.Liter(2);
+        var b = Volume.Liter(1);
         Assert.True(a > b);
         Assert.False(b > a);
     }
@@ -240,9 +240,9 @@ public class VolumeTests
     [Fact]
     public void Operator_less_than_or_equal()
     {
-        var a = Volume.Litre(1);
-        var b = Volume.Litre(2);
-        var c = Volume.Litre(1);
+        var a = Volume.Liter(1);
+        var b = Volume.Liter(2);
+        var c = Volume.Liter(1);
         Assert.True(a <= b);
         Assert.True(a <= c);
     }
@@ -250,9 +250,9 @@ public class VolumeTests
     [Fact]
     public void Operator_greater_than_or_equal()
     {
-        var a = Volume.Litre(2);
-        var b = Volume.Litre(1);
-        var c = Volume.Litre(2);
+        var a = Volume.Liter(2);
+        var b = Volume.Liter(1);
+        var c = Volume.Liter(2);
         Assert.True(a >= b);
         Assert.True(a >= c);
     }
@@ -264,24 +264,24 @@ public class VolumeTests
     [Fact]
     public void ToString_default_uses_own_units()
     {
-        var v = Volume.Litre(2.5);
+        var v = Volume.Liter(2.5);
         Assert.Equal("2.5 L", v.ToString());
     }
 
     [Fact]
     public void ToString_with_unit_conversion()
     {
-        var v = Volume.Litre(2.5);
-        var result = v.ToString(null, null, UnitOfVolume.Millilitre);
+        var v = Volume.Liter(2.5);
+        var result = v.ToString(null, null, UnitOfVolume.Milliliter);
         Assert.Equal("2500 mL", result);
     }
 
     [Fact]
     public void ConvertValueTo_converts_between_units()
     {
-        var v = Volume.CubicMetre(1);
+        var v = Volume.CubicMeter(1);
 
-        Assert.Equal(1000, v.ConvertValueTo(UnitOfVolume.Litre));
+        Assert.Equal(1000, v.ConvertValueTo(UnitOfVolume.Liter));
     }
 
     [Fact]
@@ -289,7 +289,7 @@ public class VolumeTests
     {
         var v = default(Volume);
 
-        _ = Assert.Throws<InvalidOperationException>(() => v.ConvertValueTo(UnitOfVolume.Litre));
+        _ = Assert.Throws<InvalidOperationException>(() => v.ConvertValueTo(UnitOfVolume.Liter));
     }
 
     [Fact]
@@ -297,13 +297,13 @@ public class VolumeTests
     {
         var v = default(Volume);
 
-        _ = Assert.Throws<InvalidOperationException>(() => v.ToString(null, null, UnitOfVolume.Litre));
+        _ = Assert.Throws<InvalidOperationException>(() => v.ToString(null, null, UnitOfVolume.Liter));
     }
 
     [Fact]
     public void ToString_null_unit_throws()
     {
-        var v = Volume.Litre(1);
+        var v = Volume.Liter(1);
         _ = Assert.Throws<ArgumentNullException>(() => v.ToString(null, null, null!));
     }
 
@@ -311,34 +311,41 @@ public class VolumeTests
     //  Hashing
     // ------------------------------------------------------------------
 
+    // The hash that 0.20.0 gave. It can be stored, so it must not change.
+    [Fact]
+    public void Repeatable_hash_does_not_change_between_releases()
+    {
+        Assert.Equal(0x50c3551a29bee711UL, Volume.Parse("0.25 L", CultureInfo.InvariantCulture).GetRepeatableHashCode());
+    }
+
     [Fact]
     public void GetRepeatableHashCode_same_value_same_hash()
     {
-        var a = Volume.Litre(2.5);
-        var b = Volume.Litre(2.5);
+        var a = Volume.Liter(2.5);
+        var b = Volume.Liter(2.5);
         Assert.Equal(a.GetRepeatableHashCode(), b.GetRepeatableHashCode());
     }
 
     [Fact]
     public void GetRepeatableHashCode_different_values_differ()
     {
-        var a = Volume.Litre(1);
-        var b = Volume.Litre(2);
+        var a = Volume.Liter(1);
+        var b = Volume.Liter(2);
         Assert.NotEqual(a.GetRepeatableHashCode(), b.GetRepeatableHashCode());
     }
 
     [Fact]
-    public void Equal_cross_unit_litre_and_millilitre_are_equal_and_hash_identically()
+    public void Equal_cross_unit_liter_and_milliliter_are_equal_and_hash_identically()
     {
-        var litre = Volume.Litre(1);
-        var millilitre = Volume.Millilitre(1000);
-        var cc = Volume.CubicCentimetre(1000);
+        var liter = Volume.Liter(1);
+        var milliliter = Volume.Milliliter(1000);
+        var cc = Volume.CubicCentimeter(1000);
 
-        Assert.Equal(litre, millilitre);
-        Assert.True(litre == millilitre);
-        Assert.Equal(litre, cc);
-        Assert.Equal(litre.GetHashCode(), millilitre.GetHashCode());
-        Assert.Equal(litre.GetRepeatableHashCode(), millilitre.GetRepeatableHashCode());
+        Assert.Equal(liter, milliliter);
+        Assert.True(liter == milliliter);
+        Assert.Equal(liter, cc);
+        Assert.Equal(liter.GetHashCode(), milliliter.GetHashCode());
+        Assert.Equal(liter.GetRepeatableHashCode(), milliliter.GetRepeatableHashCode());
     }
 
     [Fact]
@@ -348,20 +355,20 @@ public class VolumeTests
         Assert.Equal(string.Empty, v.ToString());
         Assert.Equal(string.Empty, v.ToString(null, null));
         Assert.Equal(0, v.CompareTo(default));
-        Assert.NotEqual(v, Volume.Litre(0));
+        Assert.NotEqual(v, Volume.Liter(0));
     }
 
     [Fact]
     public void Factory_with_NonFinite_or_BaseUnitOverflow_throws_and_NegativeZero_normalizes()
     {
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Volume.Litre(double.NaN));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Volume.Millilitre(double.NaN));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Volume.Litre(double.PositiveInfinity));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Volume.Litre(double.NegativeInfinity));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Volume.CubicMetre(1e305));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Volume.Liter(double.NaN));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Volume.Milliliter(double.NaN));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Volume.Liter(double.PositiveInfinity));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Volume.Liter(double.NegativeInfinity));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Volume.CubicMeter(1e305));
 
-        var negZero = Volume.Litre(-0.0);
-        var posZero = Volume.Litre(0.0);
+        var negZero = Volume.Liter(-0.0);
+        var posZero = Volume.Liter(0.0);
         Assert.Equal(posZero, negZero);
         Assert.Equal(posZero.GetRepeatableHashCode(), negZero.GetRepeatableHashCode());
         Assert.Equal(0UL, BitConverter.DoubleToUInt64Bits(negZero.Amount));

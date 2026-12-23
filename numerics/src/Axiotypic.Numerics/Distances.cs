@@ -114,8 +114,8 @@ public static partial class Distances
     private static double CosineDistance<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y)
         where T : struct, INumberBase<T>
     {
-        var scaledX = new SampleCentre<T, double>(x, aboutZero: true);
-        var scaledY = new SampleCentre<T, double>(y, aboutZero: true);
+        var scaledX = new SampleCenter<T, double>(x, aboutZero: true);
+        var scaledY = new SampleCenter<T, double>(y, aboutZero: true);
         double xx = 0, yy = 0, xy = 0;
         for (var i = 0; i < x.Length; i++)
         {

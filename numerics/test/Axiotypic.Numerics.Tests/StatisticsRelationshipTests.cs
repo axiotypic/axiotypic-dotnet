@@ -16,7 +16,7 @@ public sealed class StatisticsRelationshipTests
     [MemberData(nameof(Kinds))]
     public void Quantiles_RiseWithTheProbability_AndStayInTheSample(SampleKind kind)
     {
-        // Pairs of neighbouring probabilities show a step back that a coarse grid would miss.
+        // Pairs of neighboring probabilities show a step back that a coarse grid would miss.
         double[] probabilities =
         [
             .. Enumerable.Range(0, 101).Select(i => i / 100.0)
@@ -68,7 +68,7 @@ public sealed class StatisticsRelationshipTests
     [InlineData(SampleKind.Tied)]
     [InlineData(SampleKind.Wide)]
     [InlineData(SampleKind.Offset)]
-    [InlineData(SampleKind.Cancelling)]
+    [InlineData(SampleKind.Canceling)]
     [InlineData(SampleKind.Outlier)]
     public void Shape_IgnoresAChangeOfUnit(SampleKind kind)
     {

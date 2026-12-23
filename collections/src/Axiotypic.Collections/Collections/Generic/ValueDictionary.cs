@@ -45,6 +45,7 @@ public sealed class ValueDictionary<TKey, TValue>
     /// <summary>
     /// Initializes a new <see cref="ValueDictionary{TKey, TValue}"/> containing the entries of <paramref name="collection"/>.
     /// </summary>
+    /// <remarks>Lookups use the default comparer, whatever comparer the source has.</remarks>
     public ValueDictionary(IEnumerable<KeyValuePair<TKey, TValue>> collection)
     {
 #pragma warning disable IDE0028 // Simplify collection initialization
@@ -55,6 +56,7 @@ public sealed class ValueDictionary<TKey, TValue>
     /// <summary>
     /// Initializes a new <see cref="ValueDictionary{TKey, TValue}"/> containing the entries of <paramref name="source"/>.
     /// </summary>
+    /// <remarks>Lookups use the default comparer, whatever comparer the source has.</remarks>
     public ValueDictionary(IDictionary<TKey, TValue> source)
     {
 #pragma warning disable IDE0028 // Simplify collection initialization

@@ -66,6 +66,8 @@ public sealed class NutsTrajectory
     /// <summary>Gets the doubling limit, from one through thirty.</summary>
     public int MaxDepth { get; }
     /// <summary>Gets the largest permitted increase relative to the starting Hamiltonian.</summary>
+    /// <remarks>Where a trajectory stops then depends on where it starts, so a limit near one biases the draws.
+    /// At the default of 1000 the effect is negligible.</remarks>
     public double MaxEnergyIncrease { get; }
 
     /// <summary>Draws independent momentum with covariance equal to the mass and builds a new trajectory.</summary>
@@ -259,7 +261,7 @@ public sealed class NutsTrajectory
         private Tree Join(Tree first, Tree second, bool forward, bool doubling)
         {
             // Inside a fresh subtree sample in proportion to the two weights. When doubling
-            // the trajectory, bias towards the new half with min(1, new / old).
+            // the trajectory, bias toward the new half with min(1, new / old).
             var peak = Math.Max(first.LogWeight, second.LogWeight);
             var a = Math.Exp(first.LogWeight - peak);
             var b = Math.Exp(second.LogWeight - peak);

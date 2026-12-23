@@ -85,7 +85,7 @@ internal static class ValueTypeSchemas
             [typeof(JsonStringLengthConverter)] = static _ => Text(
                 "length",
                 example: "12.5 mm",
-                description: "An amount in millimetres followed by the unit abbreviation."),
+                description: "An amount in millimeters followed by the unit abbreviation."),
             [typeof(JsonStringVolumeConverter)] = static _ => Text(
                 "volume",
                 example: "2 L",

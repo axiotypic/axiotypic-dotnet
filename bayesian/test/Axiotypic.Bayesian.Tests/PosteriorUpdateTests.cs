@@ -346,7 +346,7 @@ public sealed class PosteriorUpdateTests
     }
 
     [Fact]
-    public void NormalisedTailAndEffectiveSampleSizeMatchArviZ()
+    public void NormalizedTailAndEffectiveSampleSizeMatchArviZ()
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
@@ -417,8 +417,8 @@ public sealed class PosteriorUpdateTests
         var direct = prior.Reweight(d => -0.5 * d["x"] * d["x"], cancellationToken: token);
         Assert.Equal(direct.Weights(), update.Update(cancellationToken: token).Weights());
         Assert.Throws<ArgumentOutOfRangeException>(() => update.Update(0, cancellationToken: token));
-        var cancelled = new CancellationToken(true);
-        Assert.Throws<OperationCanceledException>(() => update.Update(cancellationToken: cancelled));
-        Assert.Throws<OperationCanceledException>(() => prior.Reweight(_ => 0, cancellationToken: cancelled));
+        var canceled = new CancellationToken(true);
+        Assert.Throws<OperationCanceledException>(() => update.Update(cancellationToken: canceled));
+        Assert.Throws<OperationCanceledException>(() => prior.Reweight(_ => 0, cancellationToken: canceled));
     }
 }

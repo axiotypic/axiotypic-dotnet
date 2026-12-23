@@ -115,7 +115,7 @@ public static class ValueCollectionExtensions
     /// <summary>
     /// Computes the average of the underlying primitives in the source, accumulating
     /// the running total in <typeparamref name="TAccumulator"/> to limit overflow risk.
-    /// An integer accumulator or result is truncated towards zero.
+    /// An integer accumulator or result is truncated toward zero.
     /// </summary>
     /// <exception cref="InvalidOperationException">The source is empty.</exception>
     public static T AveragePrimitives<TValue, T, TAccumulator>(this IEnumerable<TValue> source)
@@ -157,7 +157,7 @@ public static class ValueCollectionExtensions
     /// <summary>
     /// Computes the average of the underlying primitives in the span, accumulating
     /// the running total in <typeparamref name="TAccumulator"/> to limit overflow risk.
-    /// An integer accumulator or result is truncated towards zero.
+    /// An integer accumulator or result is truncated toward zero.
     /// </summary>
     /// <exception cref="InvalidOperationException">The span is empty.</exception>
     public static T AveragePrimitives<TValue, T, TAccumulator>(ReadOnlySpan<TValue> span)
@@ -188,7 +188,7 @@ public static class ValueCollectionExtensions
     /// </summary>
     /// <remarks>
     /// The sum and the count are held in <typeparamref name="T"/>, so a small integer type can overflow. The overload with
-    /// an accumulator type avoids this. The average of an integer type is truncated towards zero.
+    /// an accumulator type avoids this. The average of an integer type is truncated toward zero.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The span is empty.</exception>
     /// <exception cref="OverflowException">The sum or the count does not fit in <typeparamref name="T"/>.</exception>

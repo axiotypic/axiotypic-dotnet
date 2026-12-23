@@ -48,13 +48,13 @@ public sealed class MeanAndDeviationRangeTests
     }
 
     [Fact]
-    public void Variance_WithNonRealCentre_PreservesTheConversionToNaN()
+    public void Variance_WithNonRealCenter_PreservesTheConversionToNaN()
     {
         Complex[] values = [new(1, 2), new(3, 2)];
-        var centre = new Complex(2, 2);
+        var center = new Complex(2, 2);
         Assert.True(double.IsNaN(SpanPrimitives.PopulationVariance<Complex, double>(values)));
-        Assert.True(double.IsNaN(SpanPrimitives.PopulationVariance<Complex, double>(values, centre)));
-        Assert.True(double.IsNaN(SpanPrimitives.Variance<Complex, double>(values, centre)));
+        Assert.True(double.IsNaN(SpanPrimitives.PopulationVariance<Complex, double>(values, center)));
+        Assert.True(double.IsNaN(SpanPrimitives.Variance<Complex, double>(values, center)));
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public sealed class MeanAndDeviationRangeTests
     [Fact]
     public void Deviation_OfCloseLargeIntegers_MatchesSmallOnes()
     {
-        // Neighbouring integers this large become the same double.
+        // Neighboring integers this large become the same double.
         AssertMatchesSmall<long>(1L << 60);
         AssertMatchesSmall<long>(long.MinValue);
         AssertMatchesSmall<ulong>(ulong.MaxValue - 10);
@@ -176,7 +176,7 @@ public sealed class MeanAndDeviationRangeTests
     }
 
     [Fact]
-    public void Variance_WithASuppliedMean_KeepsTheDifferencesBetweenNeighbours()
+    public void Variance_WithASuppliedMean_KeepsTheDifferencesBetweenNeighbors()
     {
         const ulong Mean = ulong.MaxValue - 1;
         ulong[] values = [Mean - 1, Mean + 1];

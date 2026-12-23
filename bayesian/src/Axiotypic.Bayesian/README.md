@@ -157,8 +157,10 @@ positive observation noise or explicit jitter. Jitter adjusts the training diago
 only. A latent curve applies jitter once per distinct support point. Smooth kernels
 on dense grids often need explicit jitter, especially with a prior on the length scale.
 A failed factorization rejects a proposed position during sampling. It stops NUTS
-initialization, fixed conditioning or `SamplePrior` for a latent curve. Check the named
-process and choose jitter in variance units relative to the kernel variance.
+initialization, fixed conditioning, `SamplePrior` for a latent curve and
+`PredictGaussianProcess` at a prior draw. The error names the process, except in fixed
+conditioning. From `PredictGaussianProcess` it also names the chain and draw, whatever
+the cause. Choose jitter in variance units relative to the kernel variance.
 
 `ClampedVariances` counts negative prediction variances rounded to zero within the
 estimated roundoff bound. This bound accounts for amplification by the interpolation
@@ -374,6 +376,10 @@ and [Hoffman and Gelman, Algorithm 3](https://jmlr.org/papers/v15/hoffman14a.htm
 | `Divergence` | Discard the proposed half on a failed step, non-finite energy change or increase above `maxEnergyIncrease` (default 1000). Stop immediately. |
 | `MaximumDepth` | Keep the selection after `maxDepth` complete doublings, at most 2^maxDepth − 1 steps. The default depth is 10. |
 
+Keep the default energy limit. It detects numerical failure and is measured from the start of each
+trajectory, so where a trajectory stops depends on where it starts. At 1000 the effect is negligible.
+A limit near one biases the draws, even for a standard normal target.
+
 `Depth` counts incorporated doublings. `LeapfrogSteps` and `MeanAcceptance` include attempts in discarded
 subtrees. A failed step contributes zero acceptance and an infinite `MaximumEnergyIncrease`.
 Warm-up uses this mean to adjust the next step size. There is no additional accept/reject draw.
@@ -452,7 +458,7 @@ for a custom target that requires serial evaluation. The seed and chain index de
 Philox stream. A chain continues the stream used during its own warm-up. Changing the worker limit
 preserves chain ordering and results for a deterministic target on the same runtime and hardware.
 Pass a cancellation token to stop between leapfrog steps. A canceled run returns no partial sample.
-An exception thrown while a chain runs arrives inside an `AggregateException`.
+An exception thrown while a chain runs stops the other chains and arrives inside an `AggregateException`.
 
 `NutsWarmup.RunAdaptive` exposes the same warm-up on one starting state. It estimates the diagonal
 **inverse mass** from the marginal variances of unconstrained positions. A wider coordinate gets a
@@ -460,7 +466,8 @@ larger entry. The schedule follows the [Stan warm-up description](https://mc-sta
 
 - At 150 or more iterations, reserve 75 initial and 50 final transitions for step-size adaptation
   alone. Start with a 25-transition window, double its length and combine the remainder into the
-  last window when another doubling would overrun the final buffer.
+  last window when another doubling would overrun the final buffer. From 151 to 199 iterations this
+  gives one window. Stan ends the first after 25 transitions and uses the few that remain as a second.
 - From 20 to 149 transitions, reserve 15% initially and 10% at the end, rounding down. Use one
   window in between. Shorter runs keep the initial mass. Use `AdaptMass = false` for fixed unit
   mass throughout the chain driver, or `NutsWarmup.Run` to keep a supplied diagonal mass.
@@ -720,13 +727,13 @@ population draw. Reweight the population parameters and the new effect together.
 
 ```csharp
 var population = new Model();
-var centre = population.Parameter("centre", new Normal(0, 2));
+var center = population.Parameter("center", new Normal(0, 2));
 var spread = population.HalfNormal("spread", 1);
-population.Observe("previous", new Normal(centre, spread), [0.1, -0.4, 0.8, 0.2]);
+population.Observe("previous", new Normal(center, spread), [0.1, -0.4, 0.8, 0.2]);
 var original = population.Sample(new NutsOptions(91));
 
 var group = original.BeginUpdate();
-var effect = group.Parameter("effect", new Normal(group.Retain("centre"), group.Retain("spread")));
+var effect = group.Parameter("effect", new Normal(group.Retain("center"), group.Retain("spread")));
 group.Observe("visits", new Normal(effect, 1), [0.6, 0.8]);
 group.Outcome("nextVisit", new Normal(effect, 1), count: 1);
 var expanded = group.Update(drawsEach: 8, seed: 129);
@@ -954,10 +961,10 @@ common seed and makes predictions independent of call order.
 
 Generate once per stream and pass the generator through successive samples. Creating it again with the
 same tuple replays the words from the start. Reject unknown operations and indices outside the unsigned
-32-bit range. [Reference tests](../../test/Axiotypic.Bayesian.Tests/InferenceStreamsTests.cs) use the
-first two words from Numerics 0.8.0 Philox with manually assembled hexadecimal seeds. They also replay
-chains under different schedules. For exact replay of runs made with NetMC's xoshiro256++ generator, use
-[NetMC and its saved-fit examples](https://github.com/frankbuckley/netmc/pull/3).
+32-bit range. [Reference tests](../../test/Axiotypic.Bayesian.Tests/InferenceStreamsTests.cs) check the
+first two words of several streams against Philox with manually assembled hexadecimal seeds. They also
+replay chains under different schedules. For exact replay of runs made with NetMC's xoshiro256++ generator, use
+[NetMC and its saved-fit examples](https://github.com/frankbuckley/netmc/tree/main/test/NetMC.Tests/Migration).
 
 ## Run the checks
 

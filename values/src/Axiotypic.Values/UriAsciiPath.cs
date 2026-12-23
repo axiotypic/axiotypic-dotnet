@@ -56,7 +56,7 @@ public readonly partial struct UriAsciiPath
     public static int MaxSerializedCharLength => MaxLength;
 
     /// <summary>
-    /// Initialises a new <see cref="UriAsciiPath"/> from the supplied <see cref="AsciiString"/>, validating its contents.
+    /// Initializes a new <see cref="UriAsciiPath"/> from the supplied <see cref="AsciiString"/>, validating its contents.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="path"/> is not a valid <see cref="UriAsciiPath"/>.
@@ -66,7 +66,7 @@ public readonly partial struct UriAsciiPath
     }
 
     /// <summary>
-    /// Initialises a new <see cref="UriAsciiPath"/> by parsing the supplied string as ASCII.
+    /// Initializes a new <see cref="UriAsciiPath"/> by parsing the supplied string as ASCII.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -78,7 +78,7 @@ public readonly partial struct UriAsciiPath
     }
 
     /// <summary>
-    /// Initialises a new <see cref="UriAsciiPath"/> from the supplied ASCII memory region, validating its contents.
+    /// Initializes a new <see cref="UriAsciiPath"/> from the supplied ASCII memory region, validating its contents.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="path"/> is not a valid <see cref="UriAsciiPath"/>.
@@ -393,18 +393,18 @@ public readonly partial struct UriAsciiPath
     /// Attempts to parse the supplied character span as a <see cref="UriAsciiPath"/>, lower-casing the
     /// input and removing one '/' from each end.
     /// </summary>
-    public static bool TryParseSanitised(ReadOnlySpan<char> s, out UriAsciiPath value)
+    public static bool TryParseSanitized(ReadOnlySpan<char> s, out UriAsciiPath value)
     {
-        return UriPathHelper.TryParseSanitised(s, out value);
+        return UriPathHelper.TryParseSanitized(s, out value);
     }
 
     /// <summary>
     /// Attempts to parse the supplied string as a <see cref="UriAsciiPath"/>, lower-casing the
-    /// input and removing one '/' from each end.
+    /// input and removing one '/' from each end. A <see langword="null"/> string gives an empty path.
     /// </summary>
-    public static bool TryParseSanitised(string? s, out UriAsciiPath value)
+    public static bool TryParseSanitized(string? s, out UriAsciiPath value)
     {
-        return TryParseSanitised(s.AsSpan(), out value);
+        return TryParseSanitized(s.AsSpan(), out value);
     }
 
     /// <summary>
@@ -496,6 +496,8 @@ public readonly partial struct UriAsciiPath
     /// Returns a value representing the substring from the specified index to the end of the path.
     /// If the resulting substring were to start with a '/', it is removed.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="startIndex"/> is outside the path, or the rest of
+    /// the path is not valid because it starts with a <c>.</c> or <c>..</c> segment.</exception>
     public UriAsciiPath Subpath(int startIndex)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(startIndex);
@@ -532,6 +534,8 @@ public readonly partial struct UriAsciiPath
     /// Returns a value representing the substring from the specified index to the end of the path.
     /// If the resulting substring were to start with a '/', it is removed.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="startIndex"/> is outside the path, or the rest of
+    /// the path is not valid because it starts with a <c>.</c> or <c>..</c> segment.</exception>
     public string Substring(int startIndex)
     {
         return Subpath(startIndex).ToString();

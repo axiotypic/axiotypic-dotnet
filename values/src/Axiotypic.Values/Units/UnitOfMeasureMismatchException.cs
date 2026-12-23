@@ -7,17 +7,17 @@ namespace Axiotypic.Values.Units;
 public class UnitOfMeasureMismatchException : InvalidOperationException
 {
 
-    /// <summary>Initialises a new instance of the <see cref="UnitOfMeasureMismatchException" />
+    /// <summary>Initializes a new instance of the <see cref="UnitOfMeasureMismatchException" />
     ///     class.</summary>
     public UnitOfMeasureMismatchException() { }
 
-    /// <summary>Initialises a new instance of the <see cref="UnitOfMeasureMismatchException" />
+    /// <summary>Initializes a new instance of the <see cref="UnitOfMeasureMismatchException" />
     ///     class with a specified error message.</summary>
     /// <param name="message">The message that describes the error.</param>
     public UnitOfMeasureMismatchException(string message) : base(message) { }
 
     /// <summary>
-    ///     Initialises a new instance of the <see cref="UnitOfMeasureMismatchException" />
+    ///     Initializes a new instance of the <see cref="UnitOfMeasureMismatchException" />
     ///     class with a specified error message and a reference to the inner exception that is
     ///     the cause of this exception.
     /// </summary>
@@ -26,7 +26,7 @@ public class UnitOfMeasureMismatchException : InvalidOperationException
     public UnitOfMeasureMismatchException(string message, Exception innerException) : base(message, innerException) { }
 
     /// <summary>
-    ///     Initialises a new instance of the <see cref="UnitOfMeasureMismatchException" />
+    ///     Initializes a new instance of the <see cref="UnitOfMeasureMismatchException" />
     ///     class with a specified error message and a reference to the inner exception that is
     ///     the cause of this exception.
     /// </summary>

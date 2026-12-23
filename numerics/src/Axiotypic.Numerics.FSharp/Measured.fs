@@ -8,12 +8,14 @@ open Axiotypic.Numerics
 
 [<RequireQualifiedAccess>]
 module Measured =
-    // The CLR kernels constrain the element type to generic math interfaces.
-    // Erase units on a private copy and restore the result's dimension at this boundary.
-    let private raw (values: float<'u> array) = ReadOnlySpan<float>(Array.map float values)
+    // Units exist only at compile time, so the array is already unmeasured.
+    let private raw (values: float<'u> array) =
+        ArgumentNullException.ThrowIfNull values
+        ReadOnlySpan<float>(unbox<float array>(box values))
 
     let meanDecimal (values: decimal<'u> array) : decimal<'u> =
-        let input = ReadOnlySpan<decimal>(Array.map decimal values)
+        ArgumentNullException.ThrowIfNull values
+        let input = ReadOnlySpan<decimal>(unbox<decimal array>(box values))
         SpanPrimitives.Mean<decimal>(input) |> LanguagePrimitives.DecimalWithMeasure
 
     let mean (values: float<'u> array) : float<'u> =

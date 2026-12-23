@@ -15,7 +15,7 @@ public abstract class UnitOfMeasure<T> : IUnitOfMeasure<T>, IEquatable<UnitOfMea
     /// Initializes a new instance of the <see cref="UnitOfMeasure{T}"/> class.
     /// </summary>
     /// <param name="units">The number of base units represented by one of these units.</param>
-    /// <param name="name">The full name of the unit (for example, "kilometre").</param>
+    /// <param name="name">The full name of the unit (for example, "kilometer").</param>
     /// <param name="abbreviation">The abbreviation for the unit (for example, "km").</param>
     protected UnitOfMeasure(T units, string name, string abbreviation)
     {

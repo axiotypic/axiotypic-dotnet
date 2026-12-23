@@ -40,7 +40,7 @@ public sealed class GaussianRangeTests
     }
 
     [Fact]
-    public void MaximisedLogLikelihoodRemainsFiniteWhenTheNormOverflows()
+    public void MaximizedLogLikelihoodRemainsFiniteWhenTheNormOverflows()
     {
         var large = Math.ScaleB(1.5, 1023);
         var fit = Fit(new DesignMatrixBuilder().Continuous<double>("x", [1, 0, 0, 0]).Build(),

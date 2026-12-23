@@ -5,40 +5,51 @@ namespace Axiotypic.Values.Units;
 
 public class UnitOfLengthTests
 {
+    // The hashes that 0.20.0 gave. They can be stored, so they must not change.
+    [Theory]
+    [InlineData("mm", 0xb0b6adbdf65a61bcUL)]
+    [InlineData("cm", 0xaec295a293572626UL)]
+    [InlineData("m", 0xfb1c47364afcc264UL)]
+    [InlineData("km", 0x381c3dc59c3a3ce6UL)]
+    public void Repeatable_hashes_do_not_change_between_releases(string abbreviation, ulong expected)
+    {
+        Assert.Equal(expected, UnitOfLength.Parse(abbreviation).GetRepeatableHashCode());
+    }
+
     [Fact]
-    public void TryParseMillimetre()
+    public void TryParseMillimeter()
     {
         Assert.True(UnitOfLength.TryParse("mm", out var unit));
-        Assert.Equal(UnitOfLength.Millimetre, unit);
+        Assert.Equal(UnitOfLength.Millimeter, unit);
     }
 
     [Fact]
-    public void TryParseCentimetre()
+    public void TryParseCentimeter()
     {
         Assert.True(UnitOfLength.TryParse("cm", out var unit));
-        Assert.Equal(UnitOfLength.Centimetre, unit);
+        Assert.Equal(UnitOfLength.Centimeter, unit);
     }
 
     [Fact]
-    public void TryParseMetre()
+    public void TryParseMeter()
     {
         Assert.True(UnitOfLength.TryParse("m", out var unit));
-        Assert.Equal(UnitOfLength.Metre, unit);
+        Assert.Equal(UnitOfLength.Meter, unit);
     }
 
     [Fact]
-    public void TryParseKilometre()
+    public void TryParseKilometer()
     {
         Assert.True(UnitOfLength.TryParse("km", out var unit));
-        Assert.Equal(UnitOfLength.Kilometre, unit);
+        Assert.Equal(UnitOfLength.Kilometer, unit);
     }
 
     [Fact]
     public void InterfaceBaseUnitOfMeasure_returns_base_unit()
     {
-        IUnitOfMeasure<double> unit = UnitOfLength.Metre;
+        IUnitOfMeasure<double> unit = UnitOfLength.Meter;
 
-        Assert.Same(UnitOfLength.Millimetre, unit.BaseUnitOfMeasure);
+        Assert.Same(UnitOfLength.Millimeter, unit.BaseUnitOfMeasure);
     }
 
     [Fact]
@@ -46,6 +57,6 @@ public class UnitOfLengthTests
     {
         UnitOfMeasure<double>? unit = null;
 
-        Assert.False(UnitOfLength.Metre.Equals(unit));
+        Assert.False(UnitOfLength.Meter.Equals(unit));
     }
 }

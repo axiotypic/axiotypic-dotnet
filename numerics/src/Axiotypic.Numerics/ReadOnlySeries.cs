@@ -170,7 +170,7 @@ public abstract class ReadOnlySeries : SeriesBase, IReadOnlySeries
 
     /// <summary>
     /// Creates a read-only series of the given <paramref name="length"/> with
-    /// every element initialised to <paramref name="scalar"/>.
+    /// every element initialized to <paramref name="scalar"/>.
     /// </summary>
     public static ReadOnlySeries<T> Create<T>(
         int length,
@@ -187,7 +187,7 @@ public abstract class ReadOnlySeries : SeriesBase, IReadOnlySeries
 
     /// <summary>
     /// Creates a read-only series of the given <paramref name="length"/>
-    /// initialised to <see cref="INumberBase{TSelf}.Zero"/>.
+    /// initialized to <see cref="INumberBase{TSelf}.Zero"/>.
     /// </summary>
     public static ReadOnlySeries<T> CreateZeroes<T>(
         int length,
@@ -201,7 +201,7 @@ public abstract class ReadOnlySeries : SeriesBase, IReadOnlySeries
 
     /// <summary>
     /// Creates a read-only series of the given <paramref name="length"/>
-    /// initialised to <see cref="INumberBase{TSelf}.One"/>.
+    /// initialized to <see cref="INumberBase{TSelf}.One"/>.
     /// </summary>
     public static ReadOnlySeries<T> CreateOnes<T>(
         int length,

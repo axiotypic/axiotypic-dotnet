@@ -38,7 +38,8 @@ scalar loop before timing. Speedup is the scalar mean divided by the product mea
 
 The product kernel accumulates four rows by one vector of columns when the
 layout permits. A transposed right operand can instead put both inputs of each
-dot product in contiguous storage. Short tails and other layouts have scalar paths.
+dot product in contiguous storage. Except in the smallest products, the columns left
+over and other layouts use dot products of blocks copied to contiguous storage.
 
 ## Solves and symmetric operations
 

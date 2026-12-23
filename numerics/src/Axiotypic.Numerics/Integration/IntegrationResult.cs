@@ -6,7 +6,7 @@ namespace Axiotypic.Numerics.Integration;
 /// <summary>The outcome of an adaptive integration.</summary>
 public enum IntegrationStatus
 {
-    /// <summary>A default-initialised result.</summary>
+    /// <summary>A default-initialized result.</summary>
     NotStarted,
 
     /// <summary>The estimated absolute error met the requested tolerance.</summary>

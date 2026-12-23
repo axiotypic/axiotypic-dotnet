@@ -120,10 +120,10 @@ public sealed class ScalarMinimizationTests
     [InlineData(1023)]
     public void NarrowBracketsAcrossPowersOfTwoUseDistinctSamples(int exponent)
     {
-        var centre = Math.ScaleB(1, exponent);
-        var spacing = Math.BitIncrement(centre) - centre;
-        var lower = centre - 12 * spacing;
-        var upper = centre + 12 * spacing;
+        var center = Math.ScaleB(1, exponent);
+        var spacing = Math.BitIncrement(center) - center;
+        var lower = center - 12 * spacing;
+        var upper = center + 12 * spacing;
         var options = new ScalarSolverOptions { AbsoluteTolerance = double.Epsilon, RelativeTolerance = 0 };
         for (var target = lower; target <= upper; target = Math.BitIncrement(target))
         {

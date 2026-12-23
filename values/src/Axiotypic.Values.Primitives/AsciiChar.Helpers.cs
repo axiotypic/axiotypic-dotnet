@@ -76,7 +76,7 @@ public partial struct AsciiChar
     /// <remarks>
     /// The method does not validate that <paramref name="maxInclusive"/> is greater than or equal
     /// to <paramref name="minInclusive"/>.  If <paramref name="maxInclusive"/> is less than
-    /// <paramref name="minInclusive"/>, the behaviour is undefined.
+    /// <paramref name="minInclusive"/>, the behavior is undefined.
     /// </remarks>
     public static bool IsBetween(byte asciiByte, byte minInclusive, byte maxInclusive)
     {

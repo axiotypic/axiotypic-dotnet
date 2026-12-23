@@ -154,7 +154,7 @@ public class CoverageJsonSeriesValuesWriterTests
     }
 
     [Fact]
-    public void WriteValues_SeriesLongerThanTheSerialisationLimit_ThrowsJsonException()
+    public void WriteValues_SeriesLongerThanTheSerializationLimit_ThrowsJsonException()
     {
         var atLimit = Series.Create(new byte[CoverageJson.MaximumSerializedLength]);
         var overLimit = Series.Create(new byte[CoverageJson.MaximumSerializedLength + 1]);
@@ -200,13 +200,13 @@ public class CoverageJsonSeriesValuesWriterTests
         Assert.Contains("Unsupported series type: System.Guid", plainException.Message, StringComparison.Ordinal);
 
         var numericException = Assert.Throws<JsonException>(() => WriteValues(numeric));
-        Assert.Contains("Unsupported numeric series type: System.Guid", numericException.Message, StringComparison.Ordinal);
+        Assert.Contains("Unsupported series type: System.Guid", numericException.Message, StringComparison.Ordinal);
 
         var nullableException = Assert.Throws<JsonException>(() => WriteValues(nullable));
         Assert.Contains("Unsupported series type: System.Guid", nullableException.Message, StringComparison.Ordinal);
 
         var nullableNumericException = Assert.Throws<JsonException>(() => WriteValues(nullableNumeric));
-        Assert.Contains("Unsupported numeric series type: System.Guid", nullableNumericException.Message, StringComparison.Ordinal);
+        Assert.Contains("Unsupported series type: System.Guid", nullableNumericException.Message, StringComparison.Ordinal);
     }
 
     [Fact]

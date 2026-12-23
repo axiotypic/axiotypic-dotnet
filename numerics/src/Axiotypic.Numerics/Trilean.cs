@@ -639,7 +639,7 @@ public readonly struct Trilean
     }
 
     /// <summary>
-    /// Parses a <see cref="Trilean"/> from the given span, throwing if the input is not recognised.
+    /// Parses a <see cref="Trilean"/> from the given span, throwing if the input is not recognized.
     /// </summary>
     /// <remarks>
     /// Accepted inputs (case-insensitive):
@@ -710,7 +710,7 @@ public readonly struct Trilean
     /// <see cref="Parse(ReadOnlySpan{char}, IFormatProvider?)"/>.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="s"/> is <see langword="null"/>.</exception>
-    /// <exception cref="FormatException"><paramref name="s"/> is not a recognised value.</exception>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a recognized value.</exception>
     public static Trilean Parse(string s, IFormatProvider? provider)
     {
         ArgumentNullException.ThrowIfNull(s);

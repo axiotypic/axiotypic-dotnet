@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text;
+using System.Text.Json;
 
 using Axiotypic.Values.Primitives;
 
@@ -16,6 +17,17 @@ public class CurrencyCodeTests
 
         Assert.Equal(CurrencyCode.NoCurrency, noCurrency);
         Assert.Equal(CurrencyCode.NoCurrency, CurrencyCode.NoCurrency);
+    }
+
+    [Fact]
+    public void Default_ThrowsWhenRead()
+    {
+        var code = default(CurrencyCode);
+
+        _ = Assert.Throws<InvalidOperationException>(() => code.ToString());
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(code));
+        Assert.Equal(default, code);
+        Assert.NotEqual(CurrencyCode.NoCurrency, code);
     }
 
     [Fact]

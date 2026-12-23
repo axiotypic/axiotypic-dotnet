@@ -33,7 +33,7 @@ public readonly record struct Code
     private readonly string? _code;
 
     /// <summary>
-    /// Initialises a new <see cref="Code"/> from the supplied string, after trimming whitespace.
+    /// Initializes a new <see cref="Code"/> from the supplied string, after trimming whitespace.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="code"/> is <see langword="null"/>.</exception>
     /// <exception cref="FormatException"><paramref name="code"/> exceeds <see cref="MaxLength"/> characters after trimming.</exception>

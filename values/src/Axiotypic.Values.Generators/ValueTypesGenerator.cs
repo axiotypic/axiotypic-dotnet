@@ -45,7 +45,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         var analyses = context.SyntaxProvider.ForAttributeWithMetadataName(
             attributeMetadataName,
             predicate: static (node, _) => node is StructDeclarationSyntax || node.IsKind(SyntaxKind.RecordStructDeclaration),
-            transform: (ctx, ct) => Analyse(ctx, valueTypeKind, ct));
+            transform: (ctx, ct) => Analyze(ctx, valueTypeKind, ct));
 
         context.RegisterSourceOutput(
             analyses.Where(static result => result.Diagnostic is not null).Combine(context.CompilationProvider),
@@ -78,7 +78,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
     /// <summary>
     /// Describes a marked type. The last item is the warning to report if the project declares a <c>JsonSerializerContext</c>.
     /// </summary>
-    private static (ValueTypeSpec? Spec, EquatableDiagnostic? Diagnostic, EquatableDiagnostic? JsonContextWarning) Analyse(
+    private static (ValueTypeSpec? Spec, EquatableDiagnostic? Diagnostic, EquatableDiagnostic? JsonContextWarning) Analyze(
         GeneratorAttributeSyntaxContext context,
         ValueTypeKind valueTypeKind,
         CancellationToken ct)
@@ -338,7 +338,9 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
                 CompareToMethod = compareToMethod,
                 SupportsUnaryNegation = supportsUnaryNegation,
                 UseGenericMultiply = UseGenericOperator(containedTypeSymbol, "Multiply"),
-                UseGenericDivision = UseGenericOperator(containedTypeSymbol, "Division"),
+                // sbyte and short have no checked division of their own, so generic math would wrap MinValue / -1.
+                UseGenericDivision = containedTypeSymbol.SpecialType is not (SpecialType.System_SByte or SpecialType.System_Int16)
+                    && UseGenericOperator(containedTypeSymbol, "Division"),
                 UseGenericModulus = UseGenericOperator(containedTypeSymbol, "Modulus"),
             },
             _ => throw new NotImplementedException()

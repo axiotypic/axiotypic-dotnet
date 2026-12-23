@@ -214,20 +214,6 @@ public abstract class Kernel
         var power = magnitude.MagnitudeExponent;
         canceled = power != int.MinValue && sum.MagnitudeExponent <= power - 26;
         var result = sum.GetSum();
-        if (!detectCancellation && OverflowComparison(sum) is { } comparison)
-        {
-            for (var j = 0; j < weights.Length; j++)
-            {
-                var (weight, exponent) = weights.GetComponent(j);
-                if (weight != 0)
-                {
-                    AddBoundaryTerms(x, i, y, j, comparison, weight, exponent);
-                }
-            }
-
-            result = RoundBoundary(comparison, sum.Sign);
-        }
-
         if (double.IsFinite(result))
         {
             return result;
@@ -308,7 +294,7 @@ public abstract class Kernel
 
     // Keep linear products and component sums unrounded until the projection is subtracted.
     internal virtual ExactProductSum ExactCovariance(in ReadOnlyTensorSpan<double> x, int i,
-        in ReadOnlyTensorSpan<double> y, int j, int weightPower = 0, List<ExponentialTail>? omitted = null)
+        in ReadOnlyTensorSpan<double> y, int j, int weightPower = 0)
     {
         var (value, exponent) = EvaluateScaled(x, i, y, j);
         var sum = new ExactProductSum();
@@ -321,74 +307,8 @@ public abstract class Kernel
     {
         var sum = ExactCovariance(x, i, y, j);
         sum.Add(adjustment);
-        if (OverflowComparison(sum) is { } comparison)
-        {
-            comparison.Add(adjustment);
-            AddBoundaryTerms(x, i, y, j, comparison, 1, 0);
-            return RoundBoundary(comparison, sum.Sign);
-        }
-
-        // An unweighted covariance has only positive exponential terms.
-        // If a finite tie rounded down, an omitted term can lift the entry
-        // to its neighbor even when the weighted product is near overflow.
-        var rounded = sum.GetSum();
-        var next = Math.BitIncrement(rounded);
-        if (double.IsFinite(rounded) && double.IsFinite(next))
-        {
-            var distance = sum;
-            distance.AddProduct(-0.5, rounded);
-            distance.AddProduct(-0.5, next);
-            if (distance.Sign == 0)
-            {
-                var tie = new ExponentialSum();
-                sum.Multiply(-1);
-                tie.Add(sum);
-                tie.Add(adjustment);
-                AddBoundaryTerms(x, i, y, j, tie, 1, 0);
-                return tie.Sign() > 0 ? next : rounded;
-            }
-        }
-
-        return rounded;
+        return sum.GetSum();
     }
-
-    // The exact retry carries guard bits below the subnormal limit. A margin
-    // of one on either side of ±(2^1024 − 2^970) comfortably covers the
-    // accumulated error across all kernel terms and weights.
-    private static ExponentialSum? OverflowComparison(in ExactProductSum sum)
-    {
-        if (sum.MagnitudeExponent != 1023)
-        {
-            return null;
-        }
-
-        var offset = new ExactProductSum();
-        offset.AddProduct(-sum.Sign, 1, 1024);
-        offset.AddProduct(sum.Sign, 1, 970);
-        var margin = sum;
-        margin.Add(offset);
-        if (margin.MagnitudeExponent >= 0)
-        {
-            return null;
-        }
-
-        var comparison = new ExponentialSum();
-        comparison.Add(offset);
-        return comparison;
-    }
-
-    // Compare all correlations together. An omitted tail can outweigh a
-    // retained one of the opposite sign, even when the retry rounded inward.
-    internal virtual void AddBoundaryTerms(in ReadOnlyTensorSpan<double> x, int i,
-        in ReadOnlyTensorSpan<double> y, int j, ExponentialSum comparison, double weight, int exponent)
-    {
-        var term = ExactCovariance(x, i, y, j);
-        term.Multiply(weight, exponent);
-        comparison.Add(term);
-    }
-
-    private static double RoundBoundary(ExponentialSum comparison, int sign) =>
-        Math.CopySign(comparison.Sign() == -sign ? double.MaxValue : double.PositiveInfinity, sign);
 
     private static int RowCount(in ReadOnlyTensorSpan<double> input, string name)
     {

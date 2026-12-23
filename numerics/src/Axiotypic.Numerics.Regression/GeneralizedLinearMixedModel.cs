@@ -21,7 +21,7 @@ public enum MixedModelMethod
 /// <summary>Storage and elimination strategy for the penalized mixed-model systems.</summary>
 public enum MixedModelFactorization
 {
-    /// <summary>Use sparse elimination for large group designs with a smaller population block.</summary>
+    /// <summary>Use sparse elimination when group coordinates outnumber population coefficients, otherwise the dense system.</summary>
     Automatic,
     /// <summary>Use the full symmetric positive definite system.</summary>
     Dense,

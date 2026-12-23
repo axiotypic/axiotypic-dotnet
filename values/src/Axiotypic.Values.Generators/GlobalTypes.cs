@@ -12,14 +12,10 @@ internal static class GlobalTypes
     public const string IFormattable = "global::System.IFormattable";
     public const string IParsable = "global::System.IParsable";
 
-    public const string IComparable = "global::System.IComparable";
-    public const string IEquatable = "global::System.IEquatable";
-
     public const string ISpanFormattable = "global::System.ISpanFormattable";
     public const string ISpanParsable = "global::System.ISpanParsable";
 
     public const string IUtf8SpanFormattable = "global::System.IUtf8SpanFormattable";
-    public const string IUtf8SpanParsable = "global::System.IUtf8SpanParsable";
 
     public const string IFormatProvider = "global::System.IFormatProvider";
 

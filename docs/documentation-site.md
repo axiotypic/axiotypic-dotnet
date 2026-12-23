@@ -19,7 +19,7 @@ Nothing described here is built yet.
 
 The repository has substantial guides in Markdown, but few of them lead to a source.
 
-- The repository cites 16 distinct DOIs. Only three appear in XML documentation comments. The others are in internal
+- The repository cites 20 distinct DOIs. Only three appear in XML documentation comments. The others are in internal
   comments, which API readers never see, or in a few Markdown pages.
 - None of the topic guides in `numerics/`, such as [Optimization](../numerics/Optimization.md), links to a DOI.
 - In a keyword search of `numerics/src` and `bayesian/src`, 37 of the 47 C# files whose comments name a well-known
@@ -153,7 +153,7 @@ Pin docfx in `dotnet-tools.json` and treat its warnings as errors.
 
 | Limit in docfx | Effect here | Response |
 | --- | --- | --- |
-| [F# appears in C# syntax](https://github.com/dotnet/docfx/issues/8375) | Three F# libraries, including the `bayes` computation expression | Document F# use in the guides |
+| [F# appears in C# syntax](https://github.com/dotnet/docfx/issues/8375) | Four F# libraries, including the `bayes` computation expression | Document F# use in the guides |
 | [Extension blocks are not documented](https://github.com/dotnet/docfx/issues/11010) | Formula operators in [SeriesFormula.cs](../numerics/src/Axiotypic.Modeling/SeriesFormula.cs) | Document the operators in the Modeling guide |
 | [Unions have no special display](https://github.com/dotnet/docfx/pull/11224) | Outcome types that callers declare | Explain the pattern in the Outcomes guide |
 

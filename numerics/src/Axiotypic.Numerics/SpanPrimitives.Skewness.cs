@@ -74,9 +74,9 @@ public static partial class SpanPrimitives
             return TResult.CreateChecked(PopulationSkewness<T, double>(span));
         }
 
-        var centre = new SampleCentre<T, TResult>(span);
+        var center = new SampleCenter<T, TResult>(span);
 
-        if (centre.IsConstant)
+        if (center.IsConstant)
         {
             return TResult.NaN;
         }
@@ -86,7 +86,7 @@ public static partial class SpanPrimitives
 
         foreach (var item in span)
         {
-            var deviation = centre.GetDeviation(item);
+            var deviation = center.GetDeviation(item);
             var square = deviation * deviation;
             squares += square;
             cubes += square * deviation;

@@ -7,7 +7,7 @@ namespace Axiotypic.Numerics;
 
 public static partial class SeriesPrimitives
 {
-    /// <summary>Summarises a non-empty series of numbers.</summary>
+    /// <summary>Summarizes a non-empty series of numbers.</summary>
     /// <inheritdoc cref="SpanPrimitives.Describe{T, TResult}(ReadOnlySpan{T}, QuantileMethod)"/>
     public static DescriptiveStatistics<T> Describe<T>(
         this IReadOnlySeries<T> series,
@@ -18,7 +18,7 @@ public static partial class SeriesPrimitives
     }
 
     /// <summary>
-    /// Summarises a non-empty series of numbers, computed in <typeparamref name="TResult"/>.
+    /// Summarizes a non-empty series of numbers, computed in <typeparamref name="TResult"/>.
     /// </summary>
     /// <inheritdoc cref="SpanPrimitives.Describe{T, TResult}(ReadOnlySpan{T}, QuantileMethod)"/>
     public static DescriptiveStatistics<TResult> Describe<T, TResult>(

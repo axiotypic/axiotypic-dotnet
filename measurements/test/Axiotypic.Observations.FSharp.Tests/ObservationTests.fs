@@ -93,10 +93,10 @@ let ``typed batches and a mixed dataset share the version one fixture`` () =
     use singleBatch = new IO.MemoryStream()
     ObservationJson.WriteBatch(singleBatch, ratings)
     singleBatch.Position <- 0L
-    let copy = ObservationJson.ReadBatch<byte>(singleBatch, dataset.Catalogue, ObservationJsonLimits(4096, 8, 2))
+    let copy = ObservationJson.ReadBatch<byte>(singleBatch, dataset.Catalog, ObservationJsonLimits(4096, 8, 2))
     Assert.Equal("attempt-2", copy[1].Context.RecordKey)
     use output = new IO.MemoryStream()
-    let reordered = ObservationDataset.Create(dataset.Catalogue, copy, durations)
+    let reordered = ObservationDataset.Create(dataset.Catalog, copy, durations)
     ObservationJson.WriteDataset(output, reordered)
     output.Position <- 0L
     let restored = ObservationJson.ReadDataset(output, limits)

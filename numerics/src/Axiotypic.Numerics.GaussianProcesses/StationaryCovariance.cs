@@ -54,14 +54,15 @@ public sealed class StationaryCovariance
     /// <summary>Evaluates the covariance between two finite input coordinates.</summary>
     public double Evaluate(double x, double y)
     {
-        ArgumentOutOfRangeException.ThrowIfNotEqual(double.IsFinite(x), true, nameof(x));
-        ArgumentOutOfRangeException.ThrowIfNotEqual(double.IsFinite(y), true, nameof(y));
+        CheckInput(x, nameof(x));
+        CheckInput(y, nameof(y));
         return Variance * Correlation(Kernel, x, y, LengthScale, out _);
     }
 
     /// <summary>Fills a symmetric training covariance without observation noise or jitter.</summary>
     public void Fill(ReadOnlySpan<double> inputs, TensorSpan<double> destination)
     {
+        CheckInputs(inputs, nameof(inputs));
         CheckShape(destination, inputs.Length, inputs.Length);
         for (var i = 0; i < inputs.Length; i++)
         {
@@ -75,6 +76,8 @@ public sealed class StationaryCovariance
     /// <summary>Fills the rectangular cross-covariance indexed by [first, second].</summary>
     public void Cross(ReadOnlySpan<double> first, ReadOnlySpan<double> second, TensorSpan<double> destination)
     {
+        CheckInputs(first, nameof(first));
+        CheckInputs(second, nameof(second));
         CheckShape(destination, first.Length, second.Length);
         for (var i = 0; i < first.Length; i++)
         {
@@ -89,23 +92,32 @@ public sealed class StationaryCovariance
     public void Diagonal(ReadOnlySpan<double> inputs, Span<double> destination)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(destination.Length, inputs.Length);
-        foreach (var value in inputs)
-        {
-            if (!double.IsFinite(value))
-            {
-                throw new ArgumentException("Supply finite inputs.", nameof(inputs));
-            }
-        }
-
+        CheckInputs(inputs, nameof(inputs));
         destination[..inputs.Length].Fill(Variance);
     }
 
-    private static void CheckShape(TensorSpan<double> matrix, int rows, int columns)
+    private static void CheckInput(double value, string name)
     {
-        if (matrix.Rank != 2 || matrix.Lengths[0] != rows || matrix.Lengths[1] != columns ||
-            (rows > 1 && matrix.Strides[0] == 0) || (columns > 1 && matrix.Strides[1] == 0))
+        if (!double.IsFinite(value))
         {
-            throw new ArgumentException("Supply distinct storage for every covariance entry.", nameof(matrix));
+            throw new ArgumentOutOfRangeException(name, value, "The input must be finite.");
+        }
+    }
+
+    private static void CheckInputs(ReadOnlySpan<double> values, string name)
+    {
+        foreach (var value in values)
+        {
+            CheckInput(value, name);
+        }
+    }
+
+    private static void CheckShape(TensorSpan<double> destination, int rows, int columns)
+    {
+        if (destination.Rank != 2 || destination.Lengths[0] != rows || destination.Lengths[1] != columns ||
+            (rows > 1 && destination.Strides[0] == 0) || (columns > 1 && destination.Strides[1] == 0))
+        {
+            throw new ArgumentException("Supply distinct storage for every covariance entry.", nameof(destination));
         }
     }
 

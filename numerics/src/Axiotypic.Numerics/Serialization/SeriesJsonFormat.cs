@@ -4,7 +4,7 @@
 namespace Axiotypic.Numerics.Serialization;
 
 /// <summary>
-/// The on-the-wire format used when serialising the values of a series to JSON.
+/// The on-the-wire format used when serializing the values of a series to JSON.
 /// </summary>
 public enum SeriesJsonFormat
 {

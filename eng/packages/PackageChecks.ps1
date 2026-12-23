@@ -1,5 +1,6 @@
 #Requires -Version 7.2
 
+# The rules for one package and for the consumers that restore it. Requires PackageRelease.ps1.
 function Assert-PackageManifest {
   param($Metadata, [string] $Id, [hashtable] $Versions, [string[]] $Dependencies,
         [string] $Repository, [string] $Commit)
@@ -7,15 +8,7 @@ function Assert-PackageManifest {
   if ($Metadata.id -cne $Id -or $Metadata.version -cne $Versions[$Id]) {
     throw "Unexpected package identity for $Id."
   }
-  if ($Metadata.authors -cne 'Axiotypic' -or $Metadata.license.type -ne 'expression' -or
-      $Metadata.license.InnerText -cne 'MIT' -or $Metadata.readme -cne 'README.md' -or
-      [string]::IsNullOrWhiteSpace($Metadata.description) -or $Metadata.description -eq 'Package Description') {
-    throw "Incomplete package metadata for $Id."
-  }
-  if ($Metadata.repository.type -ne 'git' -or $Metadata.repository.url -cne $Repository -or
-      $Metadata.repository.commit -cne $Commit -or $Metadata.projectUrl -cne $Repository) {
-    throw "Unexpected repository or source revision for $Id."
-  }
+  Assert-PackageMetadata $Metadata $Repository $Commit
   $groups = @($Metadata.dependencies.group)
   if ($groups.Count -ne 1 -or $groups[0].targetFramework -ne 'net11.0' -or $Metadata.dependencies.dependency) {
     throw "$Id must declare one net11.0 dependency group."
@@ -33,9 +26,6 @@ function Assert-PackageManifest {
       throw "Stable package $Id depends on prerelease package $name."
     }
   }
-  if ($Metadata.version -notmatch '-' -and [string]::IsNullOrWhiteSpace($Metadata.releaseNotes)) {
-    throw "Missing stable release notes for $Id."
-  }
 }
 
 function Assert-PackageFiles {
@@ -50,13 +40,6 @@ function Assert-PackageFiles {
   if ($diff) { throw "Unexpected or missing package files: $($diff.InputObject -join ', ')." }
 }
 
-function Read-PackageMetadata {
-  param([System.IO.Compression.ZipArchive] $Archive, [string] $Id)
-  $reader = [System.IO.StreamReader]::new($Archive.GetEntry("$Id.nuspec").Open())
-  try { $spec = [xml]$reader.ReadToEnd() } finally { $reader.Dispose() }
-  return $spec.package.metadata
-}
-
 function Assert-Package {
   param([string] $Directory, [string] $Id, [hashtable] $Versions, [string[]] $Dependencies,
         [string] $Repository, [string] $Commit)
@@ -64,14 +47,14 @@ function Assert-Package {
   $package = [System.IO.Compression.ZipFile]::OpenRead("$path.nupkg")
   try {
     Assert-PackageFiles $package @("$Id.nuspec", 'README.md', "lib/net11.0/$Id.dll", "lib/net11.0/$Id.xml")
-    $metadata = Read-PackageMetadata $package $Id
+    $metadata = Read-PackageManifest $package $Id
     Assert-PackageManifest $metadata $Id $Versions $Dependencies $Repository $Commit
   } finally { $package.Dispose() }
 
   $symbols = [System.IO.Compression.ZipFile]::OpenRead("$path.snupkg")
   try {
     Assert-PackageFiles $symbols @("$Id.nuspec", "lib/net11.0/$Id.pdb")
-    $metadata = Read-PackageMetadata $symbols $Id
+    $metadata = Read-PackageManifest $symbols $Id
     if ($metadata.id -cne $Id -or $metadata.version -cne $Versions[$Id] -or
         $metadata.repository.commit -cne $Commit -or $metadata.packageTypes.packageType.name -ne 'SymbolsPackage') {
       throw "Unexpected symbol package for $Id."

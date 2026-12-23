@@ -307,4 +307,15 @@ public class TokenTests
         Assert.Equal(conllu, token.ToString("D3", CultureInfo.InvariantCulture));
         Assert.EndsWith(token.Words[^1].ToString("D3", CultureInfo.InvariantCulture), conllu, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ParseNamesTheLineColumnAndValueThatAreNotValid()
+    {
+        const string conllu =
+            "1-2\tab\t_\t_\t_\t_\t_\t_\t_\t_\n1\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_\n2\tb\tb\tNOUM\t_\t_\t1\tdep\t_\t_";
+        const string message = "Cannot parse Token. Line 3: UPOS 'NOUM' is not valid.";
+
+        Assert.Equal(message, Assert.Throws<FormatException>(() => Token.ParseInvariant(conllu)).Message);
+        Assert.Equal(message, Assert.Throws<FormatException>(() => Token.ParseInvariant(conllu.AsSpan())).Message);
+    }
 }

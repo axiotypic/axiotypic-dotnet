@@ -38,7 +38,7 @@ public static class Resampler
         ResamplingMethod method)
         where T : struct, INumber<T>
     {
-        return Resample(dates, values, static dto => dto, static dto => dto, frequency, method);
+        return Resample(dates, values, static dto => dto.UtcTicks, static dto => dto, frequency, method);
     }
 
     /// <summary>
@@ -58,7 +58,8 @@ public static class Resampler
         ResamplingMethod method)
         where T : struct, INumber<T>
     {
-        return Resample(dates, values, static dto => dto, static dto => dto, frequency, method);
+        return Resample(
+            dates, values, static date => date.ToDateTimeOffset().UtcTicks, static dto => dto, frequency, method);
     }
 
     /// <summary>
@@ -78,13 +79,13 @@ public static class Resampler
         ResamplingMethod method)
         where T : struct, INumber<T>
     {
-        return Resample(dates, values, static dt => new DateTimeOffset(dt.Ticks, TimeSpan.Zero), static dto => dto.Date, frequency, method);
+        return Resample(dates, values, static dt => dt.Ticks, static dto => dto.Date, frequency, method);
     }
 
     private static ReadOnlyDataFrame Resample<TDate, TValue>(
         ReadOnlySpan<TDate> dates,
         ReadOnlySpan<TValue> values,
-        Func<TDate, DateTimeOffset> toDto,
+        Func<TDate, long> toTicks,
         Func<DateTimeOffset, TDate> fromDto,
         ResamplingFrequency frequency,
         ResamplingMethod method)
@@ -113,23 +114,21 @@ public static class Resampler
         List<TValue> resampledValues = [];
 
         var next = 0;
-        var date = dates.IsEmpty ? default : toDto(dates[0]);
-        var period = dates.IsEmpty ? default : GetPeriodStart(date, frequency);
+        var ticks = dates.IsEmpty ? 0 : toTicks(dates[0]);
         while (next < dates.Length)
         {
             var start = next;
-            var periodStart = period;
+            var (periodStart, periodEnd) = GetPeriod(ticks, frequency);
             while (++next < dates.Length)
             {
-                var previous = date;
-                date = toDto(dates[next]);
-                if (date < previous)
+                var previous = ticks;
+                ticks = toTicks(dates[next]);
+                if (ticks < previous)
                 {
                     throw new ArgumentException("Dates must be in chronological order.", nameof(dates));
                 }
 
-                period = GetPeriodStart(date, frequency);
-                if (period != periodStart)
+                if (ticks >= periodEnd)
                 {
                     break;
                 }
@@ -158,26 +157,23 @@ public static class Resampler
         return ReadOnlyDataFrame.Create([dateSeries, valueSeries]);
     }
 
-    private static DateTimeOffset GetPeriodStart(DateTimeOffset date, ResamplingFrequency frequency)
+    /// <summary>Gets the start of the period that holds a time, and the ticks at which the next period starts.</summary>
+    /// <remarks>The end is in ticks because the last period ends after the last date that can be represented.</remarks>
+    private static (DateTimeOffset Start, long End) GetPeriod(long ticks, ResamplingFrequency frequency)
     {
-        var utc = date.ToUniversalTime();
-
-        return frequency switch
+        var day = new DateTime(ticks).Date;
+        var (start, days) = frequency switch
         {
-            ResamplingFrequency.Daily => new DateTimeOffset(utc.Year, utc.Month, utc.Day, 0, 0, 0, TimeSpan.Zero),
-            ResamplingFrequency.Weekly => GetWeeklyPeriodStart(utc),
-            ResamplingFrequency.Monthly => new DateTimeOffset(utc.Year, utc.Month, 1, 0, 0, 0, TimeSpan.Zero),
-            ResamplingFrequency.Yearly => new DateTimeOffset(utc.Year, 1, 1, 0, 0, 0, TimeSpan.Zero),
+            ResamplingFrequency.Daily => (day.Ticks, 1),
+            ResamplingFrequency.Weekly => (day.Ticks - ((int)day.DayOfWeek * TimeSpan.TicksPerDay), 7),
+            ResamplingFrequency.Monthly =>
+                (new DateTime(day.Year, day.Month, 1).Ticks, DateTime.DaysInMonth(day.Year, day.Month)),
+            ResamplingFrequency.Yearly =>
+                (new DateTime(day.Year, 1, 1).Ticks, DateTime.IsLeapYear(day.Year) ? 366 : 365),
             _ => throw new NotSupportedException($"Unsupported frequency: {frequency}"),
         };
-    }
 
-    private static DateTimeOffset GetWeeklyPeriodStart(DateTimeOffset utc)
-    {
-        var dayStart = new DateTimeOffset(utc.Year, utc.Month, utc.Day, 0, 0, 0, TimeSpan.Zero);
-        var daysToSubtract = (int)utc.DayOfWeek;
-        return dayStart.Ticks < TimeSpan.TicksPerDay * daysToSubtract
-            ? DateTimeOffset.MinValue
-            : dayStart.AddDays(-daysToSubtract);
+        // The first week starts before the first date that can be represented.
+        return (new DateTimeOffset(Math.Max(start, 0), TimeSpan.Zero), start + (days * TimeSpan.TicksPerDay));
     }
 }

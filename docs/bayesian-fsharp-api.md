@@ -214,7 +214,7 @@ uses a single class scale across all schools.
 The same caller can use a centered component with the same result type.
 
 ```fsharp
-let centred groups priorScale =
+let centered groups priorScale =
     bayes {
         let! scale = halfNormal "scale" priorScale
         let! effect = parameterBy "effect" groups (Normal(Expr.FromDouble 0., scale))

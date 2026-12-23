@@ -1,19 +1,11 @@
 #Requires -Version 7.2
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/PackageChecks.ps1"
-
-function Assert-Rejected {
-  param([string] $Reason, [scriptblock] $Check)
-  try { & $Check } catch {
-    if ($_.Exception.Message -notlike "$Reason*") { throw }
-    return
-  }
-  throw "Validation should have failed with '$Reason'."
-}
+. "$PSScriptRoot/PackageRelease.ps1"
+. "$PSScriptRoot/TestSupport.ps1"
 
 $versions = @{ Product = '1.0.0'; Library = '2.0.0'; Other = '3.0.0' }
-$props = [xml](Get-Content "$PSScriptRoot/../../Directory.Build.props" -Raw)
-$repository = $props.SelectSingleNode('/Project/PropertyGroup/RepositoryUrl').InnerText
+$repository = Get-RepositoryUrl "$PSScriptRoot/../.."
 $commit = 'a' * 40
 $spec = [xml]@"
 <metadata>
@@ -30,13 +22,13 @@ $spec = [xml]@"
 $check = { Assert-PackageManifest $spec.metadata Product $versions @('Library') $repository $commit }
 & $check
 $spec.metadata.releaseNotes = ''
-Assert-Rejected 'Missing stable release notes' $check
+Assert-Rejected 'Missing release notes for Product' $check
 $spec.metadata.releaseNotes = 'Initial release'
 $spec.metadata.dependencies.group.targetFramework = 'net10.0'
 Assert-Rejected 'Product must declare one net11.0' $check
 $spec.metadata.dependencies.group.targetFramework = 'net11.0'
 $spec.metadata.repository.commit = 'b' * 40
-Assert-Rejected 'Unexpected repository' $check
+Assert-Rejected 'Product was not built from' $check
 $spec.metadata.repository.commit = $commit
 $spec.metadata.license.InnerText = 'missing'
 Assert-Rejected 'Incomplete package metadata' $check

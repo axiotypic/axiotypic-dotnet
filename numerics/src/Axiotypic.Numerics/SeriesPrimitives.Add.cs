@@ -11,21 +11,13 @@ public static partial class SeriesPrimitives
     public static Series<T> Add<T>(this IReadOnlySeries<T> x, IReadOnlySeries<T> y)
         where T : struct, INumber<T>
     {
-        ArgumentNullException.ThrowIfNull(x);
-        ArgumentNullException.ThrowIfNull(y);
-        NumericsArgumentException.ThrowIfNot(x.Length == y.Length);
-        var result = new T[x.Length];
-        ElementwiseKernels.Binary<T, ElementwiseKernels.Add>(x.AsReadOnlySpan(), y.AsReadOnlySpan(), result);
-        return WrapBinary(result, x, y);
+        return Map(x, y, ElementwiseKernels.Binary<T, ElementwiseKernels.Add>);
     }
 
     /// <summary>Element-wise <c>x + y</c>.</summary>
     public static Series<T> Add<T>(this IReadOnlySeries<T> x, T y)
         where T : struct, INumber<T>
     {
-        ArgumentNullException.ThrowIfNull(x);
-        var result = new T[x.Length];
-        ElementwiseKernels.Binary<T, ElementwiseKernels.Add>(x.AsReadOnlySpan(), y, result);
-        return WrapUnary(result, x);
+        return Map(x, y, ElementwiseKernels.Binary<T, ElementwiseKernels.Add>);
     }
 }

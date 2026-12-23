@@ -12,6 +12,11 @@ namespace Axiotypic.Numerics;
 /// consuming random words. Otherwise it samples assignments independently and adds one to both the
 /// tail count and the denominator. Ties count in both tails. A two-sided test doubles the smaller
 /// tail probability, capped at one. A nonfinite statistic gives a NaN p-value without skipping draws.
+/// <para>
+/// Statistics within 100 machine epsilons of the observed one, relative to its size, count as ties. Rounding can
+/// exceed that when the statistic is a small difference of large values. The test then misses ties, and the p-value
+/// is too small. Round the statistic in the callback, or test integers, such as tenths instead of decimals.
+/// </para>
 /// </remarks>
 public static class PermutationTest
 {

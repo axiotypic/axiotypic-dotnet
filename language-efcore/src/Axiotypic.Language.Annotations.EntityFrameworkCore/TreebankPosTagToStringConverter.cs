@@ -16,7 +16,7 @@ public sealed class TreebankPosTagToStringConverter : ValueConverter<TreebankPos
     public static readonly TreebankPosTagToStringConverter Default = new();
 
     /// <summary>
-    /// Initialises a new instance of the <see cref="TreebankPosTagToStringConverter"/> class.
+    /// Initializes a new instance of the <see cref="TreebankPosTagToStringConverter"/> class.
     /// </summary>
     public TreebankPosTagToStringConverter() : base(v => ConvertTo(v), v => ConvertFrom(v))
     {

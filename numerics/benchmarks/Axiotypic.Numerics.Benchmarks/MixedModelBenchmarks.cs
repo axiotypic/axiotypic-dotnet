@@ -7,7 +7,7 @@ using BenchmarkDotNet.Attributes;
 
 namespace Axiotypic.Numerics.Benchmarks;
 
-// Correlated group intercepts and slopes, so each group adds two coordinates to the dense system.
+// Correlated group intercepts and slopes, so each group adds two coordinates to the system.
 [MemoryDiagnoser]
 public class MixedModelBenchmarks
 {

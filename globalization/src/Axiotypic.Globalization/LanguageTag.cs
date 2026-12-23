@@ -5,7 +5,6 @@ using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 using Axiotypic.Values;
 using Axiotypic.Values.Primitives;
 using Axiotypic.Values.Primitives.Hashing;
@@ -40,8 +39,6 @@ public readonly partial struct LanguageTag
     /// <inheritdoc/>
     public static int MaxSerializedByteLength => MaxLength;
 
-    private static readonly Regex s_regex = GetValidationRegex();
-
     /// <summary>
     /// Returns a value indicating whether the specified value is a valid language tag.
     /// </summary>
@@ -58,18 +55,22 @@ public readonly partial struct LanguageTag
 
     /// <summary>
     /// Creates a <see cref="LanguageTag"/> from the name of the specified <see cref="CultureInfo"/>.
+    /// The invariant culture, which has no name, gives <c>und</c> (undetermined).
     /// </summary>
     /// <param name="cultureInfo">The culture from which to take the language tag.</param>
     public static LanguageTag FromCultureInfo(CultureInfo cultureInfo)
     {
         ArgumentNullException.ThrowIfNull(cultureInfo);
-        return FromString(cultureInfo.Name);
+        return FromString(cultureInfo.Name.Length == 0 ? "und" : cultureInfo.Name);
     }
 
     /// <summary>
     /// Creates a <see cref="LanguageTag"/> from the specified string.
     /// </summary>
     /// <param name="languageTag">The language tag string.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="languageTag"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="languageTag"/> is ASCII but not a valid language tag.</exception>
+    /// <exception cref="FormatException"><paramref name="languageTag"/> contains a character that is not ASCII.</exception>
     public static LanguageTag FromString(string languageTag)
     {
         ArgumentNullException.ThrowIfNull(languageTag);
@@ -80,6 +81,8 @@ public readonly partial struct LanguageTag
     /// Creates a <see cref="LanguageTag"/> from the specified UTF-8 byte span.
     /// </summary>
     /// <param name="languageTag">The language tag bytes.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="languageTag"/> is ASCII but not a valid language tag.</exception>
+    /// <exception cref="FormatException"><paramref name="languageTag"/> contains a byte that is not ASCII.</exception>
     public static LanguageTag FromByteSpan(ReadOnlySpan<byte> languageTag)
     {
         return new(AsciiString.Parse(languageTag, null));
@@ -89,6 +92,8 @@ public readonly partial struct LanguageTag
     /// Creates a <see cref="LanguageTag"/> from the specified character span.
     /// </summary>
     /// <param name="languageTag">The language tag characters.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="languageTag"/> is ASCII but not a valid language tag.</exception>
+    /// <exception cref="FormatException"><paramref name="languageTag"/> contains a character that is not ASCII.</exception>
     public static LanguageTag FromCharSpan(ReadOnlySpan<char> languageTag)
     {
         return new(AsciiString.Parse(languageTag, CultureInfo.InvariantCulture));
@@ -132,7 +137,7 @@ public readonly partial struct LanguageTag
             case 2: // Two-character primary language subtag only
                 return AsciiChar.IsLetter(value[0])
                     && AsciiChar.IsLetter(value[1]);
-            case 3 when value[1] != '-': // Leave short private-use tags such as x-a to the regex.
+            case 3 when value[1] != '-': // Leave short private-use tags such as x-a to the full check.
                 return AsciiChar.IsLetter(value[0])
                     && AsciiChar.IsLetter(value[1])
                     && AsciiChar.IsLetter(value[2]);
@@ -140,75 +145,7 @@ public readonly partial struct LanguageTag
                 break;
         }
 
-        // Fall back to regex
-        Span<char> buffer = stackalloc char[MaxSerializedCharLength];
-
-        for (var i = 0; i < value.Length; i++)
-        {
-            buffer[i] = (char)value[i];
-        }
-
-        try
-        {
-            var tag = buffer[..value.Length];
-            return s_regex.IsMatch(tag) && !HasDuplicateVariantOrSingleton(tag);
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            return false;
-        }
-    }
-
-    // RFC 5646 section 2.2.9 rules out repeated variants and extension singletons.
-    // The grammar has already established the lengths and order of the subtags.
-    private static bool HasDuplicateVariantOrSingleton(ReadOnlySpan<char> tag)
-    {
-        var separator = tag.IndexOf('-');
-        if (separator <= 1)
-        {
-            // No subtags, a private-use tag starting with x-, or a grandfathered i- tag.
-            return false;
-        }
-
-        var subtags = tag[(separator + 1)..];
-        // Even a single-letter subtag needs a preceding hyphen.
-        Span<Range> seen = stackalloc Range[MaxLength / 2];
-        var count = 0;
-        var inExtension = false;
-        foreach (var range in subtags.Split('-'))
-        {
-            var subtag = subtags[range];
-            if (subtag.Length == 1)
-            {
-                if (subtag[0] is 'x' or 'X')
-                {
-                    break; // Everything that follows is private use.
-                }
-
-                inExtension = true;
-            }
-            else if (inExtension || !IsVariant(subtag))
-            {
-                continue;
-            }
-
-            foreach (var previous in seen[..count])
-            {
-                if (subtag.Equals(subtags[previous], StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-
-            seen[count++] = range;
-        }
-
-        return false;
-
-        static bool IsVariant(ReadOnlySpan<char> subtag)
-        {
-            return subtag.Length >= 5 || (subtag.Length == 4 && char.IsAsciiDigit(subtag[0]));
-        }
+        return LanguageTagGrammar.IsValid(value);
     }
 
     /// <summary>
@@ -329,12 +266,19 @@ public readonly partial struct LanguageTag
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Use an empty format for the value unchanged, <c>N</c> or <c>n</c> for the casing that RFC 5646 recommends,
+    /// <c>L</c> or <c>l</c> for lowercase, or <c>U</c> or <c>u</c> for uppercase.
+    /// </remarks>
+    /// <exception cref="FormatException">The format is unsupported.</exception>
     public bool TryFormat(
         Span<byte> utf8Destination,
         out int bytesWritten,
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
+        EnsureValidFormat(format);
+
         if (format is not ("N" or "n"))
         {
             return _value.TryFormat(utf8Destination, out bytesWritten, format, provider);
@@ -352,41 +296,31 @@ public readonly partial struct LanguageTag
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Use an empty format for the value unchanged, <c>N</c> or <c>n</c> for the casing that RFC 5646 recommends,
+    /// <c>L</c> or <c>l</c> for lowercase, or <c>U</c> or <c>u</c> for uppercase.
+    /// </remarks>
+    /// <exception cref="FormatException">The format is unsupported.</exception>
     public bool TryFormat(
         Span<char> destination,
         out int charsWritten,
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
+        EnsureValidFormat(format);
+
+        if (format is not ("N" or "n"))
+        {
+            return _value.TryFormat(destination, out charsWritten, format, provider);
+        }
+
         if (destination.Length < _value.Length)
         {
             charsWritten = 0;
             return false;
         }
 
-        // No formatting
-        if (format.IsEmpty)
-        {
-            return _value.TryFormat(destination, out charsWritten, format, provider);
-        }
-
-        if (format.Length != 1)
-        {
-            ThrowHelper.ThrowFormatException($"Invalid format string '{format}'");
-        }
-
-        switch (format[0] | 0x20)
-        {
-            case 'n':
-                FormatNormalized(_value, destination);
-                break;
-            case 'l' or 'u':
-                return _value.TryFormat(destination, out charsWritten, format, provider);
-            default:
-                ThrowHelper.ThrowFormatException($"Invalid format string '{format}'");
-                break;
-        }
-
+        FormatNormalized(_value, destination);
         charsWritten = _value.Length;
         return true;
 
@@ -429,6 +363,15 @@ public readonly partial struct LanguageTag
                 previousSingleton = length == 1;
                 start += length + 1;
             }
+        }
+    }
+
+    // Both overloads check the format before the buffer, so false always means that a longer buffer will do.
+    private static void EnsureValidFormat(ReadOnlySpan<char> format)
+    {
+        if (format is not ("" or "N" or "n" or "L" or "l" or "U" or "u"))
+        {
+            ThrowHelper.ThrowFormatException("Expected an empty format, N, n, L, l, U or u.");
         }
     }
 
@@ -496,13 +439,6 @@ public readonly partial struct LanguageTag
         var index = span.IndexOf((AsciiChar)'-');
         return index is < 0 or 1 ? this : new(_value[..index], true);
     }
-
-    [GeneratedRegex(
-        "^((?:(en-GB-oed|i-ami|i-bnn|i-default|i-enochian|i-hak|i-klingon|i-lux|i-mingo|i-navajo|i-pwn|i-tao|i-tay|i-tsu|sgn-BE-FR|sgn-BE-NL|sgn-CH-DE)|(art-lojban|cel-gaulish|no-bok|no-nyn|zh-guoyu|zh-hakka|zh-min|zh-min-nan|zh-xiang))|((?:([A-Za-z]{2,3}(-(?:[A-Za-z]{3}(-[A-Za-z]{3}){0,2}))?)|[A-Za-z]{4}|[A-Za-z]{5,8})(-(?:[A-Za-z]{4}))?(-(?:[A-Za-z]{2}|[0-9]{3}))?(-(?:[A-Za-z0-9]{5,8}|[0-9][A-Za-z0-9]{3}))*(-(?:[0-9A-WY-Za-wy-z](-[A-Za-z0-9]{2,8})+))*(-(?:x(-[A-Za-z0-9]{1,8})+))?)|(?:x(-[A-Za-z0-9]{1,8})+))\\z",
-        RegexOptions.ExplicitCapture | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
-        250
-    )]
-    private static partial Regex GetValidationRegex();
 
     /// <summary>
     /// A shared pool for caching strings created by <see cref="LanguageTag"/>.

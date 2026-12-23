@@ -32,7 +32,8 @@ public static class GaussianProcess
     /// Estimates array storage in bytes for an exact fit, excluding inputs, object headers and
     /// arithmetic temporaries. Includes the training covariance, Cholesky factor, feature copy,
     /// ordered targets, weights, optional weight exponents and pivot permutation. A likelihood
-    /// retry needs temporary storage for three additional doubles per observation.
+    /// retry needs temporary storage for three additional doubles per observation. Also excludes the
+    /// training covariances that a model keeps after a refined prediction.
     /// </summary>
     public static long EstimateExactFitBytes(int observationCount, int featureCount)
     {
@@ -160,6 +161,7 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
             }
         }
 
+        var covariances = new TrainingCovariances(Kernel, training, n, width);
         var weights = factor.SolveScaled(orderedTargets);
         // The unhalved quadratic can overflow even for a finite log density.
         var halfQuadratic = weights.DotOrInfinity(orderedTargets, 0.5);
@@ -170,7 +172,6 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
         if (withinRetryRange && condition.RequiresRefinement)
         {
             // Recover the precision lost at subnormal or poorly resolved pivots.
-            // The boundary retry uses the exact determinant if the decision is close.
             (halfQuadratic, logDeterminant) = ScaledLikelihoodTerms(new(training, [n, width]),
                 orderedTargets, matrix, permutation, cancellationToken);
         }
@@ -181,7 +182,7 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
         {
             // Rounded weights can put the quadratic on either side of overflow.
             // At the midpoint even the much smaller normalization decides the tie.
-            likelihood = KernelProjection.RefineLogLikelihood(Kernel, new(training, [n, width]),
+            likelihood = KernelProjection.RefineLogLikelihood(Kernel, new(training, [n, width]), covariances,
                 factor, NoiseVariance, orderedTargets, logNormalization, cancellationToken);
             // Prediction only needs a finite estimate of the target norm.
             halfQuadratic = logNormalization - likelihood;
@@ -192,8 +193,8 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
             throw new OverflowException("The log marginal likelihood exceeded the range of double precision.");
         }
 
-        return new ExactGaussianProcessModel(this, width, training, factor, weights, likelihood, condition,
-            orderedTargets, halfQuadratic);
+        return new ExactGaussianProcessModel(this, width, training, covariances, factor, weights, likelihood,
+            condition, orderedTargets, halfQuadratic);
     }
 
     // Rounding can perturb a small pivot or eigenvalue substantially before

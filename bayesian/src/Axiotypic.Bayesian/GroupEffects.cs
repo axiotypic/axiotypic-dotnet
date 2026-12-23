@@ -188,7 +188,7 @@ public sealed partial class GroupEffect
 
 public sealed partial class Model
 {
-    /// <summary>Declares non-centred Gaussian deviations for one block with one estimated scale per column.</summary>
+    /// <summary>Declares non-centered Gaussian deviations for one block with one estimated scale per column.</summary>
     public GroupEffect GroupEffects(string name, VaryingBlock block, GaussianGroupPrior prior)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);

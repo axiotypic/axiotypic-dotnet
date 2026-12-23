@@ -38,7 +38,7 @@ public class ArrayBuilderTests
     }
 
     [Fact]
-    public void InitialiseOwned()
+    public void InitializeOwned()
     {
         using var builder = new ArrayBuilder<int>();
         Assert.Equal(0, builder.Count);
@@ -46,7 +46,7 @@ public class ArrayBuilderTests
     }
 
     [Fact]
-    public void InitialiseWithBuffer()
+    public void InitializeWithBuffer()
     {
         Span<int> buffer = stackalloc int[6];
 

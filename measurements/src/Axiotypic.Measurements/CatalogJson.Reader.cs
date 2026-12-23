@@ -8,11 +8,11 @@ using static Axiotypic.Measurements.JsonField;
 
 namespace Axiotypic.Measurements;
 
-public static partial class CatalogueJson
+public static partial class CatalogJson
 {
-    /// <summary>Reads one complete UTF-8 catalogue within the specified limits, leaving the stream open.</summary>
+    /// <summary>Reads one complete UTF-8 catalog within the specified limits, leaving the stream open.</summary>
     /// <exception cref="JsonException">The input is invalid, unsupported, conflicting or exceeds a reader limit.</exception>
-    public static VariableCatalogue Read(Stream source, CatalogueJsonLimits limits)
+    public static VariableCatalog Read(Stream source, CatalogJsonLimits limits)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(limits);
@@ -21,7 +21,7 @@ public static partial class CatalogueJson
         root.CheckObject("format", "definitions");
         if (root.Required("format").Int32() != Format)
         {
-            throw Error("$.format", "Unsupported catalogue format.");
+            throw Error("$.format", "Unsupported catalog format.");
         }
 
         return ReadDefinitions(root.Required("definitions").Value, limits.MaxDefinitions, limits.MaxCategories);
@@ -30,7 +30,7 @@ public static partial class CatalogueJson
     /// <summary>Reads a version 1 definitions array from a containing JSON document.</summary>
     /// <remarks>The caller bounds bytes and depth when parsing the document. Both counts cover the entire array.</remarks>
     /// <exception cref="JsonException">The definitions are invalid, conflicting or exceed a count limit.</exception>
-    public static VariableCatalogue ReadDefinitions(JsonElement element, int maxDefinitions, int maxCategories)
+    public static VariableCatalog ReadDefinitions(JsonElement element, int maxDefinitions, int maxCategories)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxDefinitions);
         ArgumentOutOfRangeException.ThrowIfNegative(maxCategories);
@@ -56,7 +56,7 @@ public static partial class CatalogueJson
 
         try
         {
-            return VariableCatalogue.Create(definitions);
+            return VariableCatalog.Create(definitions);
         }
         catch (DefinitionConflictException ex)
         {
@@ -183,7 +183,7 @@ public static partial class CatalogueJson
         };
         var unit = item.Required("unit");
         if (!UnitCode.TryParse(unit.Text(), out var code) ||
-            !UnitCatalogue.Default.TryResolve(quantityKind, code, out var resolved, out _))
+            !UnitCatalog.Default.TryResolve(quantityKind, code, out var resolved, out _))
         {
             throw Error(unit.Path, "Unsupported or incompatible unit.");
         }

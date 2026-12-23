@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Numerics;
 
 namespace Axiotypic.Numerics;
@@ -61,9 +62,9 @@ public sealed class CategorySetComparerTests
     }
 
     private static readonly IEqualityComparer<double> ZeroForMissing = EqualityComparer<double>.Create(
-        (x, y) => Normalise(x) == Normalise(y), x => Normalise(x).GetHashCode());
+        (x, y) => Normalize(x) == Normalize(y), x => Normalize(x).GetHashCode());
 
-    private static double Normalise(double x) => double.IsNaN(x) ? 0.0 : x;
+    private static double Normalize(double x) => double.IsNaN(x) ? 0.0 : x;
 
     private sealed class NumericStages(IEqualityComparer<double> comparer) : HashSet<double>(comparer), IReadOnlyCategorySet<double>
     {
@@ -143,7 +144,7 @@ public sealed class CategorySetComparerTests
     }
 
     [Fact]
-    public void WithoutAnOptIn_UnrecognisedSetsStillCopyWithDefaultEquality()
+    public void WithoutAnOptIn_UnrecognizedSetsStillCopyWithDefaultEquality()
     {
         var source = new ThirdPartySet { "low", "high" };
         var set = new CategorySet<string>(source);
@@ -267,6 +268,21 @@ public sealed class CategorySetComparerTests
     }
 
     [Fact]
+    public void AnOpaqueSet_IsComparedFirstWithTheCategoriesThatDefaultEqualityMatches()
+    {
+        // Default equality merges the zeros and the set hides its comparer, so each zero is looked up in the set.
+        double[] categories = [.. Enumerable.Range(1, 50), 0.0, -0.0];
+        var source = new OpaqueSet<double>(categories, new TotalOrderIeee754Comparer<double>());
+        var series = new ReadOnlySeries<double>([0.0, -0.0, -0.0, 7.0], categories: ReadOnlyCategorySet.Create(source));
+
+        var counts = series.CategoryCounts();
+
+        Assert.Equal([1, 2], counts[^2..]);
+        Assert.Equal(1, counts[6]);
+        Assert.InRange(source.Comparisons, 3, 6);
+    }
+
+    [Fact]
     public void EmptyCopies_KeepExplicitComparersThroughTheReadOnlyFactory()
     {
         var original = CategorySet.Create(new ThirdPartySet(), StringComparer.OrdinalIgnoreCase);
@@ -330,6 +346,38 @@ public sealed class CategorySetComparerTests
 
     private sealed class CustomSet<T>(IEqualityComparer<T> comparer)
         : HashSet<T>(comparer), ICategorySetComparerProvider<T>;
+
+    /// <summary>A set that does not say how it compares its values, and counts the comparisons with it.</summary>
+    private sealed class OpaqueSet<T>(IEnumerable<T> values, IEqualityComparer<T> comparer) : IReadOnlySet<T>
+    {
+        private readonly HashSet<T> _values = new(values, comparer);
+
+        public int Comparisons { get; private set; }
+
+        public int Count => _values.Count;
+
+        public bool Contains(T item) => _values.Contains(item);
+
+        public bool SetEquals(IEnumerable<T> other)
+        {
+            Comparisons++;
+            return _values.SetEquals(other);
+        }
+
+        public bool IsProperSubsetOf(IEnumerable<T> other) => _values.IsProperSubsetOf(other);
+
+        public bool IsProperSupersetOf(IEnumerable<T> other) => _values.IsProperSupersetOf(other);
+
+        public bool IsSubsetOf(IEnumerable<T> other) => _values.IsSubsetOf(other);
+
+        public bool IsSupersetOf(IEnumerable<T> other) => _values.IsSupersetOf(other);
+
+        public bool Overlaps(IEnumerable<T> other) => _values.Overlaps(other);
+
+        public IEnumerator<T> GetEnumerator() => _values.GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 
     private sealed class Stages() : HashSet<string>(StringComparer.OrdinalIgnoreCase),
         IReadOnlyCategorySet<string>, ICategorySetComparerProvider<string>

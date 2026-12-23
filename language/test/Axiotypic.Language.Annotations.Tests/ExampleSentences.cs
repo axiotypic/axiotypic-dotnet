@@ -5,8 +5,8 @@ namespace Axiotypic.Language.Annotations;
 
 internal static class ExampleSentences
 {
-    public static Sentence HeCanSwimAndMustPractiseEveryDay =>
-        Sentence.FromConllu(ExampleSentenceDefinitions.HeCanSwimAndMustPractiseEveryDay);
+    public static Sentence HeCanSwimAndMustPracticeEveryDay =>
+        Sentence.FromConllu(ExampleSentenceDefinitions.HeCanSwimAndMustPracticeEveryDay);
 
     public static Sentence TheDogIsRunningAndTheHorseIsWalking =>
         Sentence.FromConllu(ExampleSentenceDefinitions.TheDogIsRunningAndTheHorseIsWalking);

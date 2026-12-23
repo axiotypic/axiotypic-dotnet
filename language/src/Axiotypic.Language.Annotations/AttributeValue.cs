@@ -41,7 +41,8 @@ public sealed record AttributeValue
     /// <summary>
     /// Initializes a new <see cref="AttributeValue"/> with the specified name and values.
     /// </summary>
-    /// <param name="name">The name. It cannot be empty or contain <c>=</c>, <c>|</c>, a tab or a line break.</param>
+    /// <param name="name">The name. It cannot be empty, start with white space, or contain <c>=</c>,
+    /// <c>|</c>, a tab or a line break.</param>
     /// <param name="values">The values, or an empty sequence for a flag. No value can contain <c>|</c>, a tab or
     /// a line break. A value that contains a comma is read back as more than one value.</param>
     /// <exception cref="ArgumentException">The name or a value is not valid, or the attribute is a flag named
@@ -56,10 +57,10 @@ public sealed record AttributeValue
     {
         ArgumentNullException.ThrowIfNull(values);
 
-        if (name.IsEmpty || name.Contains('=') || name.Span.ContainsAny(Terminators))
+        if (name.IsEmpty || char.IsWhiteSpace(name[0]) || name.Contains('=') || name.Span.ContainsAny(Terminators))
         {
             ThrowHelper.ThrowArgumentException(
-                nameof(name), "An attribute name cannot be empty or contain '=', '|', a tab or a line break.");
+                nameof(name), "An attribute name cannot be empty, start with white space, or contain '=', '|', a tab or a line break.");
         }
 
         if (values.Any(v => v.Span.ContainsAny(Terminators)))
@@ -205,6 +206,7 @@ public sealed record AttributeValue
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out AttributeValue result)
     {
+        s = s.TrimStart(); // as in a CoNLL-U row, spaces before the name are not part of it
         var i = s.IndexOf('=');
         var name = i < 0 ? s : s[..i];
 

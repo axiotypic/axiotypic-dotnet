@@ -68,6 +68,16 @@
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
 
+  <!-- Everything under a family's benchmarks/ is a JIT executable, including the runners that BenchmarkDotNet
+       generates below each project's output. -->
+  <PropertyGroup>
+    <_ProjectPath>$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)', '$(MSBuildProjectDirectory)').Replace('\', '/'))</_ProjectPath>
+  </PropertyGroup>
+  <PropertyGroup Condition=" $(_ProjectPath.Contains('/benchmarks/')) ">
+    <IsPackable>false</IsPackable>
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+
   <PropertyGroup Condition=" '$(GITHUB_ACTIONS)' == 'true' ">
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>

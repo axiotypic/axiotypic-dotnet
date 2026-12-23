@@ -91,7 +91,7 @@ public readonly partial struct TreebankPosTag
     public static implicit operator PosTag(TreebankPosTag value)
 #pragma warning restore CA2225 // Operator overloads have named alternates
     {
-        return new(value._value);
+        return new(CharSequence.FromAsciiString(value._value));
     }
 
     /// <summary><c>""</c>: closing quotation mark.</summary>

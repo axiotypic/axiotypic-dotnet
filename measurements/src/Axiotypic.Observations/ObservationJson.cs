@@ -22,23 +22,26 @@ public static partial class ObservationJson
     }
 
     /// <summary>Writes one batch in its stored representation, leaving the destination open.</summary>
+    /// <exception cref="NotSupportedException">A domain or stored type has no portable codec.</exception>
+    /// <exception cref="JsonException">A text field contains an unpaired surrogate.</exception>
     public static void WriteBatch<T>(Stream destination, ObservationBatch<T> batch) where T : notnull
     {
         ArgumentNullException.ThrowIfNull(destination);
         ArgumentNullException.ThrowIfNull(batch);
-        CatalogueJson.CheckPortable(batch.Definition);
+        CatalogJson.CheckPortable(batch.Definition);
         CheckContexts(batch);
         using var writer = new Utf8JsonWriter(destination);
         WriteBatch(writer, batch, standalone: true);
     }
 
-    /// <summary>Reads one batch against an existing catalogue, resolving the exact ID and stored type.</summary>
+    /// <summary>Reads one batch against an existing catalog, resolving the exact ID and stored type.</summary>
     /// <exception cref="JsonException">The document is invalid, incompatible or exceeds a reader limit.</exception>
-    public static ObservationBatch<T> ReadBatch<T>(Stream source, VariableCatalogue catalogue, ObservationJsonLimits limits)
+    /// <exception cref="NotSupportedException">A domain or stored type has no portable codec.</exception>
+    public static ObservationBatch<T> ReadBatch<T>(Stream source, VariableCatalog catalog, ObservationJsonLimits limits)
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(catalogue);
+        ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(limits);
         var codec = Codec<T>();
         using var document = ReadDocument(source, limits.MaxBytes, limits.MaxDepth);
@@ -46,12 +49,12 @@ public static partial class ObservationJson
         batch.CheckObject("format", "definition", "rows");
         CheckFormat(batch);
         var id = ReadReference(batch);
-        if (!catalogue.TryResolve<T>(id, out var definition, out var issue))
+        if (!catalog.TryResolve<T>(id, out var definition, out var issue))
         {
             throw Error("$.definition", issue.Code);
         }
 
-        CatalogueJson.CheckPortable(definition);
+        CatalogJson.CheckPortable(definition);
         return ReadRows(batch.Required("rows"), definition, codec.ReadScalar, limits.MaxRows);
     }
 

@@ -82,6 +82,14 @@ jobs:
         if: inputs.solution == 'Axiotypic.slnx'
         run: dotnet fsi --warnaserror+ --exec docs/lkj-reference.fsx
 
+      - name: Check the F# plotting reference
+        if: inputs.solution == 'Axiotypic.slnx'
+        run: dotnet fsi --warnaserror+ --exec docs/plotting-reference.fsx
+
+      - name: Check the F# drawing and typography reference
+        if: inputs.solution == 'Axiotypic.slnx'
+        run: dotnet fsi --warnaserror+ --exec docs/drawing-typography-reference.fsx
+
       - name: Check the F# machine learning reference
         if: inputs.solution == 'Axiotypic.slnx'
         run: dotnet fsi --warnaserror+ --exec docs/machine-learning-reference.fsx

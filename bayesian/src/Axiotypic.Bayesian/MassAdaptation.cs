@@ -3,7 +3,8 @@
 
 namespace Axiotypic.Bayesian;
 
-// Stan's expanding warm-up windows and diagonal regularisation.
+// Stan's expanding warm-up windows and diagonal regularization. From 151 to 199 iterations Stan ends a window
+// after 25 transitions and leaves the rest, sometimes a single one, to a second. Here one window covers them all.
 // https://mc-stan.org/docs/reference-manual/mcmc.html
 // https://github.com/stan-dev/stan/blob/develop/src/stan/mcmc/var_adaptation.hpp
 internal sealed class MassAdaptation

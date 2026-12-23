@@ -8,9 +8,9 @@ using Axiotypic.Values.Units;
 
 namespace Axiotypic.Measurements.Tests;
 
-public class CatalogueJsonTests
+public class CatalogJsonTests
 {
-    private static readonly CatalogueJsonLimits Limits = new(16384, 12, 20, 20);
+    private static readonly CatalogJsonLimits Limits = new(16384, 12, 20, 20);
     private static readonly DefinitionId Id = new("x", 1);
     private const string Numeric = """{"key":"x","revision":1,"scale":"ratio","valueType":"decimal","domain":{"kind":"numeric","minimum":0,"maximum":1}}""";
 
@@ -18,30 +18,30 @@ public class CatalogueJsonTests
     public void DefinitionsCanBeEmbeddedAndResolvedWithoutKnowingTheStoredType()
     {
         using var source = JsonDocument.Parse("[" + Numeric + "]");
-        var catalogue = CatalogueJson.ReadDefinitions(source.RootElement, 1, 0);
-        Assert.True(catalogue.TryGetDefinition(Id, out var definition));
-        Assert.Same(catalogue.Resolve<decimal>(Id), definition);
-        Assert.False(catalogue.TryGetDefinition(new DefinitionId("x", 2), out _));
-        CatalogueJson.CheckPortable(definition);
+        var catalog = CatalogJson.ReadDefinitions(source.RootElement, 1, 0);
+        Assert.True(catalog.TryGetDefinition(Id, out var definition));
+        Assert.Same(catalog.Resolve<decimal>(Id), definition);
+        Assert.False(catalog.TryGetDefinition(new DefinitionId("x", 2), out _));
+        CatalogJson.CheckPortable(definition);
         using var output = new MemoryStream();
         using (var writer = new Utf8JsonWriter(output))
         {
-            CatalogueJson.WriteDefinitions(writer, catalogue);
+            CatalogJson.WriteDefinitions(writer, catalog);
         }
 
         using var array = JsonDocument.Parse(output.ToArray());
-        var restored = CatalogueJson.ReadDefinitions(array.RootElement, 1, 0);
+        var restored = CatalogJson.ReadDefinitions(array.RootElement, 1, 0);
         Assert.Equal(1m, restored.Resolve<decimal>(Id).DescribeDomain().Maximum);
         Assert.Equal("$.definitions", Assert.Throws<JsonException>(() =>
-            CatalogueJson.ReadDefinitions(array.RootElement, 0, 0)).Path);
-        Assert.Throws<ArgumentOutOfRangeException>(() => CatalogueJson.ReadDefinitions(array.RootElement, 1, -1));
+            CatalogJson.ReadDefinitions(array.RootElement, 0, 0)).Path);
+        Assert.Throws<ArgumentOutOfRangeException>(() => CatalogJson.ReadDefinitions(array.RootElement, 1, -1));
     }
 
     [Fact]
     public void SharedFixturePreservesOrderMetadataAndUnits()
     {
         using var source = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "catalogue-v1.json"));
-        var definitions = CatalogueJson.Read(source, Limits);
+        var definitions = CatalogJson.Read(source, Limits);
         Assert.True(source.CanRead);
         var practice = definitions.Resolve<decimal>(new DefinitionId("training.practice", 1));
         Assert.Same(KnownUnits.Minute, practice.StorageUnit);
@@ -57,7 +57,7 @@ public class CatalogueJsonTests
     [Fact]
     public void PortableTypesAndUnitOneRoundTripWithoutLosingPrecision()
     {
-        var catalogue = VariableCatalogue.Create(
+        var catalog = VariableCatalog.Create(
             Variable.Numeric(Id, MeasurementScale.Ordinal, new NumericDomain<byte>(0, byte.MaxValue)),
             Variable.Numeric(new DefinitionId("x", 2), MeasurementScale.Interval, new NumericDomain<int>(int.MinValue, int.MaxValue)),
             Variable.Numeric(new DefinitionId("count", 1), MeasurementScale.Absolute, new NumericDomain<ulong>(0, ulong.MaxValue)),
@@ -72,7 +72,7 @@ public class CatalogueJsonTests
             Variable.Quantity(new DefinitionId("one", 1), MeasurementScale.Absolute, KnownUnits.One, new NumericDomain<decimal>(0, 1)),
             Variable.Quantity(new DefinitionId("share", 1), MeasurementScale.Absolute, KnownUnits.Fraction, new NumericDomain<decimal>(0, 1)),
             Variable.Quantity(new DefinitionId("cold", 1), MeasurementScale.Interval, KnownUnits.Celsius, new NumericDomain<decimal>(-25, 0)));
-        CheckRoundTrip(catalogue);
+        CheckRoundTrip(catalog);
     }
 
     [Theory]
@@ -113,7 +113,7 @@ public class CatalogueJsonTests
     [InlineData("""{"format":1}""", "$.definitions")]
     [InlineData("""{"format":1,"definitions":[null]}""", "$.definitions[0]")]
     [InlineData("""{"format":1,"definitions":[{"key":"x","key":"x"}]}""", "$.definitions[0].key")]
-    public void OnlyCatalogueFilesWithUniqueKnownFieldsAreAccepted(string json, string path)
+    public void OnlyCatalogFilesWithUniqueKnownFieldsAreAccepted(string json, string path)
     {
         Assert.Equal(path, Assert.Throws<JsonException>(() => Read(json)).Path);
     }
@@ -150,23 +150,23 @@ public class CatalogueJsonTests
     public void AllInputLimitsAreEnforcedIncludingAcrossCodebooks()
     {
         var json = Envelope(Numeric);
-        Assert.Single(Read(json, new CatalogueJsonLimits(json.Length, 4, 1, 0)).Definitions);
-        Assert.Throws<JsonException>(() => Read(json, new CatalogueJsonLimits(json.Length - 1, 4, 1, 0)));
-        Assert.ThrowsAny<JsonException>(() => Read(json, new CatalogueJsonLimits(2048, 3, 1, 0)));
-        Assert.Throws<JsonException>(() => Read(json, new CatalogueJsonLimits(2048, 4, 0, 0)));
+        Assert.Single(Read(json, new CatalogJsonLimits(json.Length, 4, 1, 0)).Definitions);
+        Assert.Throws<JsonException>(() => Read(json, new CatalogJsonLimits(json.Length - 1, 4, 1, 0)));
+        Assert.ThrowsAny<JsonException>(() => Read(json, new CatalogJsonLimits(2048, 3, 1, 0)));
+        Assert.Throws<JsonException>(() => Read(json, new CatalogJsonLimits(2048, 4, 0, 0)));
         var choices = """{"key":"x","revision":1,"scale":"nominal","valueType":"byte","domain":{"kind":"categorical","categories":[{"key":"zero","code":0,"label":"Zero"}]}}""";
         var pair = Envelope(choices + "," + choices);
-        var error = Assert.Throws<JsonException>(() => Read(pair, new CatalogueJsonLimits(2048, 8, 2, 1)));
+        var error = Assert.Throws<JsonException>(() => Read(pair, new CatalogJsonLimits(2048, 8, 2, 1)));
         Assert.Equal("$.definitions[1].domain.categories", error.Path);
-        Assert.Throws<ArgumentOutOfRangeException>(() => new CatalogueJsonLimits(0, 4, 1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CatalogJsonLimits(0, 4, 1, 1));
     }
 
     [Fact]
     public void UnsupportedTypesFailBeforeAnyOutput()
     {
-        var catalogue = VariableCatalogue.Create(Variable.Numeric(Id, MeasurementScale.Ratio, new NumericDomain<double>(0, 1)));
+        var catalog = VariableCatalog.Create(Variable.Numeric(Id, MeasurementScale.Ratio, new NumericDomain<double>(0, 1)));
         using var buffer = new MemoryStream();
-        Assert.Throws<NotSupportedException>(() => CatalogueJson.Write(buffer, catalogue));
+        Assert.Throws<NotSupportedException>(() => CatalogJson.Write(buffer, catalog));
         Assert.Equal(0, buffer.Length);
     }
 
@@ -175,18 +175,18 @@ public class CatalogueJsonTests
     private static string Bounds(string token) =>
         Numeric.Replace("\"minimum\":0,\"maximum\":1", $"\"minimum\":{token},\"maximum\":{token}", StringComparison.Ordinal);
 
-    private static VariableCatalogue Read(string json, CatalogueJsonLimits? limits = null)
+    private static VariableCatalog Read(string json, CatalogJsonLimits? limits = null)
     {
         using var buffer = new MemoryStream(Encoding.UTF8.GetBytes(json));
-        return CatalogueJson.Read(buffer, limits ?? Limits);
+        return CatalogJson.Read(buffer, limits ?? Limits);
     }
 
-    private static void CheckRoundTrip(VariableCatalogue original)
+    private static void CheckRoundTrip(VariableCatalog original)
     {
         using var stream = new MemoryStream();
-        CatalogueJson.Write(stream, original);
+        CatalogJson.Write(stream, original);
         stream.Position = 0;
-        var restored = CatalogueJson.Read(stream, Limits);
+        var restored = CatalogJson.Read(stream, Limits);
         Assert.Equal(original.Definitions.Count, restored.Definitions.Count);
         foreach (var (a, b) in original.Definitions.Zip(restored.Definitions))
         {
@@ -198,7 +198,7 @@ public class CatalogueJsonTests
         }
 
         using var next = new MemoryStream();
-        CatalogueJson.Write(next, restored);
+        CatalogJson.Write(next, restored);
         Assert.Equal(stream.ToArray(), next.ToArray());
     }
 }

@@ -14,10 +14,10 @@ General-purpose .NET libraries.
 | `globalization-efcore/` | [EF Core value converters for language tags and ISO codes](globalization-efcore/src/Axiotypic.Globalization.EntityFrameworkCore/README.md) |
 | `language/` | [Linguistic annotations, Universal Dependencies, CoNLL-U and JSON](language/src/Axiotypic.Language.Annotations/README.md) |
 | `language-efcore/` | [EF Core value converters for linguistic annotations](language-efcore/src/Axiotypic.Language.Annotations.EntityFrameworkCore/README.md) |
-| `learning/` | [Dense regression, standardization and cross-validation](learning/src/Axiotypic.Learning/README.md) and [exact Gaussian processes](docs/gaussian-processes.md) (in development) |
+| `learning/` | [Dense regression, standardization and cross-validation](learning/src/Axiotypic.Learning/README.md) and [exact Gaussian processes](docs/gaussian-processes.md) (in development, no package yet) |
 | `localization/` | [Typed methods for .restext files](localization/src/Axiotypic.Localization.Generators/README.md) and [resource lookup by culture](localization/src/Axiotypic.Localization.Resources/README.md) |
 | [`measurements/`](measurements/README.md) | [Variable definitions, measurement scales, domains and catalogs](measurements/src/Axiotypic.Measurements/README.md), [observations, missing results and batches](measurements/src/Axiotypic.Observations/README.md) and [projections to Numerics](measurements/src/Axiotypic.Measurements.Numerics/README.md) |
-| `numerics/` | [Ranges](numerics/src/Axiotypic.Numerics.Ranges/README.md), [labeled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md), [F# measured reductions](numerics/src/Axiotypic.Numerics.FSharp/README.md), [tensor reductions](numerics/Tensor-reductions.md), [dense linear algebra](numerics/Linear-algebra.md), [least squares](numerics/Least-squares.md), [interpolation](numerics/Interpolation.md), [integration](numerics/Integration.md), [Fourier transforms and signal processing](numerics/Signal-processing.md), [resampling](numerics/Statistical-resampling.md) and [optimization](numerics/Optimization.md). [Reverse-mode differentiation](numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md), [design matrices and formulas](numerics/src/Axiotypic.Modeling/README.md) and [regression models](numerics/src/Axiotypic.Numerics.Regression/README.md) (in development, no packages yet) |
+| `numerics/` | [Ranges](numerics/src/Axiotypic.Numerics.Ranges/README.md), [labeled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md), [F# measured reductions](numerics/src/Axiotypic.Numerics.FSharp/README.md), [tensor reductions](numerics/Tensor-reductions.md), [dense linear algebra](numerics/Linear-algebra.md), [least squares](numerics/Least-squares.md), [interpolation](numerics/Interpolation.md), [integration](numerics/Integration.md), [differential equations](numerics/Differential-equations.md), [Fourier transforms and signal processing](numerics/Signal-processing.md), [resampling](numerics/Statistical-resampling.md) and [optimization](numerics/Optimization.md). [Reverse-mode differentiation](numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md), [design matrices and formulas](numerics/src/Axiotypic.Modeling/README.md) and [regression models](numerics/src/Axiotypic.Numerics.Regression/README.md) (in development, no packages yet) |
 | `openapi/` | [OpenAPI schemas for value types in ASP.NET Core](openapi/src/Axiotypic.OpenApi/README.md) |
 | `outcomes/` | [Operation outcomes as C# unions](outcomes/src/Axiotypic.Outcomes/README.md), [notifications and diagnostic codes](outcomes/src/Axiotypic.Notifications/README.md) |
 | `plot/` | [Statistical figures](plot/src/Axiotypic.Plot/README.md) and [F# functions for composing them](plot/src/Axiotypic.Plot.FSharp/README.md) (in development, no package yet) |
@@ -50,46 +50,18 @@ General-purpose .NET libraries.
 
 ## Design proposals
 
-The [workplan](docs/workplan.md) puts the work in these plans into one order and divides it into tasks to assign.
+The [workplan](docs/workplan.md) gives the state of each plan, puts the work into one order and divides it into tasks
+to assign.
 
-The [statistical modeling proposal](docs/statistical-modelling.md) describes how regression and Bayesian models
-share design matrices, terms, contrasts and responses. The [F# guide](docs/statistical-modelling-fsharp.md)
-shows how to use the builder and formulas. The Bayesian API pages use the same hierarchical model
-to compare [C# methods and delegates](docs/bayesian-csharp-api.md) with
-[F# computation expressions](docs/bayesian-fsharp-api.md).
-The [hierarchical formulas](docs/hierarchical-formulas.md)
-express varying intercepts and slopes in both languages. The
-[multiple-slope example](docs/multiple-varying-slopes.md) includes a runnable LKJ reference.
-The [implementation plan](docs/statistical-modelling-plan.md) sets out the remaining work and the NetMC migration.
-
-The [machine learning plan](docs/machine-learning-plan.md) builds on this work. It covers C# and F# APIs,
-CPU execution, Gaussian processes, neural training and integration with ML.NET and ONNX.
-
-The [validation proposal](docs/numerical-validation.md) names the datasets and reference software that would
-extend the tests of Numerics, Regression and Bayesian, in priority order.
-
-The [managed drawing and typography plan](docs/drawing-typography-plan.md) proposes independent
-libraries for [2D drawing, SVG and bitmaps](docs/drawing.md) and [font reading and text layout](docs/typography.md).
-The [typography evaluation](docs/typography-evaluation.md) compares managed readers, Unicode
-algorithms and text shapers against published test data and recorded glyph runs.
-The [OpenType shaping comparison](docs/typography-shaping-comparison.md) measures deployment costs.
-The [typography production plan](docs/typography-production-plan.md) proposes OpenFontSharp,
-a one-time fork of a SharpAstro shaping subset and one Unicode provider. It covers
-[owning that fork](docs/typography-upstream.md), [shaping work](docs/typography-shaping-work.md)
-and a [runnable hybrid experiment](docs/typography-hybrid/README.md).
-The [Skia and HarfBuzz review](docs/typography-skia-review.md) measures native shaping and
-rendering on the desktop and in the browser. The plans stay fully managed, with
-[checkpoints](docs/drawing-typography-plan.md#when-to-reconsider-native-libraries) that reopen
-the question.
-
-The [plotting plan](docs/plotting-plan.md) builds on Numerics as the first consumer of both libraries.
-It covers [C# and F# APIs](docs/plotting-api.md), [rendering and WinUI integration](docs/plotting-rendering.md)
-and parallel workstreams for an SVG-first release. The [implementation plan](docs/plotting-implementation-plan.md)
-lists the pull requests for all three families in order. The [contract signatures](docs/plotting-contracts/README.md)
-show the types that the families share, and a script compiles the examples against them.
-
-The [documentation site proposal](docs/documentation-site.md) sets out a public site built with Quarto and docfx,
-with citations to original sources and a preview for each documentation pull request.
+| Area | Start with | Then |
+| --- | --- | --- |
+| Statistical models | [Common API for regression and Bayesian models](docs/statistical-modelling.md) and [F# guide](docs/statistical-modelling-fsharp.md) | [Remaining work and the NetMC migration](docs/statistical-modelling-plan.md), Bayesian models in [C#](docs/bayesian-csharp-api.md) and [F#](docs/bayesian-fsharp-api.md), [hierarchical formulas](docs/hierarchical-formulas.md), [correlated effects](docs/bayesian-correlated-effects.md) and [multiple slopes](docs/multiple-varying-slopes.md) |
+| Machine learning | [Plan](docs/machine-learning-plan.md) | [C# and F# API](docs/machine-learning-api.md), [CPU execution, ML.NET and ONNX](docs/machine-learning-execution.md) and [Gaussian processes](docs/gaussian-processes.md) |
+| Validation | [Datasets and reference software](docs/numerical-validation.md) | |
+| Drawing and typography | [Plan for both families](docs/drawing-typography-plan.md) | [Drawing](docs/drawing.md), [typography](docs/typography.md), [typography production plan](docs/typography-production-plan.md), [shaping work](docs/typography-shaping-work.md) and [owning the forked source](docs/typography-upstream.md) |
+| Typography experiments | [Managed readers, Unicode and shapers](docs/typography-evaluation.md) | [Shaping and reader comparison](docs/typography-shaping-comparison.md), [hybrid prototype](docs/typography-hybrid/README.md) and [Skia and HarfBuzz review](docs/typography-skia-review.md) |
+| Plotting | [Plan](docs/plotting-plan.md) | [C# and F# API](docs/plotting-api.md), [rendering and WinUI](docs/plotting-rendering.md), [contract signatures](docs/plotting-contracts/README.md) and [the pull requests for all three families](docs/plotting-implementation-plan.md) |
+| Documentation site | [Proposal](docs/documentation-site.md) | |
 
 ## Build and test
 
@@ -209,7 +181,9 @@ See the measurements for [distances and clustering](numerics/benchmarks/Clusteri
 [batch losses and gradients](numerics/benchmarks/Losses-performance.md),
 [reverse-mode differentiation](numerics/benchmarks/Differentiation-performance.md),
 [SGD and Adam updates](numerics/benchmarks/Stochastic-optimizers-performance.md),
-[numerical integration](numerics/benchmarks/Integration-performance.md) and
+[numerical integration](numerics/benchmarks/Integration-performance.md),
+[differential equations](numerics/benchmarks/Differential-equations-performance.md),
+[missing values](numerics/benchmarks/NA-performance.md) and
 [Fourier transforms and signal processing](numerics/benchmarks/Signal-processing-performance.md).
 
 ## Packages

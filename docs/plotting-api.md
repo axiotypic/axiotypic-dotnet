@@ -1,7 +1,8 @@
 # Plotting from C# and F#
 
-**API proposal for the [plotting plan](plotting-plan.md).** The `Axiotypic.Plot` names on this page are
-sketches for review. The [C#](plotting-reference.cs) and [F#](plotting-reference.fsx) reference
+**API proposal for the [plotting plan](plotting-plan.md).** The `Axiotypic.Plot` library has no public
+API yet. The [contract signatures](plotting-contracts/README.md) hold the approved types that the
+examples on this page call. The [C#](plotting-reference.cs) and [F#](plotting-reference.fsx) reference
 programs run today and use only existing numerical operations.
 
 ## One fit in two languages
@@ -148,9 +149,6 @@ produce a fully vector file.
 | `PreparedFigure` | Validated domains, resolved layers, accessible data and diagnostics | Inspect counts, render repeatedly or bind to a host |
 | `PlotLayout` | Drawing picture and the transforms between values and positions, for one logical size, with the labels that show a replacement glyph. Hit regions arrive with hover and selection, their first users. | Write the same picture to SVG and PNG |
 | `ViewState` | Per-view selection, visibility and viewport | Reset zoom without changing the figure |
-
-The [contract signatures](plotting-contracts/README.md) hold what the examples on this page call, in C# and
-F# that compiles.
 
 `Plot` and `Mark` are factories. `Plot.Line(x, y)` means `Panel.Create(Mark.Line(x, y))`.
 The `Plot` type shares its name with its namespace, `Axiotypic.Plot`. Test builds in both languages

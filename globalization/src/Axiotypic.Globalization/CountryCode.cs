@@ -13,7 +13,11 @@ namespace Axiotypic.Globalization;
 /// The ISO 3166-1 alpha-2 code for a country. Only officially assigned and
 /// user-assigned codes are valid values.
 /// </summary>
-[ComparableValue]
+/// <remarks>
+/// An instance created with <see langword="default"/> holds no code. Formatting, serializing or converting it throws
+/// an <see cref="InvalidOperationException"/>. Compare a value with <see langword="default"/> to test for one.
+/// </remarks>
+[ComparableValue(RejectDefault = true)]
 [JsonConverter(typeof(JsonUtf8SpanSerializableValueConverter<CountryCode, AsciiChar2>))]
 [StructLayout(LayoutKind.Sequential)]
 public readonly partial struct CountryCode : IComparableValue<CountryCode, AsciiChar2>, IUtf8SpanSerializable<CountryCode>
@@ -97,7 +101,7 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// </summary>
     public char[] ToCharArray()
     {
-        return _value.ToCharArray();
+        return __GetInitializedValue().ToCharArray();
     }
 
     /// <summary>
@@ -105,7 +109,7 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// </summary>
     public string ToStringLower()
     {
-        return _value.ToStringLower();
+        return __GetInitializedValue().ToStringLower();
     }
 
     /// <summary>
@@ -113,7 +117,7 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// </summary>
     public string ToStringUpper()
     {
-        return _value.ToStringUpper();
+        return __GetInitializedValue().ToStringUpper();
     }
 
     /// <summary>
@@ -131,13 +135,14 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// </summary>
     public AsciiChar2 ToAsciiChar2()
     {
-        return _value;
+        return __GetInitializedValue();
     }
 
     /// <summary>
     /// Creates a <see cref="CountryCode"/> from the specified <see cref="AsciiChar2"/> value.
     /// </summary>
     /// <param name="value">The two-character ASCII value.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not an assigned code.</exception>
     public static CountryCode FromAsciiChar2(AsciiChar2 value)
     {
         return new(value);
@@ -146,6 +151,8 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// <summary>
     /// Parses an assigned two-letter country code without regard to case.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="code"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="code"/> is not an assigned code.</exception>
     public static CountryCode FromString(string code)
     {
         return Parse(code, CultureInfo.InvariantCulture);
@@ -155,6 +162,8 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// Explicitly converts a string to a <see cref="CountryCode"/>.
     /// </summary>
     /// <param name="code">The string to convert.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="code"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="code"/> is not an assigned code.</exception>
     public static explicit operator CountryCode(string code)
     {
         return FromString(code);
@@ -291,6 +300,8 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// <see cref="RegionInfo.TwoLetterISORegionName"/> of the specified <see cref="RegionInfo"/>.
     /// </summary>
     /// <param name="regionInfo">The <see cref="RegionInfo"/> to convert.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="regionInfo"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException">The region has no assigned two-letter code, such as 001 (world).</exception>
     public static CountryCode FromRegionInfo(RegionInfo regionInfo)
     {
         return regionInfo is null

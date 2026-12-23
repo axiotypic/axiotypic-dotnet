@@ -26,6 +26,7 @@ internal sealed class MixedModelSolver
     private readonly double[] _eta;
     private readonly double[] _score;
     private readonly double[] _third;
+    private readonly double[] _rowSolutions;
     private double _dispersion = 1;
 
     internal MixedModelSolver(RegressionSpec spec, MixedModelMethod method, MixedModelFactorization factorization)
@@ -43,6 +44,9 @@ internal sealed class MixedModelSolver
         _eta = new double[_n];
         _score = new double[_n];
         _third = new double[_n];
+        // Laplace reads each row's solution twice. Keep only its active entries, not all _d of them.
+        _rowSolutions = method == MixedModelMethod.Laplace
+            ? new double[checked(_n * _design.GroupCoordinates(0).Length)] : [];
         Array.Fill(_weights, 1);
     }
 
@@ -104,6 +108,11 @@ internal sealed class MixedModelSolver
             try
             {
                 var covariance = PopulationCovariance();
+                if (!ResolvesCoefficients(covariance, gradient, scales))
+                {
+                    return new(_spec, _method, FitStatus.NotConverged, iterations, norm);
+                }
+
                 var effects = _design.Effects(parameters, _u, _dispersion);
                 var estimates = new MixedEstimates(_spec.Design.Schema.BindCoefficients(_beta), covariance,
                     _dispersion, -search.Value, effects, parameters[.._design.ParameterCount], _design.Factorization);
@@ -293,6 +302,11 @@ internal sealed class MixedModelSolver
             var slope = _spec.Response is PoissonResponse ? 1 : -Math.Tanh(0.5 * eta);
             _third[i] = 0.5 * _weights[i] * slope * _design.Multiply(i, solved);
             _design.AddRow(i, _third[i], correction);
+            var active = _design.GroupCoordinates(i);
+            for (var j = 0; j < active.Length; j++)
+            {
+                _rowSolutions[i * active.Length + j] = solved[active[j]];
+            }
         }
 
         // Implicitly differentiate A' score = u. A single adjoint solve accounts for
@@ -306,10 +320,11 @@ internal sealed class MixedModelSolver
                 gradient[_design.ParameterCount + j] += e * _spec.Design[i, j];
             }
 
-            _design.SolveRow(system, i, solved);
-            foreach (var j in _design.GroupCoordinates(i))
+            var active = _design.GroupCoordinates(i);
+            for (var k = 0; k < active.Length; k++)
             {
-                solved[j] = e * _u[j] + _weights[i] * solved[j] + _score[i] * correction[j];
+                var j = active[k];
+                solved[j] = e * _u[j] + _weights[i] * _rowSolutions[i * active.Length + k] + _score[i] * correction[j];
             }
 
             _design.AccumulateGradient(i, solved, gradient);
@@ -320,7 +335,7 @@ internal sealed class MixedModelSolver
 
     private MixedSystem? FindMode()
     {
-        // A fresh origin makes evaluations independent of the optimiser's trial order.
+        // A fresh origin makes evaluations independent of the optimizer's trial order.
         Array.Clear(_u);
         var step = new double[_d];
         var trial = new double[_d];
@@ -457,6 +472,36 @@ internal sealed class MixedModelSolver
         }
 
         return covariance;
+    }
+
+    // The Cholesky pivot of a coefficient is its information given the other columns. Nearly collinear
+    // columns can leave only rounding error there. They also leave the likelihood so flat that a small
+    // gradient does not bound the distance to the maximum, which the Newton decrement measures.
+    private bool ResolvesCoefficients(ReadOnlySpan<double> covariance, ReadOnlySpan<double> gradient, ReadOnlySpan<double> scales)
+    {
+        var precision = 4.0 * (_n + _d) * (Math.BitIncrement(1.0) - 1);
+        var decrement = 0.0;
+        for (var j = 0; j < _p; j++)
+        {
+            var information = 0.0;
+            for (var i = 0; i < _n; i++)
+            {
+                information += _weights[i] * _spec.Design[i, j] * _spec.Design[i, j];
+            }
+
+            if (information * (covariance[j * _p + j] / _dispersion) * precision > 1)
+            {
+                return false;
+            }
+
+            for (var k = 0; k < _p && _method == MixedModelMethod.Laplace; k++)
+            {
+                var (a, b) = (_design.ParameterCount + j, _design.ParameterCount + k);
+                decrement += gradient[a] * scales[a] * covariance[j * _p + k] * gradient[b] * scales[b];
+            }
+        }
+
+        return decrement <= 0.01;
     }
 
     private double OffsetAt(int i) => _spec.Offset is { } offset ? offset.Values[i] : 0;

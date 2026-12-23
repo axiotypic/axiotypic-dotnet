@@ -379,6 +379,29 @@ public sealed class ResourceProviderOptionsTests
         AssertCompiles(run.Compilation);
     }
 
+    [Fact]
+    public void AProviderInsideAFileLocalTypeIsDiagnosed()
+    {
+        const string providers = """
+            namespace App;
+            public sealed class Strings;
+
+            file partial class Outer
+            {
+                public partial class Inner
+                {
+                    [Axiotypic.Localization.Resources.ResourceProvider(typeof(Strings))]
+                    public partial class Messages;
+                }
+            }
+            """;
+
+        var run = Run(providers, Restext, new Dictionary<string, string>());
+
+        Assert.Equal("AXRG0014", Assert.Single(run.Result.Diagnostics).Id);
+        Assert.Empty(run.Result.GeneratedSources);
+    }
+
     [Theory]
     [InlineData("Messages")]
     [InlineData("GetString")]

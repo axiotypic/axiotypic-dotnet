@@ -119,7 +119,7 @@ internal static class DenseMatrix
 
     // Writes a row-major matrix in column-major order. A block of rows stays in cache
     // while each column receives a run of adjacent entries.
-    private static void Transpose(ReadOnlySpan<double> source, int rows, int columns, Span<double> destination)
+    internal static void Transpose(ReadOnlySpan<double> source, int rows, int columns, Span<double> destination)
     {
         const int BlockRows = 16;
         for (var first = 0; first < rows; first += BlockRows)

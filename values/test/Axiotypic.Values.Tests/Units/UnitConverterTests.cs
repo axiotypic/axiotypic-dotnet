@@ -27,11 +27,11 @@ public class UnitConverterTests
         Check(-7200m, KnownUnits.Second, -2m, KnownUnits.Hour);
         Check(0m, KnownUnits.Minute, 0m, KnownUnits.Hour);
         Check(75m, KnownUnits.Percent, 0.75m, KnownUnits.Fraction);
-        Check(1234567m, KnownUnits.Millimetre, 1.234567m, KnownUnits.Kilometre);
-        Check(3.5m, KnownUnits.Metre, 350m, KnownUnits.Centimetre);
+        Check(1234567m, KnownUnits.Millimeter, 1.234567m, KnownUnits.Kilometer);
+        Check(3.5m, KnownUnits.Meter, 350m, KnownUnits.Centimeter);
         Check(-0.0625m, KnownUnits.Kilogram, -62.5m, KnownUnits.Gram);
         Check(1.0000000000000001m, KnownUnits.Fraction, 100.00000000000001m, KnownUnits.Percent);
-        Check(1e-28m, KnownUnits.Kilometre, 1e-22m, KnownUnits.Millimetre);
+        Check(1e-28m, KnownUnits.Kilometer, 1e-22m, KnownUnits.Millimeter);
         Check(-5.2m, KnownUnits.Celsius, -5.2m, KnownUnits.Celsius);
         Check(decimal.MaxValue, KnownUnits.One, decimal.MaxValue, KnownUnits.One);
         Check(decimal.MinValue, KnownUnits.Hour, decimal.MinValue, KnownUnits.Hour);
@@ -61,7 +61,7 @@ public class UnitConverterTests
     {
         CheckFailure<ArithmeticException>(1m, KnownUnits.Second, KnownUnits.Minute, ConversionError.Inexact);
         CheckFailure<ArithmeticException>(-1e-28m, KnownUnits.Percent, KnownUnits.Fraction, ConversionError.Inexact);
-        CheckFailure<ArithmeticException>(1e-28m, KnownUnits.Millimetre, KnownUnits.Kilometre, ConversionError.Inexact);
+        CheckFailure<ArithmeticException>(1e-28m, KnownUnits.Millimeter, KnownUnits.Kilometer, ConversionError.Inexact);
         // The quotient ends in .25 but its coefficient at scale two is wider than 96 bits.
         CheckFailure<ArithmeticException>(decimal.MaxValue, KnownUnits.Second, KnownUnits.Minute, ConversionError.Inexact);
         var large = new DecimalQuantity(decimal.MaxValue, KnownUnits.Second);
@@ -76,9 +76,9 @@ public class UnitConverterTests
     {
         CheckFailure<OverflowException>(decimal.MaxValue, KnownUnits.Minute, KnownUnits.Second, ConversionError.Overflow);
         CheckFailure<OverflowException>(decimal.MinValue, KnownUnits.Fraction, KnownUnits.Percent, ConversionError.Overflow);
-        var large = new DecimalQuantity(decimal.MaxValue, KnownUnits.Kilometre);
+        var large = new DecimalQuantity(decimal.MaxValue, KnownUnits.Kilometer);
         Assert.Throws<OverflowException>(() =>
-            UnitConverter.ConvertRounded(large, KnownUnits.Millimetre, 0, MidpointRounding.ToZero));
+            UnitConverter.ConvertRounded(large, KnownUnits.Millimeter, 0, MidpointRounding.ToZero));
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public class UnitConverterTests
     [Fact]
     public void AnIdentityOnlyReadingCannotAcquireAnImplicitScaleFactor()
     {
-        // Simulate a second temperature unit without adding it to the public catalogue.
+        // Simulate a second temperature unit without adding it to the public catalog.
         var another = new UnitDefinition(QuantityKind.Temperature, "K", 1, ConversionKind.Linear);
         CheckFailure<NotSupportedException>(0m, KnownUnits.Celsius, another, ConversionError.UnsupportedConversion);
         CheckFailure<NotSupportedException>(0m, another, KnownUnits.Celsius, ConversionError.UnsupportedConversion);

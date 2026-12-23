@@ -105,14 +105,14 @@ public static partial class RandomSourceExtensions
     }
 
     private static int TransformedRejection(IRandomSource rng, double mean, double a, double b,
-        double centre, double scale, double squeeze, int trials = 0, double mode = 0)
+        double center, double scale, double squeeze, int trials = 0, double mode = 0)
     {
         while (true)
         {
             var u = OpenUniform(rng) - 0.5;
             var v = OpenUniform(rng);
             var width = 0.5 - Math.Abs(u);
-            var k = Math.Floor((2 * a / width + b) * u + centre);
+            var k = Math.Floor((2 * a / width + b) * u + center);
             if (k < 0 || (trials != 0 && k > trials))
             {
                 continue;
@@ -126,7 +126,7 @@ public static partial class RandomSourceExtensions
             var logMass = PoissonLogMass(k, mean);
             if (trials != 0)
             {
-                // Two Poisson counts conditional on their sum are binomial. The normalising
+                // Two Poisson counts conditional on their sum are binomial. The normalizing
                 // constant cancels in the ratio to the mode used by BTRS.
                 logMass += PoissonLogMass(trials - k, trials - mean)
                     - PoissonLogMass(mode, mean) - PoissonLogMass(trials - mode, trials - mean);

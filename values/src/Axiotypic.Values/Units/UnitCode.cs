@@ -3,14 +3,14 @@
 
 namespace Axiotypic.Values.Units;
 
-/// <summary>A case-sensitive unit code. Use <see cref="UnitCatalogue"/> to check support for a quantity kind.</summary>
+/// <summary>A case-sensitive unit code. Use <see cref="UnitCatalog"/> to check support for a quantity kind.</summary>
 public readonly record struct UnitCode
 {
     private readonly string? text;
 
     private UnitCode(string text) => this.text = text;
 
-    /// <summary>The original code, or the empty string for an uninitialised value.</summary>
+    /// <summary>The original code, or the empty string for an uninitialized value.</summary>
     public string Text => text ?? string.Empty;
 
     /// <summary>Parses a nonempty sequence of visible ASCII characters without trimming it.</summary>

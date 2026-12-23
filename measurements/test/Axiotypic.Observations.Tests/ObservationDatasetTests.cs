@@ -24,7 +24,7 @@ public class ObservationDatasetTests
         Assert.Equal(TimeSpan.FromSeconds(90), effective.End - effective.Start);
         Assert.Equal(MissingReason.NotCollected, durations[1].Reason);
         var ratings = Assert.IsType<ObservationBatch<byte>>(dataset.Batches[1]);
-        Assert.Same(dataset.Catalogue.Resolve<byte>(new DefinitionId("word.clarity", 2)), ratings.Definition);
+        Assert.Same(dataset.Catalog.Resolve<byte>(new DefinitionId("word.clarity", 2)), ratings.Definition);
         Assert.Equal(3, ratings.Definition.DescribeDomain().Categories.Count);
         var expected = new Attempt("case-7", "word-8", "attempt-1", 50);
         Assert.Equal(expected, ToAttempt(ratings[0]));
@@ -47,7 +47,7 @@ public class ObservationDatasetTests
         var row = Observation.RecordQuantity(variable, new ObservationContext(source.Specimen,
             effective: EffectiveTime.At(source.Collected), sourceKey: "probe-3", procedureKey: "method-2",
             resultAt: source.Result, recordedAt: source.Entered), new DecimalQuantity(source.Celsius, KnownUnits.Celsius));
-        var dataset = ObservationDataset.Create(VariableCatalogue.Create(variable), ObservationBatch.Create(variable, row));
+        var dataset = ObservationDataset.Create(VariableCatalog.Create(variable), ObservationBatch.Create(variable, row));
         var restored = Assert.Single(Assert.IsType<ObservationBatch<decimal>>(Assert.Single(RoundTrip(dataset).Batches)));
         var context = restored.Context;
         Assert.Equal(source, new Reading(context.CaseKey, restored.Value, context.Effective!.Start,
@@ -69,13 +69,13 @@ public class ObservationDatasetTests
         var count = Single("count", ulong.MaxValue);
         var precise = Single("decimal", 1.0000000000000001m);
         var unused = Single("unused", 0).Definition;
-        var catalogue = VariableCatalogue.Create(flag.Definition, text.Definition, code.Definition,
+        var catalog = VariableCatalog.Create(flag.Definition, text.Definition, code.Definition,
             score.Definition, count.Definition, precise.Definition, unused);
         IObservationBatch[] batches = [flag, text, code, score, count, precise, ObservationBatch.Create(score.Definition)];
-        var dataset = ObservationDataset.Create(catalogue, batches);
+        var dataset = ObservationDataset.Create(catalog, batches);
         batches[0] = score;
         var result = RoundTrip(dataset);
-        Assert.Equal(7, result.Catalogue.Definitions.Count);
+        Assert.Equal(7, result.Catalog.Definitions.Count);
         Assert.Equal(7, result.Batches.Count);
         Assert.False(Assert.IsType<ObservationBatch<bool>>(result.Batches[0])[0].Value);
         Assert.Equal("日本語", Assert.IsType<ObservationBatch<string>>(result.Batches[1])[0].Value);
@@ -84,19 +84,19 @@ public class ObservationDatasetTests
         Assert.Equal(ulong.MaxValue, Assert.IsType<ObservationBatch<ulong>>(result.Batches[4])[0].Value);
         Assert.Equal(1.0000000000000001m, Assert.IsType<ObservationBatch<decimal>>(result.Batches[5])[0].Value);
         Assert.Empty(Assert.IsType<ObservationBatch<int>>(result.Batches[6]));
-        Assert.Equal(unused.Id, result.Catalogue.Resolve<int>(unused.Id).Id);
+        Assert.Equal(unused.Id, result.Catalog.Resolve<int>(unused.Id).Id);
     }
 
     [Fact]
     public void DatasetCreationRefusesUnresolvedAndIncompatibleBatches()
     {
         var batch = Single("x", 1);
-        Assert.Throws<ArgumentException>(() => ObservationDataset.Create(VariableCatalogue.Create(), batch));
+        Assert.Throws<ArgumentException>(() => ObservationDataset.Create(VariableCatalog.Create(), batch));
         Assert.Throws<ArgumentException>(() =>
-            ObservationDataset.Create(VariableCatalogue.Create(Single("x", 2).Definition), batch));
-        var empty = RoundTrip(ObservationDataset.Create(VariableCatalogue.Create()));
+            ObservationDataset.Create(VariableCatalog.Create(Single("x", 2).Definition), batch));
+        var empty = RoundTrip(ObservationDataset.Create(VariableCatalog.Create()));
         Assert.Empty(empty.Batches);
-        Assert.Empty(empty.Catalogue.Definitions);
+        Assert.Empty(empty.Catalog.Definitions);
     }
 
     [Theory]
@@ -139,7 +139,7 @@ public class ObservationDatasetTests
         Assert.Equal("$.batches", Assert.Throws<JsonException>(() => Read(Fixture, maxBatches: 1)).Path);
         Assert.Equal("$.batches[1].rows", Assert.Throws<JsonException>(() => Read(Fixture, maxRows: 3)).Path);
         using var file = new MemoryStream(Encoding.UTF8.GetBytes(Fixture));
-        Assert.Equal("$.batches", Assert.Throws<JsonException>(() => CatalogueJson.Read(file, new CatalogueJsonLimits(16384, 12, 10, 20))).Path);
+        Assert.Equal("$.batches", Assert.Throws<JsonException>(() => CatalogJson.Read(file, new CatalogJsonLimits(16384, 12, 10, 20))).Path);
         Assert.Equal("$.batches", Assert.Throws<JsonException>(() => Read("""{"format":1,"definitions":[]}""")).Path);
     }
 

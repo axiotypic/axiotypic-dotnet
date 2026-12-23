@@ -88,6 +88,7 @@ public static partial class SeriesPrimitives
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">A probability is NaN or outside 0 to 1, or the method is
     /// not a named method.</exception>
+    /// <exception cref="EmptySequenceException">The series is empty.</exception>
     public static T[] Quantiles<T>(
         this IReadOnlySeries<T> series,
         ReadOnlySpan<double> probabilities,

@@ -231,9 +231,9 @@ public class UriAsciiPathTests
     [InlineData("/HOME/sub", "home/sub")]
     [InlineData("/home/SUB/", "home/sub")]
     [InlineData("home/sub/", "home/sub")]
-    public void TryParseSanitised_WithHandleablePath_ShouldReturnTrue(string path, string expected)
+    public void TryParseSanitized_WithHandleablePath_ShouldReturnTrue(string path, string expected)
     {
-        Assert.True(UriAsciiPath.TryParseSanitised(path, out var result));
+        Assert.True(UriAsciiPath.TryParseSanitized(path, out var result));
         Assert.Equal(expected, result.ToString());
     }
 
@@ -243,9 +243,9 @@ public class UriAsciiPathTests
     [InlineData("home/+SUB.html")]
     [InlineData("//home/sub/")]
     [InlineData("/home/sub//")]
-    public void TryParseSanitisedWithInvalidPathShouldReturnFalse(string path)
+    public void TryParseSanitizedWithInvalidPathShouldReturnFalse(string path)
     {
-        Assert.False(UriAsciiPath.TryParseSanitised(path, out _));
+        Assert.False(UriAsciiPath.TryParseSanitized(path, out _));
     }
 
     [Theory]
@@ -288,7 +288,7 @@ public class UriAsciiPathTests
         Assert.Equal(expected, appended.ToString());
     }
 
-#pragma warning disable CS0618 // Type or member is obsolete — UriPath is being phased out in favour of UriSlug
+#pragma warning disable CS0618 // Type or member is obsolete — UriPath is being phased out in favor of UriSlug
     [Fact]
     public void ToUriPath_WithEmpty_ShouldReturnEmptyUriPath()
     {

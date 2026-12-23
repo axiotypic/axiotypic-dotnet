@@ -7,7 +7,7 @@ using System.Numerics;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Generic-maths helpers that reach the static and explicitly implemented interface members of the
+/// Generic-math helpers that reach the static and explicitly implemented interface members of the
 /// NA scalar types, as generic library code does.
 /// </summary>
 internal static class NaScalarsMath
@@ -69,6 +69,8 @@ internal static class NaScalarsMath
     public static T MinMagnitude<T>(T x, T y) where T : INumberBase<T> => T.MinMagnitude(x, y);
 
     public static T MinMagnitudeNumber<T>(T x, T y) where T : INumberBase<T> => T.MinMagnitudeNumber(x, y);
+
+    public static T CopySign<T>(T value, T sign) where T : INumber<T> => T.CopySign(value, sign);
 
     public static TTo CreateChecked<TTo, TFrom>(TFrom value)
         where TTo : INumberBase<TTo>
@@ -210,7 +212,7 @@ internal interface INaScalarsConvertProbe<TProbe> : INumberBase<TProbe>
 }
 
 /// <summary>
-/// Calls the protected <c>TryConvert*</c> members of a generic-maths type through
+/// Calls the protected <c>TryConvert*</c> members of a generic-math type through
 /// <see cref="INaScalarsConvertProbe{TProbe}"/>.
 /// </summary>
 internal static class NaScalarsConvert

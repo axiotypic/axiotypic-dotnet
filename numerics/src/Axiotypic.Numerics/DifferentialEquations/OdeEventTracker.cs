@@ -13,6 +13,9 @@ internal sealed class OdeEventTracker
     {
         AbsoluteTolerance = double.Epsilon,
         RelativeTolerance = 0,
+        // Close to time zero, a bracket can take over 1,000 bisections to become that narrow.
+        MaxIterations = 5000,
+        MaxEvaluations = 5000,
     };
 
     private readonly OdeEvent[] _events;

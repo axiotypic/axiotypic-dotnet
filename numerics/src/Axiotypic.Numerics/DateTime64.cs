@@ -205,39 +205,36 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
     }
 
     /// <summary>Parses the specified character span as the millisecond count for a <see cref="DateTime64"/>.</summary>
+    /// <exception cref="OverflowException">The number is outside the supported range.</exception>
     public static DateTime64 Parse(ReadOnlySpan<char> s, NumberStyles style, IFormatProvider? provider)
     {
-        return new DateTime64(long.Parse(s, style, provider));
+        return FromResult(long.Parse(s, style, provider));
     }
 
     /// <summary>Parses the specified string as the millisecond count for a <see cref="DateTime64"/>.</summary>
+    /// <exception cref="OverflowException">The number is outside the supported range.</exception>
     public static DateTime64 Parse(string s, NumberStyles style, IFormatProvider? provider)
     {
-        return new DateTime64(long.Parse(s, style, provider));
+        return FromResult(long.Parse(s, style, provider));
     }
 
     /// <inheritdoc/>
     public static DateTime64 Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {
-        return new DateTime64(long.Parse(s, provider));
+        return FromResult(long.Parse(s, provider));
     }
 
     /// <inheritdoc/>
     public static DateTime64 Parse(string s, IFormatProvider? provider)
     {
-        return new DateTime64(long.Parse(s, provider));
+        return FromResult(long.Parse(s, provider));
     }
 
     static bool INumberBase<DateTime64>.TryConvertFromChecked<TOther>(TOther value, out DateTime64 result)
     {
         if (NumericsNumberHelper.TryConvertToInt64Checked(value, out var ms))
         {
-            if (ms is < MinMilliseconds or > MaxMilliseconds)
-            {
-                throw new OverflowException();
-            }
-
-            result = new DateTime64(ms);
+            result = FromResult(ms);
             return true;
         }
 
@@ -271,77 +268,17 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
 
     static bool INumberBase<DateTime64>.TryConvertToChecked<TOther>(DateTime64 value, out TOther result)
     {
-        return TryConvertInt64ToChecked(value.TotalMilliseconds, out result);
+        return INumberConversion<long>.ToChecked(value.TotalMilliseconds, out result!);
     }
 
     static bool INumberBase<DateTime64>.TryConvertToSaturating<TOther>(DateTime64 value, out TOther result)
     {
-        return TryConvertInt64ToSaturating(value.TotalMilliseconds, out result);
+        return INumberConversion<long>.ToSaturating(value.TotalMilliseconds, out result!);
     }
 
     static bool INumberBase<DateTime64>.TryConvertToTruncating<TOther>(DateTime64 value, out TOther result)
     {
-        return TryConvertInt64ToTruncating(value.TotalMilliseconds, out result);
-    }
-
-    // Mirrors the BCL's CreateChecked: one side of each pair of types implements the conversion.
-    private static bool TryConvertInt64ToChecked<TOther>(long value, out TOther result)
-        where TOther : INumberBase<TOther>
-    {
-        if (typeof(TOther) == typeof(long))
-        {
-            result = (TOther)(object)value;
-            return true;
-        }
-
-        return TOther.TryConvertFromChecked(value, out result!) || InvokeTryConvertToChecked<long, TOther>(value, out result!);
-    }
-
-    private static bool InvokeTryConvertToChecked<TSource, TOther>(TSource value, out TOther result)
-        where TSource : INumberBase<TSource>
-        where TOther : INumberBase<TOther>
-    {
-        return TSource.TryConvertToChecked(value, out result!);
-    }
-
-    // Mirrors the BCL's CreateSaturating: one side of each pair of types implements the conversion.
-    private static bool TryConvertInt64ToSaturating<TOther>(long value, out TOther result)
-        where TOther : INumberBase<TOther>
-    {
-        if (typeof(TOther) == typeof(long))
-        {
-            result = (TOther)(object)value;
-            return true;
-        }
-
-        return TOther.TryConvertFromSaturating(value, out result!) || InvokeTryConvertToSaturating<long, TOther>(value, out result!);
-    }
-
-    private static bool InvokeTryConvertToSaturating<TSource, TOther>(TSource value, out TOther result)
-        where TSource : INumberBase<TSource>
-        where TOther : INumberBase<TOther>
-    {
-        return TSource.TryConvertToSaturating(value, out result!);
-    }
-
-    // Mirrors the BCL's CreateTruncating: one side of each pair of types implements the conversion.
-    private static bool TryConvertInt64ToTruncating<TOther>(long value, out TOther result)
-        where TOther : INumberBase<TOther>
-    {
-        if (typeof(TOther) == typeof(long))
-        {
-            result = (TOther)(object)value;
-            return true;
-        }
-
-        return TOther.TryConvertFromTruncating(value, out result!) || InvokeTryConvertToTruncating<long, TOther>(value, out result!);
-    }
-
-    private static bool InvokeTryConvertToTruncating<TSource, TOther>(TSource value, out TOther result)
-        where TSource : INumberBase<TSource>
-        where TOther : INumberBase<TOther>
-    {
-        return TSource.TryConvertToTruncating(value, out result!);
+        return INumberConversion<long>.ToTruncating(value.TotalMilliseconds, out result!);
     }
 
     /// <summary>Attempts to parse the specified character span as the millisecond count for a <see cref="DateTime64"/>.</summary>
@@ -460,25 +397,35 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
         return TotalMilliseconds.CompareTo(other.TotalMilliseconds);
     }
 
+    // Parsing and arithmetic overflow as they do for other number types. The constructor reports a bad argument
+    // instead, which would name a parameter that the caller did not pass.
+    private static DateTime64 FromResult(long milliseconds)
+    {
+        return milliseconds is < MinMilliseconds or > MaxMilliseconds
+            ? throw new OverflowException("The value is outside the range of DateTime64.")
+            : new DateTime64(milliseconds);
+    }
+
     /// <summary>Returns a new value that is the sum of this value and <paramref name="value"/>.</summary>
+    /// <exception cref="OverflowException">The sum is outside the supported range.</exception>
     public DateTime64 Add(DateTime64 value)
     {
-        return new(TotalMilliseconds + value.TotalMilliseconds);
+        return FromResult(TotalMilliseconds + value.TotalMilliseconds);
     }
 
     private DateTime64 Divide(DateTime64 value)
     {
-        return new(TotalMilliseconds / value.TotalMilliseconds);
+        return FromResult(TotalMilliseconds / value.TotalMilliseconds);
     }
 
     private DateTime64 Multiply(DateTime64 value)
     {
-        return new(checked(TotalMilliseconds * value.TotalMilliseconds));
+        return FromResult(checked(TotalMilliseconds * value.TotalMilliseconds));
     }
 
     private DateTime64 Subtract(DateTime64 value)
     {
-        return new(TotalMilliseconds - value.TotalMilliseconds);
+        return FromResult(TotalMilliseconds - value.TotalMilliseconds);
     }
 
     static DateTime64 IUnaryPlusOperators<DateTime64, DateTime64>.operator +(DateTime64 value)
@@ -493,7 +440,7 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
 
     static DateTime64 IUnaryNegationOperators<DateTime64, DateTime64>.operator -(DateTime64 value)
     {
-        return new DateTime64(-value.TotalMilliseconds);
+        return FromResult(-value.TotalMilliseconds);
     }
 
     static DateTime64 ISubtractionOperators<DateTime64, DateTime64, DateTime64>.operator -(DateTime64 left, DateTime64 right)
@@ -659,27 +606,27 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
 
     static DateTime64 IBitwiseOperators<DateTime64, DateTime64, DateTime64>.operator &(DateTime64 left, DateTime64 right)
     {
-        return new DateTime64(left.TotalMilliseconds & right.TotalMilliseconds);
+        return FromResult(left.TotalMilliseconds & right.TotalMilliseconds);
     }
 
     static DateTime64 IBitwiseOperators<DateTime64, DateTime64, DateTime64>.operator |(DateTime64 left, DateTime64 right)
     {
-        return new DateTime64(left.TotalMilliseconds | right.TotalMilliseconds);
+        return FromResult(left.TotalMilliseconds | right.TotalMilliseconds);
     }
 
     static DateTime64 IBitwiseOperators<DateTime64, DateTime64, DateTime64>.operator ^(DateTime64 left, DateTime64 right)
     {
-        return new DateTime64(left.TotalMilliseconds ^ right.TotalMilliseconds);
+        return FromResult(left.TotalMilliseconds ^ right.TotalMilliseconds);
     }
 
     static DateTime64 IBitwiseOperators<DateTime64, DateTime64, DateTime64>.operator ~(DateTime64 value)
     {
-        return new DateTime64(~value.TotalMilliseconds);
+        return FromResult(~value.TotalMilliseconds);
     }
 
     static DateTime64 IShiftOperators<DateTime64, int, DateTime64>.operator <<(DateTime64 value, int shiftAmount)
     {
-        return new DateTime64(value.TotalMilliseconds << shiftAmount);
+        return FromResult(value.TotalMilliseconds << shiftAmount);
     }
 
     static DateTime64 IShiftOperators<DateTime64, int, DateTime64>.operator >>(DateTime64 value, int shiftAmount)
@@ -689,7 +636,7 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
 
     static DateTime64 IShiftOperators<DateTime64, int, DateTime64>.operator >>>(DateTime64 value, int shiftAmount)
     {
-        return new DateTime64(value.TotalMilliseconds >>> shiftAmount);
+        return FromResult(value.TotalMilliseconds >>> shiftAmount);
     }
 
     private static bool TryReadBigEndian<T>(ReadOnlySpan<byte> source, bool isUnsigned, out T value)

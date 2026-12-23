@@ -124,7 +124,7 @@ If there are too few people for all of them, start with F3 and F4. Those hold up
 | **N12** | Improve [`ResampleAndMove`](statistical-modelling-plan.md#remaining-bayesian-work): tune its step size, learn the scale of each new parameter, and treat the chains as decided | M | The [decision](#decisions-needed) on moves |
 | **N13** | Accept [distributions that callers define](statistical-modelling-plan.md#remaining-bayesian-work), with prior draws, simulated outcomes and LOO. NetMC has none of these, so the switch does not wait for them. | M | N3 |
 | **L2** | Save and reload a fitted pipeline in the [native format](machine-learning-execution.md#persistence) | M | F4 |
-| **L3** | Publish Learning, and correct the plan, which says that it is already packable | S | F3, F5, L2 |
+| **L3** | Publish Learning | S | F3, F5, L2 |
 | **L4** | Publish the Gaussian process packages | S | L1, L3 |
 | **L5** | Trial [ML.NET](machine-learning-execution.md#mlnet) scoring and [ONNX](machine-learning-execution.md#onnx) export | M | L2 |
 | **V5** | Add [real data](numerical-validation.md#5-real-data-for-regression-and-mixed-models) for regression and mixed models | L | V4, the [data decision](#decisions-needed) |
@@ -136,7 +136,7 @@ For Plot, follow the [order and staffing](plotting-implementation-plan.md#order-
 T2, T3, D4 and P1 can run side by side with D3. T8 and P4 hold up the most later work, so review those first. R1 builds
 on F3, and R2 builds on F5. T5 waits for T2. It builds
 [our own font reader](typography-shaping-comparison.md#result-of-the-reader-trial), which the trial chose over
-OpenFontSharp. The pages that describe OpenFontSharp still need an update.
+OpenFontSharp.
 
 Leave these until a user asks or the work above is done: neural training, trees, approximate Gaussian processes in
 Learning, GPU support and the WinUI trial. The [machine learning plan](machine-learning-plan.md#feature-priorities)

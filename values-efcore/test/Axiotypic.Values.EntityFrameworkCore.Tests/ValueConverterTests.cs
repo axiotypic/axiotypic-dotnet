@@ -23,7 +23,7 @@ public sealed class ValueConverterTests
         { EmailAddressToStringConverter.Default, new EmailAddress("Ada@example.org"), "Ada@example.org" },
         { IdentifierToStringConverter.Default, Identifier.ParseInvariant("cat_YTRBuEVPtNac6vF"), "cat_YTRBuEVPtNac6vF" },
         { LabelToStringConverter.Default, Label.ParseInvariant("Ünïcödé, label"), "Ünïcödé, label" },
-        { LengthToDoubleConverter.Default, Length.FromMillimetres(123.456), 123.456 },
+        { LengthToDoubleConverter.Default, Length.FromMillimeters(123.456), 123.456 },
         { LikePatternToStringConverter.Default, new LikePattern("/reports/*"), "/reports/*" },
         { MassToDoubleConverter.Default, Mass.FromGrams(76.5), 76.5 },
         { TagToStringConverter.Default, new Tag("stage:(2)/b"), "stage:(2)/b" },

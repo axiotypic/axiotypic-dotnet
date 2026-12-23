@@ -1,10 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Text.Json;
-using Axiotypic.Values.Primitives;
 using Axiotypic.Values.Primitives.Text.Json.Serialization;
-using Axiotypic.Values.Text.Json.Serialization;
 
 namespace Axiotypic.Globalization.Text.Json;
 
@@ -20,10 +17,7 @@ public class JsonStringCountryCodeConverter : SpanParsableCharWritingJsonConvert
     public static readonly JsonStringCountryCodeConverter Default = new();
 
     /// <inheritdoc/>
-    public override CountryCode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        return JsonSpanSerializableValueConverter<CountryCode, AsciiChar2>.Default.Read(ref reader, typeToConvert, options);
-    }
+    protected override int MaxCharCountToRead => CountryCode.Length;
 
     /// <inheritdoc/>
     protected override int GetMaxCharCountToWrite(CountryCode value)

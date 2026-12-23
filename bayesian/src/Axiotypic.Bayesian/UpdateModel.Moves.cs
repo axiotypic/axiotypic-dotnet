@@ -39,7 +39,7 @@ public sealed partial class UpdateModel
         {
             var name = plan.Parameters[j].Name;
             fresh[j] = updated.Variables.FirstOrDefault(v => v.Name == name)
-                ?? throw new ArgumentException($"Keep '{name}' to initialise the moves.", nameof(updated));
+                ?? throw new ArgumentException($"Keep '{name}' to initialize the moves.", nameof(updated));
         }
 
         var outputs = plan.Outputs.Where(o => destination.ContainsKey(o.Name)).ToArray();

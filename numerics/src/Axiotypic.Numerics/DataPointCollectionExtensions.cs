@@ -8,13 +8,13 @@ using Axiotypic.Collections.Memory;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Extensions for materialising sequences of <see cref="DataPoint{T}"/> values
+/// Extensions for materializing sequences of <see cref="DataPoint{T}"/> values
 /// into <see cref="Memory{T}"/>, <see cref="TensorSpan{T}"/>, or <see cref="Tensor{T}"/>
 /// for downstream processing.
 /// </summary>
 public static class DataPointCollectionExtensions
 {
-    /// <summary>Materialises <paramref name="source"/> into a <see cref="Memory{T}"/> of <see cref="DataPoint{T}"/>.</summary>
+    /// <summary>Materializes <paramref name="source"/> into a <see cref="Memory{T}"/> of <see cref="DataPoint{T}"/>.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
     public static Memory<DataPoint<T>> ToMemory<T>(
         this IEnumerable<DataPoint<T>> source)
@@ -26,7 +26,7 @@ public static class DataPointCollectionExtensions
     }
 
     /// <summary>
-    /// Materialises <paramref name="source"/> into an <c>[N, 2]</c> tensor span:
+    /// Materializes <paramref name="source"/> into an <c>[N, 2]</c> tensor span:
     /// the first column holds X values, the second holds Y values.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
@@ -41,7 +41,7 @@ public static class DataPointCollectionExtensions
     }
 
     /// <summary>
-    /// Materialises <paramref name="source"/> into an <c>[N, 2]</c> <see cref="Tensor{T}"/>:
+    /// Materializes <paramref name="source"/> into an <c>[N, 2]</c> <see cref="Tensor{T}"/>:
     /// the first column holds X values, the second holds Y values.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>

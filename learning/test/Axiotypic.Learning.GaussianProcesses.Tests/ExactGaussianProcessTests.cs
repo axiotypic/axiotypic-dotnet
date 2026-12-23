@@ -1630,45 +1630,6 @@ public sealed class ExactGaussianProcessTests
     }
 
     [Fact]
-    public void MeanResolvesSmallContributionsAtAndAroundTheOverflowMidpoint()
-    {
-        var x = Math.ScaleB(1, 510);
-        var y = Math.ScaleB(1, 1022);
-        var train = Tensor.Create(new double[] { x, 0, 0, x }, [2, 2]);
-        var model = GaussianProcess.Exact(Kernels.Linear(0.75), 0)
-            .Fit(train, [y, y / 2], cancellationToken: Token);
-
-        // The first coordinate contributes double.MaxValue. The second adds
-        // 2^511 times its value, exactly half an ulp when it equals 2^459.
-        var first = Math.BitDecrement(Math.ScaleB(1, 512));
-        var midpoint = Math.ScaleB(1, 459);
-        var query = Tensor.Create(new double[] { first, Math.BitDecrement(midpoint) }, [1, 2]);
-        Assert.Equal(double.MaxValue, Assert.Single(model.Predict(query)));
-        query[0, 1] = midpoint;
-        Assert.Throws<OverflowException>(() => model.Predict(query));
-        query[0, 1] = Math.BitIncrement(midpoint);
-        Assert.Throws<OverflowException>(() => model.Predict(query));
-    }
-
-    [Fact]
-    public void CorrelatedTrainingRowsRetainContributionsSmallerThanTheRefinementTolerance()
-    {
-        var x = Math.ScaleB(1, 510);
-        var y = Math.ScaleB(1, 1022);
-        var train = Tensor.Create(new double[] { x, 0, 0, x, x, 0, x, 0, x }, [3, 3]);
-        var model = GaussianProcess.Exact(Kernels.Linear(0.75), 0)
-            .Fit(train, [y, 1.5 * y, 1.25 * y], cancellationToken: Token);
-
-        // The linear function has slopes (2⁵¹², 2⁵¹¹, 2⁵¹⁰). The first two
-        // terms land on the overflow midpoint. Even ±2⁻⁵⁶⁴ decides the side.
-        var first = Math.BitDecrement(Math.ScaleB(1, 512));
-        var query = Tensor.Create(new double[] { first, Math.ScaleB(1, 459), -double.Epsilon }, [1, 3]);
-        Assert.Equal(double.MaxValue, Assert.Single(model.Predict(query)));
-        query[0, 2] = double.Epsilon;
-        Assert.Throws<OverflowException>(() => model.Predict(query));
-    }
-
-    [Fact]
     public void MeanRefinesRoundedWeightsWhenNonOrthogonalTrainingContributionsCancel()
     {
         // f(x) = x[1]. The two weights should both be 1/3, but solving through

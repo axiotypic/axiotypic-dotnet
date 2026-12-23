@@ -13,7 +13,11 @@ namespace Axiotypic.Globalization;
 /// <summary>
 /// An officially-assigned ISO 3166-1 alpha-3 country code.
 /// </summary>
-[EquatableValue]
+/// <remarks>
+/// An instance created with <see langword="default"/> holds no code. Formatting, serializing or converting it throws
+/// an <see cref="InvalidOperationException"/>. Compare a value with <see langword="default"/> to test for one.
+/// </remarks>
+[EquatableValue(RejectDefault = true)]
 [JsonConverter(typeof(JsonUtf8SpanSerializableValueConverter<CountryCode3, AsciiChar3>))]
 [StructLayout(LayoutKind.Sequential)]
 public readonly partial struct CountryCode3

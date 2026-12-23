@@ -36,99 +36,62 @@ internal static class ComparisonKernels
     public static bool TryCompare<T, TOperation>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, Span<bool> destination)
         where TOperation : IComparison
     {
-        Debug.Assert(x.Length == y.Length && x.Length == destination.Length);
-        if (typeof(T) == typeof(double) || typeof(T) == typeof(NaFloat<double>))
-        {
-            Compare<double, TOperation>(Values<T, double>(x), Values<T, double>(y), destination);
-        }
-        else if (typeof(T) == typeof(float) || typeof(T) == typeof(NaFloat<float>))
-        {
-            Compare<float, TOperation>(Values<T, float>(x), Values<T, float>(y), destination);
-        }
-        else if (typeof(T) == typeof(long))
-        {
-            Compare<long, TOperation>(Values<T, long>(x), Values<T, long>(y), destination);
-        }
-        else if (typeof(T) == typeof(int))
-        {
-            Compare<int, TOperation>(Values<T, int>(x), Values<T, int>(y), destination);
-        }
-        else if (typeof(T) == typeof(short))
-        {
-            Compare<short, TOperation>(Values<T, short>(x), Values<T, short>(y), destination);
-        }
-        else if (typeof(T) == typeof(sbyte))
-        {
-            Compare<sbyte, TOperation>(Values<T, sbyte>(x), Values<T, sbyte>(y), destination);
-        }
-        else if (typeof(T) == typeof(ulong))
-        {
-            Compare<ulong, TOperation>(Values<T, ulong>(x), Values<T, ulong>(y), destination);
-        }
-        else if (typeof(T) == typeof(uint))
-        {
-            Compare<uint, TOperation>(Values<T, uint>(x), Values<T, uint>(y), destination);
-        }
-        else if (typeof(T) == typeof(ushort))
-        {
-            Compare<ushort, TOperation>(Values<T, ushort>(x), Values<T, ushort>(y), destination);
-        }
-        else if (typeof(T) == typeof(byte))
-        {
-            Compare<byte, TOperation>(Values<T, byte>(x), Values<T, byte>(y), destination);
-        }
-        else
-        {
-            return false;
-        }
-
-        return true;
+        Debug.Assert(x.Length == y.Length);
+        return TryCompare<T, TOperation, Elements>(x, y, destination);
     }
 
     /// <summary>Writes <c>x[i] op y</c> to each element, or returns false for an unsupported type.</summary>
     public static bool TryCompare<T, TOperation>(ReadOnlySpan<T> x, T y, Span<bool> destination)
         where TOperation : IComparison
     {
+        return TryCompare<T, TOperation, Broadcast>(x, new ReadOnlySpan<T>(in y), destination);
+    }
+
+    private static bool TryCompare<T, TOperation, TRight>(
+        ReadOnlySpan<T> x, ReadOnlySpan<T> y, Span<bool> destination)
+        where TOperation : IComparison
+        where TRight : IRight
+    {
         Debug.Assert(x.Length == destination.Length);
         if (typeof(T) == typeof(double) || typeof(T) == typeof(NaFloat<double>))
         {
-            Compare<double, TOperation>(Values<T, double>(x), Value<T, double>(y), destination);
+            Compare<double, TOperation, TRight>(Values<T, double>(x), Values<T, double>(y), destination);
         }
         else if (typeof(T) == typeof(float) || typeof(T) == typeof(NaFloat<float>))
         {
-            Compare<float, TOperation>(Values<T, float>(x), Value<T, float>(y), destination);
+            Compare<float, TOperation, TRight>(Values<T, float>(x), Values<T, float>(y), destination);
         }
         else if (typeof(T) == typeof(long))
         {
-            Compare<long, TOperation>(Values<T, long>(x), Value<T, long>(y), destination);
+            Compare<long, TOperation, TRight>(Values<T, long>(x), Values<T, long>(y), destination);
         }
         else if (typeof(T) == typeof(int))
         {
-            Compare<int, TOperation>(Values<T, int>(x), Value<T, int>(y), destination);
+            Compare<int, TOperation, TRight>(Values<T, int>(x), Values<T, int>(y), destination);
         }
         else if (typeof(T) == typeof(short))
         {
-            Compare<short, TOperation>(Values<T, short>(x), Value<T, short>(y), destination);
+            Compare<short, TOperation, TRight>(Values<T, short>(x), Values<T, short>(y), destination);
         }
         else if (typeof(T) == typeof(sbyte))
         {
-            Compare<sbyte, TOperation>(Values<T, sbyte>(x), Value<T, sbyte>(y), destination);
+            Compare<sbyte, TOperation, TRight>(Values<T, sbyte>(x), Values<T, sbyte>(y), destination);
         }
         else if (typeof(T) == typeof(ulong))
         {
-            Compare<ulong, TOperation>(Values<T, ulong>(x), Value<T, ulong>(y), destination);
+            Compare<ulong, TOperation, TRight>(Values<T, ulong>(x), Values<T, ulong>(y), destination);
         }
         else if (typeof(T) == typeof(uint))
         {
-            Compare<uint, TOperation>(Values<T, uint>(x), Value<T, uint>(y), destination);
+            Compare<uint, TOperation, TRight>(Values<T, uint>(x), Values<T, uint>(y), destination);
         }
         else if (typeof(T) == typeof(ushort))
         {
-            Compare<ushort, TOperation>(Values<T, ushort>(x), Value<T, ushort>(y), destination);
+            Compare<ushort, TOperation, TRight>(Values<T, ushort>(x), Values<T, ushort>(y), destination);
         }
         else if (typeof(T) == typeof(byte))
         {
-            Compare<byte, TOperation>(Values<T, byte>(x), Value<T, byte>(y), destination);
+            Compare<byte, TOperation, TRight>(Values<T, byte>(x), Values<T, byte>(y), destination);
         }
         else
         {
@@ -149,53 +112,7 @@ internal static class ComparisonKernels
     public static bool TryEqual<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, bool all, out bool result)
     {
         Debug.Assert(x.Length == y.Length);
-        if (typeof(T) == typeof(double) || typeof(T) == typeof(NaFloat<double>))
-        {
-            result = EqualsAllOrAny(Values<T, double>(x), Values<T, double>(y), all);
-        }
-        else if (typeof(T) == typeof(float) || typeof(T) == typeof(NaFloat<float>))
-        {
-            result = EqualsAllOrAny(Values<T, float>(x), Values<T, float>(y), all);
-        }
-        else if (typeof(T) == typeof(long))
-        {
-            result = EqualsAllOrAny(Values<T, long>(x), Values<T, long>(y), all);
-        }
-        else if (typeof(T) == typeof(int))
-        {
-            result = EqualsAllOrAny(Values<T, int>(x), Values<T, int>(y), all);
-        }
-        else if (typeof(T) == typeof(short))
-        {
-            result = EqualsAllOrAny(Values<T, short>(x), Values<T, short>(y), all);
-        }
-        else if (typeof(T) == typeof(sbyte))
-        {
-            result = EqualsAllOrAny(Values<T, sbyte>(x), Values<T, sbyte>(y), all);
-        }
-        else if (typeof(T) == typeof(ulong))
-        {
-            result = EqualsAllOrAny(Values<T, ulong>(x), Values<T, ulong>(y), all);
-        }
-        else if (typeof(T) == typeof(uint))
-        {
-            result = EqualsAllOrAny(Values<T, uint>(x), Values<T, uint>(y), all);
-        }
-        else if (typeof(T) == typeof(ushort))
-        {
-            result = EqualsAllOrAny(Values<T, ushort>(x), Values<T, ushort>(y), all);
-        }
-        else if (typeof(T) == typeof(byte))
-        {
-            result = EqualsAllOrAny(Values<T, byte>(x), Values<T, byte>(y), all);
-        }
-        else
-        {
-            result = false;
-            return false;
-        }
-
-        return true;
+        return TryEqual<T, Elements>(x, y, all, out result);
     }
 
     /// <summary>
@@ -208,45 +125,51 @@ internal static class ComparisonKernels
     /// <param name="result">Whether every element or any element compares equal.</param>
     public static bool TryEqual<T>(ReadOnlySpan<T> x, T y, bool all, out bool result)
     {
+        return TryEqual<T, Broadcast>(x, new ReadOnlySpan<T>(in y), all, out result);
+    }
+
+    private static bool TryEqual<T, TRight>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, bool all, out bool result)
+        where TRight : IRight
+    {
         if (typeof(T) == typeof(double) || typeof(T) == typeof(NaFloat<double>))
         {
-            result = EqualsAllOrAny(Values<T, double>(x), Value<T, double>(y), all);
+            result = EqualsAllOrAny<double, TRight>(Values<T, double>(x), Values<T, double>(y), all);
         }
         else if (typeof(T) == typeof(float) || typeof(T) == typeof(NaFloat<float>))
         {
-            result = EqualsAllOrAny(Values<T, float>(x), Value<T, float>(y), all);
+            result = EqualsAllOrAny<float, TRight>(Values<T, float>(x), Values<T, float>(y), all);
         }
         else if (typeof(T) == typeof(long))
         {
-            result = EqualsAllOrAny(Values<T, long>(x), Value<T, long>(y), all);
+            result = EqualsAllOrAny<long, TRight>(Values<T, long>(x), Values<T, long>(y), all);
         }
         else if (typeof(T) == typeof(int))
         {
-            result = EqualsAllOrAny(Values<T, int>(x), Value<T, int>(y), all);
+            result = EqualsAllOrAny<int, TRight>(Values<T, int>(x), Values<T, int>(y), all);
         }
         else if (typeof(T) == typeof(short))
         {
-            result = EqualsAllOrAny(Values<T, short>(x), Value<T, short>(y), all);
+            result = EqualsAllOrAny<short, TRight>(Values<T, short>(x), Values<T, short>(y), all);
         }
         else if (typeof(T) == typeof(sbyte))
         {
-            result = EqualsAllOrAny(Values<T, sbyte>(x), Value<T, sbyte>(y), all);
+            result = EqualsAllOrAny<sbyte, TRight>(Values<T, sbyte>(x), Values<T, sbyte>(y), all);
         }
         else if (typeof(T) == typeof(ulong))
         {
-            result = EqualsAllOrAny(Values<T, ulong>(x), Value<T, ulong>(y), all);
+            result = EqualsAllOrAny<ulong, TRight>(Values<T, ulong>(x), Values<T, ulong>(y), all);
         }
         else if (typeof(T) == typeof(uint))
         {
-            result = EqualsAllOrAny(Values<T, uint>(x), Value<T, uint>(y), all);
+            result = EqualsAllOrAny<uint, TRight>(Values<T, uint>(x), Values<T, uint>(y), all);
         }
         else if (typeof(T) == typeof(ushort))
         {
-            result = EqualsAllOrAny(Values<T, ushort>(x), Value<T, ushort>(y), all);
+            result = EqualsAllOrAny<ushort, TRight>(Values<T, ushort>(x), Values<T, ushort>(y), all);
         }
         else if (typeof(T) == typeof(byte))
         {
-            result = EqualsAllOrAny(Values<T, byte>(x), Value<T, byte>(y), all);
+            result = EqualsAllOrAny<byte, TRight>(Values<T, byte>(x), Values<T, byte>(y), all);
         }
         else
         {
@@ -257,29 +180,16 @@ internal static class ComparisonKernels
         return true;
     }
 
-    private static void Compare<T, TOperation>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, Span<bool> destination)
-        where T : struct, IComparisonOperators<T, T, bool>
-        where TOperation : IComparison
-    {
-        Compare<T, TOperation, Elements>(x, y, default, destination);
-    }
-
-    private static void Compare<T, TOperation>(ReadOnlySpan<T> x, T y, Span<bool> destination)
-        where T : struct, IComparisonOperators<T, T, bool>
-        where TOperation : IComparison
-    {
-        Compare<T, TOperation, Broadcast>(x, default, y, destination);
-    }
-
     // Each vector step compares as many elements as a vector has bytes. Narrowing the all-ones or all-zeros lane
     // masks keeps one all-ones or zero byte per element, and the low bit of that byte is the bool.
-    private static void Compare<T, TOperation, TRight>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, T scalar,
-        Span<bool> destination)
+    private static void Compare<T, TOperation, TRight>(
+        ReadOnlySpan<T> x, ReadOnlySpan<T> y, Span<bool> destination)
         where T : struct, IComparisonOperators<T, T, bool>
         where TOperation : IComparison
         where TRight : IRight
     {
         var bytes = Bytes(destination);
+        var scalar = TRight.IsScalar ? y[0] : default;
         var i = 0;
         if (Vector256.IsHardwareAccelerated)
         {
@@ -419,23 +329,12 @@ internal static class ComparisonKernels
                 Vector128.Narrow(m6.AsUInt64(), m7.AsUInt64())));
     }
 
-    private static bool EqualsAllOrAny<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, bool all)
-        where T : struct, IEqualityOperators<T, T, bool>
-    {
-        return EqualsAllOrAny<T, Elements>(x, y, default, all);
-    }
-
-    private static bool EqualsAllOrAny<T>(ReadOnlySpan<T> x, T y, bool all)
-        where T : struct, IEqualityOperators<T, T, bool>
-    {
-        return EqualsAllOrAny<T, Broadcast>(x, default, y, all);
-    }
-
     // Stops at the first vector that settles the result, as the scalar loop stops at the first element.
-    private static bool EqualsAllOrAny<T, TRight>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, T scalar, bool all)
+    private static bool EqualsAllOrAny<T, TRight>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, bool all)
         where T : struct, IEqualityOperators<T, T, bool>
         where TRight : IRight
     {
+        var scalar = TRight.IsScalar ? y[0] : default;
         var i = 0;
         if (Vector256.IsHardwareAccelerated)
         {
@@ -500,13 +399,7 @@ internal static class ComparisonKernels
         }
     }
 
-    private static TValue Value<T, TValue>(T value)
-        where TValue : struct
-    {
-        return Values<T, TValue>(new ReadOnlySpan<T>(in value))[0];
-    }
-
-    // Selects at compile time whether the right operand is a span or one value for every element.
+    // Selects at compile time whether the right operand has one value for each element or one for all of them.
     private interface IRight
     {
         static abstract bool IsScalar { get; }

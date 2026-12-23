@@ -40,6 +40,10 @@ public sealed class GaussianSeries
     internal GaussianSeries(Func<GaussianResponse> read) => _read = read;
 
     /// <summary>Snapshots responses and predictors, including the training transformations.</summary>
+    /// <remarks>
+    /// Without <see cref="SeriesFormula.Intercept"/>, a treatment-coded factor still has no coefficient for its
+    /// reference level, which fixes that level at zero. Use <see cref="Coding.Indicators"/> to estimate every level.
+    /// </remarks>
     public RegressionSpec On(SeriesTerms terms, Link link = Link.Identity, Offset? offset = null)
     {
         ArgumentNullException.ThrowIfNull(terms);
@@ -47,7 +51,11 @@ public sealed class GaussianSeries
     }
 
     /// <summary>Binds a single predictor without an intercept.</summary>
-    /// <remarks>To add an offset, wrap the series in <see cref="SeriesFormula.Effect{T}"/>.</remarks>
+    /// <remarks>
+    /// The reference level of a categorical series is fixed at zero. To estimate every level, add
+    /// <see cref="SeriesFormula.Intercept"/> or use <see cref="Coding.Indicators"/>. To add an offset, wrap the
+    /// series in <see cref="SeriesFormula.Effect{T}"/>.
+    /// </remarks>
     public RegressionSpec On<T>(IReadOnlySeries<T> series) where T : notnull, IEquatable<T> =>
         On(SeriesFormula.Effect(series));
 }
@@ -60,6 +68,10 @@ public sealed class BinomialSeries
     internal BinomialSeries(Func<BinomialResponse> read) => _read = read;
 
     /// <summary>Snapshots the counts, design and optional log-odds offsets.</summary>
+    /// <remarks>
+    /// Without <see cref="SeriesFormula.Intercept"/>, a treatment-coded factor still has no coefficient for its
+    /// reference level, which fixes that level at zero. Use <see cref="Coding.Indicators"/> to estimate every level.
+    /// </remarks>
     public RegressionSpec On(SeriesTerms terms, Link link = Link.Logit, Offset? offset = null)
     {
         ArgumentNullException.ThrowIfNull(terms);
@@ -67,7 +79,11 @@ public sealed class BinomialSeries
     }
 
     /// <summary>Binds a single predictor without an intercept.</summary>
-    /// <remarks>To add an offset, wrap the series in <see cref="SeriesFormula.Effect{T}"/>.</remarks>
+    /// <remarks>
+    /// The reference level of a categorical series is fixed at zero. To estimate every level, add
+    /// <see cref="SeriesFormula.Intercept"/> or use <see cref="Coding.Indicators"/>. To add an offset, wrap the
+    /// series in <see cref="SeriesFormula.Effect{T}"/>.
+    /// </remarks>
     public RegressionSpec On<T>(IReadOnlySeries<T> series) where T : notnull, IEquatable<T> =>
         On(SeriesFormula.Effect(series));
 }
@@ -80,6 +96,10 @@ public sealed class PoissonSeries
     internal PoissonSeries(Func<PoissonResponse> read) => _read = read;
 
     /// <summary>Snapshots the counts, design and optional log offsets.</summary>
+    /// <remarks>
+    /// Without <see cref="SeriesFormula.Intercept"/>, a treatment-coded factor still has no coefficient for its
+    /// reference level, which fixes that level at zero. Use <see cref="Coding.Indicators"/> to estimate every level.
+    /// </remarks>
     public RegressionSpec On(SeriesTerms terms, Link link = Link.Log, Offset? offset = null)
     {
         ArgumentNullException.ThrowIfNull(terms);
@@ -87,7 +107,11 @@ public sealed class PoissonSeries
     }
 
     /// <summary>Binds a single predictor without an intercept.</summary>
-    /// <remarks>To add an offset, wrap the series in <see cref="SeriesFormula.Effect{T}"/>.</remarks>
+    /// <remarks>
+    /// The reference level of a categorical series is fixed at zero. To estimate every level, add
+    /// <see cref="SeriesFormula.Intercept"/> or use <see cref="Coding.Indicators"/>. To add an offset, wrap the
+    /// series in <see cref="SeriesFormula.Effect{T}"/>.
+    /// </remarks>
     public RegressionSpec On<T>(IReadOnlySeries<T> series) where T : notnull, IEquatable<T> =>
         On(SeriesFormula.Effect(series));
 }

@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Measurements;
 
-/// <summary>A stable category key, its stored code and a localised display label.</summary>
+/// <summary>A stable category key, its stored code and a localized display label.</summary>
 public sealed class Category<T> where T : notnull
 {
     /// <summary>Creates a category. Supply an immutable code with stable equality and hashing.</summary>

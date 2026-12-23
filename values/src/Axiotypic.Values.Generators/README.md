@@ -15,7 +15,8 @@ on the marker attribute and the interfaces present:
 - `[TypeConverter(typeof(ValueTypeConverter<TSelf, T>))]` unless the struct declares its own or is nested in a generic type.
 - `IEquatable<TSelf>` members: `Equals(TSelf)`, `Equals(object?)`, `GetHashCode()`.
 - Equality operators `==` / `!=`.
-- `IComparable<TSelf>` members and `<`, `<=`, `>`, `>=` operators (Comparable kind and above).
+- `IComparable<TSelf>` members and `<`, `<=`, `>`, `>=` operators (Comparable kind and above). Operators follow
+  `CompareTo` and `Equals`, so for a floating-point type NaN equals itself and sorts before every other value.
 - Arithmetic operators `+`, `-`, `++`, `--`, unary `+`, unary `-` (Addable kind and above; unary negation throws
   `NotImplementedException` for unsigned underlying types).
 - `*`, `/`, `%` operators (Divisible kind).
@@ -89,17 +90,21 @@ These are defined on the `ValueAttribute` base class:
 
 ### Arithmetic operators
 
-Generated arithmetic validates the result of the underlying operation. For `*`, `/` and `%`, a
-public operator taking and returning the underlying type takes precedence over an explicit
-generic-math implementation. Other arithmetic operators use generic math. Negating a
-value that wraps an unsigned type (`byte`, `ushort`, `uint`, `ulong`, `nuint`, `UInt128` or `char`) throws
-`NotImplementedException`.
+Generated arithmetic is checked, whether or not the calling code is: an operation that overflows the underlying type
+throws `OverflowException`. Types that do not overflow, such as `double` and `BigInteger`, give their usual result. An
+underlying type of your own is checked only if it defines `checked` operators. The result is then validated, and one that
+`IsValidValue` rejects throws `ArgumentOutOfRangeException`.
+
+For `*`, `/` and `%`, a public operator taking and returning the underlying type takes precedence over an explicit
+generic-math implementation. Other arithmetic operators use generic math. Negating a value that wraps an unsigned type
+(`byte`, `ushort`, `uint`, `ulong`, `nuint`, `UInt128` or `char`) throws `NotImplementedException`.
 
 ### Default guard
 
-A value type is a struct, so `default(TSelf)` skips the constructor and its validation. Most value types accept their
-default: `Tag.Empty` is the default `Tag`, a `Count` defaults to zero and a `Binary` to false. A type whose
-`IsValidValue` rejects the default, such as an index that starts at one, can set `RejectDefault = true`.
+A value type is a struct, so `default(TSelf)` skips the constructor and its validation. Some value types accept their
+default: a `Count` defaults to zero and a `Binary` to false. Others reject it but can still format it: `Tag.Empty` is
+the default `Tag`, and is written to JSON as `""`, which cannot be read back. A type whose `IsValidValue` rejects the
+default, such as an index that starts at one, can set `RejectDefault = true`.
 
 The generator then reads the backing field through a private `__GetInitializedValue()` method, which throws
 `InvalidOperationException`. When `T` is a value type, it throws if the field holds `default(T)` and `IsValidValue`
@@ -150,8 +155,9 @@ and `FromStore` methods, which EF Core compiled models call. It picks the first 
 | A type `TValue` converts to and from         | Uses the value type's conversions            | Uses the value type's conversions           |
 | A type `T` converts to and from              | Converts through `T`                         | Converts through `T`                        |
 
-Numeric conversions are `checked`, except between integers of the same size, such as `ulong` stored as `long`, which
-keep every bit.
+Numeric conversions are `checked` for overflow, except between integers of the same size, such as `ulong` stored as
+`long`, which keep every bit. A conversion from a fractional type to an integer type drops the fraction, so `1.99`
+stored as `int` is read back as `1`.
 
 Stored text that is not a valid value throws `FormatException` from `Parse`.
 
@@ -184,7 +190,7 @@ Stored text that is not a valid value throws `FormatException` from `Parse`.
 1. `SyntaxProvider.ForAttributeWithMetadataName` — registers an incremental pipeline for each of the four marker
    attributes (`EquatableValueAttribute`, `ComparableValueAttribute`, `AddableValueAttribute` and
    `DivisibleValueAttribute`).
-2. `Analyse` checks the markers and resolves the required interface for the annotated struct. `GetValueTypeSpec` reads
+2. `Analyze` checks the markers and resolves the required interface for the annotated struct. `GetValueTypeSpec` reads
    attribute arguments and inspects members across partial declarations to build a value-equatable `ValueTypeSpec`.
 3. `Emitter.GenerateValueStruct` — writes one source file per value type via `RegisterSourceOutput`.
    Its hint combines the namespace and containing-type metadata identity with a stable digest, so

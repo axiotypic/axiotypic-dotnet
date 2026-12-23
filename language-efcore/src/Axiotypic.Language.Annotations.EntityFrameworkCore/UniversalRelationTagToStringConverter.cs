@@ -16,7 +16,7 @@ public sealed class UniversalRelationTagToStringConverter : ValueConverter<Unive
     public static readonly UniversalRelationTagToStringConverter Default = new();
 
     /// <summary>
-    /// Initialises a new instance of the <see cref="UniversalRelationTagToStringConverter"/> class.
+    /// Initializes a new instance of the <see cref="UniversalRelationTagToStringConverter"/> class.
     /// </summary>
     public UniversalRelationTagToStringConverter() : base(v => ConvertTo(v), v => ConvertFrom(v))
     {

@@ -27,15 +27,15 @@ public static class ShapiroWilkTest
             NumericsArgumentException.Throw("The Shapiro–Wilk test needs at least three observations.");
         }
 
-        var centre = new SampleCentre<T, double>(sample);
-        if (centre.IsConstant || !double.IsFinite(centre.MeanOffset))
+        var center = new SampleCenter<T, double>(sample);
+        if (center.IsConstant || !double.IsFinite(center.MeanOffset))
         {
             return new ShapiroWilkTestResult { Statistic = double.NaN, PValue = double.NaN };
         }
 
         if (n == 3)
         {
-            return ThreeValues(sample, centre);
+            return ThreeValues(sample, center);
         }
 
         var values = ArrayPool<double>.Shared.Rent(n);
@@ -44,11 +44,11 @@ public static class ShapiroWilkTest
             var sorted = values.AsSpan(0, n);
             for (var i = 0; i < n; i++)
             {
-                sorted[i] = centre.GetValue(sample[i]);
+                sorted[i] = center.GetValue(sample[i]);
             }
 
             sorted.Sort();
-            var statistic = GetStatistic(sorted, centre.MeanOffset);
+            var statistic = GetStatistic(sorted, center.MeanOffset);
             return new ShapiroWilkTestResult { Statistic = statistic, PValue = GetProbability(statistic, n) };
         }
         finally
@@ -75,7 +75,7 @@ public static class ShapiroWilkTest
         return Normality(sample.AsReadOnlySpan());
     }
 
-    private static ShapiroWilkTestResult ThreeValues<T>(ReadOnlySpan<T> sample, SampleCentre<T, double> centre)
+    private static ShapiroWilkTestResult ThreeValues<T>(ReadOnlySpan<T> sample, SampleCenter<T, double> center)
         where T : struct, INumberBase<T>
     {
         // The two shortest of the three distances are the gaps between adjacent observations.
@@ -94,11 +94,11 @@ public static class ShapiroWilkTest
 
         double Gap(T a, T b)
         {
-            // A distant third value can leave two large neighbours indistinguishable in double precision.
+            // A distant third value can leave two large neighbors indistinguishable in double precision.
             // Subtract them first when the signs agree. With opposite signs, scale first to avoid overflow.
             return !NumericsNumberHelper.ConvertsExactlyToDouble<T>() && T.IsNegative(a) == T.IsNegative(b)
-                ? Math.ScaleB(Math.Abs(NumericsNumberHelper.SubtractSameSign(a, b)), -centre.Exponent)
-                : Math.Abs(centre.GetValue(a) - centre.GetValue(b));
+                ? Math.ScaleB(Math.Abs(NumericsNumberHelper.SubtractSameSign(a, b)), -center.Exponent)
+                : Math.Abs(center.GetValue(a) - center.GetValue(b));
         }
     }
 

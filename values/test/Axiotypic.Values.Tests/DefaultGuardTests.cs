@@ -14,22 +14,22 @@ public class DefaultGuardTests
     [Fact]
     public void Opted_in_type_refuses_to_read_its_invalid_default()
     {
-        var uninitialised = default(OneBasedIndex);
+        var uninitialized = default(OneBasedIndex);
 
-        _ = Assert.Throws<InvalidOperationException>(() => uninitialised.ToString());
-        _ = Assert.Throws<InvalidOperationException>(() => (int)uninitialised);
-        _ = Assert.Throws<InvalidOperationException>(() => uninitialised.TryFormat(new char[11], out _, default, null));
-        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(uninitialised));
+        _ = Assert.Throws<InvalidOperationException>(() => uninitialized.ToString());
+        _ = Assert.Throws<InvalidOperationException>(() => (int)uninitialized);
+        _ = Assert.Throws<InvalidOperationException>(() => uninitialized.TryFormat(new char[11], out _, default, null));
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(uninitialized));
     }
 
     [Fact]
     public void Opted_in_type_still_compares_and_hashes_its_default()
     {
-        var uninitialised = default(OneBasedIndex);
+        var uninitialized = default(OneBasedIndex);
 
-        Assert.Equal(default, uninitialised);
-        Assert.NotEqual(OneBasedIndex.FromValue(1), uninitialised);
-        Assert.Equal(default(OneBasedIndex).GetHashCode(), uninitialised.GetHashCode());
+        Assert.Equal(default, uninitialized);
+        Assert.NotEqual(OneBasedIndex.FromValue(1), uninitialized);
+        Assert.Equal(default(OneBasedIndex).GetHashCode(), uninitialized.GetHashCode());
     }
 
     [Fact]

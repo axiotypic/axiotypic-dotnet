@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Axiotypic.Globalization;
 
 namespace Axiotypic.Language.Annotations;
@@ -59,10 +60,10 @@ public class SentenceTests
         "6\t.\t.\tPUNCT\t.\t_\t4\tpunct\t_\t_" + "\n";
 
     [Fact]
-    public void FromConllu_HeCanSwimAndMustPractiseEveryDay()
+    public void FromConllu_HeCanSwimAndMustPracticeEveryDay()
     {
-        var sentence = Sentence.FromConllu(ExampleSentenceDefinitions.HeCanSwimAndMustPractiseEveryDay);
-        Assert.Equal("He can swim and must practise every day, but he might rest tomorrow.", sentence.Text);
+        var sentence = Sentence.FromConllu(ExampleSentenceDefinitions.HeCanSwimAndMustPracticeEveryDay);
+        Assert.Equal("He can swim and must practice every day, but he might rest tomorrow.", sentence.Text);
         Assert.Equal(15, sentence.Tokens.Count);
     }
 
@@ -167,13 +168,33 @@ public class SentenceTests
     [Fact]
     public void TryFormat_WhenBufferTooSmall_ZerosCharsWritten()
     {
-        var sentence = Sentence.FromConllu(ExampleSentenceDefinitions.HeCanSwimAndMustPractiseEveryDay);
+        var sentence = Sentence.FromConllu(ExampleSentenceDefinitions.HeCanSwimAndMustPracticeEveryDay);
         Span<char> buffer = stackalloc char[12];
 
         var ok = sentence.TryFormat(buffer, out var charsWritten, default, CultureInfo.InvariantCulture);
 
         Assert.False(ok);
         Assert.Equal(0, charsWritten);
+    }
+
+    [Fact]
+    public void TryFormatNeedsABufferForTheWholeSentence()
+    {
+        var sentence = Sentence.FromConllu(Lines(
+            "# sent_id = s1", "# lang = en", "# text = ab c", "# note",
+            "1-2\tab\t_\t_\t_\t_\t_\t_\t_\tSpaceAfter=Yes", Row("1", "a"), Row("2", "b"),
+            "3\tc\tc\tNOUN\tNN\tCase=Nom|Number=Sing\t1\tnmod:poss\t_\tA=1|B"));
+        var expected = sentence.ToString();
+
+        for (var length = 0; length < expected.Length; length++)
+        {
+            Assert.False(sentence.TryFormat(new char[length], out var written, default, null));
+            Assert.Equal(0, written);
+        }
+
+        var buffer = new char[expected.Length];
+        Assert.True(sentence.TryFormat(buffer, out var charsWritten, default, null));
+        Assert.Equal(expected, new string(buffer, 0, charsWritten));
     }
 
     [Fact]
@@ -256,6 +277,62 @@ public class SentenceTests
     public void FromConlluRefusesASecondSentence(string next)
     {
         Assert.Throws<FormatException>(() => Sentence.FromConllu(Lines("# text = Hi", Row("1", "Hi"), "", next)));
+    }
+
+    [Theory]
+    [InlineData(0, "x", "ID")]
+    [InlineData(1, "", "FORM")]
+    [InlineData(2, "", "LEMMA")]
+    [InlineData(3, "NOUM", "UPOS")]
+    [InlineData(3, "_", "UPOS")]
+    [InlineData(4, "", "XPOS")]
+    [InlineData(5, "Number", "FEATS")]
+    [InlineData(6, "-1", "HEAD")]
+    [InlineData(7, "subject", "DEPREL")]
+    [InlineData(9, "Entity=a|Entity=b", "MISC")]
+    public void FromConlluNamesTheLineColumnAndValueThatAreNotValid(int column, string value, string name)
+    {
+        var fields = Row("2", "b").Split('\t');
+        fields[column] = value;
+        var row = string.Join('\t', fields);
+        var expected = $"{name} '{value}' is not valid.";
+
+        // Comments, blank lines and skipped rows count as lines.
+        const string emptyNode = "1.1\t_\t_\tPRON\t_\t_\t_\t_\t_\t_";
+        var exception = Assert.Throws<FormatException>(
+            () => Sentence.FromConllu(Lines("", "# text = a b", Row("1", "a"), emptyNode, row, Row("3", "c"))));
+        Assert.Equal("Line 5: " + expected, exception.Message);
+
+        exception = Assert.Throws<FormatException>(
+            () => Sentence.FromConllu(Lines("1-3\tabc\t_\t_\t_\t_\t_\t_\t_\t_", Row("1", "a"), emptyNode, row, Row("3", "c"))));
+        Assert.Equal("Line 4: " + expected, exception.Message);
+    }
+
+    [Theory]
+    [InlineData("1 a a NOUN _ _ 0 root _ _", "Line 1: Expected 10 columns separated by tabs, but found 1.")]
+    [InlineData("1\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_\t_", "Line 1: Expected 10 columns separated by tabs, but found 11.")]
+    [InlineData("1\ta\ta\tX\t\t_\t_\t_\t_\t_", "Line 1: XPOS '' is not valid.")]
+    [InlineData("\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_", "Line 1: ID '' is not valid.")]
+    [InlineData("\t\ta\tNOUN\t_\t_\t0\troot\t_\t_", "Line 1: ID '' is not valid.")]
+    [InlineData("\t1\ta", "Line 1: Expected 10 columns separated by tabs, but found 3.")]
+    [InlineData("1-2\t\t_\t_\t_\t_\t_\t_\t_\t_", "Line 1: FORM '' is not valid.")]
+    [InlineData("1-2\tab\t_\t_\t_\t_\t_\t_\t_\t=x", "Line 1: MISC '=x' is not valid.")]
+    [InlineData("2\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_", "Line 1: ID '2' is not valid. Expected word 1.")]
+    [InlineData("1-2\tab\t_\t_\t_\t_\t_\t_\t_\t_\n2\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_", "Line 2: ID '2' is not valid. Expected word 1.")]
+    [InlineData("1-2\tab\t_\t_\t_\t_\t_\t_\t_\t_\n1\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_", "Line 1: ID '1-2' is not valid. Expected word 2.")]
+    [InlineData("1\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_\n\n2", "Line 3: A blank line ends a sentence. Parse one sentence at a time.")]
+    public void FromConlluSaysWhyARowIsNotValid(string conllu, string message)
+    {
+        Assert.Equal(message, Assert.Throws<FormatException>(() => Sentence.FromConllu(conllu)).Message);
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("\t")]
+    [InlineData("\u00A0")]
+    public void FromConlluIgnoresWhiteSpaceBeforeARow(string space)
+    {
+        Assert.Single(Sentence.FromConllu(space + "# text = a\n" + space + "\n" + space + Row("1", "a")).Tokens);
     }
 
     [Fact]
@@ -380,8 +457,112 @@ public class SentenceTests
         AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { AltPos = (PosTag)text }] });
         AssertCannotBeWritten(new Token { Text = (TokenText)text, Words = [word, next] });
 
-        var sentence = Sentence.FromConllu(Row("1", "a"));
-        Assert.Throws<FormatException>(() => (sentence with { Id = text }).ToString());
+    }
+
+    [Theory]
+    [InlineData("\r")]
+    [InlineData("\n")]
+    public void ToStringRefusesALineBreakInTheId(string lineBreak)
+    {
+        var sentence = Sentence.FromConllu(Row("1", "a")) with { Id = "a" + lineBreak + "b" };
+        Assert.Throws<FormatException>(() => sentence.ToString());
+    }
+
+    [Fact]
+    public void AnIdWithATabRoundTrips()
+    {
+        var conllu = Lines("# sent_id = doc\t7", "# text = a", Row("1", "a"), "", "");
+        Assert.Equal(conllu, Sentence.FromConllu(conllu).ToString());
+    }
+
+    [Theory]
+    [InlineData("1,3")]
+    [InlineData("2,3")]
+    [InlineData("2,1")]
+    [InlineData("1,1")]
+    [InlineData("4-5")]
+    [InlineData("1,2,3,5")]
+    [InlineData("1,2,3,4-5,5")]
+    public void ToStringRefusesWordsThatAreNotNumberedInOrderFromOne(string ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var sentence = Sentence.FromConllu(Row("1", "a")) with { Tokens = [.. ids.Split(',').Select(CreateToken)] };
+
+        Assert.Throws<FormatException>(() => sentence.ToString());
+        Assert.Throws<FormatException>(() => sentence.TryFormat(new char[1000], out _, default, null));
+        Assert.Equal(sentence, JsonSerializer.Deserialize<Sentence>(JsonSerializer.Serialize(sentence)));
+
+        static Token CreateToken(string id)
+        {
+            return Token.ParseInvariant(id is "4-5"
+                ? Lines("4-5\tab\t_\t_\t_\t_\t_\t_\t_\t_", Row("4", "a"), Row("5", "b"))
+                : Row(id, "a"));
+        }
+    }
+
+    [Theory]
+    [InlineData("2,3-4")]
+    [InlineData("1")]
+    [InlineData("")]
+    public void ToStringWritesWhatFromConlluReads(string rest)
+    {
+        ArgumentNullException.ThrowIfNull(rest);
+        var tokens = new List<Token> { Token.ParseInvariant(Row("1", "a")) };
+        if (rest is "2,3-4")
+        {
+            tokens.Add(Token.ParseInvariant(Row("2", "b")));
+            tokens.Add(Token.ParseInvariant(Lines("3-4\tcd\t_\t_\t_\t_\t_\t_\t_\t_", Row("3", "c"), Row("4", "d"))));
+        }
+        else if (rest.Length == 0)
+        {
+            tokens.Clear();
+        }
+
+        var sentence = new Sentence { Id = "s", Text = "a", Tokens = [.. tokens], Comments = [] };
+        Assert.Equal(sentence, Sentence.FromConllu(sentence.ToString()));
+    }
+
+    [Fact]
+    public void ToStringRefusesAnEmptyFieldOrANegativeHead()
+    {
+        var word = Word.Parse(Row("1", "a"), CultureInfo.InvariantCulture);
+
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Form = default }] });
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Lemma = default(TokenText) }] });
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Pos = default }] });
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { AltPos = default(PosTag) }] });
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { HeadIndex = -5 }] });
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Relation = default(UniversalRelationTag) }] });
+        AssertCannotBeWritten(new Token { Text = default, Words = [word, word with { Index = 2 }] });
+    }
+
+    // The rows have the form that UD Japanese-GSD and UD Classical Chinese-Kyoto use.
+    [Theory]
+    [InlineData(
+        "# sent_id = 1\n" +
+        "# text = 鳥が鳴かない。\n" +
+        "# newdoc id = example\n" +
+        "1\t鳥\t鳥\tNOUN\t名詞-普通名詞-一般\t_\t3\tnsubj\t_\tBunsetuPositionType=SEM_HEAD|LUWPOS=名詞-普通名詞-一般|SpaceAfter=No\n" +
+        "2\tが\tが\tADP\t助詞-格助詞\t_\t1\tcase\t_\tLUWPOS=助詞-格助詞|SpaceAfter=No|UnidicInfo=ガ,が,が,が,ガ,,,ガ,ガ,が\n" +
+        "3\t鳴か\t鳴く\tVERB\t動詞-一般-五段-カ行\t_\t0\troot\t_\tSpaceAfter=No\n" +
+        "4\tない\tない\tAUX\t助動詞-助動詞-ナイ\tPolarity=Neg\t3\taux\t_\tSpaceAfter=No\n" +
+        "5\t。\t。\tPUNCT\t補助記号-句点\t_\t3\tpunct\t_\tUnidicInfo=,。,。,。,,,,,,。")]
+    [InlineData(
+        "# sent_id = 1\n" +
+        "# text = 顏淵不是君子\n" +
+        "# 顏淵 is a name\n" +
+        "1\t顏\t顏\tPROPN\tn,名詞,人,姓氏\tNameType=Sur\t5\tnsubj\t_\tGloss=[surname]|SpaceAfter=No\n" +
+        "2\t淵\t淵\tPROPN\tn,名詞,人,名\tNameType=Giv\t1\tflat\t_\tGloss=[given name]|SpaceAfter=No\n" +
+        "3\t不\t不\tADV\tv,副詞,否定,無界\tPolarity=Neg\t5\tadvmod\t_\tGloss=don't|SpaceAfter=No\n" +
+        "4\t是\t是\tAUX\tv,動詞,存在,存在\tVerbType=Cop\t5\tcop\t_\tGloss=be|SpaceAfter=No\n" +
+        "5\t君子\t君子\tNOUN\tn,名詞,人,役割\t_\t0\troot\t_\tSpacesAfter=\\n")]
+    public void ReadsJapaneseAndClassicalChineseTreebanks(string conllu)
+    {
+        var sentence = Sentence.FromConllu(conllu);
+
+        Assert.Equal(5, sentence.Words.Count);
+        Assert.Equal(conllu, sentence.ToString().TrimEnd());
+        Assert.Equal(sentence, JsonSerializer.Deserialize<Sentence>(JsonSerializer.Serialize(sentence)));
     }
 
     private static void AssertCannotBeWritten(Token token)

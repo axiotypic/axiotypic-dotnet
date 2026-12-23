@@ -1,8 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.SignalProcessing;
 
 namespace Axiotypic.Bayesian;
 
@@ -14,6 +16,9 @@ namespace Axiotypic.Bayesian;
 /// </remarks>
 public static partial class ChainDiagnostics
 {
+    // Mixed chains need few lags. Past this many, one transform costs less than summing each lag.
+    private const int DirectLags = 64;
+
     /// <summary>Compares between- and within-chain variation after splitting each chain in half.</summary>
     public static double SplitRHat(ReadOnlyTensorSpan<double> chains) => Calculate(chains, false).RHat;
 
@@ -123,8 +128,9 @@ public static partial class ChainDiagnostics
 
     private static double Size(double[] data, int n, double within, double variance, bool rankEstimate)
     {
-        // Truncate at the first non-positive pair and monotonise the retained
+        // Truncate at the first non-positive pair and monotonize the retained
         // sequence. Keep one positive even lag at the truncation boundary.
+        double[]? all = null;
         double Rho(int lag)
         {
             if (lag == 0)
@@ -133,9 +139,16 @@ public static partial class ChainDiagnostics
             }
 
             var products = 0.0;
-            for (var i = 0; i < data.Length; i += n)
+            if (lag >= DirectLags)
             {
-                products += TensorPrimitives.Dot<double>(data.AsSpan(i, n - lag), data.AsSpan(i + lag, n - lag));
+                products = (all ??= LagProducts(data, n))[lag];
+            }
+            else
+            {
+                for (var i = 0; i < data.Length; i += n)
+                {
+                    products += TensorPrimitives.Dot<double>(data.AsSpan(i, n - lag), data.AsSpan(i + lag, n - lag));
+                }
             }
 
             return 1 - (within - products / data.Length) / variance;
@@ -174,13 +187,37 @@ public static partial class ChainDiagnostics
         return data.Length / Math.Max(tau, 1 / Math.Log10(data.Length));
     }
 
-    /// <summary>Estimates ESS for a self-normalised weighted mean using one weight per draw.</summary>
+    // Sums the products of each row with itself at every lag. Chains that disagree keep the autocorrelation
+    // positive to the last lag, where direct sums would take quadratic time.
+    private static double[] LagProducts(double[] data, int n)
+    {
+        // Zeros after each row keep the ends from wrapping around.
+        var plan = RealFourierPlan.Create(checked((int)BitOperations.RoundUpToPowerOf2(2 * (uint)n)));
+        var padded = new double[plan.Length];
+        var spectrum = new Complex[plan.SpectrumLength];
+        var power = new Complex[plan.SpectrumLength];
+        for (var i = 0; i < data.Length; i += n)
+        {
+            data.AsSpan(i, n).CopyTo(padded);
+            plan.Forward(padded, spectrum);
+            for (var k = 0; k < power.Length; k++)
+            {
+                var (real, imaginary) = (spectrum[k].Real, spectrum[k].Imaginary);
+                power[k] += real * real + imaginary * imaginary;
+            }
+        }
+
+        plan.Inverse(power, padded);
+        return padded;
+    }
+
+    /// <summary>Estimates ESS for a self-normalized weighted mean using one weight per draw.</summary>
     public static double EffectiveSampleSize(IReadOnlyList<double[]> chains, IReadOnlyList<double[]> weights)
         => EffectiveSampleSize(Pack(chains), Pack(weights));
 
     /// <summary>Estimates ESS for the weighted mean of one quantity. Both tensors have axes [chain, draw].</summary>
     /// <remarks>Uses the ratio-estimator variance in Owen (2013), Monte Carlo theory, methods and examples,
-    /// section 9.2, with the serial correlation of the linearised weighted residuals.</remarks>
+    /// section 9.2, with the serial correlation of the linearized weighted residuals.</remarks>
     public static double EffectiveSampleSize(ReadOnlyTensorSpan<double> chains, ReadOnlyTensorSpan<double> weights)
     {
         var (count, draws) = Shape(chains);
@@ -221,7 +258,7 @@ public static partial class ChainDiagnostics
 
         var shift = magnitude == 0 ? 0 : -Math.ILogB(magnitude);
         anchor = Math.ScaleB(anchor, shift);
-        var centred = new double[checked(count * draws)];
+        var centered = new double[checked(count * draws)];
         var mass = 0.0;
         var sum = 0.0;
         for (var c = 0; c < count; c++)
@@ -232,7 +269,7 @@ public static partial class ChainDiagnostics
                 if (w > 0)
                 {
                     var delta = Math.ScaleB(chains[c, d], shift) - anchor;
-                    centred[c * draws + d] = delta;
+                    centered[c * draws + d] = delta;
                     sum += w * delta;
                     mass += w;
                 }
@@ -246,18 +283,18 @@ public static partial class ChainDiagnostics
 
         var mean = sum / mass;
         var variance = 0.0;
-        for (var i = 0; i < centred.Length; i++)
+        for (var i = 0; i < centered.Length; i++)
         {
-            var residual = centred[i] - mean;
+            var residual = centered[i] - mean;
             var probability = weights[i / draws, i % draws] / maximum / mass;
-            centred[i] = probability * residual;
-            variance += centred[i] * residual;
+            centered[i] = probability * residual;
+            variance += centered[i] * residual;
         }
 
         // A heavy draw close to the mean barely affects the ratio. The Kish size 1 / Σp² is at most
         // 1 / max(p)², which is mass² here, so use that as a limit.
-        var independent = Math.Min(mass * mass, variance / TensorPrimitives.Dot<double>(centred, centred));
-        var size = EffectiveSampleSize(new ReadOnlyTensorSpan<double>(centred, [count, draws]));
-        return independent * (size / centred.Length);
+        var independent = Math.Min(mass * mass, variance / TensorPrimitives.Dot<double>(centered, centered));
+        var size = EffectiveSampleSize(new ReadOnlyTensorSpan<double>(centered, [count, draws]));
+        return independent * (size / centered.Length);
     }
 }

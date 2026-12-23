@@ -125,7 +125,7 @@ public readonly struct NaInt<T>
     /// <summary>
     /// Returns <see langword="true"/> when this value and <paramref name="other"/>
     /// have the same underlying value, <b>or</b> when both are NA. (Mirrors the
-    /// <see cref="IEquatable{T}"/> behaviour expected by .NET dictionaries; the
+    /// <see cref="IEquatable{T}"/> behavior expected by .NET dictionaries; the
     /// <c>==</c> operator instead uses NaN-style "Na is unequal to itself"
     /// semantics.)
     /// </summary>
@@ -320,9 +320,7 @@ public readonly struct NaInt<T>
     /// <exception cref="OverflowException">The integer division overflows or equals the NA sentinel.</exception>
     public static NaInt<T> operator checked /(NaInt<T> x, NaInt<T> y)
     {
-        return x.IsNa | y.IsNa | (y._value == T.Zero)
-            ? Na
-            : new(checked(x._value / y._value), false);
+        return y.IsNa ? Na : checked(x / y._value);
     }
 
     /// <summary>Divides by a raw <typeparamref name="T"/>. Returns NA if <paramref name="x"/> is NA or <paramref name="y"/> is zero.</summary>
@@ -338,9 +336,13 @@ public readonly struct NaInt<T>
     /// <exception cref="OverflowException">The integer division overflows or equals the NA sentinel.</exception>
     public static NaInt<T> operator checked /(NaInt<T> x, T y)
     {
-        return x.IsNa | (y == T.Zero)
-            ? Na
-            : new(checked(x._value / y), false);
+        if (x.IsNa | (y == T.Zero))
+        {
+            return Na;
+        }
+
+        // sbyte and short have no checked division of their own, so it would wrap the smallest value. Negate it instead.
+        return new(checked(T.IsNegative(y) && y == -T.One ? -x._value : x._value / y), false);
     }
 
     /// <summary>
@@ -619,6 +621,17 @@ public readonly struct NaInt<T>
         return new(T.MinMagnitudeNumber(x._value, y._value), false);
     }
 
+    // NA has no sign to copy. The default implementation would read it as positive.
+    static NaInt<T> INumber<NaInt<T>>.CopySign(NaInt<T> value, NaInt<T> sign)
+    {
+        if (value.IsNa | sign.IsNa)
+        {
+            return Na;
+        }
+
+        return IsNegative(value) == IsNegative(sign) ? value : checked(-value);
+    }
+
     /// <summary>Parses a value from <paramref name="s"/> using the given styles and provider.</summary>
     public static NaInt<T> Parse(ReadOnlySpan<char> s, NumberStyles style, IFormatProvider? provider)
     {
@@ -756,19 +769,9 @@ public readonly struct NaInt<T>
             return true;
         }
 
-        if (value.IsNa)
-        {
-            return TryConvertDoubleToChecked(double.NaN, out result);
-        }
-
-        if (typeof(TOther) == typeof(T))
-        {
-            result = (TOther)(object)value._value;
-            return true;
-        }
-
-        return T.TryConvertToChecked(value._value, out result)
-            || TOther.TryConvertFromChecked(value._value, out result);
+        return value.IsNa
+            ? INumberConversion<double>.ToChecked(double.NaN, out result)
+            : INumberConversion<T>.ToChecked(value._value, out result);
     }
 
     /// <summary>Tries to convert this value to <typeparamref name="TOther"/>, saturating on overflow.</summary>
@@ -783,19 +786,9 @@ public readonly struct NaInt<T>
             return true;
         }
 
-        if (value.IsNa)
-        {
-            return TryConvertDoubleToSaturating(double.NaN, out result);
-        }
-
-        if (typeof(TOther) == typeof(T))
-        {
-            result = (TOther)(object)value._value;
-            return true;
-        }
-
-        return T.TryConvertToSaturating(value._value, out result)
-            || TOther.TryConvertFromSaturating(value._value, out result);
+        return value.IsNa
+            ? INumberConversion<double>.ToSaturating(double.NaN, out result)
+            : INumberConversion<T>.ToSaturating(value._value, out result);
     }
 
     /// <summary>Tries to convert this value to <typeparamref name="TOther"/>, truncating on overflow.</summary>
@@ -810,79 +803,9 @@ public readonly struct NaInt<T>
             return true;
         }
 
-        if (value.IsNa)
-        {
-            return TryConvertDoubleToTruncating(double.NaN, out result);
-        }
-
-        if (typeof(TOther) == typeof(T))
-        {
-            result = (TOther)(object)value._value;
-            return true;
-        }
-
-        return T.TryConvertToTruncating(value._value, out result)
-            || TOther.TryConvertFromTruncating(value._value, out result);
-    }
-
-    private static bool TryConvertDoubleToChecked<TDest>(double value, [MaybeNullWhen(false)] out TDest result)
-        where TDest : INumberBase<TDest>
-    {
-        if (typeof(TDest) == typeof(double))
-        {
-            result = (TDest)(object)value;
-            return true;
-        }
-
-        return InvokeTryConvertToChecked<double, TDest>(value, out result)
-            || TDest.TryConvertFromChecked(value, out result);
-    }
-
-    private static bool TryConvertDoubleToSaturating<TDest>(double value, [MaybeNullWhen(false)] out TDest result)
-        where TDest : INumberBase<TDest>
-    {
-        if (typeof(TDest) == typeof(double))
-        {
-            result = (TDest)(object)value;
-            return true;
-        }
-
-        return InvokeTryConvertToSaturating<double, TDest>(value, out result)
-            || TDest.TryConvertFromSaturating(value, out result);
-    }
-
-    private static bool TryConvertDoubleToTruncating<TDest>(double value, [MaybeNullWhen(false)] out TDest result)
-        where TDest : INumberBase<TDest>
-    {
-        if (typeof(TDest) == typeof(double))
-        {
-            result = (TDest)(object)value;
-            return true;
-        }
-
-        return InvokeTryConvertToTruncating<double, TDest>(value, out result)
-            || TDest.TryConvertFromTruncating(value, out result);
-    }
-
-    private static bool InvokeTryConvertToChecked<TSource, TDest>(TSource value, [MaybeNullWhen(false)] out TDest result)
-        where TSource : INumberBase<TSource>
-        where TDest : INumberBase<TDest>
-    {
-        return TSource.TryConvertToChecked(value, out result);
-    }
-
-    private static bool InvokeTryConvertToSaturating<TSource, TDest>(TSource value, [MaybeNullWhen(false)] out TDest result)
-        where TSource : INumberBase<TSource>
-        where TDest : INumberBase<TDest>
-    {
-        return TSource.TryConvertToSaturating(value, out result);
-    }
-
-    private static bool InvokeTryConvertToTruncating<TSource, TDest>(TSource value, [MaybeNullWhen(false)] out TDest result)
-        where TSource : INumberBase<TSource>
-        where TDest : INumberBase<TDest>
-    {
-        return TSource.TryConvertToTruncating(value, out result);
+        return value.IsNa
+            ? INumberConversion<double>.ToTruncating(double.NaN, out result)
+            : INumberConversion<T>.ToTruncating(value._value, out result);
     }
 
     /// <summary>Attempts to parse a value from <paramref name="s"/>.</summary>

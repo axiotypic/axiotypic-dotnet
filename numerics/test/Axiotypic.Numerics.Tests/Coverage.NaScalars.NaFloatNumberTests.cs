@@ -270,6 +270,31 @@ public class NaScalarsNaFloatNumberTests
     }
 
     [Fact]
+    public void CopySign_TakesTheSignOfTheSecondValueAndPropagatesNa()
+    {
+        NaFloat<double> five = 5.0;
+        NaFloat<double> minusZero = -0.0;
+        var na = NaFloat<double>.Na;
+
+        Assert.Equal(-5.0, (double)NaScalarsMath.CopySign(five, minusZero));
+        Assert.Equal(5.0, (double)NaScalarsMath.CopySign(-five, NaFloat<double>.Zero));
+        Assert.True(double.IsNegative((double)NaScalarsMath.CopySign(NaFloat<double>.Zero, -five)));
+        Assert.True(NaScalarsMath.CopySign(five, na).IsNa);
+        Assert.True(NaScalarsMath.CopySign(-five, na).IsNa);
+        Assert.True(NaScalarsMath.CopySign(na, five).IsNa);
+    }
+
+    [Fact]
+    public void CopySign_OfASeries_PropagatesNa()
+    {
+        var na = NaFloat<double>.Na;
+        var x = Series.Create<NaFloat<double>>([5.0, -5.0, na, 7.0]);
+
+        Assert.Equal([-5.0, 5.0, na, na], x.CopySign(Series.Create<NaFloat<double>>([-1.0, 0.0, 1.0, na])).AsReadOnlySpan());
+        Assert.Equal([na, na, na, na], x.CopySign(na).AsReadOnlySpan());
+    }
+
+    [Fact]
     public void IncrementAndDecrement_StepByOneAndKeepNa()
     {
         NaFloat<double> value = 1.5;

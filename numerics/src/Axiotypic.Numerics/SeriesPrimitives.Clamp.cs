@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
 
@@ -15,8 +14,22 @@ public static partial class SeriesPrimitives
         where T : struct, INumber<T>
     {
         ArgumentNullException.ThrowIfNull(x);
-        var result = new T[x.Length];
-        TensorPrimitives.Clamp(x.AsReadOnlySpan(), min, max, result);
-        return WrapUnary(result, x);
+        var values = x.AsReadOnlySpan();
+        var result = new T[values.Length];
+
+        if (min > max)
+        {
+            // TensorPrimitives gives max only for the types it vectorizes, and throws for the others.
+            for (var i = 0; i < values.Length; i++)
+            {
+                result[i] = T.IsNaN(values[i]) ? values[i] : max;
+            }
+        }
+        else
+        {
+            ElementwiseKernels.Clamp(values, min, max, result);
+        }
+
+        return new Series<T>(result, x.Name);
     }
 }

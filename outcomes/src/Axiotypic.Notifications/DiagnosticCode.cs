@@ -64,7 +64,7 @@ public readonly struct DiagnosticCode
     private static readonly StringPool s_pool = new(512);
 
     /// <summary>
-    /// Initialises a <see cref="DiagnosticCode"/> from a string.
+    /// Initializes a <see cref="DiagnosticCode"/> from a string.
     /// </summary>
     /// <param name="code">The diagnostic code.</param>
     /// <exception cref="ArgumentNullException">Thrown if <paramref name="code"/> is null.</exception>
@@ -83,7 +83,7 @@ public readonly struct DiagnosticCode
     }
 
     /// <summary>
-    /// Initialises a <see cref="DiagnosticCode"/> from a span of characters.
+    /// Initializes a <see cref="DiagnosticCode"/> from a span of characters.
     /// </summary>
     /// <param name="code">The diagnostic code.</param>
     /// <exception cref="ArgumentOutOfRangeException">Thrown if <paramref name="code"/> is longer than

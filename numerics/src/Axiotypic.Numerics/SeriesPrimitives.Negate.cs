@@ -11,9 +11,6 @@ public static partial class SeriesPrimitives
     public static Series<T> Negate<T>(this IReadOnlySeries<T> x)
         where T : struct, INumberBase<T>
     {
-        ArgumentNullException.ThrowIfNull(x);
-        var result = new T[x.Length];
-        ElementwiseKernels.Unary<T, ElementwiseKernels.Negate>(x.AsReadOnlySpan(), result);
-        return WrapUnary(result, x);
+        return Map(x, ElementwiseKernels.Unary<T, ElementwiseKernels.Negate>);
     }
 }

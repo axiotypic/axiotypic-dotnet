@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
+
 namespace Axiotypic.Language.Annotations;
 
 public class AttributeValueTests
@@ -102,7 +104,18 @@ public class AttributeValueTests
         Assert.NotEqual(flag.GetRepeatableHashCode(), emptyValue.GetRepeatableHashCode());
     }
 
+    [Fact]
+    public void WhiteSpaceBeforeANameIsIgnored()
+    {
+        Assert.Equal(AttributeValue.ParseInvariant("Gloss=a "), AttributeValue.ParseInvariant(" Gloss=a "));
+        Assert.Equal("Gloss=a", JsonSerializer.Deserialize<AttributeValue>("\" Gloss=a\"")!.ToString());
+        Assert.Equal("Gloss ", AttributeValue.ParseInvariant("Gloss =a").Name.ToString());
+    }
+
     [Theory]
+    [InlineData(" ")]
+    [InlineData(" =x")]
+    [InlineData(" _")]
     [InlineData("")]
     [InlineData("=x")]
     [InlineData("_")]
@@ -124,6 +137,9 @@ public class AttributeValueTests
     [InlineData("a\tb")]
     [InlineData("a\nb")]
     [InlineData("a\rb")]
+    [InlineData(" ")]
+    [InlineData(" a")]
+    [InlineData("\u3000a")]
     public void ConstructorRefusesANameThatCannotBeReadBack(string name)
     {
         var exception = Assert.Throws<ArgumentException>(() => new AttributeValue(name, ["x"]));

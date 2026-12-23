@@ -210,13 +210,19 @@ pool. The initial vector is copied. Never retain references to the callback buff
 The line search checks the strong Wolfe conditions with sufficient decrease coefficient
 `1e-4` and curvature coefficient `0.9`. A summed loss can round up slightly even when the
 gradient has almost vanished. If the predicted decrease and absolute change are both
-within `2^-50 * abs(previous loss)`, a trial can also pass the decrease test by halving the
+within `2^-46 * abs(previous loss)`, a trial can also pass the decrease test by halving the
 gradient infinity norm. The curvature condition still applies.
+
+After a trial overshoots, interpolation chooses the next step between the best step so far and the
+overshoot. The search bisects that bracket instead if the overshoot gave a non-finite value or the
+bracket has barely shrunk. Before any step has been accepted, it divides a non-finite trial by ten,
+because the domain can be far smaller than the first step. An objective can therefore return
+infinity or NaN outside its domain.
 
 Far from a minimum, the saved pairs can describe the wrong curvature. When a line search
 along a quasi-Newton direction fails, the solver drops the pairs and tries steepest descent
 once from the same point. A second failure in a row ends the search. The extra trials count
-towards `MaxEvaluations`.
+toward `MaxEvaluations`.
 
 | Option | Default | Effect |
 | --- | ---: | --- |
@@ -313,7 +319,7 @@ cost two extra calls per parameter at each linearization. When only one perturbe
 point gives finite residuals, the solver uses a one-sided difference.
 For a nonzero parameter smaller in magnitude than `DifferenceStep`, rounding can erase
 every difference. The solver then tries the absolute `DifferenceStep` once. All probes
-count towards the evaluation budget.
+count toward the evaluation budget.
 
 ```csharp
 void Residuals(ReadOnlySpan<double> point, Span<double> residuals)

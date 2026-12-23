@@ -53,7 +53,7 @@ public static partial class Signal
         ConvolutionMode mode = ConvolutionMode.Full, ConvolutionMethod method = ConvolutionMethod.Auto) =>
         Combine(x, y, destination, mode, method, correlate: false);
 
-    /// <summary>Returns the uncentred cross-correlation of x and y. Lag k sums x[i + k] times y[i].</summary>
+    /// <summary>Returns the uncentered cross-correlation of x and y. Lag k sums x[i + k] times y[i].</summary>
     public static double[] Correlate(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
         ConvolutionMode mode = ConvolutionMode.Full, ConvolutionMethod method = ConvolutionMethod.Auto)
     {
@@ -62,7 +62,7 @@ public static partial class Signal
         return result;
     }
 
-    /// <summary>Writes the uncentred cross-correlation of x and y into a separate destination.</summary>
+    /// <summary>Writes the uncentered cross-correlation of x and y into a separate destination.</summary>
     public static void Correlate(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination,
         ConvolutionMode mode = ConvolutionMode.Full, ConvolutionMethod method = ConvolutionMethod.Auto) =>
         Combine(x, y, destination, mode, method, correlate: true);
@@ -97,7 +97,7 @@ public static partial class Signal
         AutoProducts(x, destination, maxLag, adjusted, method, normalize: false);
 
     /// <summary>Returns autocovariances divided by the lag-zero covariance. A constant signal gives NaN.</summary>
-    /// <remarks>Return lags zero through maxLag (default n − 1). Adjusting divides by n − lag before normalising.</remarks>
+    /// <remarks>Return lags zero through maxLag (default n − 1). Adjusting divides by n − lag before normalizing.</remarks>
     public static double[] Autocorrelation(ReadOnlySpan<double> x, int? maxLag = null,
         bool adjusted = false, ConvolutionMethod method = ConvolutionMethod.Auto)
     {
@@ -106,7 +106,7 @@ public static partial class Signal
         return result;
     }
 
-    /// <summary>Writes normalised autocovariances at nonnegative lags into a separate destination.</summary>
+    /// <summary>Writes normalized autocovariances at nonnegative lags into a separate destination.</summary>
     public static void Autocorrelation(ReadOnlySpan<double> x, Span<double> destination, int? maxLag = null,
         bool adjusted = false, ConvolutionMethod method = ConvolutionMethod.Auto) =>
         AutoProducts(x, destination, maxLag, adjusted, method, normalize: true);
@@ -250,8 +250,8 @@ public static partial class Signal
             return;
         }
 
-        var centre = new SampleCentre<double, double>(x);
-        if (centre.IsConstant)
+        var center = new SampleCenter<double, double>(x);
+        if (center.IsConstant)
         {
             destination.Fill(normalize ? double.NaN : 0);
             return;
@@ -263,7 +263,7 @@ public static partial class Signal
             var values = buffer.AsSpan(0, x.Length);
             for (var i = 0; i < x.Length; i++)
             {
-                values[i] = centre.GetDeviation(x[i]);
+                values[i] = center.GetDeviation(x[i]);
             }
 
             if (padded > 0)
@@ -285,7 +285,7 @@ public static partial class Signal
         for (var lag = 0; lag < count; lag++)
         {
             var covariance = destination[lag] / (adjusted ? x.Length - lag : x.Length);
-            destination[lag] = normalize ? covariance / variance : Math.ScaleB(covariance, 2 * centre.Exponent);
+            destination[lag] = normalize ? covariance / variance : Math.ScaleB(covariance, 2 * center.Exponent);
         }
     }
 }

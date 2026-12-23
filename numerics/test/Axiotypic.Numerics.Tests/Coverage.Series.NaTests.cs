@@ -4,7 +4,7 @@
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// NA and NaN behaviour through the series layer: arithmetic propagates a missing value, and a
+/// NA and NaN behavior through the series layer: arithmetic propagates a missing value, and a
 /// comparison with a missing value or NaN is false.
 /// </summary>
 public sealed class SeriesNaCoverageTests

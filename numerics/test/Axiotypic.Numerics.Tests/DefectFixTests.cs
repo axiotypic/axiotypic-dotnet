@@ -60,7 +60,7 @@ public class DefectFixTests
         Assert.Equal([1.5], Assert.IsType<Series<double>>(series).ToArray());
     }
 
-    // A double holds 53 bits, so a longer literal read through one comes back as a neighbouring value.
+    // A double holds 53 bits, so a longer literal read through one comes back as a neighboring value.
     [Theory]
     [InlineData("int64", "-9223372036854775809")]
     [InlineData("na_int64", "-9223372036854775809")]
@@ -345,7 +345,7 @@ public class DefectFixTests
     // -------- NaValue parsing --------
 
     [Fact]
-    public void NaValue_Parse_RecognisesNaByItsCharacters()
+    public void NaValue_Parse_RecognizesNaByItsCharacters()
     {
         // Neither argument is the interned "NA" literal.
         Assert.True(NaValue<int>.TryParse("xNA".AsSpan(1), null, out var fromSpan));

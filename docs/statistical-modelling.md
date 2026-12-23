@@ -236,7 +236,7 @@ Check that counts and predictors have equal lengths. The caller is responsible f
 **Operator scope.** Put the
 [C# 14 extension operators](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/extension)
 in a dedicated opt-in namespace in Modeling. The static import above enables formula composition.
-This proposal reserves `+` and `*` on raw series for these opt-in extensions. Numerics must keep
+`+` and `*` on raw series are reserved for these opt-in extensions. Numerics must keep
 applicable operators off the series interfaces and concrete types. An operator declared on an operand
 could take precedence and silently change a numeric crossing into an elementwise calculation.
 The elementwise `Multiply` in [Numerics](../numerics/src/Axiotypic.Numerics/SeriesPrimitives.Multiply.cs) is a
@@ -355,7 +355,7 @@ operations. Preserve the population design and bind the varying terms separately
 ## Projects and dependencies
 
 Place the common contracts in a small `Axiotypic.Modeling` project in the [Numerics family](../README.md#families).
-This lets the regression package and the separately versioned Bayesian family depend on one representation.
+This lets the regression package and the Bayesian family depend on one representation.
 All of these projects are available from source.
 
 | Project directory | Modeling dependencies | Responsibility |
@@ -372,9 +372,10 @@ extension methods. Numerics retains `LinearRegression.Fit(x, y)` and the
 [least-squares and multiple regression APIs](../numerics/Least-squares.md). Regression uses those
 results for Gaussian models and adds term metadata, contrast tests and schema-based predictions.
 
-Follow the [family layout](../README.md#layout-of-a-family) for tests, benchmarks and solution filters. Publish
-the Numerics family before Bayesian. Keep shared types in one assembly initially. A separate package for each
-kind of term, response or contrast would force consumers to coordinate versions for one design.
+Follow the [family layout](../README.md#layout-of-a-family) for tests, benchmarks and solution filters. All
+packages take [one version](versioning.md#one-version) and ship together. Keep shared types in one assembly
+initially. A separate package for each kind of term, response or contrast would force consumers to
+coordinate versions for one design.
 
 ### F# assembly
 
@@ -396,7 +397,7 @@ in either language can sample it, inspect the same posterior and read the same f
 
 Putting both assemblies in one package would make the F# dependency part of every core installation.
 A separate package costs an extra reference for computation expression users and keeps the core independent
-of the F# runtime. Share a version and a release process to keep the two packages compatible.
+of the F# runtime.
 
 Start with named functions and ordinary term operators in Modeling. Consider a further F# package only
 if repeated use reveals a need for substantial language-specific functionality shared across families.

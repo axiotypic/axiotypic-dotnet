@@ -300,16 +300,25 @@ public static partial class SeriesPrimitives
     private static int FindPosition<T>(IReadOnlyCategorySet<T> categories, T[] listed, T value)
         where T : IEquatable<T>
     {
-        for (var i = 0; i < listed.Length; i++)
+        // Each check reads the whole set, so the categories that default equality matches are checked first.
+        foreach (var isEqual in (ReadOnlySpan<bool>)[true, false])
         {
-            var original = listed[i];
-            listed[i] = value;
-            var matches = categories.SetEquals(listed);
-            listed[i] = original;
-
-            if (matches)
+            for (var i = 0; i < listed.Length; i++)
             {
-                return i;
+                var original = listed[i];
+                if (EqualityComparer<T>.Default.Equals(original, value) != isEqual)
+                {
+                    continue;
+                }
+
+                listed[i] = value;
+                var matches = categories.SetEquals(listed);
+                listed[i] = original;
+
+                if (matches)
+                {
+                    return i;
+                }
             }
         }
 

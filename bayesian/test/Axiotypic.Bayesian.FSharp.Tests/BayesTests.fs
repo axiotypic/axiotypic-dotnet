@@ -216,7 +216,7 @@ let ``The graph rejects foreign symbols and duplicate or malformed paths`` () =
     Assert.Throws<ArgumentException>(fun () -> build (scope "bad.path" (bayes { return () })) |> ignore) |> ignore
 
 [<Fact>]
-let ``Fixed likelihoods honour the response family and coefficient schema`` () =
+let ``Fixed likelihoods honor the response family and coefficient schema`` () =
     let countSpec = counts.On(line)
     let gaussian = Gaussian(age).On(Intercept)
     let valid =

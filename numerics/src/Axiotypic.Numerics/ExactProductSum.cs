@@ -10,7 +10,7 @@ namespace Axiotypic.Numerics;
 internal struct ExactProductSum
 {
     private const int FractionBits = 52;
-    private const int SubnormalExponent = -1074;
+    private const int SubnormalExponent = ExactDouble.SubnormalExponent;
 
     private BigInteger _sum;
     private int _exponent;
@@ -64,6 +64,9 @@ internal struct ExactProductSum
     // Like Math.ILogB, including its sentinel for zero, without narrowing the exponent.
     internal readonly int MagnitudeExponent => _sum.IsZero
         ? int.MinValue : _exponent + (int)BigInteger.Abs(_sum).GetBitLength() - 1;
+
+    // The storage that the digits need, for bounding a cache of sums.
+    internal readonly int ByteCount => _sum.GetByteCount();
 
     private void Add(BigInteger value, int exponent)
     {
@@ -140,7 +143,7 @@ internal struct ExactProductSum
         _sum = quotient;
     }
 
-    // Truncate the scaled quotient towards zero, without rounding either
+    // Truncate the scaled quotient toward zero, without rounding either
     // operand to double first. The divisor must be nonzero.
     internal readonly BigInteger DivideToFixedPoint(in ExactProductSum divisor, int fractionalBits)
     {
@@ -226,7 +229,8 @@ internal struct ExactProductSum
         return (negative ? -result : result, spacing);
     }
 
-    private static long Significand(double value, out int exponent)
+    // The value is the result times 2^exponent. It must be finite and nonzero.
+    internal static long Significand(double value, out int exponent)
     {
         exponent = Math.Max(SubnormalExponent, Math.ILogB(value) - FractionBits);
         return (long)Math.ScaleB(value, -exponent);

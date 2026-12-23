@@ -187,7 +187,7 @@ public sealed partial class Model
         AddFactor(Functions.Sum(terms));
     }
 
-    /// <summary>Adds a binomial or Poisson likelihood with its normalising constants.</summary>
+    /// <summary>Adds a binomial or Poisson likelihood with its normalizing constants.</summary>
     public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients)
         => ObserveCounts(name, spec, coefficients, null);
 

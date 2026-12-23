@@ -9,7 +9,7 @@ namespace Axiotypic.Bayesian;
 public sealed class NutsSamplerTests
 {
     [Fact]
-    public void WindowsDiscardBuffersResetMomentsAndRegulariseEachCoordinate()
+    public void WindowsDiscardBuffersResetMomentsAndRegularizeEachCoordinate()
     {
         var mass = new MassAdaptation(2, 1000);
         int[] ends = [100, 150, 250, 450, 950];
@@ -41,6 +41,8 @@ public sealed class NutsSamplerTests
     [InlineData(20, 1)]
     [InlineData(149, 1)]
     [InlineData(150, 1)]
+    [InlineData(151, 1)]
+    [InlineData(199, 1)]
     [InlineData(200, 2)]
     [InlineData(500, 4)]
     public void AdaptiveWarmupPreservesInputsAndFreezesTheLastMetric(int iterations, int updates)
@@ -199,13 +201,88 @@ public sealed class NutsSamplerTests
     public void CancellationInterruptsLongFlatTrajectories()
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var target = new CancellingTarget(stop);
+        var target = new CancelingTarget(stop);
         var options = new NutsOptions(99) { Chains = 1, InitialStepSize = 0.1, MaxDepth = 30 };
         Assert.ThrowsAny<OperationCanceledException>(() => NutsSampler.Sample(target, options, cancellationToken: stop.Token));
         Assert.Equal(8, target.Calls);
     }
 
-    private sealed class CancellingTarget(CancellationTokenSource stop) : ILogDensity
+    [Fact]
+    public void AFailureInOneChainStopsTheOtherAndIsTheOnlyException()
+    {
+        var failure = new InvalidOperationException("One chain failed.");
+        using var target = new InterruptedTarget(() => throw failure);
+        var error = Assert.Throws<AggregateException>(() => NutsSampler.Sample(target, InterruptedTarget.Options,
+            cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Same(failure, Assert.Single(error.InnerExceptions));
+        Assert.InRange(target.LaterCalls, 0, InterruptedTarget.Limit);
+    }
+
+    [Fact]
+    public void CancellationStopsEveryChainWithTheTokenOfTheCaller()
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var target = new InterruptedTarget(stop.Cancel);
+        var error = Assert.Throws<OperationCanceledException>(() =>
+            NutsSampler.Sample(target, InterruptedTarget.Options, cancellationToken: stop.Token));
+        Assert.Equal(stop.Token, error.CancellationToken);
+        Assert.InRange(target.LaterCalls, 0, InterruptedTarget.Limit);
+    }
+
+    // Two chains meet at their first step. One interrupts the run and the other counts its later calls.
+    // Each of those calls sleeps, so the interruption has at least five seconds to arrive on a slow machine.
+    private sealed class InterruptedTarget(Action interrupt) : ILogDensity, IDisposable
+    {
+        internal const int Limit = 500;
+        private readonly Barrier _running = new(2);
+        private readonly ThreadLocal<bool> _joined = new();
+        private int _calls;
+        private int _interrupted;
+        private int _laterCalls;
+
+        internal static NutsOptions Options { get; } =
+            new(7) { Chains = 2, MaxDegreeOfParallelism = 2, InitialStepSize = 1 };
+
+        public int CoordinateCount => 1;
+        internal int LaterCalls => _laterCalls;
+
+        public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
+        {
+            gradient[0] = 0;
+            // The sampler evaluates both starting positions before it runs a chain.
+            if (Interlocked.Increment(ref _calls) <= 2)
+            {
+                return 0;
+            }
+
+            if (!_joined.Value)
+            {
+                _joined.Value = true;
+                Assert.True(_running.SignalAndWait(TimeSpan.FromMinutes(1)), "The second chain never started.");
+                if (Interlocked.Exchange(ref _interrupted, 1) == 0)
+                {
+                    interrupt();
+                    return 0;
+                }
+            }
+
+            if (Interlocked.Increment(ref _laterCalls) > Limit)
+            {
+                throw new InvalidOperationException("The other chain kept running.");
+            }
+
+            Thread.Sleep(10);
+            return 0;
+        }
+
+        public void Dispose()
+        {
+            _running.Dispose();
+            _joined.Dispose();
+        }
+    }
+
+    private sealed class CancelingTarget(CancellationTokenSource stop) : ILogDensity
     {
         public int CoordinateCount => 1;
         internal int Calls { get; private set; }

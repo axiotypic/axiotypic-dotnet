@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -72,6 +74,39 @@ public class NaNumberJsonConverterTests
         AssertRoundTrip<NaInt<ulong>>(ulong.MaxValue - 1, "18446744073709551614", s_strict);
         AssertRoundTrip<NaFloat<double>>(double.MaxValue, "1.7976931348623157E+308", s_strict);
         AssertRoundTrip<NaFloat<Half>>((Half)(-2.25f), "-2.25", s_strict);
+    }
+
+    [Fact]
+    public void EveryFiniteBFloat16_RoundTripsExactly()
+    {
+        for (var bits = 0; bits <= ushort.MaxValue; bits++)
+        {
+            var value = BitConverter.UInt16BitsToBFloat16((ushort)bits);
+
+            if (BFloat16.IsFinite(value))
+            {
+                var json = JsonSerializer.Serialize<NaFloat<BFloat16>>(value, s_strict);
+                var read = (BFloat16)JsonSerializer.Deserialize<NaFloat<BFloat16>>(json, s_strict);
+
+                Assert.Equal((ushort)bits, BitConverter.BFloat16ToUInt16Bits(read));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(0.0, "0")]
+    [InlineData(-0.0, "-0")]
+    [InlineData(0.1, "0.1")]
+    [InlineData(1e300, "1E+300")]
+    [InlineData(-1e300, "-1E+300")]
+    public void NativeFloatingPointNumber_RoundTripsExactly(double value, string json)
+    {
+        // A 32-bit process holds these in single precision.
+        Assert.SkipUnless(Environment.Is64BitProcess, "NFloat is double only in a 64-bit process.");
+
+        AssertRoundTrip<NaFloat<NFloat>>((NFloat)value, json, s_strict);
+        Assert.Equal(
+            double.IsNegative(value), NFloat.IsNegative((NFloat)JsonSerializer.Deserialize<NaFloat<NFloat>>(json, s_strict)));
     }
 
     [Fact]

@@ -120,13 +120,28 @@ both tails, allowing a relative tolerance of 100 times the gap from 1 to the nex
 The randomized test adds one to both the count and the denominator to include the observed
 assignment. The default two-sided p-value is twice the smaller tail probability, capped at one.
 
+The tolerance is relative to the observed statistic, as in SciPy. If the statistic is a small
+difference of large values, rounding can exceed it. The test then misses ties, and the p-value
+is too small. Round the statistic in the callback to digits that the error does not reach, or test
+integers. For values recorded to one decimal place, test tenths.
+
+```csharp
+int[] first = [10002, 10005, 10007, 10004, 10003, 10005]; // Tenths: 1000.2, 1000.5, ...
+int[] second = [10003, 10004, 10005, 10005, 10004, 10007];
+var tenths = PermutationTest.TwoSample(first, second,
+    (a, b) => SpanPrimitives.Mean<int, double>(a) - SpanPrimitives.Mean<int, double>(b),
+    iterations: 924, rng: rng, alternative: AlternativeHypothesis.Greater);
+// The exact p-value is 0.7132. The same decimals as doubles, without rounding, give 0.5866.
+```
+
 ## Inputs and reproducibility
 
-All methods accept a span, a rank-one tensor (including strided views) or a series. A statistic
-takes one or two read-only spans of the original element type and returns a `double`. Choose a
-floating-point result for integer means, for example `SpanPrimitives.Mean<int, double>`.
-Supply a deterministic callback that leaves the observations unchanged. Temporary buffers
-are reused between calls to the statistic. Individual replicates retain nonfinite results.
+Methods that take observations accept a span, a rank-one tensor (including strided views) or a
+series. `ConfidenceIntervalFromReplicates` takes spans. A statistic takes one or two read-only
+spans of the original element type and returns a `double`. Choose a floating-point result for
+integer means, for example `SpanPrimitives.Mean<int, double>`. Supply a deterministic callback
+that leaves the observations unchanged. Temporary buffers are reused between calls to the
+statistic. Individual replicates retain nonfinite results.
 
 The callback decides how to handle missing observations. If the original statistic or a
 replicate is nonfinite, bootstrap limits and standard error, jackknife bias and standard

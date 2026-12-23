@@ -153,15 +153,15 @@ each school deviation, conditional on the scale. It represents the same statisti
 coordinates.
 
 ```csharp
-static VaryingEffect Centred(ModelScope scope, GroupIndex<string> groups, double priorScale)
+static VaryingEffect Centered(ModelScope scope, GroupIndex<string> groups, double priorScale)
 {
     var scale = scope.HalfNormal("scale", priorScale);
     var effect = scope.Parameter("effect", new Normal(0, scale), Dimension.ForGroups(groups));
     return new(scale, effect, Functions.ByRow(groups, effect));
 }
 
-var centred = Line(x, s => Centred(s, schools, 1), s => Centred(s, schools, 0.5));
-var centredModel = Build(spec, centred);
+var centered = Line(x, s => Centered(s, schools, 1), s => Centered(s, schools, 0.5));
+var centeredModel = Build(spec, centered);
 ```
 
 Each `effect` is now a parameter. Its posterior name and school dimension are unchanged. The `z` variables
@@ -209,9 +209,9 @@ second index. In both cases align the index rows with the response. A scope cann
 
 ## A shared scope for C# and F#
 
-The public addition worth making is a way to pass a graph with an immutable name prefix. Without it,
-every component must accept a model and a prefix, concatenate paths and remember to qualify each name.
-The [F# expression](bayesian-fsharp-api.md#construction-and-naming) needs these same operations.
+`ModelScope` passes a graph with an immutable name prefix. Without it, every component would accept a
+model and a prefix, concatenate paths and have to qualify each name. The
+[F# expression](bayesian-fsharp-api.md#construction-and-naming) uses the same operations.
 
 | Core API | Contract |
 | --- | --- |
@@ -223,8 +223,7 @@ The [F# expression](bayesian-fsharp-api.md#construction-and-naming) needs these 
 | `scope.CorrelationMatrix`, `GroupEffects` | Declare a joint correlation prior or a complete varying block. |
 
 Keep a single implementation of graph registration and validation. The scope exposes construction
-operations only. Compilation, sampling, updating and diagnostics remain on the existing core types.
-Start with the operations used by both languages. Additional distribution helpers can call `Parameter`.
+operations only. Compilation, sampling, updating and diagnostics remain on `Model` and the inference types.
 
 - Validate each segment as nonblank, without dots or control characters. Join segments with `.`.
   Check full names across all declarations using ordinal comparison, including names supplied directly
@@ -235,13 +234,13 @@ Start with the operations used by both languages. Additional distribution helper
 - Scope creation adds no parameters. All scopes of a model write to the same graph in call order.
   Construct sequentially. If a component throws after adding a declaration, discard the partial model.
   A child scope provides no rollback. Reject foreign symbols before sampling.
-- Keep `Effects`, `Line`, `Build` and the record in application code initially. This design needs no
-  C# equivalent of `Step<T>`, custom delegate or second model builder.
+- `Effects`, `Line`, `Build` and the record belong in application code. C# needs no equivalent of
+  `Step<T>`, custom delegate or second model builder.
 
 ### Exchange components across languages
 
 A C# library can publish a method that accepts `ModelScope` or returns `Func<ModelScope, T>`.
-Use the two adapters in `Axiotypic.Bayesian.FSharp`. Keep the representation of `Step<'T>` private.
+Use the two adapters in `Axiotypic.Bayesian.FSharp`.
 
 ```text
 Step.ofFunc : System.Func<ModelScope, 'T> -> Step<'T>
@@ -296,8 +295,8 @@ conversions at the boundary with existing delegates. A library `Model.Build(Acti
 could centralize creation of a fresh model, but the example's factory already does that in a few lines.
 Add either convenience only if it takes on a concrete responsibility beyond invoking a function.
 
-**Recommendation.** Ship shared scopes first and document delegates as the functional pattern.
-Revisit a query API if several real models need the same operations for composing deferred declarations.
+**Decision.** Use shared scopes, with delegates as the functional pattern. Revisit a query API if
+several real models need the same operations for composing deferred declarations.
 Keep formula operators for statistical terms and `Expr` arithmetic for graph operations.
 
 ## Acceptance checks

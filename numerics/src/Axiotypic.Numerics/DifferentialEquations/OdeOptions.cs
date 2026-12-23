@@ -67,7 +67,7 @@ public sealed record OdeOptions
     /// <summary>Maximum total step attempts, including rejections.</summary>
     public int MaxSteps { get; init; } = 100_000;
 
-    /// <summary>Maximum derivative calls including initialisation and rejected steps.</summary>
+    /// <summary>Maximum derivative calls including initialization and rejected steps.</summary>
     public int MaxEvaluations { get; init; } = 1_000_000;
 
     /// <summary>Retain interpolation data for queries inside the integrated interval. Defaults to true.</summary>

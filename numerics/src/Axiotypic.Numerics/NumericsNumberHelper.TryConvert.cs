@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
@@ -17,8 +18,11 @@ internal static partial class NumericsNumberHelper
             || typeof(T) == typeof(long) || typeof(T) == typeof(ulong)
             || typeof(T) == typeof(Int128) || typeof(T) == typeof(UInt128)
             || typeof(T) == typeof(nint) || typeof(T) == typeof(nuint)
+            || typeof(T) == typeof(BigInteger) || typeof(T) == typeof(BFloat16)
             || typeof(T) == typeof(Half) || typeof(T) == typeof(float)
             || typeof(T) == typeof(double) || typeof(T) == typeof(decimal)
+            || typeof(T) == typeof(NFloat) || typeof(T) == typeof(Decimal32)
+            || typeof(T) == typeof(Decimal64) || typeof(T) == typeof(Decimal128)
             || typeof(T) == typeof(char);
     }
 

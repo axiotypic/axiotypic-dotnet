@@ -30,10 +30,10 @@ public enum SampleKind
     Offset,
 
     /// <summary>Large values a few representable steps apart.</summary>
-    Neighbours,
+    Neighbors,
 
     /// <summary>Pairs that nearly cancel.</summary>
-    Cancelling,
+    Canceling,
 
     /// <summary>Values close together, and one far away.</summary>
     Outlier,
@@ -59,7 +59,7 @@ internal sealed class GeneratedSamples
         var source = new GeneratedSamples((seed * 100) + (int)kind);
         var values = new double[source.Next(4, 41)];
         var power = source.Next(1, 52);
-        var centre = double.ScaleB(source.NextFraction() + 1.0, source.Next(-900, 900));
+        var center = double.ScaleB(source.NextFraction() + 1.0, source.Next(-900, 900));
 
         for (var i = 0; i < values.Length; i++)
         {
@@ -72,9 +72,9 @@ internal sealed class GeneratedSamples
                 SampleKind.Huge => source.NextSigned() * double.MaxValue,
                 SampleKind.Tiny => source.Next(-1_000, 1_001) * double.Epsilon,
                 SampleKind.Offset => double.ScaleB(1.0, power) + source.NextSigned(),
-                SampleKind.Neighbours => BitConverter.Int64BitsToDouble(
-                    BitConverter.DoubleToInt64Bits(centre) + source.Next(0, 20)),
-                SampleKind.Cancelling => i % 2 == 0
+                SampleKind.Neighbors => BitConverter.Int64BitsToDouble(
+                    BitConverter.DoubleToInt64Bits(center) + source.Next(0, 20)),
+                SampleKind.Canceling => i % 2 == 0
                     ? source.NextSigned() * 1e6
                     : -values[i - 1] * (1.0 + (source.NextSigned() * 1e-12)),
                 SampleKind.Outlier => i == 0 ? 1e9 : source.NextSigned(),

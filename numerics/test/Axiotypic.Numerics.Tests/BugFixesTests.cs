@@ -162,7 +162,7 @@ public class BugFixesTests
     public void SeriesValue_ToString_NaFloat64Value_IsCultureInvariant()
     {
         // Pin the formatting culture to one that uses ',' as the decimal separator
-        // to confirm Na* float branches honour InvariantCulture (matching the
+        // to confirm Na* float branches honor InvariantCulture (matching the
         // non-Na branches), not the ambient culture.
         var previous = CultureInfo.CurrentCulture;
         try

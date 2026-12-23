@@ -29,7 +29,7 @@ public sealed class SeriesElementwiseContractCoverageTests
 
     [Theory]
     [MemberData(nameof(CaseNames))]
-    public void Member_HonoursTheElementwiseContract(string caseName)
+    public void Member_HonorsTheElementwiseContract(string caseName)
     {
         s_cases[caseName]();
     }
@@ -142,7 +142,7 @@ public sealed class SeriesElementwiseContractCoverageTests
     private static void AddNumberCases<T>(Dictionary<string, Action> cases, string type, double tolerance)
         where T : struct, INumber<T>
     {
-        // Ten elements, so a vectorised kernel runs its vector path and its remainder.
+        // Ten elements, so a vectorized kernel runs its vector path and its remainder.
         // Element by element x is less than, equal to and greater than y, and y has no zero.
         var x = Values<T>(-7, -3, -1, 0, 2, 4, 5, 8, 12, 20);
         var y = Values<T>(3, -3, 2, 5, 2, -4, 7, 8, -1, 10);
@@ -223,7 +223,7 @@ public sealed class SeriesElementwiseContractCoverageTests
     }
 
     // Members that need a floating-point type: tested for double and float against the scalar
-    // functions of the type, which do not share code with the vectorised kernels.
+    // functions of the type, which do not share code with the vectorized kernels.
     private static void AddFloatingPointCases<T>(Dictionary<string, Action> cases, string type, double tolerance)
         where T : struct, IFloatingPointIeee754<T>
     {

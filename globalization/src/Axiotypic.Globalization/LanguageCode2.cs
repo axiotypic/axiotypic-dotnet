@@ -12,7 +12,11 @@ namespace Axiotypic.Globalization;
 /// <summary>
 /// An officially assigned ISO 639-1 language code.
 /// </summary>
-[ComparableValue]
+/// <remarks>
+/// An instance created with <see langword="default"/> holds no code. Formatting, serializing or converting it throws
+/// an <see cref="InvalidOperationException"/>. Compare a value with <see langword="default"/> to test for one.
+/// </remarks>
+[ComparableValue(RejectDefault = true)]
 [JsonConverter(typeof(JsonUtf8SpanSerializableValueConverter<LanguageCode2, AsciiChar2>))]
 public readonly partial struct LanguageCode2
     : IComparableValue<LanguageCode2, AsciiChar2>,

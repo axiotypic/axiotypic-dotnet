@@ -36,7 +36,7 @@ public readonly partial struct AlphaCode
     public const int MaxLength = 32;
 
     /// <summary>
-    /// Initialises a new <see cref="AlphaCode"/> by parsing the supplied string as ASCII.
+    /// Initializes a new <see cref="AlphaCode"/> by parsing the supplied string as ASCII.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="code"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -59,7 +59,7 @@ public readonly partial struct AlphaCode
     }
 
     /// <summary>
-    /// Initialises a new <see cref="AlphaCode"/> by parsing the supplied character span as ASCII.
+    /// Initializes a new <see cref="AlphaCode"/> by parsing the supplied character span as ASCII.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="code"/> is empty, exceeds <see cref="MaxLength"/>, or contains an ASCII character other than
@@ -79,7 +79,7 @@ public readonly partial struct AlphaCode
     }
 
     /// <summary>
-    /// Initialises a new <see cref="AlphaCode"/> from the supplied <see cref="AsciiString"/>, validating its contents.
+    /// Initializes a new <see cref="AlphaCode"/> from the supplied <see cref="AsciiString"/>, validating its contents.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="code"/> is empty, exceeds <see cref="MaxLength"/>, or contains a character other than a letter.

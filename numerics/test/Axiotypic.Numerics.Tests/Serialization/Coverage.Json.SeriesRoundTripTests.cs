@@ -201,7 +201,7 @@ public class CoverageJsonSeriesRoundTripTests
     [Theory]
     [InlineData(CoverageJson.Reflected)]
     [InlineData(CoverageJson.SourceGenerated)]
-    public void Series_WithRepeatedCategoricalValuesAndLabelledNa_RoundTripsExactJson(string optionsName)
+    public void Series_WithRepeatedCategoricalValuesAndLabeledNa_RoundTripsExactJson(string optionsName)
     {
         var options = CoverageJson.Options(optionsName);
         var series = Series.Create<NaInt<int>>(

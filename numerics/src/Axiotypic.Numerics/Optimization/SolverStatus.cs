@@ -3,10 +3,10 @@
 
 namespace Axiotypic.Numerics.Optimization;
 
-/// <summary>Describes why an optimisation or root search stopped.</summary>
+/// <summary>Describes why an optimization or root search stopped.</summary>
 public enum SolverStatus
 {
-    /// <summary>No search has run. This is the status of a default-initialised result.</summary>
+    /// <summary>No search has run. This is the status of a default-initialized result.</summary>
     NotStarted,
 
     /// <summary>The solver met its stopping criterion.</summary>

@@ -136,13 +136,10 @@ the features and responses for the provisional QR solve. Apply
 the shifts only to observations. Each slope penalty row has a zero intercept entry
 and a zero response.
 
-For either intercept policy, group exactly proportional varying columns. Write the
-columns in a group as `sⱼ x` and let `S = Σsⱼ²`. To give the group an aggregate
-slope `w` on `x`, assign slope `sⱼ w/S` to column `j`. This minimizes the squared
-norm, so fit the representative once with penalty entry `√λ / √S`. For example,
-`x` and `2x` receive slopes `w/5` and `2w/5`. Test proportionality by comparing
-cross products exactly. A rounded ratio can incorrectly merge distinct features.
-Restore the original column order so queries can vary the features independently.
+Exactly proportional varying columns share one effect. Write the columns in a group as `sⱼ x` and let
+`S = Σsⱼ²`. For an aggregate slope `w` on `x`, column `j` gets slope `sⱼ w/S`, which minimizes the
+squared norm. For example, `x` and `2x` receive slopes `w/5` and `2w/5`. The test for proportionality
+compares cross products exactly, because a rounded ratio can merge distinct features.
 
 With `penalizeIntercept: true`, combine the intercept and constant columns into one
 effect. For `c = (1, constant feature values)` and `D = cᵀc`, the coefficients of
@@ -151,81 +148,31 @@ penalty `λb²/D` and recover each coefficient for prediction. Equal constant co
 then receive identical slopes. If there are no varying columns, the coefficient
 vector is `c Σy / (nD + λ)`.
 
-Write `W = n` and `D = 1` for an unpenalized intercept, or `W = nD + λ` when
-penalized. Eliminating the intercept gives cross terms
-`C(x,z) = W Σxz − D (Σx)(Σz)`. After the augmented design passes the QR rank
-check, test whether every `C(x,y)` vanishes. In that case the optimal varying
-slopes are zero and the intercept is `Σy / W`. Compute column sums and cross
-products from the original inputs using integer bins indexed by binary
-exponent. For a nonconstant fit, retain the upper triangle of the uncentered
-feature products to recover the equations for any group.
+Write `W = n` and `D = 1` for an unpenalized intercept, or `W = nD + λ` when penalized. Eliminating the
+intercept gives cross terms `C(x,z) = W Σxz − D (Σx)(Σz)`. If every `C(x,y)` vanishes, the varying slopes
+are zero and the intercept is `Σy / W`.
 
-Check each group's fitted contribution and each fitted training row for
-cancellation. Two large slopes can cancel on a row even when neither slope
-is small. If the prediction loses about half its significant bits, refine
-the groups present on that row and those with nonzero column sums, which
-affect the prediction through the intercept.
-
-Large column means can also cancel in the intercept equation. Compare
-the constant effect with the scale of the targets and the largest sum of
-absolute slope contributions on any row. When cancellation is possible,
-check `Σy − Σⱼ wⱼ Σxⱼ` against the sum of the term magnitudes using exact
-products. If large terms cancel, refine the groups with nonzero column
-sums and recompute the intercept.
-
-Include any group with a small fitted effect or support confined to rows
-with small responses. For each selected group, follow all nonzero cross
-terms, including indirect connections. Solve the whole connected block
-with right-hand side `C(x,y)` and matrix entries `C(x,z)` plus `λW/S` on
-each group's diagonal.
-
-After the numerical rank check, estimate the 1-norm condition number
-of the scaled QR factor `R`. Solve `Rᵀx = s`, choosing each sign of `s`
-to maximize the next `|xᵢ|`. This detects growth from off-diagonal
-entries. The estimate `‖R‖₁ ‖x‖∞` is a lower bound, so it can miss some
-ill-conditioned systems. Refine every group for estimates of at least 2²⁶,
-provisional overflow, a coefficient or constant effect within a factor
-of two of the range limit, or a nonzero slope that restores to zero or
-a subnormal value. Check final coefficients after expanding the groups.
-
-For coupled blocks, clear the denominators and use fraction-free elimination.
-The integer sizes can grow with the number of groups. At 64 groups or more, first
-try a scaled Cholesky solve. Reuse its factor for corrections and evaluate the
-residual against the exact equations after each pass. The positive penalty gives
-a lower bound on the matrix that turns this residual into a bound on the slope
-errors. If the factorization fails or the residual stops decreasing before it
-meets the bound, use fraction-free elimination on the original block.
+**Refinement.** The QR solution is provisional. Ridge recomputes slopes from exact sums and products when a
+group's effect is small next to the responses, when large terms cancel in the intercept, on a training row or
+in a new query, when the scaled QR factor has an estimated condition number of at least 2²⁶, or when a value
+is near the limits of the double range. It refines an affected group together with every group coupled to it
+through nonzero cross terms. Blocks of fewer than 64 groups use fraction-free elimination. Wider blocks first
+try a scaled Cholesky solve with an exact residual bound, because the exact integers grow with the block.
+Until every block is solved exactly, a model with `p` varying groups keeps O(p²) sums and products. It never
+keeps training rows. The comments in
+[RidgeRefinement](../learning/src/Axiotypic.Learning/RidgeRefinement.cs),
+[RidgeNormalEquations](../learning/src/Axiotypic.Learning/RidgeNormalEquations.cs) and
+[RidgeCoefficients](../learning/src/Axiotypic.Learning/RidgeCoefficients.cs) give the tests and error bounds.
 
 Use `Regressors.OrdinaryLeastSquares()` for an unpenalized fit. It requires full column rank.
-Near overflow the predictor recomputes the sum from the fitted weights and their original
-scales. Even a small contribution can decide whether the prediction rounds to a finite double.
 For a [minimum-norm solution](../numerics/Least-squares.md#minimum-norm-solutions), call
 `LeastSquares.SolveMinimumNorm` directly with the full design, including any intercept column.
 Check memory for the augmented matrix, especially for wide problems. A later dual or iterative solver
 must agree on the intercept and loss convention.
 Keep inferential tests for unpenalized models out of the ridge result.
 
-Ridge scores ordinary rows with a tensor dot product. A new query can
-combine slopes that never canceled on any training row. For severe
-cancellation or values near the limits of the double range, score with the
-coefficient fractions before rounding. If any group still uses QR estimates,
-complete the refinement from the retained sums and products on the first
-such query. If a wide block still has a nonzero residual, round both ends
-of the prediction error interval. When they disagree, use fraction-free
-elimination to resolve the rounding, including ties at the overflow limit.
-Concurrent callers share each solve. For `p` varying groups the model can
-retain O(p²) statistics until all blocks are solved exactly, independent
-of the observation count. The fitted model keeps no training rows.
-For an all-zero query, return the fitted intercept directly if every group
-that can affect it has already been refined. Check the same rounding bound
-when computing that intercept and the individual slopes after expanding
-proportional groups. A dot product that rounds to zero on a nonzero query
-still needs the cancellation check.
-
-For mean absolute error and root mean squared error near the overflow
-limit, recompute the residuals from the original operands with exact sums.
-To round the root, compare the sum of squares with the squared midpoints
-between adjacent candidate results multiplied by the observation count.
+Mean absolute error and root mean squared error near the overflow limit are recomputed from the original
+operands with exact sums.
 
 ## Named data
 

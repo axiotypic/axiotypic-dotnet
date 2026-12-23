@@ -39,7 +39,7 @@ public readonly record struct DateMonthOnly : ISpanFormattable, ISpanParsable<Da
     public static readonly DateMonthOnly MaxValue = new(DateOnly.MaxValue);
 
     /// <summary>
-    /// Initialises a new <see cref="DateMonthOnly"/> from a <see cref="DateOnly"/>, retaining only the year and month.
+    /// Initializes a new <see cref="DateMonthOnly"/> from a <see cref="DateOnly"/>, retaining only the year and month.
     /// </summary>
     public DateMonthOnly(DateOnly date)
     {
@@ -274,25 +274,33 @@ public readonly record struct DateMonthOnly : ISpanFormattable, ISpanParsable<Da
         return new(a.Year - b.Year, a.Month - b.Month);
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Returns <see langword="true"/> if <paramref name="left"/> is earlier than <paramref name="right"/>.
+    /// </summary>
     public static bool operator <(DateMonthOnly left, DateMonthOnly right)
     {
         return left.CompareTo(right) < 0;
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Returns <see langword="true"/> if <paramref name="left"/> is earlier than or equal to <paramref name="right"/>.
+    /// </summary>
     public static bool operator <=(DateMonthOnly left, DateMonthOnly right)
     {
         return left.CompareTo(right) <= 0;
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Returns <see langword="true"/> if <paramref name="left"/> is later than <paramref name="right"/>.
+    /// </summary>
     public static bool operator >(DateMonthOnly left, DateMonthOnly right)
     {
         return left.CompareTo(right) > 0;
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Returns <see langword="true"/> if <paramref name="left"/> is later than or equal to <paramref name="right"/>.
+    /// </summary>
     public static bool operator >=(DateMonthOnly left, DateMonthOnly right)
     {
         return left.CompareTo(right) >= 0;

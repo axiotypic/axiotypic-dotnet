@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace Axiotypic.Measurements;
 
-// Shared by the catalogue, typed batch and dataset readers in this family.
+// Shared by the catalog, typed batch and dataset readers in this family.
 internal readonly struct JsonField(JsonElement element, string path, int index = -1, string? member = null)
 {
     internal JsonElement Value { get; } = element;

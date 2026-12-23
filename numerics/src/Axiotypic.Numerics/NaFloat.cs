@@ -398,6 +398,12 @@ public readonly struct NaFloat<T>
         return T.MinMagnitudeNumber(x._value, y._value);
     }
 
+    // NA has no sign to copy, although the NaN that holds it has a sign bit.
+    static NaFloat<T> INumber<NaFloat<T>>.CopySign(NaFloat<T> value, NaFloat<T> sign)
+    {
+        return sign.IsNa ? Na : new(T.CopySign(value._value, sign._value));
+    }
+
     /// <summary>Parses a value from <paramref name="s"/> using the given styles and provider.</summary>
     public static NaFloat<T> Parse(ReadOnlySpan<char> s, NumberStyles style, IFormatProvider? provider)
     {
@@ -514,16 +520,7 @@ public readonly struct NaFloat<T>
             return true;
         }
 
-        if (typeof(TOther) == typeof(T))
-        {
-            result = (TOther)(object)value._value;
-            return true;
-        }
-
-        // Mirror CreateChecked's two-direction fallback so that both T's own
-        // narrowing conversions and TOther's widening conversions are reachable.
-        return T.TryConvertToChecked(value._value, out result!)
-            || TOther.TryConvertFromChecked(value._value, out result!);
+        return INumberConversion<T>.ToChecked(value._value, out result!);
     }
 
     static bool INumberBase<NaFloat<T>>.TryConvertToSaturating<TOther>(NaFloat<T> value, out TOther result)
@@ -534,14 +531,7 @@ public readonly struct NaFloat<T>
             return true;
         }
 
-        if (typeof(TOther) == typeof(T))
-        {
-            result = (TOther)(object)value._value;
-            return true;
-        }
-
-        return T.TryConvertToSaturating(value._value, out result!)
-            || TOther.TryConvertFromSaturating(value._value, out result!);
+        return INumberConversion<T>.ToSaturating(value._value, out result!);
     }
 
     static bool INumberBase<NaFloat<T>>.TryConvertToTruncating<TOther>(NaFloat<T> value, out TOther result)
@@ -552,14 +542,7 @@ public readonly struct NaFloat<T>
             return true;
         }
 
-        if (typeof(TOther) == typeof(T))
-        {
-            result = (TOther)(object)value._value;
-            return true;
-        }
-
-        return T.TryConvertToTruncating(value._value, out result!)
-            || TOther.TryConvertFromTruncating(value._value, out result!);
+        return INumberConversion<T>.ToTruncating(value._value, out result!);
     }
 
     /// <summary>Attempts to parse a value from <paramref name="s"/>.</summary>

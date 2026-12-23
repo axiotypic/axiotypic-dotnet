@@ -197,7 +197,7 @@ let posterior = sample spec
 
 ## Computation expressions
 
-We plan to support `bayes` for probabilistic modeling. A dedicated `glm` expression is deferred.
+The F# companion provides `bayes` for probabilistic modeling. A dedicated `glm` expression is deferred.
 The two examples below explain the distinction.
 
 ### Frequentist model

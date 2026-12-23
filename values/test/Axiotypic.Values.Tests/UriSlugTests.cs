@@ -207,9 +207,9 @@ public class UriSlugTests
     [InlineData("/HOME/sub", "home/sub")]
     [InlineData("/home/SUB/", "home/sub")]
     [InlineData("home/sub/", "home/sub")]
-    public void TryParseSanitised_WithHandleablePath_ShouldReturnTrue(string path, string expected)
+    public void TryParseSanitized_WithHandleablePath_ShouldReturnTrue(string path, string expected)
     {
-        Assert.True(UriSlug.TryParseSanitised(path, out var result));
+        Assert.True(UriSlug.TryParseSanitized(path, out var result));
         Assert.Equal(expected, result.ToString());
     }
 
@@ -220,9 +220,9 @@ public class UriSlugTests
     [InlineData("//home/sub/")]
     [InlineData("/home/sub//")]
     [InlineData("home/\u212A")] // The Kelvin sign becomes "k" in invariant lower case.
-    public void TryParseSanitisedWithInvalidPathShouldReturnFalse(string path)
+    public void TryParseSanitizedWithInvalidPathShouldReturnFalse(string path)
     {
-        Assert.False(UriSlug.TryParseSanitised(path, out _));
+        Assert.False(UriSlug.TryParseSanitized(path, out _));
     }
 
     [Theory]

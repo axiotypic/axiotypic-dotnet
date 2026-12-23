@@ -48,7 +48,7 @@ public readonly partial struct UriSlug
     public static int MaxSerializedCharLength => MaxLength;
 
     /// <summary>
-    /// Initialises a new <see cref="UriSlug"/> from the supplied <see cref="AsciiString"/>, validating its contents.
+    /// Initializes a new <see cref="UriSlug"/> from the supplied <see cref="AsciiString"/>, validating its contents.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="path"/> is not a valid <see cref="UriSlug"/>.
@@ -58,7 +58,7 @@ public readonly partial struct UriSlug
     }
 
     /// <summary>
-    /// Initialises a new <see cref="UriSlug"/> by parsing the supplied string as ASCII.
+    /// Initializes a new <see cref="UriSlug"/> by parsing the supplied string as ASCII.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -70,7 +70,7 @@ public readonly partial struct UriSlug
     }
 
     /// <summary>
-    /// Initialises a new <see cref="UriSlug"/> from the supplied ASCII memory region, validating its contents.
+    /// Initializes a new <see cref="UriSlug"/> from the supplied ASCII memory region, validating its contents.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="path"/> is not a valid <see cref="UriSlug"/>.
@@ -342,18 +342,18 @@ public readonly partial struct UriSlug
     /// Attempts to parse the supplied character span as a <see cref="UriSlug"/>, lower-casing the
     /// input and removing one '/' from each end.
     /// </summary>
-    public static bool TryParseSanitised(ReadOnlySpan<char> s, out UriSlug value)
+    public static bool TryParseSanitized(ReadOnlySpan<char> s, out UriSlug value)
     {
-        return UriPathHelper.TryParseSanitised(s, out value);
+        return UriPathHelper.TryParseSanitized(s, out value);
     }
 
     /// <summary>
     /// Attempts to parse the supplied string as a <see cref="UriSlug"/>, lower-casing the
-    /// input and removing one '/' from each end.
+    /// input and removing one '/' from each end. A <see langword="null"/> string gives an empty path.
     /// </summary>
-    public static bool TryParseSanitised(string? s, out UriSlug value)
+    public static bool TryParseSanitized(string? s, out UriSlug value)
     {
-        return TryParseSanitised(s.AsSpan(), out value);
+        return TryParseSanitized(s.AsSpan(), out value);
     }
 
     /// <summary>

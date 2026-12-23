@@ -2,15 +2,15 @@
 
 **Accepted on 22 December 2026.** Ship one managed `Axiotypic.Typography` library. The managed
 direction is [confirmed](drawing-typography-plan.md#reconsidered-in-december-2026). There are three
-components. OpenFontSharp reads supplied fonts, unless the [reader
-trial](typography-shaping-comparison.md#a-reader-trial-before-the-first-change) replaces it. A
-one-time fork of a SharpAstro subset executes OpenType lookups. Meziantou provides versioned Unicode
+components. [Our own reader](typography-shaping-comparison.md#result-of-the-reader-trial) reads supplied
+fonts. A one-time fork of a SharpAstro subset executes OpenType lookups. Meziantou provides versioned Unicode
 properties and algorithms. We own the face lifetime, source mapping, feature plans, fallback, line
 layout, diagnostics and public C# and F# contracts. Drawing.Text consumes positioned glyphs and
 outlines. Plot is the first integration. A headless report is the second client and proves that
 measuring text needs no drawing assembly.
 The [prototype](typography-hybrid/README.md) establishes feasibility. This document records
-the implementation plan. No production project or vendored source has been added yet.
+the implementation plan. The library project exists, with no public API. The forked source has not
+been added yet.
 Treat the [known shaping gaps](typography-shaping-work.md#case-register) as managed implementation
 work. Apply the [native dependency criteria](drawing-typography-plan.md#when-to-reconsider-native-libraries)
 if a required case proves impractical to support.
@@ -48,7 +48,6 @@ read from the public repositories and NuGet on 21 December 2026.
 
 | Upstream | What we take | Maturity | What we assume |
 | --- | --- | --- | --- |
-| OpenFontSharp 1.5.1 | A package for tables, mapping, metrics and outlines | Repository opened January 2024. One maintainer. Latest release 14 December 2026. MIT, with imported reader files under Apache-2.0, MIT, BSD and FreeType terms | We may have to fix or replace it. The reader trial decides whether to depend on it at all |
 | SharpAstro Fonts.Lib at the pinned revision | Twenty source files, forked once | Repository opened April 2026. One contributor and 151 commits. MIT | The files are ours from the fork onward. Upstream is a source of ideas |
 | Meziantou.Framework.Unicode 2.0.19 | A package for Unicode 18 data and algorithms | Part of a multi-package project maintained since 2017. Latest release 6 December 2026 | Dependable. The fallback is tables generated from the public Unicode data |
 
@@ -92,11 +91,10 @@ typography/
   [Axiotypic.slnx](../Axiotypic.slnx) and the family filter. Inherit `$(LibraryTargetFrameworks)`,
   XML documentation, analyzers and warnings as errors. Follow the repository's test setup for
   both `*.Tests` projects.
-* Start with the tested [OpenFontSharp 1.5.1](https://www.nuget.org/packages/OpenFontSharp/1.5.1)
-  and [Meziantou.Framework.Unicode 2.0.19](https://www.nuget.org/packages/Meziantou.Framework.Unicode/2.0.19)
-  versions in [Directory.Packages.props](../Directory.Packages.props). Verify resolution to the
-  `net10.0` reader and `net11.0` Unicode asset. Recheck on every target change. The previously
-  examined `net10.0` Unicode asset contained a platform import.
+* Start with the tested [Meziantou.Framework.Unicode 2.0.19](https://www.nuget.org/packages/Meziantou.Framework.Unicode/2.0.19)
+  in [Directory.Packages.props](../Directory.Packages.props). Verify that it resolves to the
+  `net11.0` asset, and check again on every target change. The `net10.0` asset contained a platform
+  import.
 * Keep the production build self-contained after public NuGet restore. Commit permitted fixture
   inputs with provenance and expected results. No source checkout, font download, installed
   font, native shaper, PowerShell, JavaScript or Python is needed for normal builds or tests.
@@ -127,9 +125,10 @@ only after copying results. Use per-operation scratch space and bounded per-face
 Test concurrent cold reads before sharing lazily initialized reader state. A cache eviction or
 a failed layout must leave previously returned lines valid.
 
-Provide ordinary strings, arrays, streams and simple overloads usable from C# and F#. Pair
-throwing APIs with a typed result carrying error code, source range and relevant face, table
-or feature. Test F# type inference, pattern matching on outcomes and pipeline use before
+Provide ordinary strings, arrays, streams and simple overloads usable from C# and F#. Pair a
+throwing layout call with a `Try` call, as the [contract signatures](plotting-contracts/README.md)
+show. Both report typed diagnostics with a code, a message and a source range. Name the face, table
+or feature in the message. Test F# type inference, pattern matching on outcomes and pipeline use before
 freezing the API. Keep .NET provider types, mutable arrays, HarfBuzz syntax and boolean
 direction switches out of the public contract. Add an F# companion only where the compiled
 consumer demonstrates a concrete need.
@@ -143,7 +142,7 @@ its tests. One integrator owns solution files, public API review and the release
 | Workstream | Start immediately with | Deliver and hand off |
 | --- | --- | --- |
 | Fork and executor | Pinned 20-file selection, original 27-file comparison and a fake metric provider | One reviewed fork with recorded provenance, then named language enumeration, work counters and supported lookup diagnostics. Own every later edit inside `Internal/SharpAstro`. |
-| Face reader and outlines | Static sfnt fixtures with known table offsets and metrics | One snapshot, preflight, OpenFontSharp adapter, coverage and outline tests. Exercise empty glyphs, composite alignment, implied points and counters. Supply faces to planning and fallback. |
+| Face reader and outlines | Static sfnt fixtures with known table offsets and metrics | One snapshot, preflight, our own reader, coverage and outline tests. Exercise empty glyphs, composite alignment, implied points and counters. Supply faces to planning and fallback. |
 | Unicode and source maps | Versioned UCD vectors and recorded logical ranges | Single Unicode 18 provider, cluster-preserving normalization, script resolution, line opportunities and paragraph levels. Supply mapped runs to shaping and layout. |
 | Features and languages | Synthetic feature tables, the [trial planner](typography-hybrid/Planning.cs) and 50 selection cases | Typed features, independent language-system resolution, bounded cache, immutable plans and diagnostics. Work against the executor's table visitor. |
 | Shaping correctness | Raw positions, synthetic glyph classes and the [case register](typography-shaping-work.md#case-register) | Parallel fixes for controls, variation sequences and marks. Take changes to lookup execution through the source owner. Verify widths, source spans and ink. |

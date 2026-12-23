@@ -45,8 +45,8 @@ public sealed class SavitzkyGolayReferenceTests
         {
             var row = weights.AsSpan(i * filter.WindowLength, filter.WindowLength);
             var actual = filter.GetCoefficients(positions[i]);
-            // SciPy solves in unscaled powers. Its longest off-centre designs
-            // have greater rounding error than a centred and scaled fit.
+            // SciPy solves in unscaled powers. Its longest off-center designs
+            // have greater rounding error than a centered and scaled fit.
             Close(row, actual, filter.WindowLength == 31 ? 1e-10 : 2e-12);
             if (positions[i] == (filter.WindowLength - 1) * 0.5)
             {

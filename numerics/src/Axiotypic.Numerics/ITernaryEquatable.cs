@@ -18,7 +18,7 @@ namespace Axiotypic.Numerics;
 /// in preference to <see langword="bool"/> (<see cref="IEqualityOperators{TSelf, TOther, Trilean}"/>)
 /// as this may be unexpected for many .NET users. If essential, implement
 /// <see cref="IEqualityOperators{TSelf, TOther, Trilean}"/> explicitly and rely on users wanting that
-/// behaviour from operators to cast appropriately.</para>
+/// behavior from operators to cast appropriately.</para>
 /// </remarks>
 public interface ITernaryEquatable<T>
 {

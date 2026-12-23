@@ -14,7 +14,7 @@ namespace Axiotypic.Values;
 /// </summary>
 /// <remarks>
 /// This type has been renamed to <see cref="UriSlug"/>. The two types are
-/// behaviourally identical; <see cref="UriPath"/> is retained as an obsolete
+/// behaviorally identical; <see cref="UriPath"/> is retained as an obsolete
 /// alias to avoid breaking existing consumers and will be removed in a future
 /// release.
 /// </remarks>
@@ -45,21 +45,21 @@ public readonly partial struct UriPath : IComparableValue<UriPath, CharSequence>
     public static int MaxSerializedCharLength => MaxLength;
 
     /// <summary>
-    /// Initialises a new <see cref="UriPath"/> from the supplied <see cref="CharSequence"/>, validating its contents.
+    /// Initializes a new <see cref="UriPath"/> from the supplied <see cref="CharSequence"/>, validating its contents.
     /// </summary>
     public UriPath(CharSequence path) : this(path, false)
     {
     }
 
     /// <summary>
-    /// Initialises a new <see cref="UriPath"/> by parsing the supplied string with the invariant culture.
+    /// Initializes a new <see cref="UriPath"/> by parsing the supplied string with the invariant culture.
     /// </summary>
     public UriPath(string path) : this(CharSequence.Parse(path, CultureInfo.InvariantCulture), false)
     {
     }
 
     /// <summary>
-    /// Initialises a new <see cref="UriPath"/> from the supplied character memory region, validating its contents.
+    /// Initializes a new <see cref="UriPath"/> from the supplied character memory region, validating its contents.
     /// </summary>
     public UriPath(ReadOnlyMemory<char> path) : this(new(path), false)
     {
@@ -267,18 +267,18 @@ public readonly partial struct UriPath : IComparableValue<UriPath, CharSequence>
     /// Attempts to parse the supplied character span as a <see cref="UriPath"/>, lower-casing the
     /// input and removing one '/' from each end.
     /// </summary>
-    public static bool TryParseSanitised(ReadOnlySpan<char> s, out UriPath value)
+    public static bool TryParseSanitized(ReadOnlySpan<char> s, out UriPath value)
     {
-        return UriPathHelper.TryParseSanitised(s, out value);
+        return UriPathHelper.TryParseSanitized(s, out value);
     }
 
     /// <summary>
     /// Attempts to parse the supplied string as a <see cref="UriPath"/>, lower-casing the
-    /// input and removing one '/' from each end.
+    /// input and removing one '/' from each end. A <see langword="null"/> string gives an empty path.
     /// </summary>
-    public static bool TryParseSanitised(string? s, out UriPath value)
+    public static bool TryParseSanitized(string? s, out UriPath value)
     {
-        return TryParseSanitised(s.AsSpan(), out value);
+        return TryParseSanitized(s.AsSpan(), out value);
     }
 
     /// <summary>

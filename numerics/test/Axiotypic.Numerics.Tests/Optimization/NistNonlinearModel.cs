@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace Axiotypic.Numerics.Optimization;
 
-/// <summary>One NIST StRD nonlinear regression problem in its published parameterisation.</summary>
+/// <summary>One NIST StRD nonlinear regression problem in its published parameterization.</summary>
 internal sealed class NistNonlinearModel
 {
     private static readonly JsonElement s_cases = ReferenceFile.Load("nist_nonlinear.json").GetProperty("cases");

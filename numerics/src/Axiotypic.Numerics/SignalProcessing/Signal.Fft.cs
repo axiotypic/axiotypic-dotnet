@@ -53,7 +53,7 @@ public static partial class Signal
         return method == ConvolutionMethod.Fft || products > cost ? (int)length : 0;
     }
 
-    // Reserve exponent space for both forward sums, their products and the unnormalised inverse.
+    // Reserve exponent space for both forward sums, their products and the unnormalized inverse.
     private static int Exponent(double magnitude) =>
         magnitude is > 1e120 or < 1e-120 ? Math.ILogB(magnitude) : 0;
 
@@ -82,7 +82,7 @@ public static partial class Signal
             if (y.IsEmpty)
             {
                 // One forward transform suffices for autocovariance. The inverse power spectrum
-                // begins with the nonnegative lags of the unnormalised autocorrelation.
+                // begins with the nonnegative lags of the unnormalized autocorrelation.
                 for (var i = 0; i < spectrum.Length; i++)
                 {
                     var value = spectrum[i];

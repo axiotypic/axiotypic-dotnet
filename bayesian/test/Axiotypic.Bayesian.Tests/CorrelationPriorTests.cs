@@ -10,7 +10,7 @@ public sealed class CorrelationPriorTests
     [InlineData(3, 0.5)]
     [InlineData(4, 2)]
     [InlineData(8, 4)]
-    public void NormalisedFactorDensityAndJacobianMatchTheTransformedPrior(int order, double eta)
+    public void NormalizedFactorDensityAndJacobianMatchTheTransformedPrior(int order, double eta)
     {
         var model = new Model();
         var omega = model.CorrelationMatrix("omega", order, CorrelationPrior.Lkj(eta));

@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
-using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Collections.Generic;
@@ -22,8 +21,9 @@ public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnly
 
     private readonly ReadOnlyListCollection<ReadOnlySeries> _columns;
 
-    // Column names are read-only, so the index is built once. Empty frames need no index.
-    private readonly FrozenDictionary<string, int>? _nameIndex;
+    // Column names are read-only, so the index is built once. Empty frames need no index. A frozen dictionary would
+    // take several times as long to build, which many lookups would have to repay.
+    private readonly Dictionary<string, int>? _nameIndex;
 
     private ReadOnlyDataFrame() : this([], null)
     {
@@ -51,14 +51,14 @@ public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnly
         _nameIndex = BuildNameIndex(columns);
     }
 
-    private static FrozenDictionary<string, int>? BuildNameIndex(ReadOnlyListCollection<ReadOnlySeries> columns)
+    private static Dictionary<string, int>? BuildNameIndex(ReadOnlyListCollection<ReadOnlySeries> columns)
     {
         if (columns.Count == 0)
         {
             return null;
         }
 
-        var builder = new Dictionary<string, int>(columns.Count, StringComparer.Ordinal);
+        var index = new Dictionary<string, int>(columns.Count, StringComparer.Ordinal);
 
         for (var i = 0; i < columns.Count; i++)
         {
@@ -69,10 +69,10 @@ public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnly
             }
 
             // Keep the first column when names are duplicated.
-            _ = builder.TryAdd(columnName, i);
+            _ = index.TryAdd(columnName, i);
         }
 
-        return builder.ToFrozenDictionary(StringComparer.Ordinal);
+        return index;
     }
 
     /// <summary>Gets the column at <paramref name="index"/>.</summary>
@@ -81,8 +81,8 @@ public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnly
 
     /// <summary>
     /// Gets the column with the given <paramref name="name"/>, or
-    /// <see langword="null"/> when no column has that name. Backed by an eager
-    /// <see cref="FrozenDictionary{TKey, TValue}"/>; lookup is O(1).
+    /// <see langword="null"/> when no column has that name. The names are indexed when the frame is created,
+    /// so a lookup is O(1).
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
     public ReadOnlySeries? this[string name]

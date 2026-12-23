@@ -1,6 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Numerics;
 
 public class NumericsNumberHelperTryConvertTests
@@ -13,6 +16,47 @@ public class NumericsNumberHelperTryConvertTests
         Assert.True(NumericsNumberHelper.TryConvertToInt64Truncating(UInt128.MaxValue, out var truncated));
         Assert.Equal(long.MaxValue, clamped);
         Assert.Equal(-1L, truncated);
+    }
+
+    [Fact]
+    public void ConvertToInt64_BFloat16AndBigInteger_DistinguishesCheckedSaturatingAndTruncating()
+    {
+        var tooBig = (BigInteger.One << 64) + 5;
+
+        _ = Assert.Throws<OverflowException>(() => NumericsNumberHelper.TryConvertToInt64Checked(tooBig, out _));
+        Assert.True(NumericsNumberHelper.TryConvertToInt64Saturating(tooBig, out var clamped));
+        Assert.True(NumericsNumberHelper.TryConvertToInt64Truncating(tooBig, out var truncated));
+        Assert.Equal(long.MaxValue, clamped);
+        Assert.Equal(5L, truncated);
+
+        _ = Assert.Throws<OverflowException>(() => NumericsNumberHelper.TryConvertToInt64Checked(BFloat16.MaxValue, out _));
+        Assert.True(NumericsNumberHelper.TryConvertToInt64Saturating(BFloat16.MinValue, out clamped));
+        Assert.True(NumericsNumberHelper.TryConvertToInt64Truncating((BFloat16)42.5f, out truncated));
+        Assert.Equal(long.MinValue, clamped);
+        Assert.Equal(42L, truncated);
+    }
+
+    [Fact]
+    public void ConvertToInt64_NativeFloatAndDecimalFloats_DistinguishesCheckedAndSaturating()
+    {
+        AssertConverts<NFloat>();
+        AssertConverts<Decimal32>();
+        AssertConverts<Decimal64>();
+        AssertConverts<Decimal128>();
+
+        static void AssertConverts<T>()
+            where T : INumberBase<T>
+        {
+            Assert.True(NumericsNumberHelper.TryConvertToInt64Checked(T.CreateChecked(42.5), out var value));
+            Assert.Equal(42L, value);
+            Assert.True(NumericsNumberHelper.TryConvertToInt64Truncating(T.CreateChecked(-42.5), out value));
+            Assert.Equal(-42L, value);
+
+            var tooBig = T.CreateChecked(1e30);
+            _ = Assert.Throws<OverflowException>(() => NumericsNumberHelper.TryConvertToInt64Checked(tooBig, out _));
+            Assert.True(NumericsNumberHelper.TryConvertToInt64Saturating(tooBig, out value));
+            Assert.Equal(long.MaxValue, value);
+        }
     }
 
     [Fact]

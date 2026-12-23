@@ -56,6 +56,7 @@ public class CoverageJsonDataPointTests
         Check<NaFloat<double>>(double.MaxValue, -0.0, double.MinValue,
             "1.7976931348623157E+308", "-0", "-1.7976931348623157E+308");
         Check<NaFloat<float>>(float.MaxValue, -0f, 0.1f, "3.4028235E+38", "-0", "0.1");
+        Check<BFloat16>((BFloat16)(-2e38f), BFloat16.NegativeZero, (BFloat16)1.5f, "-1.993842E+38", "-0", "1.5");
         Check<NaInt<ulong>>(0UL, ulong.MaxValue - 1, 1UL, "0", "18446744073709551614", "1");
         Check(Int128.MinValue, Int128.MaxValue, Int128.Zero,
             "-170141183460469231731687303715884105728", "170141183460469231731687303715884105727", "0");
@@ -196,5 +197,6 @@ public class CoverageJsonDataPointTests
         Assert.Same(NumericsJsonSharedOptions.SourceGenerated, NumericsJsonSharedOptions.Default);
         Assert.NotSame(NumericsJsonSharedOptions.Reflected, NumericsJsonSharedOptions.Default);
         Assert.True(NumericsJsonSharedOptions.Default.IsReadOnly);
+        Assert.True(NumericsJsonSharedOptions.Reflected.IsReadOnly);
     }
 }

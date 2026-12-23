@@ -34,7 +34,7 @@ internal static class ExactLinearRegression
             sumXY += a * b;
         }
 
-        // With an intercept these are n times the centred sums of products. Without one they are the
+        // With an intercept these are n times the centered sums of products. Without one they are the
         // raw sums. The determinant is exactly zero for a straight line, even for a slope such as 1/3.
         var n = includeIntercept ? x.Length : 1;
         var xx = (n * sumXX) - (sumX * sumX);

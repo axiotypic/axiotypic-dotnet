@@ -26,7 +26,7 @@ public sealed class ReadOnlyWordFeatureValueCollectionToStringConverter : ValueC
         value => Snapshot(value));
 
     /// <summary>
-    /// Initialises a new instance of the <see cref="ReadOnlyWordFeatureValueCollectionToStringConverter"/> class.
+    /// Initializes a new instance of the <see cref="ReadOnlyWordFeatureValueCollectionToStringConverter"/> class.
     /// </summary>
     public ReadOnlyWordFeatureValueCollectionToStringConverter() : base(v => ConvertTo(v), v => ConvertFrom(v))
     {

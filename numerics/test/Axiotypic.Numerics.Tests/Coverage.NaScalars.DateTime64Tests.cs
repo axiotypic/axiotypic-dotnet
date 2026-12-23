@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace Axiotypic.Numerics;
@@ -202,6 +203,38 @@ public class NaScalarsDateTime64Tests
         _ = Assert.Throws<OverflowException>(() => NaScalarsMath.Multiply(value, value));
     }
 
+    [Theory]
+    [InlineData("+", MaxMilliseconds, 1L)]
+    [InlineData("Add", MaxMilliseconds, 1L)]
+    [InlineData("-", MinMilliseconds, 1L)]
+    [InlineData("*", MaxMilliseconds, 2L)]
+    [InlineData("/", MaxMilliseconds, -1L)]
+    [InlineData("&", MinMilliseconds, -(1L << 45))]
+    [InlineData("|", MaxMilliseconds, long.MaxValue >> 16)]
+    [InlineData("^", MaxMilliseconds, -1L)]
+    public void BinaryOperator_WithAResultOutsideTheSupportedRange_ThrowsOverflowException(string op, long left, long right)
+    {
+        _ = Assert.Throws<OverflowException>(() => Apply(op, new DateTime64(left), new DateTime64(right)));
+    }
+
+    [Fact]
+    public void UnaryOperatorAndShift_WithAResultOutsideTheSupportedRange_ThrowOverflowException()
+    {
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.Negate(DateTime64.MaxValue));
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.OnesComplement(DateTime64.MaxValue));
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.Increment(DateTime64.MaxValue));
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.Decrement(DateTime64.MinValue));
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.ShiftLeft(DateTime64.MaxValue, 1));
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.ShiftRightUnsigned(new DateTime64(-1), 1));
+    }
+
+    [Fact]
+    public void ArithmeticThroughOtherTypes_OutsideTheSupportedRange_ThrowsOverflowException()
+    {
+        _ = Assert.Throws<OverflowException>(() => NaInt<DateTime64>.MaxValue + new DateTime64(2));
+        _ = Assert.Throws<OverflowException>(() => Series.Create([DateTime64.MaxValue, DateTime64.One]).Sum());
+    }
+
     [Fact]
     public void DivisionAndRemainder_ByZero_ThrowDivideByZeroException()
     {
@@ -351,7 +384,7 @@ public class NaScalarsDateTime64Tests
     [InlineData("1.619.827.200.000", NumberStyles.AllowThousands, "de-DE", Sample)]
     [InlineData("FF", NumberStyles.HexNumber, "", 255L)]
     [InlineData("(42)", NumberStyles.AllowParentheses, "", -42L)]
-    public void ParseAndTryParse_WithStylesAndCulture_HonourBoth(
+    public void ParseAndTryParse_WithStylesAndCulture_HonorBoth(
         string text,
         NumberStyles style,
         string cultureName,
@@ -425,6 +458,17 @@ public class NaScalarsDateTime64Tests
     }
 
     [Theory]
+    [InlineData("253402300800000")]
+    [InlineData("-62135596800001")]
+    public void Parse_NumberOutsideTheSupportedRange_ThrowsOverflowException(string text)
+    {
+        _ = Assert.Throws<OverflowException>(() => DateTime64.Parse(text, s_invariant));
+        _ = Assert.Throws<OverflowException>(() => DateTime64.Parse(text.AsSpan(), s_invariant));
+        _ = Assert.Throws<OverflowException>(() => DateTime64.Parse(text, NumberStyles.Integer, s_invariant));
+        _ = Assert.Throws<OverflowException>(() => DateTime64.Parse(text.AsSpan(), NumberStyles.Integer, s_invariant));
+    }
+
+    [Theory]
     [InlineData(Sample, "", "", "1619827200000")]
     [InlineData(Sample, "N0", "", "1,619,827,200,000")]
     [InlineData(Sample, "N0", "de-DE", "1.619.827.200.000")]
@@ -491,6 +535,10 @@ public class NaScalarsDateTime64Tests
         Assert.Equal(42L, NaScalarsMath.CreateChecked<DateTime64, decimal>(42.9m).TotalMilliseconds);
         Assert.Equal(42L, NaScalarsMath.CreateSaturating<DateTime64, nint>(42).TotalMilliseconds);
         Assert.Equal(42L, NaScalarsMath.CreateTruncating<DateTime64, nuint>(42).TotalMilliseconds);
+        Assert.Equal(42L, NaScalarsMath.CreateChecked<DateTime64, BigInteger>(42).TotalMilliseconds);
+        Assert.Equal(42L, NaScalarsMath.CreateSaturating<DateTime64, BFloat16>((BFloat16)42.5f).TotalMilliseconds);
+        Assert.Equal(42L, NaScalarsMath.CreateChecked<DateTime64, NFloat>((NFloat)42.5).TotalMilliseconds);
+        Assert.Equal(42L, NaScalarsMath.CreateSaturating<DateTime64, Decimal64>((Decimal64)42.5m).TotalMilliseconds);
     }
 
     [Fact]

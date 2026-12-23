@@ -19,8 +19,12 @@ namespace Axiotypic.Values;
 /// <item>Domain literals are not supported (e.g. <c>user@[IPv6:2001:db8::1]</c>).</item>
 /// <item>Domains must contain at least one ASCII letter (e.g. <c>email@123.123.123.123</c> is treated as invalid).</item>
 /// <item>Top-level domains are not checked against the registry of assigned domains.</item>
+/// <item>The local part can have up to 64 characters, and the domain up to 189.</item>
 /// </list>
 /// </summary>
+/// <remarks>
+/// Comparison is case-sensitive, including in the domain: <c>a@example.org</c> and <c>a@Example.org</c> are not equal.
+/// </remarks>
 [JsonConverter(typeof(JsonStringEmailAddressConverter))]
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct EmailAddress
@@ -79,7 +83,7 @@ public readonly record struct EmailAddress
     }
 
     /// <summary>
-    /// Initialises a new <see cref="EmailAddress"/> after trimming whitespace.
+    /// Initializes a new <see cref="EmailAddress"/> after trimming whitespace.
     /// </summary>
     /// <exception cref="ArgumentException">The span is empty or contains only whitespace.</exception>
     /// <exception cref="FormatException">The span does not contain a valid email address.</exception>
@@ -88,7 +92,7 @@ public readonly record struct EmailAddress
     }
 
     /// <summary>
-    /// Initialises a new <see cref="EmailAddress"/> by parsing the supplied string after trimming whitespace.
+    /// Initializes a new <see cref="EmailAddress"/> by parsing the supplied string after trimming whitespace.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="email"/> is <see langword="null"/>, empty, or whitespace.</exception>
     /// <exception cref="FormatException"><paramref name="email"/> is not a valid email address.</exception>

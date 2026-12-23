@@ -46,7 +46,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     /// The text of the sentence.
     /// </summary>
     [JsonPropertyName("text")]
-    public required string Text { get; init; }
+    public required string Text { get; init => field = value ?? ""; } = "";
 
     /// <summary>
     /// The tokens that make up the sentence.
@@ -57,7 +57,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
         get;
         init
         {
-            field = value ?? [];
+            field = NonNullItems.OrEmpty(value);
             // A record copy can inherit a populated cache from its source.
             _words = null;
         }
@@ -90,7 +90,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     /// and <see cref="Text"/>. The writer skips a comment here that would repeat one of them.
     /// </remarks>
     [JsonPropertyName("comments")]
-    public required ReadOnlyValueCollection<string> Comments { get; init => field = value ?? []; } = [];
+    public required ReadOnlyValueCollection<string> Comments { get; init => field = NonNullItems.OrEmpty(value); } = [];
 
     /// <inheritdoc/>
     public virtual bool Equals(Sentence? other)
@@ -220,11 +220,10 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
         IFormatProvider? provider)
     {
         charsWritten = 0;
-        var written = 0;
 
-        if (Id.AsSpan().ContainsAny('\t', '\r', '\n'))
+        if (Id.AsSpan().ContainsAny('\r', '\n'))
         {
-            throw new FormatException("A sentence ID cannot contain a tab or a line break.");
+            throw new FormatException("A sentence ID cannot contain a line break.");
         }
 
         if (OtherComments.Any(c => !c.StartsWith('#', StringComparison.Ordinal) || c.AsSpan().ContainsAny('\r', '\n')))
@@ -232,160 +231,72 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
             throw new FormatException("A comment must start with '#' and cannot contain a line break.");
         }
 
+        ThrowIfNotNumberedFromOne();
+
         // The text comment has one line, so a line break in the text becomes a space.
         var text = Text.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ');
 
-        if (SentIdPrefix.TryCopyTo(destination))
-        {
-            written += SentIdPrefix.Length;
-        }
-        else
+        var writer = new ConlluWriter(destination);
+
+        if (!(writer.TryWrite(SentIdPrefix)
+            && (Id is null ? writer.TryWrite(Index) : writer.TryWrite(Id))
+            && writer.TryWrite(NewLine)))
         {
             return false;
         }
 
-        if (Id is not null)
-        {
-            if (Id.TryCopyTo(destination[written..]))
-            {
-                written += Id.Length;
-            }
-            else
-            {
-                return false;
-            }
-        }
-        else
-        {
-            if (Index.TryFormat(destination[written..], out var idChars, default, CultureInfo.InvariantCulture))
-            {
-                written += idChars;
-            }
-            else
-            {
-                return false;
-            }
-        }
-
-        if (destination.Length > written)
-        {
-            destination[written++] = NewLine;
-        }
-        else
+        if (Language is { } language
+            && !(writer.TryWrite(LangPrefix) && writer.TryWrite(language) && writer.TryWrite(NewLine)))
         {
             return false;
         }
 
-        if (Language is not null)
-        {
-            if (LangPrefix.TryCopyTo(destination[written..]))
-            {
-                written += LangPrefix.Length;
-            }
-            else
-            {
-                return false;
-            }
-
-            if (Language.Value.TryFormat(destination[written..], out var langChars, default, CultureInfo.InvariantCulture))
-            {
-                written += langChars;
-            }
-            else
-            {
-                return false;
-            }
-
-            if (destination.Length > written)
-            {
-                destination[written++] = NewLine;
-            }
-            else
-            {
-                return false;
-            }
-        }
-
-        if (TextPrefix.TryCopyTo(destination[written..]))
-        {
-            written += TextPrefix.Length;
-        }
-        else
-        {
-            return false;
-        }
-
-        if (text.TryCopyTo(destination[written..]))
-        {
-            written += text.Length;
-        }
-        else
-        {
-            return false;
-        }
-
-        if (destination.Length > written)
-        {
-            destination[written++] = NewLine;
-        }
-        else
+        if (!(writer.TryWrite(TextPrefix) && writer.TryWrite(text) && writer.TryWrite(NewLine)))
         {
             return false;
         }
 
         foreach (var comment in OtherComments)
         {
-            if (comment.TryCopyTo(destination[written..]))
-            {
-                written += comment.Length;
-            }
-            else
-            {
-                return false;
-            }
-
-            if (destination.Length > written)
-            {
-                destination[written++] = NewLine;
-            }
-            else
+            if (!(writer.TryWrite(comment) && writer.TryWrite(NewLine)))
             {
                 return false;
             }
         }
 
-        foreach (var t in Tokens)
+        foreach (var token in Tokens)
         {
-            if (t.TryFormat(destination[written..], out var tChars, default, CultureInfo.InvariantCulture))
-            {
-                written += tChars;
-            }
-            else
-            {
-                return false;
-            }
-
-            if (destination.Length > written)
-            {
-                destination[written++] = NewLine;
-            }
-            else
+            if (!(writer.TryWrite(token) && writer.TryWrite(NewLine)))
             {
                 return false;
             }
         }
 
-        if (destination.Length > written)
-        {
-            destination[written++] = NewLine;
-        }
-        else
+        if (!writer.TryWrite(NewLine))
         {
             return false;
         }
 
-        charsWritten = written;
+        charsWritten = writer.Length;
         return true;
+    }
+
+    private void ThrowIfNotNumberedFromOne()
+    {
+        var nextIndex = 1;
+
+        // The token checks that its own words are consecutive.
+        foreach (var token in Tokens)
+        {
+            if (token.Words.Count > 0 && token.Words[0].Index != nextIndex)
+            {
+                throw new FormatException(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The words of a sentence must be numbered in order from 1. Expected word {nextIndex}, but found {token.Words[0].Index}."));
+            }
+
+            nextIndex += token.Words.Count;
+        }
     }
 
     /// <inheritdoc/>
@@ -422,7 +333,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     /// Parses one <see cref="Sentence"/> from a CoNLL-U formatted string.
     /// </summary>
     /// <exception cref="FormatException">A row is not valid, the words are not numbered in order from 1, or
-    /// there is more than one sentence.</exception>
+    /// there is more than one sentence. The message gives the line and, for a field, its name and value.</exception>
     public static Sentence FromConllu(string conlluDefinition)
     {
         ArgumentNullException.ThrowIfNull(conlluDefinition);
@@ -432,13 +343,18 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
         string? text = null;
         var comments = new List<string>();
         var rows = new List<string>();
+        var rowLines = new List<int>();
+        var lineNumber = 0;
         var hasRows = false;
         var hasEnded = false;
         var remaining = conlluDefinition.AsSpan().TrimStart('\uFEFF'); // byte order mark
 
         while (ConlluText.TryReadLine(ref remaining, out var line))
         {
+            lineNumber++;
+
             // Trailing spaces belong to the final MISC value.
+            var untrimmed = line;
             line = line.TrimStart();
 
             if (line.IsEmpty)
@@ -447,15 +363,22 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
             }
             else if (hasEnded)
             {
-                throw new FormatException("A blank line ends a sentence. Parse one sentence at a time.");
+                throw CreateLineException(lineNumber, "A blank line ends a sentence. Parse one sentence at a time.");
             }
             else if (line[0] != '#')
             {
                 hasRows = true;
 
+                // A tab before the first field means that the ID is empty, so count it.
+                if (line.Count('\t') != 9)
+                {
+                    line = untrimmed;
+                }
+
                 if (!IsEmptyNode(line))
                 {
                     rows.Add(line.ToString());
+                    rowLines.Add(lineNumber);
                 }
             }
             else if (TryReadComment(line, "sent_id", out var value))
@@ -478,7 +401,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
             }
         }
 
-        var tokens = ParseTokens([.. rows]).ToArray();
+        var tokens = ParseTokens([.. rows], rowLines).ToArray();
 
         return new Sentence
         {
@@ -513,43 +436,39 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
         return text.ToString();
     }
 
-    private static IEnumerable<Token> ParseTokens(string[] lines)
+    private static FormatException CreateLineException(int lineNumber, string message)
+    {
+        return new(string.Create(CultureInfo.InvariantCulture, $"Line {lineNumber}: {message}"));
+    }
+
+    private static IEnumerable<Token> ParseTokens(string[] lines, List<int> lineNumbers)
     {
         var nextIndex = 1;
 
         for (var i = 0; i < lines.Length; i++)
         {
+            var firstRow = i;
             var line = lines[i];
             var tabIndex = line.IndexOf('\t', StringComparison.Ordinal);
             if (tabIndex > 0
                 && TokenIndex.TryParse(line.AsSpan(0, tabIndex), CultureInfo.InvariantCulture, out var tokenIndex)
                 && tokenIndex.IsMultiwordIndex)
             {
-                var wordCount = (long)tokenIndex.End - tokenIndex.Start + 1;
-                if (wordCount > lines.Length - 1 - i)
-                {
-                    throw new FormatException($"Invalid token format: {line}");
-                }
-
-                var wordCountInt = (int)wordCount;
-                line = string.Join('\n', lines.AsSpan(i, wordCountInt + 1));
-                i += wordCountInt;
+                // If too few rows are left, the token parser reports the word that is missing.
+                var wordCount = (int)Math.Min((long)tokenIndex.End - tokenIndex.Start + 1, lines.Length - 1 - i);
+                line = string.Join('\n', lines.AsSpan(i, wordCount + 1));
+                i += wordCount;
             }
 
-            Token token;
-
-            try
+            if (!Token.TryParse(line, CultureInfo.InvariantCulture, out var token, out var error))
             {
-                token = Token.ParseInvariant(line);
-            }
-            catch (FormatException ex)
-            {
-                throw new FormatException($"Invalid token format: {line}", ex);
+                throw CreateLineException(lineNumbers[firstRow + error.Line], error.Describe(line));
             }
 
             if (token.Words[0].Index != nextIndex)
             {
-                throw new FormatException($"Expected word {nextIndex}: {line}");
+                error = new(ConlluFieldIndex.Id, ExpectedWord: nextIndex);
+                throw CreateLineException(lineNumbers[firstRow], error.Describe(line));
             }
 
             nextIndex += token.Words.Count;

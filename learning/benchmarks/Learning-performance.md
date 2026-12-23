@@ -69,12 +69,12 @@ also solves for the marginal variances.
 
 In both experiments, warmed-up `PredictInto` reused a caller-supplied output buffer and rented
 scratch storage. These measurements exclude the first rental. Extreme scales and severe
-cancellation can require temporary integer storage. The squared exponential benchmark
-does not exercise the additional solves used to refine a nearly canceled mean or
-posterior covariance, including cases where a projection underflows during the
-triangular solve. For a small mean, an extra triangular solve can distinguish a
-distant query from a prediction that needs higher precision. The GP fit retains
-the ordered responses for those mean retries,
+cancellation can require temporary integer storage. With noise variance 0.01 the squared
+exponential benchmark does not exercise the additional solves used to refine a nearly canceled
+mean or posterior covariance, including cases where a projection underflows during the triangular
+solve. [Smaller noise](#little-noise) requires them for the variance at every query. For a small mean, an extra
+triangular solve can distinguish a distant query from a prediction that needs higher precision.
+The GP fit retains the ordered responses for those mean retries,
 adding one double per training row. It holds two dense square matrices and one permutation
 of the row indices during factorization. In these cases the noise variance establishes
 the required lower bound on correlation eigenvalues. Fits with little or no noise can
@@ -82,7 +82,37 @@ require additional checks of the correlation matrix using the same storage. For 
 pivots or eigenvalues, the higher precision likelihood calculation also uses three
 temporary doubles per training row.
 `GaussianProcess.EstimateExactFitBytes` includes space for optional weight exponents
-and excludes object headers and arithmetic temporaries.
+and excludes object headers and arithmetic temporaries. It also excludes the training
+covariances that a model keeps after a refined prediction.
+
+### Little noise
+
+[RefinedGaussianProcessBenchmarks](Axiotypic.Learning.Benchmarks/RefinedGaussianProcessBenchmarks.cs)
+fits the same curve with noise variance 10⁻⁶ and predicts at 10 points. The training covariance
+is then close to singular, so the model refines every variance at high precision. These means are
+not close to zero, so they need no refinement and `PredictInto` costs the same as with more noise.
+Every mean needs it once the noise variance is below about 1.5 × 10⁻⁸ of the kernel variance. The
+first prediction evaluates each pair of training rows to more than 1,000 bits. The model keeps
+the results, so later predictions take less time. FitAndPredictLatent includes the fit.
+
+These figures are indicative only. They come from a shared machine (Intel Core i9-14900K, .NET
+11.0.1) while other processes were active, with one launch, one warmup iteration and three
+measurement iterations.
+
+| Method | Training rows | Mean (ms) | StdDev (ms) | Allocated (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Fit | 32 | 0.022 | 0.0002 | 0.02 |
+| FitAndPredictLatent | 32 | 41.7 | 1.74 | 42.6 |
+| PredictLatent | 32 | 21.8 | 0.38 | 24.9 |
+| Fit | 100 | 0.339 | 0.0053 | 0.16 |
+| FitAndPredictLatent | 100 | 346.1 | 4.71 | 329.4 |
+| PredictLatent | 100 | 114.3 | 0.41 | 153.3 |
+
+With noise variance 0.01 the same 10 points took about 0.13 ms at 100 rows. The cost grows with
+the square of the number of rows. One query took 2.8 s at 300 rows for the first prediction and
+0.13 s for the next. At 750 rows the two took 19 s and 0.8 s. A model keeps at most 64 MiB of
+training covariances. Beyond about 750 rows it evaluates the rest again for each prediction,
+so at 900 rows the second query still took 13 s.
 
 ## Reproduce
 

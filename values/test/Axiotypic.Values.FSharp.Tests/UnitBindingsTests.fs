@@ -25,14 +25,14 @@ let ``seconds survive erasure and convert to statically typed minutes`` () =
 let ``the runtime unit is checked before attaching a measure`` () =
     let input = UnitBindings.ofDecimal UnitBindings.kilograms 5M<kg>
     Assert.Equal(Error ConversionError.WrongKind, UnitBindings.tryInExact UnitBindings.seconds input)
-    Assert.Throws<System.ArgumentException>(fun () -> UnitBindings.inExact UnitBindings.metres input |> ignore)
+    Assert.Throws<System.ArgumentException>(fun () -> UnitBindings.inExact UnitBindings.meters input |> ignore)
     |> ignore
 
 [<Fact>]
 let ``dynamic codes are resolved before conversion`` () =
-    let source = UnitCatalogue.Default.Resolve(QuantityKind.Length, UnitCode.Parse "cm")
+    let source = UnitCatalog.Default.Resolve(QuantityKind.Length, UnitCode.Parse "cm")
     let input = DecimalQuantity(125M, source)
-    Assert.Equal(Ok 1.25M<m>, UnitBindings.tryInExact UnitBindings.metres input)
+    Assert.Equal(Ok 1.25M<m>, UnitBindings.tryInExact UnitBindings.meters input)
     let mass = DecimalQuantity(250M, KnownUnits.Gram)
     Assert.Equal(Ok 0.25M<kg>, UnitBindings.tryInExact UnitBindings.kilograms mass)
 

@@ -48,6 +48,11 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     /// <summary>
     /// Initializes a new <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> containing the entries of <paramref name="collection"/>.
     /// </summary>
+    /// <remarks>
+    /// Without a <paramref name="comparer"/>, keeps the comparer of another <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/>.
+    /// For any other source, including a <see cref="SortedDictionary{TKey, TValue}"/>, keys sort by the default comparer.
+    /// Pass the source's comparer to keep its order.
+    /// </remarks>
     public ReadOnlySortedValueDictionary(IEnumerable<KeyValuePair<TKey, TValue>> collection, IComparer<TKey>? comparer = null)
     {
         ArgumentNullException.ThrowIfNull(collection);
@@ -81,6 +86,11 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     /// <summary>
     /// Initializes a new <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> containing the entries of <paramref name="source"/>.
     /// </summary>
+    /// <remarks>
+    /// Without a <paramref name="comparer"/>, keeps the comparer of another <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/>.
+    /// For any other source, including a <see cref="SortedDictionary{TKey, TValue}"/>, keys sort by the default comparer.
+    /// Pass the source's comparer to keep its order.
+    /// </remarks>
     public ReadOnlySortedValueDictionary(IDictionary<TKey, TValue> source, IComparer<TKey>? comparer = null)
         : this((source ?? throw new ArgumentNullException(nameof(source))).AsEnumerable(), comparer)
     {

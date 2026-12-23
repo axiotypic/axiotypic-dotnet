@@ -35,12 +35,16 @@ public readonly partial struct Label : IComparableValue<Label, CharSequence>, IR
     public static int MaxSerializedCharLength => MaxLength;
 
     /// <summary>
-    /// An empty <see cref="Label"/>.
+    /// An empty <see cref="Label"/>, which is the default value.
     /// </summary>
+    /// <remarks>
+    /// Empty text is not a valid <see cref="Label"/>. This value is written to JSON as an empty
+    /// string, which cannot be read back, so use a nullable property for an optional label.
+    /// </remarks>
     public static readonly Label Empty;
 
     /// <summary>
-    /// Initialises a new <see cref="Label"/> from the supplied string, validating its contents.
+    /// Initializes a new <see cref="Label"/> from the supplied string, validating its contents.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="label"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="label"/> is empty or contains only whitespace.</exception>
@@ -55,7 +59,7 @@ public readonly partial struct Label : IComparableValue<Label, CharSequence>, IR
     }
 
     /// <summary>
-    /// Initialises a new <see cref="Label"/> from the supplied character span, validating its contents.
+    /// Initializes a new <see cref="Label"/> from the supplied character span, validating its contents.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="label"/> is not a valid <see cref="Label"/>.

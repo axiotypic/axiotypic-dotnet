@@ -84,15 +84,26 @@ public sealed class FixedStepTests
     [InlineData(3, 0, 0.3, 10)]
     [InlineData(0, 0.9, 0.3, 3)]
     [InlineData(0, 0.90000001, 0.3, 4)]
+    [InlineData(1.7e9, 1.7e9 + 1, 0.1, 10)]
+    [InlineData(1.7e9 + 1, 1.7e9, 0.1, 10)]
+    [InlineData(2461000.5, 2461010.5, 0.01, 1000)]
     public void FinalGridPointDoesNotRequireASpuriousExtraStep(double start, double end, double step, int steps)
     {
-        var options = new OdeOptions { Method = OdeMethod.RK4, InitialStep = step, MaxSteps = steps };
-        var result = Ode.Solve(static (_, _) => 1, start, 0, end, options);
-        Assert.Equal(OdeStatus.Converged, result.Status);
-        Assert.Equal(end, result.FinalTime);
-        Assert.Equal(end - start, result.FinalValue, 1e-15);
-        Assert.Equal(steps, result.AcceptedSteps);
-        Assert.Equal(4 * steps, result.Evaluations);
+        // Without an initial step, a fixed method uses the largest one.
+        foreach (var options in new[]
+        {
+            new OdeOptions { Method = OdeMethod.RK4, InitialStep = step, MaxSteps = steps },
+            new OdeOptions { Method = OdeMethod.RK4, MaxStep = step, MaxSteps = steps },
+            new OdeOptions { Method = OdeMethod.RK4, MinStep = step, MaxStep = step, MaxSteps = steps },
+        })
+        {
+            var result = Ode.Solve(static (_, _) => 1, start, 0, end, options);
+            Assert.Equal(OdeStatus.Converged, result.Status);
+            Assert.Equal(end, result.FinalTime);
+            Assert.Equal(end - start, result.FinalValue, 1e-15);
+            Assert.Equal(steps, result.AcceptedSteps);
+            Assert.Equal(4 * steps, result.Evaluations);
+        }
     }
 
     [Theory]
@@ -139,7 +150,7 @@ public sealed class FixedStepTests
     }
 
     [Fact]
-    public void Rk4PreservesFiniteUpdatesWhenTheUnnormalisedSumOverflows()
+    public void Rk4PreservesFiniteUpdatesWhenTheUnnormalizedSumOverflows()
     {
         var options = new OdeOptions { Method = OdeMethod.RK4, InitialStep = 0.25 };
         var result = Ode.Solve(static (_, _) => double.MaxValue, 0, 0, 0.25, options);

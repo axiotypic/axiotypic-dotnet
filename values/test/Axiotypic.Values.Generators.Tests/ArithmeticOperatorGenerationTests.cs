@@ -91,6 +91,18 @@ public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
     }
 
     [Fact]
+    public void Comparison_treats_NaN_as_equal_to_itself_and_less_than_every_other_value()
+    {
+        var type = GenerateAndLoad("double", "true");
+        var nan = Parse(type, "NaN");
+        var lowest = Parse(type, "-Infinity");
+
+        Assert.True((bool)type.GetMethod("op_Equality")!.Invoke(null, [nan, nan])!);
+        Assert.True((bool)type.GetMethod("op_LessThan")!.Invoke(null, [nan, lowest])!);
+        Assert.False((bool)type.GetMethod("op_GreaterThanOrEqual")!.Invoke(null, [nan, lowest])!);
+    }
+
+    [Fact]
     public void Divisible_operators_preserve_an_existing_public_operator_over_an_explicit_implementation()
     {
         var type = GenerateAndLoad("Step", "true", divisible: true);
@@ -123,6 +135,56 @@ public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
         var exception = Assert.Throws<TargetInvocationException>(() => Apply(type, operatorName, Parse(type, value)));
 
         _ = Assert.IsType<ArgumentOutOfRangeException>(exception.InnerException);
+    }
+
+    [Theory]
+    [InlineData("byte", "op_Addition", "200", "100")]
+    [InlineData("byte", "op_Subtraction", "5", "6")]
+    [InlineData("byte", "op_Increment", "255")]
+    [InlineData("byte", "op_Decrement", "0")]
+    [InlineData("sbyte", "op_UnaryNegation", "-128")]
+    [InlineData("sbyte", "op_Division", "-128", "-1")]
+    [InlineData("short", "op_Division", "-32768", "-1")]
+    [InlineData("int", "op_Addition", "2147483647", "1")]
+    [InlineData("int", "op_Division", "-2147483648", "-1")]
+    [InlineData("int", "op_Multiply", "65536", "65537")]
+    [InlineData("Int128", "op_Multiply", "170141183460469231731687303715884105727", "2")]
+    [InlineData("decimal", "op_Addition", "79228162514264337593543950335", "1")]
+    public void Arithmetic_that_overflows_the_underlying_type_throws(
+        string underlyingType, string operatorName, params string[] operands)
+    {
+        var type = GenerateAndLoad(underlyingType, "true", divisible: true);
+
+        var exception = Assert.Throws<TargetInvocationException>(
+            () => Apply(type, operatorName, [.. operands.Select(operand => Parse(type, operand))]));
+
+        _ = Assert.IsType<OverflowException>(exception.InnerException);
+    }
+
+    [Theory]
+    [InlineData("sbyte", "-128", "1", "-128")]
+    [InlineData("sbyte", "-7", "2", "-3")]
+    [InlineData("short", "-32768", "-2", "16384")]
+    public void Division_of_a_narrow_signed_type_gives_its_quotient(
+        string underlyingType, string left, string right, string expected)
+    {
+        var type = GenerateAndLoad(underlyingType, "true", divisible: true);
+
+        Assert.Equal(expected, Apply(type, "op_Division", Parse(type, left), Parse(type, right)));
+    }
+
+    [Theory]
+    [InlineData("double", "op_Addition", "1.7976931348623157E+308", "1.7976931348623157E+308", "Infinity")]
+    [InlineData("float", "op_Multiply", "1E+38", "-1E+38", "-Infinity")]
+    [InlineData("double", "op_Division", "1", "0", "Infinity")]
+    [InlineData("BigInteger", "op_Multiply", "18446744073709551616", "2", "36893488147419103232")]
+    [InlineData("decimal", "op_Addition", "0.1", "0.2", "0.3")]
+    public void Arithmetic_on_a_type_that_cannot_wrap_gives_its_own_result(
+        string underlyingType, string operatorName, string left, string right, string expected)
+    {
+        var type = GenerateAndLoad(underlyingType, "true", divisible: true);
+
+        Assert.Equal(expected, Apply(type, operatorName, Parse(type, left), Parse(type, right)));
     }
 
     [Theory]
@@ -180,9 +242,9 @@ public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
         return type.GetMethod("ParseInvariant", [typeof(string)])!.Invoke(null, [value])!;
     }
 
-    private static string Apply(Type type, string operatorName, object value)
+    private static string Apply(Type type, string operatorName, params object[] operands)
     {
-        var result = type.GetMethod(operatorName, [type])!.Invoke(null, [value])!;
+        var result = type.GetMethod(operatorName, [.. operands.Select(_ => type)])!.Invoke(null, operands)!;
         return ((IFormattable)result).ToString(null, CultureInfo.InvariantCulture);
     }
 }

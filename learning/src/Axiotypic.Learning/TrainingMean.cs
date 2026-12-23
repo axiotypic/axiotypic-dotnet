@@ -20,7 +20,7 @@ internal static class TrainingMean
             return (minimum, 0);
         }
 
-        // As in Numerics' SampleCentre, subtract the value nearest zero when the entire range
+        // As in Numerics' SampleCenter, subtract the value nearest zero when the entire range
         // lies within a factor of two. Every subtraction is then exact.
         var magnitude = Math.Max(Math.Abs(minimum), Math.Abs(maximum));
         var halfMagnitude = magnitude * 0.5;

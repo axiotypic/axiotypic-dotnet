@@ -8,7 +8,7 @@ public readonly record struct DefinitionId
 {
     private readonly string? key;
 
-    /// <summary>Creates an identifier without trimming or normalising its key.</summary>
+    /// <summary>Creates an identifier without trimming or normalizing its key.</summary>
     public DefinitionId(string key, int revision)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
@@ -27,7 +27,7 @@ public readonly record struct DefinitionId
     {
         if (id == default)
         {
-            throw new ArgumentException("An initialised definition ID is required.", nameof(id));
+            throw new ArgumentException("An initialized definition ID is required.", nameof(id));
         }
     }
 }

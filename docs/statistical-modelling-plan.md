@@ -249,9 +249,8 @@ bayesian/
 - Include both languages in `Axiotypic.slnx` and the applicable family filters. With
   [central package management](../Directory.Packages.props), use the existing central version of
   `FSharp.Core`. Keep F# types out of the core signatures.
-- The version and pack steps in [publish.yml](../.github/workflows/publish.yml) already discover
-  `src/*/*.csproj` and `src/*/*.fsproj`. Verify the expected package IDs and versions before pushing.
-  Publish the referenced Numerics packages first.
+- [publish.yml](../.github/workflows/publish.yml) packs every packable project in the solution and pushes
+  each package after its dependencies. Verify the expected package IDs in a rehearsal run first.
 - Restore the packed libraries in clean consumers. Check that a C# core consumer resolves neither the
   companion nor `FSharp.Core`. An F# consumer referencing the companion should receive the core transitively.
   Build a model with `bayes`, pass it to a C# method accepting the core `Model`, and inspect the result in F#.

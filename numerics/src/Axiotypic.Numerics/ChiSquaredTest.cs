@@ -19,7 +19,8 @@ public static class ChiSquaredTest
     private const double TotalTolerance = 1.4901161193847656E-08;
 
     /// <summary>Tests whether every category is equally likely.</summary>
-    /// <param name="observed">The number of observations in each of at least two categories.</param>
+    /// <param name="observed">The number of observations in each of at least two categories. If all are zero, the
+    /// statistic is NaN.</param>
     /// <exception cref="NumericsArgumentException">There are fewer than two categories, or a count is
     /// negative.</exception>
     public static ChiSquaredTestResult GoodnessOfFit<T>(ReadOnlySpan<T> observed)

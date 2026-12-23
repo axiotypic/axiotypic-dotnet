@@ -49,14 +49,7 @@ internal static class Jacobi
     public static double[] ToRowMajor(double[] columns, int rows, int count)
     {
         var result = new double[columns.Length];
-        for (var j = 0; j < count; j++)
-        {
-            for (var i = 0; i < rows; i++)
-            {
-                result[i * count + j] = columns[j * rows + i];
-            }
-        }
-
+        DenseMatrix.Transpose(columns, count, rows, result);
         return result;
     }
 

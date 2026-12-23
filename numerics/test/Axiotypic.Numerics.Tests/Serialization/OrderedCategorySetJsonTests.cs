@@ -45,7 +45,7 @@ public sealed class OrderedCategorySetJsonTests
             Series.Create(
                 stages, "stage", CategorySet.CreateOrdered<NaValue<string>>("not_yet", "emerging", "achieved")),
             Series.Create([10, 90, 50, 10], "clarity", CategorySet.CreateOrdered(10, 50, 90), clarityLabels),
-            Series.Create(["blue", "red", "blue", "blue"], "colour", ["red", "blue"]),
+            Series.Create(["blue", "red", "blue", "blue"], "color", ["red", "blue"]),
         };
     }
 
@@ -252,10 +252,10 @@ public sealed class OrderedCategorySetJsonTests
         Assert.Equal(90, clarity.CategoryMax());
         Assert.True(clarity.HasValueLabels);
 
-        var colour = Assert.IsType<ReadOnlySeries<string>>(readOnly[2]);
-        Assert.True(colour.IsCategorical);
-        Assert.False(colour.IsOrdinal);
-        Assert.Equal(4, colour.CategoryCounts().Sum());
+        var color = Assert.IsType<ReadOnlySeries<string>>(readOnly[2]);
+        Assert.True(color.IsCategorical);
+        Assert.False(color.IsOrdinal);
+        Assert.Equal(4, color.CategoryCounts().Sum());
 
         var mutableStage = Assert.IsType<Series<NaValue<string>>>(frame[0]);
         Assert.True(mutableStage.IsOrdinal);

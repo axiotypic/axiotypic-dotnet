@@ -249,9 +249,9 @@ public sealed class OrdinalSeriesTests
     [Fact]
     public void CategoryCounts_CountsUnorderedCategoriesInTheOrderTheSetListsThem()
     {
-        CategorySet<string> colours = ["red", "green", "blue"];
-        var series = Series.Create(["blue", "red", "blue", "blue"], "colour", colours);
-        string[] listed = [.. colours];
+        CategorySet<string> colors = ["red", "green", "blue"];
+        var series = Series.Create(["blue", "red", "blue", "blue"], "color", colors);
+        string[] listed = [.. colors];
 
         var counts = series.CategoryCounts();
 

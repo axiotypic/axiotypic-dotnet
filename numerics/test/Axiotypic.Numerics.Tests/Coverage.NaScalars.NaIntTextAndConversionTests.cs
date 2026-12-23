@@ -50,7 +50,7 @@ public class NaScalarsNaIntTextAndConversionTests
     [InlineData("1,234", NumberStyles.AllowThousands, "", 1234)]
     [InlineData("1,234", NumberStyles.AllowThousands, "en-US", 1234)]
     [InlineData("1.234", NumberStyles.AllowThousands, "de-DE", 1234)]
-    public void ParseAndTryParse_WithStylesAndCulture_HonourBoth(
+    public void ParseAndTryParse_WithStylesAndCulture_HonorBoth(
         string text,
         NumberStyles style,
         string cultureName,

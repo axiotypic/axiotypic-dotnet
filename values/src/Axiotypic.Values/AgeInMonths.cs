@@ -11,6 +11,10 @@ namespace Axiotypic.Values;
 /// <summary>
 /// Represents an age expressed as a total number of whole months.
 /// </summary>
+/// <remarks>
+/// The text form is <c>years:months</c>. Parsing adds the two parts, which can each have a sign, so <c>1:15</c> is two
+/// years and three months.
+/// </remarks>
 [JsonConverter(typeof(JsonStringAgeInMonthsConverter))]
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct AgeInMonths : ISpanFormattable, ISpanParsable<AgeInMonths>, IComparable<AgeInMonths>
@@ -23,7 +27,7 @@ public readonly record struct AgeInMonths : ISpanFormattable, ISpanParsable<AgeI
     public static readonly AgeInMonths Zero;
 
     /// <summary>
-    /// Initialises a new <see cref="AgeInMonths"/> from a number of years and additional months.
+    /// Initializes a new <see cref="AgeInMonths"/> from a number of years and additional months.
     /// </summary>
     /// <exception cref="OverflowException">The total number of months is outside the range of <see cref="int"/>.</exception>
     public AgeInMonths(int years, int months) : this(checked((int)((years * 12L) + months)))
@@ -31,7 +35,7 @@ public readonly record struct AgeInMonths : ISpanFormattable, ISpanParsable<AgeI
     }
 
     /// <summary>
-    /// Initialises a new <see cref="AgeInMonths"/> from a total number of months.
+    /// Initializes a new <see cref="AgeInMonths"/> from a total number of months.
     /// </summary>
     public AgeInMonths(int totalMonths)
     {
@@ -224,25 +228,33 @@ public readonly record struct AgeInMonths : ISpanFormattable, ISpanParsable<AgeI
             : Years.ToString(DefaultFormat, formatProvider) + ":" + Months.ToString(DefaultFormat, formatProvider);
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Returns <see langword="true"/> if <paramref name="left"/> is less than <paramref name="right"/>.
+    /// </summary>
     public static bool operator <(AgeInMonths left, AgeInMonths right)
     {
         return left.CompareTo(right) < 0;
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Returns <see langword="true"/> if <paramref name="left"/> is less than or equal to <paramref name="right"/>.
+    /// </summary>
     public static bool operator <=(AgeInMonths left, AgeInMonths right)
     {
         return left.CompareTo(right) <= 0;
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Returns <see langword="true"/> if <paramref name="left"/> is greater than <paramref name="right"/>.
+    /// </summary>
     public static bool operator >(AgeInMonths left, AgeInMonths right)
     {
         return left.CompareTo(right) > 0;
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Returns <see langword="true"/> if <paramref name="left"/> is greater than or equal to <paramref name="right"/>.
+    /// </summary>
     public static bool operator >=(AgeInMonths left, AgeInMonths right)
     {
         return left.CompareTo(right) >= 0;

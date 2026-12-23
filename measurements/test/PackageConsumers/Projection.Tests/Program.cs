@@ -18,10 +18,10 @@ if (!ratings.CategoryCounts().SequenceEqual([1, 0, 1]) || ratings.Series.Categor
     throw new InvalidOperationException("Category counts or ordinal order changed.");
 }
 
-var colour = Variable.Categorical(new DefinitionId("colour", 1), MeasurementScale.Nominal,
+var color = Variable.Categorical(new DefinitionId("color", 1), MeasurementScale.Nominal,
     new Category<string>("red", "R", "Red"), new Category<string>("blue", "B", "Blue"));
-var colours = MeasuredColumn.Bind<string>(colour, ["B", "B"], "colour");
-if (!colours.Series.IsCategorical || colours.Series.IsOrdinal || !colours.CategoryCounts().SequenceEqual([0, 2]))
+var colors = MeasuredColumn.Bind<string>(color, ["B", "B"], "color");
+if (!colors.Series.IsCategorical || colors.Series.IsOrdinal || !colors.CategoryCounts().SequenceEqual([0, 2]))
 {
     throw new InvalidOperationException("Nominal categories gained an order or lost an unused level.");
 }

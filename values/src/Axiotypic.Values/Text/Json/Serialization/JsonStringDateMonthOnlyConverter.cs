@@ -18,7 +18,7 @@ public class JsonStringDateMonthOnlyConverter : SpanParsableCharWritingJsonConve
     public static readonly JsonStringDateMonthOnlyConverter Default = new();
 
     /// <inheritdoc/>
-    /// <remarks>White space around the value counts towards the limit.</remarks>
+    /// <remarks>White space around the value counts toward the limit.</remarks>
     protected override int MaxCharCountToRead => JsonEscapedValue.MaxPaddedLength;
 
     /// <inheritdoc/>

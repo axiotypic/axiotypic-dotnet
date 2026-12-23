@@ -33,8 +33,8 @@ public readonly struct SeriesValue
     /// the value bits. Required because the natural sentinels of the typed Na wrappers
     /// (e.g. <see cref="NaInt{T}"/>'s <c>T.MaxValue</c>, <see cref="NaFloat{T}"/>'s
     /// <c>NaN</c>) cannot all be represented and round-tripped through the public typed
-    /// constructors of those wrappers — and because <c>NaBool</c>/<c>NaChar</c>/
-    /// <c>NaDateTime</c>/<c>NaDateTimeOffset</c> have no in-band sentinel at all.
+    /// constructors of those wrappers — and because <see cref="NaValue{T}"/> has no
+    /// in-band sentinel at all.
     /// </summary>
     private static readonly object s_naSentinel = new();
 
@@ -176,7 +176,11 @@ public readonly struct SeriesValue
         return new((ulong)value.TotalMilliseconds, null, SeriesDataType.DateTime64);
     }
 
-    /// <summary>Creates a <see cref="SeriesValue"/> wrapping a <see cref="DateTime"/> (ticks-encoded).</summary>
+    /// <summary>Creates a <see cref="SeriesValue"/> wrapping a <see cref="DateTime"/>.</summary>
+    /// <remarks>
+    /// Only the ticks are kept, not the <see cref="DateTimeKind"/>. <see cref="ToDateTime"/> returns them as UTC, so
+    /// convert a local time with <see cref="DateTime.ToUniversalTime"/> first.
+    /// </remarks>
     public static SeriesValue FromDateTime(DateTime value)
     {
         return new((ulong)value.Ticks, null, SeriesDataType.DateTime);
@@ -333,6 +337,10 @@ public readonly struct SeriesValue
     }
 
     /// <summary>Creates a <see cref="SeriesValue"/> wrapping an <see cref="NaValue{T}"/> over <see cref="DateTime"/>.</summary>
+    /// <remarks>
+    /// Only the ticks are kept, not the <see cref="DateTimeKind"/>. <see cref="ToNaDateTime"/> returns them as UTC, so
+    /// convert a local time with <see cref="DateTime.ToUniversalTime"/> first.
+    /// </remarks>
     public static SeriesValue FromNaDateTime(NaValue<DateTime> value)
     {
         return value.IsNa
@@ -756,7 +764,7 @@ public readonly struct SeriesValue
         return _bits != 0;
     }
 
-    /// <summary>Returns the underlying <see cref="DateTime"/> value (UTC kind).</summary>
+    /// <summary>Returns the ticks of the underlying <see cref="DateTime"/> as UTC, whatever kind it had.</summary>
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.DateTime"/>.</exception>
     public DateTime ToDateTime()
     {
@@ -1058,7 +1066,7 @@ public readonly struct SeriesValue
             SeriesDataType.UInt8 => ToUInt8().ToString(CultureInfo.InvariantCulture),
             // Na* numeric branches mirror their non-Na siblings by formatting with
             // CultureInfo.InvariantCulture; NaInt<T>.ToString(format, provider) and
-            // NaFloat<T>.ToString(format, provider) honour IsNa internally and emit
+            // NaFloat<T>.ToString(format, provider) honor IsNa internally and emit
             // NaValue.NaValueLabel themselves.
             SeriesDataType.NaBool => ToNaBoolean().ToString(),
             SeriesDataType.NaChar => ToNaChar().ToString(),

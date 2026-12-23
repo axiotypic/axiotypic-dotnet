@@ -118,7 +118,21 @@ public class WordTests
         Assert.Empty(sentence.Words);
         Assert.Empty(sentence.Comments);
 
+        sentence = JsonSerializer.Deserialize<Sentence>("""{"text":null,"tokens":[],"comments":[]}""")!;
+        Assert.Equal("# sent_id = 1\n# text = \n\n", sentence.ToString());
+
         Assert.Empty(JsonSerializer.Deserialize<Document>("""{"sentences":null}""")!.Sentences);
+    }
+
+    [Theory]
+    [InlineData("""{"text":"a","tokens":[null],"comments":[]}""")]
+    [InlineData("""{"text":"a","tokens":[{"text":"a","words":[null]}],"comments":[]}""")]
+    [InlineData("""{"text":"a","tokens":[],"comments":["# a",null]}""")]
+    public void JsonCollectionsRefuseNullItems(string sentence)
+    {
+        Assert.Throws<ArgumentException>(() => JsonSerializer.Deserialize<Sentence>(sentence));
+        Assert.Throws<ArgumentException>(() => JsonSerializer.Deserialize<Document>($$"""{"sentences":[{{sentence}}]}"""));
+        Assert.Throws<ArgumentException>(() => JsonSerializer.Deserialize<Document>("""{"sentences":[null]}"""));
     }
 
     [Theory]
@@ -143,5 +157,17 @@ public class WordTests
     {
         var word = Word.Parse(EmptyRow, CultureInfo.InvariantCulture);
         Assert.Throws<ArgumentOutOfRangeException>(() => word with { Index = index });
+    }
+
+    [Theory]
+    [InlineData("1\tword\tword\tNOUN\t_\t_\tx\troot\t_\t_", "Cannot parse Word. HEAD 'x' is not valid.")]
+    [InlineData("1\tword", "Cannot parse Word. Expected 10 columns separated by tabs, but found 2.")]
+    [InlineData("", "Cannot parse Word. Expected 10 columns separated by tabs, but found 1.")]
+    [InlineData(EmptyRow + "\n", "Cannot parse Word. A word has one row, without a line break.")]
+    [InlineData(EmptyRow + "\r\n", "Cannot parse Word. A word has one row, without a line break.")]
+    [InlineData(EmptyRow + "\n" + EmptyRow, "Cannot parse Word. A word has one row, without a line break.")]
+    public void ParseSaysWhyTheRowIsNotValid(string row, string message)
+    {
+        Assert.Equal(message, Assert.Throws<FormatException>(() => Word.Parse(row, CultureInfo.InvariantCulture)).Message);
     }
 }

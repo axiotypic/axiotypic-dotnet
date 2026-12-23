@@ -15,7 +15,7 @@ namespace Axiotypic.Numerics;
 /// <b>[Experimental]</b> A matrix of numbers.
 /// </summary>
 /// <remarks>This is an <b>experimental</b> exploration of a matrix type implemented over
-/// <see cref="Memory2D{T}"/> and utilising <see cref="TensorPrimitives"/>.
+/// <see cref="Memory2D{T}"/> and utilizing <see cref="TensorPrimitives"/>.
 /// </remarks>
 public readonly struct NumericMatrix<T> : IEquatable<NumericMatrix<T>>
     where T : struct, INumber<T>
@@ -25,7 +25,7 @@ public readonly struct NumericMatrix<T> : IEquatable<NumericMatrix<T>>
     /// <summary>The shared empty matrix.</summary>
     public static readonly NumericMatrix<T> Empty;
 
-    /// <summary>Creates a matrix of the given dimensions backed by a fresh <c>T[rows*columns]</c>, zero-initialised.</summary>
+    /// <summary>Creates a matrix of the given dimensions backed by a fresh <c>T[rows*columns]</c>, zero-initialized.</summary>
     public NumericMatrix(int rows, int columns) : this(CreateMemory(rows, columns))
     {
     }

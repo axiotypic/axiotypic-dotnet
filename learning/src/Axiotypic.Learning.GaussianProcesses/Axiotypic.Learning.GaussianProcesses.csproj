@@ -6,6 +6,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Axiotypic.Learning.GaussianProcesses.Tests" />
     <ProjectReference Include="../Axiotypic.Learning/Axiotypic.Learning.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics.GaussianProcesses/Axiotypic.Numerics.GaussianProcesses.csproj" />
   </ItemGroup>

@@ -2,21 +2,13 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
-using Axiotypic.Values.Primitives;
 
 namespace Axiotypic.Globalization.Tests;
 
 public class CountryCode3Tests
 {
-    [Theory]
-    [MemberData(nameof(OfficiallyAssignedAlpha3Codes))]
-    public void TryFromValue_succeeds_for_officially_assigned(AsciiChar3 code)
-    {
-        Assert.True(CountryCode3.TryFromValue(code, out _));
-    }
-
     [Fact]
-    public void NormalisesLowerCaseAndRejectsUnassignedCodes()
+    public void NormalizesLowerCaseAndRejectsUnassignedCodes()
     {
         Assert.Equal(CountryCode3.UnitedKingdom, CountryCode3.ParseInvariant("gbr"));
         Assert.False(CountryCode3.TryParse("ZZZ", CultureInfo.InvariantCulture, out _));
@@ -39,9 +31,12 @@ public class CountryCode3Tests
     [Fact]
     public void AssignedCodesMatchIso3166()
     {
+        var expected = AssignedCodes.Split(' ');
+
         Assert.Equal(
-            AssignedCodes.Split(' '),
+            expected,
             IsoCountryCodes.OfficiallyAssignedAlpha3Ascii.Select(code => code.ToString()).Order(StringComparer.Ordinal));
+        Assert.All(expected, code => Assert.Equal(code, CountryCode3.ParseInvariant(code).ToString()));
     }
 
     [Fact]
@@ -54,16 +49,14 @@ public class CountryCode3Tests
         Assert.Equal(v1, v3);
     }
 
-    public static TheoryData<AsciiChar3> OfficiallyAssignedAlpha3Codes
+    [Fact]
+    public void Default_ThrowsWhenRead()
     {
-        get
-        {
-            var data = new TheoryData<AsciiChar3>();
-            foreach (var code in IsoCountryCodes.OfficiallyAssignedAlpha3Ascii)
-            {
-                data.Add(code);
-            }
-            return data;
-        }
+        var code = default(CountryCode3);
+
+        _ = Assert.Throws<InvalidOperationException>(() => code.ToString());
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(code));
+        Assert.Equal(default, code);
+        Assert.NotEqual(CountryCode3.UnitedKingdom, code);
     }
 }

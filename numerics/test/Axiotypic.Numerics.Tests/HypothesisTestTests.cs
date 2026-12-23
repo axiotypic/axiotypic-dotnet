@@ -326,7 +326,7 @@ public sealed class HypothesisTestTests
                     0.0);
             }
 
-            // A third to 28 digits differs from the nearest double, and large neighbouring integers share one.
+            // A third to 28 digits differs from the nearest double, and large neighboring integers share one.
             var thirds = Enumerable.Repeat(1m / 3m, count).ToArray();
             var moreThirds = Enumerable.Repeat(1m / 3m, count + 1).ToArray();
             var whole = Enumerable.Repeat(long.MaxValue - 1, count).ToArray();

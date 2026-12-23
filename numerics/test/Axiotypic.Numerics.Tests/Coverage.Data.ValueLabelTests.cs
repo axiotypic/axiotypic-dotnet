@@ -248,7 +248,7 @@ public class CoverageDataValueLabelCollectionTests
     }
 
     [Fact]
-    public void ANullValue_CannotBeLabelled()
+    public void ANullValue_CannotBeLabeled()
     {
         var collection = new ValueLabelCollection<string>();
 

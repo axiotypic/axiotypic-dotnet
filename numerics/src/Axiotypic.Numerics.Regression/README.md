@@ -206,7 +206,7 @@ var wald = fit.WaldTest(Contrast.ForTerm(group).EqualTo());
 The mean count is exposure times exp(Xβ). For a unit change in x at fixed g, exp(βₓ)
 is the rate ratio. Supply new positive exposures when predicting. The log link uses
 the same iteration and convergence controls as logistic regression. A separating direction
-can send fitted counts for some zero rows towards zero while keeping all positive rows fixed.
+can send fitted counts for some zero rows toward zero while keeping all positive rows fixed.
 Inspect `Status` before using estimates. Poisson dispersion is fixed at one.
 
 Both count fits expose `PearsonResiduals`, `DevianceResiduals` and `Leverage`. The first use
@@ -572,10 +572,10 @@ use the original units.
 
 ### Sparse mixed-model factorization
 
-`GeneralizedLinearMixedModel.Fit` selects a sparse Cholesky factor when there are at least 128
-observed group coordinates and more group coordinates than population coefficients. Smaller
-systems use the dense factor. A group with an intercept and a slope contributes two coordinates.
-Override this choice to compare fits or account for the structure of a crossed design.
+`GeneralizedLinearMixedModel.Fit` selects a sparse Cholesky factor when there are more observed
+group coordinates than population coefficients, and the dense factor otherwise. A group with an
+intercept and a slope contributes two coordinates. Override this choice to compare fits or
+account for the structure of a crossed design.
 
 ```csharp
 var sparse = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFactorization.Sparse);
@@ -596,7 +596,9 @@ The optional Kenward-Roger adjustment separately forms dense group projections.
 
 Extremely large or small values can still overflow or underflow
 when forming cross products or expressing variances in the original units. If a group mode or
-covariance overflows, the fit returns `NotConverged` and withholds the estimates.
+covariance overflows, the fit returns `NotConverged` and withholds the estimates. It does the same
+when nearly collinear predictors leave the population coefficients or their covariance to rounding
+error. Center a predictor that lies far from zero, such as a year or a timestamp, before adding its powers.
 
 - Inspect `Status` before accessing estimates. Missing rows, rank failures, separation and
   non-convergence withhold estimates. The solver requires at least two observed groups per block.

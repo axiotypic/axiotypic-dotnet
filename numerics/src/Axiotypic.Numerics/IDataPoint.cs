@@ -6,7 +6,7 @@ using System.Numerics;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// A point in two-dimensional space, parameterised by the numeric type
+/// A point in two-dimensional space, parameterized by the numeric type
 /// of its coordinates.
 /// </summary>
 /// <typeparam name="T">The numeric type used for both coordinates.</typeparam>

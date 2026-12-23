@@ -26,7 +26,7 @@ public sealed class ReadOnlyAttributeValueCollectionToStringConverter : ValueCon
         value => Snapshot(value));
 
     /// <summary>
-    /// Initialises a new instance of the <see cref="ReadOnlyAttributeValueCollectionToStringConverter"/> class.
+    /// Initializes a new instance of the <see cref="ReadOnlyAttributeValueCollectionToStringConverter"/> class.
     /// </summary>
     public ReadOnlyAttributeValueCollectionToStringConverter() : base(v => ConvertTo(v), v => ConvertFrom(v))
     {

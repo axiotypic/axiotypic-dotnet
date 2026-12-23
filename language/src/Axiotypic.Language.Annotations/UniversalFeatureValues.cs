@@ -6,9 +6,10 @@ using Axiotypic.Values;
 namespace Axiotypic.Language.Annotations;
 
 /// <summary>
-/// Provides standard values for universal morphological features
+/// Common values of some universal morphological features
 /// (<see href="https://universaldependencies.org/u/feat/index.html"/>).
 /// </summary>
+/// <remarks>For any other value, create an <see cref="AlphaNumericCode"/>.</remarks>
 public static class UniversalFeatureValues
 {
     /// <summary>

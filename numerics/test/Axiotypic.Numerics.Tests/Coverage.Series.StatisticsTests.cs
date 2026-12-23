@@ -212,7 +212,7 @@ public sealed class SeriesStatisticsCoverageTests
     }
 
     [Fact]
-    public void Median_MeanOfTwoIntegers_TruncatesTowardsZero()
+    public void Median_MeanOfTwoIntegers_TruncatesTowardZero()
     {
         Assert.Equal(2, SpanPrimitives.Median<int>([2, 3]));
         Assert.Equal(4, SpanPrimitives.Median<int>([3, 6]));
@@ -445,7 +445,7 @@ public sealed class SeriesStatisticsCoverageTests
     }
 
     [Fact]
-    public void Quantiles_BetweenEqualNeighbours_IsThatValue()
+    public void Quantiles_BetweenEqualNeighbors_IsThatValue()
     {
         // Sorted: 2, 2, 2, 5. The cut points sit at 1.75, 2.5 and 3.25 (one-based).
         Assert.Equal([2.0, 2.0, 2.75], Series.Create([5.0, 2.0, 2.0, 2.0]).Quantiles());

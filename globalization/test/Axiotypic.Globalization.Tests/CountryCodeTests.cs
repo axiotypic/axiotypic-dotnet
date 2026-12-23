@@ -1,25 +1,39 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text;
 using System.Text.Json;
+using Axiotypic.Globalization.Text.Json;
 using Axiotypic.Values.Primitives;
 
 namespace Axiotypic.Globalization.Tests;
 
 public class CountryCodeTests
 {
-    [Theory]
-    [MemberData(nameof(OfficiallyAssignedAlpha2Codes))]
-    public void TryFromValue_succeeds_for_officially_assigned(AsciiChar2 code)
+    // Compared with codes listed here, apart from the library's own tables, so that an extra or missing code fails.
+    [Fact]
+    public void OfficiallyAssignedCodesMatchIso3166()
     {
-        Assert.True(CountryCode.TryFromValue(code, out _));
+        Assert.Equal(
+            s_validCountryCodes,
+            IsoCountryCodes.OfficiallyAssignedAlpha2Ascii.Select(code => code.ToString()).Order(StringComparer.Ordinal));
     }
 
-    [Theory]
-    [MemberData(nameof(UserAssignedAlpha2Codes))]
-    public void TryFromValue_succeeds_for_user_assigned(AsciiChar2 code)
+    [Fact]
+    public void UserAssignedCodesMatchIso3166()
     {
-        Assert.True(CountryCode.TryFromValue(code, out _));
+        // ISO 3166-1 leaves AA, QM to QZ, XA to XZ and ZZ to users.
+        string[] expected = ["AA", .. Codes('Q', 'M'), .. Codes('X', 'A'), "ZZ"];
+
+        Assert.Equal(
+            expected,
+            IsoCountryCodes.UserAssignedAlpha2Ascii.Select(code => code.ToString()).Order(StringComparer.Ordinal));
+        Assert.All(expected, code => Assert.Equal(code, CountryCode.ParseInvariant(code).ToString()));
+
+        static IEnumerable<string> Codes(char first, char start)
+        {
+            return Enumerable.Range(start, 'Z' - start + 1).Select(second => $"{first}{(char)second}");
+        }
     }
 
     [Fact]
@@ -43,6 +57,17 @@ public class CountryCodeTests
     }
 
     [Fact]
+    public void CanBeAJsonPropertyNameWithItsStringConverterInTheOptions()
+    {
+        var options = new JsonSerializerOptions { Converters = { JsonStringCountryCodeConverter.Default } };
+        var names = new Dictionary<CountryCode, string> { [CountryCode.UnitedKingdom] = "United Kingdom" };
+        var json = JsonSerializer.Serialize(names, options);
+        Assert.Equal("""{"GB":"United Kingdom"}""", json);
+        Assert.Equal(names, JsonSerializer.Deserialize<Dictionary<CountryCode, string>>(json, options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Dictionary<CountryCode, string>>("""{"JJ":""}""", options));
+    }
+
+    [Fact]
     public void ReadsTwoEscapedLetters()
     {
         Assert.Equal(CountryCode.UnitedKingdom, JsonSerializer.Deserialize<CountryCode>("\"\\u0067\\u0062\""));
@@ -57,6 +82,25 @@ public class CountryCodeTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheStringConverterRejectsLongTextWithoutCopyingIt(bool asPropertyName)
+    {
+        var text = new string('A', 1 << 20);
+        var json = Encoding.UTF8.GetBytes(asPropertyName ? $$"""{"{{text}}":0}""" : $"\"{text}\"");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        _ = Assert.Throws<JsonException>(() =>
+        {
+            var reader = new Utf8JsonReader(json);
+            _ = reader.Read();
+            return asPropertyName && reader.Read()
+                ? JsonStringCountryCodeConverter.Default.ReadAsPropertyName(ref reader, typeof(CountryCode), JsonSerializerOptions.Default)
+                : JsonStringCountryCodeConverter.Default.Read(ref reader, typeof(CountryCode), JsonSerializerOptions.Default);
+        });
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1 << 17);
+    }
+
+    [Theory]
     [InlineData("\"\\u0047BX\"")]
     [InlineData("\"JJ\"")] // well-formed but unassigned
     [InlineData("\"USA\"")]
@@ -64,34 +108,6 @@ public class CountryCodeTests
     public void Deserialize_with_invalid_code_throws_JsonException(string json)
     {
         _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<CountryCode>(json));
-    }
-
-    public static TheoryData<AsciiChar2> OfficiallyAssignedAlpha2Codes
-    {
-        get
-        {
-            var data = new TheoryData<AsciiChar2>();
-            foreach (var code in IsoCountryCodes.OfficiallyAssignedAlpha2Ascii)
-            {
-                data.Add(code);
-            }
-
-            return data;
-        }
-    }
-
-    public static TheoryData<AsciiChar2> UserAssignedAlpha2Codes
-    {
-        get
-        {
-            var data = new TheoryData<AsciiChar2>();
-            foreach (var code in IsoCountryCodes.UserAssignedAlpha2Ascii)
-            {
-                data.Add(code);
-            }
-
-            return data;
-        }
     }
 
     [Fact]
@@ -133,6 +149,21 @@ public class CountryCodeTests
 
         Assert.False(result);
         Assert.Equal(0, charsWritten);
+    }
+
+    [Fact]
+    public void Default_ThrowsWhenRead()
+    {
+        var code = default(CountryCode);
+
+        _ = Assert.Throws<InvalidOperationException>(() => code.ToString());
+        _ = Assert.Throws<InvalidOperationException>(() => code.ToStringLower());
+        _ = Assert.Throws<InvalidOperationException>(() => code.ToStringUpper());
+        _ = Assert.Throws<InvalidOperationException>(() => code.ToCharArray());
+        _ = Assert.Throws<InvalidOperationException>(() => code.ToAsciiChar2());
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(code));
+        Assert.Equal(default, code);
+        Assert.NotEqual(CountryCode.UnitedKingdom, code);
     }
 
     [Fact]

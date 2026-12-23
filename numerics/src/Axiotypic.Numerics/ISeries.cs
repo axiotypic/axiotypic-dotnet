@@ -5,7 +5,7 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// A serializable, contiguous sequence of values of known length and data type.
-/// Optionally named, labelled or categorised for use with a <see cref="DataFrame"/>.
+/// Optionally named, labeled or categorized for use with a <see cref="DataFrame"/>.
 /// </summary>
 public interface ISeries : IReadOnlySeries
 {

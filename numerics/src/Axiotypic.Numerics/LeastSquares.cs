@@ -102,7 +102,7 @@ public sealed class LeastSquares
                 column[i] = DenseMatrix.Read(design[i, j - first], name);
             }
 
-            var scale = new SampleCentre<double, double>(column, aboutZero: !includeIntercept);
+            var scale = new SampleCenter<double, double>(column, aboutZero: !includeIntercept);
             // The penalty row participates in scaling, but not in the origin shift.
             var exponent = scale.Exponent;
             if (!penaltyRoots.IsEmpty)
@@ -309,7 +309,7 @@ public sealed class LeastSquares
             }
         }
 
-        var scale = new SampleCentre<double, double>(fitted.AsSpan(0, _observations), aboutZero: !_intercept);
+        var scale = new SampleCenter<double, double>(fitted.AsSpan(0, _observations), aboutZero: !_intercept);
         // If one scale could erase an observation, use linearity in the response.
         // Keep the two solutions separate through prediction and residual evaluation.
         var split = scale.Origin == 0 && scale.Exponent - Math.ILogB(smallest) > 900;

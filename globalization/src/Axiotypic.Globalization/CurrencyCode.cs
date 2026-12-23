@@ -15,9 +15,11 @@ namespace Axiotypic.Globalization;
 /// <remarks>
 /// Parsing accepts the codes in the current ISO 4217 list. It also accepts ANG, BGN, SLL and ZWL, which ISO has
 /// withdrawn, so that older data can still be read. <see cref="CurrencyInfo.IsWithdrawn"/> tells them apart.
+/// An instance created with <see langword="default"/> holds no code. Formatting, serializing or converting it throws
+/// an <see cref="InvalidOperationException"/>. Compare a value with <see langword="default"/> to test for one.
 /// </remarks>
 [StructLayout(LayoutKind.Sequential)]
-[ComparableValue]
+[ComparableValue(RejectDefault = true)]
 [JsonConverter(typeof(JsonUtf8SpanSerializableValueConverter<CurrencyCode, AsciiChar3>))]
 public readonly partial struct CurrencyCode
     : IComparableValue<CurrencyCode, AsciiChar3>,

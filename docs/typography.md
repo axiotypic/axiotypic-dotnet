@@ -6,11 +6,12 @@ can decide where to wrap or align text without a surface. A formatter can examin
 coverage without drawing. [Drawing.Text](drawing.md#text-bridge) is the first renderer integration.
 See the [family plan](drawing-typography-plan.md) for the dependency boundary and the
 [provider evaluation](typography-evaluation.md) for measured results and the replay script.
-The [production plan](typography-production-plan.md) proposes the [hybrid implementation](typography-hybrid/README.md).
-Use OpenFontSharp for supplied faces, the [forked SharpAstro subset](typography-upstream.md)
-for lookup execution and Meziantou for Unicode. Keep these behind internal adapters so the
-same C# and F# contracts survive a provider change. See the [shaping workstreams](typography-shaping-work.md)
-for supported inputs, known differences and acceptance tests.
+The accepted [production plan](typography-production-plan.md) builds on the [hybrid prototype](typography-hybrid/README.md).
+Use [our own reader](typography-shaping-comparison.md#result-of-the-reader-trial) for supplied
+faces, the [forked SharpAstro subset](typography-upstream.md) for lookup execution and Meziantou
+for Unicode. Keep them internal so the same C# and F# contracts survive a change of component.
+See the [shaping workstreams](typography-shaping-work.md) for supported inputs, known differences
+and acceptance tests.
 
 ## First independent use
 
@@ -162,9 +163,9 @@ Use this as a test for double scaling, wrong origin, lost negative bearings and 
 ### Font loading
 
 Begin with a static, horizontal [OpenType face](https://learn.microsoft.com/en-us/typography/opentype/spec/otff)
-containing TrueType outlines. Use [OpenFontSharp in Unicode mode](typography-evaluation.md#reading-fonts-and-outlines)
-for coverage, metrics and outline lookup. Keep one owned byte snapshot, skip the reader's
-advanced layout group and supply GSUB, GPOS and GDEF slices to the adapted executor.
+containing TrueType outlines. Use [our own reader](typography-shaping-comparison.md#result-of-the-reader-trial)
+for coverage, metrics and outline lookup. Keep one owned byte snapshot and supply its GSUB, GPOS
+and GDEF slices to the adapted executor.
 Verify concurrent use and lifetime after stream disposal. Keep platform font managers out
 of this path.
 
@@ -211,8 +212,8 @@ Use the following checks to qualify the reader and its input limits.
 5. **Shape.** Apply the relevant script model and
    [OpenType layout](https://learn.microsoft.com/en-us/typography/opentype/spec/ttochap1) features.
    Preserve substitution and positioning results including glyph class, cluster spans, advances
-   and offsets. Add each executor advance delta to the substituted glyph's OpenFontSharp
-   horizontal advance. Convert to logical units once. Apply legacy kerning only where appropriate
+   and offsets. Add each executor advance delta to the substituted glyph's horizontal
+   advance. Convert to logical units once. Apply legacy kerning only where appropriate
    and never count the same pair twice. Arabic joining and Indic reordering require their own
    verified shaping coverage.
 6. **Compose lines.** Start with a single line and reject hard breaks. Later, take break

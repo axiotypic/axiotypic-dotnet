@@ -157,8 +157,11 @@ the design numerically rank deficient, in which case creation throws
 double range cause `OverflowException`. A local origin protects small
 derivatives when the observations have a large common offset. When nonzero
 samples in a window span more than 26 powers of two, the centered filter
-accumulates products of the original samples and weights exactly. This can
-allocate integer storage and preserves small terms when large samples cancel.
+uses the original samples instead. It first adds or subtracts the two samples
+at equal distances from the center, so large ones that cancel leave no error.
+A compensated sum then loses less than the rounding of the weights. Only
+magnitudes so extreme that a product might overflow or underflow need an exact
+sum, which can allocate integer storage.
 
 For window length w and p polynomial coefficients, creation takes O(w p²)
 time and O(w p) storage. Filtering n samples takes O(n w) time and O(w)

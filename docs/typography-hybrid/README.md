@@ -5,7 +5,8 @@ selection layer can choose a script, language system and features. SharpAstro's 
 lookup code can then perform substitution, positioning and Arabic joining without dependencies
 on the SharpAstro graphics packages.
 
-**The [production plan](../typography-production-plan.md) proposes this approach.** See the
+**The [production plan](../typography-production-plan.md) follows this approach, with [our own
+reader](../typography-shaping-comparison.md#result-of-the-reader-trial) in place of OpenFontSharp.** See the
 [rules for owning the fork](../typography-upstream.md) and [shaping case register](../typography-shaping-work.md).
 The [deployment comparison](../typography-shaping-comparison.md#what-ships-in-a-text-client)
 shows that fewer dependencies do not guarantee a smaller trimmed application.
@@ -200,11 +201,8 @@ as structured diagnostics. The fixture string syntax and exception policy are in
   feature stages or reordering. Keep Indic support out of the initial claims. The original
   helpers use Unicode 17 data. The [Unicode 18 variant](Unicode18.cs) delegates mirroring,
   combining class and joining to Meziantou. The replay also switches mark classification.
-* **Maintenance.** Maintain a pinned subset with upstream provenance, license notices, a
-  reviewed change set and differential tests on every update. Preserve the upstream MIT
-  notice and review [OpenFontSharp's imported-code notices](https://github.com/SmithSoft-Studios/OpenFontSharp/blob/4f4cc6a48b0c32cb251794776ad27bec01b57030/LICENSE.md)
-  and generated Unicode data notices. Keep the public solution independent of downloaded
-  source trees.
+* **Maintenance.** Production forks the source once and then owns it. The
+  [fork policy](../typography-upstream.md) covers provenance, notices and later upstream fixes.
 * **Release checks.** Expand tests to language systems without defaults, required feature
   conflicts, alternate language candidates, mark attachment, absent glyphs and fallback
   across fonts. Add text-to-outline tests for both exporters, cold concurrent access,

@@ -21,45 +21,45 @@ public class UnitOfVolumeTests
     // ------------------------------------------------------------------
 
     [Fact]
-    public void CubicMetre_has_expected_properties()
+    public void CubicMeter_has_expected_properties()
     {
-        Assert.Equal("cubic metre", UnitOfVolume.CubicMetre.Name);
-        Assert.Equal("m³", UnitOfVolume.CubicMetre.Abbreviation);
+        Assert.Equal("cubic meter", UnitOfVolume.CubicMeter.Name);
+        Assert.Equal("m³", UnitOfVolume.CubicMeter.Abbreviation);
     }
 
     [Fact]
-    public void CubicCentimetre_has_expected_properties()
+    public void CubicCentimeter_has_expected_properties()
     {
-        Assert.Equal("cubic centimetre", UnitOfVolume.CubicCentimetre.Name);
-        Assert.Equal("cm³", UnitOfVolume.CubicCentimetre.Abbreviation);
+        Assert.Equal("cubic centimeter", UnitOfVolume.CubicCentimeter.Name);
+        Assert.Equal("cm³", UnitOfVolume.CubicCentimeter.Abbreviation);
     }
 
     [Fact]
-    public void CubicMillimetre_has_expected_properties()
+    public void CubicMillimeter_has_expected_properties()
     {
-        Assert.Equal("cubic millimetre", UnitOfVolume.CubicMillimetre.Name);
-        Assert.Equal("mm³", UnitOfVolume.CubicMillimetre.Abbreviation);
+        Assert.Equal("cubic millimeter", UnitOfVolume.CubicMillimeter.Name);
+        Assert.Equal("mm³", UnitOfVolume.CubicMillimeter.Abbreviation);
     }
 
     [Fact]
-    public void Litre_has_expected_properties()
+    public void Liter_has_expected_properties()
     {
-        Assert.Equal("litre", UnitOfVolume.Litre.Name);
-        Assert.Equal("L", UnitOfVolume.Litre.Abbreviation);
+        Assert.Equal("liter", UnitOfVolume.Liter.Name);
+        Assert.Equal("L", UnitOfVolume.Liter.Abbreviation);
     }
 
     [Fact]
-    public void Millilitre_has_expected_properties()
+    public void Milliliter_has_expected_properties()
     {
-        Assert.Equal("millilitre", UnitOfVolume.Millilitre.Name);
-        Assert.Equal("mL", UnitOfVolume.Millilitre.Abbreviation);
+        Assert.Equal("milliliter", UnitOfVolume.Milliliter.Name);
+        Assert.Equal("mL", UnitOfVolume.Milliliter.Abbreviation);
     }
 
     [Fact]
-    public void Microlitre_has_expected_properties()
+    public void Microliter_has_expected_properties()
     {
-        Assert.Equal("microlitre", UnitOfVolume.Microlitre.Name);
-        Assert.Equal("μL", UnitOfVolume.Microlitre.Abbreviation);
+        Assert.Equal("microliter", UnitOfVolume.Microliter.Name);
+        Assert.Equal("μL", UnitOfVolume.Microliter.Abbreviation);
     }
 
     // ------------------------------------------------------------------
@@ -67,10 +67,10 @@ public class UnitOfVolumeTests
     // ------------------------------------------------------------------
 
     [Fact]
-    public void BaseUnitOfMeasure_is_microlitre()
+    public void BaseUnitOfMeasure_is_microliter()
     {
-        Assert.Same(UnitOfVolume.Microlitre, UnitOfVolume.CubicMetre.BaseUnitOfMeasure);
-        Assert.Same(UnitOfVolume.Microlitre, UnitOfVolume.Litre.BaseUnitOfMeasure);
+        Assert.Same(UnitOfVolume.Microliter, UnitOfVolume.CubicMeter.BaseUnitOfMeasure);
+        Assert.Same(UnitOfVolume.Microliter, UnitOfVolume.Liter.BaseUnitOfMeasure);
     }
 
     // ------------------------------------------------------------------
@@ -80,20 +80,20 @@ public class UnitOfVolumeTests
     [Fact]
     public void Same_instance_is_equal()
     {
-        Assert.True(UnitOfVolume.Litre.Equals(UnitOfVolume.Litre));
+        Assert.True(UnitOfVolume.Liter.Equals(UnitOfVolume.Liter));
     }
 
     [Fact]
     public void Different_units_are_not_equal()
     {
-        Assert.False(UnitOfVolume.Litre.Equals(UnitOfVolume.Millilitre));
+        Assert.False(UnitOfVolume.Liter.Equals(UnitOfVolume.Milliliter));
     }
 
     [Fact]
-    public void Millilitre_and_CubicCentimetre_have_same_base_units()
+    public void Milliliter_and_CubicCentimeter_have_same_base_units()
     {
         // Both have base units of 1000.0 but different names/abbreviations
-        Assert.Equal(UnitOfVolume.Millilitre.BaseUnits, UnitOfVolume.CubicCentimetre.BaseUnits);
+        Assert.Equal(UnitOfVolume.Milliliter.BaseUnits, UnitOfVolume.CubicCentimeter.BaseUnits);
     }
 
     // ------------------------------------------------------------------
@@ -107,9 +107,9 @@ public class UnitOfVolumeTests
     [InlineData("cubic metre")]
     [InlineData("cubic meter")]
     [InlineData("Cubic Metre")]
-    public void Parse_cubic_metre(string input)
+    public void Parse_cubic_meter(string input)
     {
-        Assert.Same(UnitOfVolume.CubicMetre, UnitOfVolume.Parse(input));
+        Assert.Same(UnitOfVolume.CubicMeter, UnitOfVolume.Parse(input));
     }
 
     [Theory]
@@ -119,9 +119,9 @@ public class UnitOfVolumeTests
     [InlineData("cbcm")]
     [InlineData("cubic centimetre")]
     [InlineData("cubic centimeter")]
-    public void Parse_cubic_centimetre(string input)
+    public void Parse_cubic_centimeter(string input)
     {
-        Assert.Same(UnitOfVolume.CubicCentimetre, UnitOfVolume.Parse(input));
+        Assert.Same(UnitOfVolume.CubicCentimeter, UnitOfVolume.Parse(input));
     }
 
     [Theory]
@@ -129,9 +129,9 @@ public class UnitOfVolumeTests
     [InlineData("l")]
     [InlineData("litre")]
     [InlineData("liter")]
-    public void Parse_litre(string input)
+    public void Parse_liter(string input)
     {
-        Assert.Same(UnitOfVolume.Litre, UnitOfVolume.Parse(input));
+        Assert.Same(UnitOfVolume.Liter, UnitOfVolume.Parse(input));
     }
 
     [Theory]
@@ -140,9 +140,9 @@ public class UnitOfVolumeTests
     [InlineData("millilitre")]
     [InlineData("milliliter")]
     [InlineData("MILLILITRE")]
-    public void Parse_millilitre(string input)
+    public void Parse_milliliter(string input)
     {
-        Assert.Same(UnitOfVolume.Millilitre, UnitOfVolume.Parse(input));
+        Assert.Same(UnitOfVolume.Milliliter, UnitOfVolume.Parse(input));
     }
 
     [Theory]
@@ -151,9 +151,9 @@ public class UnitOfVolumeTests
     [InlineData("cbmm")]
     [InlineData("cubic millimetre")]
     [InlineData("cubic millimeter")]
-    public void Parse_cubic_millimetre(string input)
+    public void Parse_cubic_millimeter(string input)
     {
-        Assert.Same(UnitOfVolume.CubicMillimetre, UnitOfVolume.Parse(input));
+        Assert.Same(UnitOfVolume.CubicMillimeter, UnitOfVolume.Parse(input));
     }
 
     [Theory]
@@ -165,17 +165,17 @@ public class UnitOfVolumeTests
     [InlineData("ul")]
     [InlineData("microlitre")]
     [InlineData("microliter")]
-    public void Parse_microlitre(string input)
+    public void Parse_microliter(string input)
     {
-        Assert.Same(UnitOfVolume.Microlitre, UnitOfVolume.Parse(input));
+        Assert.Same(UnitOfVolume.Microliter, UnitOfVolume.Parse(input));
     }
 
     [Fact]
     public void CompareTo_OrdersByBaseUnits()
     {
-        Assert.True(UnitOfVolume.Microlitre.CompareTo(UnitOfVolume.Millilitre) < 0);
-        Assert.True(UnitOfVolume.Millilitre.CompareTo(UnitOfVolume.Litre) < 0);
-        Assert.True(UnitOfVolume.Litre.CompareTo(UnitOfVolume.CubicMetre) < 0);
+        Assert.True(UnitOfVolume.Microliter.CompareTo(UnitOfVolume.Milliliter) < 0);
+        Assert.True(UnitOfVolume.Milliliter.CompareTo(UnitOfVolume.Liter) < 0);
+        Assert.True(UnitOfVolume.Liter.CompareTo(UnitOfVolume.CubicMeter) < 0);
     }
 
     [Fact]
@@ -187,7 +187,7 @@ public class UnitOfVolumeTests
         Assert.NotEqual(litre, liter);
         Assert.True(litre.CompareTo(liter) > 0);
         Assert.True(liter.CompareTo(litre) < 0);
-        Assert.Equal(0, litre.CompareTo(UnitOfVolume.Litre));
+        Assert.Equal(0, liter.CompareTo(UnitOfVolume.Liter));
     }
 
     [Fact]
@@ -212,9 +212,9 @@ public class UnitOfVolumeTests
     public void TryParse_returns_the_unit_that_Parse_returns()
     {
         Assert.True(UnitOfVolume.TryParse(" cm3 ", out var fromString));
-        Assert.Same(UnitOfVolume.CubicCentimetre, fromString);
-        Assert.True(UnitOfVolume.TryParse("2 Cubic Metre".AsSpan(2), out var fromSpan));
-        Assert.Same(UnitOfVolume.CubicMetre, fromSpan);
+        Assert.Same(UnitOfVolume.CubicCentimeter, fromString);
+        Assert.True(UnitOfVolume.TryParse("2 Cubic Meter".AsSpan(2), out var fromSpan));
+        Assert.Same(UnitOfVolume.CubicMeter, fromSpan);
     }
 
     [Theory]
@@ -229,7 +229,7 @@ public class UnitOfVolumeTests
         Assert.Null(unit);
     }
 
-    // In a symbol, "M" is mega and "m" is milli or metre.
+    // In a symbol, "M" is mega and "m" is milli or meter.
     [Theory]
     [InlineData("ML")]
     [InlineData("Ml")]
@@ -246,27 +246,49 @@ public class UnitOfVolumeTests
     [Fact]
     public void Parse_trims_whitespace()
     {
-        Assert.Same(UnitOfVolume.Litre, UnitOfVolume.Parse("  L  "));
+        Assert.Same(UnitOfVolume.Liter, UnitOfVolume.Parse("  L  "));
     }
 
     // ------------------------------------------------------------------
     //  Hashing
     // ------------------------------------------------------------------
 
+    // The hashes that 0.20.0 gave. They can be stored, so they must not change.
+    [Theory]
+    [InlineData("m³", 0x4ac1fbeec2d909deUL)]
+    [InlineData("cm³", 0x9bf76a29c2400e76UL)]
+    [InlineData("mm³", 0xb4d1d099a71f13ebUL)]
+    [InlineData("L", 0x0c206853d2784fd3UL)]
+    [InlineData("mL", 0xa29cf902eeb9786cUL)]
+    [InlineData("μL", 0x50de421a9f0e4f7dUL)]
+    public void Repeatable_hashes_do_not_change_between_releases(string abbreviation, ulong expected)
+    {
+        var unit = UnitOfVolume.Parse(abbreviation);
+
+        Assert.Equal(expected, unit.GetRepeatableHashCode());
+        Assert.Equal(expected, new UnitOfVolume(unit.BaseUnits, unit.Name, unit.Abbreviation).GetRepeatableHashCode());
+    }
+
+    [Fact]
+    public void GetRepeatableHashCode_of_a_custom_unit_uses_its_own_name()
+    {
+        Assert.Equal(0x35050a55a1c60e60UL, new UnitOfVolume(1e8, "hectolitre", "hL").GetRepeatableHashCode());
+    }
+
     [Fact]
     public void GetRepeatableHashCode_same_unit_same_hash()
     {
         Assert.Equal(
-            UnitOfVolume.Litre.GetRepeatableHashCode(),
-            UnitOfVolume.Litre.GetRepeatableHashCode());
+            UnitOfVolume.Liter.GetRepeatableHashCode(),
+            UnitOfVolume.Liter.GetRepeatableHashCode());
     }
 
     [Fact]
     public void GetRepeatableHashCode_different_units_differ()
     {
         Assert.NotEqual(
-            UnitOfVolume.Litre.GetRepeatableHashCode(),
-            UnitOfVolume.Millilitre.GetRepeatableHashCode());
+            UnitOfVolume.Liter.GetRepeatableHashCode(),
+            UnitOfVolume.Milliliter.GetRepeatableHashCode());
     }
 
     // ------------------------------------------------------------------
@@ -276,6 +298,6 @@ public class UnitOfVolumeTests
     [Fact]
     public void ToString_returns_name()
     {
-        Assert.Equal("litre", UnitOfVolume.Litre.ToString());
+        Assert.Equal("liter", UnitOfVolume.Liter.ToString());
     }
 }

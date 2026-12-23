@@ -19,7 +19,7 @@ public static partial class SeriesPrimitives
         where T : struct, INumber<T>
     {
         ArgumentNullException.ThrowIfNull(x);
-        return TensorPrimitives.Max(x.AsReadOnlySpan());
+        return ElementwiseKernels.Max(x.AsReadOnlySpan());
     }
 
     /// <summary>Returns the smallest element.</summary>
@@ -33,6 +33,6 @@ public static partial class SeriesPrimitives
         where T : struct, INumber<T>
     {
         ArgumentNullException.ThrowIfNull(x);
-        return TensorPrimitives.Min(x.AsReadOnlySpan());
+        return ElementwiseKernels.Min(x.AsReadOnlySpan());
     }
 }

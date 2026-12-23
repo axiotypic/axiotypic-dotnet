@@ -54,7 +54,7 @@ public class SeriesMetadataTests
         Assert.Equal(99, series[0]);
     }
 
-    // -------- Series<T>: lazy-initialised empty Categories must not throw --------
+    // -------- Series<T>: lazy-initialized empty Categories must not throw --------
 
     [Fact]
     public void WithName_DoesNotThrow_WhenCategoriesGetterWasTouched_ButSeriesIsNonCategorical()
@@ -63,7 +63,7 @@ public class SeriesMetadataTests
         // an empty CategorySet<T> in the backing field. Passing that empty set to the
         // ctor would trip the non-empty-set validation ("no series element is in the
         // set") even though the caller is only changing Name. The builder should
-        // normalise the empty lazy set to null when forwarding.
+        // normalize the empty lazy set to null when forwarding.
         var series = new Series<int>([1, 2, 3]);
         _ = series.Categories; // force lazy init to an empty CategorySet<T>
 
@@ -112,9 +112,9 @@ public class SeriesMetadataTests
         var categories = new CategorySet<int>([1, 2, 3]);
         var series = new Series<int>([1, 2, 3], categories: categories);
 
-        var uncategorised = series.WithCategories(null);
+        var uncategorized = series.WithCategories(null);
 
-        Assert.False(uncategorised.IsCategorical);
+        Assert.False(uncategorized.IsCategorical);
     }
 
     [Fact]
@@ -223,7 +223,7 @@ public class SeriesMetadataTests
         Assert.Same(series.ValueLabels, renamed.ValueLabels);
     }
 
-    // -------- ReadOnlySeries<T>: lazy-initialised empty Categories must not throw --------
+    // -------- ReadOnlySeries<T>: lazy-initialized empty Categories must not throw --------
 
     [Fact]
     public void ReadOnly_WithName_DoesNotThrow_WhenCategoriesGetterWasTouched_ButSeriesIsNonCategorical()
@@ -275,9 +275,9 @@ public class SeriesMetadataTests
         var categories = new CategorySet<int>([1, 2, 3]).AsReadOnly();
         var series = new ReadOnlySeries<int>([1, 2, 3], categories: categories);
 
-        var uncategorised = series.WithCategories(null);
+        var uncategorized = series.WithCategories(null);
 
-        Assert.False(uncategorised.IsCategorical);
+        Assert.False(uncategorized.IsCategorical);
     }
 
     // -------- ReadOnlySeries<T>.WithValueLabels --------

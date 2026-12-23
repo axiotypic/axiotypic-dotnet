@@ -16,7 +16,7 @@ public sealed class TokenTextToStringConverter : ValueConverter<TokenText, strin
     public static readonly TokenTextToStringConverter Default = new();
 
     /// <summary>
-    /// Initialises a new instance of the <see cref="TokenTextToStringConverter"/> class.
+    /// Initializes a new instance of the <see cref="TokenTextToStringConverter"/> class.
     /// </summary>
     public TokenTextToStringConverter() : base(v => ConvertTo(v), v => ConvertFrom(v))
     {

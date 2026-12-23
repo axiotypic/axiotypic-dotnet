@@ -235,7 +235,7 @@ on the log prior, multiply its derivative by that multiplier. No dense Jacobian 
 
 ## Where the implementation belongs
 
-| Project | Proposed responsibilities |
+| Project | Responsibilities, with the Numerics row still proposed |
 | --- | --- |
 | `Axiotypic.Modeling` | Bind the group index, encoded local design, column order and covariance choice. |
 | `Axiotypic.Numerics` | Concrete factor transforms, log-beta calculations, LKJ density and prior sampling. |

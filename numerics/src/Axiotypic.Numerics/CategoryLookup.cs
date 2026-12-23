@@ -6,7 +6,7 @@ namespace Axiotypic.Numerics;
 /// <summary>Maps nonmissing keys to stable zero-based positions in a chosen order.</summary>
 /// <remarks>
 /// Owns the key sequence and index independently of the source. Keys and their comparer must retain
-/// their equality and ordering behaviour for the lifetime of the lookup.
+/// their equality and ordering behavior for the lifetime of the lookup.
 /// </remarks>
 public sealed class CategoryLookup<T> where T : notnull, IEquatable<T>
 {
@@ -107,7 +107,7 @@ public sealed class CategoryLookup<T> where T : notnull, IEquatable<T>
         return extra.Count == 0 ? this : new CategoryLookup<T>([.. Keys, .. extra], _comparers, null);
     }
 
-    /// <summary>Returns the key position, or -1 for a missing or unrecognised key.</summary>
+    /// <summary>Returns the key position, or -1 for a missing or unrecognized key.</summary>
     public int IndexOf(T key) =>
         !CategorySet.IsMissing(key) && _positions.TryGetValue(key, out var position) ? position : -1;
 }

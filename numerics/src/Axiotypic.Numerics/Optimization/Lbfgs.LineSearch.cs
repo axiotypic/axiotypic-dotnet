@@ -7,7 +7,7 @@ namespace Axiotypic.Numerics.Optimization;
 
 public static partial class Lbfgs
 {
-    private readonly record struct Sample(double Step, double Value, double Slope);
+    internal readonly record struct Sample(double Step, double Value, double Slope);
 
     private static SolverStatus Search(ObjectiveGradient objective, LbfgsOptions options,
         ReadOnlySpan<double> point, double value, double norm, ReadOnlySpan<double> direction, double slope, double step,
@@ -17,12 +17,13 @@ public static partial class Lbfgs
         const double curvature = 0.9;
 
         trialValue = double.NaN;
-        // Low is the best sufficient-decrease step so far. Its derivative points towards
+        // Low is the best sufficient-decrease step so far. Its derivative points toward
         // high, which can lie on either side of low after a slope reversal.
         var low = new Sample(0, value, slope);
         var high = default(Sample);
         var bracketed = false;
         var haveFiniteTrial = false;
+        var width = double.PositiveInfinity;
         for (var i = 0; i < options.MaxLineSearchEvaluations; i++)
         {
             if (evaluations == options.MaxEvaluations)
@@ -56,7 +57,7 @@ public static partial class Lbfgs
                 // Near a minimum the predicted reduction may be smaller than the rounding
                 // error in summing a loss. Still require strong curvature and a clear
                 // gradient improvement before accepting such a step.
-                var roundoff = Math.ScaleB(Math.Abs(value), -50);
+                var roundoff = Math.ScaleB(Math.Abs(value), -46);
                 if (sufficient || (-slope * step <= roundoff &&
                     Math.Abs(trialValue - value) <= roundoff && Norm(trialGradient) <= 0.5 * norm))
                 {
@@ -82,7 +83,7 @@ public static partial class Lbfgs
 
             if (bracketed)
             {
-                step = Interpolate(low, high);
+                step = Interpolate(low, high, 1, ref width);
                 if (step == low.Step || step == high.Step)
                 {
                     return SolverStatus.Stagnation;
@@ -107,13 +108,24 @@ public static partial class Lbfgs
         return haveFiniteTrial ? SolverStatus.LineSearchFailed : SolverStatus.NonFiniteValue;
     }
 
-    private static double Interpolate(Sample low, Sample high)
+    // Fit a quadratic to the two values and the slope at low, where divisor restores the scale of the
+    // slope. A steep value at high puts every vertex next to low, so the bracket would shrink by only a
+    // tenth each time. Bisect instead when it has barely shrunk. A value that is not finite gives no
+    // curvature. Bisect then too, unless no step has been accepted yet. The domain may then be far
+    // smaller than the step, so divide by ten.
+    internal static double Interpolate(Sample low, Sample high, double divisor, ref double width)
     {
-        // Fit a quadratic to the two values and the slope at low. Safeguard the
-        // interpolation against slow progress, cancellation and non-finite trials.
-        var width = high.Step - low.Step;
-        var linear = low.Slope * width;
+        var previous = width;
+        var signed = high.Step - low.Step;
+        width = Math.Abs(signed);
+        if (!double.IsFinite(high.Value))
+        {
+            return low.Step + signed * (low.Step == 0 ? 0.1 : 0.5);
+        }
+
+        var linear = low.Slope * signed * divisor;
         var fraction = -0.5 * linear / (high.Value - low.Value - linear);
-        return low.Step + width * (double.IsFinite(fraction) ? Math.Clamp(fraction, 0.1, 0.9) : 0.5);
+        var bisect = width > 0.66 * previous || !double.IsFinite(fraction);
+        return low.Step + signed * (bisect ? 0.5 : Math.Clamp(fraction, 0.1, 0.9));
     }
 }

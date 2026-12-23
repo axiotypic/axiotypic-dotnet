@@ -11,7 +11,7 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// A serializable, contiguous sequence of values of known length and data type.
-/// Optionally named, labelled or categorised for use with a <see cref="DataFrame"/>.
+/// Optionally named, labeled or categorized for use with a <see cref="DataFrame"/>.
 /// </summary>
 [JsonConverter(typeof(SeriesJsonConverter))]
 public abstract partial class Series : SeriesBase, ISeries
@@ -169,7 +169,7 @@ public abstract partial class Series : SeriesBase, ISeries
     }
 
     /// <summary>
-    /// Creates a zero-initialised series of the given <paramref name="length"/>
+    /// Creates a zero-initialized series of the given <paramref name="length"/>
     /// with optional name, category set and value-label collection.
     /// </summary>
     public static Series<T> Create<T>(
@@ -184,7 +184,7 @@ public abstract partial class Series : SeriesBase, ISeries
 
     /// <summary>
     /// Creates a series of the given <paramref name="length"/> with all
-    /// elements initialised to <paramref name="scalar"/>.
+    /// elements initialized to <paramref name="scalar"/>.
     /// </summary>
     public static Series<T> Create<T>(
         int length,
@@ -201,7 +201,7 @@ public abstract partial class Series : SeriesBase, ISeries
 
     /// <summary>
     /// Creates a series of the given <paramref name="length"/> with all
-    /// elements initialised to <see cref="INumberBase{TSelf}.Zero"/>.
+    /// elements initialized to <see cref="INumberBase{TSelf}.Zero"/>.
     /// </summary>
     public static Series<T> CreateZeroes<T>(
         int length,
@@ -215,7 +215,7 @@ public abstract partial class Series : SeriesBase, ISeries
 
     /// <summary>
     /// Creates a series of the given <paramref name="length"/> with all
-    /// elements initialised to <see cref="INumberBase{TSelf}.One"/>.
+    /// elements initialized to <see cref="INumberBase{TSelf}.One"/>.
     /// </summary>
     public static Series<T> CreateOnes<T>(
         int length,

@@ -34,7 +34,7 @@ public sealed class ChainDiagnosticsTests
             }
         }
 
-        // The centred example truncates at its second pair.
+        // The centered example truncates at its second pair.
         Assert.Equal(0.9354143466934853, ChainDiagnostics.SplitRHat(chains), 12);
         Assert.Equal(20.926898108947217, ChainDiagnostics.EffectiveSampleSize(chains), 10);
     }
@@ -86,6 +86,16 @@ public sealed class ChainDiagnosticsTests
         Assert.Throws<ArgumentException>(() => ChainDiagnostics.SplitRHat(uneven));
         Assert.Throws<ArgumentException>(() => ChainDiagnostics.SplitRHat(new ReadOnlyTensorSpan<double>(new double[8], [8])));
         Assert.Throws<ArgumentOutOfRangeException>(() => ChainDiagnostics.SplitRHat(Array.Empty<double[]>()));
+    }
+
+    [Fact]
+    public void UnequalWeightsUseTheRatioEstimatorVariance()
+    {
+        // Owen, section 9.2, gives Σp(x−μ)² / Σp²(x−μ)² for independent draws. The serial factor is the split
+        // ESS of p(x−μ) over 32. Evaluated separately to 40 digits. The Kish size 1/Σp² would give 4.5437.
+        var weights = Enumerable.Range(0, 2).Select(c => Enumerable.Range(0, 16)
+            .Select(i => (double)((5 * i + 3 * c) % 7)).ToArray()).ToArray();
+        Assert.Equal(4.57644106646764903, ChainDiagnostics.EffectiveSampleSize(Example(), weights), 11);
     }
 
     [Fact]

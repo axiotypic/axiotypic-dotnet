@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Numerics.Optimization;
 
-/// <summary>Minimisation of a real-valued function on a closed interval.</summary>
+/// <summary>Minimization of a real-valued function on a closed interval.</summary>
 public static class ScalarMinimization
 {
     /// <summary>Finds a minimum by Brent's method, combining parabolic interpolation and golden-section steps.</summary>
@@ -159,7 +159,7 @@ public static class ScalarMinimization
     private static double ParabolicStep(
         (double X, double Value) x, (double X, double Value) w, (double X, double Value) v)
     {
-        // Centre the parabola at x and scale the offsets before squaring them. A singular fit or
+        // Center the parabola at x and scale the offsets before squaring them. A singular fit or
         // non-finite difference fails the step acceptance test and gives a golden-section step.
         var scale = Math.Max(Math.Abs(w.X - x.X), Math.Abs(v.X - x.X));
         var a = (w.X - x.X) / scale;

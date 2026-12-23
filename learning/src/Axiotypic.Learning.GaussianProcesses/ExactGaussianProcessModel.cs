@@ -14,9 +14,14 @@ namespace Axiotypic.Learning.GaussianProcesses;
 /// near overflow, an ill-conditioned training covariance or a cross-covariance entry outside
 /// the normal range can require additional solves to refine the mean.
 /// </summary>
+/// <remarks>
+/// Refinement evaluates the training covariances at high precision. The model keeps up to 64 MiB
+/// of them for later predictions, so the first refined prediction is the slowest.
+/// </remarks>
 public sealed class ExactGaussianProcessModel : RegressionModel
 {
     private readonly double[] _training;
+    private readonly TrainingCovariances _covariances;
     private readonly CholeskyFactorization _factor;
     private readonly ScaledLinearSolution _weights;
     private readonly AffinePosterior? _affine;
@@ -31,12 +36,14 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     private readonly record struct ProjectionCache(ExactProductSum[]?[]? Affine, KernelProjection?[]? General);
 
     internal ExactGaussianProcessModel(ExactGaussianProcessRegressor estimator, int featureCount, double[] training,
-        CholeskyFactorization factor, ScaledLinearSolution weights, double logMarginalLikelihood,
-        GaussianProcessCondition condition, double[] targets, double halfQuadratic) : base(featureCount)
+        TrainingCovariances covariances, CholeskyFactorization factor, ScaledLinearSolution weights,
+        double logMarginalLikelihood, GaussianProcessCondition condition, double[] targets, double halfQuadratic)
+        : base(featureCount)
     {
         Kernel = estimator.Kernel;
         NoiseVariance = estimator.NoiseVariance;
         _training = training;
+        _covariances = covariances;
         _factor = factor;
         _weights = weights;
         _targets = targets;
@@ -76,6 +83,8 @@ public sealed class ExactGaussianProcessModel : RegressionModel
 
     /// <summary>Natural log probability density of the training responses under the fixed parameters.</summary>
     public double LogMarginalLikelihood { get; }
+
+    internal TrainingCovariances Covariances => _covariances;
 
     /// <summary>Returns the mean and variance of the latent function at each query row.</summary>
     public GaussianMarginals PredictLatent(Tensor<double> features) => PredictMarginals(features, 0);
@@ -187,7 +196,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
                             // Rounding the latent variance before adding noise can
                             // move the observation to either side of overflow.
                             total = KernelProjection.RefineCovariance(Kernel, new(_training, [n, FeatureCount]),
-                                _factor, NoiseVariance, block, i, i, queryNoise);
+                                _covariances, _factor, NoiseVariance, block, i, i, queryNoise);
                         }
 
                         variances[start + i] = CheckResult(total);
@@ -224,8 +233,8 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             {
                 // Rebuild the cross terms from the original features. A flagged
                 // mean-only row can contain an unrepresentable covariance.
-                means[i] = CheckResult(KernelProjection.RefineMean(Kernel, training, _factor, NoiseVariance,
-                    queries, i, _targets, _targetNormPower));
+                means[i] = CheckResult(KernelProjection.RefineMean(Kernel, training, _covariances, _factor,
+                    NoiseVariance, queries, i, _targets, _targetNormPower));
             }
         }
     }
@@ -237,6 +246,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         Span<bool> underflowed = count <= 64 ? stackalloc bool[count] : new bool[count];
         if (count == 1)
         {
+            // This solve sums in the same order as the batched one.
             _factor.SolveLower(cross, cross, out underflowed[0]);
         }
         else
@@ -368,7 +378,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         if (i != j && Math.Abs(refined) <= Math.ScaleB(posteriorBound, -26))
         {
             refined = KernelProjection.RefineCovariance(Kernel, new(_training, [_factor.Order, FeatureCount]),
-                _factor, NoiseVariance, queries, i, j);
+                _covariances, _factor, NoiseVariance, queries, i, j);
         }
 
         return CheckResult(refined);
@@ -381,8 +391,8 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             return cached;
         }
 
-        var projection = new KernelProjection(Kernel, new(_training, [_factor.Order, FeatureCount]), _factor,
-            NoiseVariance, queries, row);
+        var projection = new KernelProjection(Kernel, new(_training, [_factor.Order, FeatureCount]), _covariances,
+            _factor, NoiseVariance, queries, row);
         if (cache is not null)
         {
             cache[row] = projection;

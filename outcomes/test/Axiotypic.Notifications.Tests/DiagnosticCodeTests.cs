@@ -34,7 +34,7 @@ public sealed class DiagnosticCodeTests
 
     [Theory]
     [MemberData(nameof(ValidCodes))]
-    public void InitialiseWithValidCode(string code)
+    public void InitializeWithValidCode(string code)
     {
         var diagnosticCode = new DiagnosticCode(code);
         Assert.Equal(code, diagnosticCode.ToString());

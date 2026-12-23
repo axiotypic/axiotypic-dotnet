@@ -68,19 +68,19 @@ public static class Jackknife
         {
             // Accumulate the bias in the original units and scale only the squares.
             // Dividing by n before multiplying by n - 1 can erase a subnormal bias.
-            var centre = new SampleCentre<double, double>(values);
+            var center = new SampleCenter<double, double>(values);
             var differences = new FiniteSum();
             var squares = 0.0;
             foreach (var value in values)
             {
                 differences.Add(value);
                 differences.Add(-estimate);
-                var deviation = centre.GetDeviation(value);
+                var deviation = center.GetDeviation(value);
                 squares += deviation * deviation;
             }
 
             bias = differences.Scale(values.Length - 1, values.Length);
-            error = Math.ScaleB(Math.Sqrt(squares * (values.Length - 1) / values.Length), centre.Exponent);
+            error = Math.ScaleB(Math.Sqrt(squares * (values.Length - 1) / values.Length), center.Exponent);
         }
 
         return new JackknifeResult { Estimate = estimate, Bias = bias, StandardError = error };

@@ -50,12 +50,16 @@ public readonly partial struct Tag
     public static int MaxSerializedByteLength => MaxLength;
 
     /// <summary>
-    /// An empty <see cref="Tag"/>.
+    /// An empty <see cref="Tag"/>, which is the default value.
     /// </summary>
+    /// <remarks>
+    /// Empty text is not a valid <see cref="Tag"/>. This value is written to JSON as an empty
+    /// string, which cannot be read back, so use a nullable property for an optional tag.
+    /// </remarks>
     public static readonly Tag Empty;
 
     /// <summary>
-    /// Initialises a new <see cref="Tag"/> from the supplied string, validating its contents.
+    /// Initializes a new <see cref="Tag"/> from the supplied string, validating its contents.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="tag"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -66,7 +70,7 @@ public readonly partial struct Tag
     }
 
     /// <summary>
-    /// Initialises a new <see cref="Tag"/> from the supplied character span, validating its contents.
+    /// Initializes a new <see cref="Tag"/> from the supplied character span, validating its contents.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="tag"/> is not a valid <see cref="Tag"/>.

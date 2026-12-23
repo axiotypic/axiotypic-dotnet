@@ -26,13 +26,6 @@ methods. The actual absolute errors for the composite rules on sine were about
 4.02e-4 and 6.45e-8. The Gaussian rules and the adaptive rule returned 2 to
 double precision. These are different accuracy targets and work budgets.
 
-Timings varied between development builds. Before the tail and roundoff fixes,
-the adaptive sine case averaged 1.715 µs across three launches (standard deviation
-0.029 µs). An earlier single launch measured 0.208 µs. The cause of the timing
-difference is unresolved.
-To repeat this check, use the filter `"*FunctionIntegrationBenchmarks.Smooth"`
-and add `--launchCount 3` to the command below.
-
 The narrow peak is `1 / (1 + 10000 * (x - 0.37)²)` on [0, 1]. The Gaussian is
 `exp(-x²)` over the whole real line. Both ended with 14 subintervals. The peak
 started with one interval and split 13 times. The Gaussian started with two tails

@@ -60,6 +60,28 @@ let ``reductions preserve kernel errors and missing results`` () =
     Assert.True(Double.IsNaN(float (Measured.mean [| 1.0<s>; missing |])))
 
 [<Fact>]
+let ``statistics read the input without copying or changing it`` () =
+    let values = Array.init 100_000 (fun i -> float (i * 7919 % 100_003) * 1.0<s>)
+    let amounts = Array.init 100_000 (fun i -> decimal i * 1M<s>)
+    let before = Array.copy values
+    let measure () =
+        Measured.mean values, Measured.variance values, Measured.correlation values values, Measured.meanDecimal amounts
+    measure () |> ignore
+    let start = GC.GetAllocatedBytesForCurrentThread()
+    measure () |> ignore
+    Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - start, 0L, 10_000L)
+    Measured.median values |> ignore
+    Assert.Equal<float<s> array>(before, values)
+
+[<Fact>]
+let ``a null array is rejected`` () =
+    let floats: float<s> array = Unchecked.defaultof<_>
+    let decimals: decimal<s> array = Unchecked.defaultof<_>
+    Assert.Throws<ArgumentNullException>(fun () -> Measured.mean floats |> ignore) |> ignore
+    Assert.Throws<ArgumentNullException>(fun () -> Measured.correlation [| 1.0<s> |] floats |> ignore) |> ignore
+    Assert.Throws<ArgumentNullException>(fun () -> Measured.meanDecimal decimals |> ignore) |> ignore
+
+[<Fact>]
 let ``the compiler rejects a variance assigned the input unit`` () : Task =
     task {
         let start = ProcessStartInfo("dotnet", UseShellExecute = false, RedirectStandardError = true)

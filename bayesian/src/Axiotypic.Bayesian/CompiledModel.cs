@@ -134,7 +134,7 @@ public sealed partial class CompiledModel : ILogDensity
         }
     }
 
-    /// <summary>Samples the compiled graph and materialises declared parameters and named outputs.</summary>
+    /// <summary>Samples the compiled graph and materializes declared parameters and named outputs.</summary>
     public Posterior Sample(NutsOptions options, IReadOnlyList<double[]>? initialPositions = null,
         CancellationToken cancellationToken = default)
         => NutsSampler.Sample(this, options, initialPositions, cancellationToken).ToPosterior(cancellationToken);

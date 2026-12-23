@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Numerics.Optimization;
 
-/// <summary>Position tolerances and work limits for a scalar minimisation or root search.</summary>
+/// <summary>Position tolerances and work limits for a scalar minimization or root search.</summary>
 /// <remarks>
 /// Tolerances apply to the independent variable, in units of <c>AbsoluteTolerance +
 /// RelativeTolerance * abs(x)</c>. At least one tolerance must be positive.
@@ -21,7 +21,7 @@ public sealed record ScalarSolverOptions
     /// <summary>Gets the maximum number of search iterations. Defaults to 200.</summary>
     public int MaxIterations { get; init; } = 200;
 
-    /// <summary>Gets the maximum number of function calls, including initialisation. Defaults to 500.</summary>
+    /// <summary>Gets the maximum number of function calls, including initialization. Defaults to 500.</summary>
     public int MaxEvaluations { get; init; } = 500;
 
     internal static ScalarSolverOptions Validate(

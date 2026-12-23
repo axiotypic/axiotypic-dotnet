@@ -154,7 +154,7 @@ public sealed class ResampleMoveTests
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
-        var centre = model.Parameter("c", new Normal(0, 1));
+        var center = model.Parameter("c", new Normal(0, 1));
         var prior = model.SamplePrior(2500, 42, token);
         var group = prior.BeginUpdate();
         var c = group.Retain("c");
@@ -212,7 +212,7 @@ public sealed class ResampleMoveTests
         Assert.Equal(-0.5 * moved.GetDraw(0, 0)["e"], again.RawLogWeights()[0, 0]);
 
         // A full model can explore population values outside the finite source.
-        var fullEffect = model.Parameter("e", new Normal(centre, 1));
+        var fullEffect = model.Parameter("e", new Normal(center, 1));
         model.Observe("y", new Normal(fullEffect, sd), [y]);
         var full = model.Sample(new NutsOptions(711) { Chains = 2, Draws = 1200, Warmup = 600 }, cancellationToken: token);
         Assert.InRange(Math.Abs(full["c"].Summary().Mean - cSummary.Mean), 0, 0.12);
@@ -283,10 +283,10 @@ public sealed class ResampleMoveTests
         Assert.Throws<ArgumentOutOfRangeException>(() => group.ResampleAndMove(updated, 0, 0.1, cancellationToken: token));
         Assert.Throws<ArgumentOutOfRangeException>(() => group.ResampleAndMove(updated, 1, double.NaN, cancellationToken: token));
         Assert.Throws<ArgumentOutOfRangeException>(() => group.ResampleAndMove(updated, 1, 0.1, maxDepth: 0, cancellationToken: token));
-        var cancelled = new CancellationToken(true);
-        Assert.Throws<OperationCanceledException>(() => updated.Resample(cancellationToken: cancelled));
-        Assert.Throws<OperationCanceledException>(() => group.ResampleAndMove(updated, 1, 0.1, cancellationToken: cancelled));
-        Assert.Throws<OperationCanceledException>(() => group.Simulate(updated, 12, cancelled));
+        var canceled = new CancellationToken(true);
+        Assert.Throws<OperationCanceledException>(() => updated.Resample(cancellationToken: canceled));
+        Assert.Throws<OperationCanceledException>(() => group.ResampleAndMove(updated, 1, 0.1, cancellationToken: canceled));
+        Assert.Throws<OperationCanceledException>(() => group.Simulate(updated, 12, canceled));
         group.Observe("extra", new Normal(effect, 1), [0.2]);
         Assert.Throws<ArgumentException>(() => group.ResampleAndMove(updated, 1, 0.1, cancellationToken: token));
     }

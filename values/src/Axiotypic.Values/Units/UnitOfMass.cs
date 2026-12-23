@@ -47,7 +47,7 @@ public sealed class UnitOfMass : UnitOfMeasure<double>, IRepeatableHash64
     /// <summary>
     /// Parses the abbreviation of a unit of mass (for example, "g", "kg", "mg", "oz" or "lb").
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a recognised abbreviation.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a recognized abbreviation.</exception>
     public static UnitOfMass Parse(string abbreviation)
     {
         if (TryParse(abbreviation, out var unitOfMass))
@@ -61,7 +61,7 @@ public sealed class UnitOfMass : UnitOfMeasure<double>, IRepeatableHash64
     /// <summary>
     /// Parses the abbreviation of a unit of mass (for example, "g", "kg", "mg", "oz" or "lb").
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a recognised abbreviation.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a recognized abbreviation.</exception>
     public static UnitOfMass Parse(ReadOnlySpan<char> abbreviation)
     {
         if (TryParse(abbreviation, out var unitOfMass))

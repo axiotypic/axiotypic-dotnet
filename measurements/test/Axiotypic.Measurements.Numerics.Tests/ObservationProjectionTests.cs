@@ -135,7 +135,7 @@ public class ObservationProjectionTests
     }
 
     [Fact]
-    public void EquivalentQuantitiesReachTheSameCentredPredictor()
+    public void EquivalentQuantitiesReachTheSameCenteredPredictor()
     {
         var definition = Variable.Quantity(new DefinitionId("practice", 1), MeasurementScale.Ratio,
             KnownUnits.Minute, new NumericDomain<decimal>(0m, 240m));

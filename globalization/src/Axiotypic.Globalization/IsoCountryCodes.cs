@@ -9,6 +9,10 @@ namespace Axiotypic.Globalization;
 /// <summary>
 /// Provides sets of ISO 3166-1 country codes.
 /// </summary>
+/// <remarks>
+/// The sets match ISO 3166-1 as of December 2026. They exclude withdrawn codes, such as <c>AN</c>, and exceptionally
+/// reserved codes, such as <c>EU</c>.
+/// </remarks>
 public static class IsoCountryCodes
 {
     /// <summary>

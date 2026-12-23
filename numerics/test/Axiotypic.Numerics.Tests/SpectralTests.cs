@@ -268,7 +268,7 @@ public sealed class SpectralTests
     }
 
     [Fact]
-    public void LongColumnsWithLargeCancellingBlocksConverge()
+    public void LongColumnsWithLargeCancelingBlocksConverge()
     {
         const int m = 65536;
         var a = new double[2 * m];
