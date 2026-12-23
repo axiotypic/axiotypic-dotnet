@@ -53,10 +53,21 @@ public sealed class DiagnosticCodeTests
     [Fact]
     public void New_WithEqualSpans_SharesOneString()
     {
-        var first = new DiagnosticCode("POOL000001".AsSpan());
-        var second = DiagnosticCode.ParseInvariant("POOL000001".AsSpan());
+        // Another test can replace the shared string between two reads, but not between every pair.
+        Assert.Contains(Enumerable.Range(0, 100), static _ => ReferenceEquals(
+            new DiagnosticCode("POOL000001".AsSpan()).ToString(),
+            DiagnosticCode.ParseInvariant("POOL000001".AsSpan()).ToString()));
+    }
 
-        Assert.Same(first.ToString(), second.ToString());
+    [Fact]
+    public void Threads_that_read_many_codes_at_once_get_the_text_they_read()
+    {
+        // More codes than are kept, so that threads replace each other's text.
+        _ = Parallel.For(0, 20_000, static i =>
+        {
+            var text = string.Create(CultureInfo.InvariantCulture, $"RACE{i % 2_000:D6}");
+            Assert.Equal(text, DiagnosticCode.ParseInvariant(text.AsSpan()).ToString());
+        });
     }
 
     [Fact]

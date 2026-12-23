@@ -13,7 +13,7 @@ public sealed class ValueCollection<T>
       IEquatable<ValueCollection<T>>
 {
     /// <summary>
-    /// An empty <see cref="ValueCollection{T}"/>.
+    /// An empty <see cref="ValueCollection{T}"/> that every caller shares and that rejects changes.
     /// </summary>
     public static new readonly ValueCollection<T> Empty = new([], isReadOnly: true);
 
@@ -31,7 +31,7 @@ public sealed class ValueCollection<T>
     /// <summary>
     /// Initializes a new <see cref="ValueCollection{T}"/> containing the elements of <paramref name="list"/>.
     /// </summary>
-    public ValueCollection(IEnumerable<T> list) : base(list)
+    public ValueCollection(IEnumerable<T> list) : base(list ?? throw new ArgumentNullException(nameof(list)))
     {
     }
 
@@ -66,13 +66,6 @@ public sealed class ValueCollection<T>
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        var hash = new HashCode();
-
-        foreach (var i in AsSpan())
-        {
-            hash.Add(i);
-        }
-
-        return hash.ToHashCode();
+        return ReadOnlyValueCollection.ContentHashCode(AsSpan());
     }
 }

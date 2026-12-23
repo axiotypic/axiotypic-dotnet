@@ -37,6 +37,13 @@ public static class Functions
     /// <summary>Applies the inverse logit.</summary>
     public static Expr Logistic(Expr value) => Expr.Unary(Operation.Logistic, value);
 
+    /// <summary>Computes the natural logarithm of the gamma function on the positive real line.</summary>
+    /// <remarks>
+    /// The derivative is the digamma function. A value that is not positive has no result, so the density rejects
+    /// the position. Differences of large values lose digits.
+    /// </remarks>
+    public static Expr LogGamma(Expr value) => Expr.Unary(Operation.LogGamma, value);
+
     /// <summary>Sums all elements into a single value.</summary>
     public static Expr Sum(Expr value) => Expr.Unary(Operation.Sum, value);
 

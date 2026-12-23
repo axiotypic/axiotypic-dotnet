@@ -8,7 +8,7 @@ Python or HarfBuzz.
 | --- | --- |
 | `shaping-cases.json` | 64 short texts in five fonts, with the glyphs that each one gives. Most are difficult inputs, such as combining marks and joiners. |
 | `feature-cases.json` | 50 texts in four fonts, with chosen languages and font features. |
-| `glyphs.json` | The advance and a digest of the outline of all 15,690 glyphs in the six fonts. |
+| `glyphs.json` | The advance and a digest of the outline of all 15,690 glyphs in the six fonts, and a digest of the glyph for each character. |
 | `outlines.json` | Ten outlines in full, to help find out why a digest differs. |
 
 A glyph in the two case files is a row of glyph ID, start in the UTF-16 text, x advance, x offset and y offset. All
@@ -46,3 +46,9 @@ Two correct readers can start a contour at different points, so the text that is
 4. Join the steps with spaces, and the contours with line feeds in font order. A glyph with no outline gives an empty
    text.
 5. Take the first 16 hexadecimal digits of the SHA-256 of that text.
+
+## How a character map becomes a digest
+
+Go through every Unicode character in order, without the surrogates. For each one that has a glyph, write its number in
+hexadecimal, a space and the glyph ID, such as `41 36`. Join these with line feeds and take the digest as in step 5
+above. `characters` holds the number of lines.

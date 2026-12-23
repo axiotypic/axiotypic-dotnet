@@ -11,8 +11,9 @@
 *.cmd text eol=crlf
 *.bat text eol=crlf
 
-# Source copied from another project. Its recorded hashes match only LF, so a checkout must never convert it to CRLF.
+# Files copied from another project. Their recorded hashes match only LF, so a checkout must never convert them to CRLF.
 /typography/src/Axiotypic.Typography/Internal/SharpAstro/** text eol=lf
+/typography/test/Axiotypic.Typography.Tests/UnicodeData/** text eol=lf
 
 # Binary files
 *.png binary

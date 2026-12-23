@@ -136,7 +136,7 @@ public sealed class LeastSquaresTests
         double[] zeros = [0, 0];
         Assert.Equal(4, predictor.Predict(query));
         Assert.Equal(0, predictor.Predict(zeros));
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         double total = 0;
         for (var i = 0; i < 10; i++)
         {

@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
-using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Collections.Generic;
@@ -35,8 +34,9 @@ public static class ValueSet
         var comparer = items.Comparer;
         foreach (var item in items)
         {
-            // Mix before XOR so structured element hashes do not cancel each other.
-            hash ^= HashCode.Combine(item is null ? 0 : comparer.GetHashCode(item));
+            // Mix each hash first, so that structured hashes do not cancel each other. Then add rather than XOR,
+            // because two different items can have the same hash, and XOR would cancel the pair.
+            hash = unchecked(hash + HashCode.Combine(item is null ? 0 : comparer.GetHashCode(item)));
         }
 
         return HashCode.Combine(items.Count, hash);
@@ -49,18 +49,19 @@ public static class ValueSet
 /// <remarks>
 /// Equality requires equal element comparers as well as equal contents.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
-/// <see cref="ICollection{T}"/> is implemented explicitly to support deserialization.
 /// </remarks>
 [CollectionBuilder(typeof(ValueSet), nameof(ValueSet.Create))]
-public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>, ICollection<T>
+public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
 {
     /// <summary>
-    /// An empty <see cref="ValueSet{T}"/>.
+    /// An empty <see cref="ValueSet{T}"/> that every caller shares and that rejects changes.
     /// </summary>
     public static readonly ValueSet<T> Empty = new(isReadOnly: true);
 
     private readonly HashSet<T> _set;
     private readonly bool _isReadOnly;
+
+    internal HashSet<T> InnerSet => _set;
 
     /// <summary>
     /// Initializes a new, empty <see cref="ValueSet{T}"/>.
@@ -70,7 +71,6 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>, ICollection<T>
         _set = [];
     }
 
-    [EditorBrowsable(EditorBrowsableState.Never)]
     internal ValueSet(HashSet<T> set)
     {
         _set = set;
@@ -107,9 +107,7 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>, ICollection<T>
     {
         ArgumentNullException.ThrowIfNull(set);
 
-        _set = set is ValueSet<T> other
-            ? new(other._set, other._set.Comparer)
-            : new(set, comparer: null);
+        _set = new(BackingSet.Unwrap(set), (set as ValueSet<T>)?._set.Comparer);
     }
 
     /// <inheritdoc/>
@@ -119,38 +117,30 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>, ICollection<T>
     bool ICollection<T>.IsReadOnly => _isReadOnly;
 #pragma warning restore CA1033 // Interface methods should be callable by child types
 
-    private void EnsureNotReadOnly()
-    {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only set.");
-        }
-    }
-
     /// <inheritdoc/>
     public bool Add(T item)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return _set.Add(item);
     }
 
     void ICollection<T>.Add(T item)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _ = _set.Add(item);
     }
 
     /// <inheritdoc/>
     public void Clear()
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _set.Clear();
     }
 
     /// <inheritdoc/>
     public bool Remove(T item)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return _set.Remove(item);
     }
 
@@ -175,25 +165,25 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>, ICollection<T>
     /// <inheritdoc/>
     public bool IsProperSubsetOf(IEnumerable<T> other)
     {
-        return _set.IsProperSubsetOf(other);
+        return _set.IsProperSubsetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsProperSupersetOf(IEnumerable<T> other)
     {
-        return _set.IsProperSupersetOf(other);
+        return _set.IsProperSupersetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsSubsetOf(IEnumerable<T> other)
     {
-        return _set.IsSubsetOf(other);
+        return _set.IsSubsetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsSupersetOf(IEnumerable<T> other)
     {
-        return _set.IsSupersetOf(other);
+        return _set.IsSupersetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
@@ -205,41 +195,41 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>, ICollection<T>
     /// <inheritdoc/>
     public bool SetEquals(IEnumerable<T> other)
     {
-        return _set.SetEquals(other);
+        return _set.SetEquals(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public void ExceptWith(IEnumerable<T> other)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _set.ExceptWith(other);
     }
 
     /// <inheritdoc/>
     public void IntersectWith(IEnumerable<T> other)
     {
-        EnsureNotReadOnly();
-        _set.IntersectWith(other);
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
+        _set.IntersectWith(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public void SymmetricExceptWith(IEnumerable<T> other)
     {
-        EnsureNotReadOnly();
-        _set.SymmetricExceptWith(other);
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
+        _set.SymmetricExceptWith(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public void UnionWith(IEnumerable<T> other)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _set.UnionWith(other);
     }
 
     /// <inheritdoc/>
     public override bool Equals(object? obj)
     {
-        return obj is ValueSet<T> readOnlyValueSet && Equals(readOnlyValueSet);
+        return obj is ValueSet<T> set && Equals(set);
     }
 
     /// <summary>
@@ -251,7 +241,7 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>, ICollection<T>
     }
 
     /// <summary>
-    /// Indicates whether the two sets do not have equal comparers and contain the same elements.
+    /// Indicates whether the two sets have different comparers or different elements.
     /// </summary>
     public static bool operator !=(ValueSet<T>? left, ValueSet<T>? right)
     {
