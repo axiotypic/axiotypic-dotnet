@@ -15,16 +15,25 @@ internal static partial class ApiReference
     [GeneratedRegex(@"^M:(?<type>[^(]+)\.(?<name>[^.(]+)``\d+(?=\(|$)")]
     private static partial Regex GenericMethodId { get; }
 
-    [GeneratedRegex(@"^\s*(- )?commentId: (?<id>.+)$", RegexOptions.Multiline)]
-    private static partial Regex CommentId { get; }
+    /// <summary>Matches a line of an item that gives its name, its documentation ID or the start of its summary.</summary>
+    [GeneratedRegex(@"^(- |  )(?<key>uid|commentId|summary): (?<value>.+)$", RegexOptions.Multiline)]
+    private static partial Regex ItemLine { get; }
+
+    /// <summary>Matches a link in the text of a comment, or in its <c>seealso</c> list.</summary>
+    [GeneratedRegex(@"<xref href=\\?""(?<name>[^""\\]+)|^\s+(- )?linkId: (?<name>.+)$", RegexOptions.Multiline)]
+    private static partial Regex Reference { get; }
 
     [GeneratedRegex(@"\b(warning|error)( \w+)?:", RegexOptions.IgnoreCase)]
     private static partial Regex Problem { get; }
 
-    // docfx says this when <inheritdoc> supplies a parameter that the method also documents. It keeps the method's own
-    // text, which is right. The C# compiler rejects a real duplicate.
-    [GeneratedRegex(@"warning: Duplicate parameter '\w+' found in comments, the latter one is ignored\.")]
-    private static partial Regex InheritedParameter { get; }
+    // LevenbergMarquardt.Minimize documents these parameters and also inherits their text. docfx keeps the method's own
+    // text, which is right. It does not name the method, so allow each parameter once. The C# compiler rejects a real
+    // duplicate, but the F# compiler does not.
+    private static readonly string[] s_inheritedParameters =
+    [
+        .. new[] { "function", "initialPoint", "options", "residualCount" }
+            .Select(static name => $"warning: Duplicate parameter '{name}' found in comments, the latter one is ignored."),
+    ];
 
     // docfx does not know the pages that Quarto writes. MethodPages.FindBrokenLinks checks that they exist.
     [GeneratedRegex(@"warning InvalidFileLink: Invalid file link:\(~/\.\./methods/[^)]+\)\.$")]
@@ -52,28 +61,84 @@ internal static partial class ApiReference
         document.Save(documentation);
     }
 
-    /// <summary>Lists the documented members of an F# library that have no entry in the output of docfx.</summary>
+    /// <summary>
+    /// Lists the documented members of an F# library that have no entry in the output of docfx, or have lost their summary.
+    /// </summary>
     /// <remarks>
     /// This suits a library with signature files, because its XML file then describes only the public API.
     /// </remarks>
     public static IReadOnlyList<string> FindLostMembers(string documentation, IEnumerable<string> pages)
     {
-        var found = pages
-            .SelectMany(static page => CommentId.Matches(page))
-            .Select(static match => match.Groups["id"].Value.Trim().Trim('\'', '"'))
-            .ToHashSet(StringComparer.Ordinal);
+        var items = pages.SelectMany(ReadItems).ToLookup(static item => item.CommentId, StringComparer.Ordinal);
         return [.. XDocument.Load(documentation).Descendants("member")
-            .Select(static member => member.Attribute("name")!.Value)
-            .Where(id => !found.Contains(id))];
+            .Where(member => !items[member.Attribute("name")!.Value]
+                .Any(item => item.HasSummary || string.IsNullOrWhiteSpace(member.Element("summary")?.Value)))
+            .Select(static member => member.Attribute("name")!.Value)];
+    }
+
+    /// <summary>
+    /// Lists the links in comments to names in our libraries that do not exist. docfx shows them as plain text, without a
+    /// warning. The C# compiler checks the names in its own comments, but the F# compiler does not.
+    /// </summary>
+    /// <param name="pages">The output of docfx.</param>
+    /// <param name="otherLibraries">The XML files of our libraries that are not in the API reference.</param>
+    /// <param name="internalTypes">The internal types that comments name on purpose.</param>
+    public static IReadOnlyList<string> FindUnknownReferences(
+        IReadOnlyCollection<string> pages, IEnumerable<string> otherLibraries, IEnumerable<string> internalTypes)
+    {
+        var known = pages.SelectMany(ReadItems).Select(static item => item.Uid)
+            .Concat(otherLibraries
+                .SelectMany(static path => XDocument.Load(path).Descendants("member"))
+                .Select(static member => member.Attribute("name")!.Value[2..]))
+            .Concat(internalTypes)
+            .ToHashSet(StringComparer.Ordinal);
+        return [.. pages
+            .SelectMany(static page => Reference.Matches(page))
+            .Select(static match => Uri.UnescapeDataString(Unquote(match.Groups["name"].Value)))
+            .Where(name => name.StartsWith("Axiotypic.", StringComparison.Ordinal) && !known.Contains(name))
+            .Distinct(StringComparer.Ordinal)];
     }
 
     /// <summary>Lists the warnings and errors in the output of docfx.</summary>
     public static IReadOnlyList<string> FindProblems(string output)
     {
-        return [.. output.Split('\n', StringSplitOptions.TrimEntries)
-            .Where(static line => Problem.IsMatch(line) && !InheritedParameter.IsMatch(line)
-                && !MethodLink.IsMatch(line))];
+        var problems = output.Split('\n', StringSplitOptions.TrimEntries)
+            .Where(static line => Problem.IsMatch(line) && !MethodLink.IsMatch(line))
+            .ToList();
+        foreach (var warning in s_inheritedParameters)
+        {
+            problems.Remove(warning);
+        }
+
+        return problems;
     }
+
+    /// <summary>Reads the items that a page of docfx output describes, and not those that it only refers to.</summary>
+    private static List<(string Uid, string CommentId, bool HasSummary)> ReadItems(string page)
+    {
+        var items = new List<(string Uid, string CommentId, bool HasSummary)>();
+        var text = page.ReplaceLineEndings("\n").Split("\nreferences:\n")[0];
+        foreach (Match line in ItemLine.Matches(text))
+        {
+            var value = Unquote(line.Groups["value"].Value);
+            switch (line.Groups["key"].Value)
+            {
+                case "uid":
+                    items.Add((value, "", false));
+                    break;
+                case "commentId":
+                    items[^1] = items[^1] with { CommentId = value };
+                    break;
+                default:
+                    items[^1] = items[^1] with { HasSummary = value.Length > 0 };
+                    break;
+            }
+        }
+
+        return items;
+    }
+
+    private static string Unquote(string value) => value.Trim().Trim('\'', '"');
 
     /// <summary>Maps the full name of each method to whether any method of that name has type parameters.</summary>
     private static Dictionary<string, bool> ReadMethods(string assembly)
