@@ -25,50 +25,48 @@ internal sealed class RidgeStatistics
         var n = targets.Length;
         Observations = n;
         (Weight, Regularization) = Weigh(n, penalty, penalizeIntercept, groups);
+        _matrix = [];
+        if (groups.Count == 0)
+        {
+            return;
+        }
 
-        // Gather each representative once, including for strided inputs.
+        // Read each representative once, with the targets in the last column.
         // Only form the Gram matrix if the optimum has a varying effect.
-        var buffer = ArrayPool<double>.Shared.Rent(checked(n * groups.Count));
+        using var columns = new ExactColumns(n, checked(groups.Count + 1));
+        columns.Set(groups.Count, targets);
+        var scratch = ArrayPool<double>.Shared.Rent(n);
         try
         {
             var constant = true;
             for (var j = 0; j < groups.Count; j++)
             {
-                var column = groups.Representative(j);
-                var x = buffer.AsSpan(n * j, n);
-                for (var i = 0; i < n; i++)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    x[i] = features[i, column];
-                }
-
+                var x = DenseData.ReadColumn(features, groups.Representative(j), scratch.AsSpan(0, n));
+                columns.Set(j, x);
                 Sums[j] = ExactDotProduct.Sum(x, cancellationToken);
                 Shifted |= Sums[j].MagnitudeExponent != int.MinValue;
-                Crosses[j] = Cross(j, ExactDotProduct.Compute(x, targets, cancellationToken), SumY);
+                Crosses[j] = Cross(j, columns.Dot(j, groups.Count, cancellationToken), SumY);
                 constant &= Crosses[j].MagnitudeExponent == int.MinValue;
             }
 
             if (constant)
             {
-                _matrix = [];
                 return;
-            }
-
-            _matrix = new ExactProductSum[groups.Count][];
-            for (var i = 0; i < groups.Count; i++)
-            {
-                var row = _matrix[i] = new ExactProductSum[groups.Count - i];
-                var x = buffer.AsSpan(n * i, n);
-                for (var j = i; j < groups.Count; j++)
-                {
-                    var z = buffer.AsSpan(n * j, n);
-                    row[j - i] = ExactDotProduct.Compute(x, z, cancellationToken);
-                }
             }
         }
         finally
         {
-            ArrayPool<double>.Shared.Return(buffer);
+            ArrayPool<double>.Shared.Return(scratch);
+        }
+
+        _matrix = new ExactProductSum[groups.Count][];
+        for (var i = 0; i < groups.Count; i++)
+        {
+            var row = _matrix[i] = new ExactProductSum[groups.Count - i];
+            for (var j = i; j < groups.Count; j++)
+            {
+                row[j - i] = columns.Dot(i, j, cancellationToken);
+            }
         }
     }
 

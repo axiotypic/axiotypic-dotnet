@@ -11,7 +11,7 @@ public sealed class BinomialFit : CountFit
 {
     internal BinomialFit(RegressionSpec spec, CountSolution solution) : base(spec, solution) { }
 
-    internal BinomialFit(FitSummary summary, CountState? state) : base(summary, state) { }
+    internal BinomialFit(FitSummary summary, CountState state) : base(summary, state) { }
 }
 
 /// <summary>Poisson regression with a log link and known unit dispersion.</summary>
@@ -19,10 +19,10 @@ public sealed class PoissonFit : CountFit
 {
     internal PoissonFit(RegressionSpec spec, CountSolution solution) : base(spec, solution) { }
 
-    internal PoissonFit(FitSummary summary, CountState? state) : base(summary, state) { }
+    internal PoissonFit(FitSummary summary, CountState state) : base(summary, state) { }
 }
 
-/// <summary>The part of a successful count fit that predictions and inference use. It has no value for each row.</summary>
+/// <summary>The part of a count fit that predictions and inference use. It has no value for each row.</summary>
 /// <param name="Coefficients">The estimates in schema order.</param>
 /// <param name="Factor">A square root of the covariance, with one row for each coefficient.</param>
 /// <param name="Covariance">The coefficient covariance.</param>
@@ -34,8 +34,7 @@ internal sealed record CountState(double[] Coefficients, double[] Factor, double
 /// <summary>Maximum-likelihood inference for canonical binomial and Poisson models.</summary>
 public abstract class CountFit : RegressionFit
 {
-    private readonly CoefficientVector? _coefficients;
-    private readonly CountState? _state;
+    // A loaded fit has none of these arrays, which have one entry for each training row.
     private readonly double[]? _means;
     private readonly double[]? _residuals;
     private readonly double[]? _pearson;
@@ -43,16 +42,11 @@ public abstract class CountFit : RegressionFit
     private readonly double[]? _leverage;
     private readonly CountRow[]? _rows;
 
-    private protected CountFit(RegressionSpec spec, CountSolution solution) : base(spec, solution.Status, solution.Iterations)
+    private protected CountFit(RegressionSpec spec, CountSolution solution) : base(spec, solution.Iterations)
     {
-        if (solution.Status != FitStatus.Success)
-        {
-            return;
-        }
-
-        _coefficients = Schema.BindCoefficients(solution.Coefficients);
+        Coefficients = Schema.BindCoefficients(solution.Coefficients);
         var factor = solution.Factor;
-        _means = spec.PredictMean(_coefficients);
+        _means = spec.PredictMean(Coefficients);
         _residuals = new double[ObservationCount];
         _pearson = new double[ObservationCount];
         _signedDeviance = new double[ObservationCount];
@@ -79,27 +73,27 @@ public abstract class CountFit : RegressionFit
             }
         }
 
-        _state = new CountState(solution.Coefficients, factor, covariance, solution.Deviance, solution.LogLikelihood);
+        State = new CountState(solution.Coefficients, factor, covariance, solution.Deviance, solution.LogLikelihood);
     }
 
-    private protected CountFit(FitSummary summary, CountState? state) : base(summary)
+    private protected CountFit(FitSummary summary, CountState state) : base(summary)
     {
-        _state = state;
-        _coefficients = state is null ? null : Schema.BindCoefficients(state.Coefficients);
+        State = state;
+        Coefficients = Schema.BindCoefficients(state.Coefficients);
     }
 
-    internal CountState State => _state ?? throw Unavailable();
+    internal CountState State { get; }
 
     /// <inheritdoc/>
-    public override CoefficientVector Coefficients => _coefficients ?? throw Unavailable();
+    public override CoefficientVector Coefficients { get; }
     /// <inheritdoc/>
     public override int Rank => State.Coefficients.Length;
     /// <inheritdoc/>
     public override ReadOnlyTensorSpan<double> Covariance => new(State.Covariance, [Rank, Rank]);
     /// <inheritdoc/>
-    public override ReadOnlySpan<double> FittedValues => _means ?? throw Unavailable();
+    public override ReadOnlySpan<double> FittedValues => _means ?? throw TrainingDataRequired;
     /// <inheritdoc/>
-    public override ReadOnlySpan<double> Residuals => _residuals ?? throw Unavailable();
+    public override ReadOnlySpan<double> Residuals => _residuals ?? throw TrainingDataRequired;
     /// <inheritdoc/>
     public override double Deviance => State.Deviance;
     /// <inheritdoc/>
@@ -107,18 +101,17 @@ public abstract class CountFit : RegressionFit
     /// <inheritdoc/>
     public override double[] PredictMean(DesignMatrix rows, Offset? offset = null)
     {
-        var coefficients = Coefficients;
         RegressionSpec.ValidateRows(Schema, Summary.IsLogExposure, rows, offset);
-        return RegressionSpec.PredictMean(rows, coefficients, Summary.Link, offset);
+        return RegressionSpec.PredictMean(rows, Coefficients, Summary.Link, offset);
     }
 
     /// <summary>Gets count-scale residuals divided by their fitted standard deviations.</summary>
-    public ReadOnlySpan<double> PearsonResiduals => _pearson ?? throw Unavailable();
+    public ReadOnlySpan<double> PearsonResiduals => _pearson ?? throw TrainingDataRequired;
     /// <summary>Gets the signed square roots of row contributions to deviance.</summary>
-    public ReadOnlySpan<double> DevianceResiduals => _signedDeviance ?? throw Unavailable();
+    public ReadOnlySpan<double> DevianceResiduals => _signedDeviance ?? throw TrainingDataRequired;
     /// <summary>Gets the diagonal of the weighted projection matrix in observation order.</summary>
-    public ReadOnlySpan<double> Leverage => _leverage ?? throw Unavailable();
-    internal ReadOnlySpan<CountRow> Rows => _rows ?? throw Unavailable();
+    public ReadOnlySpan<double> Leverage => _leverage ?? throw TrainingDataRequired;
+    internal ReadOnlySpan<CountRow> Rows => _rows ?? throw TrainingDataRequired;
 
     /// <summary>Tests a coefficient against zero with a two-sided normal reference.</summary>
     public MarginalEstimate GetCoefficientTest(int index) => Estimate(Contrast.ForColumn(Schema.Columns[index]))[0];
@@ -130,14 +123,6 @@ public abstract class CountFit : RegressionFit
         var statistic = WaldStatistic(hypothesis);
         var df = hypothesis.Contrast.RowCount;
         return new(statistic, df, null, new ChiSquaredDistribution(df).UpperProbability(statistic));
-    }
-
-    private protected override void RequireInference()
-    {
-        if (Status != FitStatus.Success)
-        {
-            throw Unavailable();
-        }
     }
 
     internal override double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor)

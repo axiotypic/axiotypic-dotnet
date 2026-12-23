@@ -9,7 +9,7 @@ public class LeastSquaresResult
     private readonly double[] _coefficients;
     private readonly double[] _fitted;
     private readonly double[] _residuals;
-    private readonly LeastSquares.Scaled _norm;
+    private readonly Scaled _norm;
 
     internal LeastSquaresResult(LeastSquares.Solution solution)
         : this(solution.Estimates.Coefficients, solution.Fitted, solution.Residuals,
@@ -18,7 +18,7 @@ public class LeastSquaresResult
     }
 
     internal LeastSquaresResult(double[] coefficients, double[] fitted, double[] residuals,
-        int rank, LeastSquares.Scaled residualNorm)
+        int rank, Scaled residualNorm)
     {
         _coefficients = coefficients;
         _fitted = fitted;
@@ -48,7 +48,7 @@ public class LeastSquaresResult
     public int DegreesOfFreedom => ObservationCount - Rank;
 
     // The state behind the residual properties, for saving. ResidualNorm can round or leave the range of a double.
-    internal LeastSquares.Scaled ScaledResidualNorm => _norm;
+    internal Scaled ScaledResidualNorm => _norm;
 
     /// <summary>Euclidean residual norm, computed before squaring.</summary>
     public double ResidualNorm { get; }
@@ -61,6 +61,8 @@ public class LeastSquaresResult
         ? Math.ScaleB(_norm.Value / Math.Sqrt(DegreesOfFreedom), _norm.Exponent) : double.NaN;
 
     /// <summary>Returns ‖other residuals − residuals‖ / ‖residuals‖ for two fits with aligned observations.</summary>
+    /// <remarks>The ratio is infinite when only this fit is exact, and NaN when both are.</remarks>
+    /// <exception cref="ArgumentException">The fits have different numbers of observations.</exception>
     public double RelativeResidualDifference(LeastSquaresResult other)
     {
         ArgumentNullException.ThrowIfNull(other);
@@ -69,15 +71,15 @@ public class LeastSquaresResult
             throw new ArgumentException("The fits must have the same number of observations.", nameof(other));
         }
 
-        var difference = new LeastSquares.Norm();
+        var difference = new ScaledNorm();
         for (var i = 0; i < ObservationCount; i++)
         {
             var a = other.Residuals[i];
             var b = Residuals[i];
             var delta = a - b;
             // Only halve when the subtraction itself overflows. This preserves subnormal differences.
-            var term = double.IsFinite(delta) ? new LeastSquares.Scaled(delta, 0)
-                : new LeastSquares.Scaled((a / 2) - (b / 2), 1);
+            var term = double.IsFinite(delta) ? new Scaled(delta, 0)
+                : new Scaled((a / 2) - (b / 2), 1);
             difference.Add(term.Normalize());
         }
 

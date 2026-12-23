@@ -47,31 +47,22 @@ public abstract class Regressor<TModel> : IRegressor<TModel> where TModel : IReg
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
         cancellationToken.ThrowIfCancellationRequested();
-        if (features.Rank != 2 || features.Lengths[0] == 0 || features.Lengths[1] == 0)
-        {
-            throw new ArgumentException("Expected a nonempty matrix.", nameof(features));
-        }
-
-        if (features.Lengths[0] != targets.Length)
-        {
-            throw new ArgumentException("Supply one target per observation.", nameof(targets));
-        }
-
-        var columns = checked((int)features.Lengths[1]);
-        var x = new double[checked(targets.Length * columns)];
-        var y = new double[targets.Length];
+        var (rows, columns) = DenseData.TrainingShape(features.Lengths, targets.Length);
+        var x = new double[checked(rows * columns)];
+        var y = new double[rows];
         var source = features.AsReadOnlyTensorSpan();
-        for (var i = 0; i < targets.Length; i++)
+        for (var i = 0; i < rows; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             for (var j = 0; j < columns; j++)
             {
                 x[(i * columns) + j] = double.CreateChecked(source[i, j]);
             }
+
             y[i] = double.CreateChecked(targets[i]);
         }
 
-        return FitSpan(x.AsReadOnlyTensorSpan([targets.Length, columns]), y, options, cancellationToken);
+        return FitSpan(x.AsReadOnlyTensorSpan([rows, columns]), y, options, cancellationToken);
     }
 
     /// <summary>Fits validated finite data. Copy any state needed after this call returns.</summary>

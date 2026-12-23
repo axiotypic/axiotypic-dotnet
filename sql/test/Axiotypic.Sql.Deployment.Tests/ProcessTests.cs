@@ -10,8 +10,8 @@ namespace Axiotypic.Sql.Deployment.Tests;
 public sealed class ProcessTests
 {
     [Theory]
-    [InlineData(true, "The publish was canceled. sqlpackage was canceled.")]
-    [InlineData(false, "The output broke. sqlpackage had to be stopped,")]
+    [InlineData(true, "The publish was canceled. The run of sqlpackage was canceled.")]
+    [InlineData(false, "The output broke. The run of sqlpackage had to be stopped,")]
     public async Task A_publish_says_when_sqlpackage_could_not_be_stopped(bool isCanceled, string start)
     {
         using var directory = new TestDirectory();

@@ -16,6 +16,8 @@ namespace Axiotypic.Numerics;
 /// </remarks>
 public sealed class LeastSquares
 {
+    private const string ResponseLength = "Expected one response per row.";
+
     private readonly double[] _design;
     private readonly QrFactorization _qr;
     private readonly int _observations;
@@ -46,9 +48,11 @@ public sealed class LeastSquares
     public int ColumnCount => _qr.ColumnCount;
 
     /// <summary>Copies and factors a nonempty, finite design in double precision.</summary>
+    /// <exception cref="NumericsArgumentException">The design does not have two dimensions, is empty, or has a value that
+    /// is not finite.</exception>
     /// <exception cref="InvalidOperationException">The design is wide or numerically rank deficient.</exception>
     public static LeastSquares Create<T>(in ReadOnlyTensorSpan<T> design) where T : struct, INumberBase<T>
-        => Create(design, includeIntercept: false);
+        => CreateCore(design, includeIntercept: false, [], nameof(design));
 
     // Only an unpenalized intercept permits an origin shift. The penalty rows
     // have zero response and one diagonal entry per penalized column.
@@ -56,10 +60,18 @@ public sealed class LeastSquares
         bool includeIntercept, ReadOnlySpan<double> penaltyRoots)
         => CreateCore(design, includeIntercept, penaltyRoots, nameof(design));
 
-    internal static LeastSquares Create<T>(in ReadOnlyTensorSpan<T> design, bool includeIntercept,
-        [CallerArgumentExpression(nameof(design))] string? name = null)
-        where T : struct, INumberBase<T>
-        => CreateCore(design, includeIntercept, [], name);
+    // Compare the lengths first, so that a response of the wrong length does not wait for a factorization.
+    internal static LeastSquares CreateFor<TX, TY>(in ReadOnlyTensorSpan<TX> design, ReadOnlySpan<TY> response,
+        bool includeIntercept, [CallerArgumentExpression(nameof(design))] string? name = null)
+        where TX : struct, INumberBase<TX>
+    {
+        if (TensorViews.Dimensions(design, name).Rows != response.Length)
+        {
+            throw new NumericsArgumentException(ResponseLength, nameof(response));
+        }
+
+        return CreateCore(design, includeIntercept, [], name);
+    }
 
     private static LeastSquares CreateCore<T>(in ReadOnlyTensorSpan<T> design, bool includeIntercept,
         ReadOnlySpan<double> penaltyRoots, string? name)
@@ -84,7 +96,9 @@ public sealed class LeastSquares
         var matrix = new double[checked(rows * p)];
         var exponents = new int[p];
         var origins = new double[p];
-        var column = new double[n];
+        using var pooledColumn = new PooledBuffer<double>(n);
+        using var pooledEntries = new PooledBuffer<T>(n);
+        var column = pooledColumn.Values;
         for (var j = 0; j < p; j++)
         {
             if (includeIntercept && j == 0)
@@ -97,9 +111,10 @@ public sealed class LeastSquares
                 continue;
             }
 
+            var entries = TensorViews.ReadLane(design, [0, j - first], 0, pooledEntries.Values);
             for (var i = 0; i < n; i++)
             {
-                column[i] = DenseMatrix.Read(design[i, j - first], name);
+                column[i] = DenseMatrix.Read(entries[i], name);
             }
 
             var scale = new SampleCenter<double, double>(column, aboutZero: !includeIntercept);
@@ -124,20 +139,34 @@ public sealed class LeastSquares
     }
 
     /// <summary>Minimizes the Euclidean norm of response minus design times coefficients.</summary>
+    /// <remarks>A fitted value or residual outside the range of a double is infinite.</remarks>
+    /// <exception cref="NumericsArgumentException">The design does not have two dimensions, is empty, or has a value that
+    /// is not finite, or the response has the wrong length or a value that is not finite.</exception>
+    /// <exception cref="InvalidOperationException">The design is wide or numerically rank deficient.</exception>
+    /// <exception cref="OverflowException">A coefficient is outside the range of a double.</exception>
     public static LeastSquaresResult Solve<TX, TY>(in ReadOnlyTensorSpan<TX> design, ReadOnlySpan<TY> response)
         where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
-        => Create(design).Solve(response);
+        => CreateFor(design, response, includeIntercept: false).Solve(response);
 
     /// <summary>Solves with a rank-one response, including a strided view.</summary>
+    /// <inheritdoc cref="Solve{TX, TY}(in ReadOnlyTensorSpan{TX}, ReadOnlySpan{TY})"/>
     public static LeastSquaresResult Solve<TX, TY>(in ReadOnlyTensorSpan<TX> design,
         in ReadOnlyTensorSpan<TY> response)
         where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
-        => Create(design).Solve(response);
+    {
+        using var sample = new TensorSample<TY>(response);
+        return Solve(design, sample.Values);
+    }
 
     /// <summary>
     /// Computes a minimum-norm solution by SVD, including for wide or rank-deficient designs.
     /// The rank cutoff follows <see cref="SvdFactorization.GetRank"/>.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">The design does not have two dimensions, is empty, or has a value that
+    /// is not finite, or the response has the wrong length or a value that is not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The tolerance is negative or not finite.</exception>
+    /// <exception cref="OverflowException">A coefficient, fitted value or residual is outside the range of a
+    /// double.</exception>
     public static LeastSquaresResult SolveMinimumNorm<TX, TY>(in ReadOnlyTensorSpan<TX> design,
         ReadOnlySpan<TY> response, double? relativeTolerance = null)
         where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
@@ -146,7 +175,7 @@ public sealed class LeastSquares
         var (m, n) = DenseMatrix.Shape(design);
         if (response.Length != m)
         {
-            throw new NumericsArgumentException("Expected one response per row.", nameof(response));
+            throw new NumericsArgumentException(ResponseLength, nameof(response));
         }
 
         var fitted = new double[m];
@@ -160,17 +189,21 @@ public sealed class LeastSquares
         var coefficients = new double[n];
         svd.SolveWithRank(fitted, coefficients, rank);
         var residuals = new double[m];
-        var row = new double[n];
-        var norm = new Norm();
+        using var rows = new MatrixLanes<TX>(design, reread: false);
+        using var pooledRow = new PooledBuffer<double>(n);
+        var row = pooledRow.Values;
+        var norm = new ScaledNorm();
         for (var i = 0; i < m; i++)
         {
+            var entries = rows.Get(i);
             for (var j = 0; j < n; j++)
             {
-                row[j] = DenseMatrix.Read(design[i, j], nameof(design));
+                row[j] = DenseMatrix.Read(entries[j], nameof(design));
             }
 
             residuals[i] = SpectralProduct.Difference(fitted[i], row, coefficients);
-            fitted[i] = -SpectralProduct.Difference(0, row, coefficients);
+            // Subtract from zero, because a negated zero would be -0.
+            fitted[i] = 0.0 - SpectralProduct.Difference(0, row, coefficients);
             // Keep the norm scaled so successive subnormal terms can accumulate.
             norm.Add(new Scaled(residuals[i], 0).Normalize());
         }
@@ -179,6 +212,7 @@ public sealed class LeastSquares
     }
 
     /// <summary>Computes a minimum-norm solution with a rank-one response, including a strided view.</summary>
+    /// <inheritdoc cref="SolveMinimumNorm{TX, TY}(in ReadOnlyTensorSpan{TX}, ReadOnlySpan{TY}, double?)"/>
     public static LeastSquaresResult SolveMinimumNorm<TX, TY>(in ReadOnlyTensorSpan<TX> design,
         in ReadOnlyTensorSpan<TY> response, double? relativeTolerance = null)
         where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
@@ -188,10 +222,15 @@ public sealed class LeastSquares
     }
 
     /// <summary>Solves for another finite response using the stored factors.</summary>
+    /// <remarks>A fitted value or residual outside the range of a double is infinite.</remarks>
+    /// <exception cref="NumericsArgumentException">The response has the wrong length or a value that is not
+    /// finite.</exception>
+    /// <exception cref="OverflowException">A coefficient is outside the range of a double.</exception>
     public LeastSquaresResult Solve<T>(ReadOnlySpan<T> response) where T : struct, INumberBase<T>
         => new(SolveCore(response, regression: false));
 
     /// <summary>Solves for another rank-one response using the stored factors.</summary>
+    /// <inheritdoc cref="Solve{T}(ReadOnlySpan{T})"/>
     public LeastSquaresResult Solve<T>(in ReadOnlyTensorSpan<T> response) where T : struct, INumberBase<T>
     {
         using var sample = new TensorSample<T>(response);
@@ -215,87 +254,12 @@ public sealed class LeastSquares
     internal readonly record struct Solution(Estimates Estimates, double[] Fitted, double[] Residuals,
         Scaled ResidualNorm, Scaled ModelNorm, Scaled TotalNorm);
 
-    // A value times a power of two. Restore units only after all factors are accounted
-    // for, since an intermediate coefficient, norm or quotient may not fit in a double.
-    internal readonly record struct Scaled(double Value, int Exponent)
-    {
-        public double Restore(int adjustment = 0) => Math.ScaleB(Value, Exponent + adjustment);
-
-        public Scaled Normalize()
-        {
-            if (Value == 0)
-            {
-                return default;
-            }
-
-            var shift = Math.ILogB(Value);
-            return new Scaled(Math.ScaleB(Value, -shift), Exponent + shift);
-        }
-
-        public double Ratio(Scaled divisor)
-        {
-            var a = Normalize();
-            var b = divisor.Normalize();
-            return Math.ScaleB(a.Value / b.Value, a.Exponent - b.Exponent);
-        }
-
-        public Scaled AddSmall(double small)
-        {
-            if (small == 0)
-            {
-                return this;
-            }
-
-            var other = new Scaled(small, -SplitExponent);
-            if (Value == 0)
-            {
-                return other;
-            }
-
-            // Align the two parts only after any cancellation within each part.
-            var exponent = Math.Max(Exponent + Math.ILogB(Value), other.Exponent + Math.ILogB(small));
-            return new Scaled(Restore(-exponent) + other.Restore(-exponent), exponent);
-        }
-    }
-
-    internal struct Norm
-    {
-        public Scaled Length { get; private set; }
-
-        public void Add(Scaled term)
-        {
-            if (term.Value == 0)
-            {
-                return;
-            }
-
-            if (Length.Value == 0)
-            {
-                Length = new Scaled(Math.Abs(term.Value), term.Exponent);
-                return;
-            }
-
-            if (Length.Exponent == term.Exponent)
-            {
-                Length = new Scaled(double.Hypot(Length.Value, term.Value), term.Exponent);
-                return;
-            }
-
-            var exponent = Math.Max(Length.Exponent + Math.ILogB(Length.Value), term.Exponent + Math.ILogB(term.Value));
-            Length = new Scaled(double.Hypot(Length.Restore(-exponent), term.Restore(-exponent)), exponent);
-        }
-    }
-
-    // Splitting at magnitude one and shifting by half the normal exponent range
-    // leaves headroom for both QR projections and the subsequent triangular solves.
-    internal const int SplitExponent = 512;
-
     private (Estimates Estimates, double[] Response, double[]? SmallResponse, double Mean) SolveCoefficients<T>(
         ReadOnlySpan<T> response) where T : struct, INumberBase<T>
     {
         if (response.Length != _observations)
         {
-            throw new NumericsArgumentException("Expected one response per row.", nameof(response));
+            throw new NumericsArgumentException(ResponseLength, nameof(response));
         }
 
         var fitted = new double[RowCount];
@@ -313,14 +277,14 @@ public sealed class LeastSquares
         // If one scale could erase an observation, use linearity in the response.
         // Keep the two solutions separate through prediction and residual evaluation.
         var split = scale.Origin == 0 && scale.Exponent - Math.ILogB(smallest) > 900;
-        var exponent = split ? SplitExponent : scale.Exponent;
+        var exponent = split ? Scaled.SplitExponent : scale.Exponent;
         var origin = Math.ScaleB(scale.Origin, -exponent);
         var small = split ? new double[RowCount] : null;
         for (var i = 0; i < _observations; i++)
         {
             if (small is not null && Math.Abs(fitted[i]) < 1)
             {
-                small[i] = Math.ScaleB(fitted[i], SplitExponent);
+                small[i] = Math.ScaleB(fitted[i], Scaled.SplitExponent);
                 fitted[i] = 0;
             }
             else
@@ -372,7 +336,7 @@ public sealed class LeastSquares
             var models = evaluated.AsSpan(RowCount, RowCount);
             var done = LeastSquaresLanes.Evaluate(_design, ColumnCount, weights, fitted, origin, mean, mainFitted,
                 residuals, models);
-            Norm residualNorm = default, totalNorm = default, modelNorm = default;
+            ScaledNorm residualNorm = default, totalNorm = default, modelNorm = default;
             for (var i = 0; i < RowCount; i++)
             {
                 var row = _design.AsSpan(i * ColumnCount, ColumnCount);
@@ -389,7 +353,8 @@ public sealed class LeastSquares
                 var residual = new Scaled(main.Residual, exponent).AddSmall(extra.Residual);
                 residualNorm.Add(residual);
                 residuals[i] = residual.Restore();
-                fitted[i] = new Scaled(main.Fitted, exponent).AddSmall(extra.Fitted).Restore();
+                // The fitted value is a negated sum. Adding zero turns -0 into 0.
+                fitted[i] = new Scaled(main.Fitted, exponent).AddSmall(extra.Fitted).Restore() + 0.0;
             }
 
             return new Solution(estimates, fitted, residuals,

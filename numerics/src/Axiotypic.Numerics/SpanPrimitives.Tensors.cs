@@ -9,7 +9,7 @@ namespace Axiotypic.Numerics;
 
 public static partial class SpanPrimitives
 {
-    // Prefer the existing span overloads for calls with arrays, collection expressions or default literals.
+    // Prefer the span overloads for calls with arrays, collection expressions or default literals.
     /// <inheritdoc cref="Mean{T}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]

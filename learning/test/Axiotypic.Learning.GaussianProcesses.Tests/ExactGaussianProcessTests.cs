@@ -122,6 +122,25 @@ public sealed class ExactGaussianProcessTests
     }
 
     [Fact]
+    public void NoiselessFitAcceptsASumOfKernelsWithTinyVariances()
+    {
+        // Two distinct rows. The matrix is singular if each of the 256 terms rounds by itself.
+        var kernel = Kernels.SquaredExponential(double.Epsilon, 1);
+        for (var i = 0; i < 8; i++)
+        {
+            kernel += kernel;
+        }
+
+        // Targets near the prior standard deviation keep the likelihood finite.
+        var scale = Math.ScaleB(1, -533);
+        var x = Column(0, 1);
+        var model = GaussianProcess.Exact(kernel, 0).Fit(x, [scale, 2 * scale], cancellationToken: Token);
+        var mean = model.PredictLatent(x).Mean;
+        Assert.Equal(1, mean[0] / scale, 1e-14);
+        Assert.Equal(2, mean[1] / scale, 1e-14);
+    }
+
+    [Fact]
     public void NoiselessMixedKernelInterpolatesAndPreservesNearbyVariation()
     {
         const double x = 1e8;
@@ -1533,7 +1552,7 @@ public sealed class ExactGaussianProcessTests
         var query = Column(0);
         var output = new double[1];
         model.PredictInto(query, output);
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         model.PredictInto(query, output);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
         Assert.Equal(1, output[0], 1e-14);
@@ -1550,13 +1569,27 @@ public sealed class ExactGaussianProcessTests
         var query = Column(10, 20);
         var output = new double[2];
         model.PredictInto(query, output);
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         model.PredictInto(query, output);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
         Assert.InRange(output[0], double.Epsilon, 1e-15);
         Assert.InRange(output[1], double.Epsilon, 1e-75);
         Assert.Equal(output[0], model.PredictLatent(query).Mean[0]);
         Assert.Equal(output[1], model.PredictJointLatent(query).Mean[1]);
+    }
+
+    [Fact]
+    public void JointCovarianceKeepsADistantCorrelationThatALargeFeatureLifts()
+    {
+        // The training diagonal is 1 + 1 + 2 = 4. The first query's correlation exp(-800.5)
+        // is below the range of a double. The second query's covariance 2^511 lifts it.
+        var kernel = Kernels.Linear(1) + Kernels.SquaredExponential(1, 1);
+        var fit = GaussianProcess.Exact(kernel, noiseVariance: 2)
+            .Fit(Tensor.Create([1.0, 0], [1, 2]), [1.0], cancellationToken: Token);
+        var joint = fit.PredictJointLatent(Tensor.Create([0, 40, Math.ScaleB(1, 511), 0], [2, 2]));
+        var root = Math.Exp(-400.25);
+        var expected = -root * Math.ScaleB(root, 509);
+        Assert.Equal(expected, joint.Covariance[0, 1], -1e-12 * expected);
     }
 
     [Fact]

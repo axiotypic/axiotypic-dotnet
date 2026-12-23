@@ -59,9 +59,9 @@ public sealed class FitExchangeTests
         Write("poisson", GeneralizedLinearModel.FitPoisson(new RegressionSpec(design,
             Response.Poisson([0, 2, 4, 3, 1, 5, 7, 10, 6]), Link.Log, Offset.LogExposure([1d, 2, 1, 1, 1, 2, 2, 1, 3]))), CountBits);
 
-        void Write<TFit>(string name, TFit fit, Func<TFit, byte[]> bits) where TFit : RegressionFit
+        void Write<TFit>(string name, FitResult<TFit> result, Func<TFit, byte[]> bits) where TFit : RegressionFit
         {
-            Assert.Equal(FitStatus.Success, fit.Status);
+            var fit = result.GetFitOrThrow();
             File.WriteAllBytes(Path.Combine(folder, name + ".bits"), bits(fit));
             using var file = File.Create(Path.Combine(folder, name + ".fit"));
             fit.Save(file);
@@ -78,7 +78,7 @@ public sealed class FitExchangeTests
     private static byte[] GaussianBits(GaussianFit fit)
     {
         var rows = NewRows(fit);
-        PredictionInterval[] intervals = [.. fit.GetConfidenceIntervals(rows), .. fit.GetPredictionIntervals(rows, level: 0.8)];
+        FittedInterval[] intervals = [.. fit.GetConfidenceIntervals(rows), .. fit.GetPredictionIntervals(rows, level: 0.8)];
         var tests = Enumerable.Range(0, fit.Rank).Select(fit.GetCoefficientTest);
         return Bytes([.. fit.PredictMean(rows), .. intervals.SelectMany(item => new[] { item.Mean, item.Lower, item.Upper }),
             .. tests.SelectMany(test => new[] { test.Estimate, test.StandardError, test.Statistic, test.PValue }), .. Joint(fit)]);

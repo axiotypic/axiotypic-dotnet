@@ -52,7 +52,7 @@ internal static class FitExamples
     {
         var results = new List<string>();
         var rows = NewRows(fit);
-        Try(() => [(int)fit.Status, fit.ObservationCount, fit.Iterations, fit.Rank, fit.DegreesOfFreedom]);
+        Try(() => [fit.ObservationCount, fit.Iterations, fit.Rank, fit.DegreesOfFreedom]);
         Try(() => [fit.Deviance, fit.LogLikelihood]);
         Try(() => fit.Coefficients.AsReadOnlySpan().ToArray());
         Try(() => [.. Values(fit.Covariance)]);
@@ -115,7 +115,7 @@ internal static class FitExamples
             return values;
         }
 
-        static double[] Bounds(PredictionInterval[] intervals) => [.. intervals.SelectMany(x => new[] { x.Mean, x.Lower, x.Upper })];
+        static double[] Bounds(FittedInterval[] intervals) => [.. intervals.SelectMany(x => new[] { x.Mean, x.Lower, x.Upper })];
 
         static double[] Wald(WaldTestResult test) =>
             [test.Statistic, test.PValue, test.NumeratorDegreesOfFreedom, test.DenominatorDegreesOfFreedom ?? -1];
@@ -130,7 +130,7 @@ internal static class FitExamples
     }
 
     private static RegressionFit Fit(DesignMatrix design, Response response, Link link, Offset? offset = null) =>
-        GeneralizedLinearModel.Fit(new RegressionSpec(design, response, link, offset));
+        GeneralizedLinearModel.Fit(new RegressionSpec(design, response, link, offset)).GetFitOrThrow();
 
     private static DesignMatrix Line(double[] x) => new DesignMatrixBuilder().Intercept().Continuous("x", x).Build();
 

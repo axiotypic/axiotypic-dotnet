@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.CommandLine;
-using System.Globalization;
+using Axiotypic.CommandLine;
 
 namespace Axiotypic.Sql.Deployment.Tool;
 
@@ -10,6 +10,8 @@ namespace Axiotypic.Sql.Deployment.Tool;
 internal static class StatusCommand
 {
     private const int Shown = 5;
+
+    private static readonly ResultWriter<DatabaseStatus> s_result = new() { Text = Write, Json = DatabaseStatus.JsonTypeInfo };
 
     public static Command Create()
     {
@@ -23,37 +25,41 @@ internal static class StatusCommand
             var deployer = new SqlDeployer(await server.SettingsAsync(parsed, cancellationToken).ConfigureAwait(false));
             var status = await deployer.GetStatusAsync(
                 new SqlServerTarget(server.Server(parsed), parsed.GetValue(databaseName)!, server.SignIn(parsed)), cancellationToken).ConfigureAwait(false);
-            await (parsed.GetValue(json) ? Console.Out.WriteLineAsync(status.ToJson().AsMemory(), cancellationToken) : WriteAsync(status)).ConfigureAwait(false);
+            await s_result.WriteAsync(
+                status, parsed.GetValue(json) ? OutputFormat.Json : OutputFormat.Text, parsed.InvocationConfiguration.Output, cancellationToken).ConfigureAwait(false);
             return ExitCodes.Permitted;
         });
         return command;
     }
 
-    private static async Task WriteAsync(DatabaseStatus status)
+    private static void Write(DatabaseStatus status, LineWriter text)
     {
-        await Console.Out.WriteLineAsync($"{status.Target.DatabaseName} on {status.Target.Server}").ConfigureAwait(false);
+        text.WriteLine($"{status.Target.DatabaseName} on {status.Target.Server}");
         if (!status.HasReleaseJournal || status.Releases.Count is 0)
         {
-            await Console.Out.WriteLineAsync(status.HasReleaseJournal ? "  No release has been recorded." : "  It has no release journal.").ConfigureAwait(false);
+            text.WriteLine($"  {(status.HasReleaseJournal ? "No release has been recorded." : "It has no release journal.")}");
         }
 
         foreach (var release in status.Releases.Take(Shown))
         {
-            await Console.Out.WriteLineAsync($"  {release.Release ?? "(no tag)"} of {release.Repository ?? "(no repository)"}, {Instant(release.AppliedAt)}, commit {release.Commit}").ConfigureAwait(false);
-            await Console.Out.WriteLineAsync($"    DACPAC SHA-256 {release.DacpacSha256 ?? "(not recorded)"}{(release.RunUrl is { } url ? $", {url}" : "")}").ConfigureAwait(false);
+            text.WriteLine($"  {release.Release ?? "(no tag)"} of {release.Repository ?? "(no repository)"}, {release.AppliedAt.UtcDateTime:yyyy-MM-dd HH:mm:ss'Z'}, commit {release.Commit}");
+            text.WriteLine($"    DACPAC SHA-256 {release.DacpacSha256 ?? "(not recorded)"}{(release.RunUrl is { } url ? $", {url}" : "")}");
         }
 
-        await WriteRestAsync(status.Releases.Count, "release(s)").ConfigureAwait(false);
+        WriteRest(text, status.Releases.Count, "release(s)");
         foreach (var step in status.Steps.Take(Shown))
         {
-            await Console.Out.WriteLineAsync($"  Step {step.Id}, {Instant(step.AppliedAt)}").ConfigureAwait(false);
+            text.WriteLine($"  Step {step.Id}, {step.AppliedAt.UtcDateTime:yyyy-MM-dd HH:mm:ss'Z'}");
         }
 
-        await WriteRestAsync(status.Steps.Count, "step(s)").ConfigureAwait(false);
+        WriteRest(text, status.Steps.Count, "step(s)");
     }
 
-    private static Task WriteRestAsync(int count, string what) =>
-        count > Shown ? Console.Out.WriteLineAsync($"  and {count - Shown} earlier {what}. Use --json for all of them.") : Task.CompletedTask;
-
-    private static string Instant(DateTimeOffset value) => value.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+    private static void WriteRest(LineWriter text, int count, string what)
+    {
+        if (count > Shown)
+        {
+            text.WriteLine($"  and {count - Shown} earlier {what}. Use --json for all of them.");
+        }
+    }
 }

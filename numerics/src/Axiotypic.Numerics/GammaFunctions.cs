@@ -10,12 +10,23 @@ namespace Axiotypic.Numerics;
 /// </summary>
 internal static class GammaFunctions
 {
-    /// <summary>A continued fraction or a series stops when a further term changes it by less than this.</summary>
+    // The odd reciprocals from 1/3. A Debug build allocates each time it uses a span of constants, so this is an array.
+    private static readonly double[] s_oddReciprocals =
+    [
+        1.0 / 3.0, 1.0 / 5.0, 1.0 / 7.0, 1.0 / 9.0, 1.0 / 11.0, 1.0 / 13.0, 1.0 / 15.0, 1.0 / 17.0, 1.0 / 19.0,
+        1.0 / 21.0, 1.0 / 23.0, 1.0 / 25.0, 1.0 / 27.0, 1.0 / 29.0, 1.0 / 31.0, 1.0 / 33.0, 1.0 / 35.0, 1.0 / 37.0,
+        1.0 / 39.0, 1.0 / 41.0, 1.0 / 43.0, 1.0 / 45.0, 1.0 / 47.0, 1.0 / 49.0, 1.0 / 51.0, 1.0 / 53.0, 1.0 / 55.0,
+    ];
+
+    /// <summary>
+    /// A series stops when a further term changes it by less than this, relative to its size, and a continued fraction at
+    /// four times this.
+    /// </summary>
     public const double Negligible = 1.0 / (1L << 54);
 
     private const double LogSqrtTwoPi = 0.91893853320467274;
 
-    // From this shape up, Temme's expansion to its tenth order is accurate.
+    // From this shape up, the first ten terms of Temme's expansion are accurate.
     private const double SmallestExpandedShape = 60.0;
     private const double LargestExpandedEta = 0.8;
 
@@ -193,8 +204,8 @@ internal static class GammaFunctions
 
         var front = Front(degreesOfFreedom, x, stirlingError, whole);
 
-        // The fraction is slow near zero. With a shape under a half the upper tail is small well before one, so one
-        // less the lower tail would lose digits.
+        // The fraction is slow near zero. With a shape under a half the upper tail is small well before one, so 1
+        // minus the lower tail would lose digits.
         if (z <= Math.Max(a, a < 0.5 ? 0.25 : 1.0))
         {
             var lower = front * Series(a, z);
@@ -281,7 +292,7 @@ internal static class GammaFunctions
             sum = (sum / a) + value;
         }
 
-        // The tail on the far side of the mean from the argument, which is the larger, is one less the other.
+        // The tail on the far side of the mean from the argument, which is the larger, is 1 minus the other.
         var correction = sum / (NormalFunctions.SqrtTwoPi * Math.Sqrt(a));
         var tail = NormalFunctions.ScaledTail(Math.Sqrt(2.0 * a * deviance));
         var gaussian = ScaledExp(-a * deviance, whole, 1.0);
@@ -316,9 +327,9 @@ internal static class GammaFunctions
         var terms = s > 0.05 ? 27 : s > 0.002 ? 13 : 6;
         var sum = 0.0;
 
-        for (var n = terms; n >= 1; n--)
+        for (var i = terms - 1; i >= 0; i--)
         {
-            sum = Math.FusedMultiplyAdd(sum, s, 1.0 / ((2.0 * n) + 1.0));
+            sum = Math.FusedMultiplyAdd(sum, s, s_oddReciprocals[i]);
         }
 
         return sum;

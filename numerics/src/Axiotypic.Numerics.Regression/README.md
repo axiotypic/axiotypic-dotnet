@@ -2,13 +2,22 @@
 
 Fit Gaussian identity-link, binomial logit-link and Poisson log-link models using the shared
 [specification](../Axiotypic.Modeling/README.md), [QR solver](../../Least-squares.md)
-and [SVD](../../Linear-algebra.md). Packaging remains disabled.
+and [SVD](../../Linear-algebra.md).
 
-`GeneralizedLinearModel.Fit(spec)` returns a `RegressionFit` with status, rank, coefficients,
+Releases after 0.20.0 include this package.
+
+A fit cannot be saved yet. To use one in a later run, keep the training data and fit the model again. Then encode new
+rows with `fit.Schema.Transform(frame)`. You can
+[save a design schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#save-and-load-a-schema)
+on its own. A loaded schema encodes rows in the same way, but it is a new object. A fit accepts only rows from its own
+schema.
+
+`GeneralizedLinearModel.Fit(spec)` returns a `FitResult<RegressionFit>`. It holds either the fit or the
+[reason why there is none](#handle-a-failed-fit). A `RegressionFit` has the rank, coefficients,
 covariance, fitted means, residuals, likelihood, deviance, predictions, contrasts and Wald tests.
 For Gaussian-only members such as residual variance, prediction intervals and nested F tests,
-switch calls from `Fit` to `FitGaussian`. Use `FitBinomial` or `FitPoisson` for iteration controls. Check the
-status before accessing estimates. An indexed contrast returns a `MarginalEstimate` with a
+switch calls from `Fit` to `FitGaussian`. Use `FitBinomial` or `FitPoisson` for iteration controls.
+An indexed contrast returns a `MarginalEstimate` with a
 two-sided test and interval. Its degrees of freedom are absent for a normal reference.
 `WaldTestResult` has denominator degrees of freedom only for an F reference.
 
@@ -28,11 +37,7 @@ using static Axiotypic.Modeling.Formulas.SeriesFormula;
 var x = Series.Create([-1d, 0, 1], name: "x");
 var y = Series.Create([2d, 3, 6], name: "score");
 var spec = Gaussian(y).On(Intercept + x, offset: Offset.Fixed([1d, -1, 2]));
-var fit = GeneralizedLinearModel.FitGaussian(spec);
-if (fit.Status != FitStatus.Success)
-{
-    throw new InvalidOperationException($"Fit returned {fit.Status}.");
-}
+var fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
 
 double intercept = fit.Coefficients[0];  // 3
 double slope = fit.Coefficients[1];      // 1.5
@@ -82,7 +87,7 @@ var estimate = fit.Estimate(contrast);
 var interval = estimate[0].GetConfidenceInterval(level: 0.95);
 var test = fit.TTest(contrast.EqualTo([1d]));
 var joint = fit.WaldTest(contrast.EqualTo());
-var reduced = GeneralizedLinearModel.FitGaussian(spec.Without(term));
+var reduced = GeneralizedLinearModel.FitGaussian(spec.Without(term)).GetFitOrThrow();
 var comparison = fit.CompareNested(reduced);
 ```
 
@@ -116,15 +121,11 @@ var group = Series.Create(["A", "A", "A", "B", "B", "B", "C", "C", "C"],
     name: "group", categories: new CategorySet<string>(["A", "B", "C"]));
 var hits = Series.Create([2, 3, 4, 3, 5, 7, 4, 6, 8], name: "hits");
 var counts = Binomial(hits, 10).On(Intercept + Continuous(age, Center.Mean) * Categorical(group));
-var full = GeneralizedLinearModel.Fit(counts);
-if (full.Status != FitStatus.Success)
-{
-    throw new InvalidOperationException($"Fit returned {full.Status} after {full.Iterations} iterations.");
-}
+var full = GeneralizedLinearModel.Fit(counts).GetFitOrThrow();
 
 var slopes = full.Schema.Interaction("age", "group");
 var wald = full.WaldTest(Contrast.ForTerm(slopes).EqualTo());
-var smaller = GeneralizedLinearModel.Fit(counts.Without(slopes));
+var smaller = GeneralizedLinearModel.Fit(counts.Without(slopes)).GetFitOrThrow();
 var lr = LikelihoodRatioTest.Compare(smaller, full);
 var logOddsRatio = full.Estimate(Contrast.Difference(counts.Design, 5, 2))[0];
 var oddsRatio = Math.Exp(logOddsRatio.Estimate);
@@ -196,9 +197,9 @@ var g = Series.Create([0d, 0, 0, 0, 1, 1, 1, 1], name: "g");
 var time = Offset.LogExposure([1d, 2, 1, 1, 1, 2, 2, 1]);
 var spec = Poisson(events).On(Intercept + x + g, offset: time);
 var group = spec.Design.Schema.Term("g");
-var reduced = GeneralizedLinearModel.Fit(spec.Without(group));
+var reduced = GeneralizedLinearModel.Fit(spec.Without(group)).GetFitOrThrow();
 var score = ScoreTest.Compare(reduced, spec);
-var fit = GeneralizedLinearModel.FitPoisson(spec);
+var fit = GeneralizedLinearModel.FitPoisson(spec).GetFitOrThrow();
 var ratio = LikelihoodRatioTest.Compare(reduced, fit);
 var wald = fit.WaldTest(Contrast.ForTerm(group).EqualTo());
 ```
@@ -207,7 +208,7 @@ The mean count is exposure times exp(Xβ). For a unit change in x at fixed g, ex
 is the rate ratio. Supply new positive exposures when predicting. The log link uses
 the same iteration and convergence controls as logistic regression. A separating direction
 can send fitted counts for some zero rows toward zero while keeping all positive rows fixed.
-Inspect `Status` before using estimates. Poisson dispersion is fixed at one.
+Poisson dispersion is fixed at one.
 
 Both count fits expose `PearsonResiduals`, `DevianceResiduals` and `Leverage`. The first use
 count residuals divided by the fitted standard deviation. Squaring and summing the signed
@@ -284,7 +285,7 @@ var groupCounts = Series.Create([2, 1, 3, 4, 2, 1, 5, 2, 3, 4, 2, 1,
                             4, 5, 3, 6, 4, 3, 2, 7, 5, 4, 3, 6], name: "events");
 var treated = Series.Create([0d, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                              1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], name: "treated");
-var rates = GeneralizedLinearModel.FitPoisson(Poisson(groupCounts).On(Intercept + treated));
+var rates = GeneralizedLinearModel.FitPoisson(Poisson(groupCounts).On(Intercept + treated)).GetFitOrThrow();
 var pairs = PairsBootstrap.ConfidenceIntervals(rates, replicates: 1999, seed: 173,
     contrast: Contrast.ForTerm(rates.Schema.Term("treated")));
 var interval = pairs.Intervals[0];
@@ -331,7 +332,7 @@ to two equal groups and the outcome is binary.
 var assignment = new DesignMatrixBuilder().Intercept()
     .Continuous("treated", [0d, 0, 0, 1, 1, 1]).Build();
 var binary = new RegressionSpec(assignment, Response.Bernoulli([0, 0, 0, 1, 1, 1]), Link.Logit);
-var control = GeneralizedLinearModel.Fit(binary.Without(assignment.Schema.Term("treated")));
+var control = GeneralizedLinearModel.Fit(binary.Without(assignment.Schema.Term("treated"))).GetFitOrThrow();
 var test = RegressionPermutationTest.Compare(control, binary, permutations: 999, seed: 17);
 Console.WriteLine($"{test.Extreme} of {test.Permutations}, p = {test.PValue:F3}");
 ```
@@ -379,18 +380,43 @@ Use `maxDegreeOfParallelism: 1` to replay serially. The Monte Carlo p-value is
 Numerical ties within 1e−12 × max(1, observed) count as extreme. Undefined comparisons stay
 in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and `UpperBound`.
 
-## Availability
+## Handle a failed fit
 
-| Outcome | Meaning |
+A failed fit has no estimates, so there is no fit object to read them from. `FitResult<TFit>` is a C# union of the fit
+and the reasons for a failure. The compiler warns if a `switch` misses one.
+
+```csharp
+var message = GeneralizedLinearModel.Fit(spec) switch
+{
+    RegressionFit success => $"{success.Rank} coefficients",
+    MissingData missing => $"Missing input values: {missing.Observations.Count}",
+    RankDeficient => "The columns are linearly dependent, or there are too few rows",
+    Separated => "There is no finite estimate",
+    NotConverged stopped => $"The solver stopped after {stopped.Iterations} iterations",
+    null => "The result is empty",
+};
+```
+
+If a failure would be a mistake in the program, call `GetFitOrThrow`. It returns the fit, or throws an
+`InvalidOperationException` that gives the reason. F# has no patterns for a C# union, so match its `Value`:
+
+```fsharp
+match GeneralizedLinearModel.Fit(spec).Value with
+| :? RegressionFit as fit -> $"{fit.Rank} coefficients"
+| :? Separated -> "There is no finite estimate"
+| other -> $"No fit: {other}"
+```
+
+| Case | Meaning |
 | --- | --- |
-| `MissingData` | Check `fit.Specification.Missing` for input names and original row indices. No rows are discarded, even in a reduced fit. |
+| `MissingData` | Check `Observations` for input names and original row indices. No rows are discarded, even in a reduced fit. |
 | `RankDeficient` | The design is wide or failed the QR or SVD rank check. No aliased coefficient is silently dropped. |
 | `Separated` | A detected separating direction rules out finite maximum-likelihood estimates. |
 | `NotConverged` | The iteration limit, SVD nonconvergence or numerical precision prevented a reliable fit. |
-| Gaussian `Success` with zero residual degrees of freedom | Coefficients, fitted means and predictions are available. `HasResidualVariance` is false, variance and covariance entries are NaN and `OverallTest` is absent. |
+| `GaussianFit` with zero residual degrees of freedom | Coefficients, fitted means and predictions are available. `HasResidualVariance` is false, variance and covariance entries are NaN and `OverallTest` is absent. |
 
-Accessing unavailable estimates or requesting Gaussian variance-based inference without residual degrees of freedom
-throws `InvalidOperationException`. Use the [F# example](../../../docs/gaussian-regression.fsx)
+Requesting Gaussian variance-based inference without residual degrees of freedom throws `InvalidOperationException`.
+Use the [F# example](../../../docs/gaussian-regression.fsx)
 or [C# tests](../../test/Axiotypic.Numerics.Regression.Tests/GaussianFitTests.cs) for executable checks.
 
 ## Save and load a fit
@@ -438,7 +464,6 @@ starts with `TrainingDataRequired`. Fit the model again to use one.
 
 `CompareNested` and `LikelihoodRatioTest` need the rows of both fits to check that they are the same.
 
-- **Failed fits.** A fit that did not succeed can be saved. It keeps its status, iterations and schema.
 - **Mixed-effects fits** cannot be saved yet.
 - **Privacy.** `fit.TrainingData` is `None`, but that does not make the file anonymous. Category keys can be names. The
   file of a Gaussian fit can also hold one training response and one value of each predictor exactly. See
@@ -466,8 +491,7 @@ var score = Series.Create([0d, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8], name: "score");
 var school = Series.Create([1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4], name: "school",
     categories: new CategorySet<int>([1, 2, 3, 4]));
 var spec = Gaussian(score).On(Intercept + Varying(Intercept, school));
-var fit = GeneralizedLinearMixedModel.Fit(spec);
-if (fit.Status == FitStatus.Success)
+if (GeneralizedLinearMixedModel.Fit(spec) is MixedModelFit fit)
 {
     var population = fit.Coefficients[0];             // 4
     var schools = fit.Varying[0];
@@ -565,7 +589,7 @@ and Satterthwaite tests remain available. The t test uses the adjusted standard 
 A single restriction gives its squared t statistic with scaling one. For independent
 joint restrictions the reported F statistic includes the moment-matched multiplier.
 Degrees of freedom depend on the restrictions. ML and count models require a different
-method. A failed fit, a singular covariance or unidentifiable variance components
+method. A singular covariance or unidentifiable variance components
 cannot supply the adjustment.
 
 The implementation uses the linear covariance components of the Gaussian model and
@@ -587,8 +611,8 @@ Gaussian models by ML. For binomial or Poisson models, use `MixedModelMethod.Lap
 
 ```csharp
 var reduced = spec.Without(spec.Design.Schema.Term("x"));
-var small = GeneralizedLinearMixedModel.Fit(reduced, MixedModelMethod.MaximumLikelihood);
-var large = GeneralizedLinearMixedModel.Fit(spec, MixedModelMethod.MaximumLikelihood);
+var small = GeneralizedLinearMixedModel.Fit(reduced, MixedModelMethod.MaximumLikelihood).GetFitOrThrow();
+var large = GeneralizedLinearMixedModel.Fit(spec, MixedModelMethod.MaximumLikelihood).GetFitOrThrow();
 var comparison = ParametricBootstrapTest.Compare(small, large, replicates: 999, seed: 123);
 ```
 
@@ -667,11 +691,11 @@ intercept and a slope contributes two coordinates. Override this choice to compa
 account for the structure of a crossed design.
 
 ```csharp
-var sparse = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFactorization.Sparse);
-var dense = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFactorization.Dense);
+var sparse = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFactorization.Sparse).GetFitOrThrow();
+var dense = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFactorization.Dense).GetFitOrThrow();
 ```
 
-On success `fit.Factorization` reports the resolved choice. Both strategies support Gaussian ML
+`Factorization` reports the resolved choice. Both strategies support Gaussian ML
 and REML, binomial and Poisson Laplace fits, and preserve the fitted group order. Bootstrap
 refits use each original fit's strategy.
 
@@ -686,7 +710,7 @@ The optional Kenward-Roger adjustment separately forms dense group projections.
 
 Extremely large or small values can still overflow or underflow
 when forming cross products or expressing variances in the original units. If a group mode or
-covariance overflows, the fit returns `NotConverged` and withholds the estimates.
+covariance overflows, the fit returns `NotConverged`.
 
 It does the same when rounding error in nearly collinear predictors could dominate a standard error.
 With n observations, predictors that differ by less than about `n * 2e-16` of their size are rank
@@ -701,8 +725,8 @@ of the ratio between the standard deviations of the group effects and the residu
 with 60 crossed with 16 groups converged at a ratio of 100,000. More than half returned
 `NotConverged` at a ratio of a million.
 
-- Inspect `Status` before accessing estimates. Missing rows, rank failures, separation and
-  non-convergence withhold estimates. The solver requires at least two observed groups per block.
+- Missing rows, rank failures, separation and non-convergence give
+  [a reason instead of a fit](#handle-a-failed-fit). The solver requires at least two observed groups per block.
 - Check `Iterations` and `ProjectedGradientNorm` against the chosen work limit and tolerance.
   Convergence is a local criterion. It cannot establish that all variance components are identifiable.
 - `IsSingular` flags a factor diagonal whose product with the largest absolute local

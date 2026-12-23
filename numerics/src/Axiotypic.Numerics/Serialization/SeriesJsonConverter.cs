@@ -44,7 +44,7 @@ public class SeriesJsonConverter : JsonConverter<Series>
     {
         ArgumentNullException.ThrowIfNull(typeToConvert);
 
-        var result = SeriesJsonReader.Read(ref reader, options);
+        var result = SeriesJsonReader.Read(ref reader);
 
         if (result is not null && !typeToConvert.IsInstanceOfType(result))
         {

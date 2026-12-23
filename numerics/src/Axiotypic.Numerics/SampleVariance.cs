@@ -59,7 +59,7 @@ internal readonly struct SampleVariance
 
         if (typeof(T) == typeof(double))
         {
-            (sum, squares) = InterleavedSums.Deviations(FloatingReduction.AsDoubles(span), mean, 1.0);
+            (sum, squares) = InterleavedSums.Deviations(SpanViews.As<T, double>(span), mean, 1.0);
         }
         else
         {
@@ -122,7 +122,7 @@ internal readonly struct SampleVariance
 
         if (typeof(T) == typeof(double))
         {
-            return InterleavedSums.Deviations(FloatingReduction.AsDoubles(span), mean, scale).Squares;
+            return InterleavedSums.Deviations(SpanViews.As<T, double>(span), mean, scale).Squares;
         }
 
         var squares = 0.0;

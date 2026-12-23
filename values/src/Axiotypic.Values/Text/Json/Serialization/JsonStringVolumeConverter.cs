@@ -9,8 +9,7 @@ namespace Axiotypic.Values.Text.Json.Serialization;
 
 /// <summary>
 /// A <see cref="JsonConverter{T}"/> that reads and writes <see cref="Volume"/> as a JSON string
-/// using its parse/invariant string format, such as <c>"2 L"</c>. The default value, which has no units, is
-/// the empty string.
+/// in its own units, such as <c>"2 L"</c>. The default value, which has no units, is the empty string.
 /// </summary>
 public class JsonStringVolumeConverter : JsonConverter<Volume>
 {

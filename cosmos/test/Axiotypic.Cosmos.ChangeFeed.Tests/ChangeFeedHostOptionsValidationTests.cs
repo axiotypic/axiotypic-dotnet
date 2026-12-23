@@ -44,6 +44,32 @@ public sealed class ChangeFeedHostOptionsValidationTests
             options => options.LeaseContainerName = options.SourceContainerName);
     }
 
+    // The SDK starts the id of each lease document with the name, and puts the name in a query as it is.
+    [Theory]
+    [InlineData("orders/search")]
+    [InlineData("orders\\search")]
+    [InlineData("orders?search")]
+    [InlineData("orders#search")]
+    [InlineData("order's-search")]
+    [InlineData("orders%2Fsearch")]
+    public void RefusesAProcessorNameThatCannotNameALease(string name)
+    {
+        AssertInvalid(nameof(ChangeFeedHostOptions.ProcessorName), options => options.ProcessorName = name);
+    }
+
+    // The two need different partition key paths.
+    [Fact]
+    public void RefusesOneContainerForLeasesAndQuarantineRecords()
+    {
+        AssertInvalid(
+            nameof(ChangeFeedHostOptions.QuarantineContainerName),
+            options => options.QuarantineContainerName = options.LeaseContainerName);
+
+        var options = Valid();
+        options.QuarantineContainerName = options.LeaseContainerName;
+        Assert.True(Validate(options, storeKey: options.ProcessorName).Succeeded);
+    }
+
     [Theory]
     [InlineData("orders")]
     [InlineData("")]
@@ -62,12 +88,16 @@ public sealed class ChangeFeedHostOptionsValidationTests
         AssertInvalid(nameof(ChangeFeedHostOptions.InstanceName), options => options.InstanceName = " ");
     }
 
-    [Fact]
-    public void RequiresThePartitionKeyPathToBeAPath()
+    [Theory]
+    [InlineData("partition")]
+    [InlineData("/")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void RequiresThePartitionKeyPathToBeAPath(string? path)
     {
         AssertInvalid(
             nameof(ChangeFeedHostOptions.SourcePartitionKeyPath),
-            options => options.SourcePartitionKeyPath = "partition");
+            options => options.SourcePartitionKeyPath = path!);
     }
 
     [Fact]

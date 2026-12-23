@@ -19,13 +19,13 @@ public sealed class SavedFitTests
 
     // Version 1 of the format, written out by hand. Every later version of the library must still read it.
     private const string VersionOneCount =
-        """{"format":"axiotypic.regression-fit","version":1,"family":"poisson","link":"log","offset":"logExposure","status":"success","observations":8""" +
+        """{"format":"axiotypic.regression-fit","version":1,"family":"poisson","link":"log","offset":"logExposure","observations":8""" +
         ""","iterations":5,"degreesOfFreedom":6,"deviance":3.5,"logLikelihood":-12.25""" +
         ""","coefficients":{"array":"coefficients"},"covariance":{"array":"covariance"},"covarianceFactor":{"array":"covarianceFactor"}""" +
         $$""","schema":{{Schema}}}""";
 
     private const string VersionOneGaussian =
-        """{"format":"axiotypic.regression-fit","version":1,"family":"gaussian","link":"identity","status":"success","observations":6""" +
+        """{"format":"axiotypic.regression-fit","version":1,"family":"gaussian","link":"identity","observations":6""" +
         ""","iterations":0,"degreesOfFreedom":4,"deviance":16,"logLikelihood":-11.5""" +
         ""","residualVariance":4,"residualNorm":1,"residualExponent":2,"coefficients":{"array":"coefficients"},"covariance":{"array":"covariance"}""" +
         ""","solver":{"responseOrigin":3,"responseExponent":1,"weights":{"array":"weights"},"origins":{"array":"origins"}""" +
@@ -60,7 +60,7 @@ public sealed class SavedFitTests
         var bytes = Wrap(VersionOneCount, CountArrays());
         var fit = Load<PoissonFit>(bytes);
         Assert.Equal(bytes, Save(fit));
-        Assert.Equal((FitStatus.Success, 8, 5, 2, 6), (fit.Status, fit.ObservationCount, fit.Iterations, fit.Rank, fit.DegreesOfFreedom));
+        Assert.Equal((8, 5, 2, 6), (fit.ObservationCount, fit.Iterations, fit.Rank, fit.DegreesOfFreedom));
         Assert.Equal((3.5, -12.25), (fit.Deviance, fit.LogLikelihood));
         Assert.Equal(SavedTrainingData.None, fit.TrainingData);
         Assert.Equal(Math.Exp(4.5) * 2, fit.PredictMean(Rows(fit, 2), Offset.LogExposure([2d]))[0], 1e-12);
@@ -92,7 +92,6 @@ public sealed class SavedFitTests
     public void AReloadedFitKeepsEveryBit(string example)
     {
         var fit = FitExamples.All[example]();
-        Assert.Equal(FitStatus.Success, fit.Status);
         var bytes = Save(fit);
         using var forwardOnly = new ForwardOnlyStream(bytes);
         var loaded = GeneralizedLinearModel.Load<RegressionFit>(forwardOnly);
@@ -129,7 +128,7 @@ public sealed class SavedFitTests
     {
         var fit = FitExamples.All[example]();
         var spec = fit.Specification;
-        var reduced = GeneralizedLinearModel.Fit(spec.Without(spec.Design.Schema.Term("x")));
+        var reduced = GeneralizedLinearModel.Fit(spec.Without(spec.Design.Schema.Term("x"))).GetFitOrThrow();
         var loaded = Load<RegressionFit>(Save(fit));
         var small = Load<RegressionFit>(Save(reduced));
 
@@ -169,43 +168,6 @@ public sealed class SavedFitTests
     }
 
     [Fact]
-    public void AFailedFitKeepsItsStatus()
-    {
-        double[] x = [1, 2, 3, 4];
-        Check(FitStatus.RankDeficient, new RegressionSpec(new DesignMatrixBuilder().Continuous("x", x).Continuous("z", x).Build(),
-            Response.Gaussian([1d, 2, 4, 3]), Link.Identity));
-        Check(FitStatus.MissingData, new RegressionSpec(Line(x), Response.Gaussian([1d, double.NaN, 4, 3]), Link.Identity));
-        Check(FitStatus.MissingData, new RegressionSpec(Line([1, double.NaN, 3, 4]), Response.Poisson([1, 2, 4, 3]), Link.Log));
-        var separated = new RegressionSpec(Line(x), Response.Bernoulli([0, 0, 1, 1]), Link.Logit);
-        Check(FitStatus.Separated, separated);
-        CheckFit(FitStatus.NotConverged, GeneralizedLinearModel.FitPoisson(
-            new RegressionSpec(Line(x), Response.Poisson([1, 2, 4, 30]), Link.Log), maxIterations: 1));
-
-        static DesignMatrix Line(double[] x) => new DesignMatrixBuilder().Intercept().Continuous("x", x).Build();
-
-        static void Check(FitStatus status, RegressionSpec spec) => CheckFit(status, GeneralizedLinearModel.Fit(spec));
-
-        static void CheckFit(FitStatus status, RegressionFit fit)
-        {
-            Assert.Equal(status, fit.Status);
-            var loaded = Load<RegressionFit>(Save(fit));
-            Assert.Equal((fit.GetType(), status, fit.Iterations, 4), (loaded.GetType(), loaded.Status, loaded.Iterations, loaded.ObservationCount));
-            Assert.Equal(Save(fit), Save(loaded));
-            foreach (var use in new Func<RegressionFit, object>[]
-            {
-                fit => fit.Coefficients, fit => fit.Rank, fit => fit.LogLikelihood, fit => fit.FittedValues.Length,
-                fit => fit.PredictMean(fit.Schema.Transform(new ReadOnlyDataFrame([ReadOnlySeries.Create([1d], name: "x"), ReadOnlySeries.Create([1d], name: "z")]))),
-            })
-            {
-                Assert.Equal(Assert.Throws<InvalidOperationException>(() => use(fit)).Message,
-                    Assert.Throws<InvalidOperationException>(() => use(loaded)).Message);
-            }
-
-            Assert.StartsWith("TrainingDataRequired. ", Assert.Throws<InvalidOperationException>(() => loaded.Specification).Message, StringComparison.Ordinal);
-        }
-    }
-
-    [Fact]
     public void AReloadedFitHasItsOwnSchema()
     {
         var fit = FitExamples.All["poisson"]();
@@ -229,8 +191,7 @@ public sealed class SavedFitTests
         var k = Series.Create(["a", "b", "a", "b"], name: "k",
             categories: CategorySet.Create(new HashSet<string>(keys, StringComparer.InvariantCulture)));
         var fit = GeneralizedLinearModel.Fit(new RegressionSpec(
-            new DesignMatrixBuilder().Intercept().Categorical(k, Coding.Treatment("a")).Build(), Response.Gaussian([1d, 2, 4, 3]), Link.Identity));
-        Assert.Equal(FitStatus.Success, fit.Status);
+            new DesignMatrixBuilder().Intercept().Categorical(k, Coding.Treatment("a")).Build(), Response.Gaussian([1d, 2, 4, 3]), Link.Identity)).GetFitOrThrow();
         AssertRejected("UnsupportedComparer", fit, null);
         var gaussian = FitExamples.All["gaussian"]();
         AssertRejected("LimitExceeded", gaussian, new() { MaxColumns = 2 });
@@ -255,7 +216,7 @@ public sealed class SavedFitTests
         double[] x = [0.123456789, 1.987654321, -2.192837465, 3.564738291, 4.918273645, -5.283746519];
         double[] y = [1.314159265, 0.271828183, 2.141421356, -7.173205081, 5.223606798, -6.264575131];
         var spec = new RegressionSpec(new DesignMatrixBuilder().Intercept().Continuous("x", x).Build(), Response.Gaussian(y), Link.Identity);
-        var bytes = Save(GeneralizedLinearModel.Fit(spec));
+        var bytes = Save(GeneralizedLinearModel.Fit(spec).GetFitOrThrow());
         foreach (var value in x.Concat(y))
         {
             Assert.Equal(-1, bytes.AsSpan().IndexOf(BitConverter.GetBytes(value)));
@@ -264,7 +225,7 @@ public sealed class SavedFitTests
 
         // Values that lie close together are measured from the one nearest zero, as the documentation says.
         var close = GeneralizedLinearModel.Fit(new RegressionSpec(
-            new DesignMatrixBuilder().Intercept().Continuous("x", [2001d, 2003, 2002, 2007]).Build(), Response.Gaussian([101d, 103, 102, 104]), Link.Identity));
+            new DesignMatrixBuilder().Intercept().Continuous("x", [2001d, 2003, 2002, 2007]).Build(), Response.Gaussian([101d, 103, 102, 104]), Link.Identity)).GetFitOrThrow();
         using var manifest = JsonDocument.Parse(Content(Save(close)));
         var solver = manifest.RootElement.GetProperty("solver");
         Assert.Equal(101, Math.ScaleB(solver.GetProperty("responseOrigin").GetDouble(), solver.GetProperty("responseExponent").GetInt32()));
@@ -280,8 +241,6 @@ public sealed class SavedFitTests
     [InlineData("InvalidValue", "\"version\":1,\"family\"", "\"version\":\"1\",\"family\"")]
     [InlineData("UnknownField", "\"iterations\"", "\"later\":0,\"iterations\"")]
     [InlineData("UnknownField", "\"iterations\"", "\"residualVariance\":1,\"iterations\"")]
-    [InlineData("UnknownField", "\"status\":\"success\"", "\"status\":\"separated\"")]
-    [InlineData("MissingField", "\"status\":\"success\",", "")]
     [InlineData("MissingField", "\"deviance\":3.5,", "")]
     [InlineData("MissingField", "\"degreesOfFreedom\":6,", "")]
     [InlineData("RepeatedField", "\"iterations\":5", "\"iterations\":5,\"iterations\":5")]
@@ -290,7 +249,6 @@ public sealed class SavedFitTests
     [InlineData("UnknownType", "\"family\":\"poisson\"", "\"family\":\"gamma\"")]
     [InlineData("UnknownType", "\"family\":\"poisson\"", "\"family\":\"Poisson\"")]
     [InlineData("UnknownType", "\"link\":\"log\"", "\"link\":\"probit\"")]
-    [InlineData("UnknownType", "\"status\":\"success\"", "\"status\":\"0\"")]
     [InlineData("InvalidValue", "\"link\":\"log\"", "\"link\":\"logit\"")]
     [InlineData("InvalidValue", "\"family\":\"poisson\",\"link\":\"log\"", "\"family\":\"binomial\",\"link\":\"logit\"")] // An exposure.
     [InlineData("InvalidValue", "\"observations\":8", "\"observations\":0")]
@@ -403,13 +361,6 @@ public sealed class SavedFitTests
     [Fact]
     public void AFileCannotMixThePartsOfDifferentFits()
     {
-        // A Gaussian fit has no iterations that could separate or fail to converge.
-        const string Failed = $$"""{"format":"axiotypic.regression-fit","version":1,"family":"gaussian","link":"identity","status":"rankDeficient","observations":6,"iterations":0,"schema":{{Schema}}}""";
-        Assert.Equal(FitStatus.RankDeficient, Load<GaussianFit>(Wrap(Failed, [])).Status);
-        AssertWord("InvalidValue", Wrap(Replace(Failed, "rankDeficient", "separated"), []));
-        AssertWord("InvalidValue", Wrap(Replace(Failed, "rankDeficient", "notConverged"), []));
-        AssertWord("MissingField", Wrap(Replace(Failed, "rankDeficient", "success"), []));
-
         // An intercept alone has no solver state.
         var intercept = FitExamples.All["intercept"]();
         var arrays = new Dictionary<string, (Array Values, int[] Shape)>

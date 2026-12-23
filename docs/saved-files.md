@@ -1,8 +1,8 @@
 # Rules for saved files
 
-Four libraries will save a model to a file: design schemas in Modeling, fits in Regression, draws in Bayesian and
-pipelines in Learning. This page gives them one set of rules. A saved file outlives the program that wrote it, so each
-rule takes the simple choice that a later version can extend.
+Four libraries save a model to a file, or will do so: design schemas in Modeling, fits in Regression, draws in Bayesian
+and pipelines in Learning. This page gives them one set of rules. A saved file outlives the program that wrote it, so
+each rule takes the simple choice that a later version can extend.
 
 Four tasks write the code:
 
@@ -86,7 +86,6 @@ fit of 16 made-up rows.
     "version": 1,
     "family": "binomial",
     "link": "logit",
-    "status": "success",
     "observations": 16,
     "iterations": 7,
     "degreesOfFreedom": 12,
@@ -241,7 +240,7 @@ defaults also loads with them.
 | Limit | Default | Based on |
 | --- | --- | --- |
 | Whole file | 1 GiB | 4 chains of 1,000 draws for about 33,500 values, at 8 bytes each |
-| Manifest | 16 MiB | About 430,000 keys of 36 characters, the length of a UUID. The parser needs more memory than the text: a trial with the worst case took 192 MiB. |
+| Manifest | 16 MiB | About 430,000 keys of 36 characters, the length of a UUID. The parser needs more memory than the text: in a trial, 16 MiB of empty JSON arrays took 368 MiB. |
 | Header | 2 MiB | 4,096 arrays with the longest names and shapes need about 1.4 MiB |
 | Nesting in the manifest | 16 levels | The deepest planned file is a pipeline that embeds a varying block, at 11 levels |
 | Arrays in a file | 4,096, with the manifest and the checksum | About 1,000 model variables with four arrays each |
@@ -268,7 +267,8 @@ size, a shift or a number of steps, such as an exponent.
 
 ## Errors
 
-- **Saving** something unsupported throws `NotSupportedException`.
+- **Saving** something unsupported throws `NotSupportedException`. A caller that replaces a file saves to a new file and
+  then moves it over the old one, because `File.Create` empties the old file before `Save` can fail.
 - **Loading** a bad file throws `FormatException`. Both messages start with a fixed word, as in the catalog format. The
   table below lists the words.
 - **Using** an operation that needs the training data after a reload throws `InvalidOperationException`. Its message
@@ -309,7 +309,7 @@ The documentation must say so. With few rows, `derived` values can reveal the ro
 - **Only registered types load.** In version 1 the list is part of the library, and applications cannot add to it.
   Saving an application's own step or model fails.
 - **No functions are saved.** A caller who used one, such as an F# prediction function, supplies it again.
-- Use `JsonDocument` and `Utf8JsonWriter`, not reflection-based serialization. A trimmed or [Native
+- Use `JsonElement` and `Utf8JsonWriter`, not reflection-based serialization. A trimmed or [Native
   AOT](https://learn.microsoft.com/dotnet/core/deploying/native-aot/) program can then read a file. A trial program
   that wrote and read this layout gave the same results with and without Native AOT on Linux x64, and no warnings.
 
@@ -375,21 +375,15 @@ This schema has a population line in `x`. The intercept and slope vary by school
 Regression owns `axiotypic.regression-fit`. Version 1 holds the fixed-effect fits: Gaussian, logistic and Poisson.
 Mixed-effects fits need more fields, so they will add version 2. A library that reads version 2 also reads version 1.
 
-These fields are present for every fit, except `offset`:
+Only a successful fit has a file, so there is no field for its outcome. The fields are:
 
 | Field | Content |
 | --- | --- |
 | `family` and `link` | `gaussian` with `identity`, `binomial` with `logit`, or `poisson` with `log` |
 | `offset` | `fixed` or `logExposure`. Absent if the training data had no offset. A prediction needs the same kind. |
-| `status` | `success`, `missingData`, `rankDeficient`, `separated` or `notConverged` |
 | `observations` | The number of training rows |
 | `iterations` | The number of steps that the solver took. It is 0 for Gaussian fits. |
 | `schema` | The design schema, with population columns and no groups |
-
-A fit that did not succeed has no other fields. A successful fit has these:
-
-| Field | Content |
-| --- | --- |
 | `degreesOfFreedom` | The observations less the columns |
 | `deviance` and `logLikelihood` | As the fit reports them. The likelihood of a perfect Gaussian fit is infinite. |
 | `coefficients` and `covariance` | In the column order of the schema |
@@ -544,7 +538,7 @@ data](#training-data) value, and throws `NotSupportedException` for a model that
 | --- | --- | --- | --- | --- |
 | Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
-| In the manifest | Everything | Family, link, status, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics | Steps in order, feature count, element type, single values |
+| In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics | Steps in order, feature count, element type, single values |
 | In arrays | None | Coefficients, covariance and its factor, solver weights, group effects | Draws and their logarithms by chain, raw log weights, the source of each draw, statistics for each transition | Means, scales, weights, exact ridge numbers |
 | Element types | None | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons | `float64`, `int32`, `int64` and `uint8` for exact numbers |
 | Limits that matter most | Columns, manifest | Columns, file | File, arrays | File, range of exponents |

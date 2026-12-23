@@ -785,6 +785,7 @@ static Axiotypic.Sql.Deployment.CollationCheck.operator !=(Axiotypic.Sql.Deploym
 static Axiotypic.Sql.Deployment.CollationCheck.operator ==(Axiotypic.Sql.Deployment.CollationCheck? left, Axiotypic.Sql.Deployment.CollationCheck? right) -> bool
 static Axiotypic.Sql.Deployment.DacpacSummary.operator !=(Axiotypic.Sql.Deployment.DacpacSummary? left, Axiotypic.Sql.Deployment.DacpacSummary? right) -> bool
 static Axiotypic.Sql.Deployment.DacpacSummary.operator ==(Axiotypic.Sql.Deployment.DacpacSummary? left, Axiotypic.Sql.Deployment.DacpacSummary? right) -> bool
+static Axiotypic.Sql.Deployment.DatabaseStatus.JsonTypeInfo.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Sql.Deployment.DatabaseStatus!>!
 static Axiotypic.Sql.Deployment.DatabaseStatus.operator !=(Axiotypic.Sql.Deployment.DatabaseStatus? left, Axiotypic.Sql.Deployment.DatabaseStatus? right) -> bool
 static Axiotypic.Sql.Deployment.DatabaseStatus.operator ==(Axiotypic.Sql.Deployment.DatabaseStatus? left, Axiotypic.Sql.Deployment.DatabaseStatus? right) -> bool
 static Axiotypic.Sql.Deployment.DataLossIssue.operator !=(Axiotypic.Sql.Deployment.DataLossIssue? left, Axiotypic.Sql.Deployment.DataLossIssue? right) -> bool

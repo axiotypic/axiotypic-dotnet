@@ -6,9 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Serialization;
 using Axiotypic.Hashing;
-using Axiotypic.Values.Runtime.InteropServices;
 using Axiotypic.Values.Text.Json.Serialization;
-using CommunityToolkit.HighPerformance.Buffers;
 
 namespace Axiotypic.Values;
 
@@ -173,11 +171,11 @@ public readonly partial struct Tag
     }
 
     /// <summary>
-    /// Returns a pooled <see cref="string"/> instance equal to <paramref name="chars"/>.
+    /// Returns a <see cref="string"/> equal to <paramref name="chars"/>.
     /// </summary>
     public static string GetString(ReadOnlySpan<char> chars)
     {
-        return TagStringPool.Shared.GetOrAdd(chars);
+        return chars.ToString();
     }
 
     /// <summary>
@@ -204,7 +202,7 @@ public readonly partial struct Tag
     /// </summary>
     public ReadOnlySpan<byte> AsBytes()
     {
-        return ValuesMarshal.AsBytes(_value.AsSpan());
+        return _value.AsBytes();
     }
 
     /// <summary>
@@ -327,10 +325,5 @@ public readonly partial struct Tag
     public static explicit operator string(Tag tag)
     {
         return tag.ToString();
-    }
-
-    private static class TagStringPool
-    {
-        public static readonly StringPool Shared = new();
     }
 }

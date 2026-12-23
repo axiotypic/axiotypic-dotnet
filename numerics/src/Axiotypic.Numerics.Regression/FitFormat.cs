@@ -5,7 +5,6 @@ using System.Buffers;
 using System.Text.Json;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Serialization;
-using Scaled = Axiotypic.Numerics.LeastSquares.Scaled;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -26,27 +25,16 @@ internal static class FitFormat
         (Link.Log, "poisson", "log"),
     ];
 
-    private static readonly (FitStatus Status, string Name)[] s_statuses =
-    [
-        (FitStatus.Success, "success"),
-        (FitStatus.MissingData, "missingData"),
-        (FitStatus.RankDeficient, "rankDeficient"),
-        (FitStatus.Separated, "separated"),
-        (FitStatus.NotConverged, "notConverged"),
-    ];
-
     private static readonly (bool IsLogExposure, string Name)[] s_offsets = [(false, "fixed"), (true, "logExposure")];
 
-    private static readonly string[] s_summaryFields =
-        ["format", "version", "family", "link", "offset", "status", "observations", "iterations", "schema"];
+    private static readonly string[] s_fields =
+        ["format", "version", "family", "link", "offset", "observations", "iterations", "schema", "degreesOfFreedom",
+            "deviance", "logLikelihood", "coefficients", "covariance"];
 
-    private static readonly string[] s_estimateFields =
-        [.. s_summaryFields, "degreesOfFreedom", "deviance", "logLikelihood", "coefficients", "covariance"];
-
-    private static readonly string[] s_countFields = [.. s_estimateFields, "covarianceFactor"];
+    private static readonly string[] s_countFields = [.. s_fields, "covarianceFactor"];
 
     private static readonly string[] s_gaussianFields =
-        [.. s_estimateFields, "residualVariance", "residualNorm", "residualExponent", "solver"];
+        [.. s_fields, "residualVariance", "residualNorm", "residualExponent", "solver"];
 
     public static void Save(Stream destination, RegressionFit fit, SavedFileLimits limits)
     {
@@ -60,14 +48,10 @@ internal static class FitFormat
             json.WriteStartObject();
             s_format.Write(json);
             WriteSummary(json, fit.Summary);
-            if (fit.Status == FitStatus.Success)
-            {
-                json.WriteNumber("degreesOfFreedom", fit.DegreesOfFreedom);
-                SavedJson.WriteNumber(json, "deviance", fit.Deviance);
-                SavedJson.WriteNumber(json, "logLikelihood", fit.LogLikelihood);
-                WriteEstimates(json, arrays, fit);
-            }
-
+            json.WriteNumber("degreesOfFreedom", fit.DegreesOfFreedom);
+            SavedJson.WriteNumber(json, "deviance", fit.Deviance);
+            SavedJson.WriteNumber(json, "logLikelihood", fit.LogLikelihood);
+            WriteEstimates(json, arrays, fit);
             json.WritePropertyName("schema");
             SchemaFormat.Write(json, schema);
             json.WriteEndObject();
@@ -94,8 +78,7 @@ internal static class FitFormat
             Link.Logit => new BinomialFit(summary, ReadCount(file, content, summary)),
             _ => new PoissonFit(summary, ReadCount(file, content, summary)),
         };
-        if (fit.Status == FitStatus.Success && fit.DegreesOfFreedom >= (fit is GaussianFit ? 1 : 0) &&
-            !fit.CovarianceMatchesFactor())
+        if (fit.DegreesOfFreedom >= (fit is GaussianFit ? 1 : 0) && !fit.CovarianceMatchesFactor())
         {
             throw content.Required("covariance").Invalid("the covariance that the saved factor gives");
         }
@@ -114,7 +97,6 @@ internal static class FitFormat
             json.WriteString("offset", s_offsets.Single(item => item.IsLogExposure == exposure).Name);
         }
 
-        json.WriteString("status", s_statuses.Single(item => item.Status == summary.Status).Name);
         json.WriteNumber("observations", summary.Observations);
         json.WriteNumber("iterations", summary.Iterations);
     }
@@ -140,31 +122,23 @@ internal static class FitFormat
             }
         }
 
-        var statusField = content.Required("status");
-        var status = ReadWord(statusField, s_statuses, item => item.Name).Status;
-        content.CheckObject(status != FitStatus.Success ? s_summaryFields : link == Link.Identity ? s_gaussianFields : s_countFields);
-        if (link == Link.Identity && status is FitStatus.Separated or FitStatus.NotConverged)
-        {
-            throw statusField.Invalid("an outcome that a Gaussian fit can have");
-        }
-
+        content.CheckObject(link == Link.Identity ? s_gaussianFields : s_countFields);
         var observations = content.Required("observations").Integer<int>();
         if (observations < 1)
         {
             throw content.Required("observations").Invalid("a positive number");
         }
 
-        // Only a successful count fit must have iterated. Other fits can fail before the first step.
+        // A Gaussian fit has a direct solution. The others take at least one step.
         var iterations = content.Required("iterations").Integer<int>();
-        if (iterations < 0 || (link == Link.Identity && iterations != 0) ||
-            (link != Link.Identity && status == FitStatus.Success && iterations == 0))
+        if (link == Link.Identity ? iterations != 0 : iterations < 1)
         {
             throw content.Required("iterations").Invalid("a number of iterations that the solver can take");
         }
 
         var schema = SchemaFormat.Read(content.Required("schema"), limits);
         return schema.Population is { } population && schema.Groups.Count == 0
-            ? new FitSummary(population, link, exposure, observations, status, iterations)
+            ? new FitSummary(population, link, exposure, observations, iterations)
             : throw SavedFileError.Load(SavedFileError.UnsupportedContent,
                 "A fixed-effect fit has population columns and no groups.");
     }
@@ -223,7 +197,7 @@ internal static class FitFormat
             SavedJson.WriteNumber(json, "fStatistic", slopes.FStatistic);
             WriteArray("covarianceFactor", slopes.Factor, p, p);
             WriteArray("standardErrors", slopes.StandardErrors, p);
-            WriteArray("statistics", slopes.Statistics.Value, p);
+            WriteArray("statistics", slopes.Statistics, p);
         }
 
         json.WriteEndObject();
@@ -235,13 +209,8 @@ internal static class FitFormat
         }
     }
 
-    private static CountState? ReadCount(SavedFile file, SavedField content, FitSummary summary)
+    private static CountState ReadCount(SavedFile file, SavedField content, FitSummary summary)
     {
-        if (summary.Status != FitStatus.Success)
-        {
-            return null;
-        }
-
         var p = summary.Schema.ColumnCount;
         CheckDegreesOfFreedom(content, summary, p);
         return new CountState(Finite(file, content.Required("coefficients"), p),
@@ -251,13 +220,8 @@ internal static class FitFormat
             content.Required("logLikelihood").FiniteNumber());
     }
 
-    private static GaussianState? ReadGaussian(SavedFile file, SavedField content, FitSummary summary)
+    private static GaussianState ReadGaussian(SavedFile file, SavedField content, FitSummary summary)
     {
-        if (summary.Status != FitStatus.Success)
-        {
-            return null;
-        }
-
         var schema = summary.Schema;
         var p = schema.ColumnCount;
         var freedom = CheckDegreesOfFreedom(content, summary, p);
@@ -343,7 +307,7 @@ internal static class FitFormat
         {
             var missing = new double[p];
             Array.Fill(missing, double.NaN);
-            return new GaussianSlopes(predictor, [], missing, new(missing), rSquared, double.NaN);
+            return new GaussianSlopes(predictor, [], missing, missing, rSquared, double.NaN);
         }
 
         var statistic = solver.Required("fStatistic").Number();
@@ -365,7 +329,7 @@ internal static class FitFormat
         }
 
         return new GaussianSlopes(predictor, Finite(file, solver.Required("covarianceFactor"), p, p), errors,
-            new(statistics), rSquared, statistic);
+            statistics, rSquared, statistic);
     }
 
     private static int CheckDegreesOfFreedom(SavedField content, FitSummary summary, int columns)

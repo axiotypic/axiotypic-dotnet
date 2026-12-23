@@ -223,9 +223,9 @@ its true loss rises by more than the rounding error. The
 
 After a trial overshoots, interpolation chooses the next step between the best step so far and the
 overshoot. The search bisects that bracket instead if the overshoot gave a non-finite value or the
-bracket has barely shrunk. Before any step has been accepted, it divides a non-finite trial by ten,
-because the domain can be far smaller than the first step. An objective can therefore return
-infinity or NaN outside its domain.
+bracket has barely shrunk. Until a trial in the current search has reduced the loss enough, it
+divides a step that gives a non-finite value by ten, because the domain can be far smaller than
+that step. An objective can therefore return infinity or NaN outside its domain.
 
 Far from a minimum, the saved pairs can describe the wrong curvature. When a line search
 along a quasi-Newton direction fails, the solver drops the pairs and tries steepest descent
@@ -436,6 +436,8 @@ uv run --locked nist_nonlinear.py
 uv run --locked optimization_models.py
 uv run --locked scalar_minimization.py
 uv run --locked root_finding.py
+uv run --locked losses.py
+uv run --locked stochastic_optimizers.py
 ```
 
 - SciPy's L-BFGS-B with no bounds supplies unconstrained solutions for chained Rosenbrock
@@ -473,14 +475,12 @@ The raw file lists nine.
 | --- | --- |
 | Levenberg–Marquardt, analytic Jacobian, start 2 | All 27 models |
 | Levenberg–Marquardt, numerical Jacobian, start 2 | All 27 models |
-| Levenberg–Marquardt, analytic Jacobian, start 1 | 26 models, with a separate progress check for MGH10 |
+| Levenberg–Marquardt, analytic Jacobian, start 1 | All 27 models |
+| Levenberg–Marquardt, analytic Jacobian, start 1, with an unused parameter | Coefficients of all 27 models |
 | L-BFGS-B, start 2 | 17 positive-parameter models with bounds that contain the certified fit |
 
 The Levenberg–Marquardt tests use tighter tolerances than the defaults and allow 3,000
-accepted steps. On MGH10 the first starting vector is 100 times the second and the fit
-reaches the iteration limit. The test requires at least a thousandfold reduction in
-residual norm there and verifies the returned residuals at the reported point. A restart
-from the second published vector recovers the certified fit.
+accepted steps. The unused parameter adds a zero column to the Jacobian.
 Lanczos1 has a residual sum of squares near `1.43e-25`, so its comparison includes a small
 absolute tolerance for rounding in the residuals.
 

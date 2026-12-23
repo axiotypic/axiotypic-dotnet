@@ -12,29 +12,22 @@ public abstract class RegressionFit
 {
     private readonly RegressionSpec? _specification;
 
-    private protected RegressionFit(RegressionSpec spec, FitStatus status, int iterations)
-        : this(new FitSummary(spec.Design.Schema, spec.Link, spec.Offset?.IsLogExposure, spec.Design.RowCount, status, iterations))
+    private protected RegressionFit(RegressionSpec spec, int iterations)
+        : this(new FitSummary(spec.Design.Schema, spec.Link, spec.Offset?.IsLogExposure, spec.Design.RowCount, iterations))
         => _specification = spec;
 
     private protected RegressionFit(FitSummary summary) => Summary = summary;
 
-    // Everything else that is missing after a successful fit has one value for each training row.
-    private protected InvalidOperationException Unavailable() => Status == FitStatus.Success
-        ? TrainingDataRequired
-        : new($"Estimates are unavailable because the fit returned {Status}.");
-
-    private static InvalidOperationException TrainingDataRequired => new(
+    private protected static InvalidOperationException TrainingDataRequired => new(
         "TrainingDataRequired. This fit was loaded from a file, which holds no training rows. Fit the model again for this member or test.");
 
     internal FitSummary Summary { get; }
 
-    /// <summary>Gets the specification supplied to Fit, including any missing coordinates.</summary>
+    /// <summary>Gets the specification supplied to Fit.</summary>
     /// <exception cref="InvalidOperationException">The fit was loaded from a file, which holds no training rows.</exception>
     public RegressionSpec Specification => _specification ?? throw TrainingDataRequired;
     /// <summary>Gets the encoding learned on the training observations.</summary>
     public DesignSchema Schema => Summary.Schema;
-    /// <summary>Gets the fit outcome.</summary>
-    public FitStatus Status => Summary.Status;
     /// <summary>Gets the original number of observations.</summary>
     public int ObservationCount => Summary.Observations;
     /// <summary>Gets the number of reweighting iterations, zero for direct solvers.</summary>
@@ -45,7 +38,7 @@ public abstract class RegressionFit
     public SavedTrainingData TrainingData { get; } = SavedTrainingData.None;
 
     /// <summary>Writes this fit to a stream as one complete file, and leaves the stream open.</summary>
-    /// <remarks>The file has no training rows. A fit that did not succeed can also be saved, and keeps its status.</remarks>
+    /// <remarks>The file has no training rows.</remarks>
     /// <param name="destination">Receives nothing if the fit cannot be saved.</param>
     /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
     /// <exception cref="NotSupportedException">An input type or a comparer has no saved form, or the file exceeds a limit.</exception>
@@ -54,7 +47,7 @@ public abstract class RegressionFit
 
     /// <summary>Gets the estimated coefficients in schema order.</summary>
     public abstract CoefficientVector Coefficients { get; }
-    /// <summary>Gets the number of identifiable columns for a successful fit.</summary>
+    /// <summary>Gets the number of identifiable columns.</summary>
     public abstract int Rank { get; }
     /// <summary>Gets the number of observations less the fitted rank.</summary>
     public int DegreesOfFreedom => ObservationCount - Rank;
@@ -75,7 +68,7 @@ public abstract class RegressionFit
 
     /// <summary>Gets the row of one coefficient in a square root of the covariance. An entry can be out of range.</summary>
     private protected abstract void CopyFactorRow(int index, Span<double> row);
-    private protected abstract void RequireInference();
+    private protected virtual void RequireInference() { }
 
     /// <summary>Estimates linear functions with their full covariance, excluding fixed offsets.</summary>
     public ContrastEstimate Estimate(Contrast contrast)

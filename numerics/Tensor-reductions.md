@@ -40,8 +40,8 @@ underflows. The sum follows IEEE double overflow rules.
 An invalid dimension throws `ArgumentOutOfRangeException`. Short samples, insufficient
 destination space and overlap with an input element throw `NumericsArgumentException`.
 The output may use padding in the input buffer. Extra destination elements stay untouched.
-A zero-length **remaining** dimension gives zero results. The vector length and number
-of results must each fit in an `int`.
+A zero-length **remaining** dimension gives zero results. A vector length or a number of
+results above `int.MaxValue` throws `OverflowException`.
 
 ## Traversal and performance
 
@@ -51,7 +51,7 @@ contiguous and strided vectors with scalar and span baselines.
 The implementation reads each vector in logical order, including on transposed,
 padded, sliced and broadcast inputs. It borrows unit-stride vectors directly and reuses
 one pooled buffer for other strides. It keeps each value in the original element type so
-the variance kernel can distinguish nearby large integers. The existing SIMD path for
+the variance kernel can distinguish nearby large integers. The SIMD path for
 `int` means and sums widens to `long` when the vector has at most 2²² elements. This bound
 keeps all partial sums exactly representable in double precision. Means, variances and
 standard deviations of `double` vectors use eight running sums with SIMD. They add in a

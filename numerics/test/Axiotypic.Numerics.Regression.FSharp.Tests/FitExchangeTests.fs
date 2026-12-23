@@ -79,13 +79,18 @@ let private countBits (fit: CountFit) =
             yield! joint fit
         ]
 
-let private saveAll folder =
-    let save (name: string) (bits: _ -> byte array) (fit: #RegressionFit) =
-        Assert.Equal(FitStatus.Success, fit.Status)
-        File.WriteAllBytes(Path.Combine(folder, name + ".bits"), bits fit)
-        use file = File.Create(Path.Combine(folder, name + ".fit"))
-        fit.Save file
+let private save<'Fit when 'Fit :> RegressionFit and 'Fit: not null and 'Fit: not struct>
+    folder
+    (name: string)
+    (bits: 'Fit -> byte array)
+    (result: FitResult<'Fit>)
+    =
+    let fit = result.GetFitOrThrow()
+    File.WriteAllBytes(Path.Combine(folder, name + ".bits"), bits fit)
+    use file = File.Create(Path.Combine(folder, name + ".fit"))
+    fit.Save file
 
+let private saveAll folder =
     let levels = [| "c"; "b"; "a" |]
 
     let k =
@@ -109,9 +114,13 @@ let private saveAll folder =
     let events = Response.Poisson(ReadOnlySpan [| 0; 2; 4; 3; 1; 5; 7; 10; 6 |])
     let time = Offset.LogExposure(ReadOnlySpan [| 1.0; 2.0; 1.0; 1.0; 1.0; 2.0; 2.0; 1.0; 3.0 |])
 
-    RegressionSpec(design, y, Link.Identity) |> GeneralizedLinearModel.FitGaussian |> save "gaussian" gaussianBits
-    RegressionSpec(design, hits, Link.Logit) |> GeneralizedLinearModel.FitBinomial |> save "binomial" countBits
-    RegressionSpec(design, events, Link.Log, time) |> GeneralizedLinearModel.FitPoisson |> save "poisson" countBits
+    RegressionSpec(design, y, Link.Identity)
+    |> GeneralizedLinearModel.FitGaussian
+    |> save folder "gaussian" gaussianBits
+    RegressionSpec(design, hits, Link.Logit) |> GeneralizedLinearModel.FitBinomial |> save folder "binomial" countBits
+    RegressionSpec(design, events, Link.Log, time)
+    |> GeneralizedLinearModel.FitPoisson
+    |> save folder "poisson" countBits
 
 let private check<'Fit when 'Fit :> RegressionFit and 'Fit: not null> folder name (bits: 'Fit -> byte array) =
     use file = File.OpenRead(Path.Combine(folder, name + ".fit"))

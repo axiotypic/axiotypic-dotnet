@@ -71,6 +71,7 @@ Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemFailureKind
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemFailureKind.Permanent = 1 -> Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemFailureKind
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemFailureKind.Transient = 0 -> Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemFailureKind
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance
+Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.<Clone>$() -> Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance!
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.ChangeFeedItemProvenance() -> void
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.ContainerName.get -> string!
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.ContainerName.init -> void
@@ -80,6 +81,7 @@ Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.DocumentType.get -> string?
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.DocumentType.init -> void
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.DocumentVersion.get -> int?
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.DocumentVersion.init -> void
+Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.Equals(Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance? other) -> bool
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.ETag.get -> string?
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.ETag.init -> void
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.Id.get -> string!
@@ -163,9 +165,14 @@ const Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.UnknownPartition = "_
 const Axiotypic.Cosmos.ChangeFeed.ChangeFeedMetricsOptions.DefaultInstrumentPrefix = "cosmos.change_feed" -> string!
 const Axiotypic.Cosmos.ChangeFeed.ChangeFeedMetricsOptions.DefaultMeterName = "Axiotypic.Cosmos.ChangeFeed" -> string!
 const Axiotypic.Cosmos.ChangeFeed.QuarantinedChangeFeedItem.DocumentType = "change_feed.quarantined" -> string!
+override Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.Equals(object? obj) -> bool
+override Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.GetHashCode() -> int
+override Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.ToString() -> string!
 static Axiotypic.Cosmos.ChangeFeed.ChangeFeedHealthChecksBuilderExtensions.AddCosmosChangeFeedContainers(this Microsoft.Extensions.DependencyInjection.IHealthChecksBuilder! builder, string! name, string! processorName, System.Collections.Generic.IEnumerable<string!>? tags = null) -> Microsoft.Extensions.DependencyInjection.IHealthChecksBuilder!
 static Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemException.Permanent(string! reason, System.Exception? innerException = null) -> Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemException!
 static Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemException.Transient(string! reason, System.Exception? innerException = null) -> Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemException!
+static Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.operator !=(Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance? left, Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance? right) -> bool
+static Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.operator ==(Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance? left, Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance? right) -> bool
 static Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.TryRead(System.Text.Json.JsonElement document, string! databaseName, string! containerName, string! partitionKeyPath, string? leaseToken) -> Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance?
 static Axiotypic.Cosmos.ChangeFeed.ChangeFeedServiceCollectionExtensions.AddCosmosChangeFeedProcessor<TProcessor>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! processorName, System.Action<Axiotypic.Cosmos.ChangeFeed.ChangeFeedHostOptions!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Axiotypic.Cosmos.ChangeFeed.QuarantinedChangeFeedItem.CreateId(string! processorName, Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance! provenance) -> string!

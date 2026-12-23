@@ -93,7 +93,7 @@ internal static class SeriesJsonScalar
     {
         // Each of the nine characters in "-Infinity" can occupy a six-byte Unicode escape.
         Span<char> buffer = stackalloc char[9 * 6];
-        ReadOnlySpan<char> text = buffer[..CopyShortString(ref reader, buffer)];
+        ReadOnlySpan<char> text = buffer[..reader.CopyShortText(buffer)];
         if (text.Equals(NaValue.NaValueLabel, StringComparison.OrdinalIgnoreCase)
             || text.Equals(NanLabel, StringComparison.OrdinalIgnoreCase)
             || (allowNull && text.Equals(SeriesValue.NullLabel, StringComparison.OrdinalIgnoreCase)))
@@ -109,28 +109,10 @@ internal static class SeriesJsonScalar
         return text.Equals("-Infinity", StringComparison.OrdinalIgnoreCase) ? double.NegativeInfinity : null;
     }
 
-    private static int CopyShortString(ref Utf8JsonReader reader, scoped Span<char> buffer)
-    {
-        var bytes = reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length;
-        if (bytes > buffer.Length)
-        {
-            return 0;
-        }
-
-        try
-        {
-            return reader.CopyString(buffer);
-        }
-        catch (InvalidOperationException ex)
-        {
-            throw new JsonException("Invalid string encoding.", ex);
-        }
-    }
-
     public static char ReadChar(ref Utf8JsonReader reader)
     {
         Span<char> buffer = stackalloc char[6];
-        if (reader.TokenType != JsonTokenType.String || CopyShortString(ref reader, buffer) != 1)
+        if (reader.TokenType != JsonTokenType.String || reader.CopyShortText(buffer) != 1)
         {
             throw new JsonException("Expected non-null string with single character.");
         }
@@ -183,7 +165,7 @@ internal static class SeriesJsonScalar
 
     public static DateTime ReadDateTime(ref Utf8JsonReader reader)
     {
-        return reader.TokenType == JsonTokenType.String && reader.TryGetDateTime(out var value)
+        return reader.TokenType == JsonTokenType.String && TryGetDateTime(ref reader, out var value)
             ? value
             : throw new JsonException("Expected valid DateTime string.");
     }
@@ -193,14 +175,14 @@ internal static class SeriesJsonScalar
         return reader.TokenType switch
         {
             JsonTokenType.Null => NaValue<DateTime>.Na,
-            JsonTokenType.String when reader.TryGetDateTime(out var value) => value,
+            JsonTokenType.String when TryGetDateTime(ref reader, out var value) => value,
             _ => throw new JsonException("Expected valid DateTime string or null."),
         };
     }
 
     public static DateTimeOffset ReadDateTimeOffset(ref Utf8JsonReader reader)
     {
-        return reader.TokenType == JsonTokenType.String && reader.TryGetDateTimeOffset(out var value)
+        return reader.TokenType == JsonTokenType.String && TryGetDateTimeOffset(ref reader, out var value)
             ? value
             : throw new JsonException("Expected valid DateTimeOffset string.");
     }
@@ -210,8 +192,33 @@ internal static class SeriesJsonScalar
         return reader.TokenType switch
         {
             JsonTokenType.Null => NaValue<DateTimeOffset>.Na,
-            JsonTokenType.String when reader.TryGetDateTimeOffset(out var value) => value,
+            JsonTokenType.String when TryGetDateTimeOffset(ref reader, out var value) => value,
             _ => throw new JsonException("Expected valid DateTimeOffset string or null."),
         };
+    }
+
+    // The reader returns false for text that is not a date, but throws for half of a surrogate pair.
+    private static bool TryGetDateTime(ref Utf8JsonReader reader, out DateTime value)
+    {
+        try
+        {
+            return reader.TryGetDateTime(out value);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new JsonException("Invalid string encoding.", ex);
+        }
+    }
+
+    private static bool TryGetDateTimeOffset(ref Utf8JsonReader reader, out DateTimeOffset value)
+    {
+        try
+        {
+            return reader.TryGetDateTimeOffset(out value);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new JsonException("Invalid string encoding.", ex);
+        }
     }
 }

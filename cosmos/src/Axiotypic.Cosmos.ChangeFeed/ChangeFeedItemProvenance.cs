@@ -9,7 +9,7 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// <summary>
 /// Where a change feed item came from. It holds enough to find the source document again.
 /// </summary>
-public sealed class ChangeFeedItemProvenance
+public sealed record ChangeFeedItemProvenance
 {
     /// <summary>
     /// The partition value recorded when the source document's partition key could not be read.
@@ -48,7 +48,8 @@ public sealed class ChangeFeedItemProvenance
     public string? ETag { get; init; }
 
     /// <summary>
-    /// Gets when the server last wrote the document (<c>_ts</c>), if it says so.
+    /// Gets when the server last wrote the document, from its <c>_ts</c> property, or <see langword="null"/>
+    /// if that is missing or is not a time.
     /// </summary>
     [JsonPropertyName("ts")]
     public DateTimeOffset? Timestamp { get; init; }
@@ -114,7 +115,7 @@ public sealed class ChangeFeedItemProvenance
             ETag = TryGetString(document, "_etag", out var etag) ? etag : null,
             Timestamp = ReadTimestamp(document),
             DocumentType = TryGetString(document, "_t", out var documentType) ? documentType : null,
-            DocumentVersion = document.TryGetProperty("v", out var version)
+            DocumentVersion = document.TryFindProperty("v", out var version)
                 && version.ValueKind == JsonValueKind.Number
                 && version.TryGetInt32(out var versionValue)
                     ? versionValue
@@ -127,9 +128,24 @@ public sealed class ChangeFeedItemProvenance
     {
         var current = document;
 
-        foreach (var segment in partitionKeyPath.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        for (var rest = partitionKeyPath.AsSpan().TrimStart('/'); !rest.IsEmpty; rest = rest.TrimStart('/'))
         {
-            if (current.ValueKind != JsonValueKind.Object || !current.TryGetProperty(segment, out current))
+            ReadOnlySpan<char> name;
+
+            // A path can have quotes around a name, such as one with a hyphen or a slash. They are not part of the name.
+            if (rest[0] is '"' or '\'' && rest[1..].IndexOf(rest[0]) is >= 0 and var length)
+            {
+                name = rest.Slice(1, length);
+                rest = rest[(length + 2)..];
+            }
+            else
+            {
+                var end = rest.IndexOf('/');
+                name = end < 0 ? rest : rest[..end];
+                rest = rest[name.Length..];
+            }
+
+            if (current.ValueKind != JsonValueKind.Object || !current.TryFindProperty(name, out current))
             {
                 return UnknownPartition;
             }
@@ -149,7 +165,7 @@ public sealed class ChangeFeedItemProvenance
     {
         // Cosmos writes _ts as whole Unix seconds. Any other number is unusable, but it must not throw:
         // the exception would fail the batch every time the feed delivered it.
-        if (!document.TryGetProperty("_ts", out var timestamp)
+        if (!document.TryFindProperty("_ts", out var timestamp)
             || timestamp.ValueKind != JsonValueKind.Number
             || !timestamp.TryGetInt64(out var seconds))
         {
@@ -168,7 +184,7 @@ public sealed class ChangeFeedItemProvenance
 
     private static bool TryGetString(JsonElement document, string propertyName, out string value)
     {
-        if (document.TryGetProperty(propertyName, out var property)
+        if (document.TryFindProperty(propertyName, out var property)
             && property.ValueKind == JsonValueKind.String
             && TryReadString(property, out var text)
             && !string.IsNullOrEmpty(text))
@@ -190,7 +206,7 @@ public sealed class ChangeFeedItemProvenance
         }
         catch (InvalidOperationException)
         {
-            // Parsing accepts an escaped surrogate without its pair, but GetString cannot decode one.
+            // Parsing accepts an escaped surrogate without its pair, but it cannot be decoded.
             value = null;
             return false;
         }

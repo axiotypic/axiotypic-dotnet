@@ -109,6 +109,48 @@ public class ArrayBuilderTests
         Assert.Equal(Enumerable.Range(0, 1002), builder.ToArray());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AddRange_CopiesArraysAndLists(bool rentFromPool)
+    {
+        Span<int> initial = stackalloc int[4];
+        using var builder = new ArrayBuilder<int>(initial, rentFromPool);
+
+        builder.AddRange(Enumerable.Range(1, 2).ToArray());
+        builder.AddRange(new List<int> { 3, 4 });
+        Assert.False(builder.BufferAllocated);
+
+        builder.AddRange(Array.Empty<int>());
+        builder.AddRange(new List<int>());
+        Assert.False(builder.BufferAllocated);
+
+        builder.AddRange(Enumerable.Range(5, 3000).ToArray());
+        builder.AddRange(Enumerable.Range(3005, 5000).ToList());
+
+        Assert.Equal(Enumerable.Range(1, 8004), builder.ToArray());
+    }
+
+    [Fact]
+    public void AddRange_KeepsTheItemsThatTheSequenceEnumerates()
+    {
+        using var builder = new ArrayBuilder<object>(capacity: 1);
+
+        string[] covariant = ["a", "b"];
+        builder.AddRange(covariant);
+        builder.AddRange(new ProjectedList { "hidden" });
+
+        Assert.Equal(["a", "b", "visible"], builder.ToArray());
+    }
+
+    private sealed class ProjectedList : List<object>, IEnumerable<object>
+    {
+        IEnumerator<object> IEnumerable<object>.GetEnumerator()
+        {
+            yield return "visible";
+        }
+    }
+
     [Fact]
     public void AddRange_RejectsNull()
     {

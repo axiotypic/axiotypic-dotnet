@@ -10,7 +10,7 @@ public readonly record struct FTestResult(double Statistic, int NumeratorDegrees
     int DenominatorDegreesOfFreedom, double PValue);
 
 /// <summary>A fitted mean and pointwise bounds for a mean or a future observation.</summary>
-public readonly record struct PredictionInterval(double Mean, double Lower, double Upper);
+public readonly record struct FittedInterval(double Mean, double Lower, double Upper);
 
 public sealed partial class GaussianFit
 {
@@ -37,7 +37,7 @@ public sealed partial class GaussianFit
     }
 
     // The residual standard deviation, with its power of two kept apart until the predictor's scale is known.
-    private LeastSquares.Scaled Sigma =>
+    private Scaled Sigma =>
         new(State.ResidualNorm.Value / Math.Sqrt(DegreesOfFreedom), State.ResidualNorm.Exponent);
 
     // Repeats the solver's own formula for its covariance. ApplyFactor rounds each term before it adds them, so its
@@ -81,7 +81,7 @@ public sealed partial class GaussianFit
         }
 
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)Rank, nameof(index));
-        var statistic = slopes.Statistics.Value[index];
+        var statistic = slopes.Statistics[index];
         return new TTestResult
         {
             Estimate = Coefficients[index],
@@ -89,7 +89,7 @@ public sealed partial class GaussianFit
             DegreesOfFreedom = DegreesOfFreedom,
             Alternative = AlternativeHypothesis.TwoSided,
             Statistic = statistic,
-            PValue = Numerics.TTest.GetPValue(statistic, DegreesOfFreedom, AlternativeHypothesis.TwoSided),
+            PValue = StudentTInference.GetPValue(statistic, DegreesOfFreedom, AlternativeHypothesis.TwoSided),
         };
     }
 
@@ -140,14 +140,14 @@ public sealed partial class GaussianFit
     }
 
     /// <summary>Calculates pointwise t intervals for the conditional means of new rows.</summary>
-    public PredictionInterval[] GetConfidenceIntervals(DesignMatrix rows, Offset? offset = null, double level = 0.95)
+    public FittedInterval[] GetConfidenceIntervals(DesignMatrix rows, Offset? offset = null, double level = 0.95)
         => Intervals(rows, offset, level, observation: false);
 
     /// <summary>Calculates pointwise t intervals for independent future observations, including residual variance.</summary>
-    public PredictionInterval[] GetPredictionIntervals(DesignMatrix rows, Offset? offset = null, double level = 0.95)
+    public FittedInterval[] GetPredictionIntervals(DesignMatrix rows, Offset? offset = null, double level = 0.95)
         => Intervals(rows, offset, level, observation: true);
 
-    private PredictionInterval[] Intervals(DesignMatrix rows, Offset? offset, double level, bool observation)
+    private FittedInterval[] Intervals(DesignMatrix rows, Offset? offset, double level, bool observation)
     {
         ArgumentNullException.ThrowIfNull(rows);
         RequireInference();
@@ -158,7 +158,7 @@ public sealed partial class GaussianFit
 
         var means = PredictMean(rows, offset);
         var critical = new StudentTDistribution(DegreesOfFreedom).UpperQuantile((1 - level) / 2);
-        var result = new PredictionInterval[means.Length];
+        var result = new FittedInterval[means.Length];
         var factor = new double[Rank];
         for (var i = 0; i < means.Length; i++)
         {

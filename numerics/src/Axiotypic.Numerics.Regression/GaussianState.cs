@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Scaled = Axiotypic.Numerics.LeastSquares.Scaled;
-
 namespace Axiotypic.Numerics.Regression;
 
 /// <summary>The part of a least-squares solution that predictions and inference use. It has no value for each row.</summary>
@@ -45,9 +43,8 @@ internal sealed record GaussianState(int Observations, Scaled ResidualNorm, doub
         return state with
         {
             Covariance = model.Covariance.ToArray(),
-            Slopes = new GaussianSlopes(model.Predictor, model.CovarianceFactor.ToArray(), model.StandardErrors.ToArray(),
-                new(() => [.. Enumerable.Range(0, model.Rank).Select(index => model.GetCoefficientTest(index).Statistic)]),
-                model.RSquared, model.FStatistic),
+            Slopes = new GaussianSlopes(model.Predictor, model.CovarianceFactor.ToArray(),
+                model.StandardErrors.ToArray(), model.Statistics.ToArray(), model.RSquared, model.FStatistic),
         };
     }
 
@@ -58,9 +55,8 @@ internal sealed record GaussianState(int Observations, Scaled ResidualNorm, doub
 /// <param name="Predictor">The scaled weights. The rounded coefficients are a summary of them.</param>
 /// <param name="Factor">The covariance factor in the solver's coordinates, empty for a saturated fit.</param>
 /// <param name="StandardErrors">The standard error of each coefficient.</param>
-/// <param name="Statistics">The t statistic of each coefficient against zero. The solver gives each one with its
-/// p-value, so a bootstrap refit does not ask for them.</param>
+/// <param name="Statistics">The t statistic of each coefficient against zero.</param>
 /// <param name="RSquared">The coefficient of determination.</param>
 /// <param name="FStatistic">The joint F statistic of all slopes.</param>
 internal sealed record GaussianSlopes(MultipleLinearRegressionPredictor Predictor, double[] Factor,
-    double[] StandardErrors, Lazy<double[]> Statistics, double RSquared, double FStatistic);
+    double[] StandardErrors, double[] Statistics, double RSquared, double FStatistic);

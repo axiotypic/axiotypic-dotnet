@@ -25,7 +25,8 @@ internal static class UpgradeCheckCommand
         command.SetAction(async (parsed, cancellationToken) =>
         {
             var directory = Path.GetFullPath(parsed.GetValue(output) ?? Path.Combine("artifacts", "sql-upgrade-check", parsed.GetValue(database)!));
-            var deployer = new SqlDeployer(await server.SettingsAsync(parsed, cancellationToken).ConfigureAwait(false), Console.Out);
+            var deployer = new SqlDeployer(
+                await server.SettingsAsync(parsed, cancellationToken).ConfigureAwait(false), parsed.InvocationConfiguration.Output);
             var verdict = await deployer.CheckUpgradeAsync(
                 new UpgradeCheckRequest
                 {
@@ -39,7 +40,7 @@ internal static class UpgradeCheckCommand
                     OutputDirectory = directory,
                 },
                 cancellationToken).ConfigureAwait(false);
-            return await Summary.WriteAsync(verdict, directory).ConfigureAwait(false);
+            return await Summary.WriteAsync(verdict, directory, parsed.InvocationConfiguration).ConfigureAwait(false);
         });
         return command;
     }

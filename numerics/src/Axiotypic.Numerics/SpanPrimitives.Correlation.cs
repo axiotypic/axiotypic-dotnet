@@ -95,23 +95,12 @@ public static partial class SpanPrimitives
     {
         ValidatePairs(x.Length, y.Length);
 
-        var rentedX = ArrayPool<double>.Shared.Rent(x.Length);
-        var rentedY = ArrayPool<double>.Shared.Rent(y.Length);
+        using var ranksX = new PooledBuffer<double>(x.Length);
+        using var ranksY = new PooledBuffer<double>(y.Length);
 
-        try
-        {
-            var ranksX = rentedX.AsSpan(0, x.Length);
-            var ranksY = rentedY.AsSpan(0, y.Length);
-
-            return TryGetMeanRanks(x, ranksX) && TryGetMeanRanks(y, ranksY)
-                ? TResult.CreateChecked(PearsonCorrelation<double>(ranksX, ranksY))
-                : TResult.NaN;
-        }
-        finally
-        {
-            ReturnRented(rentedX);
-            ReturnRented(rentedY);
-        }
+        return TryGetMeanRanks(x, ranksX.Values) && TryGetMeanRanks(y, ranksY.Values)
+            ? TResult.CreateChecked(PearsonCorrelation<double>(ranksX.Values, ranksY.Values))
+            : TResult.NaN;
     }
 
     /// <summary>
@@ -121,57 +110,45 @@ public static partial class SpanPrimitives
     private static bool TryGetMeanRanks<T>(ReadOnlySpan<T> span, Span<double> ranks)
         where T : struct, INumber<T>
     {
-        foreach (var value in span)
+        if (TryGetMissing(span, out _))
         {
-            if (T.IsNaN(value))
-            {
-                return false;
-            }
+            return false;
         }
 
-        var rentedValues = ArrayPool<T>.Shared.Rent(span.Length);
-        var rentedPositions = ArrayPool<int>.Shared.Rent(span.Length);
+        using var valueBuffer = new PooledBuffer<T>(span.Length);
+        using var positionBuffer = new PooledBuffer<int>(span.Length);
+        var values = valueBuffer.Values;
+        var positions = positionBuffer.Values;
+        span.CopyTo(values);
 
-        try
+        for (var i = 0; i < positions.Length; i++)
         {
-            var values = rentedValues.AsSpan(0, span.Length);
-            var positions = rentedPositions.AsSpan(0, span.Length);
-            span.CopyTo(values);
+            positions[i] = i;
+        }
 
-            for (var i = 0; i < positions.Length; i++)
+        values.Sort(positions);
+
+        for (var start = 0; start < values.Length;)
+        {
+            var end = start + 1;
+
+            while (end < values.Length && values[end] == values[start])
             {
-                positions[i] = i;
+                end++;
             }
 
-            values.Sort(positions);
+            // The mean of the ranks from start + 1 to end, inclusive.
+            var rank = (start + 1.0 + end) / 2.0;
 
-            for (var start = 0; start < values.Length;)
+            foreach (var position in positions[start..end])
             {
-                var end = start + 1;
-
-                while (end < values.Length && values[end] == values[start])
-                {
-                    end++;
-                }
-
-                // The mean of the ranks from start + 1 to end, inclusive.
-                var rank = (start + 1.0 + end) / 2.0;
-
-                foreach (var position in positions[start..end])
-                {
-                    ranks[position] = rank;
-                }
-
-                start = end;
+                ranks[position] = rank;
             }
 
-            return true;
+            start = end;
         }
-        finally
-        {
-            ReturnRented(rentedValues);
-            ReturnRented(rentedPositions);
-        }
+
+        return true;
     }
 
     private static void ValidatePairs(int lengthX, int lengthY)

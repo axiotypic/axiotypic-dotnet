@@ -24,7 +24,9 @@ public sealed class PhiloxStreamsTests
         const RandomStreamOperation Split = RandomStreamOperation.LearningSplit;
         const long Overflow = 1L + uint.MaxValue;
         Assert.Throws<ArgumentOutOfRangeException>(() => PhiloxStreams.Create(42, RandomStreamOperation.None));
-        Assert.Throws<ArgumentOutOfRangeException>(() => PhiloxStreams.Create(42, (RandomStreamOperation)255));
+        var unknown = Assert.Throws<ArgumentOutOfRangeException>(
+            () => PhiloxStreams.Create(42, (RandomStreamOperation)255));
+        Assert.Equal((RandomStreamOperation)255, unknown.ActualValue);
         Assert.Throws<ArgumentOutOfRangeException>(() => PhiloxStreams.Create(42, Split, run: -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => PhiloxStreams.Create(42, Split, run: Overflow));
         Assert.Throws<ArgumentOutOfRangeException>(() => PhiloxStreams.Create(42, Split, job: -1));

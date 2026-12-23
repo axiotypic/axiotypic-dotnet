@@ -1,0 +1,60 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Plot;
+
+/// <summary>Makes the layers of a panel.</summary>
+/// <remarks>A method here only describes a layer. It calculates nothing from the data.</remarks>
+public static class Mark
+{
+    /// <summary>Draws a point for each row of two columns.</summary>
+    /// <typeparam name="TX">The type of the horizontal positions.</typeparam>
+    /// <typeparam name="TY">The type of the vertical positions.</typeparam>
+    /// <exception cref="ArgumentNullException">A column is null.</exception>
+    /// <exception cref="ArgumentException">The columns have different lengths.</exception>
+    public static Layer Points<TX, TY>(Column<TX> x, Column<TY> y)
+        where TX : notnull
+        where TY : notnull
+    {
+        return Pair(MarkKind.Points, x, y);
+    }
+
+    /// <summary>Joins the rows of two columns with a line, in row order.</summary>
+    /// <typeparam name="TX">The type of the horizontal positions.</typeparam>
+    /// <typeparam name="TY">The type of the vertical positions.</typeparam>
+    /// <exception cref="ArgumentNullException">A column is null.</exception>
+    /// <exception cref="ArgumentException">The columns have different lengths.</exception>
+    public static Layer Line<TX, TY>(Column<TX> x, Column<TY> y)
+        where TX : notnull
+        where TY : notnull
+    {
+        return Pair(MarkKind.Line, x, y);
+    }
+
+    /// <summary>Draws the straight line of a fit that the caller already has.</summary>
+    /// <typeparam name="T">The type of the horizontal limits.</typeparam>
+    /// <param name="fit">The fit. The layer never fits again, so hiding the points cannot change the line.</param>
+    /// <param name="domain">Where the line starts and ends on the horizontal axis.</param>
+    /// <exception cref="ArgumentException"><paramref name="domain"/> is empty or has an infinite limit.</exception>
+    public static Layer FittedLine<T>(LinearRegressionResult fit, Range<T> domain)
+        where T : INumber<T>, IMinMaxValue<T>
+    {
+        return new(new FittedLineData(fit, Domain.Create(domain, nameof(domain))));
+    }
+
+    private static Layer Pair<TX, TY>(MarkKind kind, Column<TX> x, Column<TY> y)
+        where TX : notnull
+        where TY : notnull
+    {
+        ArgumentNullException.ThrowIfNull(x);
+        ArgumentNullException.ThrowIfNull(y);
+        return x.Values.Length == y.Values.Length
+            ? new(new PairData<TX, TY>(kind, x, y))
+            : throw new ArgumentException(
+                $"The columns need the same length, but x has {x.Values.Length} values and y has {y.Values.Length}.",
+                nameof(y));
+    }
+}

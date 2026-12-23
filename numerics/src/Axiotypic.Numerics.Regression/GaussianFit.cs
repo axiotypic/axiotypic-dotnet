@@ -7,21 +7,16 @@ using Axiotypic.Modeling;
 namespace Axiotypic.Numerics.Regression;
 
 /// <summary>Least-squares estimates and classical inference for independent Gaussian errors of common variance.</summary>
-/// <remarks>Only status, specification, schema, observation count and availability are valid after a failed fit.</remarks>
 public sealed partial class GaussianFit : RegressionFit
 {
     private readonly LeastSquaresResult? _solution;
-    private readonly GaussianState? _state;
-    private readonly CoefficientVector? _coefficients;
     private readonly double[]? _restored;
 
-    internal GaussianFit(RegressionSpec spec, FitStatus status) : base(spec, status, 0) { }
-
-    internal GaussianFit(RegressionSpec spec, LeastSquaresResult solution) : this(spec, FitStatus.Success)
+    internal GaussianFit(RegressionSpec spec, LeastSquaresResult solution) : base(spec, 0)
     {
         _solution = solution;
-        _state = GaussianState.From(solution);
-        _coefficients = Schema.BindCoefficients(solution.Coefficients);
+        State = GaussianState.From(solution);
+        Coefficients = Schema.BindCoefficients(solution.Coefficients);
         if (spec.Offset is { } offset)
         {
             _restored = new double[ObservationCount];
@@ -32,21 +27,21 @@ public sealed partial class GaussianFit : RegressionFit
         }
     }
 
-    internal GaussianFit(FitSummary summary, GaussianState? state) : base(summary)
+    internal GaussianFit(FitSummary summary, GaussianState state) : base(summary)
     {
-        _state = state;
-        _coefficients = state is null ? null : Schema.BindCoefficients(state.Coefficients);
+        State = state;
+        Coefficients = Schema.BindCoefficients(state.Coefficients);
     }
 
     // The solution has one value for each training row. Only comparisons with another fit need it.
-    internal LeastSquaresResult Solution => _solution ?? throw Unavailable();
-    internal GaussianState State => _state ?? throw Unavailable();
+    internal LeastSquaresResult Solution => _solution ?? throw TrainingDataRequired;
+    internal GaussianState State { get; }
 
     /// <summary>Whether residual degrees of freedom are available to estimate the variance.</summary>
-    public bool HasResidualVariance => Status == FitStatus.Success && DegreesOfFreedom > 0;
+    public bool HasResidualVariance => DegreesOfFreedom > 0;
 
     /// <summary>Gets the estimates bound to the original coefficient order.</summary>
-    public override CoefficientVector Coefficients => _coefficients ?? throw Unavailable();
+    public override CoefficientVector Coefficients { get; }
     /// <summary>Gets the number of identifiable columns in the full-rank fit.</summary>
     public override int Rank => State.Coefficients.Length;
     /// <summary>Gets the fitted means including the known offsets.</summary>

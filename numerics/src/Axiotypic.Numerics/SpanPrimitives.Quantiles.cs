@@ -190,94 +190,92 @@ public static partial class SpanPrimitives
         where TWork : struct, IFloatingPointIeee754<TWork>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
-        var rented = RentConverted<T, TWork>(span);
+        using var buffer = new PooledBuffer<TWork>(span.Length);
+        var values = buffer.Values;
 
-        if (rented is null)
+        if (!TryConvert(span, values))
         {
             destination.Fill(TResult.NaN);
             return;
         }
 
-        try
-        {
-            var values = rented.AsSpan(0, span.Length);
+        // A quantile needs only its two neighbors in place. That takes a few passes over the values, and a sort takes
+        // about log2(n), so a sort is faster unless the quantiles are few for the length of the sample.
+        var few = values.Length < 64 ? 1 : (BitOperations.Log2((uint)values.Length) - 1) / 2;
+        var sort = destination.Length > few || !IsAscending(probabilities);
+        var placed = 0;
 
-            if (destination.Length > 1)
+        if (sort)
+        {
+            values.Sort();
+        }
+
+        for (var i = 0; i < destination.Length; i++)
+        {
+            // The probability of a cut point stays a fraction, so that one that falls on a value is exact.
+            var index = probabilities.IsEmpty
+                ? QuantileIndex(values.Length, i + 1.0, destination.Length + 1.0, method)
+                : QuantileIndex(values.Length, probabilities[i], 1.0, method);
+
+            if (!sort)
             {
-                values.Sort();
+                placed = PlaceNeighbors(values, placed, index);
             }
 
-            for (var i = 0; i < destination.Length; i++)
+            destination[i] = TResult.CreateChecked(InterpolateAt<TWork>(values, index));
+        }
+    }
+
+    private static bool IsAscending(ReadOnlySpan<double> probabilities)
+    {
+        for (var i = 1; i < probabilities.Length; i++)
+        {
+            if (probabilities[i] < probabilities[i - 1])
             {
-                // The probability of a cut point stays a fraction, so that one that falls on a value is exact.
-                var index = probabilities.IsEmpty
-                    ? QuantileIndex(values.Length, i + 1.0, destination.Length + 1.0, method)
-                    : QuantileIndex(values.Length, probabilities[i], 1.0, method);
-
-                if (destination.Length == 1)
-                {
-                    // One quantile needs only its two neighbors in place, which takes less time than a sort.
-                    var (lower, upper) = Neighbors(index, values.Length);
-                    Selection.Place(values, lower, upper);
-                }
-
-                destination[i] = TResult.CreateChecked(InterpolateAt<TWork>(values, index));
+                return false;
             }
         }
-        finally
-        {
-            ReturnRented(rented);
-        }
+
+        return true;
     }
 
     /// <summary>
-    /// Converts a copy of <paramref name="span"/>, or returns null as soon as a missing value rules out every
-    /// quantile. The array can be longer than the input and must go back through
-    /// <see cref="ReturnRented{T}(T[])"/>.
+    /// Puts the two neighbors of a quantile where a sort would. The quantiles must come in ascending order.
     /// </summary>
-    private static TResult[]? RentConverted<T, TResult>(ReadOnlySpan<T> span)
+    /// <param name="values">The values, reordered by the call for each earlier quantile.</param>
+    /// <param name="placed">The result of the call for the previous quantile, or zero for the first.</param>
+    /// <param name="index">The position of the quantile, from <see cref="QuantileIndex"/>.</param>
+    /// <returns>The position of the upper neighbor. No element after it is smaller.</returns>
+    private static int PlaceNeighbors<T>(Span<T> values, int placed, double index)
+        where T : struct, INumber<T>
+    {
+        var (lower, upper) = Neighbors(index, values.Length);
+
+        // A lower neighbor before the placed element is that quantile's lower neighbor too, and is in place already.
+        Selection.Place(values[placed..], Math.Max(lower - placed, 0), Math.Max(upper - placed, 0));
+        return upper;
+    }
+
+    /// <summary>
+    /// Writes the values in the result type, or returns <see langword="false"/> as soon as a missing value rules out
+    /// every quantile.
+    /// </summary>
+    private static bool TryConvert<T, TResult>(ReadOnlySpan<T> span, Span<TResult> destination)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
-        var rented = ArrayPool<TResult>.Shared.Rent(span.Length);
-        var converted = false;
-
-        try
+        for (var i = 0; i < span.Length; i++)
         {
-            for (var i = 0; i < span.Length; i++)
+            var value = NumericsNumberHelper.ConvertInputChecked<T, TResult>(span[i]);
+            if (TResult.IsNaN(value))
             {
-                var value = NumericsNumberHelper.ConvertInputChecked<T, TResult>(span[i]);
-                if (TResult.IsNaN(value))
-                {
-                    return null;
-                }
-
-                rented[i] = value;
+                return false;
             }
 
-            converted = true;
-            return rented;
+            destination[i] = value;
         }
-        finally
-        {
-            if (!converted)
-            {
-                ReturnRented(rented);
-            }
-        }
-    }
 
-    private static void ReturnRented<T>(T[] rented)
-    {
-        // A number type can hold a reference, as BigInteger does, and the pool would keep it alive.
-        ArrayPool<T>.Shared.Return(rented, clearArray: RuntimeHelpers.IsReferenceOrContainsReferences<T>());
-    }
-
-    /// <summary>Gets the quantile at a probability of a non-empty sorted sample.</summary>
-    private static T QuantileOfSorted<T>(ReadOnlySpan<T> sorted, double probability, QuantileMethod method)
-        where T : struct, IFloatingPointIeee754<T>
-    {
-        return InterpolateAt(sorted, QuantileIndex(sorted.Length, probability, 1.0, method));
+        return true;
     }
 
     /// <summary>
@@ -331,6 +329,7 @@ public static partial class SpanPrimitives
         return ((int)Math.Clamp(whole, 0.0, length - 1.0), (int)Math.Clamp(whole + 1.0, 0.0, length - 1.0));
     }
 
+    /// <summary>Gets the quantile at a position whose neighbors are where a sort puts them.</summary>
     private static T InterpolateAt<T>(ReadOnlySpan<T> sorted, double index)
         where T : struct, IFloatingPointIeee754<T>
     {

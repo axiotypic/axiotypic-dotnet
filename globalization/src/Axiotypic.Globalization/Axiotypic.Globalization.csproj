@@ -5,7 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Diagnostics" />
-    <PackageReference Include="CommunityToolkit.HighPerformance" />
     <Using Include="CommunityToolkit.Diagnostics" />
     <Using Include="System.Globalization" />
   </ItemGroup>

@@ -260,8 +260,9 @@ public sealed class OdeTests
         Assert.Throws<ArgumentException>(() => result.Evaluate(data.AsSpan(0, 2), data));
         Assert.Throws<ArgumentException>(() => result.Evaluate([0.1, 0.2], data.AsSpan(0, 1)));
         Assert.Throws<ArgumentException>(() => result.Evaluate(0.25, []));
-        Assert.Throws<ArgumentOutOfRangeException>(() => result.Evaluate([0.2, double.NaN], data));
-        Assert.Throws<ArgumentOutOfRangeException>(() => result.Evaluate([0.2, 2], data));
+        Assert.Throws<ArgumentOutOfRangeException>("times", () => result.Evaluate([0.2, double.NaN], data));
+        Assert.Throws<ArgumentOutOfRangeException>("times", () => result.Evaluate([0.2, 2], data));
+        Assert.Throws<ArgumentOutOfRangeException>("time", () => result.Evaluate(2, data));
         Assert.Equal([0.5, 0, -1], data);
         var sparse = Ode.Solve((_, _) => 1, 1, 3, 0, new OdeOptions { DenseOutput = false });
         Assert.True(sparse.StepTimes.IsEmpty);
