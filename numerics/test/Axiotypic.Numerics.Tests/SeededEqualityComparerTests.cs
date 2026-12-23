@@ -3,6 +3,7 @@
 
 using System.Buffers.Binary;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Axiotypic.Numerics.Serialization;
 
@@ -150,6 +151,10 @@ public class SeededEqualityComparerTests
             AssertSpread([.. s_equalHalves.Select(static bits => (nuint)bits)]);
             AssertSpread([.. s_equalHalves.Select(static bits => NaInt<nint>.FromValue((nint)bits))]);
             AssertSpread([.. s_equalHalves.Select(static bits => NaInt<nuint>.FromValue((nuint)bits))]);
+
+            NFloat[] numbers = [.. s_equalHalves.Select(static bits => (NFloat)BitConverter.Int64BitsToDouble(bits))];
+            AssertSpread(numbers);
+            AssertSpread([.. numbers.Select(static number => new NaFloat<NFloat>(number))]);
         }
 
         Guid[] ids = [.. values.Select(ToGuid)];
@@ -235,6 +240,9 @@ public class SeededEqualityComparerTests
         AssertEqual(float.NaN, BitConverter.UInt32BitsToSingle(0x7FC0_1234));
         AssertEqual(Half.Zero, Half.NegativeZero);
         AssertEqual(Half.NaN, BitConverter.UInt16BitsToHalf(0x7E12));
+        AssertEqual((NFloat)0.0, (NFloat)(-0.0));
+        AssertEqual(NFloat.NaN, (NFloat)BitConverter.UInt64BitsToDouble(0x7FF8_0000_0000_1234));
+        AssertEqual(new NaFloat<NFloat>((NFloat)0.0), new NaFloat<NFloat>((NFloat)(-0.0)));
         AssertEqual(new NaFloat<double>(0.0), new NaFloat<double>(-0.0));
         AssertEqual(NaFloat<double>.Na, new NaFloat<double>(BitConverter.UInt64BitsToDouble(0xFFF8_0000_0000_1234)));
         AssertEqual(new NaFloat<float>(0f), new NaFloat<float>(-0f));

@@ -2,11 +2,12 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Says whether a series element or a category is missing: an NA value, or NaN in a floating-point type.
+/// Says whether a series element or a category is missing: an NA value, or NaN in a built-in floating-point type.
 /// </summary>
 internal static class MissingValue<T>
 {
@@ -16,6 +17,7 @@ internal static class MissingValue<T>
         || typeof(T) == typeof(float)
         || typeof(T) == typeof(Half)
         || typeof(T) == typeof(BFloat16)
+        || typeof(T) == typeof(NFloat)
         || typeof(INaValue).IsAssignableFrom(typeof(T));
 
     public static bool Is(T value)
@@ -38,6 +40,11 @@ internal static class MissingValue<T>
         if (typeof(T) == typeof(BFloat16))
         {
             return BFloat16.IsNaN((BFloat16)(object)value!);
+        }
+
+        if (typeof(T) == typeof(NFloat))
+        {
+            return NFloat.IsNaN((NFloat)(object)value!);
         }
 
         // A type pattern on the interface would box every value. The JIT removes the box from a cast.

@@ -3,6 +3,7 @@
 
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
 namespace Axiotypic.Numerics;
@@ -63,6 +64,7 @@ internal sealed class SeededEqualityComparer<T> : IEqualityComparer<T>
             DateTimeOffset date => (ulong)date.UtcTicks,
             nint number => (ulong)number,
             nuint number => number,
+            NFloat number => GetBits((double)number),
             TimeSpan time => (ulong)time.Ticks,
             TimeOnly time => (ulong)time.Ticks,
             Guid id => GetBits(id),
@@ -76,6 +78,7 @@ internal sealed class SeededEqualityComparer<T> : IEqualityComparer<T>
             NaValue<DateTimeOffset> date => (ulong)((DateTimeOffset)date).UtcTicks,
             NaInt<nint> number => (ulong)(nint)number,
             NaInt<nuint> number => (nuint)number,
+            NaFloat<NFloat> number => GetBits((double)(NFloat)number),
             NaValue<decimal> number => GetBits((decimal)number),
             NaValue<TimeSpan> time => (ulong)((TimeSpan)time).Ticks,
             NaValue<TimeOnly> time => (ulong)((TimeOnly)time).Ticks,

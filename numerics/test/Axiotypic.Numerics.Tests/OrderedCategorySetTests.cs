@@ -3,6 +3,7 @@
 
 using System.Collections;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace Axiotypic.Numerics;
@@ -108,7 +109,11 @@ public sealed class OrderedCategorySetTests
         _ = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered(1.0f, float.NaN));
         _ = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered((Half)1.0f, Half.NaN));
         _ = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered(BFloat16.One, BFloat16.NaN));
+        _ = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered((NFloat)1.0, NFloat.NaN));
         Assert.True(CategorySet.IsMissing(BFloat16.NaN));
+        Assert.True(CategorySet.IsMissing(NFloat.NaN));
+        Assert.False(CategorySet.IsMissing((NFloat)1.0));
+        _ = Assert.Throws<ArgumentException>(() => new CategoryLookup<NFloat>([NFloat.NaN]));
         _ = Assert.Throws<ArgumentException>(() => ReadOnlyCategorySet.CreateOrdered<NaInt<int>>(NaInt<int>.Na));
 
         var set = CategorySet.CreateOrdered<NaInt<int>>(1, 2);
