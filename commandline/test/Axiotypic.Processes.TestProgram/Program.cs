@@ -8,7 +8,6 @@ using Axiotypic.Processes;
 // Each argument is a step, and the steps run in order.
 using var output = Console.OpenStandardOutput();
 using var error = Console.OpenStandardError();
-FileStream? held = null;
 for (var i = 0; i < args.Length; i++)
 {
     var separator = args[i].IndexOf(':', StringComparison.Ordinal);
@@ -34,12 +33,6 @@ for (var i = 0; i < args.Length; i++)
         // For a run whose output is not read. The name of the file is the number.
         case "id-in":
             await File.Create(Path.Combine(value, $"{Environment.ProcessId}")).DisposeAsync().ConfigureAwait(false);
-            break;
-        // Temporary. The same, but the file stays open until the program ends.
-        case "hold-in":
-#pragma warning disable CA2000 // It is left open on purpose, for the system to close.
-            held = File.Create(Path.Combine(value, $"{Environment.ProcessId}"));
-#pragma warning restore CA2000
             break;
         // The arguments as they arrived, whatever they hold.
         case "arguments":
@@ -113,7 +106,6 @@ for (var i = 0; i < args.Length; i++)
     }
 }
 
-GC.KeepAlive(held);
 return 0;
 
 // Console would write in the console's code page on Windows.
