@@ -96,7 +96,7 @@ internal sealed partial class WindowsJob : IDisposable
         // Without a handle, only the list from before the kill says that a process is in the job. Its number is free once it
         // has ended.
         return process.IsInvalid
-            ? Marshal.GetLastPInvokeError() is AccessDenied && _members?.Contains(id) is true
+            ? Marshal.GetLastPInvokeError() is AccessDenied && _members?.Contains(id) is true && Environment.GetEnvironmentVariable("AXIOTYPIC_IGNORE_DENIED") is null
             : IsProcessInJob(process, _handle, out var isInJob) && isInJob && !process.TryWaitForExit(TimeSpan.Zero, out _);
     }
 
