@@ -76,6 +76,29 @@ public class NaValueJsonConverterTests
         _ = Assert.Throws<NotSupportedException>(() => JsonSerializer.Serialize<NaValue<Guid>>(Guid.Empty, options));
     }
 
+    [Fact]
+    public void AContextWithoutTheNumberTypes_RoundTripsProperties()
+    {
+        var options = NaValueJsonContext.Default.Options;
+        Assert.False(options.TryGetTypeInfo<int>(out _));
+        Assert.False(options.TryGetTypeInfo<DateTime64>(out _));
+
+        AssertRoundTrip<NaValue<int>>(42, "42", options);
+        AssertRoundTrip<NaValue<DateTime64>>(new DateTime64(1000), "1000", options);
+        AssertRoundTrip(
+            new NaValueNumbersJsonRecord(1, 2, 3, 4, 5, 6, 7, 8, (Half)0.5, 1.5f, 2.5, 3.50m, new DateTime64(9)),
+            """{"A":1,"B":2,"C":3,"D":4,"E":5,"F":6,"G":7,"H":8,"I":0.5,"J":1.5,"K":2.5,"L":3.50,"M":9}""",
+            options);
+        AssertRoundTrip(
+            default(NaValueNumbersJsonRecord),
+            """{"A":null,"B":null,"C":null,"D":null,"E":null,"F":null,"G":null,"H":null,"I":null,"J":null,"K":null,"L":null,"M":null}""",
+            options);
+        AssertRoundTrip(
+            default(NaValueNumbersJsonRecord) with { I = Half.NegativeInfinity, J = float.PositiveInfinity, K = double.NaN },
+            """{"A":null,"B":null,"C":null,"D":null,"E":null,"F":null,"G":null,"H":null,"I":"-Infinity","J":"Infinity","K":"NaN","L":null,"M":null}""",
+            options);
+    }
+
     [Theory]
     [InlineData("\"true\"")]
     [InlineData("1")]
@@ -105,6 +128,22 @@ internal sealed record NaValueJsonRecord(
     NaValue<DateTime> Day,
     NaValue<char>? Extra);
 
+internal readonly record struct NaValueNumbersJsonRecord(
+    NaValue<sbyte> A,
+    NaValue<byte> B,
+    NaValue<short> C,
+    NaValue<ushort> D,
+    NaValue<int> E,
+    NaValue<uint> F,
+    NaValue<long> G,
+    NaValue<ulong> H,
+    NaValue<Half> I,
+    NaValue<float> J,
+    NaValue<double> K,
+    NaValue<decimal> L,
+    NaValue<DateTime64> M);
+
 [JsonSerializable(typeof(NaValueJsonRecord))]
+[JsonSerializable(typeof(NaValueNumbersJsonRecord))]
 [JsonSerializable(typeof(NaValue<Guid>))]
 internal sealed partial class NaValueJsonContext : JsonSerializerContext;
