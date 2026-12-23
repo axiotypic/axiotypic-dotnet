@@ -86,6 +86,37 @@ Use `Predict` or `PredictInto` to score new rows. Recomputing a prediction
 from the displayed intercept and slopes
 can lose precision or overflow at extreme scales.
 
+## Fit and predict with other number types
+
+`FitNumeric` fits from features and targets of any number type that implements `INumberBase<T>`, such as `int`, `float`
+or `decimal`. `Predict` and `PredictInto` accept the same types. Predictions are always doubles.
+
+```csharp
+int[] rows = [-1, 0, 1];
+int[] targets = [1, 4, 4];
+float[] next = [2f];
+
+var fitted = plan.FitNumeric(Tensor.Create(rows, [3, 1]), targets);
+double score = fitted.Predict(Tensor.Create(next, [1, 1]))[0]; // 4.5
+```
+
+F# uses the same methods.
+
+```fsharp
+let matrix (data: 'T array) =
+    Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
+
+let fitted = plan.FitNumeric(matrix [| -1; 0; 1 |], [| 1; 4; 4 |])
+let score = fitted.Predict(matrix [| 2.f |])[0] // 4.5
+```
+
+Both copy the features into a new array of doubles, and convert each value once. The conversion can round, for example a
+`long` beyond 2⁵³ or a `decimal` such as `0.1m`. Pass doubles to avoid the copy. In a prediction, a value that is missing,
+not finite or out of range for a `double` raises `ArgumentException` for `features`. `PredictInto` then leaves the
+destination unchanged.
+
+These predictions are extension methods of `IRegressionModel`, so they also work with a model of your own.
+
 ## Validate a plan
 
 ```csharp

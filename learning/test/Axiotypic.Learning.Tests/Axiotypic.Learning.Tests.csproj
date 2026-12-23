@@ -4,6 +4,7 @@
     <RootNamespace>Axiotypic.Learning</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../bayesian/test/Axiotypic.Bayesian.Tests/UnconvertibleNumber.cs" Link="UnconvertibleNumber.cs" />
     <Compile Include="../../../numerics/test/ModelingReference/GaussianExample.cs" Link="GaussianExample.cs" />
     <ProjectReference Include="../../src/Axiotypic.Learning/Axiotypic.Learning.csproj" />
   </ItemGroup>
