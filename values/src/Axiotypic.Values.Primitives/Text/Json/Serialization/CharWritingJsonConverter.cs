@@ -13,6 +13,11 @@ namespace Axiotypic.Values.Primitives.Text.Json.Serialization;
 /// Base implementation for a <see cref="JsonConverter"/> that reads and writes values
 /// from <see cref="char"/> buffers. Also supports use as a JSON property name.
 /// </summary>
+/// <remarks>
+/// A derived converter therefore also formats and parses dictionary keys, for a type that .NET supports as a key too.
+/// To keep the .NET format for keys, override <see cref="ReadAsPropertyName"/> and <see cref="WriteAsPropertyName"/>,
+/// and forward them to the converter that <c>JsonSerializerOptions.Default.GetConverter</c> returns for the type.
+/// </remarks>
 public abstract class CharWritingJsonConverter<TValue> : JsonConverter<TValue>
 {
     /// <summary>

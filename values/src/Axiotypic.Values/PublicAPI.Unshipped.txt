@@ -41,6 +41,8 @@ Axiotypic.Values.Units.Length.Millimeters.get -> double
 Axiotypic.Values.Units.UnitCatalog
 Axiotypic.Values.Units.UnitCatalog.Resolve(Axiotypic.Values.Units.QuantityKind kind, Axiotypic.Values.Units.UnitCode code) -> Axiotypic.Values.Units.UnitDefinition!
 Axiotypic.Values.Units.UnitCatalog.TryResolve(Axiotypic.Values.Units.QuantityKind kind, Axiotypic.Values.Units.UnitCode code, out Axiotypic.Values.Units.UnitDefinition? definition, out Axiotypic.Values.Units.UnitResolutionError error) -> bool
+override Axiotypic.Values.Text.Json.Serialization.JsonSpanSerializableValueConverter<TValue, T>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonSpanSerializableValueConverter<TValue, T>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
 static Axiotypic.Values.Units.KnownUnits.Centimeter.get -> Axiotypic.Values.Units.UnitDefinition!
 static Axiotypic.Values.Units.KnownUnits.Kilometer.get -> Axiotypic.Values.Units.UnitDefinition!
 static Axiotypic.Values.Units.KnownUnits.Meter.get -> Axiotypic.Values.Units.UnitDefinition!

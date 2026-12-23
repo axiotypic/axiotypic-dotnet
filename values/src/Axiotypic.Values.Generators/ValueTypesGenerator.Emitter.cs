@@ -846,12 +846,13 @@ public partial class ValueTypesGenerator
 
                     // IDivisibleValue requires these operators on the wrapper only. The underlying
                     // type may provide an ordinary operator without the corresponding interface.
+                    // The cast is checked because dividing sbyte or short values gives an int.
                     writer.WriteBlock(
                         $"""
                          /// <summary>
                          /// {summary}
                          /// </summary>
-                         public static {spec.ValueTypeName} operator {token}({spec.ValueTypeName} left, {spec.ValueTypeName} right) => ({spec.ValueTypeName})checked(left.{readValue} {token} right.{readValue});
+                         public static {spec.ValueTypeName} operator {token}({spec.ValueTypeName} left, {spec.ValueTypeName} right) => ({spec.ValueTypeName})checked(({spec.ContainedValueTypeName})(left.{readValue} {token} right.{readValue}));
                          """);
                 }
             }

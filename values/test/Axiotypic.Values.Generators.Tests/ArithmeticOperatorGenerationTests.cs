@@ -143,7 +143,10 @@ public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
     [InlineData("byte", "op_Increment", "255")]
     [InlineData("byte", "op_Decrement", "0")]
     [InlineData("sbyte", "op_UnaryNegation", "-128")]
+    [InlineData("sbyte", "op_Division", "-128", "-1")]
+    [InlineData("short", "op_Division", "-32768", "-1")]
     [InlineData("int", "op_Addition", "2147483647", "1")]
+    [InlineData("int", "op_Division", "-2147483648", "-1")]
     [InlineData("int", "op_Multiply", "65536", "65537")]
     [InlineData("Int128", "op_Multiply", "170141183460469231731687303715884105727", "2")]
     [InlineData("decimal", "op_Addition", "79228162514264337593543950335", "1")]
@@ -156,6 +159,18 @@ public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
             () => Apply(type, operatorName, [.. operands.Select(operand => Parse(type, operand))]));
 
         _ = Assert.IsType<OverflowException>(exception.InnerException);
+    }
+
+    [Theory]
+    [InlineData("sbyte", "-128", "1", "-128")]
+    [InlineData("sbyte", "-7", "2", "-3")]
+    [InlineData("short", "-32768", "-2", "16384")]
+    public void Division_of_a_narrow_signed_type_gives_its_quotient(
+        string underlyingType, string left, string right, string expected)
+    {
+        var type = GenerateAndLoad(underlyingType, "true", divisible: true);
+
+        Assert.Equal(expected, Apply(type, "op_Division", Parse(type, left), Parse(type, right)));
     }
 
     [Theory]

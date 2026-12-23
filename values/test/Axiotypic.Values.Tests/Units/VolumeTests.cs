@@ -311,6 +311,13 @@ public class VolumeTests
     //  Hashing
     // ------------------------------------------------------------------
 
+    // The hash that 0.20.0 gave. It can be stored, so it must not change.
+    [Fact]
+    public void Repeatable_hash_does_not_change_between_releases()
+    {
+        Assert.Equal(0x50c3551a29bee711UL, Volume.Parse("0.25 L", CultureInfo.InvariantCulture).GetRepeatableHashCode());
+    }
+
     [Fact]
     public void GetRepeatableHashCode_same_value_same_hash()
     {

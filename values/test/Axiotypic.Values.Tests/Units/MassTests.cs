@@ -128,6 +128,7 @@ public class MassTests
         var posZero = Mass.FromGrams(0.0);
         Assert.Equal(posZero, negZero);
         Assert.Equal(posZero.GetRepeatableHashCode(), negZero.GetRepeatableHashCode());
+        Assert.Equal(0xd5c06cb76d3efa92UL, Mass.FromKilograms(2.5).GetRepeatableHashCode());
         Assert.Equal(0UL, BitConverter.DoubleToUInt64Bits(negZero.Amount));
     }
 }

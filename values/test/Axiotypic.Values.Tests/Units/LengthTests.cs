@@ -141,4 +141,11 @@ public class LengthTests
         Assert.Equal(posZero.GetRepeatableHashCode(), negZero.GetRepeatableHashCode());
         Assert.Equal(0UL, BitConverter.DoubleToUInt64Bits(negZero.Amount));
     }
+
+    // The hash that 0.20.0 gave. It can be stored, so it must not change.
+    [Fact]
+    public void Repeatable_hash_does_not_change_between_releases()
+    {
+        Assert.Equal(0x5433d3482a85b9d8UL, Length.FromCentimeters(37.5).GetRepeatableHashCode());
+    }
 }

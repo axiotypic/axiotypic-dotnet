@@ -86,6 +86,39 @@ public class JsonSpanSerializableValueConverterTests
             () => JsonSerializer.Deserialize<Label>(json, TestJsonOptions.UnicodeRangesAll));
     }
 
+    [Theory]
+    [InlineData("a \"label\"")]
+    [InlineData("м'якість")]
+    public void PropertyName_RoundTrips(string value)
+    {
+        var counts = new Dictionary<Label, int> { [new Label(value)] = 1, [new Label(new string('\u4e2d', Label.MaxLength))] = 2 };
+
+        foreach (var options in Encoders)
+        {
+            var json = JsonSerializer.Serialize(counts, options);
+            Assert.Equal(counts, JsonSerializer.Deserialize<Dictionary<Label, int>>(json, options));
+        }
+    }
+
+    [Theory]
+    [InlineData("a")]
+    [InlineData(" ab")]
+    [InlineData("a\\ud83d")]
+    public void PropertyName_ThrowsWhenItIsNotValid(string name)
+    {
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Dictionary<Label, int>>($"{{\"{name}\":1}}"));
+    }
+
+    [Fact]
+    public void PropertyName_ThrowsWhenItExceedsCharLimit()
+    {
+        foreach (var letter in new[] { "a", "\\u0430" })
+        {
+            var json = $"{{\"{string.Concat(Enumerable.Repeat(letter, Label.MaxLength + 1))}\":1}}";
+            _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Dictionary<Label, int>>(json));
+        }
+    }
+
     private static JsonSerializerOptions[] Encoders =>
         [TestJsonOptions.UnicodeRangesAll, TestJsonOptions.RelaxedJsonEscaping];
 }

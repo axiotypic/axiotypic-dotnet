@@ -5,6 +5,17 @@ namespace Axiotypic.Values.Units;
 
 public class UnitOfLengthTests
 {
+    // The hashes that 0.20.0 gave. They can be stored, so they must not change.
+    [Theory]
+    [InlineData("mm", 0xb0b6adbdf65a61bcUL)]
+    [InlineData("cm", 0xaec295a293572626UL)]
+    [InlineData("m", 0xfb1c47364afcc264UL)]
+    [InlineData("km", 0x381c3dc59c3a3ce6UL)]
+    public void Repeatable_hashes_do_not_change_between_releases(string abbreviation, ulong expected)
+    {
+        Assert.Equal(expected, UnitOfLength.Parse(abbreviation).GetRepeatableHashCode());
+    }
+
     [Fact]
     public void TryParseMillimeter()
     {

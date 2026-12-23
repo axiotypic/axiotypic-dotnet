@@ -338,7 +338,9 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
                 CompareToMethod = compareToMethod,
                 SupportsUnaryNegation = supportsUnaryNegation,
                 UseGenericMultiply = UseGenericOperator(containedTypeSymbol, "Multiply"),
-                UseGenericDivision = UseGenericOperator(containedTypeSymbol, "Division"),
+                // sbyte and short have no checked division of their own, so generic math would wrap MinValue / -1.
+                UseGenericDivision = containedTypeSymbol.SpecialType is not (SpecialType.System_SByte or SpecialType.System_Int16)
+                    && UseGenericOperator(containedTypeSymbol, "Division"),
                 UseGenericModulus = UseGenericOperator(containedTypeSymbol, "Modulus"),
             },
             _ => throw new NotImplementedException()

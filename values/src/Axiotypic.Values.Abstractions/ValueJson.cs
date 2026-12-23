@@ -27,8 +27,8 @@ public enum ValueJson
     /// A JSON string of the formatted value. The generator names
     /// <c>JsonUtf8SpanSerializableValueConverter&lt;TSelf, T&gt;</c> when the type implements
     /// <see cref="IUtf8SpanSerializable{TSelf}"/> and the underlying type formats and parses UTF-8, and
-    /// <c>JsonSpanSerializableValueConverter&lt;TSelf, T&gt;</c> otherwise. Only the UTF-8 converter
-    /// reads and writes the value as a property name.
+    /// <c>JsonSpanSerializableValueConverter&lt;TSelf, T&gt;</c> otherwise. Both converters
+    /// also read and write the value as a property name.
     /// </summary>
     String = 2,
 }

@@ -253,6 +253,28 @@ public class UnitOfVolumeTests
     //  Hashing
     // ------------------------------------------------------------------
 
+    // The hashes that 0.20.0 gave. They can be stored, so they must not change.
+    [Theory]
+    [InlineData("m³", 0x4ac1fbeec2d909deUL)]
+    [InlineData("cm³", 0x9bf76a29c2400e76UL)]
+    [InlineData("mm³", 0xb4d1d099a71f13ebUL)]
+    [InlineData("L", 0x0c206853d2784fd3UL)]
+    [InlineData("mL", 0xa29cf902eeb9786cUL)]
+    [InlineData("μL", 0x50de421a9f0e4f7dUL)]
+    public void Repeatable_hashes_do_not_change_between_releases(string abbreviation, ulong expected)
+    {
+        var unit = UnitOfVolume.Parse(abbreviation);
+
+        Assert.Equal(expected, unit.GetRepeatableHashCode());
+        Assert.Equal(expected, new UnitOfVolume(unit.BaseUnits, unit.Name, unit.Abbreviation).GetRepeatableHashCode());
+    }
+
+    [Fact]
+    public void GetRepeatableHashCode_of_a_custom_unit_uses_its_own_name()
+    {
+        Assert.Equal(0x35050a55a1c60e60UL, new UnitOfVolume(1e8, "hectolitre", "hL").GetRepeatableHashCode());
+    }
+
     [Fact]
     public void GetRepeatableHashCode_same_unit_same_hash()
     {

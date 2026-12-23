@@ -119,9 +119,18 @@ public sealed class UnitOfLength : UnitOfMeasure<double>, IRepeatableHash64
     /// <inheritdoc/>
     public ulong GetRepeatableHashCode()
     {
+        // Hash the names that 0.20.0 and earlier releases gave, so that hashes stored then still match.
+        var name = Name switch
+        {
+            "kilometer" => "kilometre",
+            "meter" => "metre",
+            "centimeter" => "centimetre",
+            "millimeter" => "millimetre",
+            _ => Name,
+        };
         var h0 = RepeatableHash64Provider.Default.GetRepeatableHashCode(BaseUnits);
         var h1 = RepeatableHash64Provider.Default.GetRepeatableHashCode(Abbreviation);
-        var h2 = RepeatableHash64Provider.Default.GetRepeatableHashCode(Name);
+        var h2 = RepeatableHash64Provider.Default.GetRepeatableHashCode(name);
         return RepeatableHash64Provider.Default.CombineHashCodes(h0, h1, h2);
     }
 }
