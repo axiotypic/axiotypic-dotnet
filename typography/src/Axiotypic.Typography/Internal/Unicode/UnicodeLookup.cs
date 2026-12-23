@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using System.Globalization;
 using Meziantou.Framework;
 
 namespace Axiotypic.Typography.Internal.Unicode;
@@ -35,6 +36,15 @@ internal static class UnicodeLookup
     public static byte GetCombiningClass(uint scalar)
     {
         return UnicodeProperties.GetCanonicalCombiningClass(checked((int)scalar));
+    }
+
+    /// <summary>
+    /// Gets whether a character is a combining mark, which belongs to the letter before it.
+    /// </summary>
+    public static bool IsMark(uint scalar)
+    {
+        return UnicodeProperties.GetGeneralCategory(checked((int)scalar)) is
+            UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
     }
 
     /// <summary>

@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
-using System.Text;
 using Axiotypic.Typography.Internal.Planning;
 using Axiotypic.Typography.Internal.Shaping;
 using Axiotypic.Typography.Internal.SharpAstro.IO;
@@ -161,7 +159,7 @@ internal abstract class ShaperBase
             var gid = font.GetGlyphId(codepoint);
             glyphs[i] = gid;
             var cls = synthesize
-                ? (IsUnicodeMark(codepoint) ? GlyphClass.Mark : GlyphClass.Base)
+                ? (UnicodeLookup.IsMark(codepoint) ? GlyphClass.Mark : GlyphClass.Base)
                 : font.Gdef.GetGlyphClass(gid);
             classes[i] = (byte)cls;
         }
@@ -180,17 +178,10 @@ internal abstract class ShaperBase
         var clusters = buffer.ClustersMutable;
         for (var i = 1; i < cps.Length; i++)
         {
-            if (IsUnicodeMark(cps[i]))
+            if (UnicodeLookup.IsMark(cps[i]))
             {
                 clusters[i] = clusters[i - 1];
             }
         }
     }
-
-    private static bool IsUnicodeMark(uint codepoint)
-        => Rune.TryCreate(codepoint, out var rune)
-           && Rune.GetUnicodeCategory(rune) is
-              UnicodeCategory.NonSpacingMark or
-              UnicodeCategory.SpacingCombiningMark or
-              UnicodeCategory.EnclosingMark;
 }

@@ -132,6 +132,21 @@ public class ShaperTests
     }
 
     [Fact]
+    public void AMarkThatIsNewInUnicode18StaysWithItsLetter()
+    {
+        // U+05C8 has class 10, so it sorts before the acute. Both the order and the cluster must see it as a mark.
+        var font = new MadeUpFont(
+            new Dictionary<char, ushort> { ['a'] = 1, ['\u0301'] = 2, ['\u05C8'] = 3 }, [500, 450, 120, 130]);
+        var plan = new ShapePlan(s_latin, [], [], []);
+
+        var buffer = Shape(font, plan, "a\u0301\u05C8", ShapeDirection.LeftToRight);
+
+        Assert.Equal([1u, 3u, 2u], buffer.GlyphIds);
+        Assert.Equal([0, 0, 0], buffer.Clusters);
+        Assert.Equal([0, -130, -120], buffer.XAdvanceDeltas);
+    }
+
+    [Fact]
     public void AGlyphPastTheEndOfTheMetricsHasTheLastWidth()
     {
         var metrics = new HorizontalMetrics([500, 300]);

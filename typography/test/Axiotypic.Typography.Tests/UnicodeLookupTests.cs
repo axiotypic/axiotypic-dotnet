@@ -40,6 +40,17 @@ public class UnicodeLookupTests
     }
 
     [Theory]
+    [InlineData('A', false)]
+    [InlineData('\u0301', true)] // Acute accent, a nonspacing mark
+    [InlineData('\u0903', true)] // Devanagari visarga, a spacing mark
+    [InlineData('\u20DD', true)] // Combining enclosing circle, an enclosing mark
+    [InlineData('\u05C8', true)] // New in Unicode 18
+    public void MarksFollowUnicode(char character, bool expected)
+    {
+        Assert.Equal(expected, UnicodeLookup.IsMark(character));
+    }
+
+    [Theory]
     [InlineData('(', ')')]
     [InlineData(')', '(')]
     [InlineData('A', 'A')]
