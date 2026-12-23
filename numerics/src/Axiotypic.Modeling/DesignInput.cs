@@ -30,6 +30,7 @@ public abstract class DesignInput
     internal abstract double Encode(double value, int column);
     internal virtual string Label(int column) => Name;
     internal virtual bool UsesIndicators => false;
+    internal virtual bool UsesDefaultCoding => false;
     internal virtual bool SameTransform(DesignInput other) => ReferenceEquals(this, other);
     internal abstract void CheckSaved();
     internal abstract void Write(Utf8JsonWriter writer);
@@ -94,6 +95,7 @@ public sealed class CategoricalInput<T> : DesignInput where T : notnull, IEquata
 
         Levels = levels;
         Kind = coding.Kind;
+        UsesDefaultCoding = coding.IsDefault;
         if (Kind == CodingKind.Treatment)
         {
             ReferenceIndex = coding.Reference is null ? 0
@@ -114,6 +116,7 @@ public sealed class CategoricalInput<T> : DesignInput where T : notnull, IEquata
 
     internal override TermKind TermKind => TermKind.Categorical;
     internal override bool UsesIndicators => Kind == CodingKind.Indicators;
+    internal override bool UsesDefaultCoding { get; }
 
     internal override double[] Read(IReadOnlyDataFrame frame) =>
         Snapshot(frame.RequireUniqueSeries<T>(Name).AsReadOnlySpan());

@@ -10,10 +10,11 @@ using HB = HarfBuzzSharp;
 
 string data = args[0], docs = args[1];
 var counts = new Dictionary<string, int>();
-foreach (string file in new[] { "typography-hybrid/cases.json", "typography-shaping-cases.json" })
+string cases = Path.Combine(docs, "../typography/test/Axiotypic.Typography.Tests/ReferenceValues");
+foreach (string file in new[] { "feature-cases.json", "shaping-cases.json" })
 {
-    using var json = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(docs, file)));
-    bool selection = file.StartsWith("typography-hybrid/", StringComparison.Ordinal);
+    using var json = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(cases, file)));
+    bool selection = file == "feature-cases.json";
     foreach (var entry in json.RootElement.GetProperty("fonts").EnumerateArray())
     {
         string name = entry.GetProperty("file").GetString()!;

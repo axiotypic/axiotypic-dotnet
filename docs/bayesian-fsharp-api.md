@@ -250,8 +250,15 @@ parameterBy               : string -> GroupIndex -> Normal -> Step<Expr>
 halfNormal                : string -> float -> Step<Expr>
 halfNormalExpr            : string -> Expr -> Step<Expr>
 halfNormalOn              : string -> Dimension -> Expr -> Step<Expr>
+logNormal                 : string -> float -> float -> Step<Expr>
+logNormalExpr             : string -> Expr -> Expr -> Step<Expr>
+logNormalOn               : string -> Dimension -> Expr -> Expr -> Step<Expr>
+beta                      : string -> float -> float -> Step<Expr>
+betaExpr                  : string -> Expr -> Expr -> Step<Expr>
+betaOn                    : string -> Dimension -> Expr -> Expr -> Step<Expr>
 deterministic             : string -> Expr -> Step<Expr>
 observeValues             : string -> Normal -> float array -> Step<unit>
+observeBetaBinomial       : string -> BetaBinomial -> BinomialResponse -> Step<unit>
 
 coefficients              : string -> DesignSchema -> Normal -> Step<CoefficientExpr>
 designColumn              : DesignMatrix -> DesignColumn -> Expr
@@ -275,6 +282,13 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
 - `halfNormal` declares one positive value with a fixed scale. `halfNormalExpr` takes an expression, so the
   model can estimate the scale. `halfNormalOn` declares one value per element of a named dimension. Its scale
   is one value for all elements or one value per element.
+- `logNormal` declares one positive value. Its arguments are the mean and standard deviation of the logarithm.
+  `beta` declares one value between 0 and 1. Its arguments are the shapes α and β. The `Expr` and `On` forms work as
+  they do for `halfNormal`. The core README gives the
+  [mean and variance](../bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors). A local value named
+  `beta`, which is common for coefficients, hides the function after it.
+- `observeBetaBinomial` adds the likelihood of [counts that vary more than a
+  binomial](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial).
 - `deterministic` registers a quantity with the posterior and returns the expression. `observeValues`
   snapshots the array at step creation and delegates to `Model.Observe`. The core validates support and shape.
 - `coefficients` calls `Model.Coefficients`. The core `CoefficientExpr` carries `Schema` and

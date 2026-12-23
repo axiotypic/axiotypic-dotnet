@@ -52,6 +52,27 @@ let spreads =
 
 For a fixed scale on a dimension, pass `Expr.FromDouble 1.`.
 
+## Log-normal and beta priors
+
+`logNormal` declares a positive value from the mean and standard deviation of its logarithm. `beta` declares a value
+between 0 and 1 from its shapes α and β. Both have an `Expr` and an `On` form, like `halfNormal`.
+`observeBetaBinomial` fits counts of successes that vary more than a binomial allows.
+
+```fsharp
+open Axiotypic.Modeling
+
+let passes (counts: BinomialResponse) =
+    bayes {
+        let! rate = beta "rate" 2. 2.
+        let! size = logNormal "size" 1. 1.
+        do! observeBetaBinomial "passes" (BetaBinomial(rate * size, (Expr.FromDouble 1. - rate) * size)) counts
+    }
+```
+
+See the core README for the
+[mean and variance](../Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors) of each prior and for the
+[beta-binomial](../Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial) distribution.
+
 ## Varying intercepts and slopes
 
 Given a binomial or Poisson specification with one correlated intercept and slope,

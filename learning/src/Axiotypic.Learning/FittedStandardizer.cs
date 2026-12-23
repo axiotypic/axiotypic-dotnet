@@ -29,6 +29,10 @@ public sealed class FittedStandardizer
         }
     }
 
+    // The state that a transformation reads. Means and Scales are rounded summaries of it.
+    internal (double[] Means, double[] Scales, double[]? MeanRemainders, double[]? Multipliers) State =>
+        (_means, _scales, _meanRemainders, _inputScaling?.Multipliers);
+
     /// <summary>Number of training features.</summary>
     public int FeatureCount => _means.Length;
 

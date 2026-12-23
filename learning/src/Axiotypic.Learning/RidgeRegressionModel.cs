@@ -28,6 +28,9 @@ public sealed class RidgeRegressionModel : RegressionModel
         Penalty = penalty;
     }
 
+    // Null if the model predicts the training mean for every row.
+    internal RidgeCoefficients? Coefficients => _coefficients;
+
     /// <summary>Estimated response when all input features are zero.</summary>
     public double Intercept { get; }
 

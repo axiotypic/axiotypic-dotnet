@@ -1,6 +1,12 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
 using System.Buffers.Binary;
 
-namespace SharpAstro.Fonts.IO;
+namespace Axiotypic.Typography.Internal.SharpAstro.IO;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts/IO/BigEndianReader.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
 /// Span-based big-endian reader. All OpenType / SFNT data is big-endian.

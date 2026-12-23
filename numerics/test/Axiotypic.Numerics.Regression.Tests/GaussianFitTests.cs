@@ -176,6 +176,42 @@ public sealed class GaussianFitTests
     }
 
     [Fact]
+    public void AnInterceptOrFullIndicatorsFitEveryGroupMean()
+    {
+        var y = Series.Create([10d, 11, 12, 13, 14, 15], name: "y");
+        var g = Series.Create(["A", "A", "B", "B", "C", "C"], name: "g", categories: new CategorySet<string>(["A", "B", "C"]));
+        DataFrame frame = [y, g];
+        var named = Formula.Gaussian("y");
+        var response = Response.Gaussian(y);
+
+        // The residual sum of squares is 1.5. The squares add to 17.5 about the mean and to 955 about zero.
+        Check(1 - (1.5 / 17.5),
+            new RegressionSpec(new DesignMatrixBuilder().Categorical(g).Intercept().Build(), response, Link.Identity),
+            named.On(Formula.Intercept + Formula.Categorical<string>("g")).Bind(frame),
+            Gaussian(y).On(Intercept + g));
+        Check(1 - (1.5 / 955),
+            new RegressionSpec(new DesignMatrixBuilder().Categorical(g, Coding.Indicators()).Build(), response, Link.Identity),
+            named.On(Formula.Categorical<string>("g", Coding.Indicators())).Bind(frame),
+            Gaussian(y).On(Categorical(g, Coding.Indicators())));
+
+        static void Check(double rSquared, params RegressionSpec[] specs)
+        {
+            foreach (var spec in specs)
+            {
+                var fit = GeneralizedLinearModel.FitGaussian(spec);
+                Assert.Equal(FitStatus.Success, fit.Status);
+                double[] expected = [10.5, 10.5, 12.5, 12.5, 14.5, 14.5];
+                for (var row = 0; row < expected.Length; row++)
+                {
+                    Assert.Equal(expected[row], fit.FittedValues[row], 12);
+                }
+
+                Assert.Equal(rSquared, fit.RSquared, 12);
+            }
+        }
+    }
+
+    [Fact]
     public void JointTestAgreesWithNestedFitAndRetainsOffDiagonalCovariance()
     {
         var design = new DesignMatrixBuilder().Intercept()

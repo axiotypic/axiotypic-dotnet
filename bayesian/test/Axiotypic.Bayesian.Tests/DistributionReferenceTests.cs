@@ -1,0 +1,104 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Text.Json;
+using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>
+/// Compares densities and derivatives with high-precision values. <c>ReferenceValues/README.md</c> derives the
+/// tolerances, which come from the inputs and not from our results.
+/// </summary>
+public sealed class DistributionReferenceTests
+{
+    private static readonly JsonElement s_data = ReferenceFile.Load("distributions.json");
+
+    public static TheoryData<string> LogGamma => ReferenceFile.Names(s_data.GetProperty("logGamma"));
+    public static TheoryData<string> Beta => ReferenceFile.Names(s_data.GetProperty("beta"));
+    public static TheoryData<string> BetaBinomial => ReferenceFile.Names(s_data.GetProperty("betaBinomial"));
+    public static TheoryData<string> LogNormal => ReferenceFile.Names(s_data.GetProperty("logNormal"));
+
+    [Theory]
+    [MemberData(nameof(LogGamma))]
+    public void LogGammaAndItsDerivativeMatch(string name)
+    {
+        var test = Find("logGamma", name);
+        var model = new Model();
+        model.AddLogDensity(Functions.LogGamma(model.Parameter("z")));
+        Check(test, model, ReferenceFile.Doubles(test.GetProperty("inputs")));
+    }
+
+    [Theory]
+    [MemberData(nameof(Beta))]
+    public void TheBetaPriorMatches(string name)
+    {
+        var test = Find("beta", name);
+        var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
+        var model = new Model();
+        model.Beta("x", model.Parameter("alpha"), model.Parameter("beta"));
+        CheckJacobian(test, Check(test, model, inputs));
+
+        // Fixed shapes take a path that skips their derivatives.
+        var known = new Model();
+        known.Beta("x", inputs[0], inputs[1]);
+        var gradient = new double[1];
+        Assert.Equal(model.Compile().Evaluate(inputs, new double[3]), known.Compile().Evaluate([inputs[2]], gradient));
+        Near("logit", ReferenceFile.Doubles(test.GetProperty("gradient"))[2], gradient[0],
+            ReferenceFile.Doubles(test.GetProperty("gradientTolerance"))[2]);
+    }
+
+    [Theory]
+    [MemberData(nameof(BetaBinomial))]
+    public void TheBetaBinomialLikelihoodMatches(string name)
+    {
+        var test = Find("betaBinomial", name);
+        var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
+        var model = new Model();
+        var likelihood = new BetaBinomial(model.Parameter("alpha"), model.Parameter("beta"));
+        model.Observe("hits", likelihood, Response.Binomial([(int)inputs[0]], (int)inputs[1]));
+        Check(test, model, inputs[2..]);
+    }
+
+    [Theory]
+    [MemberData(nameof(LogNormal))]
+    public void TheLogNormalPriorMatches(string name)
+    {
+        var test = Find("logNormal", name);
+        var model = new Model();
+        model.LogNormal("x", model.Parameter("logMean"), model.Parameter("logSd"));
+        CheckJacobian(test, Check(test, model, ReferenceFile.Doubles(test.GetProperty("inputs"))));
+    }
+
+    private static JsonElement Find(string group, string name) => ReferenceFile.Find(s_data.GetProperty(group), name);
+
+    private static double Check(JsonElement test, Model model, double[] point)
+    {
+        var gradient = new double[point.Length];
+        var value = model.Compile().Evaluate(point, gradient);
+        Near("value", test.GetProperty("value").GetDouble(), value, test.GetProperty("tolerance").GetDouble());
+        var expected = ReferenceFile.Doubles(test.GetProperty("gradient"));
+        var tolerance = ReferenceFile.Doubles(test.GetProperty("gradientTolerance"));
+        for (var i = 0; i < gradient.Length; i++)
+        {
+            Near($"derivative {i}", expected[i], gradient[i], tolerance[i]);
+        }
+
+        return value;
+    }
+
+    // The value would fail its check without the log of the change of variables.
+    private static void CheckJacobian(JsonElement test, double value)
+    {
+        var jacobian = test.GetProperty("jacobian").GetDouble();
+        var error = Math.Abs(value - jacobian - test.GetProperty("value").GetDouble());
+        Assert.True(jacobian == 0 || error > 1000 * test.GetProperty("tolerance").GetDouble());
+    }
+
+    private static void Near(string what, double expected, double actual, double tolerance)
+    {
+        Assert.True(Math.Abs(actual - expected) <= tolerance,
+            $"The {what} is {actual:R}. Expected {expected:R} within {tolerance:R}.");
+    }
+}

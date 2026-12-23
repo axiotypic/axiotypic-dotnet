@@ -5,18 +5,78 @@ build and tests only read the files, so they do not need Python or the network.
 
 | Script | Writes | Contents |
 | --- | --- | --- |
+| `distributions.py` | `distributions.json` | Log densities and their derivatives, from [mpmath](https://mpmath.org/) at 700 digits. [`DistributionReferenceTests`](../DistributionReferenceTests.cs) reads them. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
 
-To update the values, install [uv](https://docs.astral.sh/uv/) and run the script from this directory:
+## Update the values
+
+Install [uv](https://docs.astral.sh/uv/), then run a script from this directory:
 
 ```shell
+uv run --locked distributions.py
 uv run --locked published_posteriors.py
 ```
 
-The script names the posteriordb commit that it reads and the day it was read. With nothing changed, it should leave its
-file as it was.
+With nothing changed, a script should leave its file as it was. To move to newer packages, edit `pyproject.toml` and
+run `uv lock` first. Commit `uv.lock` and the JSON together, and check any value that moved.
 
-## Sources and licenses
+## Distributions
+
+The script evaluates the textbook formulas. They are differences of log gamma values. For large inputs those values are
+far larger than their difference, so ordinary arithmetic loses most of its digits. 700 digits leave enough for every case
+here. Each input is the exact value of its `double`.
+
+The script also compares the moderate cases with [SciPy](https://docs.scipy.org/doc/scipy/reference/stats.html), and
+stops if the two disagree. This checks that the script has the right formula.
+
+### Cases
+
+| List | Checks | Cases |
+| --- | --- | --- |
+| `logGamma` | Value and derivative | Arguments from 1e-300 to 1e300 |
+| `beta` | Density of the log odds, and derivatives for both shapes and the log odds | Shapes from 1e-300 to 1e300, and log odds from -1000 to 1000 |
+| `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-300 to 1e300, and up to 2,147,483,647 trials |
+| `logNormal` | Density of the logarithm, and derivatives for the log mean, the log standard deviation and the logarithm | Values up to exp(705) and down to exp(-705) |
+
+The beta and log-normal densities include the change of variables from the value to its coordinate. The JSON holds
+that term as `jacobian`. The tests check that each result would fail without it, wherever the term is not zero.
+
+### Tolerances
+
+The script sets each tolerance from the inputs. It does not use our results. Each one is `16 × ε` times a scale, where
+`ε` is 2⁻⁵². The scale adds up the sizes of the terms that a good method cannot avoid. A plain difference of log gamma
+values fails these bounds for large inputs.
+
+Write `d(O, E)` for `O ln(O / E) - O + E`. It is never negative, and it is zero when `O` and `E` agree. The scales use
+these symbols:
+
+- For the beta, `x` is the probability, `y` is `1 - x`, `s` is `α + β` and `e` is `|β x - α y|`. The balance point is
+  the log odds `ln(α / β)`, where `e` is zero. `t` is the size of `ln(α / β)` for log odds within 1 of that point, and
+  zero elsewhere. `r` is `e + α y t`.
+- For the beta-binomial, `k` is the successes, `m` is the failures, `n` is `k + m` and `N` is `α + β + n`. `E` is the
+  count that would make the observed rate and the prior rate agree, such as `(α + k)(α + β) / N` for `α`.
+- For the derivatives, `q(z)` is `(1 + |ln min(z, 1)|) / (1 + z)`, the size of `ln z - ψ(z) - 1 / z`. The reciprocals in
+  the digamma values can be huge and nearly equal, and `c` is the size of what is left of them. It is `β / (α (α + β))`,
+  or `n / ((α + β) N)` without successes.
+- For the log-normal, `z` is `(ln x - μ) / σ`.
+
+| Result | Scale |
+| --- | --- |
+| Log gamma of `z` | `1 + (1 + z) \|ln z\|` |
+| Its derivative | `1 + \|ln z\| + 1 / z` |
+| Beta | `1 + \|ln α\| + \|ln β\| + \|ln s\| + e t + d(α, s x) + d(β, s y)` |
+| Beta, derivative for `α` | `β / (α s) + q(α) + r / α + \|ln(s x / α)\|`, and the same for `β` with `y` |
+| Beta, derivative for the log odds | `r` |
+| Beta-binomial | `1`, plus `\|ln\|` of `α`, `β`, `α + β`, `α + k`, `β + m`, `N` and `n`, plus `d(O, E)` for `α`, `β`, `k` and `m` |
+| Beta-binomial, derivative for `α` | `c + q(α) + \|k β - m α\| / (N α) + \|ln(E / α)\|`, and the same for `β` |
+| Log-normal | `1 + \|ln σ\| + z²` |
+| Log-normal, derivatives | `\|z\| / σ` for `μ` and for the logarithm, `(1 + z²) / σ` for `σ` |
+
+The terms with `t` allow for the rounding of `ln(α / β)`. They matter only for large shapes close to the balance point.
+
+## Published posteriors
+
+The script names the posteriordb commit that it reads and the day it was read.
 
 posteriordb uses the BSD 3-Clause License. Its [notice](../THIRD-PARTY-NOTICES.txt) covers the values here.
 Its [licensing rules](https://github.com/stan-dev/posteriordb/blob/91027f9cdd13b7e76283fec3f2898f59d4b83ec4/README.md#licensing)

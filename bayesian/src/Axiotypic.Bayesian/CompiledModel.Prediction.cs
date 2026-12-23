@@ -167,7 +167,7 @@ public sealed partial class CompiledModel
                         var destination = position.AsSpan(offset, variable.Length);
                         if (fitted)
                         {
-                            variable.CopyValues(chain, draw, destination);
+                            variable.CopyFittedInput(chain, draw, destination);
                         }
                         else
                         {
@@ -264,21 +264,28 @@ public sealed partial class CompiledModel
         }
     }
 
-    private readonly record struct PriorSampler(Law? Gaussian, double[]? Shapes)
+    private readonly record struct PriorSampler(Law? Law, double[]? Partials, bool Folded)
     {
-        internal int Size => Gaussian?.Size ?? 0;
+        internal int Size => Law?.Size ?? 0;
     }
 
     private static PriorSampler PriorLaw(ParameterBlock block, ParameterPrior distribution)
     {
         if (distribution.PartialShapes is { } shapes)
         {
-            return new PriorSampler(null, shapes);
+            return new PriorSampler(null, shapes, false);
+        }
+
+        if (distribution.Shapes is { } beta)
+        {
+            // Without trials the law gives the log odds, which is the coordinate itself.
+            var mean = beta.Alpha / (beta.Alpha + beta.Beta);
+            return new PriorSampler(new Law(new(block.Name, block.Length, mean, null, null, Shapes: beta)), null, false);
         }
 
         var prior = distribution.Gaussian ?? throw new InvalidOperationException($"Missing prior for '{block.Name}'.");
         var law = new Law(new(block.Name, block.Length, prior.Mean, prior.StandardDeviation, null));
-        return new PriorSampler(law, null);
+        return new PriorSampler(law, null, distribution.Folded);
     }
 
     private static void DrawPrior(ParameterBlock block, PriorSampler law, PosteriorVariable variable, double[] position,
@@ -287,7 +294,7 @@ public sealed partial class CompiledModel
         var values = position.AsSpan(block.Offset, block.Length);
         // Prior expressions depend only on preceding blocks. Later blocks see the same
         // transformed coordinates as the log-density graph.
-        if (law.Shapes is { } shapes)
+        if (law.Partials is { } shapes)
         {
             for (var j = 0; j < values.Length; j++)
             {
@@ -296,10 +303,11 @@ public sealed partial class CompiledModel
         }
         else
         {
-            law.Gaussian!.Generate(position, workspace, values, rng, chain, draw);
+            law.Law!.Generate(position, workspace, values, rng, chain, draw);
         }
 
-        if (block.Transform == ParameterTransform.Log)
+        // Other laws draw the unconstrained coordinate directly.
+        if (law.Folded)
         {
             for (var j = 0; j < values.Length; j++)
             {
@@ -322,7 +330,8 @@ public sealed partial class CompiledModel
             _spec = spec;
             // Only compile the process hyperparameters, never its observed residuals.
             var parameters = spec.ProcessTerms?.Right ?? spec.StandardDeviation;
-            Expr[] inputs = parameters is null ? [spec.Mean] : [spec.Mean, parameters];
+            Expr[] inputs = spec.Shapes is { } shapes ? [spec.Mean, shapes.Alpha, shapes.Beta]
+                : parameters is null ? [spec.Mean] : [spec.Mean, parameters];
             _plan = CompileSteps(inputs, out var size, out _, out _offsets);
             Size = checked(size + (spec.ProcessTerms?.Process?.WorkspaceLength ?? 0));
             foreach (var step in _plan)
@@ -396,7 +405,27 @@ public sealed partial class CompiledModel
             for (var i = 0; i < values.Length; i++)
             {
                 var mean = workspace[_offsets[0] + (_spec.Mean.Length == 1 ? 0 : i)];
-                if (_spec.StandardDeviation is { } scale)
+                if (_spec.Shapes is { } shapes)
+                {
+                    var alpha = workspace[_offsets[1] + (shapes.Alpha.Length == 1 ? 0 : i)];
+                    var beta = workspace[_offsets[2] + (shapes.Beta.Length == 1 ? 0 : i)];
+                    if (alpha <= 0 || beta <= 0)
+                    {
+                        throw new ArithmeticException($"Invalid shape for '{_spec.Name}' at chain {chain}, draw {draw}, row {i}.");
+                    }
+
+                    if (rng is null)
+                    {
+                        values[i] = mean * _spec.Trials![i];
+                        continue;
+                    }
+
+                    // Prior draws need the logit. Counts need the probability that it stands for.
+                    var logit = rng.NextBetaLogit(alpha, beta);
+                    values[i] = _spec.Trials is { } counts
+                        ? rng.NextBinomial(counts[i], PosteriorVariable.Logistic(logit)) : logit;
+                }
+                else if (_spec.StandardDeviation is { } scale)
                 {
                     var sd = workspace[_offsets[1] + (scale.Length == 1 ? 0 : i)];
                     if (sd <= 0)

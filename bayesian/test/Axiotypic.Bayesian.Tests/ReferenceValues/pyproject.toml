@@ -1,11 +1,13 @@
 [project]
 name = "axiotypic-bayesian-reference-values"
 version = "0"
-description = "Writes the published posteriors that the Bayesian reference tests compare with."
+description = "Writes the values that the Bayesian reference tests compare with."
 # One minor version, so that everyone regenerates the same values.
 requires-python = "==3.14.*"
-# The scripts use only the standard library.
-dependencies = []
+dependencies = [
+    "mpmath==1.4.1",
+    "scipy==1.18.1",
+]
 
 [tool.uv]
 # A script to run, not a package to build.
