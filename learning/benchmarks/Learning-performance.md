@@ -117,9 +117,10 @@ training covariances. Beyond about 750 rows it evaluates the rest again for each
 so at 900 rows the second query still took 13 s.
 
 `PredictJointLatent` refines most pairs of queries even with more noise, because distant queries are
-almost independent. The pairs of one query share its corrections. With 100 rows of five uniform random
-features, length scale 0.2 and noise variance 0.01, one joint prediction at 100 queries took about 4 s
-and allocated 2 GiB on another shared machine.
+almost independent. The pairs of one query share its corrections. With 100 rows of five random features,
+uniform between −1 and 1, length scale 0.2 and noise variance 0.01, one joint prediction at 100 queries
+took about 4 s and allocated 2 GiB on another shared machine. With features between 0 and 1 the rows are
+closer together, few pairs need refining and it takes about 1 ms.
 
 ### Covariance matrices
 
