@@ -338,8 +338,8 @@ public static class Kernels
             }
 
             var result = sum + correction;
-            // A positive correlation rounded to zero can also break a
-            // finite tie that the compensated sum would round downward.
+            // The terms and the correction are already rounded. At an apparent tie
+            // that rounds down, add the exact terms to find the nearer double.
             return RequiresExactSum(result, magnitude) || (correction != 0 &&
                 2 * AdditionError(sum, correction, result) == Math.BitIncrement(result) - result)
                 ? RoundedCovariance(x, i, y, j) : result;

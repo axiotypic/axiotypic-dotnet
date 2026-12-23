@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
+
 namespace Axiotypic.Numerics.GaussianProcesses;
 
 public sealed class StationaryCovarianceTests
@@ -19,5 +21,29 @@ public sealed class StationaryCovarianceTests
             Assert.StartsWith("The input must be finite.", error.Message, StringComparison.Ordinal);
             Assert.Equal(value, error.ActualValue);
         });
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void ANonfiniteInputIsRejectedBeforeWriting(double value)
+    {
+        var kernel = new StationaryCovariance(lengthScale: 1, variance: 1);
+        double[] finite = [0, 1, 2];
+        double[] inputs = [0, 1, value];
+        var destination = new double[9];
+        Array.Fill(destination, 7);
+
+        AssertRejects("inputs", () => kernel.Fill(inputs, Matrix()));
+        AssertRejects("first", () => kernel.Cross(inputs, finite, Matrix()));
+        AssertRejects("second", () => kernel.Cross(finite, inputs, Matrix()));
+        AssertRejects("inputs", () => kernel.Diagonal(inputs, destination));
+        _ = Assert.Throws<ArgumentException>("destination", () => kernel.Fill([0, 1], Matrix()));
+        Assert.All(destination, entry => Assert.Equal(7, entry));
+
+        TensorSpan<double> Matrix() => new(destination, [3, 3]);
+
+        static void AssertRejects(string parameter, Action action) =>
+            Assert.Throws<ArgumentOutOfRangeException>(parameter, action);
     }
 }
