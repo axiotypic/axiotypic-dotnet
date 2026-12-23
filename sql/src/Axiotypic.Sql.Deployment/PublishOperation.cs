@@ -123,7 +123,7 @@ internal sealed class PublishOperation(
         var unrecorded = await TryRecordAsync(skipped).ConfigureAwait(false);
         if (!result.Succeeded)
         {
-            throw new SqlDeploymentException($"sqlpackage /Action:Publish failed: {SqlPackage.LastLines(result.Output)}{unrecorded}");
+            throw new SqlDeploymentException($"sqlpackage /Action:Publish failed: {SqlPackage.Explain(result.Output)}{unrecorded}");
         }
 
         var journal = new ReleaseJournal(settings.Journal);
