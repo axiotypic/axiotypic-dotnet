@@ -1,0 +1,260 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Diagnostics;
+using System.Text;
+
+namespace Axiotypic.Processes.Tests;
+
+/// <summary>What a program is given, and what is read from it.</summary>
+[Trait("Tier", "Functional")]
+public sealed class ProcessOutputTests
+{
+    private static readonly ProcessRunner s_runner = new();
+
+    [Fact]
+    public async Task Each_argument_reaches_the_program_unchanged()
+    {
+        string[] arguments =
+        [
+            "", " ", "two words", "\"", "\"quoted\"", @"C:\dir\", @"C:\two words\", @"\\""", "'", "$HOME", "$(id)", "%PATH%", "^&|<>;", "*", "~",
+            "--option=value", "@file", "line\nbreak", "tab\t", "é 漢字 🙂",
+        ];
+
+        var result = await RunAsync(TestProgram.Command(["arguments", .. arguments]));
+
+        Assert.Equal(arguments, result.Lines.Select(line => Encoding.UTF8.GetString(Convert.FromHexString(line.Content))));
+    }
+
+    [Fact]
+    public async Task The_working_directory_is_for_one_run()
+    {
+        using var directory = new TestDirectory();
+        var steps = TestProgram.Command("directory");
+
+        var there = await RunAsync(new ProcessCommand(steps.Program, steps.Arguments) { WorkingDirectory = directory.FullName });
+        var here = await RunAsync(steps);
+
+        // The temporary directory can be a link, as on macOS.
+        Assert.Equal(Path.GetFileName(directory.FullName), Path.GetFileName(there.StandardOutput));
+        Assert.Equal(Environment.CurrentDirectory, here.StandardOutput);
+    }
+
+    [Fact]
+    public async Task A_working_directory_that_is_missing_is_named()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), "axiotypic-no-such-directory");
+        var steps = TestProgram.Command("directory");
+
+        var exception = await Assert.ThrowsAsync<ProcessStartException>(() => RunAsync(new ProcessCommand(steps.Program, steps.Arguments) { WorkingDirectory = missing }));
+
+        Assert.IsNotType<ProgramNotFoundException>(exception);
+        Assert.Contains(missing, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Environment_variables_are_added_replaced_and_removed_for_one_run()
+    {
+        const string Added = "AXIOTYPIC_PROCESSES_ADDED";
+        const string Replaced = "AXIOTYPIC_PROCESSES_REPLACED";
+        const string Removed = "AXIOTYPIC_PROCESSES_REMOVED";
+        const string Kept = "AXIOTYPIC_PROCESSES_KEPT";
+        Environment.SetEnvironmentVariable(Replaced, "before");
+        Environment.SetEnvironmentVariable(Removed, "before");
+        Environment.SetEnvironmentVariable(Kept, "before");
+        var steps = TestProgram.Command($"variable:{Added}", $"variable:{Replaced}", $"variable:{Removed}", $"variable:{Kept}");
+
+        var changed = await RunAsync(new ProcessCommand(steps.Program, steps.Arguments)
+        {
+            Environment = new Dictionary<string, string?> { [Added] = "after é", [Replaced] = "after", [Removed] = null },
+        });
+        var unchanged = await RunAsync(steps);
+
+        Assert.Equal(["after é", "after", "(none)", "before"], changed.Lines.Select(line => line.Content));
+        Assert.Equal(["(none)", "before", "before", "before"], unchanged.Lines.Select(line => line.Content));
+    }
+
+    [Theory]
+    [InlineData("yes\n")]
+    [InlineData("é 漢字 🙂")]
+    public async Task The_input_reaches_the_program_without_a_byte_order_mark(string input)
+    {
+        var steps = TestProgram.Command("input");
+
+        var result = await s_runner.RunForBytesAsync(new ProcessCommand(steps.Program, steps.Arguments) { Input = input }, TestContext.Current.CancellationToken).InTime();
+
+        Assert.Equal(Encoding.UTF8.GetBytes(input), result.StandardOutput.ToArray());
+    }
+
+    [Fact]
+    public async Task A_program_that_asks_a_question_ends_when_there_is_no_input()
+    {
+        var result = await RunAsync(TestProgram.Command("input", "out:end"));
+
+        Assert.Equal("end", result.StandardOutput);
+    }
+
+    [Fact]
+    public async Task Input_that_the_program_does_not_read_is_dropped()
+    {
+        var steps = TestProgram.Command("out:done");
+
+        // More than the operating system holds for a program that does not read.
+        var result = await RunAsync(new ProcessCommand(steps.Program, steps.Arguments) { Input = new string('x', 4_000_000) });
+
+        Assert.Equal("done", result.StandardOutput);
+    }
+
+    [Fact]
+    public async Task Input_that_is_held_open_by_what_the_program_left_behind_does_not_hold_up_the_run()
+    {
+        using var directory = new TestDirectory();
+        var steps = TestProgram.Command("start-apart-and-exit:0", $"id-in:{directory.FullName}", "wait");
+
+        var result = await RunAsync(new ProcessCommand(steps.Program, steps.Arguments) { Input = new string('x', 4_000_000) });
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.True(SpinWait.SpinUntil(() => Directory.GetFiles(directory.FullName).Length is 1, TimeSpan.FromSeconds(20)));
+        using var left = Process.GetProcessById(int.Parse(Path.GetFileName(Assert.Single(Directory.GetFiles(directory.FullName))), System.Globalization.CultureInfo.InvariantCulture));
+        left.Kill();
+    }
+
+    [Fact]
+    public async Task Input_that_the_encoding_cannot_write_is_an_error_before_the_program_starts()
+    {
+        var steps = TestProgram.Command("input");
+        var ascii = Encoding.GetEncoding("us-ascii", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+
+        await Assert.ThrowsAsync<EncoderFallbackException>(() => RunAsync(new ProcessCommand(steps.Program, steps.Arguments) { Encoding = ascii, Input = "é" }));
+    }
+
+    [Fact]
+    public async Task Lines_say_which_stream_they_are_from_and_keep_its_order()
+    {
+        var result = await RunAsync(TestProgram.Command("out:one", "error:two", "out:", "error:three", "out:four"));
+
+        Assert.Equal("one\n\nfour", result.StandardOutput);
+        Assert.Equal("two\nthree", result.StandardError);
+        Assert.Equal(["one", "", "four"], result.Lines.Where(line => !line.StandardError).Select(line => line.Content));
+        Assert.Equal(5, result.Lines.Count);
+    }
+
+    [Fact]
+    public async Task Bytes_are_not_changed()
+    {
+        // No byte order mark is taken off, no line ending is changed and nothing has to be valid text.
+        var result = await s_runner.RunForBytesAsync(TestProgram.Command("bytes:EFBBBF00FF0D0A0A", "error-bytes:80"), TestContext.Current.CancellationToken).InTime();
+
+        Assert.Equal(Convert.FromHexString("EFBBBF00FF0D0A0A"), result.StandardOutput.ToArray());
+        Assert.Equal([0x80], result.StandardError.ToArray());
+    }
+
+    [Fact]
+    public async Task The_encoding_applies_to_the_input_and_the_output()
+    {
+        var latin = TestProgram.Command("bytes:E90A", "input");
+        var utf8 = TestProgram.Command("bytes:C3A90A");
+
+        var chosen = await RunAsync(new ProcessCommand(latin.Program, latin.Arguments) { Encoding = Encoding.Latin1, Input = "ü" });
+        var usual = await RunAsync(utf8);
+
+        Assert.Equal("é\nü", chosen.StandardOutput);
+        Assert.Equal("é", usual.StandardOutput);
+    }
+
+    [Fact]
+    public async Task A_line_reaches_the_caller_before_the_program_ends()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var steps = TestProgram.Command("out:ready", "wait");
+        var lines = new List<ProcessOutputLine>();
+
+        // The program would wait for a minute, so the run ends in time only because the line came first.
+        await Assert.ThrowsAsync<ProcessCanceledException>(() => s_runner.RunAsync(
+            new ProcessCommand(steps.Program, steps.Arguments)
+            {
+                OnLine = line =>
+                {
+                    lines.Add(line);
+                    cancellation.Cancel();
+                },
+            },
+            cancellation.Token).InTime());
+
+        Assert.Equal("ready", Assert.Single(lines).Content);
+    }
+
+    [Fact]
+    public async Task A_secret_is_removed_before_a_line_is_kept_or_passed_on()
+    {
+        var steps = TestProgram.Command("out:token=s3cret", "error:bad token s3cret", "exit:1");
+        var passed = new List<string>();
+
+        var result = await RunAsync(new ProcessCommand(steps.Program, steps.Arguments)
+        {
+            Redact = text => text.Replace("s3cret", "***", StringComparison.Ordinal),
+            OnLine = line => passed.Add(line.Content),
+        });
+        var failure = Assert.Throws<ProcessFailedException>(result.EnsureSuccess);
+
+        Assert.Equal("token=***", result.StandardOutput);
+        Assert.Equal("bad token ***", result.StandardError);
+        Assert.Equal(["bad token ***", "token=***"], passed.Order(StringComparer.Ordinal));
+        Assert.EndsWith("bad token ***", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_exception_from_the_caller_stops_the_program_and_ends_the_run(bool isRedacting)
+    {
+        var steps = TestProgram.Command("id", "out:bad", "wait");
+        var expected = new InvalidDataException("From the caller.");
+        var id = "";
+        void Read(string text)
+        {
+            if (text is "bad")
+            {
+                throw expected;
+            }
+
+            id = text;
+        }
+
+        var actual = await Assert.ThrowsAsync<InvalidDataException>(() => RunAsync(new ProcessCommand(steps.Program, steps.Arguments)
+        {
+            Redact = isRedacting ? text => { Read(text); return text; } : null,
+            OnLine = isRedacting ? null : line => Read(line.Content),
+        }));
+
+        Assert.Same(expected, actual);
+        await TestProgram.AssertEndedAsync(int.Parse(id[3..], System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    // Leaving Redact out of account without a word would let a secret through.
+    [Fact]
+    public async Task A_function_that_works_on_lines_is_refused_where_nothing_reads_lines()
+    {
+        var redacting = new ProcessCommand("git") { Redact = text => text };
+        var listening = new ProcessCommand("git") { OnLine = _ => { } };
+
+        foreach (var command in (ProcessCommand[])[redacting, listening])
+        {
+            await Assert.ThrowsAsync<ArgumentException>("command", () => s_runner.RunForBytesAsync(command, TestContext.Current.CancellationToken));
+            await Assert.ThrowsAsync<ArgumentException>("command", () => s_runner.RunInTerminalAsync(command, TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Fact]
+    public async Task A_run_in_the_terminal_writes_where_this_program_writes()
+    {
+        // The outer program's output is read here. The inner one writes to it without its help.
+        var result = await RunAsync(TestProgram.Command("run-in-terminal", "out:inner", "error:problem", "input", "exit:5"));
+
+        Assert.Equal("inner", result.StandardOutput);
+        Assert.Equal("problem", result.StandardError);
+        Assert.Equal(5, result.ExitCode);
+    }
+
+    private static Task<ProcessTextResult> RunAsync(ProcessCommand command) => s_runner.RunAsync(command, TestContext.Current.CancellationToken).InTime();
+}

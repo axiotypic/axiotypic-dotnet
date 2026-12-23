@@ -1,73 +1,47 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.ComponentModel;
 using System.Text;
+using Axiotypic.Processes;
 
 namespace Axiotypic.Sql.Deployment.Tests;
 
-/// <summary>How child processes are found, ended and logged, and what a run leaves behind.</summary>
+/// <summary>What is said of a sqlpackage that is missing or does not stop, how a log fails, and what a run leaves behind.</summary>
 public sealed class ProcessTests
 {
-    private const string Tool = "axiotypic-no-such-tool";
-
     [Fact]
-    public async Task A_program_is_found_on_the_path_alone()
+    public async Task A_canceled_publish_says_when_sqlpackage_could_not_be_stopped()
     {
         using var directory = new TestDirectory();
-        var file = await directory.WriteAsync(OperatingSystem.IsWindows() ? $"{Tool}.exe" : Tool, "Not a program, and never started.");
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Throws<Win32Exception>(() => ProgramPath.Resolve(Tool, directory.FullName));
-            File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-        }
-
-        var other = Path.GetTempPath();
-        // Relative to the current directory, as an empty entry or a dot on the path would be.
-        var relative = Path.GetRelativePath(Environment.CurrentDirectory, directory.FullName);
-
-        Assert.Equal(file, ProgramPath.Resolve(Tool, string.Join(Path.PathSeparator, other, directory.FullName)));
-        Assert.Throws<Win32Exception>(() => ProgramPath.Resolve(Tool, other));
-        Assert.Throws<Win32Exception>(() => ProgramPath.Resolve(Tool, null));
-        if (!Path.IsPathFullyQualified(relative))
-        {
-            Assert.Throws<Win32Exception>(() => ProgramPath.Resolve(Tool, relative));
-        }
-
-        Assert.Equal(file, ProgramPath.Resolve(file, null));
-    }
-
-    [Fact]
-    [Trait("Tier", "Functional")]
-    public async Task A_process_that_ended_well_before_it_was_canceled_is_not_canceled()
-    {
         using var cancellation = new CancellationTokenSource();
+        await using var log = new StringWriter();
+        var deployer = new SqlDeployer(new SqlDeploymentSettings(), log, new UnstoppableRunner(cancellation));
 
-        // The process has exited by the time its line is dealt with, but its output has not been read to the end.
-        var (exitCode, output) = await ChildProcess.RunAsync(
-            "dotnet", ["--version"], workingDirectory: null, line => line,
-            _ =>
+        var verdict = await deployer.PublishAsync(
+            new PublishRequest
             {
-                Thread.Sleep(TimeSpan.FromSeconds(3));
-                cancellation.Cancel();
+                Database = "shop",
+                Environment = "test",
+                Target = new SqlServerTarget("nowhere.invalid", "shop", SqlSignIn.FromAccessToken("token")),
+                Release = new ReleaseRequest { BundleDirectory = directory.FullName, Repository = Deployment.Repository, Tag = "v1.0.0", Commit = Deployment.Commit },
+                ReviewedDirectory = Path.Combine(directory.FullName, "review"),
+                OutputDirectory = Path.Combine(directory.FullName, "output"),
             },
             cancellation.Token);
 
-        Assert.True(cancellation.IsCancellationRequested);
-        Assert.Equal(0, exitCode);
-        Assert.NotEmpty(output);
+        verdict.AssertOutcome(DeploymentOutcome.Failed);
+        Assert.Contains("could not be stopped and may still be running. First check that it has ended.", verdict.Failure, StringComparison.Ordinal);
+        Assert.Contains("could not be stopped", log.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    [Trait("Tier", "Functional")]
-    public async Task A_process_that_is_still_running_when_it_is_canceled_is_ended()
+    public async Task A_missing_sqlpackage_is_named_with_how_to_install_it()
     {
-        using var cancellation = new CancellationTokenSource();
-        var (program, arguments) = OperatingSystem.IsWindows() ? ("ping", (string[])["-n", "60", "127.0.0.1"]) : ("ping", ["-c", "60", "127.0.0.1"]);
+        var sqlPackage = new SqlPackage(new SqlPackageSettings { FileName = "axiotypic-no-such-program" }, TextWriter.Null, new ProcessRunner());
 
-        var run = ChildProcess.RunAsync(program, arguments, workingDirectory: null, line => line, _ => cancellation.Cancel(), cancellation.Token);
+        var exception = await Assert.ThrowsAsync<SqlDeploymentException>(() => sqlPackage.GetVersionAsync(TestContext.Current.CancellationToken));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        Assert.StartsWith("'axiotypic-no-such-program' was not found in PATH. Install sqlpackage with 'dotnet tool install", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -143,6 +117,22 @@ public sealed class ProcessTests
         Assert.Equal(kept ? ["print 'record';"] : [], await Task.WhenAll(statement.Select(file => File.ReadAllTextAsync(file, TestContext.Current.CancellationToken))));
         Assert.DoesNotContain("journal-row.sql", statement.Select(Path.GetFileName));
     }
+}
+
+/// <summary>Stands in for a program that goes on after the caller has canceled it.</summary>
+internal sealed class UnstoppableRunner(CancellationTokenSource cancellation) : IProcessRunner
+{
+    public string? Find(string program) => null;
+
+    public async Task<ProcessTextResult> RunAsync(ProcessCommand command, CancellationToken cancellationToken = default)
+    {
+        await cancellation.CancelAsync();
+        throw new ProcessCanceledException(new ProcessTextResult(command.Program, -1, []) { IsStopIncomplete = true }, cancellationToken);
+    }
+
+    public Task<ProcessBytesResult> RunForBytesAsync(ProcessCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    public Task<ProcessResult> RunInTerminalAsync(ProcessCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 }
 
 /// <summary>A writer that throws from the first line that holds a text, as one on a full disk or a closed stream does.</summary>

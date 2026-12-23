@@ -133,8 +133,9 @@ internal static partial class PackageChecks
                 throw new CheckFailedException($"{consumer} resolved prerelease {library.Name}.");
             }
 
-            // The SDK supplies the trimmer when publishing self-contained applications.
-            if (name == "Microsoft.NET.ILLink.Tasks")
+            // The SDK supplies the trimmer when publishing self-contained applications. For Native AOT it also supplies the
+            // compiler, and the compiler's package for the platform, such as runtime.linux-x64.Microsoft.DotNet.ILCompiler.
+            if (name == "Microsoft.NET.ILLink.Tasks" || name.EndsWith("Microsoft.DotNet.ILCompiler", StringComparison.Ordinal))
             {
                 continue;
             }

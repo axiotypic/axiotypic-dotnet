@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Processes;
 using Microsoft.Data.SqlClient;
 
 namespace Axiotypic.Sql.Deployment.Tests;
@@ -322,7 +323,7 @@ public sealed class PublishTests(SqlProjects projects)
         await using var log = new StringWriter();
         var operation = new PublishOperation(
             settings,
-            new SqlPackage(settings.SqlPackage, log),
+            new SqlPackage(settings.SqlPackage, log, new ProcessRunner()),
             new PublishRequest
             {
                 Database = "shop",

@@ -1,0 +1,167 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.ComponentModel;
+using System.Diagnostics;
+
+namespace Axiotypic.Processes;
+
+/// <summary>A program that has started, and the means to stop everything that it starts.</summary>
+internal sealed class RunningProgram : IDisposable
+{
+    private static readonly TimeSpan s_pollInterval = TimeSpan.FromMilliseconds(10);
+
+    private readonly WindowsJob? _job;
+    private readonly UnixSession? _session;
+
+    private RunningProgram(Process process, WindowsJob? job, UnixSession? session)
+    {
+        Process = process;
+        _job = job;
+        _session = session;
+    }
+
+    public Process Process { get; }
+
+    /// <summary>
+    /// Starts a program. One whose output is captured starts apart from the terminal, whose Ctrl+C would otherwise reach it
+    /// too.
+    /// </summary>
+    public static RunningProgram Start(string path, ProcessCommand command, bool isCaptured)
+    {
+        if (command.WorkingDirectory is { } directory && !Directory.Exists(directory))
+        {
+            throw new ProcessStartException(command.Program, $"'{command.Program}' could not be started, because the working directory '{directory}' does not exist.");
+        }
+
+        var start = new ProcessStartInfo(path, command.Arguments)
+        {
+            UseShellExecute = false,
+            WorkingDirectory = command.WorkingDirectory ?? "",
+            RedirectStandardInput = true,
+            RedirectStandardOutput = isCaptured,
+            RedirectStandardError = isCaptured,
+            StandardOutputEncoding = isCaptured ? command.Encoding : null,
+            StandardErrorEncoding = isCaptured ? command.Encoding : null,
+        };
+        foreach (var (name, value) in command.Environment)
+        {
+            if (value is null)
+            {
+                _ = start.Environment.Remove(name);
+            }
+            else
+            {
+                start.Environment[name] = value;
+            }
+        }
+
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                start.CreateNewProcessGroup = isCaptured;
+                // It joins the job before it runs, so nothing that it starts can be outside.
+                start.StartSuspended = true;
+                var suspended = Process.Start(start)!;
+                return new RunningProgram(suspended, Resume(suspended), session: null);
+            }
+
+            // A session of its own, which .NET offers in place of a process group on Unix.
+            start.StartDetached = isCaptured;
+            var process = Process.Start(start)!;
+            return new RunningProgram(process, job: null, isCaptured ? new UnixSession(process.Id) : null);
+        }
+        catch (Win32Exception exception)
+        {
+            throw new ProcessStartException(command.Program, $"'{command.Program}' could not be started: {exception.Message}", exception);
+        }
+    }
+
+    /// <summary>Writes the program's input, and then ends it.</summary>
+    public async Task WriteInputAsync(byte[] input, CancellationToken cancellationToken)
+    {
+        // The stream takes bytes as they are. The writer around it could start with a byte order mark.
+        var stream = Process.StandardInput.BaseStream;
+        try
+        {
+            await using (stream.ConfigureAwait(false))
+            {
+                await stream.WriteAsync(input, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or OperationCanceledException or ObjectDisposedException)
+        {
+            // The program ended, or closed its input, without reading all of it. That is its choice.
+        }
+    }
+
+    /// <summary>Stops the program and everything that it started.</summary>
+    /// <returns>Whether all of it has ended.</returns>
+    public async Task<bool> StopAsync(CancellationToken limit)
+    {
+        // A job has everything. A session has what outlived the program that started it, but not what moved to a session of
+        // its own. The tree has that, for as long as each program between is still running.
+        var isKilled = _job is { } || KillTree();
+        while (KillRest() || !Process.HasExited)
+        {
+            if (limit.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            await Task.Delay(s_pollInterval, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return isKilled;
+    }
+
+    public void Dispose()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            _job?.Dispose();
+        }
+
+        Process.Dispose();
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static WindowsJob? Resume(Process suspended)
+    {
+        WindowsJob? job = null;
+        try
+        {
+            job = WindowsJob.TryCreate(suspended.SafeHandle);
+            suspended.SafeHandle.Resume();
+            return job;
+        }
+        catch
+        {
+            suspended.Kill();
+            suspended.Dispose();
+            job?.Dispose();
+            throw;
+        }
+    }
+
+    private bool KillRest() => OperatingSystem.IsWindows() ? _job?.Kill() is true : _session?.Kill() is true;
+
+    private bool KillTree()
+    {
+        try
+        {
+            if (!Process.HasExited)
+            {
+                Process.Kill(entireProcessTree: true);
+            }
+
+            return true;
+        }
+        catch (Exception exception) when (exception is AggregateException or Win32Exception or InvalidOperationException)
+        {
+            // Something in the tree belongs to another user, for example.
+            return false;
+        }
+    }
+}

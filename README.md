@@ -8,6 +8,7 @@ General-purpose .NET libraries.
 | --- | --- |
 | `bayesian/` | [Bayesian inference](bayesian/src/Axiotypic.Bayesian/README.md) (in development, no package yet) |
 | `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
+| `commandline/` | [Finding, running and stopping other programs](commandline/src/Axiotypic.Processes/README.md) |
 | `cosmos/` | [Azure Cosmos DB change feed processor with retries and quarantine](cosmos/src/Axiotypic.Cosmos.ChangeFeed/README.md) |
 | `drawing/` | [2D pictures and SVG](drawing/src/Axiotypic.Drawing/README.md) (in development, no package yet) |
 | `globalization/` | [Language tags, ISO language, country and currency codes, and money](globalization/src/Axiotypic.Globalization/README.md) |
@@ -208,8 +209,8 @@ files that the tests compile, and not the app itself. To format the app, run `do
 
 Use the .NET SDK and a checkout with release tags. The command checks one family's packages: it compares their public
 APIs with a baseline release, checks their contents, and restores them from a local NuGet feed into standalone programs
-that it then runs. It needs no package credentials. [Measurements](measurements/eng/README.md) has these checks so far.
-To add another family, follow the [guide](eng/packages/README.md#add-a-family).
+that it then runs. It needs no package credentials. [Measurements](measurements/eng/README.md) is one family that has
+these checks. To add another family, follow the [guide](eng/packages/README.md#add-a-family).
 
 ```shell
 git fetch origin --tags
