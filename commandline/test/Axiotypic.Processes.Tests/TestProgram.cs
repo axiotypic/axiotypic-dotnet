@@ -38,6 +38,13 @@ internal static class TestProgram
         }
     }
 
+    /// <summary>
+    /// Fails if a program does not end in a short time. After this, Windows has closed its files. WaitForExitAsync and
+    /// <see cref="IsRunning"/> go by the exit code, which Windows shows a little before that.
+    /// </summary>
+    public static void AssertFilesClosed(Process process) =>
+        Assert.True(process.WaitForExit(TimeSpan.FromSeconds(5)), "The program is still running.");
+
     public static bool IsRunning(int id)
     {
         if (!Process.TryGetProcessById(id, out var process))
