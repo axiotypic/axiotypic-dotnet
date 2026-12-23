@@ -234,6 +234,17 @@ public sealed class ProcessEndingTests
         Assert.Equal(3, exception.Result.ExitCode);
     }
 
+    [Theory]
+    [InlineData("41 (sleep) S 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5", true)]
+    // The name can look like the end of itself.
+    [InlineData("41 (a) Z 1 1 1) S 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5", true)]
+    [InlineData("41 (sleep) S 1 40 41 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5", false)]
+    [InlineData("41 (sleep) Z 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5", false)]
+    // Its first thread has ended, and another goes on.
+    [InlineData("41 (server) Z 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 2 0 5", true)]
+    [InlineData("", false)]
+    public void Only_a_running_process_in_the_session_belongs_to_it(string status, bool expected) => Assert.Equal(expected, UnixSession.IsRunningIn(40, status));
+
     // No tests run on macOS, but Linux has the same calls.
     [Fact]
     public async Task What_macOS_runs_stops_each_group_in_the_session()

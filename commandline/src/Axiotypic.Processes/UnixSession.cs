@@ -63,6 +63,22 @@ internal sealed partial class UnixSession
         return members.Count > 0;
     }
 
+    /// <summary>Whether the text of a /proc/[id]/stat is of a process that is in a session and still running.</summary>
+    internal static bool IsRunningIn(int session, string status)
+    {
+        // The name, in parentheses, can hold any character. The state, the parent, the group and the session follow, and
+        // the number of threads is the eighteenth.
+        var fields = status[(status.LastIndexOf(')', StringComparison.Ordinal) + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (fields.Length < 18 || fields[3] != session.ToString(CultureInfo.InvariantCulture))
+        {
+            return false;
+        }
+
+        // Linux also lists a process that has ended until its parent collects it, and in a container nothing may. A process
+        // whose first thread has ended while others go on looks the same, but for the number of threads.
+        return fields[0] is not ("Z" or "X" or "x") || fields[17] is not ("0" or "1");
+    }
+
     private static List<int> ProcessIds(bool isLinux)
     {
         if (isLinux)
@@ -132,11 +148,7 @@ internal sealed partial class UnixSession
     {
         try
         {
-            // The name, in parentheses, can hold any character. The state, the parent, the group and the session follow.
-            // Linux also lists a process that has ended until its parent collects it, and in a container nothing may.
-            var status = File.ReadAllText($"/proc/{id}/stat");
-            return status[(status.LastIndexOf(')', StringComparison.Ordinal) + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries) is [not ("Z" or "X" or "x"), _, _, var session, ..] &&
-                session == _id.ToString(CultureInfo.InvariantCulture);
+            return IsRunningIn(_id, File.ReadAllText($"/proc/{id}/stat"));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
