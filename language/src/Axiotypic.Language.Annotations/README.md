@@ -71,10 +71,11 @@ token keeps its own row and attributes separate from its words.
   An item without `=`, such as `Compound`, is a flag: it has a name and no values. The reader
   rejects a sentence with an empty or repeated name, although Universal Dependencies allows both.
 - Token forms and lemmas use `TokenText`, which accepts 1 to 1,024 UTF-16 code units.
-  `TokenText` and the names and values in the `MISC` column can contain half of a surrogate pair,
-  which JSON replaces with U+FFFD.
   Language-specific tags (the `XPOS` column) use `PosTag`, which accepts 1 to 64 UTF-16 code
   units in any script, such as `名詞-普通名詞-一般`.
+- No text can contain half of a surrogate pair, which is what remains when a string is cut in the middle
+  of a character such as an emoji. JSON and UTF-8 files cannot hold it. To replace each half with U+FFFD first,
+  use `Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(text))`.
 - `IAnnotator` is the interface for supplying an annotation service. The package
   does not include a trained language model.
 

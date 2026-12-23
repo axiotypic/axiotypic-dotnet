@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Unicode;
+
 namespace Axiotypic.Language.Annotations;
 
 /// <summary>
@@ -52,6 +54,12 @@ internal readonly record struct ConlluError(int Field, int Line = 0, int Expecte
         {
             if (field == Field)
             {
+                // Leave out the value, because a log might not be able to hold it.
+                if (!Utf16.IsValid(row[range]))
+                {
+                    return $"{s_fieldNames[field]} contains half of a surrogate pair.";
+                }
+
                 var expected = ExpectedWord > 0
                     ? string.Create(CultureInfo.InvariantCulture, $" Expected word {ExpectedWord}.")
                     : "";

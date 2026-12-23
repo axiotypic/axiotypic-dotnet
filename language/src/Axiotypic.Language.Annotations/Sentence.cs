@@ -3,6 +3,7 @@
 
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Text.Unicode;
 using Axiotypic.Collections.Generic;
 using Axiotypic.Globalization;
 using Axiotypic.Hashing;
@@ -12,6 +13,10 @@ namespace Axiotypic.Language.Annotations;
 /// <summary>
 /// A linguistically-annotated sentence, composed of one or more <see cref="Token"/>s.
 /// </summary>
+/// <remarks>
+/// <see cref="Id"/>, <see cref="DocumentId"/>, <see cref="Text"/> and <see cref="Comments"/> refuse half of a surrogate
+/// pair with an <see cref="ArgumentException"/>.
+/// </remarks>
 public record Sentence : ISpanFormattable, IRepeatableHash64
 {
     private ReadOnlyValueCollection<Word>? _words;
@@ -27,13 +32,13 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     /// when there is none.
     /// </summary>
     [JsonPropertyName("sent_id")]
-    public string? Id { get; init; }
+    public string? Id { get; init => field = SurrogatePairs.ThrowIfIncomplete(value); }
 
     /// <summary>
     /// The optional identifier of the containing document. The CoNLL-U reader and writer ignore it.
     /// </summary>
     [JsonPropertyName("doc_id")]
-    public string? DocumentId { get; init; }
+    public string? DocumentId { get; init => field = SurrogatePairs.ThrowIfIncomplete(value); }
 
     /// <summary>
     /// The optional language of the sentence.
@@ -45,7 +50,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     /// The text of the sentence.
     /// </summary>
     [JsonPropertyName("text")]
-    public required string Text { get; init => field = value ?? ""; } = "";
+    public required string Text { get; init => field = SurrogatePairs.ThrowIfIncomplete(value) ?? ""; } = "";
 
     /// <summary>
     /// The tokens that make up the sentence.
@@ -89,7 +94,19 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     /// and <see cref="Text"/>. The writer skips a comment here that would repeat one of them.
     /// </remarks>
     [JsonPropertyName("comments")]
-    public required ReadOnlyValueCollection<string> Comments { get; init => field = NonNullItems.OrEmpty(value); } = [];
+    public required ReadOnlyValueCollection<string> Comments
+    {
+        get;
+        init
+        {
+            field = NonNullItems.OrEmpty(value);
+
+            foreach (var comment in field)
+            {
+                _ = SurrogatePairs.ThrowIfIncomplete(comment, nameof(value));
+            }
+        }
+    } = [];
 
     /// <inheritdoc/>
     public virtual bool Equals(Sentence? other)
@@ -364,6 +381,10 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
 
                 tokens.Add(token);
                 nextIndex += token.Words.Count;
+            }
+            else if (!Utf16.IsValid(line))
+            {
+                throw CreateLineException(lineNumber, SurrogatePairs.ErrorMessage);
             }
             else if (TryReadComment(line, "sent_id", out var value))
             {

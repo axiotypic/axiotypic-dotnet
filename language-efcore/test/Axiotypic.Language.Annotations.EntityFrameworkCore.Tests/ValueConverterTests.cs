@@ -62,6 +62,17 @@ public sealed class ValueConverterTests
         });
     }
 
+    [Fact]
+    public void StoredTextWithHalfOfASurrogatePairFails()
+    {
+        const string half = "a\uD83D";
+
+        Assert.Throws<FormatException>(() => PosTagToStringConverter.Default.ConvertFromProvider(half));
+        Assert.Throws<FormatException>(() => TokenTextToStringConverter.Default.ConvertFromProvider(half));
+        Assert.Throws<FormatException>(
+            () => ReadOnlyAttributeValueCollectionToStringConverter.Default.ConvertFromProvider("Gloss=" + half));
+    }
+
     [Theory]
     [InlineData("Gloss=a,b|SpaceAfter=No")]
     [InlineData("start_char=0|Gloss=|Compound")]

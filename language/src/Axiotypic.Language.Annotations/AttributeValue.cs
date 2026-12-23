@@ -3,6 +3,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
+using System.Text.Unicode;
 using Axiotypic.Collections.Generic;
 using Axiotypic.Hashing;
 using Axiotypic.Language.Annotations.Serialization;
@@ -42,8 +43,8 @@ public sealed record AttributeValue
     /// <c>|</c>, a tab or a line break.</param>
     /// <param name="values">The values, or an empty sequence for a flag. No value can contain <c>|</c>, a tab or
     /// a line break. A value that contains a comma is read back as more than one value.</param>
-    /// <exception cref="ArgumentException">The name or a value is not valid, or the attribute is a flag named
-    /// <c>_</c>, which CoNLL-U reads as an empty column.</exception>
+    /// <exception cref="ArgumentException">The name or a value is not valid or contains half of a surrogate pair, or
+    /// the attribute is a flag named <c>_</c>, which CoNLL-U reads as an empty column.</exception>
     public AttributeValue(CharSequence name, IEnumerable<CharSequence> values)
         : this(name, [.. values])
     {
@@ -69,6 +70,13 @@ public sealed record AttributeValue
         if (values.Count == 0 && name.Span is "_")
         {
             ThrowHelper.ThrowArgumentException(nameof(values), "An attribute named '_' must have a value.");
+        }
+
+        _ = SurrogatePairs.ThrowIfIncomplete(name);
+
+        foreach (var value in values)
+        {
+            _ = SurrogatePairs.ThrowIfIncomplete(value, nameof(values));
         }
 
         Name = name;
@@ -162,7 +170,7 @@ public sealed record AttributeValue
         var i = s.IndexOf('=');
         var name = i < 0 ? s : s[..i];
 
-        if (name.IsEmpty || s is "_" || s.ContainsAny(Terminators))
+        if (name.IsEmpty || s is "_" || s.ContainsAny(Terminators) || !Utf16.IsValid(s))
         {
             result = default;
             return false;
