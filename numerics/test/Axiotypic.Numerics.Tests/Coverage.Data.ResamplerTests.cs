@@ -41,6 +41,11 @@ public class CoverageDataResamplerTests
             [Utc(2024, 1, 1), Utc(2025, 1, 1)],
             [15, 6]
         },
+        {
+            ResamplingFrequency.Quarterly,
+            [Utc(2024, 1, 1), Utc(2025, 1, 1)],
+            [15, 6]
+        },
     };
 
     // The months hold [2, 1], [5, 3, 4] and [6].
@@ -124,6 +129,7 @@ public class CoverageDataResamplerTests
             ResamplingFrequency.Daily => Utc(2024, 8, 15),
             ResamplingFrequency.Weekly => Utc(2024, 8, 11),
             ResamplingFrequency.Monthly => Utc(2024, 8, 1),
+            ResamplingFrequency.Quarterly => Utc(2024, 7, 1),
             _ => Utc(2024, 1, 1),
         };
         Assert.Equal([expectedPeriod], Periods<DateTimeOffset>(result));

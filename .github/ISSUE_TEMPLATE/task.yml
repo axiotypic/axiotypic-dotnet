@@ -1,0 +1,88 @@
+name: Task
+description: Propose work that one to four pull requests can finish.
+body:
+  - type: markdown
+    attributes:
+      value: >
+        This form is for work on the [plan](https://github.com/axiotypic/axiotypic-dotnet/issues/32).
+        To report a bug or ask a question, open a blank issue.
+
+
+        A maintainer links the task to its stream, records what blocks it and adds the `task` label. Only then does it
+        appear in the list of ready tasks.
+
+
+        Issues are public. To report a security problem, follow the
+        [security policy](https://github.com/axiotypic/axiotypic-dotnet/blob/main/SECURITY.md) instead.
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What will be possible when this is done, and who needs it? One or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: specification
+    attributes:
+      label: Specification
+      description: What must the work do? List the behavior, the limits and any design that is already settled.
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: >
+        What could a reader expect here that this task leaves out? Link the task that covers it. If there is nothing,
+        write "Nothing".
+    validations:
+      required: true
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: List checks that someone else can repeat, each with a clear pass or fail.
+      value: "- [ ] "
+    validations:
+      required: true
+  - type: textarea
+    id: blocked-by
+    attributes:
+      label: Blocked by
+      description: >
+        Link each issue that must finish first, and say why. If there is none, write "Nothing". If you have triage
+        access, also add each one under **Relationships** after you create the issue. The list of ready tasks reads
+        those links, not this text.
+    validations:
+      required: true
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size
+      description: If the work needs more than four pull requests, divide it into several tasks.
+      options:
+        - S, one pull request
+        - M, two to four pull requests
+    validations:
+      required: true
+  - type: textarea
+    id: directories
+    attributes:
+      label: Directories
+      description: Which directories may the work change? Two open tasks should not share one.
+      placeholder: "`numerics/src/Axiotypic.Modeling`, `numerics/test/Axiotypic.Modeling.Tests`"
+    validations:
+      required: true
+  - type: input
+    id: owner
+    attributes:
+      label: Owner
+      description: Which person will own the task? Give a GitHub user name. If no one has taken it, leave this empty.
+  - type: input
+    id: plan
+    attributes:
+      label: Plan link
+      description: >
+        Link the section of the plan or policy that this task comes from. If there is none, write "This issue".
+    validations:
+      required: true

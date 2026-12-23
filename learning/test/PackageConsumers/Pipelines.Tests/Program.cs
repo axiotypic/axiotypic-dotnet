@@ -1,0 +1,120 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Numerics.Tensors;
+using Axiotypic.Learning;
+using Axiotypic.Numerics.Serialization;
+
+// Trains each model, saves it, loads it and predicts. The package checks also publish this program trimmed and with
+// Native AOT, and every form must print the same lines. The last bits of a sum can depend on the vector instructions
+// that a form uses, so a result is checked to a tolerance and printed with six decimals.
+const double Tolerance = 1e-12;
+
+// The check in docs/machine-learning-plan.md: predict at 2 from three rows.
+var x = Matrix([-1d, 0, 1], 1);
+double[] y = [1, 4, 4];
+var query = Matrix([2d], 1);
+var start = Pipeline.Start(Transforms.Standardize());
+
+Check("ridge", start.Then(Regressors.Ridge(penalty: 3)).Fit(x, y), query, 4.5, SavedTrainingData.Derived);
+Check("least squares", start.Then(Regressors.OrdinaryLeastSquares()).Fit(x, y), query, 6, SavedTrainingData.None);
+Check("mean", start.Then(Regressors.Mean()).Fit(x, y), query, 3, SavedTrainingData.None);
+
+// The slopes are 2 and 2/3. They cancel on this row, so the model solves again from exact sums. The answer is 1.
+var factorial = Matrix([-1d, -1, -1, 1, 1, -1, 1, 1, -1, -1, -1, 1, 1, -1, 1, 1], 2);
+var large = Math.ScaleB(1, 100);
+Check("ridge with cancellation", start.Then(Regressors.Ridge(penalty: 4)).Fit(factorial, [-3, -1, 3, 5, -3, -1, 3, 5]),
+    Matrix([large, -3 * large], 2), 1, SavedTrainingData.Derived);
+
+// Rows wide enough to use vector instructions. The targets are 1 + Σ(j + 1)xⱼ with no noise, so least squares finds that
+// rule. A new row of ones gives 1 + 45.
+const int Rows = 40;
+const int Width = 9;
+var wide = new double[Rows * Width];
+var sums = new double[Rows];
+Array.Fill(sums, 1);
+for (var row = 0; row < Rows; row++)
+{
+    for (var column = 0; column < Width; column++)
+    {
+        var value = row * (column + 3) * (column + 5) % 41 / 41d;
+        wide[(row * Width) + column] = value;
+        sums[row] += (column + 1) * value;
+    }
+}
+
+Check("nine features", start.Then(Regressors.OrdinaryLeastSquares()).Fit(Matrix(wide, Width), sums),
+    Matrix([.. Enumerable.Repeat(1d, Width)], Width), 46, SavedTrainingData.None);
+
+// Other number types.
+var numeric = start.Then(Regressors.Ridge(penalty: 3)).FitNumeric(Matrix([-1, 0, 1], 1), [1, 4, 4]);
+Near("float query", 4.5, numeric.Predict(Matrix([2f], 1))[0]);
+Near("decimal query", 4.5, numeric.Predict(Matrix([2m], 1))[0]);
+
+// Leave one row out. The other two targets have means 4, 2.5 and 2.5.
+var options = new FitOptions(seed: 42, maxDegreeOfParallelism: 2);
+var report = Validation.CrossValidate(start.Then(Regressors.Mean()), x, y, Splits.KFold(3, shuffle: false),
+    Metrics.RootMeanSquaredError, options);
+Near("held-out prediction", 4, report.Predictions[0]);
+Near("mean fold error", 2, report.MeanFoldScore);
+Near("pooled error", Math.Sqrt(4.5), report.PooledScore);
+
+// A damaged file must not load.
+using (var damaged = new MemoryStream())
+{
+    numeric.Save(damaged);
+    damaged.GetBuffer()[damaged.Length / 2] ^= 1;
+    damaged.Position = 0;
+    try
+    {
+        _ = Pipeline.Load<RidgeRegressionModel>(damaged);
+    }
+    catch (FormatException)
+    {
+        Console.WriteLine("damaged file: rejected");
+        return;
+    }
+
+    throw new InvalidOperationException("damaged file: loaded.");
+}
+
+static void Check<TModel>(string label, FittedPipeline<TModel> model, Tensor<double> rows, double expected,
+    SavedTrainingData kept) where TModel : IRegressionModel
+{
+    // Save first, because a prediction can change the state that the file holds.
+    using var file = new MemoryStream();
+    model.Save(file);
+    var prediction = model.Predict(rows)[0];
+    Near(label, expected, prediction);
+
+    file.Position = 0;
+    Same(Pipeline.Load<TModel>(file));
+    file.Position = 0;
+    Same(Pipeline.Load<IRegressionModel>(file));
+
+    void Same<TLoaded>(FittedPipeline<TLoaded> loaded) where TLoaded : IRegressionModel
+    {
+        if (BitConverter.DoubleToInt64Bits(loaded.Predict(rows)[0]) != BitConverter.DoubleToInt64Bits(prediction) ||
+            loaded.TrainingData != kept || loaded.Model is not TModel)
+        {
+            throw new InvalidOperationException($"{label}: the loaded pipeline differs from the saved one.");
+        }
+    }
+}
+
+static void Near(string label, double expected, double actual)
+{
+    // The comparison is false for NaN, so NaN fails too.
+    if (!(Math.Abs(actual - expected) <= Tolerance))
+    {
+        throw new InvalidOperationException($"{label}: expected {expected:R}, found {actual:R}.");
+    }
+
+    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{label}: {actual:F6}"));
+}
+
+static Tensor<T> Matrix<T>(T[] values, int columns) => Tensor.Create(values, [values.Length / columns, columns]);
