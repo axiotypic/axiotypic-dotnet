@@ -10,6 +10,10 @@ namespace Axiotypic.Values;
 /// </summary>
 /// <typeparam name="TSelf">The type that implements the interface.</typeparam>
 /// <typeparam name="T">The underlying value type.</typeparam>
+/// <remarks>
+/// The methods here hide those of <see cref="IParsable{TSelf}"/> and do not implement them, so a type must supply
+/// its own. The value generator writes them.
+/// </remarks>
 [SuppressMessage("Design", "CA1000:Do not declare static members on generic types", Justification = "Required for static interface methods")]
 public interface IParsableValue<TSelf, T> : IValue<TSelf, T>, IParsable<TSelf>
     where T : IEquatable<T>, IParsable<T>

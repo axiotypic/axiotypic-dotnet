@@ -324,7 +324,8 @@ public readonly partial struct UriPath : IComparableValue<UriPath, CharSequence>
     }
 
     /// <summary>
-    /// Creates a new <see cref="UriPath"/> by appending the supplied segment string, separated by <see cref="Separator"/>.
+    /// Creates a new <see cref="UriPath"/> by appending the supplied text, which can have more than one segment.
+    /// Empty text adds nothing.
     /// </summary>
     public UriPath AppendSegment(string path)
     {
@@ -332,8 +333,7 @@ public readonly partial struct UriPath : IComparableValue<UriPath, CharSequence>
     }
 
     /// <summary>
-    /// Returns a value representing the substring from the specified index to the end of the path.
-    /// If the resulting substring were to start with a '/', it is removed.
+    /// Returns the part of the path from the specified index to its end, without a '/' at the start.
     /// </summary>
     public UriPath Subpath(int startIndex)
     {
@@ -364,8 +364,7 @@ public readonly partial struct UriPath : IComparableValue<UriPath, CharSequence>
     }
 
     /// <summary>
-    /// Returns a value representing the substring from the specified index to the end of the path.
-    /// If the resulting substring were to start with a '/', it is removed.
+    /// Returns the part of the path from the specified index to its end, without a '/' at the start.
     /// </summary>
     public string Substring(int startIndex)
     {

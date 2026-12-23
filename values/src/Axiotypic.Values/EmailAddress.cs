@@ -13,11 +13,11 @@ namespace Axiotypic.Values;
 /// <summary>
 /// An ASCII email address subject to the following restrictions.
 /// <list type="bullet">
-/// <item>Quoted strings are not supported (e.g. <c>"john..doe"@example.org</c> is treated as invalid).</item>
-/// <item>Domains must contain one or more periods (e.g. <c>user@localhost</c> is treated as invalid).</item>
-/// <item>Each domain label must contain 1 to 63 ASCII characters.</item>
-/// <item>Domain literals are not supported (e.g. <c>user@[IPv6:2001:db8::1]</c>).</item>
-/// <item>Domains must contain at least one ASCII letter (e.g. <c>email@123.123.123.123</c> is treated as invalid).</item>
+/// <item>Quoted strings are not supported, so <c>"john..doe"@example.org</c> is invalid.</item>
+/// <item>Domains must contain one or more periods, so <c>user@localhost</c> is invalid.</item>
+/// <item>Each domain label must contain 1 to 63 ASCII letters, digits and hyphens, with no hyphen at either end.</item>
+/// <item>Domain literals are not supported, so <c>user@[IPv6:2001:db8::1]</c> is invalid.</item>
+/// <item>Domains must contain at least one ASCII letter, so <c>email@123.123.123.123</c> is invalid.</item>
 /// <item>Top-level domains are not checked against the registry of assigned domains.</item>
 /// <item>The local part can have up to 64 characters, and the domain up to 189.</item>
 /// </list>
@@ -232,7 +232,7 @@ public readonly record struct EmailAddress
             remaining = remaining[(dotIndex + 1)..];
         }
 
-        // We don't support domains with less than two labels (e.g. `fred@example`).
+        // A domain needs two labels, so `fred@example` is invalid.
         return labelCount >= 2;
     }
 

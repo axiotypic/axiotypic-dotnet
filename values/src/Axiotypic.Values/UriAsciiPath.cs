@@ -484,7 +484,8 @@ public readonly partial struct UriAsciiPath
     }
 
     /// <summary>
-    /// Creates a new <see cref="UriAsciiPath"/> by appending the supplied segment string, skipping empty paths.
+    /// Creates a new <see cref="UriAsciiPath"/> by appending the supplied text, which can have more than one segment.
+    /// Empty text adds nothing.
     /// </summary>
     public UriAsciiPath AppendSegment(string path)
     {
@@ -492,8 +493,7 @@ public readonly partial struct UriAsciiPath
     }
 
     /// <summary>
-    /// Returns a value representing the substring from the specified index to the end of the path.
-    /// If the resulting substring were to start with a '/', it is removed.
+    /// Returns the part of the path from the specified index to its end, without a '/' at the start.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="startIndex"/> is outside the path, or the rest of
     /// the path is not valid because it starts with a <c>.</c> or <c>..</c> segment.</exception>
@@ -530,8 +530,7 @@ public readonly partial struct UriAsciiPath
     }
 
     /// <summary>
-    /// Returns a value representing the substring from the specified index to the end of the path.
-    /// If the resulting substring were to start with a '/', it is removed.
+    /// Returns the part of the path from the specified index to its end, without a '/' at the start.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="startIndex"/> is outside the path, or the rest of
     /// the path is not valid because it starts with a <c>.</c> or <c>..</c> segment.</exception>

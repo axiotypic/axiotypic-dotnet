@@ -13,7 +13,7 @@ namespace Axiotypic.Values.Text.Json.Serialization;
 public class JsonStringLikePatternConverter : SpanParsableCharWritingJsonConverter<LikePattern>
 {
     /// <summary>
-    /// A shared default instance of the converter.
+    /// A converter for <see cref="Label"/>, not for <see cref="LikePattern"/>, kept so that existing code compiles.
     /// </summary>
     [Obsolete("Use Instance instead.")]
     public static readonly JsonStringLabelConverter Default = new();
