@@ -185,13 +185,76 @@ public class FontFaceTests
 
     [Theory]
     [InlineData(3, 0)] // Point 3 of the composite is in the second triangle itself.
-    [InlineData(0, 3)]
+    [InlineData(0, 7)] // The four phantom points of the second triangle are 3 to 6.
     [InlineData(0xFFFF, 0xFFFF)]
     public void AComponentCannotMeetAPointThatDoesNotExist(int first, int second)
     {
         var file = new TrueTypeFile(s_triangle, Composite(0, [0x03, 0, 0, 0], [0x01, 0, first, second]));
 
         AssertFails(TextDiagnosticCode.UnsupportedFont, "Glyph 1 matches a point", () => file.Load().GetOutline(1));
+    }
+
+    // Points 3 to 6 are the phantom points of a triangle that is 500 wide: its left, right, top and bottom edges. One of
+    // them meets point 1 of the first triangle, at (100, 0). HarfBuzz 15.0.0 gives the same positions.
+    [Theory]
+    [InlineData(3, "M100,0 L200,0 L100,200", "M100,0 L150,0 L100,100")]
+    [InlineData(4, "M-400,0 L-300,0 L-400,200", "M-150,0 L-100,0 L-150,100")]
+    [InlineData(5, "M100,-200 L200,-200 L100,0", "M100,-100 L150,-100 L100,0")]
+    [InlineData(6, "M100,800 L200,800 L100,1000", "M100,400 L150,400 L100,500")]
+    public void AComponentCanBeAlignedByAPhantomPoint(int point, string expected, string expectedAtHalfSize)
+    {
+        var file = new TrueTypeFile(
+            s_triangle,
+            Composite(0, [0x03, 0, 0, 0], [0x01, 0, 1, point]),
+            Composite(0, [0x03, 0, 0, 0], [0x09, 0, 1, point, 0x2000]));
+        var face = file.Load();
+
+        // The phantom points are not part of the outline.
+        const string First = "M0,0 L100,0 L0,200 Z0,0 ";
+        Assert.Equal(First + expected + " Z" + expected[1..].Split(' ')[0], Text(face.GetOutline(1)));
+        Assert.Equal(First + expectedAtHalfSize + " Z" + expectedAtHalfSize[1..].Split(' ')[0], Text(face.GetOutline(2)));
+    }
+
+    [Theory]
+    [InlineData(0x0003, "M411,0 ", "M-229,0 ")] // Its own metrics: a bearing of 11 and an advance of 640
+    [InlineData(0x0203, "M400,0 ", "M-100,0 ")] // Those of its component
+    public void ThePhantomPointsOfACompositeFollowItsMetrics(int flags, string left, string right)
+    {
+        var file = new TrueTypeFile(
+            s_triangle,
+            Composite(0, [flags, 0, 300, 0]),
+            Composite(0, [0x03, 0, 0, 0], [0x01, 1, 1, 3]),
+            Composite(0, [0x03, 0, 0, 0], [0x01, 1, 1, 4]));
+        file.Tables["hmtx"] = Words(500, 0, 640, 11, 500, 0, 500, 0);
+        var face = file.Load();
+
+        Assert.Contains(" Z0,0 " + left, Text(face.GetOutline(2)), StringComparison.Ordinal);
+        Assert.Contains(" Z0,0 " + right, Text(face.GetOutline(3)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VerticalMetricsMoveTwoPhantomPoints()
+    {
+        var file = new TrueTypeFile(
+            s_triangle, Composite(0, [0x03, 0, 0, 0], [0x01, 0, 1, 5]), Composite(0, [0x03, 0, 0, 0], [0x01, 0, 1, 6]));
+
+        // Each glyph is 700 high and has a bearing of 40.
+        file.Tables["vhea"] = Words([.. new int[17], 1]);
+        file.Tables["vmtx"] = Words(700, 40, 40, 40);
+        AssertStarts("M100,-240 ", "M100,460 ");
+
+        // Without usable vertical metrics, the bearing is zero and the height is the em size.
+        file.Tables["vmtx"] = Words(700, 40, 40);
+        AssertStarts("M100,-200 ", "M100,800 ");
+        file.Tables["vhea"] = [];
+        AssertStarts("M100,-200 ", "M100,800 ");
+
+        void AssertStarts(string top, string bottom)
+        {
+            var face = file.Load();
+            Assert.Contains(" Z0,0 " + top, Text(face.GetOutline(1)), StringComparison.Ordinal);
+            Assert.Contains(" Z0,0 " + bottom, Text(face.GetOutline(2)), StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -211,6 +274,9 @@ public class FontFaceTests
         Assert.StartsWith("M10,0 ", Text(face.GetOutline(1)), StringComparison.Ordinal);
         Assert.StartsWith("M40,0 ", Text(face.GetOutline(2)), StringComparison.Ordinal);
         Assert.StartsWith("M50,0 ", Text(face.GetOutline(3)), StringComparison.Ordinal);
+
+        // As in HarfBuzz, glyph 2 keeps its own advance. Glyph 0 has 500.
+        Assert.Equal(600, face.GetAdvance(2));
     }
 
     [Fact]
@@ -274,7 +340,10 @@ public class FontFaceTests
     public void ASegmentCanUseAListOfGlyphs()
     {
         // The segment for A to C has a list, and a number of 1 to add. The last segment, for U+FFFF, has the given distance.
+        // A distance of 8 is just past the end of this map, where the next one starts with 4, the number of its format.
         Assert.Equal([3, 0, 4, 0], Glyphs(4));
+        Assert.Equal([3, 0, 4, 3], Glyphs(6));
+        Assert.Equal([3, 0, 4, 0], Glyphs(8));
         Assert.Equal([3, 0, 4, 0], Glyphs(0x7000));
         Assert.Equal([3, 0, 4, 0], Glyphs(0xFFFF));
 
@@ -282,11 +351,11 @@ public class FontFaceTests
         {
             var file = new TrueTypeFile([.. Enumerable.Repeat(s_triangle, 5)]);
 
-            // The first four numbers of the list belong to the segments. Zero stays zero. The table goes on for longer than
-            // the distance 0xFFFF, so only the value of the distance can show that there is no glyph.
+            // Zero in the list stays zero. The table goes on for longer than the distance 0xFFFF, so only the length of this
+            // map can show that there is no glyph.
             file.Tables["cmap"] = CharacterMap(
                 (3, 1, Words([4, 38, 0, 4, 0, 0, 0, 0x43, 0xFFFF, 0, 0x41, 0xFFFF, 1, 0, 4, lastDistance, 2, 0, 3])),
-                (1, 0, Words([.. Enumerable.Repeat(0x100, lastDistance == 0xFFFF ? 40_000 : 0)])));
+                (1, 0, Words([.. Enumerable.Repeat(4, lastDistance == 0xFFFF ? 40_000 : 1)])));
             var face = file.Load();
             return [face.GetGlyphId(0x41), face.GetGlyphId(0x42), face.GetGlyphId(0x43), face.GetGlyphId(0xFFFF)];
         }
@@ -358,9 +427,20 @@ public class FontFaceTests
         AssertDamagedBy("Table 'cmap'", "cmap", CharacterMap((3, 10, Groups((0x41, 0x41, 1))[..^2])));
         AssertDamagedBy("Table 'cmap'", "cmap", CharacterMap((3, 10, Words(12, 0, 0, 0, 0, 0, 0xFFFF, 0xFFFF))));
 
+        // The length that a map gives counts, and not what follows the map. Each map has one byte or one group too many.
+        AssertDamagedBy("Table 'cmap' has 32 bytes and needs 33", "cmap", CharacterMap((3, 1, WithLength(Segments((0x41, 0x41, 1)), 3, 33))));
+        AssertDamagedBy("Table 'cmap' has 16 bytes and needs 28", "cmap", CharacterMap((3, 10, WithLength(Groups((0x41, 0x41, 1)), 7, 16))));
+
         var file = new TrueTypeFile(s_triangle);
         file.Tables["head"] = Words([.. new int[9], 1000, .. new int[15], 1, 1]);
         AssertFails(TextDiagnosticCode.UnsupportedFont, "glyphs in format 1", () => file.Load());
+
+        // Changes the low byte of the length.
+        static byte[] WithLength(byte[] map, int at, byte length)
+        {
+            map[at] = length;
+            return map;
+        }
 
         static void AssertDamagedBy(string message, string table, byte[] bytes)
         {
@@ -398,6 +478,7 @@ public class FontFaceTests
     public void OneDamagedGlyphDoesNotAffectTheOthers()
     {
         AssertDamaged("Glyph 1 has contours out of order", Words(2, 0, 0, 0, 0, 3, 3, 0));
+        AssertDamaged("Glyph 1 has 4 bytes and needs 10", Words(0, 0));
         AssertDamaged("Glyph 1 has 24 bytes", s_triangle[..24]);
         AssertDamaged("Glyph 1 has more flags than points", [.. Words(1, 0, 0, 0, 0, 0, 0), 0x08, 1]);
         AssertDamaged("Glyph 1 uses glyph 3", Composite(0, [0x03, 3, 0, 0]));

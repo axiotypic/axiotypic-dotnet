@@ -9,6 +9,7 @@ internal sealed class CharacterMap
     private readonly FontTables _tables;
     private readonly int _glyphCount;
     private readonly uint _start;
+    private readonly uint _length;
     private readonly bool _isFull;
 
     public CharacterMap(FontTables tables, int glyphCount)
@@ -52,15 +53,18 @@ internal sealed class CharacterMap
             throw FontError.Unsupported("The font has no Unicode character map in format 4 or 12.");
         }
 
-        // Check the size here, so that no later lookup can fail.
-        var map = table.From(_start);
+        // Another map can follow this one, so read no further than the length that the map gives. Check the size here, so
+        // that no later lookup can fail.
+        var rest = table.From(_start);
+        _length = _isFull ? rest.UInt32(4) : rest.UInt16(2);
+        var map = rest.Take(_length);
         map.Require(_isFull ? 16 + (12L * map.UInt32(12)) : 16 + (4L * map.UInt16(6)));
     }
 
     /// <summary>Gets the glyph for a Unicode scalar value, or zero if the font has none.</summary>
     public int GetGlyphId(int scalar)
     {
-        var map = _tables.Read("cmap").From(_start);
+        var map = _tables.Read("cmap").From(_start).Take(_length);
         var glyph = _isFull ? FindInGroups(map, (uint)scalar) : FindInSegments(map, (uint)scalar);
         return glyph < _glyphCount ? (int)glyph : 0;
     }
@@ -139,9 +143,9 @@ internal sealed class CharacterMap
         }
 
         // The distance counts from its own place in the array. The last segment of some fonts, for U+FFFF, has the
-        // distance 0xFFFF or points past the end of the table. Both mean no glyph.
+        // distance 0xFFFF or another one past the end of the map. Both mean no glyph.
         var glyphAt = distanceAt + distance + (2 * (int)(scalar - first));
-        if (distance == 0xFFFF || glyphAt > map.Length - 2)
+        if (glyphAt > map.Length - 2)
         {
             return 0;
         }

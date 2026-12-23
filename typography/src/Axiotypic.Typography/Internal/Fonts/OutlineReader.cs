@@ -13,6 +13,10 @@ internal sealed class OutlineReader
     private readonly int _glyphCount;
     private readonly int _advanceCount;
     private readonly bool _hasLongOffsets;
+    private readonly int _unitsPerEm;
+
+    // Zero if the font has no usable metrics for vertical text.
+    private readonly int _verticalAdvanceCount;
 
     public OutlineReader(FontTables tables, FontLimits limits, int glyphCount, int advanceCount)
     {
@@ -37,6 +41,8 @@ internal sealed class OutlineReader
         _hasLongOffsets = offsetFormat == 1;
         tables.Read("loca").Require((glyphCount + 1L) * (_hasLongOffsets ? 4 : 2));
         _ = tables.Read("glyf");
+        _unitsPerEm = head.UInt16(18);
+        _verticalAdvanceCount = CountVerticalAdvances(tables, glyphCount);
     }
 
     /// <summary>Reads one glyph. Only a damaged or too complex glyph fails.</summary>
@@ -45,42 +51,43 @@ internal sealed class OutlineReader
         var points = new List<Point>();
         var ends = new List<int>();
         var components = 0;
-        var origin = Read(glyph, glyph, 0, points, ends, ref components);
+        var metrics = Read(glyph, glyph, 0, points, ends, ref components);
         if (ends.Count == 0)
         {
             return GlyphOutline.Empty;
         }
 
         // The font can store a shape away from its left side bearing. Rasterizers move it there, and so does HarfBuzz.
-        Place(CollectionsMarshal.AsSpan(points), 1, 0, 0, 1, -origin, 0);
+        Place(CollectionsMarshal.AsSpan(points), 1, 0, 0, 1, -metrics.Left, 0);
         return Contours.ToOutline(CollectionsMarshal.AsSpan(points), CollectionsMarshal.AsSpan(ends));
     }
 
-    /// <summary>Adds the points of a glyph. Returns the horizontal position that belongs at the pen.</summary>
+    /// <summary>Adds the points of a glyph. Returns the edges of the space that it takes.</summary>
     /// <param name="glyph">The glyph to read, which can be a component.</param>
     /// <param name="root">The glyph that the caller asked for. The limits apply to everything in it.</param>
     /// <param name="depth">The number of composites around the glyph.</param>
     /// <param name="points">The points of every contour so far.</param>
     /// <param name="ends">The last point of each contour so far.</param>
     /// <param name="components">The number of components so far.</param>
-    private int Read(int glyph, int root, int depth, List<Point> points, List<int> ends, ref int components)
+    private GlyphMetrics Read(int glyph, int root, int depth, List<Point> points, List<int> ends, ref int components)
     {
         var data = Find(glyph);
         if (data.Length == 0)
         {
-            return -LeftSideBearing(glyph);
+            return GetMetrics(glyph, 0, 0);
         }
 
         // The header is the number of contours and the bounds. A negative number marks a composite.
+        data.Require(10);
         int contours = data.Int16(0);
-        var origin = data.Int16(2) - LeftSideBearing(glyph);
+        var metrics = GetMetrics(glyph, data.Int16(2), data.Int16(8));
         if (contours < 0)
         {
-            return ReadComposite(data, root, depth, points, ends, ref components) ?? origin;
+            return ReadComposite(data, root, depth, points, ends, ref components) ?? metrics;
         }
 
         ReadSimple(data, root, contours, points, ends);
-        return origin;
+        return metrics;
     }
 
     private void ReadSimple(FontSpan data, int root, int contours, List<Point> points, List<int> ends)
@@ -163,9 +170,9 @@ internal sealed class OutlineReader
     }
 
     /// <summary>
-    /// Adds the points of every component. Returns the horizontal position that belongs at the pen if a component sets it.
+    /// Adds the points of every component. Returns the edges of the space that it takes if a component sets them.
     /// </summary>
-    private int? ReadComposite(
+    private GlyphMetrics? ReadComposite(
         FontSpan data, int root, int depth, List<Point> points, List<int> ends, ref int components)
     {
         // The limit also stops a glyph that contains itself.
@@ -175,7 +182,7 @@ internal sealed class OutlineReader
         }
 
         var before = points.Count;
-        int? origin = null;
+        GlyphMetrics? metrics = null;
         var at = 10;
         ComponentFlags flags;
         do
@@ -198,23 +205,26 @@ internal sealed class OutlineReader
             var (xx, xy, yx, yy) = ReadTransform(data, flags, ref at);
 
             var start = points.Count;
-            var childOrigin = Read(child, root, depth + 1, points, ends, ref components);
+            var childMetrics = Read(child, root, depth + 1, points, ends, ref components);
             if (flags.HasFlag(ComponentFlags.UseMetrics))
             {
-                origin = childOrigin;
+                metrics = childMetrics;
             }
 
             var added = CollectionsMarshal.AsSpan(points)[start..];
             if (!isOffset)
             {
-                // Move the component so that one of its points meets a point that is already in this composite.
-                if (before + a >= start || b >= added.Length)
+                // Move the component so that one of its points meets a point that is already in this composite. The phantom
+                // points of the component follow its own points. They only align it, so the outline never holds them.
+                var phantom = b - added.Length;
+                if (before + a >= start || phantom >= GlyphMetrics.PointCount)
                 {
                     throw data.Damaged("matches a point that does not exist");
                 }
 
-                Place(added, xx, xy, yx, yy, 0, 0);
-                Place(added, 1, 0, 0, 1, points[before + a].X - added[b].X, points[before + a].Y - added[b].Y);
+                var target = points[before + a];
+                var anchor = Place(phantom < 0 ? added[b] : childMetrics.GetPoint(phantom), xx, xy, yx, yy, 0, 0);
+                Place(added, xx, xy, yx, yy, target.X - anchor.X, target.Y - anchor.Y);
             }
             else if (flags.HasFlag(ComponentFlags.OffsetIsScaled) && !flags.HasFlag(ComponentFlags.OffsetIsNotScaled))
             {
@@ -229,7 +239,7 @@ internal sealed class OutlineReader
         }
         while (flags.HasFlag(ComponentFlags.HasMore));
 
-        return origin;
+        return metrics;
     }
 
     private static (int A, int B) ReadArguments(FontSpan data, ComponentFlags flags, bool isSigned, ref int at)
@@ -283,9 +293,14 @@ internal sealed class OutlineReader
     {
         for (var i = 0; i < points.Length; i++)
         {
-            var (x, y, isOnCurve) = points[i];
-            points[i] = new Point((x * xx) + (y * yx) + dx, (x * xy) + (y * yy) + dy, isOnCurve);
+            points[i] = Place(points[i], xx, xy, yx, yy, dx, dy);
         }
+    }
+
+    private static Point Place(Point point, double xx, double xy, double yx, double yy, double dx, double dy)
+    {
+        var (x, y, isOnCurve) = point;
+        return new Point((x * xx) + (y * yx) + dx, (x * xy) + (y * yy) + dy, isOnCurve);
     }
 
     private FontSpan Find(int glyph)
@@ -299,11 +314,35 @@ internal sealed class OutlineReader
             : throw FontError.Damaged($"Glyph {glyph} is outside table 'glyf'.");
     }
 
-    private int LeftSideBearing(int glyph)
+    private GlyphMetrics GetMetrics(int glyph, int xMin, int yMax)
     {
-        // The glyphs that share the last advance width have only a side bearing, of two bytes.
-        var at = glyph < _advanceCount ? (4 * glyph) + 2 : (4 * _advanceCount) + (2 * (glyph - _advanceCount));
-        return _tables.Read("hmtx").Int16(at);
+        // Without vertical metrics, follow HarfBuzz: the glyph starts at its top and takes the em size.
+        var (advance, bearing) = ReadMetrics("hmtx", _advanceCount, glyph);
+        var (verticalAdvance, topBearing) =
+            _verticalAdvanceCount == 0 ? (_unitsPerEm, 0) : ReadMetrics("vmtx", _verticalAdvanceCount, glyph);
+        var left = xMin - bearing;
+        var top = yMax + topBearing;
+        return new GlyphMetrics(left, left + advance, top, top - verticalAdvance);
+    }
+
+    private (int Advance, int Bearing) ReadMetrics(string tag, int advanceCount, int glyph)
+    {
+        // The glyphs that share the last advance have only a side bearing, of two bytes.
+        var table = _tables.Read(tag);
+        var at = glyph < advanceCount ? (4 * glyph) + 2 : (4 * advanceCount) + (2 * (glyph - advanceCount));
+        return (table.UInt16(4 * Math.Min(glyph, advanceCount - 1)), table.Int16(at));
+    }
+
+    // Only two phantom points need the vertical metrics, so damage to them does not make the font unreadable.
+    private static int CountVerticalAdvances(FontTables tables, int glyphCount)
+    {
+        if (tables.Find("vhea") is not { Length: >= 36 } || tables.Find("vmtx") is not { } metrics)
+        {
+            return 0;
+        }
+
+        int count = tables.Read("vhea").UInt16(34);
+        return count <= glyphCount && metrics.Length >= (4 * count) + (2 * (glyphCount - count)) ? count : 0;
     }
 
     private static TypographyException TooComplex(int glyph, string what, int limit)
