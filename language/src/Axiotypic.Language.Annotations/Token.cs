@@ -77,10 +77,16 @@ public record Token
     public bool IsEmptyNode => Index.IsEmptyNode;
 
     /// <summary>
-    /// The syntactic words that comprise this token.
+    /// The syntactic words that comprise this token. The collection refuses edits. To change the words, copy the token
+    /// with <c>token with { Words = [...] }</c>.
     /// </summary>
     [JsonPropertyName("words")]
-    public ReadOnlyValueCollection<Word> Words { get; init => field = NonNullItems.OrEmpty(value); } = [];
+    public ReadOnlyValueCollection<Word> Words
+    {
+        get;
+        // An edit would leave Sentence.Words out of date.
+        init => field = FixedValueCollection<Word>.From(NonNullItems.OrEmpty(value));
+    } = [];
 
     /// <summary>
     /// Parses a <see cref="Token"/> from the specified character span.

@@ -53,7 +53,8 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
     public required string Text { get; init => field = SurrogatePairs.ThrowIfIncomplete(value) ?? ""; } = "";
 
     /// <summary>
-    /// The tokens that make up the sentence.
+    /// The tokens that make up the sentence. The collection refuses edits. To change the tokens, copy the sentence
+    /// with <c>sentence with { Tokens = [...] }</c>.
     /// </summary>
     [JsonPropertyName("tokens")]
     public required ReadOnlyValueCollection<Token> Tokens
@@ -61,7 +62,8 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
         get;
         init
         {
-            field = NonNullItems.OrEmpty(value);
+            // An edit would leave Words out of date.
+            field = FixedValueCollection<Token>.From(NonNullItems.OrEmpty(value));
             // A record copy can inherit a populated cache from its source.
             _words = null;
         }
@@ -81,7 +83,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
                 return words;
             }
 
-            words = [.. Tokens.SelectMany(t => t.Words)];
+            words = new FixedValueCollection<Word>([.. Tokens.SelectMany(t => t.Words)]);
             return Interlocked.CompareExchange(ref _words, words, null) ?? words;
         }
     }
@@ -434,7 +436,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
             Id = id,
             Language = language,
             Text = text ?? JoinTokens(tokens),
-            Tokens = tokens.Count == 0 ? [] : ReadOnlyValueCollection.CreateUnsafe(tokens),
+            Tokens = new FixedValueCollection<Token>(tokens),
             Comments = comments.Count == 0 ? [] : ReadOnlyValueCollection.CreateUnsafe(comments)
         };
     }

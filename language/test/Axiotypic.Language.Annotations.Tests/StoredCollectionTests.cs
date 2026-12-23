@@ -26,6 +26,54 @@ public class StoredCollectionTests
         Assert.Single((sentence with { Tokens = [token] }).Words);
     }
 
+    // An edit to any of these would leave Sentence.Words out of date.
+    [Fact]
+    public void TokensAndWordsRefuseEdits()
+    {
+        const string Range = "1-2\tab\t_\t_\t_\t_\t_\t_\t_\t_\n" + Row + "\n2\tb\tb\tNOUN\t_\t_\t_\t_\t_\t_";
+        var token = Token.ParseInvariant(Row);
+        var parsed = Sentence.FromConllu(Row);
+        var multiword = Sentence.FromConllu(Range);
+
+        foreach (var sentence in new[]
+        {
+            parsed, multiword, parsed with { Tokens = [token, token] }, CopyThroughJson(parsed), CopyThroughJson(multiword),
+        })
+        {
+            var words = sentence.Words.ToArray();
+
+            AssertRefusesEdits(sentence.Tokens, token);
+            AssertRefusesEdits(sentence.Words, token.Words[0]);
+            Assert.All(sentence.Tokens, t => AssertRefusesEdits(t.Words, token.Words[0]));
+
+            Assert.Equal(words, sentence.Words);
+            Assert.Equal(words, sentence.Tokens.SelectMany(t => t.Words));
+        }
+
+        AssertRefusesEdits(token.Words, token.Words[0]);
+        AssertRefusesEdits(new Token { Text = token.Text }.Words, token.Words[0]);
+        Assert.Equal(2, (parsed with { Tokens = [.. parsed.Tokens, token] }).Words.Count);
+    }
+
+    [Fact]
+    public void AnEditToTheSourceDoesNotChangeASentenceOrAToken()
+    {
+        var word = Token.ParseInvariant(Row).Words[0];
+        var words = new ReadOnlyValueCollection<Word>([word]);
+        var token = new Token { Text = word.Form, Words = words };
+        var tokens = new ReadOnlyValueCollection<Token>([token]);
+        var sentence = new Sentence { Text = "a", Tokens = tokens, Comments = [] };
+        Assert.Equal(tokens, sentence.Tokens);
+        Assert.Equal(sentence.Tokens, tokens);
+
+        ((ICollection<Word>)words).Clear();
+        ((ICollection<Token>)tokens).Clear();
+
+        Assert.Equal([word], token.Words);
+        Assert.Equal([token], sentence.Tokens);
+        Assert.Equal([word], sentence.Words);
+    }
+
     [Fact]
     public void ACommentAddedInPlaceIsCheckedWhenItIsWritten()
     {
@@ -78,6 +126,11 @@ public class StoredCollectionTests
 
         Assert.Equal("Case=Acc", feature.ToString());
         Assert.Equal("Gloss=a", attribute.ToString());
+    }
+
+    private static Sentence CopyThroughJson(Sentence sentence)
+    {
+        return JsonSerializer.Deserialize<Sentence>(JsonSerializer.Serialize(sentence))!;
     }
 
     private static void AssertRefusesEdits<T>(ReadOnlyValueCollection<T> collection, T item)

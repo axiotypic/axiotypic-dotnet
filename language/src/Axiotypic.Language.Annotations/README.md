@@ -33,6 +33,9 @@ Console.WriteLine(copy!.Sentences[0].Text); // Birds fly.
 A word's `HeadIndex` points to its parent by the one-based word index. Zero marks the root.
 Use `sentence.ToString()` to format a sentence as CoNLL-U.
 
+`Tokens` and `Words` refuse edits, even through `ICollection<T>`. To change them, make a copy, such as
+`sentence with { Tokens = [.. sentence.Tokens, token] }`.
+
 ## How token and word attributes combine
 
 A single-word token and its word share one CoNLL-U row. The reader exposes the row's

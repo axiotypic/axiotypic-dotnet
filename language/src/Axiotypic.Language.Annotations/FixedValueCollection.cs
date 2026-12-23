@@ -7,9 +7,9 @@ using Axiotypic.Collections.Generic;
 namespace Axiotypic.Language.Annotations;
 
 /// <summary>
-/// The values of a feature or an attribute, which refuse edits. <see cref="ReadOnlyValueCollection{T}"/> accepts them
-/// through <see cref="ICollection{T}"/>, so that a deserializer can fill it, but that would skip the checks of the
-/// constructor.
+/// A collection that refuses edits. <see cref="ReadOnlyValueCollection{T}"/> accepts them through
+/// <see cref="ICollection{T}"/>, so that a deserializer can fill it, but the type that stores the collection would not
+/// see them. It could not check a new value, or update what it derives from the items.
 /// </summary>
 /// <param name="items">The items. Nothing else may keep this list.</param>
 internal sealed class FixedValueCollection<T>(List<T> items)

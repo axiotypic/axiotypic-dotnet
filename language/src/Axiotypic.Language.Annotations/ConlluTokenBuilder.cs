@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
-using Axiotypic.Collections.Generic;
 
 namespace Axiotypic.Language.Annotations;
 
@@ -58,7 +57,7 @@ internal sealed class ConlluTokenBuilder
 
         if (!IsIncomplete)
         {
-            token = new() { Text = word.Form, Words = [word], Attributes = word.Attributes };
+            token = new() { Text = word.Form, Words = new FixedValueCollection<Word>([word]), Attributes = word.Attributes };
             return true;
         }
 
@@ -72,7 +71,7 @@ internal sealed class ConlluTokenBuilder
 
         if (word.Index == _range.End)
         {
-            token = new() { Text = _text, Words = ReadOnlyValueCollection.CreateUnsafe(_words), Attributes = _attributes };
+            token = new() { Text = _text, Words = new FixedValueCollection<Word>(_words), Attributes = _attributes };
             _range = default;
             _words = null;
         }
