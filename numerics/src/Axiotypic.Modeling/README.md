@@ -7,8 +7,8 @@ Poisson responses, fixed offsets and contrasts are available.
 Releases after 0.20.0 include this package.
 
 You can [save a schema](#save-and-load-a-schema) and load it in a later run. A fit from
-[Regression](../Axiotypic.Numerics.Regression/README.md) cannot be saved yet. To use one in a later run, keep the
-training data and fit the model again.
+[Regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md)
+cannot be saved yet. To use one in a later run, keep the training data and fit the model again.
 
 ## Build a design
 

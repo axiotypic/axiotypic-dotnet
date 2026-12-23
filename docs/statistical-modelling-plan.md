@@ -63,9 +63,10 @@ The table describes the intended dependencies. Bayesian references Modeling and 
 - Every package shares [one version](versioning.md). The [publisher](../.github/workflows/publish.yml)
   packs every packable project in the solution and checks that each Axiotypic dependency is in the same
   release. Set `IsPackable` to false on unfinished projects. Check the resulting package list before publication.
-- The [Bayesian family](../bayesian/bayesian.slnf) ships in the same release as Modeling. A packable Bayesian
-  package therefore needs Modeling to be packable too. Verify dependencies from packed packages in a fresh consumer
-  before the release. See [release rules](../README.md#releases).
+- Modeling ships before the [Bayesian family](../bayesian/bayesian.slnf). Once Bayesian ships, each release must include
+  the matching version of Modeling. A packable Bayesian package therefore needs Modeling to be packable too. Verify
+  dependencies from packed packages in a fresh consumer before the release. See
+  [release rules](../README.md#releases).
 - Before the first package of either family, restore the packages in a small consumer and run the shared example
   below without referencing either source tree.
 
