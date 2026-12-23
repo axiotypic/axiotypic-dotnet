@@ -348,7 +348,7 @@ public sealed class GraphTests
         return model.Compile();
     }
 
-    private static void CheckGradient(CompiledModel target, double[] point)
+    internal static void CheckGradient(CompiledModel target, double[] point)
     {
         const double Step = 1e-5;
         var expected = new double[point.Length];

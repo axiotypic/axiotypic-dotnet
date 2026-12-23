@@ -301,7 +301,10 @@ public sealed partial class CompiledModel
 
         if (block.Transform == ParameterTransform.Log)
         {
-            values[0] = Math.Log(Math.Abs(values[0]));
+            for (var j = 0; j < values.Length; j++)
+            {
+                values[j] = Math.Log(Math.Abs(values[j]));
+            }
         }
 
         variable.Store(chain, draw, values, block.Transform);

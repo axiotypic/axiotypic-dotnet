@@ -37,6 +37,21 @@ optional declaration. Symbolic expressions belong to one graph.
 `bayes` body this happens at build time. Copy mutable data before creating the program
 if subsequent builds should see the same values. Sampling is always explicit.
 
+## Estimated half-normal scales
+
+`halfNormal` takes a fixed scale and declares one value. Use `halfNormalExpr` to estimate the scale of one
+value. Use `halfNormalOn` to declare one value per element of a named dimension.
+
+```fsharp
+let spreads =
+    bayes {
+        let! common = halfNormal "common" 1.
+        return! halfNormalOn "spread" (Dimension("site", 3)) common
+    }
+```
+
+For a fixed scale on a dimension, pass `Expr.FromDouble 1.`.
+
 ## Varying intercepts and slopes
 
 Given a binomial or Poisson specification with one correlated intercept and slope,
