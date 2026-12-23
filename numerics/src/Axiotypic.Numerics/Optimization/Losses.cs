@@ -121,22 +121,26 @@ public static class Losses
 
         ValidateLabels(labels, rows, classes);
         MatrixOutput.Disjoint(new ReadOnlyTensorSpan<int>(labels, [rows, 1]), gradient);
+        using var lanes = new MatrixLanes<T>(logits, reread: true);
         for (var i = 0; i < rows; i++)
         {
-            for (var j = 0; j < classes; j++)
+            foreach (var logit in lanes.Get(i))
             {
-                RequireFinite(logits[i, j], nameof(logits));
+                RequireFinite(logit, nameof(logits));
             }
         }
 
+        using var buffer = new PooledBuffer<double>(classes);
+        var weights = buffer.Values;
         var loss = new CrossEntropySum();
         for (var i = 0; i < rows; i++)
         {
+            var row = lanes.Get(i);
             var label = labels[i];
             var pivot = 0;
             for (var j = 1; j < classes; j++)
             {
-                if (logits[i, j] > logits[i, pivot])
+                if (row[j] > row[pivot])
                 {
                     pivot = j;
                 }
@@ -144,18 +148,19 @@ public static class Losses
 
             // Keep the leading 1 separate so both log(1 + tail) and the winning class
             // derivative retain small nonzero contributions even when 1 + tail rounds to 1.
-            var maximum = double.CreateChecked(logits[i, pivot]);
+            var maximum = double.CreateChecked(row[pivot]);
             var others = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
             for (var j = 0; j < classes; j++)
             {
                 if (j != pivot)
                 {
-                    others.Add(ScaledExp(double.CreateChecked(logits[i, j]) - maximum));
+                    weights[j] = ScaledExp(double.CreateChecked(row[j]) - maximum);
+                    others.Add(weights[j]);
                 }
             }
 
             var tail = others.GetSum();
-            var target = double.CreateChecked(logits[i, label]);
+            var target = double.CreateChecked(row[label]);
             var gap = maximum - target;
             if (double.IsFinite(gap))
             {
@@ -170,10 +175,11 @@ public static class Losses
 
             loss.AddLogOnePlus(tail);
             var denominator = TailScale + tail;
+            weights[pivot] = TailScale;
+            // The gradient can replace this row of logits, so read nothing more from it.
             for (var j = 0; j < classes; j++)
             {
-                var numerator = j == pivot ? TailScale : ScaledExp(double.CreateChecked(logits[i, j]) - maximum);
-                var error = j == label ? (j == pivot ? -tail : numerator - denominator) : numerator;
+                var error = j == label ? (j == pivot ? -tail : weights[j] - denominator) : weights[j];
                 gradient[i, j] = T.CreateChecked(error / divisor / denominator);
             }
         }
