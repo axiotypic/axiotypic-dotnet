@@ -55,9 +55,10 @@ public static partial class SpanPrimitives
             };
         }
 
-        var rented = RentConverted<T, TResult>(span);
+        using var buffer = new PooledBuffer<TResult>(span.Length);
+        var sorted = buffer.Values;
 
-        if (rented is null)
+        if (!TryConvert(span, sorted))
         {
             return new DescriptiveStatistics<TResult>
             {
@@ -74,28 +75,20 @@ public static partial class SpanPrimitives
             };
         }
 
-        try
-        {
-            var sorted = rented.AsSpan(0, span.Length);
-            sorted.Sort();
+        sorted.Sort();
 
-            return new DescriptiveStatistics<TResult>
-            {
-                Count = span.Length,
-                Mean = Mean<T, TResult>(span),
-                StandardDeviation = span.Length < 2 ? TResult.NaN : StandardDeviation<T, TResult>(span),
-                Minimum = sorted[0],
-                LowerQuartile = QuantileOfSorted<TResult>(sorted, 0.25, method),
-                Median = QuantileOfSorted<TResult>(sorted, 0.5, method),
-                UpperQuartile = QuantileOfSorted<TResult>(sorted, 0.75, method),
-                Maximum = sorted[^1],
-                Skewness = span.Length < 3 ? TResult.NaN : Skewness<T, TResult>(span),
-                Kurtosis = span.Length < 4 ? TResult.NaN : Kurtosis<T, TResult>(span),
-            };
-        }
-        finally
+        return new DescriptiveStatistics<TResult>
         {
-            ReturnRented(rented);
-        }
+            Count = span.Length,
+            Mean = Mean<T, TResult>(span),
+            StandardDeviation = span.Length < 2 ? TResult.NaN : StandardDeviation<T, TResult>(span),
+            Minimum = sorted[0],
+            LowerQuartile = QuantileOfSorted<TResult>(sorted, 0.25, method),
+            Median = QuantileOfSorted<TResult>(sorted, 0.5, method),
+            UpperQuartile = QuantileOfSorted<TResult>(sorted, 0.75, method),
+            Maximum = sorted[^1],
+            Skewness = span.Length < 3 ? TResult.NaN : Skewness<T, TResult>(span),
+            Kurtosis = span.Length < 4 ? TResult.NaN : Kurtosis<T, TResult>(span),
+        };
     }
 }

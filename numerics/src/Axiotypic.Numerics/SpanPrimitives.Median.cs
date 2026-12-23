@@ -48,19 +48,11 @@ public static partial class SpanPrimitives
             return NumericsNumberHelper.ConvertInputChecked<T, TResult>(missing);
         }
 
-        var rented = ArrayPool<T>.Shared.Rent(span.Length);
-
-        try
-        {
-            var buffer = rented.AsSpan(0, span.Length);
-            span.CopyTo(buffer);
-            Selection.Place(buffer, (span.Length - 1) / 2, span.Length / 2);
-            return MedianOfSorted<T, TResult>(buffer, median);
-        }
-        finally
-        {
-            ReturnRented(rented);
-        }
+        using var buffer = new PooledBuffer<T>(span.Length);
+        var values = buffer.Values;
+        span.CopyTo(values);
+        Selection.Place(values, (values.Length - 1) / 2, values.Length / 2);
+        return MedianOfSorted<T, TResult>(values, median);
     }
 
     /// <summary>

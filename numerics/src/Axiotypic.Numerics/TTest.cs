@@ -109,27 +109,19 @@ public static class TTest
             NumericsArgumentException.Throw("A paired t-test needs at least two pairs.");
         }
 
-        var rented = ArrayPool<double>.Shared.Rent(x.Length);
+        using var buffer = new PooledBuffer<double>(x.Length);
+        var differences = buffer.Values;
 
-        try
+        if (TryGetDifferences(x, y, 1.0, differences))
         {
-            var differences = rented.AsSpan(0, x.Length);
-
-            if (TryGetDifferences(x, y, 1.0, differences))
-            {
-                return OneSample<double>(differences, difference, alternative);
-            }
-
-            // A difference of finite values can overflow, and half of it cannot. If a value is itself infinite, so is
-            // half of it, and the statistic is NaN either way.
-            TryGetDifferences(x, y, 0.5, differences);
-            var half = OneSample<double>(differences, 0.5 * difference, alternative);
-            return half with { Estimate = 2.0 * half.Estimate, StandardError = 2.0 * half.StandardError };
+            return OneSample<double>(differences, difference, alternative);
         }
-        finally
-        {
-            ArrayPool<double>.Shared.Return(rented);
-        }
+
+        // A difference of finite values can overflow, and half of it cannot. If a value is itself infinite, so is
+        // half of it, and the statistic is NaN either way.
+        TryGetDifferences(x, y, 0.5, differences);
+        var half = OneSample<double>(differences, 0.5 * difference, alternative);
+        return half with { Estimate = 2.0 * half.Estimate, StandardError = 2.0 * half.StandardError };
     }
 
     /// <summary>Tests paired observations from two rank-one tensors.</summary>

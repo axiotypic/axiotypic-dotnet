@@ -190,87 +190,58 @@ public static partial class SpanPrimitives
         where TWork : struct, IFloatingPointIeee754<TWork>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
-        var rented = RentConverted<T, TWork>(span);
+        using var buffer = new PooledBuffer<TWork>(span.Length);
+        var values = buffer.Values;
 
-        if (rented is null)
+        if (!TryConvert(span, values))
         {
             destination.Fill(TResult.NaN);
             return;
         }
 
-        try
+        if (destination.Length > 1)
         {
-            var values = rented.AsSpan(0, span.Length);
-
-            if (destination.Length > 1)
-            {
-                values.Sort();
-            }
-
-            for (var i = 0; i < destination.Length; i++)
-            {
-                // The probability of a cut point stays a fraction, so that one that falls on a value is exact.
-                var index = probabilities.IsEmpty
-                    ? QuantileIndex(values.Length, i + 1.0, destination.Length + 1.0, method)
-                    : QuantileIndex(values.Length, probabilities[i], 1.0, method);
-
-                if (destination.Length == 1)
-                {
-                    // One quantile needs only its two neighbors in place, which takes less time than a sort.
-                    var (lower, upper) = Neighbors(index, values.Length);
-                    Selection.Place(values, lower, upper);
-                }
-
-                destination[i] = TResult.CreateChecked(InterpolateAt<TWork>(values, index));
-            }
+            values.Sort();
         }
-        finally
+
+        for (var i = 0; i < destination.Length; i++)
         {
-            ReturnRented(rented);
+            // The probability of a cut point stays a fraction, so that one that falls on a value is exact.
+            var index = probabilities.IsEmpty
+                ? QuantileIndex(values.Length, i + 1.0, destination.Length + 1.0, method)
+                : QuantileIndex(values.Length, probabilities[i], 1.0, method);
+
+            if (destination.Length == 1)
+            {
+                // One quantile needs only its two neighbors in place, which takes less time than a sort.
+                var (lower, upper) = Neighbors(index, values.Length);
+                Selection.Place(values, lower, upper);
+            }
+
+            destination[i] = TResult.CreateChecked(InterpolateAt<TWork>(values, index));
         }
     }
 
     /// <summary>
-    /// Converts a copy of <paramref name="span"/>, or returns null as soon as a missing value rules out every
-    /// quantile. The array can be longer than the input and must go back through
-    /// <see cref="ReturnRented{T}(T[])"/>.
+    /// Writes the values in the result type, or returns <see langword="false"/> as soon as a missing value rules out
+    /// every quantile.
     /// </summary>
-    private static TResult[]? RentConverted<T, TResult>(ReadOnlySpan<T> span)
+    private static bool TryConvert<T, TResult>(ReadOnlySpan<T> span, Span<TResult> destination)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
-        var rented = ArrayPool<TResult>.Shared.Rent(span.Length);
-        var converted = false;
-
-        try
+        for (var i = 0; i < span.Length; i++)
         {
-            for (var i = 0; i < span.Length; i++)
+            var value = NumericsNumberHelper.ConvertInputChecked<T, TResult>(span[i]);
+            if (TResult.IsNaN(value))
             {
-                var value = NumericsNumberHelper.ConvertInputChecked<T, TResult>(span[i]);
-                if (TResult.IsNaN(value))
-                {
-                    return null;
-                }
-
-                rented[i] = value;
+                return false;
             }
 
-            converted = true;
-            return rented;
+            destination[i] = value;
         }
-        finally
-        {
-            if (!converted)
-            {
-                ReturnRented(rented);
-            }
-        }
-    }
 
-    private static void ReturnRented<T>(T[] rented)
-    {
-        // A number type can hold a reference, as BigInteger does, and the pool would keep it alive.
-        ArrayPool<T>.Shared.Return(rented, clearArray: RuntimeHelpers.IsReferenceOrContainsReferences<T>());
+        return true;
     }
 
     /// <summary>Gets the quantile at a probability of a non-empty sorted sample.</summary>

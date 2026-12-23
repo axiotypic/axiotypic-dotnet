@@ -87,7 +87,7 @@ public static partial class Bootstrap
         }
 
         var estimate = statistic(sample);
-        using var buffer = new ResampleBuffer<double>(iterations);
+        using var buffer = new PooledBuffer<double>(iterations);
         var values = buffer.Values;
         Fill(sample, statistic, values, rng);
 
@@ -95,7 +95,7 @@ public static partial class Bootstrap
         var acceleration = double.NaN;
         if (double.IsFinite(bias))
         {
-            using var jackknife = new ResampleBuffer<double>(sample.Length);
+            using var jackknife = new PooledBuffer<double>(sample.Length);
             Jackknife.Fill(sample, statistic, jackknife.Values);
             acceleration = Acceleration(jackknife.Values);
         }
@@ -123,7 +123,7 @@ public static partial class Bootstrap
             throw new NumericsArgumentException("BCa requires at least two delete-one estimates.", nameof(jackknife));
         }
 
-        using var buffer = new ResampleBuffer<double>(replicates.Length);
+        using var buffer = new PooledBuffer<double>(replicates.Length);
         replicates.CopyTo(buffer.Values);
         var bias = Bias(estimate, replicates, method);
         return Summarize(estimate, buffer.Values, level, method, alternative, bias,
@@ -265,7 +265,7 @@ public static partial class Bootstrap
     private static void Fill<T>(
         ReadOnlySpan<T> sample, Func<ReadOnlySpan<T>, double> statistic, Span<double> values, IRandomSource rng)
     {
-        using var buffer = new ResampleBuffer<T>(sample.Length);
+        using var buffer = new PooledBuffer<T>(sample.Length);
         var resample = buffer.Values;
         for (var i = 0; i < values.Length; i++)
         {
