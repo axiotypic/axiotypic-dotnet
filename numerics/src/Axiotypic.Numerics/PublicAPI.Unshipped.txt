@@ -232,8 +232,18 @@
 *REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesNaValueString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.Numerics.NaValue<string>>>
 *REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.Trilean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Trilean>
 *REMOVED*~override Axiotypic.Numerics.DateTime64.Equals(object obj) -> bool
+Axiotypic.Numerics.CorrelationCholesky
+Axiotypic.Numerics.LkjCorrelationDistribution
+Axiotypic.Numerics.LkjCorrelationDistribution.Eta.get -> double
+Axiotypic.Numerics.LkjCorrelationDistribution.LkjCorrelationDistribution(int order, double eta) -> void
+Axiotypic.Numerics.LkjCorrelationDistribution.LogDensityOfCoordinates(System.ReadOnlySpan<double> t) -> double
+Axiotypic.Numerics.LkjCorrelationDistribution.LogDensityOfFactor(System.Numerics.Tensors.ReadOnlyTensorSpan<double> lower) -> double
+Axiotypic.Numerics.LkjCorrelationDistribution.Order.get -> int
+Axiotypic.Numerics.LkjCorrelationDistribution.SampleFactor(Axiotypic.Numerics.IRandomSource! rng, System.Numerics.Tensors.TensorSpan<double> destination) -> void
 Axiotypic.Numerics.NaFloat<T>.TernaryEquals(Axiotypic.Numerics.NaFloat<T> other) -> Axiotypic.Trilean
 Axiotypic.Numerics.NaInt<T>.TernaryEquals(Axiotypic.Numerics.NaInt<T> other) -> Axiotypic.Trilean
+static Axiotypic.Numerics.CorrelationCholesky.Constrain(System.ReadOnlySpan<double> t, System.Numerics.Tensors.TensorSpan<double> lower) -> void
+static Axiotypic.Numerics.CorrelationCholesky.Unconstrain(System.Numerics.Tensors.ReadOnlyTensorSpan<double> lower, System.Span<double> t) -> void
 ~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.DataPoint3DDateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.DataPoint3D<Axiotypic.DateTime64>>
 ~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.DataPointDateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.DataPoint<Axiotypic.DateTime64>>
 ~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.DateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DateTime64>
