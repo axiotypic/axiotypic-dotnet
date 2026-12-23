@@ -61,7 +61,8 @@ def certified_value(printed, exact, decimal, rounded, mean, count):
     # does not print.
     data = abs(value - certified) / abs(certified)
     # A program must also round. Allow for rounding the mean once and every deviation in the worst direction, and for
-    # adding the terms, where errors in both directions grow like the square root of the count.
+    # adding the terms, where errors in both directions grow like the square root of the count. This is an estimate and
+    # not a bound, because it ignores terms that cancel.
     slopes = abs(mean_slope * (mean - float(mean))) + deviation_slope * HALF_UNIT
     arithmetic = slopes / abs(certified) + mp.sqrt(count) * HALF_UNIT
     digits = min(MOST_DIGITS, math.floor(-mp.log10(data + arithmetic)))
