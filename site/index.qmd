@@ -3,7 +3,8 @@
 Axiotypic is a set of general-purpose .NET libraries. This site explains the numerical, statistical and modeling
 methods in them, and names the source of each one.
 
-This is a prototype. It covers part of the optimization methods in `Axiotypic.Numerics`.
+This is a prototype. It covers part of the optimization methods in `Axiotypic.Numerics`, and the comparison of models
+in `Axiotypic.Bayesian`.
 
 | Library | Contents | Package |
 | --- | --- | --- |

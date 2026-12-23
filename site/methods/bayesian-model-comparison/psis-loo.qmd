@@ -1,0 +1,109 @@
+---
+title: Leave-one-out cross-validation
+description: Estimate how well a Bayesian model predicts each observation from the others.
+apis:
+  - Axiotypic.Bayesian.PointwiseLogLikelihood.Loo(System.Threading.CancellationToken)
+  - Axiotypic.Bayesian.PredictiveScore
+  - Axiotypic.Bayesian.PointwiseScore
+---
+
+{{< include _no-package.qmd >}}
+
+## Definition
+
+Let $y_1, \dots, y_n$ be the observed units and $\theta$ the parameters of a model. A unit is one observation, or one
+group of observations that are left out together. The score is the sum of the log predictive densities of each unit,
+given all the others [@vehtari2017, equations 4 and 5]:
+
+$$ \mathrm{elpd} = \sum_{i=1}^n \log p(y_i \mid y_{-i}) , $$ {#eq-loo-elpd}
+
+$$ p(y_i \mid y_{-i}) = \int p(y_i \mid \theta)\, p(\theta \mid y_{-i})\, d\theta . $$ {#eq-loo-density}
+
+The letters stand for expected log predictive density. A larger value means better prediction. For discrete data, read
+probability for density.
+
+The method needs only the draws $\theta_1, \dots, \theta_S$ from the posterior of all the data. It assumes that the
+units are independent once $\theta$ is known.
+
+## Algorithm
+
+The code follows Pareto-smoothed importance sampling, which is Algorithm 1 of @vehtari2024. It handles each unit $i$
+separately.
+
+**Ratios.** A draw stands for the posterior without unit $i$ once it has the weight [@vehtari2017, equation 6]
+
+$$ r_s = \frac{1}{p(y_i \mid \theta_s)} . $$ {#eq-loo-ratio}
+
+A few draws that fit unit $i$ badly can then have most of the weight.
+
+**Tail.** The code takes the $M$ largest ratios, where $M$ is the smaller of $S / 5$ and $3 \sqrt{S / R}$. $R$ is the
+relative efficiency, which is the effective number of draws divided by $S$ [@vehtari2024, Appendix H].
+
+**Fit.** It fits a generalized Pareto distribution to the amounts by which those ratios exceed the next largest one.
+The fit is the quadrature method of Zhang and Stephens [-@zhang2009], which @vehtari2024 [Appendix F] summarizes. It
+gives a shape $\hat{k}$ and a scale. The code then moves the shape toward 0.5, with the weight of ten draws
+[@vehtari2024, Appendix G]:
+
+$$ k = \frac{M \hat{k} + 10 \times 0.5}{M + 10} . $$ {#eq-loo-shape}
+
+**Smoothing.** The largest ratios are replaced, in order, by the quantiles of the fitted distribution at
+$(z - 1/2) / M$ for $z = 1, \dots, M$. No weight can exceed the largest raw ratio.
+
+**Score.** With the final weights $w_s$, the score of the unit is [@vehtari2017, equation 10]
+
+$$ \mathrm{elpd}_i = \log \frac{\sum_s w_s\, p(y_i \mid \theta_s)}{\sum_s w_s} . $$ {#eq-loo-unit}
+
+**Effective parameters.** The number for a unit is
+$\log \bigl( \frac{1}{S} \sum_s p(y_i \mid \theta_s) \bigr) - \mathrm{elpd}_i$. This is how much
+better the model fits the unit after seeing it.
+
+**Standard error.** For the total, it is $\sqrt{n}$ times the sample standard deviation of the $\mathrm{elpd}_i$
+[@vehtari2017, equation 23].
+
+::: {.callout-note}
+
+## Citation not checked
+
+Nobody has yet checked the code for the fit against @zhang2009 for this page. The comment in the source code names its
+section 4. The [tests](#validation) compare the fitted shape with other software.
+:::
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| $M$ is rounded up. The paper rounds it down. | ArviZ rounds up, and the tests compare the results with ArviZ. |
+| $R$ is the relative efficiency of the likelihood $p(y_i \mid \theta_s)$. Appendix H of the paper uses that of the ratio $r_s$. | The [loo package](https://mc-stan.org/loo/reference/relative_eff.html) for R also uses the likelihood. |
+| Ratios that equal the cutoff are not in the tail. | Not recorded in the source code. |
+| If the tail has fewer than five draws, or all its ratios are equal, the code uses the raw ratios and gives $k = +\infty$. | There is too little information to fit a distribution. The infinite value makes the unit count as a warning. |
+| If every draw gives the unit the same likelihood, there is no fit and $k = -\infty$. | The weights are already equal. |
+
+: Differences from Vehtari and others (2024) {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **Check $k$ first.** The code flags a unit when $k \ge \min(0.7,\ 1 - 1 / \log_{10} S)$, which is the limit in
+  Algorithm 1 of @vehtari2024. Above it, the estimate can be unstable or biased. Fit the model again without that unit
+  to get its score directly.
+- **Short runs.** With 20 draws or fewer, the tail has fewer than five draws. Every unit whose likelihood varies is then
+  flagged.
+- **Dependent units.** If rows belong together, such as the visits of one person, score them as a group with `ByGroup`.
+  A Gaussian process response counts as one unit.
+- **Standard error.** It treats the units as independent, but the same draws give all of their scores. It can also
+  mislead when a few units have extreme scores. Both problems shrink as $n$ grows [@vehtari2017, section 5.1].
+- **Sampling.** The estimate is only as good as the draws, so check the diagnostics of the sampler too.
+
+## Validation
+
+| Problems | Reference | Agreement required |
+| --- | --- | --- |
+| Seven sets of 213 to 1,037 log likelihoods, with relative efficiencies from 0.3 to 1 | $k$ and $\mathrm{elpd}_i$ from `psislw` in ArviZ 0.22.0 | 10 decimal places |
+| Six binomial counts with a beta prior, from 16,000 draws | The exact result, by algebra, of leaving out each count | 0.02 for each count and 0.08 for the total |
+
+: Comparisons with other software and exact results {tbl-colwidths="[45,35,20]"}
+
+The likelihoods in the first row come from a formula and not from a sampler. See the
+[ArviZ tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/ParetoLeaveOneOutTests.cs)
+and the [binomial test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/ModelComparisonTests.cs).
+
+## References {.unnumbered}

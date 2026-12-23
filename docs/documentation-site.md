@@ -208,8 +208,8 @@ The figures come from the [plans](https://learn.microsoft.com/en-us/azure/static
 Free as for personal projects. Three previews would also run out when several documentation pull requests are open. The
 lowest US dollar list price for Standard was $9 a month for an app, and some regions cost more.
 
-The published C# libraries have roughly 500 public types, and docfx writes one page for each type by default. The site
-should fit well within the file limit. Record its size and file count in the prototype.
+The prototype has 607 files and takes 52 MB. It documents three libraries, and docfx writes one page for each type. The
+published C# libraries have roughly 500 public types, so the whole site should fit well within both limits.
 
 ### Environments
 
