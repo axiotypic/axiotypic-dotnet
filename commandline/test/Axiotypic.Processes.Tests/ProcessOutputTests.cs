@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -378,7 +379,8 @@ public sealed class ProcessOutputTests
         Assert.Equal(nameof(ProcessStartException), result.StandardOutput);
     }
 
-    // A shell passes on a file that it has open, and so would this program.
+    // A shell passes on a file that it has open, and so would this program. On an older Linux, or in a container that forbids
+    // the system call, .NET cannot start a program without them.
     [Fact]
     public async Task A_program_does_not_get_the_other_files_that_this_one_has_open()
     {
@@ -386,7 +388,7 @@ public sealed class ProcessOutputTests
 
         var result = await RunAsync(new ProcessCommand("/bin/sh", ["-c", "exec 9</dev/null \"$0\" has-file:9", TestProgram.FullPath]));
 
-        Assert.Equal("True False False", result.StandardOutput);
+        Assert.Equal(CanKeepFilesBack() ? "True False False" : "True True True", result.StandardOutput);
     }
 
     [Fact]
@@ -401,6 +403,20 @@ public sealed class ProcessOutputTests
     }
 
     private static Task<ProcessTextResult> RunAsync(ProcessCommand command) => s_runner.RunAsync(command, TestContext.Current.CancellationToken).InTime();
+
+    private static bool CanKeepFilesBack()
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo("true") { InheritedHandles = [] })!;
+            process.WaitForExit();
+            return true;
+        }
+        catch (Win32Exception)
+        {
+            return false;
+        }
+    }
 
     /// <summary>Cannot read one stream, and reads the other to its end.</summary>
     private sealed class FailingCapture(bool failsOnError, Exception failure) : OutputCapture<ProcessResult>
