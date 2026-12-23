@@ -72,25 +72,23 @@ public sealed class FittedStandardizer
         for (var row = 0; row < features.Lengths[0]; row++)
         {
             var output = destination.Slice(row * FeatureCount, FeatureCount);
-            if (features.Strides[1] == 1 && features.TryGetSpan([row, 0], FeatureCount, out var values))
+            var values = DenseData.ReadRow(features, row, output);
+            if (_inputScaling is not null)
             {
-                if (_inputScaling is not null)
-                {
-                    TensorPrimitives.Multiply(values, _inputScaling.Multipliers, output);
-                    values = output;
-                }
+                TensorPrimitives.Multiply(values, _inputScaling.Multipliers, output);
+                values = output;
+            }
 
-                TensorPrimitives.Subtract(values, _means, output);
-                if (_meanRemainders is not null)
-                {
-                    TensorPrimitives.Subtract<double>(output, _meanRemainders, output);
-                }
+            TensorPrimitives.Subtract(values, _means, output);
+            if (_meanRemainders is not null)
+            {
+                TensorPrimitives.Subtract<double>(output, _meanRemainders, output);
+            }
 
-                TensorPrimitives.Divide<double>(output, _scales, output);
-                if (TensorPrimitives.IsFiniteAll((ReadOnlySpan<double>)output))
-                {
-                    continue;
-                }
+            TensorPrimitives.Divide<double>(output, _scales, output);
+            if (TensorPrimitives.IsFiniteAll((ReadOnlySpan<double>)output))
+            {
+                continue;
             }
 
             for (var j = 0; j < FeatureCount; j++)
@@ -117,16 +115,8 @@ public sealed class FittedStandardizer
         }
     }
 
-    private int OutputLength(in ReadOnlyTensorSpan<double> features)
-    {
-        var (rows, columns) = DenseData.Shape(features);
-        if (columns != FeatureCount)
-        {
-            throw new ArgumentException($"Expected {FeatureCount} features per row.", nameof(features));
-        }
-
-        return checked(rows * columns);
-    }
+    private int OutputLength(in ReadOnlyTensorSpan<double> features) =>
+        checked(DenseData.CheckWidth(features, FeatureCount) * FeatureCount);
 
     private sealed record InputScaling(double[] Multipliers, double[] ReportedMeans, double[] ReportedScales);
 }

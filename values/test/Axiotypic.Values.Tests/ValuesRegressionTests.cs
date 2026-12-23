@@ -54,6 +54,53 @@ public class ValuesRegressionTests
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => slugTail.Append(default, new UriSlug("ab")));
     }
 
+    [Theory]
+    [InlineData(null, typeof(ArgumentNullException), "code")]
+    [InlineData("", typeof(ArgumentOutOfRangeException), "code")]
+    [InlineData("abcdefghijklmnopqrstuvwxyzabcdefg", typeof(ArgumentOutOfRangeException), "code")]
+    [InlineData("a-b", typeof(ArgumentOutOfRangeException), "value")]
+    [InlineData("caf\u00e9", typeof(FormatException), null)]
+    public void Alphabetic_code_constructors_reject_invalid_text(string? code, Type exceptionType, string? parameterName)
+    {
+        Exception[] errors =
+        [
+            Assert.Throws(exceptionType, () => new AlphaCode(code!)),
+            Assert.Throws(exceptionType, () => new AlphaNumericCode(code!)),
+        ];
+
+        Assert.All(errors, error => Assert.Equal(parameterName, (error as ArgumentException)?.ParamName));
+    }
+
+#pragma warning disable CS0618 // UriPath is obsolete, and must work until it is removed.
+    [Theory]
+    [InlineData("", "", "", "", "")]
+    [InlineData("a", "", "", "", "a")]
+    [InlineData("", "a", "", "b", "a/b")]
+    [InlineData("a", "", "b", "", "a/b")]
+    [InlineData("a", "b", "", "c", "a/b/c")]
+    [InlineData("a/b", "c", "d/e", "f", "a/b/c/d/e/f")]
+    public void UriPath_Append_skips_empty_parts(string path, string path1, string path2, string path3, string expected)
+    {
+        var start = new UriPath(path);
+
+        Assert.Equal(expected, start.Append(new(path1), new(path2), new(path3)).ToString());
+        Assert.Equal(expected, start.Append(new UriPath(path1), new UriPath(path2)).Append(new UriPath(path3)).ToString());
+        Assert.Equal(expected, start.Append(new UriPath(path1)).Append(new UriPath(path2), new UriPath(path3)).ToString());
+    }
+
+    [Fact]
+    public void UriPath_Append_enforces_the_combined_length_including_separators()
+    {
+        var start = new UriPath(new string('x', UriPath.MaxLength - 7));
+        var one = new UriPath("a");
+        var two = new UriPath("bb");
+
+        Assert.Equal(UriPath.MaxLength, start.Append(two, one, one).Length);
+        Assert.Equal("value", Assert.Throws<ArgumentOutOfRangeException>(() => start.Append(two, two, one)).ParamName);
+        Assert.Equal("value", Assert.Throws<ArgumentOutOfRangeException>(() => start.Append(two, start)).ParamName);
+    }
+#pragma warning restore CS0618
+
     [Fact]
     public void UriAsciiPath_Subpath_RejectsExposedDotSegment()
     {
@@ -158,6 +205,30 @@ public class ValuesRegressionTests
 #pragma warning disable CS0618
         Assert.False(UriPath.Empty.Equals((string?)null));
 #pragma warning restore CS0618
+    }
+
+    [Theory]
+    [InlineData(null, "Ab")]
+    [InlineData("", "Ab")]
+    [InlineData("L", "ab")]
+    [InlineData("u", "AB")]
+    public void ToString_OnAsciiValues_UsesTheFormat(string? format, string expected)
+    {
+        Assert.Equal(expected, AlphaCode.ParseInvariant("Ab").ToString(format, null));
+        Assert.Equal(expected, AlphaNumericCode.ParseInvariant("Ab").ToString(format, null));
+        Assert.Equal(expected, Tag.ParseInvariant("Ab").ToString(format, null));
+        Assert.Equal(expected, UriAsciiPath.ParseInvariant("Ab").ToString(format, null));
+        Assert.Equal(format == "u" ? "AB" : "ab", UriSlug.ParseInvariant("ab").ToString(format, null));
+    }
+
+    [Fact]
+    public void ToString_OnAsciiValues_RejectsAnUnknownFormat()
+    {
+        _ = Assert.Throws<FormatException>(() => AlphaCode.ParseInvariant("Ab").ToString("X", null));
+        _ = Assert.Throws<FormatException>(() => AlphaNumericCode.ParseInvariant("Ab").ToString("X", null));
+        _ = Assert.Throws<FormatException>(() => Tag.ParseInvariant("Ab").ToString("X", null));
+        _ = Assert.Throws<FormatException>(() => UriAsciiPath.Empty.ToString("X", null));
+        _ = Assert.Throws<FormatException>(() => UriSlug.Empty.ToString("X", null));
     }
 
     [Fact]

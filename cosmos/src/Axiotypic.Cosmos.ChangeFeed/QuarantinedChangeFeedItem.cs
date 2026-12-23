@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -11,7 +12,7 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 
 /// <summary>
 /// The record of a change feed item that could not be processed. It is stored <b>before</b> the batch
-/// that delivered the item is acknowledged.
+/// that delivered the item is checkpointed.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -19,8 +20,9 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// delivered again maps to the record it already has.
 /// </para>
 /// <para>
-/// A record normally holds the whole source document. Protect the quarantine container as you would
-/// the source container. A record is kept until something deletes it, unless
+/// A record normally holds the whole source document, and it holds the messages of the exceptions that the
+/// item processor threw. Protect the quarantine container as you would the source container. A record is
+/// kept until something deletes it, unless
 /// <see cref="ChangeFeedHostOptions.QuarantineTimeToLive"/> is set.
 /// </para>
 /// </remarks>
@@ -82,19 +84,20 @@ public sealed class QuarantinedChangeFeedItem
     public required ChangeFeedItemProvenance Source { get; init; }
 
     /// <summary>
-    /// Gets why the item was quarantined.
+    /// Gets why the item was quarantined. After a failed attempt, it is the message of the last exception, up
+    /// to 1,024 characters.
     /// </summary>
     [JsonPropertyName("reason")]
     public required string Reason { get; init; }
 
     /// <summary>
-    /// Gets when the first attempt failed.
+    /// Gets when the first attempt failed, or when the item was quarantined if there was no attempt.
     /// </summary>
     [JsonPropertyName("first_failure")]
     public required DateTimeOffset FirstFailure { get; init; }
 
     /// <summary>
-    /// Gets when the last attempt failed.
+    /// Gets when the last attempt failed, or when the item was quarantined if there was no attempt.
     /// </summary>
     [JsonPropertyName("last_failure")]
     public required DateTimeOffset LastFailure { get; init; }
@@ -106,8 +109,8 @@ public sealed class QuarantinedChangeFeedItem
     public required DateTimeOffset Quarantined { get; init; }
 
     /// <summary>
-    /// Gets every attempt made to process the item. It is empty for an item with no usable id, which is
-    /// quarantined without an attempt.
+    /// Gets every attempt to process the item in the delivery that quarantined it. It is empty for an item
+    /// with no usable id, which is quarantined without an attempt.
     /// </summary>
     [JsonPropertyName("attempts")]
     public required IReadOnlyList<ChangeFeedProcessingAttempt> Attempts { get; init; }
@@ -134,7 +137,8 @@ public sealed class QuarantinedChangeFeedItem
     /// <see cref="Document"/> is not.
     /// </summary>
     /// <remarks>
-    /// It shows whether a record with the same id holds the same source document.
+    /// It shows whether a record with the same id holds the same source document. It leaves out <c>_lsn</c>, which
+    /// the change feed adds to the document.
     /// </remarks>
     [JsonPropertyName("document_sha256")]
     public string? DocumentHash { get; init; }
@@ -177,27 +181,77 @@ public sealed class QuarantinedChangeFeedItem
             SHA256.HashData(Encoding.UTF8.GetBytes(
                 LengthPrefixed(processorName, provenance.Id, provenance.ETag ?? string.Empty))));
 
-        var prefix = Sanitize(processorName);
-
-        if (prefix.Length > MaxPrefixLength)
-        {
-            var length = MaxPrefixLength;
-
-            if (char.IsHighSurrogate(prefix[length - 1]) && char.IsLowSurrogate(prefix[length]))
-            {
-                length--;
-            }
-
-            prefix = prefix[..length];
-        }
+        var prefix = Sanitize(processorName).Truncate(MaxPrefixLength);
 
         return string.Create(CultureInfo.InvariantCulture, $"{prefix}-{hash}");
     }
 
+    /// <summary>
+    /// Hashes the text of <paramref name="document"/> as it would be without its <c>_lsn</c> property.
+    /// </summary>
     internal static string ComputeDocumentHash(JsonElement document)
     {
-        var raw = document.ValueKind == JsonValueKind.Undefined ? string.Empty : document.GetRawText();
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
+        var json = document.ValueKind == JsonValueKind.Undefined ? [] : JsonMarshal.GetRawUtf8Value(document);
+
+        if (document.ValueKind != JsonValueKind.Object)
+        {
+            return Convert.ToHexStringLower(SHA256.HashData(json));
+        }
+
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+
+        // The text before this has been hashed or left out.
+        var next = 0;
+        var previousEnd = 0;
+        var afterAnother = false;
+
+        foreach (var property in document.EnumerateObject())
+        {
+            var value = JsonMarshal.GetRawUtf8Value(property.Value);
+            _ = json.Overlaps(value, out var valueStart);
+            var end = valueStart + value.Length;
+
+            if (IsSequenceNumber(property))
+            {
+                // Leaves out the comma before the property as well, if another property is before it.
+                if (afterAnother)
+                {
+                    hash.AppendData(json[next..previousEnd]);
+                }
+                else if (next == 0)
+                {
+                    hash.AppendData(json[..json.IndexOf((byte)'"')]);
+                }
+
+                next = end;
+            }
+            else
+            {
+                // Otherwise leaves out the comma after it, up to the quote that starts this property's name.
+                if (!afterAnother && next > 0)
+                {
+                    next += json[next..].IndexOf((byte)'"');
+                }
+
+                afterAnother = true;
+            }
+
+            previousEnd = end;
+        }
+
+        hash.AppendData(json[next..]);
+
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="property"/> of a delivered document is <c>_lsn</c>, the sequence number that the
+    /// change feed adds. It is not part of the source document, whose version the ETag identifies.
+    /// </summary>
+    internal static bool IsSequenceNumber(JsonProperty property)
+    {
+        // Compared without decoding it, which can throw.
+        return JsonMarshal.GetRawUtf8PropertyName(property).SequenceEqual("_lsn"u8);
     }
 
     // The lengths keep the hashed text unambiguous. Without them ("ab", "c") and ("a", "bc") would be equal.

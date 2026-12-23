@@ -27,8 +27,9 @@ public interface IChangeFeedItemProcessor
     /// Processes <paramref name="item"/>, or throws.
     /// </summary>
     /// <param name="item">The item to process.</param>
-    /// <param name="cancellationToken">Canceled when the host shuts down. Cancellation is not a failure:
-    /// the batch is not checkpointed, and is delivered again after a restart.</param>
+    /// <param name="cancellationToken">Canceled when the host shuts down or loses the lease to another instance.
+    /// Whether the implementation then returns or throws, the batch is not checkpointed, and its items are delivered
+    /// again. That does not count as a failure.</param>
     /// <returns>A task that completes when the item has been processed.</returns>
     ValueTask ProcessAsync(ChangeFeedItem item, CancellationToken cancellationToken);
 }

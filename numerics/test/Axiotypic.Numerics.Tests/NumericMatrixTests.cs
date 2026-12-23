@@ -31,6 +31,27 @@ public class NumericMatrixTests
     }
 
     [Fact]
+    public void RowsOfUnequalLength_AreRejectedBeforeTheMatrixIsAllocated()
+    {
+        const int Length = 2_048;
+        foreach (var second in new int[]?[] { [], null })
+        {
+            var rows = new int[Length][];
+            rows[0] = new int[Length];
+            rows[1] = second!;
+
+            var before = AllocationCounter.Start();
+            var error = Record.Exception(() => new NumericMatrix<int>(rows));
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.Equal("data", Assert.IsType<ArgumentException>(error).ParamName);
+
+            // The matrix would take 16 MB.
+            Assert.InRange(allocated, 0, 1 << 20);
+        }
+    }
+
+    [Fact]
     public void Can_init_with_span()
     {
         Span<int> s = [1, 2, 3, 4, 5, 6];

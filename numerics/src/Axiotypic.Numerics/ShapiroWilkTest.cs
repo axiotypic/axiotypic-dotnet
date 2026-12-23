@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
@@ -38,23 +37,16 @@ public static class ShapiroWilkTest
             return ThreeValues(sample, center);
         }
 
-        var values = ArrayPool<double>.Shared.Rent(n);
-        try
+        using var buffer = new PooledBuffer<double>(n);
+        var sorted = buffer.Values;
+        for (var i = 0; i < n; i++)
         {
-            var sorted = values.AsSpan(0, n);
-            for (var i = 0; i < n; i++)
-            {
-                sorted[i] = center.GetValue(sample[i]);
-            }
+            sorted[i] = center.GetValue(sample[i]);
+        }
 
-            sorted.Sort();
-            var statistic = GetStatistic(sorted, center.MeanOffset);
-            return new ShapiroWilkTestResult { Statistic = statistic, PValue = GetProbability(statistic, n) };
-        }
-        finally
-        {
-            ArrayPool<double>.Shared.Return(values);
-        }
+        sorted.Sort();
+        var statistic = GetStatistic(sorted, center.MeanOffset);
+        return new ShapiroWilkTestResult { Statistic = statistic, PValue = GetProbability(statistic, n) };
     }
 
     /// <summary>Tests a rank-one sample for normality.</summary>
@@ -107,31 +99,24 @@ public static class ShapiroWilkTest
     private static double GetStatistic(ReadOnlySpan<double> sorted, double mean)
     {
         var n = sorted.Length;
-        var rented = ArrayPool<double>.Shared.Rent(n / 2);
-        try
+        using var buffer = new PooledBuffer<double>(n / 2);
+        var weights = buffer.Values;
+        GetWeights(n, weights);
+        var projection = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        for (var i = 0; i < weights.Length; i++)
         {
-            var weights = rented.AsSpan(0, n / 2);
-            GetWeights(n, weights);
-            var projection = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
-            for (var i = 0; i < weights.Length; i++)
-            {
-                projection.Add(weights[i] * (sorted[n - 1 - i] - sorted[i]));
-            }
-
-            var squares = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
-            foreach (var value in sorted)
-            {
-                var deviation = value - mean;
-                squares.Add(deviation * deviation);
-            }
-
-            var sum = projection.GetSum();
-            return Math.Min(1.0, sum * sum / squares.GetSum());
+            projection.Add(weights[i] * (sorted[n - 1 - i] - sorted[i]));
         }
-        finally
+
+        var squares = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        foreach (var value in sorted)
         {
-            ArrayPool<double>.Shared.Return(rented);
+            var deviation = value - mean;
+            squares.Add(deviation * deviation);
         }
+
+        var sum = projection.GetSum();
+        return Math.Min(1.0, sum * sum / squares.GetSum());
     }
 
     private static void GetWeights(int n, Span<double> weights)

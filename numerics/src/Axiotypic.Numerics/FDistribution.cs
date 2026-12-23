@@ -5,7 +5,7 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// The F distribution, which the ratio of the variances of two independent normal samples follows when the populations
-/// have equal variances. The degrees of freedom are one less each sample's size.
+/// have equal variances. The degrees of freedom are one less than each sample's size.
 /// </summary>
 public sealed class FDistribution : ContinuousDistribution
 {

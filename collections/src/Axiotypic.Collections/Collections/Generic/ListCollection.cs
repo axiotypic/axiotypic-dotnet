@@ -14,7 +14,7 @@ namespace Axiotypic.Collections.Generic;
 public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
 {
     /// <summary>
-    /// An empty <see cref="ListCollection{T}"/>.
+    /// An empty <see cref="ListCollection{T}"/> that every caller shares and that rejects changes.
     /// </summary>
     public static readonly ListCollection<T> Empty = new([], isReadOnly: true);
 
@@ -35,10 +35,8 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <param name="count">The initial capacity of the underlying list.</param>
     public ListCollection(int count)
     {
-#pragma warning disable IDE0028 // Simplify collection initialization
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
         _items = new(count);
-#pragma warning restore IDE0028 // Simplify collection initialization
-
     }
 
     /// <summary>
@@ -47,12 +45,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <param name="collection">The sequence whose elements are copied to the new collection.</param>
     public ListCollection(IEnumerable<T> collection)
     {
-#pragma warning disable IDE0028 // Simplify collection initialization
-#pragma warning disable IDE0306 // Simplify collection initialization
         _items = new(collection);
-#pragma warning restore IDE0306 // Simplify collection initialization
-#pragma warning restore IDE0028 // Simplify collection initialization
-
     }
 
     /// <summary>
@@ -80,7 +73,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
         get => _items[index];
         set
         {
-            EnsureNotReadOnly();
+            ReadOnlyGuard.ThrowIf(_isReadOnly);
             _items[index] = value;
         }
     }
@@ -109,7 +102,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
         get => this[index];
         set
         {
-            EnsureNotReadOnly();
+            ReadOnlyGuard.ThrowIf(_isReadOnly);
             ((IList)_items)[index] = value;
         }
     }
@@ -117,7 +110,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <inheritdoc/>
     public void Add(T item)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _items.Add(item);
     }
 
@@ -127,7 +120,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <param name="collection">The sequence whose elements should be added.</param>
     public void AddRange(IEnumerable<T> collection)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _items.AddRange(collection);
     }
 
@@ -185,7 +178,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <inheritdoc/>
     public void Clear()
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _items.Clear();
     }
 
@@ -218,16 +211,8 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <returns>The new capacity of the underlying list.</returns>
     public int EnsureCapacity(int capacity)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return _items.EnsureCapacity(capacity);
-    }
-
-    private void EnsureNotReadOnly()
-    {
-        if (IsReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot set values in a read only collection.");
-        }
     }
 
     /// <summary>
@@ -291,9 +276,8 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// </summary>
     public ListCollection<T> FindAll(Predicate<T> match)
     {
-#pragma warning disable IDE0028 // Simplify collection initialization
+        // The new collection wraps this list. A collection expression would copy it.
         return new(_items.FindAll(match));
-#pragma warning restore IDE0028 // Simplify collection initialization
     }
 
     /// <summary>
@@ -327,7 +311,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <inheritdoc/>
     public void Insert(int index, T item)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _items.Insert(index, item);
     }
 
@@ -336,7 +320,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// </summary>
     public void InsertRange(int index, IEnumerable<T> collection)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
 
         // List<T> can insert itself, but not a wrapper that reads from it while it opens the gap.
         var source = collection is ListCollection<T> other && ReferenceEquals(other._items, _items) ? _items : collection;
@@ -370,7 +354,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <inheritdoc/>
     public bool Remove(T item)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return _items.Remove(item);
     }
 
@@ -380,14 +364,14 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <returns>The number of elements removed.</returns>
     public int RemoveAll(Predicate<T> match)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return _items.RemoveAll(match);
     }
 
     /// <inheritdoc/>
     public void RemoveAt(int index)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _items.RemoveAt(index);
     }
 
@@ -398,7 +382,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <param name="count">The number of elements to remove.</param>
     public void RemoveRange(int index, int count)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _items.RemoveRange(index, count);
     }
 
@@ -415,7 +399,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// </summary>
     public void Reverse(int index, int count)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _items.Reverse(index, count);
     }
 
@@ -426,9 +410,10 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <param name="length">The number of elements in the range.</param>
     public ListCollection<T> Slice(int start, int length)
     {
-#pragma warning disable IDE0028 // Simplify collection initialization
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        // The new collection wraps this list. A collection expression would copy it.
         return new(_items.GetRange(start, length));
-#pragma warning restore IDE0028 // Simplify collection initialization
     }
 
     /// <summary>
@@ -452,7 +437,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// </summary>
     public void Sort(int index, int count, IComparer<T>? comparer)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _items.Sort(index, count, comparer);
     }
 
@@ -461,7 +446,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// </summary>
     public void Sort(Comparison<T> comparison)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _items.Sort(comparison);
     }
 
@@ -488,7 +473,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
 
     int IList.Add(object? value)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return ((IList)_items).Add(value);
     }
 
@@ -498,13 +483,13 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
 
     void IList.Insert(int index, object? value)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         ((IList)_items).Insert(index, value);
     }
 
     void IList.Remove(object? value)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         ((IList)_items).Remove(value);
     }
 

@@ -67,6 +67,30 @@ public class ValueDictionaryTests
     }
 
     [Fact]
+    public void Copies_AreIndependentAndUseTheDefaultComparer()
+    {
+        var ignoreCase = new ReadOnlyValueDictionary<string, int>([new("a", 1)], StringComparer.OrdinalIgnoreCase);
+        var original = new ValueDictionary<string, int> { ["a"] = 1 };
+
+        Assert.All(
+            [
+                new ValueDictionary<string, int>(original),
+                new ValueDictionary<string, int>(original.AsEnumerable()),
+                new ValueDictionary<string, int>(ignoreCase),
+                new ValueDictionary<string, int>(ignoreCase.AsEnumerable()),
+                new ValueDictionary<string, int>(new Dictionary<string, int>(ignoreCase, StringComparer.OrdinalIgnoreCase)),
+            ],
+            copy =>
+            {
+                Assert.Equal(original, copy);
+                Assert.False(copy.ContainsKey("A"));
+                copy["a"] = 2;
+                Assert.Equal(1, original["a"]);
+                Assert.Equal(1, ignoreCase["a"]);
+            });
+    }
+
+    [Fact]
     public void Serialize_deserialize()
     {
         var d1 = new ValueDictionary<int, string>(

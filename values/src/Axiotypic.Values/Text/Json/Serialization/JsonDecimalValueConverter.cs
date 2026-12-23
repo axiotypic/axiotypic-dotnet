@@ -16,10 +16,7 @@ public class JsonDecimalValueConverter<TValue> : JsonConverter<TValue>
     /// <inheritdoc/>
     public override TValue Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        var val = reader.GetDecimal();
-        return TValue.TryFromValue(val, out var result)
-            ? result
-            : throw new JsonException($"Invalid {typeof(TValue).Name} value.");
+        return JsonNumberValue.Create<TValue, decimal>(reader.GetDecimal());
     }
 
     /// <inheritdoc/>

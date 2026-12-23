@@ -247,6 +247,7 @@ words:
   - neumaier
   - nfev
   - nfkc
+  - nocedal
   - nologo
   - nonblank
   - nonconstant
@@ -258,6 +259,7 @@ words:
   - nonlinear
   - nonnegative
   - nonpositive
+  - nonsingular
   - nonstationary
   - nonstiff
   - nonterminal
@@ -345,6 +347,7 @@ words:
   - shadda
   - shampine
   - shellcheck
+  - significands
   - skia
   - slnf
   - slnx

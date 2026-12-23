@@ -5,7 +5,6 @@ using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Hashing;
 using Axiotypic.Values.Text.Json.Serialization;
-using CommunityToolkit.HighPerformance.Buffers;
 
 namespace Axiotypic.Values;
 
@@ -54,7 +53,7 @@ public readonly partial struct Label : IComparableValue<Label, CharSequence>, IR
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         EnsureIsValidValue(label);
-        _value = LabelStringPool.Shared.GetOrAdd(label);
+        _value = label;
     }
 
     /// <summary>
@@ -70,7 +69,7 @@ public readonly partial struct Label : IComparableValue<Label, CharSequence>, IR
             ThrowHelper.ThrowArgumentOutOfRangeException(nameof(label));
         }
 
-        _value = LabelStringPool.Shared.GetOrAdd(label);
+        _value = label.ToString();
     }
 
     /// <summary>
@@ -131,11 +130,11 @@ public readonly partial struct Label : IComparableValue<Label, CharSequence>, IR
     }
 
     /// <summary>
-    /// Returns a pooled <see cref="string"/> instance equal to <paramref name="value"/>.
+    /// Returns a <see cref="string"/> equal to <paramref name="value"/>.
     /// </summary>
     public static string GetString(ReadOnlySpan<char> value)
     {
-        return LabelStringPool.Shared.GetOrAdd(value);
+        return value.ToString();
     }
 
     /// <summary>
@@ -187,9 +186,4 @@ public readonly partial struct Label : IComparableValue<Label, CharSequence>, IR
     }
 
 #pragma warning restore CA2225 // Operator overloads have named alternates
-
-    private static class LabelStringPool
-    {
-        public static readonly StringPool Shared = new(512);
-    }
 }

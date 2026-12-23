@@ -60,8 +60,8 @@ public interface IReadOnlySeries
     Type ItemType { get; }
 
     /// <summary>
-    /// Returns the element at <paramref name="index"/> boxed into a
-    /// type-erased <see cref="SeriesValue"/>.
+    /// Gets the element at <paramref name="index"/> as a <see cref="SeriesValue"/>. A <see cref="decimal"/> or 128-bit
+    /// integer is boxed.
     /// </summary>
     /// <param name="index">Zero-based element index.</param>
     SeriesValue GetValue(int index);

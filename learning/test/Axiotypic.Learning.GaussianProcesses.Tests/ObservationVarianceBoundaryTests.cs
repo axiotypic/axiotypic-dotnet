@@ -103,6 +103,18 @@ public sealed class ObservationVarianceBoundaryTests
         Assert.Throws<OverflowException>(() => overflow.PredictObservations(query));
     }
 
+    [Theory]
+    [InlineData(484)]
+    [InlineData(0)]
+    [InlineData(-400)]
+    public void AnyPosteriorReductionBringsAnObservationBelowTheOverflowMidpoint(int exponent)
+    {
+        // The prior of 2^970 and the noise add up to the midpoint, which rounds to infinity.
+        // Training at 2^exponent takes away about 2^(2 × exponent - 54).
+        var model = Fit(Kernels.Linear(1), double.MaxValue, Row(Math.ScaleB(1, exponent)));
+        Assert.Equal(double.MaxValue, model.PredictObservations(Row(Small)).Variance[0]);
+    }
+
     private static ExactGaussianProcessModel Fit(Kernel kernel, double noise, Tensor<double> train) =>
         GaussianProcess.Exact(kernel, noise).Fit(train, [0], cancellationToken: TestContext.Current.CancellationToken);
 

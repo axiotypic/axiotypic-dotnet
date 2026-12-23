@@ -9,6 +9,7 @@ namespace Axiotypic.Numerics;
 /// The compensated sums of least-squares refinement and evaluation for several rows or columns at once, one
 /// per vector lane. Each lane adds the same values in the same order as <see cref="FloatingPointSummation{T}"/>
 /// with <see cref="SummationCompensation.KahanBabushkaNeumaier"/>, so the bits do not depend on the vector width.
+/// The inputs are scaled so that no sum overflows.
 /// </summary>
 internal static class LeastSquaresLanes
 {
@@ -106,7 +107,7 @@ internal static class LeastSquaresLanes
             var (sum, correction) = Accumulate<TVector, TLanes>(design, columns, i, weights,
                 TLanes.Load(response.Slice(i, count)));
             var high = TLanes.Add(sum, correction);
-            Add<TVector, TLanes>(ref sum, ref correction, TLanes.Negate(high));
+            CompensatedLanes.Add<TVector, TLanes>(ref sum, ref correction, TLanes.Negate(high));
             TLanes.Store(high, highs);
             TLanes.Store(TLanes.Add(sum, correction), lows);
             // The gradient takes the rows in order.
@@ -133,10 +134,10 @@ internal static class LeastSquaresLanes
             var sum = TLanes.Load(sums.Slice(j, count));
             var correction = TLanes.Load(corrections.Slice(j, count));
             var product = TLanes.Multiply(row, highs);
-            Add<TVector, TLanes>(ref sum, ref correction, product);
-            Add<TVector, TLanes>(ref sum, ref correction,
+            CompensatedLanes.Add<TVector, TLanes>(ref sum, ref correction, product);
+            CompensatedLanes.Add<TVector, TLanes>(ref sum, ref correction,
                 TLanes.FusedMultiplyAdd(row, highs, TLanes.Negate(product)));
-            Add<TVector, TLanes>(ref sum, ref correction, TLanes.Multiply(row, lows));
+            CompensatedLanes.Add<TVector, TLanes>(ref sum, ref correction, TLanes.Multiply(row, lows));
             TLanes.Store(sum, sums.Slice(j, count));
             TLanes.Store(correction, corrections.Slice(j, count));
         }
@@ -153,12 +154,12 @@ internal static class LeastSquaresLanes
         {
             var (sum, correction) = Accumulate<TVector, TLanes>(design, columns, i, weights, TLanes.Zero);
             var (residual, residualCorrection) = (sum, correction);
-            Add<TVector, TLanes>(ref residual, ref residualCorrection, TLanes.Load(response.Slice(i, count)));
+            CompensatedLanes.Add<TVector, TLanes>(ref residual, ref residualCorrection, TLanes.Load(response.Slice(i, count)));
             TLanes.Store(TLanes.Add(residual, residualCorrection), residuals.Slice(i, count));
             var (model, modelCorrection) = (sum, correction);
-            Add<TVector, TLanes>(ref model, ref modelCorrection, TLanes.Create(mean));
+            CompensatedLanes.Add<TVector, TLanes>(ref model, ref modelCorrection, TLanes.Create(mean));
             TLanes.Store(TLanes.Negate(TLanes.Add(model, modelCorrection)), models.Slice(i, count));
-            Add<TVector, TLanes>(ref sum, ref correction, TLanes.Create(-origin));
+            CompensatedLanes.Add<TVector, TLanes>(ref sum, ref correction, TLanes.Create(-origin));
             TLanes.Store(TLanes.Negate(TLanes.Add(sum, correction)), fitted.Slice(i, count));
         }
 
@@ -172,45 +173,26 @@ internal static class LeastSquaresLanes
         where TVector : struct where TLanes : IDoubleLanes<TVector>
     {
         TVector sum = TLanes.Zero, correction = TLanes.Zero;
-        Add<TVector, TLanes>(ref sum, ref correction, values);
-        Add<TVector, TLanes>(ref sum, ref correction, TLanes.Zero);
+        CompensatedLanes.Add<TVector, TLanes>(ref sum, ref correction, values);
+        CompensatedLanes.Add<TVector, TLanes>(ref sum, ref correction, TLanes.Zero);
         for (var j = 0; j < columns; j++)
         {
             var entries = TLanes.Gather(design, first * columns + j, columns);
             var weight = TLanes.Create(weights[j]);
             var product = TLanes.Multiply(entries, weight);
-            Add<TVector, TLanes>(ref sum, ref correction, TLanes.Negate(product));
-            Add<TVector, TLanes>(ref sum, ref correction,
+            CompensatedLanes.Add<TVector, TLanes>(ref sum, ref correction, TLanes.Negate(product));
+            CompensatedLanes.Add<TVector, TLanes>(ref sum, ref correction,
                 TLanes.FusedMultiplyAdd(TLanes.Negate(entries), weight, product));
         }
 
         return (sum, correction);
     }
 
-    // The step of FloatingPointSummation with Kahan–Babuška–Neumaier compensation in each lane.
-    private static void Add<TVector, TLanes>(ref TVector sum, ref TVector correction, TVector value)
-        where TVector : struct where TLanes : IDoubleLanes<TVector>
-    {
-        var next = TLanes.Add(sum, value);
-        var error = TLanes.ConditionalSelect(TLanes.GreaterThanOrEqual(TLanes.Abs(sum), TLanes.Abs(value)),
-            TLanes.Add(TLanes.Subtract(sum, next), value), TLanes.Add(TLanes.Subtract(value, next), sum));
-        // A nonfinite sum discards the correction, which would otherwise become NaN.
-        correction = TLanes.ConditionalSelect(TLanes.IsFinite(next), TLanes.Add(correction, error), TLanes.Zero);
-        sum = next;
-    }
-
-    // The same step for one sum.
+    // The step of CompensatedLanes.Add for one sum.
     private static void Add(ref double sum, ref double correction, double value)
     {
         var next = sum + value;
-        if (!double.IsFinite(next))
-        {
-            sum = next;
-            correction = 0;
-            return;
-        }
-
-        correction += Math.Abs(sum) >= Math.Abs(value) ? (sum - next) + value : (value - next) + sum;
+        correction += FloatingPointSummation<double>.RoundingError(sum, value, next);
         sum = next;
     }
 }

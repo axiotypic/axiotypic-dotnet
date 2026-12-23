@@ -89,9 +89,11 @@ Each occurrence records the index of the event in `Events`, its time and a
 snapshot of the state. Direction refers to the order in which the solver
 visits the endpoints, including during backward integration. Undirected
 initial zeros count immediately. A directed initial zero needs the first
-accepted step to establish its direction. A shared endpoint zero counts on
-arrival only. Events are reported in integration order through the first
-terminal time, with equal times ordered by declaration.
+accepted step to establish its direction. If that step passes a second zero,
+the event can be reported at the initial time with the wrong direction. Use
+a small `InitialStep` or `MaxStep` to avoid that. A shared endpoint zero
+counts on arrival only. Events are reported in integration order through the
+first terminal time, with equal times ordered by declaration.
 
 Use continuous event functions. The solver checks the endpoints of each
 accepted step and refines a bracket on the dense polynomial using
@@ -165,6 +167,7 @@ The solution can be sampled concurrently with independent destinations.
 At extreme magnitudes an interpolated value can overflow even when both
 endpoints are finite.
 
+Dense output keeps about 48 bytes per component for each accepted step.
 Set `DenseOutput = false` to discard each step's polynomial after locating
 events. Only the initial and final times can then be queried. The solver
 still stores a state snapshot for each event it records.

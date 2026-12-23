@@ -55,8 +55,8 @@ public sealed record Notification : INotification
     /// <param name="code">The diagnostic code.</param>
     /// <exception cref="JsonException">A value is missing or invalid.</exception>
     /// <remarks>
-    /// Public because source-generated metadata cannot call a private constructor. Checking here rather than in a
-    /// converter keeps the type of the message in generated JSON schemas.
+    /// Public because metadata generated in another assembly cannot call a private constructor. Checking here rather
+    /// than in a converter keeps the type of the message in generated JSON schemas.
     /// </remarks>
     [JsonConstructor]
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -101,13 +101,13 @@ public sealed record Notification : INotification
         init => field = CheckMessage(value, nameof(value));
     }
 
-    /// <summary>The request field this notification describes, when applicable.</summary>
+    /// <summary>Gets the input field that this notification is about, or <see langword="null"/>.</summary>
     [JsonPropertyName("field")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Field { get; init; }
 
     /// <summary>
-    /// Returns a string of the form <c>"{Level} ({Code}): {Message}"</c>.
+    /// Returns a string of the form <c>"{Level} ({Code}): {Message}"</c>, without the <see cref="Field"/>.
     /// </summary>
     public override string ToString()
     {

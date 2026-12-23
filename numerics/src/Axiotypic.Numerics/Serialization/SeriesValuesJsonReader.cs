@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Text.Json;
 using Axiotypic.Collections.Memory;
@@ -32,28 +33,9 @@ public static class SeriesValuesJsonReader
         var seenDataType = false;
         var seenLength = false;
         var seenValues = false;
-        var completed = false;
 
-        while (reader.Read())
+        while (TryReadPropertyName(ref reader, out var property))
         {
-            if (reader.TokenType == JsonTokenType.EndObject)
-            {
-                completed = true;
-                break;
-            }
-
-            if (reader.TokenType == JsonTokenType.Comment)
-            {
-                continue;
-            }
-
-            if (reader.TokenType != JsonTokenType.PropertyName)
-            {
-                throw new JsonException("Expected property name");
-            }
-
-            var property = reader.GetSchemaName();
-
             if (property == NumericsPropertyNames.DataType)
             {
                 if (seenDataType)
@@ -110,11 +92,6 @@ public static class SeriesValuesJsonReader
             }
         }
 
-        if (!completed)
-        {
-            throw new JsonException("Expected end of object");
-        }
-
         if (series is null)
         {
             throw new JsonException("Series values must be specified");
@@ -147,6 +124,31 @@ public static class SeriesValuesJsonReader
                 $"Length must be less than or equal to {SeriesJsonConstants.MaximumSerializedLength}"),
             _ => length,
         };
+    }
+
+    /// <summary>Moves to the next property name, or returns <see langword="false"/> at the end of the object.</summary>
+    /// <exception cref="JsonException">The JSON ends first, or the next token is not a short, printable property name.</exception>
+    internal static bool TryReadPropertyName(ref Utf8JsonReader reader, [NotNullWhen(true)] out string? name)
+    {
+        name = null;
+
+        if (!ReadSkippingComments(ref reader))
+        {
+            throw new JsonException("Expected end of object");
+        }
+
+        if (reader.TokenType == JsonTokenType.EndObject)
+        {
+            return false;
+        }
+
+        if (reader.TokenType != JsonTokenType.PropertyName)
+        {
+            throw new JsonException("Expected property name");
+        }
+
+        name = reader.GetSchemaName();
+        return true;
     }
 
     internal static bool ReadSkippingComments(ref Utf8JsonReader reader)
@@ -236,6 +238,16 @@ public static class SeriesValuesJsonReader
     }
 
     /// <summary>Reads a non-NA numeric series of <typeparamref name="T"/> from <paramref name="reader"/>.</summary>
+    /// <typeparam name="T">
+    /// The number type. It can be a 128-bit integer, although the writers and <see cref="ReadValues"/> refuse one.
+    /// </typeparam>
+    /// <param name="reader">The reader, on the start of the array of values.</param>
+    /// <param name="length">The number of values that the array must have, or -1 if it is not known.</param>
+    /// <param name="format">The only format, <see cref="SeriesJsonFormat.Default"/>.</param>
+    /// <exception cref="JsonException">
+    /// The JSON is not an array of valid values, or <paramref name="length"/> is wrong, below -1 or above the limit.
+    /// </exception>
+    /// <exception cref="NotSupportedException"><paramref name="format"/> is another format.</exception>
     public static Series<T> ReadNumberValues<T>(
         ref Utf8JsonReader reader,
         int length,
@@ -246,6 +258,8 @@ public static class SeriesValuesJsonReader
     }
 
     /// <summary>Reads an NA-aware numeric series of <typeparamref name="TSelf"/> over <typeparamref name="T"/> from <paramref name="reader"/>.</summary>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/param"/>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/exception"/>
     public static Series<TSelf> ReadNaNumberValues<TSelf, T>(
         ref Utf8JsonReader reader,
         int length,
@@ -257,6 +271,8 @@ public static class SeriesValuesJsonReader
     }
 
     /// <summary>Reads a series of <see cref="string"/> from <paramref name="reader"/>.</summary>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/param"/>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/exception"/>
     public static Series<string> ReadStringValues(
         ref Utf8JsonReader reader,
         int length,
@@ -266,6 +282,8 @@ public static class SeriesValuesJsonReader
     }
 
     /// <summary>Reads an NA-aware series of <see cref="NaValue{T}"/> over <see cref="string"/> from <paramref name="reader"/>.</summary>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/param"/>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/exception"/>
     public static Series<NaValue<string>> ReadNaStringValues(
         ref Utf8JsonReader reader,
         int length,
@@ -275,6 +293,8 @@ public static class SeriesValuesJsonReader
     }
 
     /// <summary>Reads a series of <see cref="DateTime"/> from <paramref name="reader"/>.</summary>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/param"/>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/exception"/>
     public static Series<DateTime> ReadDateTimeValues(
         ref Utf8JsonReader reader,
         int length,
@@ -284,6 +304,8 @@ public static class SeriesValuesJsonReader
     }
 
     /// <summary>Reads an NA-aware series of <see cref="NaValue{T}"/> over <see cref="DateTime"/> from <paramref name="reader"/>.</summary>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/param"/>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/exception"/>
     public static Series<NaValue<DateTime>> ReadNaDateTimeValues(
         ref Utf8JsonReader reader,
         int length,
@@ -293,6 +315,8 @@ public static class SeriesValuesJsonReader
     }
 
     /// <summary>Reads a series of <see cref="DateTimeOffset"/> from <paramref name="reader"/>.</summary>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/param"/>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/exception"/>
     public static Series<DateTimeOffset> ReadDateTimeOffsetValues(
         ref Utf8JsonReader reader,
         int length,
@@ -302,6 +326,8 @@ public static class SeriesValuesJsonReader
     }
 
     /// <summary>Reads an NA-aware series of <see cref="NaValue{T}"/> over <see cref="DateTimeOffset"/>.</summary>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/param"/>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/exception"/>
     public static Series<NaValue<DateTimeOffset>> ReadNaDateTimeOffsetValues(
         ref Utf8JsonReader reader,
         int length,
@@ -311,6 +337,8 @@ public static class SeriesValuesJsonReader
     }
 
     /// <summary>Reads a series of <see cref="char"/> from <paramref name="reader"/>.</summary>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/param"/>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/exception"/>
     public static Series<char> ReadCharValues(
         ref Utf8JsonReader reader,
         int length,
@@ -320,6 +348,8 @@ public static class SeriesValuesJsonReader
     }
 
     /// <summary>Reads an NA-aware series of <see cref="NaValue{T}"/> over <see cref="char"/>.</summary>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/param"/>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/exception"/>
     public static Series<NaValue<char>> ReadNaCharValues(
         ref Utf8JsonReader reader,
         int length,
@@ -329,6 +359,8 @@ public static class SeriesValuesJsonReader
     }
 
     /// <summary>Reads a series of <see cref="bool"/> from <paramref name="reader"/>.</summary>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/param"/>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/exception"/>
     public static Series<bool> ReadBooleanValues(
         ref Utf8JsonReader reader,
         int length,
@@ -338,6 +370,8 @@ public static class SeriesValuesJsonReader
     }
 
     /// <summary>Reads an NA-aware series of <see cref="NaValue{T}"/> over <see cref="bool"/>.</summary>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/param"/>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/exception"/>
     public static Series<NaValue<bool>> ReadNaBooleanValues(
         ref Utf8JsonReader reader,
         int length,

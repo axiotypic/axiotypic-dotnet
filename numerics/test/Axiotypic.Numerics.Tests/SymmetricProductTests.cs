@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
@@ -157,6 +158,72 @@ public sealed class SymmetricProductTests
             }
 
             Assert.True(double.IsNaN(result[i * (order + 1) + order]));
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(31)]
+    [InlineData(32)]
+    [InlineData(33)]
+    [InlineData(65)]
+    public void AdjacentRowsGiveTheDotProductOfEachPairExactly(int order)
+    {
+        CheckAdjacentRows<double>(order);
+        CheckAdjacentRows<float>(order);
+        CheckAdjacentRows<Half>(order);
+    }
+
+    private static void CheckAdjacentRows<T>(int order) where T : struct, IFloatingPointIeee754<T>
+    {
+        const int length = 21;
+        const int pitch = length + 2;
+        var rng = new Pcg64Dxsm(5);
+        var data = new T[order * pitch];
+        Array.Fill(data, T.NaN);
+        for (var i = 0; i < order; i++)
+        {
+            for (var k = 0; k < length; k++)
+            {
+                data[i * pitch + k] = T.CreateChecked(2 * rng.NextDouble() - 1);
+            }
+        }
+
+        var matrix = new ReadOnlyTensorSpan<T>(data, [order, length], [order == 1 ? 0 : pitch, 1]);
+        var alpha = T.CreateChecked(1.3);
+        foreach (var beta in new[] { T.Zero, T.CreateChecked(-0.7) })
+        {
+            foreach (var triangle in new[] { Triangle.Lower, Triangle.Upper })
+            {
+                // The other triangle, and with a zero scale the selected one too, holds values to ignore.
+                var result = new T[order * order];
+                Array.Fill(result, T.NaN);
+                for (var i = 0; i < order && beta != T.Zero; i++)
+                {
+                    for (var j = 0; j <= i; j++)
+                    {
+                        result[triangle == Triangle.Lower ? i * order + j : j * order + i] = T.CreateChecked(i - j);
+                    }
+                }
+
+                Matrix.SymmetricRankK(matrix, new TensorSpan<T>(result, [order, order]), alpha, beta, triangle,
+                    transpose: true);
+                for (var i = 0; i < order; i++)
+                {
+                    for (var j = 0; j <= i; j++)
+                    {
+                        var expected = alpha * TensorPrimitives.Dot<T>(data.AsSpan(i * pitch, length),
+                            data.AsSpan(j * pitch, length));
+                        if (beta != T.Zero)
+                        {
+                            expected += beta * T.CreateChecked(i - j);
+                        }
+
+                        Assert.Equal(expected, result[i * order + j]);
+                        Assert.Equal(expected, result[j * order + i]);
+                    }
+                }
+            }
         }
     }
 

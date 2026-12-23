@@ -8,6 +8,10 @@ namespace Axiotypic.Collections.Generic;
 /// </summary>
 /// <typeparam name="TKey">The key type.</typeparam>
 /// <typeparam name="TItem">The item type.</typeparam>
+/// <remarks>
+/// With <see cref="int"/> keys, <c>collection[0]</c> looks up the key 0. Cast to <see cref="IReadOnlyList{T}"/> to get
+/// an item by position.
+/// </remarks>
 public interface IReadOnlyKeyedCollection<TKey, TItem>
     : IList<TItem>, System.Collections.IList, IReadOnlyList<TItem>
     where TKey : notnull

@@ -6,8 +6,6 @@
     <!-- The contract is of little use without its generator, so Axiotypic.Outcomes packs this assembly. -->
     <IsPackable>false</IsPackable>
     <DebugType>embedded</DebugType>
-    <!-- CS1591: the public types are the generator's own, and no consumer references them. -->
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />

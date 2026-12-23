@@ -39,8 +39,7 @@ public sealed class GaussianFitTests
         }
 
         var spec = new RegressionSpec(builder.Build(), Response.Gaussian(y), Link.Identity);
-        var fit = GeneralizedLinearModel.FitGaussian(spec);
-        Assert.Equal(FitStatus.Success, fit.Status);
+        var fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
         Assert.Equal(test.GetProperty("df").GetInt32(), fit.DegreesOfFreedom);
         var expected = ReferenceFile.Doubles(test.GetProperty("coefficients"));
         Assert.Equal(expected.Length, fit.Rank);
@@ -71,7 +70,7 @@ public sealed class GaussianFitTests
         var x = Series.Create(GaussianExample.X.ToArray(), name: "x");
         var y = Series.Create([2d, 3, 6], name: "y");
         var spec = Gaussian(y).On(Intercept + x, offset: Offset.Fixed([1d, -1, 2]));
-        var fit = GeneralizedLinearModel.FitGaussian(spec);
+        var fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
         var scalar = LinearRegression.Fit(GaussianExample.X, GaussianExample.Y);
         var explicitFit = LeastSquares.Solve(spec.Design.AsTensorSpan(), GaussianExample.Y);
         Assert.Same(spec.Design.Schema, fit.Coefficients.Schema);
@@ -125,7 +124,7 @@ public sealed class GaussianFitTests
     {
         var design = new DesignMatrixBuilder().Intercept()
             .Continuous<double>("x", [origin - 1, origin, origin + 1]).Build();
-        var fit = GeneralizedLinearModel.FitGaussian(new RegressionSpec(design, Response.Gaussian(GaussianExample.Y), Link.Identity));
+        var fit = GeneralizedLinearModel.FitGaussian(new RegressionSpec(design, Response.Gaussian(GaussianExample.Y), Link.Identity)).GetFitOrThrow();
         var intervals = fit.GetConfidenceIntervals(design, level: 0.5);
         Assert.Equal(3, intervals[1].Mean, 12);
         Assert.Equal(Math.Sqrt(0.5), intervals[1].Upper - intervals[1].Mean, 12);
@@ -143,7 +142,7 @@ public sealed class GaussianFitTests
     {
         var design = new DesignMatrixBuilder(3).Intercept().Build();
         var spec = new RegressionSpec(design, Response.Gaussian([2, 5, 8]), Link.Identity, Offset.Fixed([1d, 2, 3]));
-        var fit = GeneralizedLinearModel.FitGaussian(spec);
+        var fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
         Assert.Equal(3, fit.Coefficients[0], 12);
         Assert.Equal(2, fit.DegreesOfFreedom);
         Assert.Equal(8, fit.ResidualSumOfSquares, 12);
@@ -168,7 +167,7 @@ public sealed class GaussianFitTests
     public void JointTestIsInvariantToRowScalingAndOrderWithNonzeroTargets()
     {
         var design = new DesignMatrixBuilder().Intercept().Continuous("x", GaussianExample.X).Build();
-        var fit = GeneralizedLinearModel.FitGaussian(new RegressionSpec(design, Response.Gaussian(GaussianExample.Y), Link.Identity));
+        var fit = GeneralizedLinearModel.FitGaussian(new RegressionSpec(design, Response.Gaussian(GaussianExample.Y), Link.Identity)).GetFitOrThrow();
         // Compare the slope with 0.5 and intercept with 2. The test is (1/0.75 + 1/0.5)/2.
         var contrast = Contrast.Stack(Contrast.Linear(fit.Schema, [0, 1e120]),
             Contrast.Linear(fit.Schema, [1e-120, 0]));
@@ -198,8 +197,7 @@ public sealed class GaussianFitTests
         {
             foreach (var spec in specs)
             {
-                var fit = GeneralizedLinearModel.FitGaussian(spec);
-                Assert.Equal(FitStatus.Success, fit.Status);
+                var fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
                 double[] expected = [10.5, 10.5, 12.5, 12.5, 14.5, 14.5];
                 for (var row = 0; row < expected.Length; row++)
                 {
@@ -217,7 +215,7 @@ public sealed class GaussianFitTests
         var design = new DesignMatrixBuilder().Intercept()
             .Categorical<string>("group", ["A", "A", "B", "B", "C", "C"], ["A", "B", "C"]).Build();
         var spec = new RegressionSpec(design, Response.Gaussian([1, 3, 4, 6, 7, 9]), Link.Identity);
-        var fit = GeneralizedLinearModel.FitGaussian(spec);
+        var fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
         var group = fit.Schema.Term("group");
         var contrast = Contrast.ForTerm(group);
         var effects = fit.Estimate(contrast);
@@ -229,7 +227,7 @@ public sealed class GaussianFitTests
         Assert.Equal(3, difference.Estimate, 12);
         Assert.Equal(Math.Sqrt(2), difference.StandardError, 12);
         var joint = fit.WaldTest(contrast.EqualTo());
-        var nested = fit.CompareNested(GeneralizedLinearModel.FitGaussian(spec.Without(group)));
+        var nested = fit.CompareNested(GeneralizedLinearModel.FitGaussian(spec.Without(group)).GetFitOrThrow());
         Assert.Equal(9, joint.Statistic, 12);
         Assert.Equal(2, joint.NumeratorDegreesOfFreedom);
         Assert.Equal(3, joint.DenominatorDegreesOfFreedom);
@@ -241,9 +239,9 @@ public sealed class GaussianFitTests
         Assert.Throws<ArgumentException>(() => fit.CompareNested(fit));
         var altered = new RegressionSpec(new DesignMatrixBuilder(6).Intercept().Build(),
             Response.Gaussian([1, 3, 4, 6, 7, 10]), Link.Identity);
-        Assert.Throws<ArgumentException>(() => fit.CompareNested(GeneralizedLinearModel.FitGaussian(altered)));
+        Assert.Throws<ArgumentException>(() => fit.CompareNested(GeneralizedLinearModel.FitGaussian(altered).GetFitOrThrow()));
         var unrelated = new DesignMatrixBuilder().Continuous<double>("z", [2, 1, 2, 3, 4, 5]).Build();
-        var other = GeneralizedLinearModel.FitGaussian(new RegressionSpec(unrelated, spec.Response, Link.Identity));
+        var other = GeneralizedLinearModel.FitGaussian(new RegressionSpec(unrelated, spec.Response, Link.Identity)).GetFitOrThrow();
         Assert.Throws<ArgumentException>(() => fit.CompareNested(other));
         Assert.Throws<ArgumentException>(() => fit.Estimate(Contrast.ForColumn(other.Schema.Columns[0])));
         Assert.Throws<ArgumentException>(() => fit.PredictMean(unrelated));
@@ -260,8 +258,7 @@ public sealed class GaussianFitTests
             builder.Continuous<double>("x", [0, 1]);
         }
 
-        var fit = GeneralizedLinearModel.FitGaussian(new RegressionSpec(builder.Build(), Response.Gaussian(new double[n]), Link.Identity));
-        Assert.Equal(FitStatus.Success, fit.Status);
+        var fit = GeneralizedLinearModel.FitGaussian(new RegressionSpec(builder.Build(), Response.Gaussian(new double[n]), Link.Identity)).GetFitOrThrow();
         Assert.Equal(0, fit.Coefficients[0]);
         Assert.Equal(0, fit.DegreesOfFreedom);
         Assert.False(fit.HasResidualVariance);
@@ -278,12 +275,8 @@ public sealed class GaussianFitTests
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [0, double.NaN, 2]).Build();
         var original = new RegressionSpec(design, Response.Gaussian(GaussianExample.Y), Link.Identity);
         var fit = GeneralizedLinearModel.FitGaussian(original.Without(design.Schema.Term("x")));
-        Assert.Equal(FitStatus.MissingData, fit.Status);
-        Assert.Equal(3, fit.ObservationCount);
-        Assert.Equal(new MissingObservation("x", 1), Assert.Single(fit.Specification.Missing));
-        Assert.False(fit.HasResidualVariance);
-        Assert.Throws<InvalidOperationException>(() => fit.Coefficients);
-        Assert.Throws<InvalidOperationException>(() => fit.Residuals.ToArray());
+        var missing = Assert.IsType<MissingData>(fit.Value);
+        Assert.Equal(new MissingObservation("x", 1), Assert.Single(missing.Observations));
     }
 
     [Fact]
@@ -294,8 +287,7 @@ public sealed class GaussianFitTests
             var x = Enumerable.Range(0, n).ToArray();
             var matrix = new DesignMatrixBuilder().Intercept().Continuous("x", x).Continuous("copy", x).Build();
             var fit = GeneralizedLinearModel.FitGaussian(new RegressionSpec(matrix, Response.Gaussian(x), Link.Identity));
-            Assert.Equal(FitStatus.RankDeficient, fit.Status);
-            Assert.Throws<InvalidOperationException>(() => fit.Rank);
+            Assert.IsType<RankDeficient>(fit.Value);
         }
     }
 
@@ -304,7 +296,7 @@ public sealed class GaussianFitTests
     {
         var spec = new RegressionSpec(new DesignMatrixBuilder(1).Intercept().Build(),
             Response.Gaussian([double.MaxValue]), Link.Identity, Offset.Fixed([-double.MaxValue]));
-        Assert.Throws<OverflowException>(() => GeneralizedLinearModel.FitGaussian(spec));
+        Assert.Throws<OverflowException>(() => GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow());
     }
 
     private static void Check(ReadOnlySpan<double> expected, ReadOnlySpan<double> actual)

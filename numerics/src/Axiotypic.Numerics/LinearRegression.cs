@@ -32,7 +32,7 @@ public static class LinearRegression
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
-        TTest.Validate(alternative);
+        StudentTInference.Validate(alternative);
         if (x.Length != y.Length || x.Length < 2)
         {
             NumericsArgumentException.Throw("A fit needs two samples of equal length with at least two pairs.");
@@ -51,9 +51,12 @@ public static class LinearRegression
             lostPrecision |= Underflows(xi, x[i], centerX) || Underflows(yi, y[i], centerY);
             var dx = xi - centerX.MeanOffset;
             var dy = yi - centerY.MeanOffset;
+            var product = dx * dy;
+            // A small value that survives the scaling can still have a product that does not.
+            lostPrecision |= !double.IsNormal(product) && dx != 0.0 && dy != 0.0;
             squaresX.Add(dx * dx);
             squaresY.Add(dy * dy);
-            products.Add(dx * dy);
+            products.Add(product);
         }
 
         var xx = squaresX.GetSum();
@@ -71,8 +74,8 @@ public static class LinearRegression
         var slopeExponent = centerY.Exponent - centerX.Exponent;
         var correlation = Math.Clamp(xy / Math.Sqrt(xx * yy), -1.0, 1.0);
 
-        // A near-perfect fit can lose all the significant digits in the residuals. Scaling can also
-        // erase a small value that determines the intercept. In either case use the original observations.
+        // A near-perfect fit can lose all the significant digits in the residuals. Scaling can also erase a small
+        // value or product that determines a coefficient. In either case use the original observations.
         if (double.IsFinite(correlation) && (degrees == 0 || lostPrecision || Math.Abs(correlation) >= 1.0 - 1e-14))
         {
             return ExactLinearRegression.Fit(x, y, alternative, includeIntercept);
@@ -125,13 +128,13 @@ public static class LinearRegression
             Alternative = alternative,
             DegreesOfFreedom = degrees,
             Statistic = statistic,
-            PValue = TTest.GetPValue(statistic, degrees, alternative),
+            PValue = StudentTInference.GetPValue(statistic, degrees, alternative),
         };
     }
 
     /// <summary>Fits a straight line to a rank-two tensor with X in column zero and Y in column one.</summary>
-    /// <exception cref="NumericsArgumentException">The tensor must contain at least two rows and exactly two
-    /// columns, with a nonconstant predictor (nonzero for a fit through the origin).</exception>
+    /// <exception cref="NumericsArgumentException">The tensor does not have rank two, at least two rows and exactly
+    /// two columns, or the predictor is constant (all zero for a fit through the origin).</exception>
     [OverloadResolutionPriority(-1)]
     public static LinearRegressionResult Fit<T>(
         ReadOnlyTensorSpan<T> points,

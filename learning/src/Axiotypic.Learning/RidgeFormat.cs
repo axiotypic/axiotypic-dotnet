@@ -10,7 +10,7 @@ namespace Axiotypic.Learning;
 /// <summary>Writes and reads the ridge step of a saved pipeline.</summary>
 /// <remarks>
 /// A model that has solved every coefficient exactly saves the solution. One that has not saves the sums that a later
-/// query may need. Solving first could take very long for a wide model, because the exact numbers grow with its width.
+/// query may need. A wide model can save both. Solving first could take very long for a wide model, because the exact numbers grow with its width.
 /// </remarks>
 internal static class RidgeFormat
 {

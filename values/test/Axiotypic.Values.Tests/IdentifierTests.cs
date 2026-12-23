@@ -80,6 +80,28 @@ public class IdentifierTests
         Assert.True(Identifier.IsValid(id.ToString()));
     }
 
+    // Taking each random byte modulo 62 without rejecting any would make eight of the characters 21% too common.
+    // A character's count has a standard deviation of 1.5% here, so a fair choice fails less than once in 10^8 runs.
+    [Fact]
+    public void New_ShouldChooseEveryLetterAndDigitEquallyOften()
+    {
+        const int identifierCount = 1000;
+        var counts = new Dictionary<char, int>();
+
+        for (var i = 0; i < identifierCount; i++)
+        {
+            foreach (var c in Identifier.New(Identifier.MaxIdLength).ToString())
+            {
+                counts[c] = counts.GetValueOrDefault(c) + 1;
+            }
+        }
+
+        const double expected = identifierCount * Identifier.MaxIdLength / 62.0;
+        Assert.Equal(62, counts.Count);
+        Assert.All(counts, pair => Assert.True(char.IsAsciiLetterOrDigit(pair.Key)));
+        Assert.All(counts, pair => Assert.InRange(pair.Value, expected * 0.9, expected * 1.1));
+    }
+
     [Fact]
     public void ToStringParseEquals()
     {

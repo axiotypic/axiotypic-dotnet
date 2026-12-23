@@ -78,7 +78,7 @@ Package READMEs stay in place because NuGet shows them. Shorten the longest, suc
 to an introduction and links once their content is on the site. The plans and proposals in `docs/` stay in the
 repository and are not published on the site.
 
-Bayesian, Modeling and Regression have no packages yet. Include them, with a notice on each page that says so.
+Bayesian has no package yet. Include it, with a notice on each page that says so.
 
 ## Citing sources
 

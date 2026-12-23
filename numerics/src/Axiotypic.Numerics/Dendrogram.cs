@@ -34,6 +34,7 @@ public sealed class Dendrogram
 
     /// <summary>Returns labels in original observation order, joining all merges at or below the threshold.</summary>
     /// <remarks>Labels start at zero and increase from left to right in the tree.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The threshold is NaN.</exception>
     public int[] CutByDistance(double threshold)
     {
         if (double.IsNaN(threshold))
@@ -54,6 +55,7 @@ public sealed class Dendrogram
     /// Returns labels for at most the requested number of clusters. Includes all merges tied at the cut height.
     /// Requesting at least n clusters leaves every observation separate.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The number of clusters is not positive.</exception>
     public int[] CutByCount(int maxClusters)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxClusters);

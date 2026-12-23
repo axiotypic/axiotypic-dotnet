@@ -8,6 +8,7 @@ namespace Axiotypic.Numerics;
 public static partial class Sequence
 {
     /// <summary>Returns the population standard deviation of a non-empty sequence.</summary>
+    /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static T PopulationStandardDeviation<T>(IEnumerable<T> sequence)
         where T : struct, IRootFunctions<T>
     {
@@ -15,14 +16,12 @@ public static partial class Sequence
     }
 
     /// <summary>Returns the square root of population variance, using <typeparamref name="TResult"/>.</summary>
+    /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static TResult PopulationStandardDeviation<T, TResult>(IEnumerable<T> sequence)
         where T : struct, INumberBase<T>
         where TResult : struct, IRootFunctions<TResult>
     {
         ArgumentNullException.ThrowIfNull(sequence);
-
-        return sequence.TryGetSpan(out var span)
-            ? SpanPrimitives.PopulationStandardDeviation<T, TResult>(span)
-            : SpanPrimitives.PopulationStandardDeviation<T, TResult>([.. sequence]);
+        return SpanPrimitives.PopulationStandardDeviation<T, TResult>(AsSpanOrCopy(sequence));
     }
 }

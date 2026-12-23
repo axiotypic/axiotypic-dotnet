@@ -15,6 +15,7 @@ public static partial class SpanPrimitives
     /// <param name="mean">An optional precomputed arithmetic mean. When supplied, the
     /// first pass over <paramref name="span"/> is skipped and the supplied value is
     /// used as the center of the squared deviations.</param>
+    /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static T PopulationVariance<T>(ReadOnlySpan<T> span, T? mean = default)
         where T : struct, INumberBase<T>
     {
@@ -23,7 +24,7 @@ public static partial class SpanPrimitives
 
     /// <summary>
     /// Gets the population variance (divided by <c>n</c>) of a sequence of at least one number,
-    /// accumulating into <typeparamref name="TResult"/>.
+    /// with a result of type <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
     /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/> or <see cref="BFloat16"/> result, with or
@@ -33,6 +34,7 @@ public static partial class SpanPrimitives
     /// </remarks>
     /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
     /// or the result type cannot represent a missing input.</exception>
+    /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static TResult PopulationVariance<T, TResult>(ReadOnlySpan<T> span, T? mean = default)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>

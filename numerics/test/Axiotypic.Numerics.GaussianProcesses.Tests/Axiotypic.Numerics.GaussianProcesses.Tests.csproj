@@ -4,6 +4,8 @@
     <RootNamespace>Axiotypic.Numerics.GaussianProcesses</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Using Include="Axiotypic.Testing" />
     <ProjectReference Include="../../src/Axiotypic.Numerics.GaussianProcesses/Axiotypic.Numerics.GaussianProcesses.csproj" />
     <Compile Include="../Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
     <Content Include="../Axiotypic.Numerics.Tests/ReferenceValues/hilbert_basis.json"
