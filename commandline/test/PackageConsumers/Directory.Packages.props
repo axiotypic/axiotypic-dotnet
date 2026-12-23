@@ -7,6 +7,7 @@
   </PropertyGroup>
   <!-- Every Axiotypic package shares the repository's version. -->
   <ItemGroup>
+    <PackageVersion Include="Axiotypic.CommandLine" Version="$(AxiotypicVersion)" />
     <PackageVersion Include="Axiotypic.Processes" Version="$(AxiotypicVersion)" />
   </ItemGroup>
 </Project>
