@@ -535,7 +535,7 @@ counted from 0. Two effects that use the same groups therefore still share them 
 | Dimension | `name` and `length`. Optional: `schema`, the position of its groups, or `trainingRows`, which is `true` if there is one value for each training row. |
 | Parameter | `name`, `length` and `transform`, which is `identity`, `log` or `logit`. Optional: `dimension`, and `schema` for the columns of a design. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. For `log` and `logit` also `coordinates`, the values on the scale where the sampler works. |
-| Variable that is a calculation | `name`, `length`, `values` and an optional `dimension` |
+| Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
 
 **Shape of the draws.** The arrays `values` and `coordinates` have the shape chains, draws, elements. The coordinates are
 saved because the logarithm of a rounded value is not always the coordinate that produced it.
@@ -565,9 +565,11 @@ again from the draws.
   new rows.
 
 **Checks.** The reader compares every size, position, name and range. It rejects a part that the kind does not use and
-a label that nothing uses. A draw with a raw log weight of minus infinity can hold NaN, because a later
-parameter has no value there. Any other draw must be finite. The reader does not check that `values` agree with
-`coordinates`.
+a label that nothing uses. It also rejects a history that contradicts itself. Draws that moved, or that carry an
+earlier failed check, need `sources`. Updated draws with several chains need `sampler`, because draws from the prior
+have one chain. `paretoK` is NaN exactly when `tiedMaximum` is true. A draw with a raw log weight of minus infinity can
+hold NaN, because a later parameter has no value there. Any other draw must be finite. The reader does not check that
+`values` agree with `coordinates`.
 
 **What the file leaves out:**
 
@@ -577,8 +579,6 @@ parameter has no value there. Any other draw must be finite. The reader does not
   [Save and reload draws](../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws) for what works without them.
 - **Pointwise likelihoods.** LOO and WAIC need the training data, so they fail after a reload with
   `TrainingDataRequired`.
-- **The columns of a varying block.** If a column is only in a varying block, the file has no center or
-  scale for it. Save the schema of the model as well.
 
 **Training data.** A file says `derived` if it holds the value of a latent curve at each training point, and `none`
 otherwise. The library cannot tell what an application's own calculation holds. If a calculation has one value for each

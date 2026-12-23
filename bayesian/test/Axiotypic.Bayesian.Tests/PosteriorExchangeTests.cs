@@ -111,12 +111,14 @@ public sealed class PosteriorExchangeTests
         var schema = draws["beta"].Schema!;
         ReadOnlyDataFrame rows = [ReadOnlySeries.Create([2, -1, 0.5], name: "age")];
         var design = schema.Transform(rows);
+        var effect = draws["school.slope.effect"];
+        var varying = effect.EffectSchema!.Transform(rows);
         var schools = ((GroupIndex<string>)draws["school.intercept.effect"].Dimension!.Groups!).Map(["B", "C", "B"]);
         var batch = draws.BeginUpdate();
         var slope = Functions.ByRow(schools, batch.Fitted("school.slope.effect"));
         batch.Deterministic("eta", Functions.Dot(design, batch.FittedCoefficients("beta")) +
             Functions.ByRow(schools, batch.Fitted("school.intercept.effect")) +
-            (slope * Functions.DesignColumn(design, schema.Columns[1])));
+            (slope * Functions.DesignColumn(varying, effect.EffectColumn!)));
         return Bits(batch.Predict(draws, Token));
     }
 

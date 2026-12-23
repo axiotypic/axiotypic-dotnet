@@ -55,6 +55,8 @@ let private predictSchools (draws: ParameterDraws) =
     let rows = DataFrame()
     rows.Add(Series.Create([| 2.; -1.; 0.5 |], name = "age"))
     let design = schema.Transform rows
+    let effect = draws["school.slope.effect"]
+    let varying = (nonNull effect.EffectSchema).Transform rows
     let dimension = nonNull draws["school.intercept.effect"].Dimension
     let schools = (nonNull dimension.Groups :?> GroupIndex<string>).Map(ReadOnlySpan [| "B"; "C"; "B" |])
     let batch = draws.BeginUpdate()
@@ -63,7 +65,7 @@ let private predictSchools (draws: ParameterDraws) =
     let eta =
         Functions.Dot(design, batch.FittedCoefficients "beta")
         + byRow schools (batch.Fitted "school.intercept.effect")
-        + slope * designColumn design schema.Columns[1]
+        + slope * designColumn varying (nonNull effect.EffectColumn)
 
     batch.Deterministic("eta", eta) |> ignore
     bits (batch.Predict draws)

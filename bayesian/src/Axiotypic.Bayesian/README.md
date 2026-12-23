@@ -1033,18 +1033,21 @@ bit for bit. This holds for the same version of the library on the same platform
 rows get the same columns and each school keeps its own effect:
 
 ```csharp
-var schema = loaded["beta"].Schema!;
-var design = schema.Transform(newRows);
-var groups = (GroupIndex<string>)loaded["school.intercept.effect"].Dimension!.Groups!;
-var schools = groups.Map(["B", "C", "B"]);
+var design = loaded["beta"].Schema!.Transform(newRows);
+var slope = loaded["school.slope.effect"];
+var varying = slope.EffectSchema!.Transform(newRows);
+var schools = ((GroupIndex<string>)slope.Dimension!.Groups!).Map(["B", "C", "B"]);
 
 var next = loaded.BeginUpdate();
 var eta = Functions.Dot(design, next.FittedCoefficients("beta"))
-    + Functions.ByRow(schools, next.Fitted("school.intercept.effect"));
+    + Functions.ByRow(schools, next.Fitted("school.intercept.effect"))
+    + Functions.ByRow(schools, next.Fitted("school.slope.effect")) * Functions.DesignColumn(varying, slope.EffectColumn!);
 next.Deterministic("eta", eta);
 var predictions = next.Predict(loaded);
 ```
 
+`EffectSchema` is the design of the varying block, and `EffectColumn` is the column that the effect multiplies. They
+give new rows the training center and scale even if a predictor is only in the varying block.
 `Map` accepts the keys in any order. It throws for a missing key and for a key that the fit did not have.
 
 **What a file does not hold:**

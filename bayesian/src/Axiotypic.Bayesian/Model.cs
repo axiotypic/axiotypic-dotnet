@@ -467,4 +467,8 @@ public sealed partial class Model
 internal readonly record struct ParameterPrior(Normal? Gaussian = null, double[]? PartialShapes = null,
     BetaShapes? Shapes = null, bool Folded = false);
 
-internal sealed record NamedOutput(string Name, Expr Expression, Dimension? Dimension);
+internal sealed record NamedOutput(string Name, Expr Expression, Dimension? Dimension)
+{
+    /// <summary>Gets the local design column that a group effect multiplies, or null for any other output.</summary>
+    internal DesignColumn? EffectColumn { get; init; }
+}

@@ -265,6 +265,113 @@ public sealed class SavedPosteriorTests
         }
     }
 
+    [Theory]
+    [InlineData(0, 2, 4)]
+    [InlineData(10, 12, 14)]
+    public void APredictorThatOnlyVariesKeepsItsTransform(double first, double second, double third)
+    {
+        // The population has only an intercept, so the center and the scale of age are in the varying block alone.
+        var age = Series.Create([first, second, third, first, second, third], name: "age");
+        var school = Series.Create(["B", "A", "C", "B", "C", "A"], name: "school",
+            categories: new CategorySet<string>(["C", "A", "B"], ordered: true));
+        var slope = Continuous(age, Center.Mean, Scale.SampleStandardDeviation);
+        var spec = Gaussian(Series.Create([0.3, -0.4, 0.5, 0.7, -0.8, 0.1], name: "y"))
+            .On(Intercept + ((Intercept + slope) | school));
+        var model = new Model();
+        var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
+        var effects = model.GroupEffects("school", spec.Varying[0],
+            GaussianGroupPrior.Correlated([new HalfNormal(1), new HalfNormal(0.5)], CorrelationPrior.Lkj(2)));
+        model.Observe("y", spec, beta, varying: [effects], standardDeviation: model.HalfNormal("sd", 1));
+        var fit = Fit(model);
+        var expected = Predict(fit);
+
+        // The new age is 2, and the six ages have a sum of squares of 16 around their mean.
+        var encoded = (2 - second) / Math.Sqrt(16.0 / 5);
+        for (var draw = 0; draw < fit.Draws; draw++)
+        {
+            var row = fit.GetDraw(0, draw);
+            Assert.Equal(row["beta"] + row["school.intercept.effect", 2] + (encoded * row["school.slope.effect", 2]),
+                expected["eta"].ChainValues(0)[draw, 0], 12);
+        }
+
+        // The column stays with the effect through updates, selections and a second reload.
+        AssertSameValues(expected, Predict(Reload(fit)));
+        var updated = Expand(fit).Updated;
+        AssertSameValues(Predict(updated), Predict(Reload(updated)));
+        var kept = updated.Resample(cancellationToken: Token).Keep("beta", "school.intercept.effect", "school.slope.effect");
+        AssertSameValues(Predict(kept), Predict(Reload(kept)));
+
+        // A calculation from the effect has the groups of the effect but not its column.
+        var batch = Reload(fit).BeginUpdate();
+        batch.Retain("school.slope.effect");
+        batch.Deterministic("double", 2 * batch.Fitted("school.slope.effect"));
+        var next = batch.Update(cancellationToken: Token);
+        Assert.NotNull(next["school.slope.effect"].EffectColumn);
+        Assert.NotNull(next["double"].Dimension!.Groups);
+        Assert.Null(next["double"].EffectColumn);
+        Assert.Null(next["double"].EffectSchema);
+
+        static Predictions Predict(ParameterDraws draws)
+        {
+            ReadOnlyDataFrame rows = [ReadOnlySeries.Create([2.0, 11], name: "age")];
+            var intercept = draws["school.intercept.effect"];
+            var slope = draws["school.slope.effect"];
+            Assert.Same(intercept.EffectSchema, slope.EffectSchema);
+            Assert.Equal((0, 1), (intercept.EffectColumn!.Index, slope.EffectColumn!.Index));
+            var design = slope.EffectSchema!.Transform(rows);
+            var schools = ((GroupIndex<string>)slope.Dimension!.Groups!).Map(["B", "A"]);
+            var batch = draws.BeginUpdate();
+            batch.Deterministic("eta", batch.Fitted("beta") + Functions.ByRow(schools, batch.Fitted("school.intercept.effect")) +
+                (Functions.ByRow(schools, batch.Fitted("school.slope.effect")) * Functions.DesignColumn(design, slope.EffectColumn!)));
+            return batch.Predict(draws, Token);
+        }
+    }
+
+    [Fact]
+    public void AHistoryThatContradictsItselfFails()
+    {
+        // Without its sources, a selection would look like ordered chains.
+        var moved = Move(Expand(Fit(Mixed()))).Reweight(_ => 0, cancellationToken: Token);
+        AssertWord("MissingField", Change(Save(moved), Without("sources")));
+        var failed = FailedCheck().Resample(3, Token).Reweight(_ => 0, cancellationToken: Token);
+        AssertWord("MissingField", Change(Save(failed), (manifest, arrays) =>
+        {
+            Without("sources")(manifest, arrays);
+            Without("rowIds")(manifest, arrays);
+        }));
+
+        // Without its sampler, a fit would look like independent draws from the prior.
+        AssertWord("MissingField", Change(Save(Weighted(Fit(Mixed()))), Without("sampler")));
+        AssertWord("MissingField", Change(Save(moved), Without("sampler")));
+        var prior = Weighted(Mixed().SamplePrior(60, 11, Token));
+        AssertSame(prior, Reload(prior));
+        AssertSame(prior.Resample(5, Token), Reload(prior.Resample(5, Token)));
+
+        // A tied maximum passes the check, so the flag could hide a failure.
+        AssertWord("InvalidValue", Change(Save(FailedCheck()), (manifest, _) =>
+            manifest["content"]!["weightCheck"]!["tiedMaximum"] = true));
+
+        static Action<JsonObject, Dictionary<string, FileArray>> Without(string part) => (manifest, arrays) =>
+        {
+            var content = manifest["content"]!.AsObject();
+            RemoveArrays(content[part], arrays);
+            content.Remove(part);
+        };
+    }
+
+    [Fact]
+    public void ATiedMaximumSurvives()
+    {
+        // Half of the draws share the largest weight.
+        var tied = Fit(Mixed()).Reweight(draw => draw.Draw % 2, cancellationToken: Token);
+        Assert.True(tied.UpdateDiagnostics.WeightCheck.HasTiedMaximum);
+        AssertSame(tied, Reload(tied));
+        AssertWord("InvalidValue", Change(Save(tied), (manifest, _) =>
+            manifest["content"]!["weightCheck"]!["tiedMaximum"] = false));
+        AssertWord("InvalidValue", Change(Save(tied), (manifest, _) =>
+            manifest["content"]!["weightCheck"]!["smoothed"] = true));
+    }
+
     [Fact]
     public void DimensionsWithEqualNamesKeepTheirOwnGroups()
     {
@@ -426,6 +533,12 @@ public sealed class SavedPosteriorTests
     [InlineData("hierarchical", "InvalidValue", "parameters.0", "schema", "1")]
     [InlineData("hierarchical", "DimensionMismatch", "schemas.0", "columns", "[\"a\"]")]
     [InlineData("hierarchical", "InvalidValue", "dimensions.2", "schema", "0")]
+    [InlineData("hierarchical", "MissingField", "variables.8", "column", null)]
+    [InlineData("hierarchical", "InvalidValue", "variables.8", "schema", null)]
+    [InlineData("hierarchical", "InvalidValue", "variables.8", "schema", "1")]
+    [InlineData("hierarchical", "DimensionMismatch", "variables.8", "column", "2")]
+    [InlineData("hierarchical", "DimensionMismatch", "variables.8", "column", "-1")]
+    [InlineData("hierarchical", "InvalidValue", "variables.8", "dimension", null)]
     [InlineData("hierarchical", "DimensionMismatch", "dimensions.2", "name", "\"other\"")]
     [InlineData("hierarchical", "InvalidValue", "dimensions.2", "trainingRows", "true")]
     [InlineData("expanded", "DimensionMismatch", "update", "originalDraws", "7")]
@@ -434,6 +547,12 @@ public sealed class SavedPosteriorTests
     [InlineData("expanded", "InvalidValue", "update", "number", "4294967296")]
     [InlineData("expanded", "InvalidValue", "weightCheck", "effectiveSampleSize", "\"NaN\"")]
     [InlineData("expanded", "InvalidValue", "weightCheck", "paretoK", "\"other\"")]
+    [InlineData("expanded", "InvalidValue", "weightCheck", "paretoK", "\"NaN\"")]
+    [InlineData("expanded", "InvalidValue", "weightCheck", "effectiveSampleSize", "0.5")]
+    [InlineData("expanded", "InvalidValue", "weightCheck", "effectiveSampleSize", "41")]
+    [InlineData("expanded", "InvalidValue", "weightCheck", "maximumWeight", "2")]
+    [InlineData("expanded", "InvalidValue", "weightCheck", "maximumWeight", "0")]
+    [InlineData("expanded", "InvalidValue", "weightCheck", "threshold", "0.8")]
     [InlineData("expanded", "MissingField", "", "weights", null)]
     [InlineData("expanded", "InvalidValue", "", "moves", "{}")]
     [InlineData("moved", "DimensionMismatch", "moves", "transitions", "1")]
@@ -456,7 +575,7 @@ public sealed class SavedPosteriorTests
 
             if (json is null)
             {
-                Remove(target[field], arrays);
+                RemoveArrays(target[field], arrays);
                 target.AsObject().Remove(field);
             }
             else
@@ -464,23 +583,6 @@ public sealed class SavedPosteriorTests
                 target[field] = JsonNode.Parse(json);
             }
         }));
-
-        // A part that goes takes its arrays with it. Otherwise the check of the references fails first.
-        static void Remove(JsonNode? node, Dictionary<string, FileArray> arrays)
-        {
-            if (node is JsonObject part)
-            {
-                foreach (var (name, child) in part)
-                {
-                    if (name == "array")
-                    {
-                        arrays.Remove((string)child!);
-                    }
-
-                    Remove(child, arrays);
-                }
-            }
-        }
     }
 
     [Fact]
@@ -739,6 +841,23 @@ public sealed class SavedPosteriorTests
     {
         var error = Assert.Throws<FormatException>(load);
         Assert.StartsWith(word + ". ", error.Message, StringComparison.Ordinal);
+    }
+
+    // A part that goes takes its arrays with it. Otherwise the check of the references fails first.
+    private static void RemoveArrays(JsonNode? node, Dictionary<string, FileArray> arrays)
+    {
+        if (node is JsonObject part)
+        {
+            foreach (var (name, child) in part)
+            {
+                if (name == "array")
+                {
+                    arrays.Remove((string)child!);
+                }
+
+                RemoveArrays(child, arrays);
+            }
+        }
     }
 
     /// <summary>Makes a file with a correct layout and checksum from the changed parts of another.</summary>

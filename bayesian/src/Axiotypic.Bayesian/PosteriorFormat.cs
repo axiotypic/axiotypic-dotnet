@@ -97,7 +97,7 @@ internal static partial class PosteriorFormat
 
             foreach (var variable in draws.Variables)
             {
-                Add(variable.Schema, variable.Dimension);
+                Add(variable.Schema ?? variable.EffectSchema, variable.Dimension);
             }
         }
 
@@ -261,6 +261,11 @@ internal static partial class PosteriorFormat
                 if (variable.IsDeterministic)
                 {
                     WriteShape(variable.Name, variable.Length, variable.Dimension);
+                    if (variable.EffectColumn is { } column)
+                    {
+                        json.WriteNumber("schema", labels.PositionOf(variable.EffectSchema!));
+                        json.WriteNumber("column", column.Index);
+                    }
                 }
                 else
                 {

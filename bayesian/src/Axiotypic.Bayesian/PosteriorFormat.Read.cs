@@ -55,6 +55,7 @@ internal static partial class PosteriorFormat
             _chains = Whole(_content.Required("chains"), 1);
             _draws = Whole(_content.Required("draws"), 1);
             CheckParts(kind);
+            CheckHistory(kind);
             var update = _content.Optional("update") is { } field ? ReadUpdate(field, kind) : null;
             var original = update?.OriginalDraws ?? _draws;
             var seed = _content.Required("seed").Integer<ulong>();
@@ -66,7 +67,7 @@ internal static partial class PosteriorFormat
             var schemas = ReadItems(_content.Optional("schemas"), ReadSchema);
             var dimensions = ReadItems(_content.Optional("dimensions"), item => ReadDimension(item, schemas));
             var parameters = ReadParameters(schemas, dimensions);
-            var variables = ReadVariables(parameters, dimensions);
+            var variables = ReadVariables(parameters, schemas, dimensions);
             CheckUsed("schemas", schemas);
             CheckUsed("dimensions", dimensions);
             var moves = _content.Optional("moves") is { } sweeps ? ReadMoves(sweeps) : null;
@@ -115,6 +116,29 @@ internal static partial class PosteriorFormat
             }
         }
 
+        // The library reads the absence of these parts as a fact about the draws: that they never went through a
+        // selection, or that they are independent. A file whose other fields say otherwise would give wrong weights.
+        private void CheckHistory(string kind)
+        {
+            if (kind is not (UpdatedKind or ResampledKind))
+            {
+                return;
+            }
+
+            // A move follows a selection, and only a selection carries an earlier failure forward.
+            if (_content.Required("moveCount").Integer<int>() > 0 ||
+                _content.Required("update").Required("earlierWeightFailure").Boolean())
+            {
+                _ = _content.Required("sources");
+            }
+
+            // Draws from the prior have one chain, and no later step adds chains.
+            if (_chains > 1)
+            {
+                _ = _content.Required("sampler");
+            }
+        }
+
         private UpdateDiagnostics ReadUpdate(SavedField field, string kind)
         {
             field.CheckObject("number", "originalDraws", "inputDraws", "outputDraws", "seed", "earlierWeightFailure");
@@ -133,18 +157,42 @@ internal static partial class PosteriorFormat
                 throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The numbers of draws at {field.Path} do not agree.");
             }
 
-            var check = _content.Required("weightCheck");
-            check.CheckObject("effectiveSampleSize", "maximumWeight", "paretoK", "threshold", "smoothed", "tiedMaximum");
-            var weightCheck = new WeightCheck(NotNegative(check.Required("effectiveSampleSize")),
-                NotNegative(check.Required("maximumWeight")), check.Required("paretoK").Number(),
-                check.Required("threshold").Number(), check.Required("smoothed").Boolean())
-            {
-                HasTiedMaximum = check.Required("tiedMaximum").Boolean(),
-            };
-            return new UpdateDiagnostics(number, original, input, output, field.Required("seed").Integer<ulong>(), weightCheck)
+            return new UpdateDiagnostics(number, original, input, output, field.Required("seed").Integer<ulong>(),
+                ReadWeightCheck(_content.Required("weightCheck"), (double)_chains * original))
             {
                 EarlierWeightFailure = field.Required("earlierWeightFailure").Boolean(),
             };
+        }
+
+        private static WeightCheck ReadWeightCheck(SavedField field, double sources)
+        {
+            field.CheckObject("effectiveSampleSize", "maximumWeight", "paretoK", "threshold", "smoothed", "tiedMaximum");
+            var size = field.Required("effectiveSampleSize");
+            var maximum = field.Required("maximumWeight");
+            var threshold = field.Required("threshold");
+            var shape = field.Required("paretoK");
+            var tied = field.Required("tiedMaximum").Boolean();
+            var smoothed = field.Required("smoothed");
+            var check = new WeightCheck(
+                size.FiniteNumber() is >= 1 - WeightTolerance and var effective && effective <= sources
+                    ? effective : throw size.Invalid("a number from 1 to the number of original draws"),
+                maximum.FiniteNumber() is > 0 and <= 1 and var largest
+                    ? largest : throw maximum.Invalid("a positive number up to 1"),
+                shape.Number(),
+                threshold.Number() is <= 0.7 and var limit ? limit : throw threshold.Invalid("a number up to 0.7"),
+                smoothed.Boolean())
+            {
+                HasTiedMaximum = tied,
+            };
+
+            // A tied maximum passes the check, so the flag must agree with the shape. A tail that was fitted has a finite shape.
+            if (tied != double.IsNaN(check.ParetoK))
+            {
+                throw shape.Invalid("NaN for a tied maximum, and a number or infinity for any other");
+            }
+
+            return !check.Smoothed || double.IsFinite(check.ParetoK)
+                ? check : throw smoothed.Invalid("false for a tail with no finite shape");
         }
 
         private ImportanceWeights ReadWeights(SavedField field, UpdateDiagnostics update, bool independent)
@@ -312,18 +360,20 @@ internal static partial class PosteriorFormat
             return blocks.Length != 0 ? blocks : throw field.Invalid("at least one parameter");
         }
 
-        private PosteriorVariable[] ReadVariables(ParameterBlock[] parameters, Dimension[] dimensions)
+        private PosteriorVariable[] ReadVariables(ParameterBlock[] parameters, ModelSchema[] schemas, Dimension[] dimensions)
         {
             var field = _content.Required("variables");
             var derived = 0;
             var variables = ReadItems(field, item =>
             {
                 ParameterBlock block;
+                DesignColumn? column = null;
                 var deterministic = item.Optional("parameter") is null;
                 if (deterministic)
                 {
-                    item.CheckObject("name", "length", "dimension", "values");
+                    item.CheckObject("name", "length", "dimension", "schema", "column", "values");
                     block = ReadShape(item, dimensions, ParameterTransform.Identity);
+                    column = ReadEffectColumn(item, block, schemas);
                     derived++;
                 }
                 else
@@ -340,7 +390,7 @@ internal static partial class PosteriorFormat
                 {
                     return item.Optional("coordinates") is { } unused
                         ? throw unused.Invalid("no coordinates for the transform 'identity'")
-                        : new PosteriorVariable(_chains, _draws, block, deterministic, values, default);
+                        : new PosteriorVariable(_chains, _draws, block, deterministic, values, default) { EffectColumn = column };
                 }
 
                 var coordinatesField = item.Required("coordinates");
@@ -355,6 +405,29 @@ internal static partial class PosteriorFormat
                 .Concat(variables.Where(variable => variable.IsDeterministic).Select(variable => variable.Name));
             CheckNames(field, names, parameters.Length + derived);
             return variables.Length != 0 ? variables : throw field.Invalid("at least one variable");
+        }
+
+        // A group effect names the column of its varying block that it multiplies.
+        private DesignColumn? ReadEffectColumn(SavedField field, ParameterBlock block, ModelSchema[] schemas)
+        {
+            if (field.Optional("schema") is not { } reference)
+            {
+                return field.Optional("column") is { } unused ? throw unused.Invalid("a column only with a schema") : null;
+            }
+
+            var column = field.Required("column");
+            var schema = Position(reference, schemas).Population ?? throw reference.Invalid("the position of a design");
+            var index = column.Integer<int>();
+            if (index < 0 || index >= schema.ColumnCount)
+            {
+                throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"No column has the position at {column.Path}.");
+            }
+
+            // Only these terms can vary, and each has one column.
+            var term = schema.Terms.First(term => term.ColumnIndices.Contains(index));
+            return block.Dimension?.Groups is not null && term.Kind is TermKind.Intercept or TermKind.Continuous
+                ? schema.Columns[index]
+                : throw column.Invalid("an intercept or a continuous input, for a variable with one value per group");
         }
 
         private void CheckDraws(SavedField field, ReadOnlySpan<double> values, ParameterTransform transform)
@@ -523,9 +596,6 @@ internal static partial class PosteriorFormat
 
         private static double Positive(SavedField field) =>
             field.FiniteNumber() is > 0 and var value ? value : throw field.Invalid("a positive number");
-
-        private static double NotNegative(SavedField field) =>
-            field.FiniteNumber() is >= 0 and var value ? value : throw field.Invalid("a number of zero or more");
 
         private static double Fraction(SavedField field) =>
             field.FiniteNumber() is >= 0 and <= 1 and var value ? value : throw field.Invalid("a number from 0 to 1");
