@@ -61,13 +61,20 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
     {
         var declaration = (UnionDeclarationSyntax)context.Node;
         var model = context.SemanticModel;
-        if (model.GetDeclaredSymbol(declaration, token) is not INamedTypeSymbol symbol || symbol.AllInterfaces.IsEmpty)
+        if (model.GetDeclaredSymbol(declaration, token) is not INamedTypeSymbol symbol)
         {
             return null;
         }
 
+        // Most unions implement only the runtime's IUnion, so look for a contract before anything else.
+        var contracts = symbol.AllInterfaces
+            .Select(static type => (Type: type, Outcome: FindOutcome(type)))
+            .Where(static contract => contract.Outcome is not null)
+            .Select(static contract => new KeyValuePair<string, string>(TypeFormat.GetMetadataName(contract.Type), contract.Outcome!))
+            .ToImmutableArray();
+
         // A union that declares the property itself needs no other.
-        if (!symbol.GetMembers("AsOutcome").IsEmpty)
+        if (contracts.IsEmpty || !symbol.GetMembers("AsOutcome").IsEmpty)
         {
             return null;
         }
@@ -89,10 +96,6 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
                 }
             }
         }
-
-        var interfaces = symbol.AllInterfaces
-            .Select(static type => new KeyValuePair<string, string?>(TypeFormat.GetMetadataName(type), FindOutcome(type)))
-            .ToImmutableArray();
 
         var scope = declaration.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().Reverse().ToArray();
         Diagnostic? partialRequired = null;
@@ -128,14 +131,14 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
 
         var digest = HintDigest.Compute(DocumentationCommentId.CreateDeclarationId(symbol)!);
         var (opening, indent) = Open(symbol.ContainingNamespace, scope);
-        return new UnionFacts(symbol.Name, $"OutcomeUnion.{digest}.g.cs", opening, indent, partialRequired, interfaces,
+        return new UnionFacts(symbol.Name, $"OutcomeUnion.{digest}.g.cs", opening, indent, partialRequired, contracts,
             cases.ToImmutable());
     }
 
     private static (string? HintName, string? Source, ImmutableArray<Diagnostic> Diagnostics) Inspect(
         UnionFacts union, OutcomeUnionTargets targets)
     {
-        var outcome = union.Interfaces
+        string? outcome = union.Contracts
             .FirstOrDefault(contract => string.Equals(contract.Key, targets.Contract, StringComparison.Ordinal)).Value;
         if (outcome is null)
         {
@@ -221,7 +224,7 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
 
     // What the generator needs from a union declaration, whatever the targets.
     private sealed class UnionFacts(string name, string hintName, string opening, int indent, Diagnostic? partialRequired,
-        ImmutableArray<KeyValuePair<string, string?>> interfaces, ImmutableArray<CaseFacts> cases)
+        ImmutableArray<KeyValuePair<string, string>> contracts, ImmutableArray<CaseFacts> cases)
     {
         public string Name { get; } = name;
 
@@ -233,8 +236,8 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
 
         public Diagnostic? PartialRequired { get; } = partialRequired;
 
-        // Each implemented interface's metadata name, with the type of its AsOutcome property if it has one.
-        public ImmutableArray<KeyValuePair<string, string?>> Interfaces { get; } = interfaces;
+        // The metadata name of each implemented interface that has an AsOutcome property, with the property's type.
+        public ImmutableArray<KeyValuePair<string, string>> Contracts { get; } = contracts;
 
         public ImmutableArray<CaseFacts> Cases { get; } = cases;
     }
