@@ -45,7 +45,7 @@ and declare the matching interface. The struct cannot be a record, generic or fi
 
 ```csharp
 using Axiotypic.Values;
-using Axiotypic.Values.Primitives;
+using Axiotypic;
 
 [ComparableValue(Json = ValueJson.String)]
 public readonly partial struct ShortCode
@@ -62,7 +62,7 @@ public readonly partial struct ShortCode
 }
 ```
 
-The kinds form an inheritance chain — each adds members on top of the previous one:
+Each kind adds members to those of the kind above it:
 
 | Attribute               | Required interface             | Adds                                   |
 | ----------------------- | ------------------------------ | -------------------------------------- |
@@ -75,17 +75,16 @@ The kinds form an inheritance chain — each adds members on top of the previous
 
 These are defined on the `ValueAttribute` base class:
 
-- `MaxSerializedCharLength` — emits `public static int MaxSerializedCharLength => <n>;` when set to a positive value.
-- `ImplicitDowncast` — when `false`, suppresses the implicit conversion to `T` and emits an explicit conversion to `T`
-  instead. Defaults to `true`.
-- `AsciiStringConversion` — when `true`, emits `AsAsciiString()` and an implicit conversion to `AsciiString`, both
-  read from the backing field. Use it on identifiers that wrap `Identifier` instead of writing these members by hand:
+- `MaxSerializedCharLength` emits `public static int MaxSerializedCharLength => <n>;` when set to a positive value.
+- `ImplicitDowncast` makes the conversion to `T` implicit when `true` and explicit when `false`. Defaults to `true`.
+- `AsciiStringConversion` adds `AsAsciiString()` and an implicit conversion to `AsciiString` when `true`. Both read the
+  backing field. Use it on identifiers that wrap `Identifier` instead of writing these members by hand:
   a hand-written `implicit operator AsciiString(TSelf value) => value;` compiles and calls itself.
   When the underlying type is already `AsciiString`, `ImplicitDowncast` controls that conversion. Defaults to `false`.
-- `RejectDefault` — when `true`, generated members that read the value throw `InvalidOperationException` for an
-  instance created with `default`, if `IsValidValue` rejects the default underlying value. See
-  [Default guard](#default-guard). Defaults to `false`.
-- `Json` — attaches a generated `[JsonConverter]`. See [JSON converters](#json-converters). Defaults to
+- `RejectDefault` guards against uninitialized instances when `true`. Generated members that read the value then throw
+  `InvalidOperationException` for an instance created with `default`, if `IsValidValue` rejects the default underlying
+  value. See [Default guard](#default-guard). Defaults to `false`.
+- `Json` attaches a generated `[JsonConverter]`. See [JSON converters](#json-converters). Defaults to
   `ValueJson.None`.
 
 ### Arithmetic operators
@@ -102,7 +101,7 @@ generic-math implementation. Other arithmetic operators use generic math. Negati
 ### Default guard
 
 A value type is a struct, so `default(TSelf)` skips the constructor and its validation. Some value types accept their
-default: a `Count` defaults to zero and a `Binary` to false. Others reject it but can still format it: `Tag.Empty` is
+default, such as a count that can be zero. Others reject it but can still format it: `Tag.Empty` is
 the default `Tag`, and is written to JSON as `""`, which cannot be read back. A type whose `IsValidValue` rejects the
 default, such as an index that starts at one, can set `RejectDefault = true`.
 
@@ -124,7 +123,7 @@ before calling a custom formatter.
 
 Set `Json` to attach a `[JsonConverter]` that names one of the existing converters in
 `Axiotypic.Values.Text.Json.Serialization`. Because it names the same converter you would write by hand, the type keeps
-the same wire form.
+the same JSON form.
 
 | `Json`             | Underlying type                                             | Converter                                            |
 | ------------------ | ----------------------------------------------------------- | ---------------------------------------------------- |
@@ -187,12 +186,12 @@ Stored text that is not a valid value throws `FormatException` from `Parse`.
 
 ## Pipeline
 
-1. `SyntaxProvider.ForAttributeWithMetadataName` — registers an incremental pipeline for each of the four marker
+1. `SyntaxProvider.ForAttributeWithMetadataName` registers an incremental pipeline for each of the four marker
    attributes (`EquatableValueAttribute`, `ComparableValueAttribute`, `AddableValueAttribute` and
    `DivisibleValueAttribute`).
 2. `Analyze` checks the markers and resolves the required interface for the annotated struct. `GetValueTypeSpec` reads
    attribute arguments and inspects members across partial declarations to build a value-equatable `ValueTypeSpec`.
-3. `Emitter.GenerateValueStruct` — writes one source file per value type via `RegisterSourceOutput`.
+3. `Emitter.GenerateValueStruct` writes one source file per value type via `RegisterSourceOutput`.
    Its hint combines the namespace and containing-type metadata identity with a stable digest, so
    equal simple names and names differing only by case remain distinct.
 4. `AXVG0005` combines the analysis with whether the compilation declares a `[JsonSerializable]` context, so
@@ -214,4 +213,4 @@ After an intended change to the generated source, run the generator tests with
 - [Microsoft.Extensions.Logging.Abstractions source generator](https://github.com/dotnet/runtime/tree/main/src/libraries/Microsoft.Extensions.Logging.Abstractions/gen)
 - [System.Text.Json source generator](https://github.com/dotnet/runtime/blob/main/src/libraries/System.Text.Json/gen/JsonSourceGenerator.Emitter.cs)
 - [CommunityToolkit.Mvvm source generators](https://github.com/CommunityToolkit/dotnet/tree/main/src/CommunityToolkit.Mvvm.SourceGenerators)
-- [Andrew Lock — Creating a source generator series](https://andrewlock.net/series/creating-a-source-generator/)
+- [Creating a source generator, a series by Andrew Lock](https://andrewlock.net/series/creating-a-source-generator/)

@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Values.Primitives.Text.Json.Serialization;
+using Axiotypic.Text.Json.Serialization;
 
 namespace Axiotypic.Values.Text.Json.Serialization;
 
@@ -13,7 +13,7 @@ namespace Axiotypic.Values.Text.Json.Serialization;
 public class JsonStringLikePatternConverter : SpanParsableCharWritingJsonConverter<LikePattern>
 {
     /// <summary>
-    /// A shared default instance of the converter.
+    /// A converter for <see cref="Label"/>, not for <see cref="LikePattern"/>, kept so that existing code compiles.
     /// </summary>
     [Obsolete("Use Instance instead.")]
     public static readonly JsonStringLabelConverter Default = new();

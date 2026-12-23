@@ -15,6 +15,7 @@ public static partial class SpanPrimitives
     /// <param name="mean">An optional precomputed arithmetic mean. When supplied, the
     /// first pass over <paramref name="span"/> is skipped and the supplied value is
     /// used as the center of the squared deviations.</param>
+    /// <exception cref="NumericsArgumentException">The sequence has fewer than two values.</exception>
     public static T Variance<T>(ReadOnlySpan<T> span, T? mean = default)
         where T : struct, INumberBase<T>
     {
@@ -22,11 +23,11 @@ public static partial class SpanPrimitives
     }
 
     /// <summary>
-    /// Gets the sample variance of a sequence of at least two numbers, accumulating
-    /// into <typeparamref name="TResult"/>.
+    /// Gets the sample variance of a sequence of at least two numbers, with a result of type
+    /// <typeparamref name="TResult"/>.
     /// </summary>
     /// <typeparam name="T">The type of the elements in the sequence.</typeparam>
-    /// <typeparam name="TResult">The type used for accumulation and the returned result.</typeparam>
+    /// <typeparam name="TResult">The type of the result.</typeparam>
     /// <param name="span">The sequence of elements to use for the calculation.</param>
     /// <param name="mean">An optional precomputed arithmetic mean. When supplied, the
     /// first pass over <paramref name="span"/> is skipped and the supplied value is
@@ -39,13 +40,14 @@ public static partial class SpanPrimitives
     /// </remarks>
     /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
     /// or the result type cannot represent a missing input.</exception>
+    /// <exception cref="NumericsArgumentException">The sequence has fewer than two values.</exception>
     public static TResult Variance<T, TResult>(ReadOnlySpan<T> span, T? mean = default)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {
         if (span.Length < 2)
         {
-            NumericsArgumentException.Throw();
+            NumericsArgumentException.Throw("A sample variance needs at least two values.");
         }
 
         return GetVariance<T, TResult>(span, mean, span.Length - 1);

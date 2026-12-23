@@ -2,9 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json.Serialization;
+using Axiotypic.Hashing;
 using Axiotypic.Values;
-using Axiotypic.Values.Primitives;
-using Axiotypic.Values.Primitives.Hashing;
 using Axiotypic.Values.Text.Json.Serialization;
 
 namespace Axiotypic.Globalization;
@@ -24,7 +23,7 @@ public readonly partial struct LanguageCode2
       IRepeatableHash64
 {
     /// <summary>The language code for English (en).</summary>
-    public static readonly LanguageCode2 English = new((AsciiChar2)"en");
+    public static readonly LanguageCode2 English = new((AsciiChar2)"en", true);
 
     /// <summary>
     /// Initializes a new instance of <see cref="LanguageCode2"/> from the underlying value.
@@ -63,7 +62,7 @@ public readonly partial struct LanguageCode2
     /// <param name="value">The value to check.</param>
     public static bool IsValidValue(AsciiChar2 value)
     {
-        return IsoLanguageCodes.OfficiallyAssignedAlpha2Ascii.Contains(value);
+        return Iso639.IsOfficiallyAssigned(value);
     }
 
     /// <summary>

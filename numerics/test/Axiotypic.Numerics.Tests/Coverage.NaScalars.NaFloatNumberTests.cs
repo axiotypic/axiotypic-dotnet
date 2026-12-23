@@ -456,7 +456,7 @@ public class NaScalarsNaFloatNumberTests
         Assert.Equal(T.One, (T)NaScalarsMath.MultiplicativeIdentity<NaFloat<T>>());
         Assert.Equal(2, NaScalarsMath.Radix<NaFloat<T>>());
         Assert.Equal(left, (T)NaFloat<T>.FromValue(left));
-        Assert.Equal(left, (T)NaScalarsMath.FromValue<NaFloat<T>, T>(left));
+        Assert.Equal(left, (T)NaScalarsConvert.FromValue<NaFloat<T>, T>(left));
         Assert.Equal(left, NaScalarsMath.ValueOf<NaFloat<T>, T>(x));
     }
 }

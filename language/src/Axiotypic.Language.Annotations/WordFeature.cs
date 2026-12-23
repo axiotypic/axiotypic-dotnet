@@ -1,15 +1,12 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 using Axiotypic.Collections.Generic;
+using Axiotypic.Hashing;
 using Axiotypic.Language.Annotations.Serialization;
 using Axiotypic.Values;
-using Axiotypic.Values.Primitives;
-using Axiotypic.Values.Primitives.Hashing;
-using Axiotypic.Values.Primitives.Runtime.Helpers;
 
 namespace Axiotypic.Language.Annotations;
 
@@ -61,29 +58,41 @@ public sealed record WordFeature
         AlphaNumericCode name,
         AlphaNumericCode? layer,
         IEnumerable<AlphaNumericCode> values)
-        : this(name, layer, [.. values])
+        : this(name, layer, new FixedValueCollection<AlphaNumericCode>([.. values]))
     {
     }
 
     /// <summary>
     /// Initializes a new <see cref="WordFeature"/> with the specified name, layer and values.
     /// </summary>
+    /// <exception cref="ArgumentException">There are no values, or the name, the layer or a value is empty.</exception>
     public WordFeature(
         AlphaNumericCode name,
         AlphaNumericCode? layer,
         ReadOnlyValueCollection<AlphaNumericCode> values)
     {
         ArgumentNullException.ThrowIfNull(values);
+        values = FixedValueCollection<AlphaNumericCode>.From(values);
+
+        // The default value of a code is empty.
+        if (name.Length == 0)
+        {
+            ThrowHelper.ThrowArgumentException(nameof(name), "A feature name cannot be empty.");
+        }
+
+        if (layer is { Length: 0 })
+        {
+            ThrowHelper.ThrowArgumentException(nameof(layer), "A feature layer cannot be empty.");
+        }
+
+        if (values.Count == 0 || values.Any(v => v.Length == 0))
+        {
+            ThrowHelper.ThrowArgumentException(nameof(values), "A feature must have at least one value, and no value can be empty.");
+        }
 
         Name = name;
         Layer = layer;
-
         _values = values;
-
-        if (_values.Count == 0)
-        {
-            ThrowHelper.ThrowArgumentException(nameof(values), "Must have at least one value.");
-        }
     }
 
     /// <summary>
@@ -96,6 +105,8 @@ public sealed record WordFeature
     /// or <see langword="null"/> for a feature of the word itself.
     /// </summary>
     public AlphaNumericCode? Layer { get; }
+
+    internal WordFeatureKey Key => new(Name, Layer);
 
     /// <summary>
     /// Gets the value specified for the feature. If more than one value is specified, this only
@@ -124,77 +135,25 @@ public sealed record WordFeature
     /// <inheritdoc/>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        var charCount = GetCharCount();
-        char[]? rented = null;
-
-        Span<char> buffer = MemoryThresholds.CanStackalloc<char>(charCount)
-            ? stackalloc char[charCount]
-            : (rented = ArrayPool<char>.Shared.Rent(charCount));
-
-        try
-        {
-            if (TryFormat(buffer, out var charsWritten, format, formatProvider))
-            {
-                return buffer[..charsWritten].ToString();
-            }
-
-            return ThrowHelper.ThrowFormatException<string>(
-                $"Could not format {nameof(WordFeature)} to string.");
-        }
-        finally
-        {
-            if (rented is not null)
-            {
-                ArrayPool<char>.Shared.Return(rented);
-            }
-        }
+        return ConlluText.Format(this, format);
     }
 
     /// <inheritdoc/>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
     {
-        var charCount = GetCharCount();
+        charsWritten = 0;
+        var writer = new ConlluWriter(destination);
 
-        if (destination.Length >= charCount
-            && Name.TryFormat(destination, out charsWritten, format, provider))
+        if (!(writer.TryWrite(Name, format)
+            && (Layer is not { } layer || (writer.TryWrite('[') && writer.TryWrite(layer, format) && writer.TryWrite(']')))
+            && writer.TryWrite('=')
+            && writer.TryWriteItems(_values, ',', format)))
         {
-            if (Layer is { } layer)
-            {
-                destination[charsWritten++] = '[';
-
-                if (!layer.TryFormat(destination[charsWritten..], out var layerCharsWritten, format, provider))
-                {
-                    charsWritten = 0;
-                    return false;
-                }
-
-                charsWritten += layerCharsWritten;
-                destination[charsWritten++] = ']';
-            }
-
-            destination[charsWritten++] = '=';
-
-            foreach (var value in _values)
-            {
-                if (!value.TryFormat(destination[charsWritten..], out var valueCharsWritten, format, provider))
-                {
-                    charsWritten = 0;
-                    return false;
-                }
-
-                charsWritten += valueCharsWritten;
-
-                if (charsWritten < charCount)
-                {
-                    destination[charsWritten++] = ',';
-                }
-            }
-
-            return true;
+            return false;
         }
 
-        charsWritten = 0;
-        return false;
+        charsWritten = writer.Length;
+        return true;
     }
 
     /// <summary>
@@ -230,73 +189,41 @@ public sealed record WordFeature
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out WordFeature result)
     {
-        if (s.Length >= 3)
+        result = default;
+        var separator = s.IndexOf('=');
+
+        if (separator <= 0 || !TryParseName(s[..separator], provider, out var name, out var layer))
         {
-            var i = s.IndexOf('=');
-
-            if (i > 0 && i <= s.Length - 2
-                && TryParseName(s[..i], provider, out var name, out var layer))
-            {
-                var valuesSpan = s[(i + 1)..];
-
-                var c = valuesSpan.IndexOf(',');
-
-                if (c < 0)
-                {
-                    if (AlphaNumericCode.TryParse(valuesSpan, provider, out var value))
-                    {
-                        result = new(name, layer, [value]);
-                        return true;
-                    }
-                    else
-                    {
-                        result = default;
-                        return false;
-                    }
-                }
-
-                var values = new List<AlphaNumericCode>();
-                var remaining = valuesSpan;
-
-                while (true)
-                {
-                    var separatorIndex = remaining.IndexOf(',');
-                    var v = (separatorIndex < 0 ? remaining : remaining[..separatorIndex]).Trim();
-
-                    if (!v.IsEmpty)
-                    {
-                        if (AlphaNumericCode.TryParse(v, provider, out var value))
-                        {
-                            values.Add(value);
-                        }
-                        else
-                        {
-                            result = default;
-                            return false;
-                        }
-                    }
-
-                    if (separatorIndex < 0)
-                    {
-                        break;
-                    }
-
-                    remaining = remaining[(separatorIndex + 1)..];
-                }
-
-                if (values.Count == 0)
-                {
-                    result = default;
-                    return false;
-                }
-
-                result = new(name, layer, values);
-                return true;
-            }
+            return false;
         }
 
-        result = default;
-        return false;
+        var values = new List<AlphaNumericCode>(1);
+        var valuesSpan = s[(separator + 1)..];
+
+        foreach (var range in valuesSpan.Split(','))
+        {
+            var item = valuesSpan[range].Trim();
+
+            if (item.IsEmpty)
+            {
+                continue;
+            }
+
+            if (!AlphaNumericCode.TryParse(item, provider, out var value))
+            {
+                return false;
+            }
+
+            values.Add(value);
+        }
+
+        if (values.Count == 0)
+        {
+            return false;
+        }
+
+        result = new(name, layer, new FixedValueCollection<AlphaNumericCode>(values));
+        return true;
     }
 
     // A feature name is bare (Number) or layered (Number[psor]); both parts are alphanumeric codes.

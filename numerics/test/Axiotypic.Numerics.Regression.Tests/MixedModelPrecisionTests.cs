@@ -24,8 +24,8 @@ public sealed partial class MixedModelTests
             {
                 foreach (var factorization in s_factorizations)
                 {
-                    var centered = Fit(Quadratic(family, seed, 0, unit), method, factorization: factorization);
-                    var original = Fit(Quadratic(family, seed, origin, unit), method, factorization: factorization);
+                    var centered = Fit(Quadratic(family, seed, 0, unit), method, factorization: factorization).GetFitOrThrow();
+                    var original = Fit(Quadratic(family, seed, origin, unit), method, factorization: factorization).GetFitOrThrow();
                     Success(centered);
                     Success(original);
                     var error = Math.Sqrt(centered.Covariance[2, 2]);
@@ -52,7 +52,7 @@ public sealed partial class MixedModelTests
             var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Continuous<double>("copy", near).Build();
             var fit = Fit(new RegressionSpec(design, Response.Gaussian(y), Link.Identity).WithVarying(
                 Groups(Enumerable.Range(0, rows).Select(i => i / 3).ToArray()), new DesignMatrixBuilder(rows).Intercept().Build()));
-            Assert.NotEqual(FitStatus.Success, fit.Status);
+            Assert.IsNotType<MixedModelFit>(fit.Value);
         }
     }
 
@@ -61,8 +61,8 @@ public sealed partial class MixedModelTests
     {
         for (var seed = 1UL; seed <= 5; seed++)
         {
-            var centered = Fit(Quadratic(Family.Gaussian, seed, 0, 1));
-            var original = Fit(Quadratic(Family.Gaussian, seed, 2010, 1));
+            var centered = Fit(Quadratic(Family.Gaussian, seed, 0, 1)).GetFitOrThrow();
+            var original = Fit(Quadratic(Family.Gaussian, seed, 2010, 1)).GetFitOrThrow();
             var (expected, actual) = (centered.GetCoefficientTest(2), original.GetCoefficientTest(2));
             Assert.Equal(1, actual.DegreesOfFreedom / expected.DegreesOfFreedom, 1e-4);
             Assert.Equal(expected.Statistic, actual.Statistic, 1e-4);
@@ -87,7 +87,7 @@ public sealed partial class MixedModelTests
         ParametricBootstrapTest Compare(double origin)
         {
             var spec = Quadratic(family, 3, origin, 1);
-            return ParametricBootstrapTest.Compare(Fit(spec.Without(spec.Design.Schema.Term("square")), method), Fit(spec, method),
+            return ParametricBootstrapTest.Compare(Fit(spec.Without(spec.Design.Schema.Term("square")), method).GetFitOrThrow(), Fit(spec, method).GetFitOrThrow(),
                 40, 17, cancellationToken: TestContext.Current.CancellationToken);
         }
     }
@@ -103,8 +103,8 @@ public sealed partial class MixedModelTests
             var spec = Quadratic(Family.Gaussian, seed, 0, 1);
             // Keep few enough bits for the sum to be exact.
             var near = ((GaussianResponse)spec.Response).Values.ToArray().Select(v => Math.ScaleB(Math.Round(Math.ScaleB(v, 20)), -20)).ToArray();
-            var expected = Fit(With(near), method);
-            var actual = Fit(With(near.Select(v => v + shift).ToArray()), method);
+            var expected = Fit(With(near), method).GetFitOrThrow();
+            var actual = Fit(With(near.Select(v => v + shift).ToArray()), method).GetFitOrThrow();
             Success(expected);
             Success(actual);
             // Taking out the mean rounds each of the 96 residuals by up to 2^-23, against a standard deviation of 0.5.
@@ -141,7 +141,7 @@ public sealed partial class MixedModelTests
                 var keys = Enumerable.Range(0, groups * rows).Select(i => i / rows).ToArray();
                 var y = keys.Select(g => effects[g] + NormalDistribution.Standard.Sample(random)).ToArray();
                 var design = new DesignMatrixBuilder(keys.Length).Intercept().Build();
-                var fit = Fit(new RegressionSpec(design, Response.Gaussian(y), Link.Identity).WithVarying(Groups(keys), design), method);
+                var fit = Fit(new RegressionSpec(design, Response.Gaussian(y), Link.Identity).WithVarying(Groups(keys), design), method).GetFitOrThrow();
 
                 var means = y.Chunk(rows).Select(v => v.Average()).ToArray();
                 var center = means.Average();
@@ -186,7 +186,7 @@ public sealed partial class MixedModelTests
         var error = Math.Sqrt(a.Sum(v => v * v) / (rows - 1) / rows + b.Sum(v => v * v) / (columns - 1) / columns - residual / y.Length);
         foreach (var factorization in s_factorizations)
         {
-            var fit = Fit(spec, factorization: factorization);
+            var fit = Fit(spec, factorization: factorization).GetFitOrThrow();
             Success(fit);
             Assert.Equal(1, Math.Sqrt(fit.Covariance[0, 0]) / error, 0.005);
             Assert.Equal(1, fit.Dispersion / residual, 0.005);

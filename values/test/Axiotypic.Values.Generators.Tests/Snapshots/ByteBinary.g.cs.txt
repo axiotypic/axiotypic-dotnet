@@ -19,14 +19,13 @@ public readonly partial struct ByteBinary
     /// <param name="value">The underlying value.</param>
     /// <param name="skipValidation">If <see langword="true"/>, skips the <c>IsValidValue</c> check; the caller must guarantee the value is valid.</param>
     /// <exception cref="global::System.ArgumentOutOfRangeException"><paramref name="value"/> is not a valid <see cref="ByteBinary"/> value.</exception>
-
     private ByteBinary(byte value, bool skipValidation = false)
     {
         if (!skipValidation)
         {
             EnsureIsValidValue(value);
         }
-
+    
         _value = value;
     }
 
@@ -76,7 +75,7 @@ public readonly partial struct ByteBinary
     public static explicit operator ByteBinary(byte value)
         => FromValue(value);
 
-    static byte global::Axiotypic.Values.Primitives.IConvertibleTo<ByteBinary, byte>.ConvertTo(ByteBinary value)
+    static byte global::Axiotypic.IConvertibleTo<ByteBinary, byte>.ConvertTo(ByteBinary value)
         => (byte)value;
 
     /// <summary>

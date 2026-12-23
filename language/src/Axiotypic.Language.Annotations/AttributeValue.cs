@@ -1,14 +1,12 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
+using System.Text.Unicode;
 using Axiotypic.Collections.Generic;
+using Axiotypic.Hashing;
 using Axiotypic.Language.Annotations.Serialization;
-using Axiotypic.Values.Primitives;
-using Axiotypic.Values.Primitives.Hashing;
-using Axiotypic.Values.Primitives.Runtime.Helpers;
 
 namespace Axiotypic.Language.Annotations;
 
@@ -45,10 +43,10 @@ public sealed record AttributeValue
     /// <c>|</c>, a tab or a line break.</param>
     /// <param name="values">The values, or an empty sequence for a flag. No value can contain <c>|</c>, a tab or
     /// a line break. A value that contains a comma is read back as more than one value.</param>
-    /// <exception cref="ArgumentException">The name or a value is not valid, or the attribute is a flag named
-    /// <c>_</c>, which CoNLL-U reads as an empty column.</exception>
+    /// <exception cref="ArgumentException">The name or a value is not valid or contains half of a surrogate pair, or
+    /// the attribute is a flag named <c>_</c>, which CoNLL-U reads as an empty column.</exception>
     public AttributeValue(CharSequence name, IEnumerable<CharSequence> values)
-        : this(name, [.. values])
+        : this(name, new FixedValueCollection<CharSequence>([.. values]))
     {
     }
 
@@ -56,6 +54,7 @@ public sealed record AttributeValue
     public AttributeValue(CharSequence name, ReadOnlyValueCollection<CharSequence> values)
     {
         ArgumentNullException.ThrowIfNull(values);
+        values = FixedValueCollection<CharSequence>.From(values);
 
         if (name.IsEmpty || char.IsWhiteSpace(name[0]) || name.Contains('=') || name.Span.ContainsAny(Terminators))
         {
@@ -72,6 +71,13 @@ public sealed record AttributeValue
         if (values.Count == 0 && name.Span is "_")
         {
             ThrowHelper.ThrowArgumentException(nameof(values), "An attribute named '_' must have a value.");
+        }
+
+        _ = SurrogatePairs.ThrowIfIncomplete(name);
+
+        foreach (var value in values)
+        {
+            _ = SurrogatePairs.ThrowIfIncomplete(value, nameof(values));
         }
 
         Name = name;
@@ -107,68 +113,23 @@ public sealed record AttributeValue
     /// <inheritdoc/>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        var charCount = GetCharCount();
-        char[]? rented = null;
-
-        Span<char> buffer = MemoryThresholds.CanStackalloc<char>(charCount)
-            ? stackalloc char[charCount]
-            : (rented = ArrayPool<char>.Shared.Rent(charCount));
-
-        try
-        {
-            if (TryFormat(buffer, out var charsWritten, format, formatProvider))
-            {
-                return buffer[..charsWritten].ToString();
-            }
-
-            return ThrowHelper.ThrowFormatException<string>(
-                $"Could not format {nameof(AttributeValue)} to string.");
-        }
-        finally
-        {
-            if (rented is not null)
-            {
-                ArrayPool<char>.Shared.Return(rented);
-            }
-        }
+        return ConlluText.Format(this);
     }
 
     /// <inheritdoc/>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
     {
-        var charCount = GetCharCount();
+        charsWritten = 0;
+        var writer = new ConlluWriter(destination);
 
-        if (destination.Length >= charCount
-            && Name.TryFormat(destination, out charsWritten, format, provider))
+        if (!(writer.TryWrite(Name)
+            && (_values.Count == 0 || (writer.TryWrite('=') && writer.TryWriteItems(_values, ',')))))
         {
-            if (_values.Count == 0)
-            {
-                return true;
-            }
-
-            destination[charsWritten++] = '=';
-
-            foreach (var value in _values)
-            {
-                if (!value.TryFormat(destination[charsWritten..], out var valueCharsWritten, format, provider))
-                {
-                    charsWritten = 0;
-                    return false;
-                }
-
-                charsWritten += valueCharsWritten;
-
-                if (charsWritten < charCount)
-                {
-                    destination[charsWritten++] = ',';
-                }
-            }
-
-            return true;
+            return false;
         }
 
-        charsWritten = 0;
-        return false;
+        charsWritten = writer.Length;
+        return true;
     }
 
     /// <summary>
@@ -210,25 +171,31 @@ public sealed record AttributeValue
         var i = s.IndexOf('=');
         var name = i < 0 ? s : s[..i];
 
-        if (name.IsEmpty || s is "_" || s.ContainsAny(Terminators))
+        if (name.IsEmpty || s is "_" || s.ContainsAny(Terminators) || !Utf16.IsValid(s))
         {
             result = default;
             return false;
         }
 
-        var values = new List<CharSequence>();
+        // The name and the values are parts of one copy of the text.
+        CharSequence text = s.ToString();
 
-        if (i >= 0)
+        if (i < 0)
         {
-            // Empty segments carry literal commas, for example CorrectForm=,.
-            var valuesSpan = s[(i + 1)..];
-            foreach (var range in valuesSpan.Split(','))
-            {
-                values.Add(valuesSpan[range].ToString());
-            }
+            result = new(text, []);
+            return true;
         }
 
-        result = new(name.ToString(), values);
+        var values = new List<CharSequence>(1);
+        var valuesText = text[(i + 1)..];
+
+        // Empty segments carry literal commas, for example CorrectForm=,.
+        foreach (var range in valuesText.Span.Split(','))
+        {
+            values.Add(valuesText[range]);
+        }
+
+        result = new(text[..i], new FixedValueCollection<CharSequence>(values));
         return true;
     }
 

@@ -9,6 +9,18 @@
     <Project Path="collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
     <Project Path="collections/test/Axiotypic.Collections.Tests/Axiotypic.Collections.Tests.csproj" />
   </Folder>
+  <Folder Name="/Command line/">
+    <Project Path="commandline/src/Axiotypic.CommandLine/Axiotypic.CommandLine.csproj" />
+    <Project Path="commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
+    <Project Path="commandline/test/Axiotypic.CommandLine.TestProgram/Axiotypic.CommandLine.TestProgram.csproj" />
+    <Project Path="commandline/test/Axiotypic.CommandLine.Tests/Axiotypic.CommandLine.Tests.csproj" />
+    <Project Path="commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj" />
+    <Project Path="commandline/test/Axiotypic.Processes.Tests/Axiotypic.Processes.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Core/">
+    <Project Path="core/src/Axiotypic.Core/Axiotypic.Core.csproj" />
+    <Project Path="core/test/Axiotypic.Core.Tests/Axiotypic.Core.Tests.csproj" />
+  </Folder>
   <Folder Name="/Cosmos/">
     <Project Path="cosmos/src/Axiotypic.Cosmos.ChangeFeed/Axiotypic.Cosmos.ChangeFeed.csproj" />
     <Project Path="cosmos/test/Axiotypic.Cosmos.ChangeFeed.Tests/Axiotypic.Cosmos.ChangeFeed.Tests.csproj" />
@@ -73,8 +85,6 @@
     <Project Path="numerics/test/Axiotypic.Modeling.FSharp.Tests/Axiotypic.Modeling.FSharp.Tests.fsproj" />
     <Project Path="numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.Regression.Tests/Axiotypic.Numerics.Regression.Tests.csproj" />
-    <Project Path="numerics/src/Axiotypic.Numerics.Ranges/Axiotypic.Numerics.Ranges.csproj" />
-    <Project Path="numerics/test/Axiotypic.Numerics.Ranges.Tests/Axiotypic.Numerics.Ranges.Tests.csproj" />
     <Project Path="numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <Project Path="numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/Axiotypic.Numerics.AutomaticDifferentiation.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.AutomaticDifferentiation.Tests/Axiotypic.Numerics.AutomaticDifferentiation.Tests.csproj" />
@@ -113,8 +123,6 @@
     <Project Path="typography/test/Axiotypic.Typography.FSharp.Tests/Axiotypic.Typography.FSharp.Tests.fsproj" />
   </Folder>
   <Folder Name="/Values/">
-    <Project Path="values/src/Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj" />
-    <Project Path="values/test/Axiotypic.Values.Primitives.Tests/Axiotypic.Values.Primitives.Tests.csproj" />
     <Project Path="values/src/Axiotypic.Values.Abstractions/Axiotypic.Values.Abstractions.csproj" />
     <Project Path="values/src/Axiotypic.Values.FSharp/Axiotypic.Values.FSharp.fsproj" />
     <Project Path="values/src/Axiotypic.Values.Generators/Axiotypic.Values.Generators.csproj" />

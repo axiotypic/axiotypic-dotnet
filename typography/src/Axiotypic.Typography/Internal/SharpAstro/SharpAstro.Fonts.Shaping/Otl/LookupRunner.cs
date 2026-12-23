@@ -1,4 +1,14 @@
-namespace SharpAstro.Fonts.Shaping.Otl;
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections.Immutable;
+using Axiotypic.Typography.Internal.Planning;
+using Axiotypic.Typography.Internal.Shaping;
+
+namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/Otl/LookupRunner.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
 /// Drives lookup application for one layout table (GSUB or GPOS): the spec's outer walk
@@ -9,8 +19,7 @@ namespace SharpAstro.Fonts.Shaping.Otl;
 /// </summary>
 internal sealed class LookupRunner
 {
-    // HarfBuzz caps nested lookup recursion at 6; deeper is treated as a no-op (a malformed
-    // or pathological font) rather than risking unbounded recursion.
+    // HarfBuzz stops at 6 levels too, but it goes on without an error and leaves the wrong glyphs.
     private const int MaxNestingDepth = 6;
 
     // GSUB type 8 is Reverse Chaining Contextual Single Substitution — applied back-to-front.
@@ -32,13 +41,26 @@ internal sealed class LookupRunner
     public ShapingFont Font => _font;
 
     /// <summary>Run the planned lookups over the whole buffer, in lookup-index order.</summary>
-    public void Run(ShapePlan.PlannedLookup[] planned, ShapeBuffer buffer)
+    public void Run(ImmutableArray<ShapePlan.PlannedLookup> planned, ShapeBuffer buffer)
     {
+        if (!_isSubstitution)
+        {
+            // Positioning changes no glyph or class, so one search for the bases serves every lookup.
+            buffer.FindBases();
+        }
+
         foreach (var p in planned)
         {
-            if (p.LookupIndex >= _table.Lookups.Length) continue;
+            if (p.LookupIndex >= _table.Lookups.Length)
+            {
+                continue;
+            }
+
             var lookup = _table.Lookups[p.LookupIndex];
-            if (lookup.Subtables.Length == 0) continue;
+            if (lookup.Subtables.Length == 0)
+            {
+                continue;
+            }
 
             if (_isSubstitution && lookup.Type == GsubReverseChainType)
             {
@@ -62,9 +84,14 @@ internal sealed class LookupRunner
                     i++;
                     continue;
                 }
-                if (!ApplyLookup(lookup, buffer, ref i, depth: 0)) i++;
+                if (!ApplyLookup(lookup, buffer, ref i, depth: 0))
+                {
+                    i++;
+                }
             }
         }
+
+        buffer.CloseGap();
     }
 
     // Reverse chaining single subst walks end→start; each match substitutes in place
@@ -76,9 +103,18 @@ internal sealed class LookupRunner
         {
             if ((buffer.MasksMutable[i] & mask) == 0
                 || !digest.MayContain(buffer.GlyphsMutable[i])
-                || Skips(lookup, buffer, i)) continue;
+                || Skips(lookup, buffer, i))
+            {
+                continue;
+            }
+
             foreach (var subtable in lookup.Subtables)
-                if (GsubApplier.ApplyReverseChain(this, lookup, subtable.Span, buffer, i)) break;
+            {
+                if (GsubApplier.ApplyReverseChain(this, lookup, subtable.Span, buffer, i))
+                {
+                    break;
+                }
+            }
         }
     }
 
@@ -91,7 +127,9 @@ internal sealed class LookupRunner
             if (_isSubstitution
                 ? GsubApplier.Apply(this, lookup, subtable.Span, buffer, ref i, depth)
                 : GposApplier.Apply(this, lookup, subtable.Span, buffer, ref i, depth))
+            {
                 return true;
+            }
         }
         return false;
     }
@@ -102,11 +140,26 @@ internal sealed class LookupRunner
     /// or shrink. The feature mask isn't re-checked (the enclosing context already decided to
     /// run), but lookupFlag skipping inside the nested lookup still applies.
     /// </summary>
+    /// <exception cref="InvalidDataException">The font nests or runs more lookups than the limits allow.</exception>
     public bool ApplyNested(int lookupIndex, ShapeBuffer buffer, int position, int depth)
     {
-        if (depth >= MaxNestingDepth || (uint)lookupIndex >= (uint)_table.Lookups.Length) return false;
+        if ((uint)lookupIndex >= (uint)_table.Lookups.Length)
+        {
+            return false;
+        }
+
         var lookup = _table.Lookups[lookupIndex];
-        if (lookup.Subtables.Length == 0 || (uint)position >= (uint)buffer.Length) return false;
+        if (lookup.Subtables.Length == 0 || (uint)position >= (uint)buffer.Length)
+        {
+            return false;
+        }
+
+        if (depth >= MaxNestingDepth)
+        {
+            throw new InvalidDataException($"The font nests lookups more than {MaxNestingDepth} deep.");
+        }
+
+        buffer.CountNestedLookup();
         var i = position;
         return ApplyLookup(lookup, buffer, ref i, depth + 1);
     }

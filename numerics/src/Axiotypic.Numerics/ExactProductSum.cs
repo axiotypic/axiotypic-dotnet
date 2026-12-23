@@ -49,6 +49,15 @@ internal struct ExactProductSum
             return;
         }
 
+        if (divisor.IsOne)
+        {
+            // Keep the digits of the denominator, which many sums can share, rather than a product with one.
+            _sum *= odd;
+            Add(numerator._sum, exponent);
+            divisor = odd;
+            return;
+        }
+
         var gcd = BigInteger.GreatestCommonDivisor(divisor, odd);
         var term = numerator._sum * (divisor / gcd);
         var scale = odd / gcd;
@@ -149,6 +158,19 @@ internal struct ExactProductSum
     {
         var shift = _exponent - divisor._exponent + fractionalBits;
         return shift >= 0 ? (_sum << shift) / divisor._sum : _sum / (divisor._sum << -shift);
+    }
+
+    // The same value as an odd integer times a power of two, or two zeros. Equal
+    // values give equal parts, whatever steps produced them.
+    internal readonly (BigInteger Odd, int Exponent) GetOddPart()
+    {
+        if (_sum.IsZero)
+        {
+            return default;
+        }
+
+        var shift = (int)BigInteger.TrailingZeroCount(_sum);
+        return (_sum >> shift, _exponent + shift);
     }
 
     internal static ExactProductSum FromFixedPoint(BigInteger value, int fractionalBits) =>

@@ -4,6 +4,8 @@
     <Description>Bayesian models and inference over Axiotypic numerical data.</Description>
     <!-- Keep the development assembly out of packages until the Gaussian preview is ready. -->
     <IsPackable>false</IsPackable>
+    <!-- NumericValues uses MemoryMarshal to read query points that are doubles from generic code without a copy. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />

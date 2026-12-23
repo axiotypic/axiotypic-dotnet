@@ -21,7 +21,7 @@ public readonly struct ReadOnlyNumericMatrix<T> : IEquatable<ReadOnlyNumericMatr
 {
     private readonly ReadOnlyMemory2D<T> _data;
 
-    /// <summary>The shared empty backing storage for default-initialized read-only matrices.</summary>
+    /// <summary>An empty matrix.</summary>
     public static readonly ReadOnlyNumericMatrix<T> Empty;
 
     /// <summary>Creates a read-only matrix of the given dimensions backed by a fresh zero-initialized <c>T[rows*columns]</c>.</summary>
@@ -44,8 +44,13 @@ public readonly struct ReadOnlyNumericMatrix<T> : IEquatable<ReadOnlyNumericMatr
     {
     }
 
-    /// <summary>Wraps a flat row-major <paramref name="data"/> array of <c>rows*columns</c> elements as a read-only matrix.</summary>
+    /// <summary>
+    /// Wraps the first <c>rows*columns</c> elements of a flat row-major <paramref name="data"/> array as a read-only
+    /// matrix.
+    /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A dimension is negative.</exception>
+    /// <exception cref="ArgumentException"><paramref name="data"/> has too few elements.</exception>
     public ReadOnlyNumericMatrix(T[] data, int rows, int columns)
         : this(new Memory2D<T>(data ?? throw new ArgumentNullException(nameof(data)), rows, columns))
     {

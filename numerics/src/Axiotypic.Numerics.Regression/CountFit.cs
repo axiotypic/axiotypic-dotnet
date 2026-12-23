@@ -21,26 +21,21 @@ public sealed class PoissonFit : CountFit
 /// <summary>Maximum-likelihood inference for canonical binomial and Poisson models.</summary>
 public abstract class CountFit : RegressionFit
 {
-    private readonly CoefficientVector? _coefficients;
-    private readonly double[]? _factor;
-    private readonly double[]? _covariance;
-    private readonly double[]? _means;
-    private readonly double[]? _residuals;
+    private readonly CoefficientVector _coefficients;
+    private readonly double[] _factor;
+    private readonly double[] _covariance;
+    private readonly double[] _means;
+    private readonly double[] _residuals;
     private readonly double _deviance;
     private readonly double _logLikelihood;
 
-    private readonly double[]? _pearson;
-    private readonly double[]? _signedDeviance;
-    private readonly double[]? _leverage;
-    private readonly CountRow[]? _rows;
+    private readonly double[] _pearson;
+    private readonly double[] _signedDeviance;
+    private readonly double[] _leverage;
+    private readonly CountRow[] _rows;
 
-    private protected CountFit(RegressionSpec spec, CountSolution solution) : base(spec, solution.Status, solution.Iterations)
+    private protected CountFit(RegressionSpec spec, CountSolution solution) : base(spec, solution.Iterations)
     {
-        if (solution.Status != FitStatus.Success)
-        {
-            return;
-        }
-
         _coefficients = Schema.BindCoefficients(solution.Coefficients);
         var factor = solution.Factor;
         _factor = factor;
@@ -75,30 +70,30 @@ public abstract class CountFit : RegressionFit
     }
 
     /// <inheritdoc/>
-    public override CoefficientVector Coefficients => _coefficients ?? throw Unavailable();
+    public override CoefficientVector Coefficients => _coefficients;
     /// <inheritdoc/>
-    public override int Rank => _coefficients is null ? throw Unavailable() : Specification.Design.ColumnCount;
+    public override int Rank => Specification.Design.ColumnCount;
     /// <inheritdoc/>
-    public override ReadOnlyTensorSpan<double> Covariance => new(_covariance ?? throw Unavailable(), [Rank, Rank]);
+    public override ReadOnlyTensorSpan<double> Covariance => new(_covariance, [Rank, Rank]);
     /// <inheritdoc/>
-    public override ReadOnlySpan<double> FittedValues => _means ?? throw Unavailable();
+    public override ReadOnlySpan<double> FittedValues => _means;
     /// <inheritdoc/>
-    public override ReadOnlySpan<double> Residuals => _residuals ?? throw Unavailable();
+    public override ReadOnlySpan<double> Residuals => _residuals;
     /// <inheritdoc/>
-    public override double Deviance => _coefficients is null ? throw Unavailable() : _deviance;
+    public override double Deviance => _deviance;
     /// <inheritdoc/>
-    public override double LogLikelihood => _coefficients is null ? throw Unavailable() : _logLikelihood;
+    public override double LogLikelihood => _logLikelihood;
     /// <inheritdoc/>
     public override double[] PredictMean(DesignMatrix rows, Offset? offset = null)
         => Specification.PredictMean(rows, Coefficients, offset);
 
     /// <summary>Gets count-scale residuals divided by their fitted standard deviations.</summary>
-    public ReadOnlySpan<double> PearsonResiduals => _pearson ?? throw Unavailable();
+    public ReadOnlySpan<double> PearsonResiduals => _pearson;
     /// <summary>Gets the signed square roots of row contributions to deviance.</summary>
-    public ReadOnlySpan<double> DevianceResiduals => _signedDeviance ?? throw Unavailable();
+    public ReadOnlySpan<double> DevianceResiduals => _signedDeviance;
     /// <summary>Gets the diagonal of the weighted projection matrix in observation order.</summary>
-    public ReadOnlySpan<double> Leverage => _leverage ?? throw Unavailable();
-    internal ReadOnlySpan<CountRow> Rows => _rows ?? throw Unavailable();
+    public ReadOnlySpan<double> Leverage => _leverage;
+    internal ReadOnlySpan<CountRow> Rows => _rows;
 
     /// <summary>Tests a coefficient against zero with a two-sided normal reference.</summary>
     public MarginalEstimate GetCoefficientTest(int index) => Estimate(Contrast.ForColumn(Schema.Columns[index]))[0];
@@ -112,14 +107,6 @@ public abstract class CountFit : RegressionFit
         return new(statistic, df, null, new ChiSquaredDistribution(df).UpperProbability(statistic));
     }
 
-    private protected override void RequireInference()
-    {
-        if (Status != FitStatus.Success)
-        {
-            throw Unavailable();
-        }
-    }
-
     internal override double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor)
     {
         var p = Rank;
@@ -128,7 +115,7 @@ public abstract class CountFit : RegressionFit
         {
             for (var j = 0; j < p; j++)
             {
-                factor[j] = Math.FusedMultiplyAdd(weights[i], _factor![i * p + j], factor[j]);
+                factor[j] = Math.FusedMultiplyAdd(weights[i], _factor[i * p + j], factor[j]);
             }
         }
 

@@ -62,8 +62,8 @@ UTF-16 start, horizontal advance and both offsets, in order, using the same stat
 
 | Suite | Managed prototype | Direct HarfBuzzSharp |
 | --- | ---: | ---: |
-| [Feature and language selection](typography-hybrid/cases.json), four faces | 50/50 | 50/50 |
-| [Difficult runs](typography-shaping-cases.json), three overlapping faces, unmodified input | 33/56 | 56/56 |
+| [Feature and language selection](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/feature-cases.json), four faces | 50/50 | 50/50 |
+| [Difficult runs](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shaping-cases.json), three overlapping faces, unmodified input | 33/56 | 56/56 |
 | Same 56 after experimental per-grapheme NFC and source remapping | 45/56 | Already matched on original text |
 
 The suites overlap. The native probe also matched the four earlier switches and two examples

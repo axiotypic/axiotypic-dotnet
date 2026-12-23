@@ -2,18 +2,15 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
-using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Notifications.Text.Json.Serialization;
-using CommunityToolkit.HighPerformance.Buffers;
 
 namespace Axiotypic.Notifications;
 
 /// <summary>
-/// A short alphanumeric identifier for a diagnostic, consisting of 3 or 4 upper case ASCII
-/// letters followed by 6 to 8 ASCII digits (for example, <c>ABC123456</c>).
+/// Identifies a kind of diagnostic by 3 or 4 uppercase ASCII letters followed by 6 to 8 ASCII digits, such as
+/// <c>ABC123456</c>.
 /// </summary>
-[StructLayout(LayoutKind.Sequential)]
 [JsonConverter(typeof(JsonStringDiagnosticCodeConverter))]
 public readonly struct DiagnosticCode
     : IComparable<DiagnosticCode>,
@@ -61,16 +58,15 @@ public readonly struct DiagnosticCode
     /// </remarks>
     private readonly string? _code;
 
-    private static readonly StringPool s_pool = new(512);
+    // The last text read into each slot. Threads share it without a lock, and a race only makes another copy.
+    private static readonly string?[] s_recent = new string?[512];
 
     /// <summary>
     /// Initializes a <see cref="DiagnosticCode"/> from a string.
     /// </summary>
     /// <param name="code">The diagnostic code.</param>
-    /// <exception cref="ArgumentNullException">Thrown if <paramref name="code"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown if <paramref name="code"/> is longer than
-    /// <see cref="MaxLength"/> or shorter than <see cref="MinLength"/> or if <paramref name="code"/>
-    /// does not start with 3 or 4 upper case ASCII characters and then 6-8 ASCII digits.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="code"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid code.</exception>
     /// <remarks>
     /// The code keeps <paramref name="code"/> itself, so a literal needs no lookup and no copy.
     /// </remarks>
@@ -86,12 +82,9 @@ public readonly struct DiagnosticCode
     /// Initializes a <see cref="DiagnosticCode"/> from a span of characters.
     /// </summary>
     /// <param name="code">The diagnostic code.</param>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown if <paramref name="code"/> is longer than
-    /// <see cref="MaxLength"/> or shorter than <see cref="MinLength"/> or if <paramref name="code"/>
-    /// does not start with 3 or 4 upper case ASCII characters and then 6-8 ASCII digits.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid code.</exception>
     /// <remarks>
-    /// If the same span of characters is already pooled, then no new copy is made. Otherwise a copy of
-    /// the characters is made and pooled.
+    /// Recent codes are kept, and the span is copied only if its text is not among them.
     /// </remarks>
     public DiagnosticCode(ReadOnlySpan<char> code) : this(code, false)
     {
@@ -104,7 +97,20 @@ public readonly struct DiagnosticCode
             EnsureValidCode(code);
         }
 
-        _code = s_pool.GetOrAdd(code);
+        _code = GetText(code);
+    }
+
+    private static string GetText(ReadOnlySpan<char> code)
+    {
+        ref var slot = ref s_recent[(uint)string.GetHashCode(code, StringComparison.Ordinal) % (uint)s_recent.Length];
+        var text = slot;
+        if (text is null || !code.SequenceEqual(text))
+        {
+            text = code.ToString();
+            slot = text;
+        }
+
+        return text;
     }
 
     /// <summary>
@@ -112,20 +118,24 @@ public readonly struct DiagnosticCode
     /// </summary>
     public static bool IsValid(ReadOnlySpan<char> code)
     {
-        return !(code.IsEmpty || code.Length > MaxLength || code.Length < MinLength)
-            && char.IsAsciiLetterUpper(code[0])
-            && char.IsAsciiLetterUpper(code[1])
-            && char.IsAsciiLetterUpper(code[2])
-            && ((char.IsAsciiLetterUpper(code[3]) && code.Length >= MaxPrefixLength + MinDigitsLength)
-                || (char.IsAsciiDigit(code[3]) && code.Length <= MinPrefixLength + MaxDigitsLength))
-            && !code[4..].ContainsAnyExceptInRange('0', '9');
+        if (code.Length is < MinLength or > MaxLength)
+        {
+            return false;
+        }
+
+        // The character after the shortest prefix is either the last letter or the first digit.
+        var prefixLength = char.IsAsciiLetterUpper(code[MinPrefixLength]) ? MaxPrefixLength : MinPrefixLength;
+        var digits = code[prefixLength..];
+        return digits.Length is >= MinDigitsLength and <= MaxDigitsLength
+            && !code[..prefixLength].ContainsAnyExceptInRange('A', 'Z')
+            && !digits.ContainsAnyExceptInRange('0', '9');
     }
 
     private static void EnsureValidCode(ReadOnlySpan<char> code)
     {
         if (!IsValid(code))
         {
-            ThrowHelper.ThrowArgumentOutOfRangeException(nameof(code), $"Invalid {nameof(DiagnosticCode)} value.");
+            throw new ArgumentOutOfRangeException(nameof(code), $"Invalid {nameof(DiagnosticCode)} value.");
         }
     }
 
@@ -143,6 +153,9 @@ public readonly struct DiagnosticCode
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// The order is ordinal, and an empty code comes first.
+    /// </remarks>
     public int CompareTo(DiagnosticCode other)
     {
         return StringComparer.Ordinal.Compare(_code, other._code);
@@ -309,33 +322,27 @@ public readonly struct DiagnosticCode
     /// <inheritdoc/>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
     {
-        if (_code is null)
-        {
-            charsWritten = 0;
-            return true;
-        }
-
-        if (_code.TryCopyTo(destination))
-        {
-            charsWritten = _code.Length;
-            return true;
-        }
-
-        charsWritten = 0;
-        return false;
+        var copied = AsSpan().TryCopyTo(destination);
+        charsWritten = copied ? Length : 0;
+        return copied;
     }
 
     /// <summary>
     /// Parses a string into a <see cref="DiagnosticCode"/>.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="s"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a valid code.</exception>
     public static DiagnosticCode Parse(string s)
     {
         return Parse(s, null);
     }
 
     /// <summary>
-    /// Parses a string into a <see cref="DiagnosticCode"/> using <see cref="CultureInfo.InvariantCulture"/>.
+    /// Parses a string into a <see cref="DiagnosticCode"/>. A code has the same form in every culture, so this is the
+    /// same as <see cref="Parse(string)"/>.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="s"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a valid code.</exception>
     public static DiagnosticCode ParseInvariant(string s)
     {
         return Parse(s, CultureInfo.InvariantCulture);
@@ -351,15 +358,17 @@ public readonly struct DiagnosticCode
     /// <summary>
     /// Parses a span of characters into a <see cref="DiagnosticCode"/>.
     /// </summary>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a valid code.</exception>
     public static DiagnosticCode Parse(ReadOnlySpan<char> s)
     {
         return Parse(s, null);
     }
 
     /// <summary>
-    /// Parses a span of characters into a <see cref="DiagnosticCode"/> using
-    /// <see cref="CultureInfo.InvariantCulture"/>.
+    /// Parses a span of characters into a <see cref="DiagnosticCode"/>. A code has the same form in every culture, so
+    /// this is the same as <see cref="Parse(ReadOnlySpan{char})"/>.
     /// </summary>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a valid code.</exception>
     public static DiagnosticCode ParseInvariant(ReadOnlySpan<char> s)
     {
         return Parse(s, CultureInfo.InvariantCulture);
@@ -370,7 +379,7 @@ public readonly struct DiagnosticCode
     {
         return TryParse(s, provider, out var result)
             ? result
-            : ThrowHelper.ThrowFormatException<DiagnosticCode>($"Invalid {nameof(DiagnosticCode)} value.");
+            : throw new FormatException($"Invalid {nameof(DiagnosticCode)} value.");
     }
 
     /// <summary>
@@ -428,6 +437,8 @@ public readonly struct DiagnosticCode
     /// <summary>
     /// Implicitly converts the specified string to a <see cref="DiagnosticCode"/>.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="code"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid code.</exception>
     public static implicit operator DiagnosticCode(string code)
     {
         return FromString(code);
@@ -436,6 +447,8 @@ public readonly struct DiagnosticCode
     /// <summary>
     /// Creates a <see cref="DiagnosticCode"/> from the specified string.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="code"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid code.</exception>
     public static DiagnosticCode FromString(string code)
     {
         return new(code);

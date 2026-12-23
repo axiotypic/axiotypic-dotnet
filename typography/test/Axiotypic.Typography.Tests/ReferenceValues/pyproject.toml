@@ -1,0 +1,14 @@
+[project]
+name = "axiotypic-typography-reference-values"
+version = "0"
+description = "Checks and regenerates the HarfBuzz results that the Typography tests compare with."
+# One minor version, so that everyone regenerates the same values.
+requires-python = "==3.14.*"
+dependencies = [
+    # 0.57.0 bundles HarfBuzz 15.0.0, the version the recorded runs name.
+    "uharfbuzz==0.57.0",
+]
+
+[tool.uv]
+# A script to run, not a package to build.
+package = false

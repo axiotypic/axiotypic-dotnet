@@ -8,6 +8,6 @@
     <Using Include="System.Globalization" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj" />
+    <ProjectReference Include="../../../core/src/Axiotypic.Core/Axiotypic.Core.csproj" />
   </ItemGroup>
 </Project>

@@ -1,11 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
-using Axiotypic.Values.Primitives.Hashing;
-using Axiotypic.Values.Primitives.Runtime.Helpers;
+using Axiotypic.Hashing;
 
 namespace Axiotypic.Language.Annotations;
 
@@ -19,9 +17,8 @@ namespace Axiotypic.Language.Annotations;
 public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
 {
     /// <summary>
-    /// Index of the token in the sentence.
+    /// The index of the word in the sentence, starting at 1.
     /// </summary>
-    /// <remarks>Word index, integer starting at 1 for each new sentence.</remarks>
     [JsonPropertyName("id")]
     public required int Index
     {
@@ -52,70 +49,37 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
     public required UniversalPosTag Pos { get; init; }
 
     /// <summary>
-    /// An optional additional POS tag. May be a <see cref="TreebankPosTag"/>
-    /// (<see href="https://www.ling.upenn.edu/courses/Fall_2003/ling001/penn_treebank_pos.html"/>)
+    /// The optional language-specific POS tag. In English it is often a <see cref="TreebankPosTag"/>.
     /// </summary>
     [JsonPropertyName("xpos")]
     public PosTag? AltPos { get; init; }
 
     /// <summary>
-    /// List of morphological features from the universal feature inventory or from a defined
-    /// language-specific extension.
+    /// The morphological features, from the universal inventory or from a language-specific extension.
     /// </summary>
     [JsonPropertyName("feats")]
     public ReadOnlyWordFeatureValueCollection Features { get; init => field = value ?? []; } = [];
 
     /// <summary>
-    /// Head of the current word, which is either a value of <see cref="Index"/> or zero (0).
+    /// The <see cref="Index"/> of the head of the word, or 0 for the root.
     /// </summary>
     [JsonPropertyName("head")]
     public int? HeadIndex { get; init; }
 
     /// <summary>
-    /// Universal dependency relation to the HEAD (root if HEAD = 0) or a defined language-specific
-    /// subtype of one.
+    /// The universal dependency relation to the head, or a language-specific subtype of one. The root has the
+    /// relation <c>root</c>.
     /// </summary>
     [JsonPropertyName("deprel")]
     public UniversalRelationTag? Relation { get; init; }
 
-    // DEPS, the enhanced dependencies, is not kept. The reader ignores the field and the writer leaves it empty.
+    // DEPS, the enhanced dependencies, is not kept. The reader ignores the field and the writer writes "_".
 
     /// <summary>
-    /// Gets or sets misc annotations/attributes associated with the token.
+    /// The other annotations of the word, from the CoNLL-U <c>MISC</c> field.
     /// </summary>
     [JsonPropertyName("misc")]
     public ReadOnlyAttributeValueCollection Attributes { get; init => field = value ?? []; } = [];
-
-    internal int GetCharCount()
-    {
-        var count = 9 // tabs
-            + ConlluText.GetCharCount(Index)
-            + Form.Length
-            + (Lemma?.Length ?? 1)
-            + Pos.Length
-            + (AltPos?.Length ?? 1)
-            + GetFieldCharCount(Features)
-            + (HeadIndex is null ? 1 : ConlluText.GetCharCount(HeadIndex.Value))
-            + (Relation?.Length ?? 1)
-            + 1 // DEPS
-            + GetFieldCharCount(Attributes);
-
-        return count;
-    }
-
-    private static int GetFieldCharCount(ReadOnlyWordFeatureValueCollection values)
-    {
-        return values.Count == 0
-            ? 1
-            : values.Sum(v => v.GetCharCount()) + values.Count - 1;
-    }
-
-    internal static int GetFieldCharCount(ReadOnlyAttributeValueCollection values)
-    {
-        return values.Count == 0
-            ? 1
-            : values.Sum(v => v.GetCharCount()) + values.Count - 1;
-    }
 
     /// <summary>
     /// Parses a <see cref="Word"/> from the specified character span.
@@ -128,14 +92,20 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
     /// <inheritdoc/>
     public static Word Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {
-        if (TryParse(s, provider, out var token, out var field))
-        {
-            return token;
-        }
+        string reason;
 
-        var reason = s.ContainsAny('\r', '\n')
-            ? "A word has one row, without a line break."
-            : new ConlluError(field).Describe(s);
+        if (s.ContainsAny('\r', '\n'))
+        {
+            reason = "A word has one row, without a line break.";
+        }
+        else if (TryParse(s, out var word, out var field))
+        {
+            return word;
+        }
+        else
+        {
+            reason = new ConlluError(field).Describe(s);
+        }
 
         return ThrowHelper.ThrowFormatException<Word>($"Cannot parse {nameof(Word)}. {reason}");
     }
@@ -161,204 +131,70 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out Word result)
     {
-        return TryParse(s, provider, out result, out _);
-    }
-
-    /// <summary>
-    /// Parses a row. <paramref name="field"/> is the last field that was read, for <see cref="ConlluError"/>.
-    /// </summary>
-    internal static bool TryParse(
-        ReadOnlySpan<char> s,
-        IFormatProvider? provider,
-        [MaybeNullWhen(false)] out Word result,
-        out int field)
-    {
-        field = -1;
-
-        if (s.Length < 19)
-        {
-            return Fail(out result);
-        }
-
-        Span<Range> fields = stackalloc Range[11];
-
-        var count = s.Split(fields, '\t');
-
-        if (count != 10)
-        {
-            return Fail(out result);
-        }
-
-        field = ConlluFieldIndex.Id;
-
-        if (!TokenIndex.TryParseNumber(s[fields[field]], out var index) || index == 0)
-        {
-            return Fail(out result);
-        }
-
-        field = ConlluFieldIndex.Form;
-
-        if (!TokenText.TryParse(s[fields[field]], provider, out var word))
-        {
-            return Fail(out result);
-        }
-
-        field = ConlluFieldIndex.Lemma;
-        TokenText? lemma;
-        var lemmaSpan = s[fields[field]];
-
-        if (lemmaSpan.Length == 1 && lemmaSpan[0] == '_')
-        {
-            lemma = null;
-        }
-        else
-        {
-            if (TokenText.TryParse(lemmaSpan, provider, out var lemmaValue))
-            {
-                lemma = lemmaValue;
-            }
-            else
-            {
-                return Fail(out result);
-            }
-        }
-
-        field = ConlluFieldIndex.Pos;
-        UniversalPosTag? pos;
-        var posSpan = s[fields[field]];
-
-        if (UniversalPosTag.TryParse(posSpan, provider, out var posValue))
-        {
-            pos = posValue;
-        }
-        else
-        {
-            return Fail(out result);
-        }
-
-        field = ConlluFieldIndex.AltPos;
-        PosTag? xpos;
-        var xposSpan = s[fields[field]];
-
-        if (xposSpan.Length == 1 && xposSpan[0] == '_')
-        {
-            xpos = null;
-        }
-        else
-        {
-            if (PosTag.TryParse(xposSpan, provider, out var xposValue))
-            {
-                xpos = xposValue;
-            }
-            else
-            {
-                return Fail(out result);
-            }
-        }
-
-        field = ConlluFieldIndex.Features;
-        var featuresSpan = s[fields[field]];
-        ReadOnlyWordFeatureValueCollection features;
-
-        if (featuresSpan.Length == 1 && featuresSpan[0] == '_')
-        {
-            features = [];
-        }
-        else
-        {
-            if (ReadOnlyWordFeatureValueCollection.TryParse(featuresSpan, provider, out var featuresValue))
-            {
-                features = featuresValue;
-            }
-            else
-            {
-                return Fail(out result);
-            }
-        }
-
-        field = ConlluFieldIndex.Head;
-        int? head;
-        var headSpan = s[fields[field]];
-
-        if (headSpan.Length == 1 && headSpan[0] == '_')
-        {
-            head = null;
-        }
-        else
-        {
-            if (TokenIndex.TryParseNumber(headSpan, out var headValue))
-            {
-                head = headValue;
-            }
-            else
-            {
-                return Fail(out result);
-            }
-        }
-
-        field = ConlluFieldIndex.Relation;
-        UniversalRelationTag? relation;
-        var relationSpan = s[fields[field]];
-        if (relationSpan.Length == 1 && relationSpan[0] == '_')
-        {
-            relation = null;
-        }
-        else if (relationSpan.Equals("ROOT", StringComparison.OrdinalIgnoreCase))
-        {
-            relation = UniversalRelationTag.Root;
-        }
-        else
-        {
-            if (UniversalRelationTag.TryParse(relationSpan, provider, out var relationValue))
-            {
-                relation = relationValue;
-            }
-            else
-            {
-                return Fail(out result);
-            }
-        }
-
-        field = ConlluFieldIndex.Misc;
-        var miscSpan = s[fields[field]];
-        ReadOnlyAttributeValueCollection misc;
-
-        if (miscSpan.Length == 1 && miscSpan[0] == '_')
-        {
-            misc = [];
-        }
-        else
-        {
-            if (ReadOnlyAttributeValueCollection.TryParse(miscSpan, provider, out var miscValue))
-            {
-                misc = miscValue;
-            }
-            else
-            {
-                return Fail(out result);
-            }
-        }
-
-        result = new()
-        {
-            Index = index,
-            Form = word,
-            Lemma = lemma,
-            Pos = (UniversalPosTag)pos,
-            AltPos = xpos,
-            HeadIndex = head,
-            Features = features,
-            Relation = relation,
-            Attributes = misc,
-        };
-
-        return true;
-
-        static bool Fail(out Word? result)
+        if (s.ContainsAny('\r', '\n'))
         {
             result = default;
             return false;
         }
+
+        return TryParse(s, out result, out _);
+    }
+
+    /// <summary>
+    /// Parses a row. The caller checks that <paramref name="row"/> has no line break.
+    /// </summary>
+    /// <param name="row">The row.</param>
+    /// <param name="result">The word, if the row is valid.</param>
+    /// <param name="field">If the row is not valid, the field to give to <see cref="ConlluError"/>.</param>
+    internal static bool TryParse(ReadOnlySpan<char> row, [MaybeNullWhen(false)] out Word result, out int field)
+    {
+        var reader = new ConlluRowReader(row);
+
+        if (ConlluText.HasTenFields(row)
+            && reader.TryReadOptionalNumber(out var index)
+            && index > 0
+            && reader.TryRead<TokenText>(out var form)
+            && reader.TryReadOptional<TokenText>(out var lemma)
+            && reader.TryRead<UniversalPosTag>(out var pos)
+            && reader.TryReadOptional<PosTag>(out var altPos)
+            && reader.TryReadItems<ReadOnlyWordFeatureValueCollection>(out var features)
+            && reader.TryReadOptionalNumber(out var head)
+            && TryReadRelation(ref reader, out var relation)
+            && reader.Skip(1) // DEPS
+            && reader.TryReadItems<ReadOnlyAttributeValueCollection>(out var attributes))
+        {
+            result = new()
+            {
+                Index = index.Value,
+                Form = form,
+                Lemma = lemma,
+                Pos = pos,
+                AltPos = altPos,
+                Features = features,
+                HeadIndex = head,
+                Relation = relation,
+                Attributes = attributes,
+            };
+
+            field = reader.Field;
+            return true;
+        }
+
+        result = null;
+        field = reader.Field;
+        return false;
+    }
+
+    private static bool TryReadRelation(ref ConlluRowReader reader, out UniversalRelationTag? relation)
+    {
+        // Some tools write ROOT.
+        if (reader.Next.Equals("root", StringComparison.OrdinalIgnoreCase))
+        {
+            relation = UniversalRelationTag.Root;
+            return reader.Skip(1);
+        }
+
+        return reader.TryReadOptional(out relation);
     }
 
     /// <inheritdoc/>
@@ -385,31 +221,7 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
     /// <inheritdoc/>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        var charCount = GetCharCount();
-
-        char[]? rented = null;
-
-        Span<char> buffer = MemoryThresholds.CanStackalloc<char>(charCount)
-            ? stackalloc char[charCount]
-            : (rented = ArrayPool<char>.Shared.Rent(charCount));
-
-        try
-        {
-            if (TryFormat(buffer, out var charsWritten, format, formatProvider))
-            {
-                return buffer[..charsWritten].ToString();
-            }
-        }
-        finally
-        {
-            if (rented is not null)
-            {
-                ArrayPool<char>.Shared.Return(rented);
-            }
-        }
-
-        ThrowHelper.ThrowFormatException($"Failed to format {nameof(Word)} to string.");
-        return null; // unreachable
+        return ConlluText.Format(this);
     }
 
     /// <inheritdoc/>

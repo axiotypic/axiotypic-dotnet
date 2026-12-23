@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Values.Primitives.Text.Json.Serialization;
+using Axiotypic.Text.Json.Serialization;
 
 namespace Axiotypic.Language.Annotations.Serialization;
 
@@ -20,8 +20,6 @@ public class JsonStringWordFeatureCollectionConverter
     protected override int GetMaxCharCountToWrite(WordFeatureCollection value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return value.Count == 0
-            ? 0
-            : value.Sum(v => v.GetCharCount()) + value.Count - 1;
+        return value.Sum(v => v.GetCharCount() + 1);
     }
 }

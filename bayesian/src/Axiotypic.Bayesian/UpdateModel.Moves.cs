@@ -179,8 +179,8 @@ public sealed partial class UpdateModel
             key, ancestors, diagnostics, finalSources);
     }
 
-    // The update graph interleaves fitted values on their declared scales and new parameters
-    // on unconstrained scales. Only the latter belong in the continuous Hamiltonian state.
+    // The update graph interleaves fitted inputs and new parameters on unconstrained scales.
+    // Only the latter belong in the continuous Hamiltonian state.
     private sealed class ConditionalTarget(CompiledModel graph, UpdatePlan plan, int draws) : ILogDensity
     {
         private readonly double[] _position = new double[graph.CoordinateCount];
@@ -195,7 +195,7 @@ public sealed partial class UpdateModel
             var (chain, row) = Math.DivRem(index, draws);
             foreach (var (variable, offset) in plan.Inputs)
             {
-                variable.CopyValues(chain, row, _position.AsSpan(offset, variable.Length));
+                variable.CopyFittedInput(chain, row, _position.AsSpan(offset, variable.Length));
             }
         }
 

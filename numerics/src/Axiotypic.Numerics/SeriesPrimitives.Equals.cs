@@ -10,7 +10,7 @@ namespace Axiotypic.Numerics;
 // SpanPrimitives.Equals (see SpanPrimitives.Equals for details).
 public static partial class SeriesPrimitives
 {
-    /// <summary>Reserved — call the typed <c>Equals</c> overloads instead.</summary>
+    /// <summary>Reserved. Call the typed <c>Equals</c> overloads instead.</summary>
     [Obsolete("Not supported", error: true)]
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static new bool Equals(object? a, object? b)
@@ -41,7 +41,7 @@ public static partial class SeriesPrimitives
         return new Series<bool>(result, x.Name);
     }
 
-    /// <summary>Returns <see langword="true"/> when every element equals the corresponding element of the other sequence (or scalar).</summary>
+    /// <summary>Returns <see langword="true"/> when every element equals the corresponding element of <paramref name="y"/>.</summary>
     public static bool EqualsAll<T>(this IReadOnlySeries<T> x, IReadOnlySeries<T> y)
         where T : IEquatable<T>, IEqualityOperators<T, T, bool>
     {
@@ -53,7 +53,7 @@ public static partial class SeriesPrimitives
         return SpanPrimitives.EqualsAll(in xSpan, in ySpan);
     }
 
-    /// <summary>Returns <see langword="true"/> when every element equals the corresponding element of the other sequence (or scalar).</summary>
+    /// <summary>Returns <see langword="true"/> when every element equals <paramref name="y"/>.</summary>
     public static bool EqualsAll<T>(this IReadOnlySeries<T> x, T y)
         where T : IEquatable<T>, IEqualityOperators<T, T, bool>
     {
@@ -62,7 +62,7 @@ public static partial class SeriesPrimitives
         return SpanPrimitives.EqualsAll(in xSpan, in y);
     }
 
-    /// <summary>Returns <see langword="true"/> when any element equals the corresponding element of the other sequence (or scalar).</summary>
+    /// <summary>Returns <see langword="true"/> when any element equals the corresponding element of <paramref name="y"/>.</summary>
     public static bool EqualsAny<T>(this IReadOnlySeries<T> x, IReadOnlySeries<T> y)
         where T : IEquatable<T>, IEqualityOperators<T, T, bool>
     {
@@ -74,7 +74,7 @@ public static partial class SeriesPrimitives
         return SpanPrimitives.EqualsAny(in xSpan, in ySpan);
     }
 
-    /// <summary>Returns <see langword="true"/> when any element equals the corresponding element of the other sequence (or scalar).</summary>
+    /// <summary>Returns <see langword="true"/> when any element equals <paramref name="y"/>.</summary>
     public static bool EqualsAny<T>(this IReadOnlySeries<T> x, T y)
         where T : IEquatable<T>, IEqualityOperators<T, T, bool>
     {

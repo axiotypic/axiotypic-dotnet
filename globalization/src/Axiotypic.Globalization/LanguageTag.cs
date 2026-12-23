@@ -5,17 +5,19 @@ using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Serialization;
+using Axiotypic.Hashing;
 using Axiotypic.Values;
-using Axiotypic.Values.Primitives;
-using Axiotypic.Values.Primitives.Hashing;
 using Axiotypic.Values.Text.Json.Serialization;
-using CommunityToolkit.HighPerformance.Buffers;
 
 namespace Axiotypic.Globalization;
 
 /// <summary>
-/// A language tag as defined by <see href="https://www.rfc-editor.org/rfc/rfc5646.html">RFC5646</see>.
+/// A language tag as defined by <see href="https://www.rfc-editor.org/rfc/rfc5646.html">RFC 5646</see>.
 /// </summary>
+/// <remarks>
+/// The default value is empty. Unlike the default value of the other code types, it can be formatted and serialized, as
+/// empty text. No method parses or reads that text, because it is not a valid tag.
+/// </remarks>
 [ComparableValue]
 [JsonConverter(typeof(JsonUtf8SpanSerializableValueConverter<LanguageTag, AsciiString>))]
 [StructLayout(LayoutKind.Sequential)]
@@ -58,6 +60,11 @@ public readonly partial struct LanguageTag
     /// The invariant culture, which has no name, gives <c>und</c> (undetermined).
     /// </summary>
     /// <param name="cultureInfo">The culture from which to take the language tag.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="cultureInfo"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The culture's name is not a valid language tag. For example, .NET on Linux gives <c>de-u-co-phonebk</c> the name
+    /// <c>de_phoneboo</c>.
+    /// </exception>
     public static LanguageTag FromCultureInfo(CultureInfo cultureInfo)
     {
         ArgumentNullException.ThrowIfNull(cultureInfo);
@@ -198,12 +205,6 @@ public readonly partial struct LanguageTag
     public override int GetHashCode()
     {
         return AsciiStringComparer.IgnoreCase.GetHashCode(_value);
-    }
-
-    // The value generator calls this method when formatting a tag.
-    private static string GetString(ReadOnlySpan<char> s)
-    {
-        return LanguageTagStringPool.Shared.GetOrAdd(s);
     }
 
     /// <summary>
@@ -376,8 +377,18 @@ public readonly partial struct LanguageTag
     }
 
     /// <summary>
-    /// Gets the <see cref="CultureInfo"/> represented by the current value.
+    /// Gets the <see cref="CultureInfo"/> that .NET has for this tag.
     /// </summary>
+    /// <remarks>
+    /// The culture depends on the host. For example, <c>en-x-custom</c> gives <c>en</c> where .NET takes its cultures from
+    /// ICU, as it does by default, and keeps its whole name where .NET uses NLS on Windows. .NET keeps each culture that
+    /// this returns until the process ends. Check a tag that comes from outside against the cultures you support before
+    /// you call this, or many different tags could use up memory.
+    /// </remarks>
+    /// <exception cref="CultureNotFoundException">
+    /// The host does not have the culture. For example, Windows refuses <c>de-u-co-phonebk</c> unless .NET uses NLS, and
+    /// .NET has only the invariant culture in its invariant globalization mode.
+    /// </exception>
     public CultureInfo GetCultureInfo()
     {
         return CultureInfo.GetCultureInfo(_value.ToString());
@@ -386,11 +397,17 @@ public readonly partial struct LanguageTag
     /// <summary>
     /// Gets the <see cref="LanguageTag"/> for <see cref="CultureInfo.CurrentCulture"/>.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The culture's name is not a valid language tag. See <see cref="FromCultureInfo"/>.
+    /// </exception>
     public static LanguageTag CurrentCulture => FromCultureInfo(CultureInfo.CurrentCulture);
 
     /// <summary>
     /// Gets the <see cref="LanguageTag"/> for <see cref="CultureInfo.CurrentUICulture"/>.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The culture's name is not a valid language tag. See <see cref="FromCultureInfo"/>.
+    /// </exception>
     public static LanguageTag CurrentUICulture => FromCultureInfo(CultureInfo.CurrentUICulture);
 
     /// <summary>
@@ -400,52 +417,30 @@ public readonly partial struct LanguageTag
     /// <param name="otherLangPart">The language part to compare against, as ASCII characters.</param>
     public bool LanguagePartEquals(ReadOnlySpan<AsciiChar> otherLangPart)
     {
-        if (_value.IsEmpty)
-        {
-            return otherLangPart.IsEmpty;
-        }
-
         return GetLanguagePartSpan().SequenceEqual(otherLangPart, AsciiCharComparer.IgnoreCase);
     }
 
     /// <summary>
     /// Gets the language part (the primary language subtag) of this language tag as a span of
-    /// ASCII characters.
+    /// ASCII characters. A tag that has none, such as <c>x-custom</c> or <c>i-klingon</c>, gives the whole tag.
     /// </summary>
     public ReadOnlySpan<AsciiChar> GetLanguagePartSpan()
     {
-        if (_value.IsEmpty)
-        {
-            return default;
-        }
-
         var span = _value.AsSpan();
         var index = span.IndexOf((AsciiChar)'-');
+
+        // A one-letter first subtag, as in x-custom or i-klingon, is not a language.
         return index is < 0 or 1 ? span : span[..index];
     }
 
     /// <summary>
     /// Gets the language part (the primary language subtag) of this language tag as a new
-    /// <see cref="LanguageTag"/>.
+    /// <see cref="LanguageTag"/>. A tag that has none, such as <c>x-custom</c> or <c>i-klingon</c>, gives the whole tag.
     /// </summary>
     public LanguageTag GetLanguagePart()
     {
-        if (_value.IsEmpty)
-        {
-            return default;
-        }
-
-        var span = _value.AsSpan();
-        var index = span.IndexOf((AsciiChar)'-');
-        return index is < 0 or 1 ? this : new(_value[..index], true);
-    }
-
-    /// <summary>
-    /// A shared pool for caching strings created by <see cref="LanguageTag"/>.
-    /// </summary>
-    private static class LanguageTagStringPool
-    {
-        public static readonly StringPool Shared = new(128);
+        var length = GetLanguagePartSpan().Length;
+        return length == Length ? this : new(_value[..length], true);
     }
 
     /// <summary>The language tag <c>en</c> (English).</summary>

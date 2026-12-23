@@ -2,6 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace Axiotypic.Numerics;
@@ -106,6 +108,12 @@ public sealed class OrderedCategorySetTests
         _ = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered(1.0, double.NaN));
         _ = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered(1.0f, float.NaN));
         _ = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered((Half)1.0f, Half.NaN));
+        _ = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered(BFloat16.One, BFloat16.NaN));
+        _ = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered((NFloat)1.0, NFloat.NaN));
+        Assert.True(CategorySet.IsMissing(BFloat16.NaN));
+        Assert.True(CategorySet.IsMissing(NFloat.NaN));
+        Assert.False(CategorySet.IsMissing((NFloat)1.0));
+        _ = Assert.Throws<ArgumentException>(() => new CategoryLookup<NFloat>([NFloat.NaN]));
         _ = Assert.Throws<ArgumentException>(() => ReadOnlyCategorySet.CreateOrdered<NaInt<int>>(NaInt<int>.Na));
 
         var set = CategorySet.CreateOrdered<NaInt<int>>(1, 2);
@@ -404,7 +412,7 @@ public sealed class OrderedCategorySetTests
     [Fact]
     public void AnotherImplementation_IsUnorderedUnlessItSaysOtherwise()
     {
-        IReadOnlyCategorySet<int> unordered = new ListedCategories([50, 10, 90]);
+        IReadOnlyCategorySet<int> unordered = new ListedCategories<int>([50, 10, 90]);
 
         Assert.False(unordered.IsOrdered);
         _ = Assert.Throws<InvalidOperationException>(() => unordered[0]);
@@ -415,7 +423,7 @@ public sealed class OrderedCategorySetTests
     [Fact]
     public void AReadOnlyViewOfAnotherOrderedImplementation_KeepsItsOrder()
     {
-        IReadOnlySet<int> source = new OrderedListedCategories([50, 10, 90]);
+        IReadOnlySet<int> source = new OrderedListedCategories<int>([50, 10, 90]);
         var view = new ReadOnlyCategorySet<int>(source);
         var created = ReadOnlyCategorySet.Create(source);
         var viewOfView = new ReadOnlyCategorySet<int>(view);
@@ -448,7 +456,7 @@ public sealed class OrderedCategorySetTests
     [Fact]
     public void AReadOnlyViewOfAnotherUnorderedImplementation_HasNoOrder()
     {
-        var view = new ReadOnlyCategorySet<int>((IReadOnlySet<int>)new ListedCategories([50, 10, 90]));
+        var view = new ReadOnlyCategorySet<int>((IReadOnlySet<int>)new ListedCategories<int>([50, 10, 90]));
 
         Assert.False(view.IsOrdered);
         _ = Assert.Throws<InvalidOperationException>(() => view.IndexOf(50));
@@ -512,9 +520,25 @@ public sealed class OrderedCategorySetTests
     }
 
     [Fact]
+    public void ACopyOfAnotherOrderedImplementation_NeedsDistinctCategoriesThatAreNotMissing()
+    {
+        ReadOnlyCategorySet<string>[] sets =
+        [
+            new(new OrderedListedCategories<string>(["low", "high", "low"])),
+            new(new OrderedListedCategories<string>(["low", null!])),
+        ];
+
+        foreach (var set in sets)
+        {
+            _ = Assert.Throws<InvalidOperationException>(set.Copy);
+            _ = Assert.Throws<InvalidOperationException>(set.ToCategorySet);
+        }
+    }
+
+    [Fact]
     public void AnotherOrderedImplementation_GetsPositionsFromTheOrderItListsItsCategories()
     {
-        IReadOnlyCategorySet<int> ordered = new OrderedListedCategories([50, 10, 90]);
+        IReadOnlyCategorySet<int> ordered = new OrderedListedCategories<int>([50, 10, 90]);
 
         Assert.True(ordered.IsOrdered);
         Assert.Equal(50, ordered[0]);
@@ -534,8 +558,8 @@ public sealed class OrderedCategorySetTests
         Assert.Equal(10, series.CategoryMedian());
         Assert.True(((IReadOnlySeries)series).IsOrdinal);
 
-        IReadOnlySeries nominal = new SeriesWithItsOwnCategories([10], new ListedCategories([10]));
-        IReadOnlySeries empty = new SeriesWithItsOwnCategories([], new OrderedListedCategories([]));
+        IReadOnlySeries nominal = new SeriesWithItsOwnCategories([10], new ListedCategories<int>([10]));
+        IReadOnlySeries empty = new SeriesWithItsOwnCategories([], new OrderedListedCategories<int>([]));
         Assert.False(nominal.IsOrdinal);
         Assert.False(empty.IsOrdinal);
     }
@@ -568,22 +592,23 @@ public sealed class OrderedCategorySetTests
     /// A category set from outside the library, which uses the interface's own members. It does not say whether
     /// it is ordered.
     /// </summary>
-    private class ListedCategories(int[] categories) : IReadOnlyCategorySet<int>
+    private class ListedCategories<T>(T[] categories) : IReadOnlyCategorySet<T>
+        where T : IEquatable<T>
     {
-        private readonly HashSet<int> _set = [.. categories];
+        private readonly HashSet<T> _set = [.. categories];
 
         public bool IsEmpty => categories.Length == 0;
 
         public int Count => categories.Length;
 
-        public bool Contains(int item)
+        public bool Contains(T item)
         {
             return _set.Contains(item);
         }
 
-        public IEnumerator<int> GetEnumerator()
+        public IEnumerator<T> GetEnumerator()
         {
-            return ((IEnumerable<int>)categories).GetEnumerator();
+            return ((IEnumerable<T>)categories).GetEnumerator();
         }
 
         IEnumerator IEnumerable.GetEnumerator()
@@ -591,47 +616,48 @@ public sealed class OrderedCategorySetTests
             return GetEnumerator();
         }
 
-        public bool IsProperSubsetOf(IEnumerable<int> other)
+        public bool IsProperSubsetOf(IEnumerable<T> other)
         {
             return _set.IsProperSubsetOf(other);
         }
 
-        public bool IsProperSupersetOf(IEnumerable<int> other)
+        public bool IsProperSupersetOf(IEnumerable<T> other)
         {
             return _set.IsProperSupersetOf(other);
         }
 
-        public bool IsSubsetOf(IEnumerable<int> other)
+        public bool IsSubsetOf(IEnumerable<T> other)
         {
             return _set.IsSubsetOf(other);
         }
 
-        public bool IsSupersetOf(IEnumerable<int> other)
+        public bool IsSupersetOf(IEnumerable<T> other)
         {
             return _set.IsSupersetOf(other);
         }
 
-        public bool Overlaps(IEnumerable<int> other)
+        public bool Overlaps(IEnumerable<T> other)
         {
             return _set.Overlaps(other);
         }
 
-        public bool SetEquals(IEnumerable<int> other)
+        public bool SetEquals(IEnumerable<T> other)
         {
             return _set.SetEquals(other);
         }
     }
 
     /// <summary>The same set, which says that it lists its categories from lowest to highest.</summary>
-    private sealed class OrderedListedCategories(int[] categories)
-        : ListedCategories(categories), IReadOnlyCategorySet<int>
+    private sealed class OrderedListedCategories<T>(T[] categories)
+        : ListedCategories<T>(categories), IReadOnlyCategorySet<T>
+        where T : IEquatable<T>
     {
         bool IReadOnlyCategorySet.IsOrdered => true;
     }
 
     /// <summary>A set that gives positions and does not say that it is ordered.</summary>
     private sealed class PositionsWithoutAnOrder(int[] categories)
-        : ListedCategories(categories), IReadOnlyCategorySet<int>
+        : ListedCategories<int>(categories), IReadOnlyCategorySet<int>
     {
         private readonly int[] _categories = categories;
 

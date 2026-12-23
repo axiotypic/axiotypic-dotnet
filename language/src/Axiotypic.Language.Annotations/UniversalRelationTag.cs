@@ -4,9 +4,8 @@
 using System.Collections.Frozen;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
+using Axiotypic.Hashing;
 using Axiotypic.Values;
-using Axiotypic.Values.Primitives;
-using Axiotypic.Values.Primitives.Hashing;
 using Axiotypic.Values.Text.Json.Serialization;
 
 namespace Axiotypic.Language.Annotations;
@@ -113,7 +112,7 @@ public readonly partial struct UniversalRelationTag
     /// <summary><c>advmod</c>: adverbial modifier.</summary>
     public static readonly UniversalRelationTag AdverbialModifier = new("advmod", true);
 
-    /// <summary><c>advmod:emph</c>: emphasizing word.</summary>
+    /// <summary><c>advmod:emph</c>: emphasizing word or intensifier.</summary>
     public static readonly UniversalRelationTag EmphasizingWord = new("advmod:emph", true);
 
     /// <summary><c>advmod:lmod</c>: locative adverbial modifier.</summary>
@@ -182,10 +181,10 @@ public readonly partial struct UniversalRelationTag
     /// <summary><c>det</c>: determiner.</summary>
     public static readonly UniversalRelationTag Determiner = new("det", true);
 
-    /// <summary><c>det:numgov</c>: pronominal quantifier governing.</summary>
+    /// <summary><c>det:numgov</c>: pronominal quantifier governing the case of the noun.</summary>
     public static readonly UniversalRelationTag PronominalQuantifierGoverning = new("det:numgov", true);
 
-    /// <summary><c>det:nummod</c>: pronominal quantifier agreeing.</summary>
+    /// <summary><c>det:nummod</c>: pronominal quantifier agreeing in case with the noun.</summary>
     public static readonly UniversalRelationTag PronominalQuantifierAgreeing = new("det:nummod", true);
 
     /// <summary><c>det:poss</c>: possessive determiner.</summary>
@@ -197,7 +196,7 @@ public readonly partial struct UniversalRelationTag
     /// <summary><c>dislocated</c>: dislocated elements.</summary>
     public static readonly UniversalRelationTag DislocatedElements = new("dislocated", true);
 
-    /// <summary><c>dobj</c>: direct object.</summary>
+    /// <summary><c>dobj</c>: direct object. Universal Dependencies 2 renamed it <c>obj</c>.</summary>
     public static readonly UniversalRelationTag DirectObject = new("dobj", true);
 
     /// <summary><c>expl</c>: expletive.</summary>
@@ -206,10 +205,10 @@ public readonly partial struct UniversalRelationTag
     /// <summary><c>expl:impers</c>: impersonal expletive.</summary>
     public static readonly UniversalRelationTag ImpersonalExpletive = new("expl:impers", true);
 
-    /// <summary><c>expl:pass</c>: reflexive pronoun used as a reflexive passive.</summary>
+    /// <summary><c>expl:pass</c>: reflexive pronoun used in a reflexive passive.</summary>
     public static readonly UniversalRelationTag ReflexivePronounReflexivePassive = new("expl:pass", true);
 
-    /// <summary><c>expl:pv</c>: reflexive clitic with a reflexive verb.</summary>
+    /// <summary><c>expl:pv</c>: reflexive clitic with an inherently reflexive verb.</summary>
     public static readonly UniversalRelationTag ReflexiveCliticWithReflexiveverb = new("expl:pv", true);
 
     /// <summary><c>fixed</c>: fixed multi-word expression.</summary>
@@ -245,28 +244,22 @@ public readonly partial struct UniversalRelationTag
     /// <summary><c>nmod:tmod</c>: temporal modifier.</summary>
     public static readonly UniversalRelationTag TemporalModifier = new("nmod:tmod", true);
 
-    /// <summary>
-    /// <c>nsubj</c>
-    /// </summary>
+    /// <summary><c>nsubj</c>: nominal subject.</summary>
     public static readonly UniversalRelationTag NominalSubject = new("nsubj", true);
 
     /// <summary><c>nsubj:outer</c>: outer clause nominal subject.</summary>
     public static readonly UniversalRelationTag OuterClauseNominalSubject = new("nsubj:outer", true);
 
-    /// <summary>
-    /// <c>nsubj:pass</c>
-    /// </summary>
+    /// <summary><c>nsubj:pass</c>: passive nominal subject.</summary>
     public static readonly UniversalRelationTag PassiveNominalSubject = new("nsubj:pass", true);
 
     /// <summary><c>nummod</c>: numeric modifier.</summary>
     public static readonly UniversalRelationTag NumericModifier = new("nummod", true);
 
-    /// <summary><c>nummod:gov</c>: numeric modifier governing the noun.</summary>
+    /// <summary><c>nummod:gov</c>: numeric modifier governing the case of the noun.</summary>
     public static readonly UniversalRelationTag NumericModifierGoverningNoun = new("nummod:gov", true);
 
-    /// <summary>
-    /// <c>obj</c>
-    /// </summary>
+    /// <summary><c>obj</c>: object.</summary>
 #pragma warning disable CA1720 // Identifier contains type name
     public static readonly UniversalRelationTag Object = new("obj", true);
 #pragma warning restore CA1720 // Identifier contains type name
@@ -274,13 +267,12 @@ public readonly partial struct UniversalRelationTag
     /// <summary><c>obl</c>: oblique nominal.</summary>
     public static readonly UniversalRelationTag ObliqueNominal = new("obl", true);
 
-    /// <summary><c>obl:agent</c>: agent modifier.</summary>
+    /// <summary><c>obl:agent</c>: oblique agent in a passive construction.</summary>
     public static readonly UniversalRelationTag AgentModifier = new("obl:agent", true);
 
     /// <summary>
-    /// <see href="https://universaldependencies.org/en/dep/obl-arg.html"> <c>obl:arg</c></see>:
-    /// The relation <c>obl:arg</c> is used for oblique arguments and distinguishes them from adjuncts,
-    /// which use the plain <c>obl</c> relation
+    /// <see href="https://universaldependencies.org/u/dep/obl-arg.html"><c>obl:arg</c></see>: oblique argument,
+    /// as distinct from an adjunct, which uses <c>obl</c>.
     /// </summary>
     public static readonly UniversalRelationTag ObliqueArgument = new("obl:arg", true);
 
@@ -288,28 +280,25 @@ public readonly partial struct UniversalRelationTag
     public static readonly UniversalRelationTag LocativeModifier = new("obl:lmod", true);
 
     /// <summary>
-    /// <see href="https://universaldependencies.org/en/dep/obl-tmod.html"> <c>obl:tmod</c></see>:
-    /// A temporal modifier is a subtype of the obl relation: if the modifier is specifying a time,
-    /// it is labeled as <c>tmod</c>.
+    /// <see href="https://universaldependencies.org/en/dep/obl-tmod.html"><c>obl:tmod</c></see>: temporal modifier.
     /// </summary>
     [Obsolete("Beginning with the version 2.15 release, most English corpora will use the new obl:unmarked relation instead.")]
     public static readonly UniversalRelationTag ObliqueTemporalModifier = new("obl:tmod", true);
 
     /// <summary>
-    /// <see href="https://universaldependencies.org/en/dep/obl-npmod.html"> <c>obl:npmod</c></see>
+    /// <see href="https://universaldependencies.org/en/dep/obl-npmod.html"><c>obl:npmod</c></see>: noun phrase used
+    /// as an adverbial modifier.
     /// </summary>
     [Obsolete("Beginning with the version 2.15 release, most English corpora will use the new obl:unmarked relation instead.")]
     public static readonly UniversalRelationTag ObliqueNounPhraseAdverbialModifier = new("obl:npmod", true);
 
     /// <summary>
-    /// <see href="https://universaldependencies.org/en/dep/obl-unmarked.html"> <c>obl:unmarked</c></see>:
-    /// A subtype of the obl relation that applies when an oblique takes the form of a nominal lacking a
-    /// preposition (a.k.a. a noun phrase). It is 'unmarked' in that, unlike most obliques, it has no
-    /// adposition.
+    /// <see href="https://universaldependencies.org/en/dep/obl-unmarked.html"><c>obl:unmarked</c></see>: oblique
+    /// nominal without an adposition.
     /// </summary>
     /// <remarks>
-    /// Prior to release 2.15, temporal adverbials had a separate subtype called obl:tmod,
-    /// and obl:npmod was used for the non-temporal ones.
+    /// Before Universal Dependencies 2.15, English treebanks used <c>obl:tmod</c> for times and <c>obl:npmod</c> for
+    /// the others.
     /// </remarks>
     public static readonly UniversalRelationTag ObliqueAdpositionless = new("obl:unmarked", true);
 

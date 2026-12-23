@@ -169,14 +169,14 @@ public sealed class SavedSchemaTests
         Check(["North", "South"], ["North", "north"], StringComparer.Ordinal);
         Check(["North", "South"], ["south", "West"], StringComparer.OrdinalIgnoreCase);
 
-        var numbers = new DesignMatrixBuilder().Categorical("k", [1, 2], [1, 2]).Build().Schema;
+        var numbers = new DesignMatrixBuilder().Categorical("k", [1, 2], [1, 2], Coding.Treatment(1)).Build().Schema;
         AssertSameFailure(numbers, [ReadOnlySeries.Create([1, 3], name: "k")]);
         AssertSameFailure(numbers, [ReadOnlySeries.Create([1L, 2], name: "k")]);
         AssertSameFailure(numbers, [ReadOnlySeries.Create([1, 2], name: "other")]);
 
         // A missing key marks its row and does not fail.
         NaValue<string>[] optional = ["a", "b"];
-        AssertSameMissingRow(new DesignMatrixBuilder().Categorical<NaValue<string>>("k", optional, optional).Build().Schema,
+        AssertSameMissingRow(new DesignMatrixBuilder().Categorical<NaValue<string>>("k", optional, optional, Coding.Treatment(optional[0])).Build().Schema,
             [ReadOnlySeries.Create(new NaValue<string>[] { "b", default, "a" }, name: "k")]);
         string[] keys = ["a", "b"];
         AssertSameMissingRow(Keyed(new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase), keys),
@@ -211,7 +211,7 @@ public sealed class SavedSchemaTests
         AssertComparer("ordinalIgnoreCase", Keyed(new SortedSet<string>(keys, StringComparer.OrdinalIgnoreCase), null));
 
         var sorted = Series.Create([2, 1], name: "k", categories: CategorySet.Create(new SortedSet<int>([2, 1])));
-        AssertComparer("default", new DesignMatrixBuilder().Categorical(sorted).Build().Schema);
+        AssertComparer("default", new DesignMatrixBuilder().Categorical(sorted, Coding.Treatment(1)).Build().Schema);
 
         static void AssertComparer(string name, DesignSchema schema)
         {
@@ -230,16 +230,17 @@ public sealed class SavedSchemaTests
         AssertRejected("UnsupportedComparer", Keyed(new SortedSet<string>(keys), null), "'k'");
         AssertRejected("UnsupportedComparer", Keyed(new HashSet<string>(keys, new FirstLetter()), null), nameof(FirstLetter));
         var odd = Series.Create([2, 1], name: "k", categories: CategorySet.Create(new HashSet<int>([2, 1], new Parity())));
-        AssertRejected("UnsupportedComparer", new DesignMatrixBuilder().Categorical(odd).Build().Schema, nameof(Parity));
+        AssertRejected("UnsupportedComparer", new DesignMatrixBuilder().Categorical(odd, Coding.Treatment(1)).Build().Schema, nameof(Parity));
 
-        AssertRejected("UnknownType", new DesignMatrixBuilder().Categorical("k", ['a', 'b'], ['a', 'b']).Build().Schema, "'k'");
         AssertRejected("UnknownType",
-            new DesignMatrixBuilder().Categorical("k", [1.5, 2.5], [1.5, 2.5]).Build().Schema, "'k'");
+            new DesignMatrixBuilder().Categorical("k", ['a', 'b'], ['a', 'b'], Coding.Treatment('a')).Build().Schema, "'k'");
+        AssertRejected("UnknownType",
+            new DesignMatrixBuilder().Categorical("k", [1.5, 2.5], [1.5, 2.5], Coding.Treatment(1.5)).Build().Schema, "'k'");
         AssertRejected("UnknownType", new DesignMatrixBuilder().Continuous("x", new Int128[] { 1, 2 }).Build().Schema, "'x'");
 
         AssertRejected("InvalidText", new DesignMatrixBuilder().Continuous("x\ud800", [1d]).Build().Schema, "surrogate");
         AssertRejected("InvalidText",
-            new DesignMatrixBuilder().Categorical("k", ["a", "\udc00"], ["a", "\udc00"]).Build().Schema, "surrogate");
+            new DesignMatrixBuilder().Categorical("k", ["a", "\udc00"], ["a", "\udc00"], Coding.Treatment("a")).Build().Schema, "surrogate");
         AssertRejected("LimitExceeded", ExampleSchemas["treatment"](), "columns", new SavedFileLimits { MaxColumns = 5 });
         AssertRejected("LimitExceeded", ExampleSchemas["treatment"](), "", new SavedFileLimits { MaxManifestBytes = 100 });
 
@@ -317,7 +318,7 @@ public sealed class SavedSchemaTests
     [InlineData("[1,300]", "[1]", "DimensionMismatch")]
     public void ABadIntegerKeyFailsWithANamedError(string old, string replacement, string word)
     {
-        var content = Content(Save(new DesignMatrixBuilder().Categorical("k", [1, 300], [1, 300]).Build().Schema));
+        var content = Content(Save(new DesignMatrixBuilder().Categorical("k", [1, 300], [1, 300], Coding.Treatment(1)).Build().Schema));
         _ = Load(content);
         Assert.Contains(old, content, StringComparison.Ordinal);
         AssertWord(word, () => Load(content.Replace(old, replacement, StringComparison.Ordinal)));
@@ -576,7 +577,8 @@ public sealed class SavedSchemaTests
     }
 
     private static DesignSchema Keyed(ISet<string> keys, string[]? levels) => new DesignMatrixBuilder()
-        .Categorical(Series.Create([.. keys.Take(2)], name: "k", categories: CategorySet.Create(keys)), levels: levels).Build().Schema;
+        .Categorical(Series.Create([.. keys.Take(2)], name: "k", categories: CategorySet.Create(keys)),
+            Coding.Treatment(levels?[0] ?? keys.Min(StringComparer.Ordinal)!), levels).Build().Schema;
 
     private static void AssertSameBits(DesignMatrix expected, DesignMatrix actual)
     {

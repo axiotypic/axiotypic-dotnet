@@ -3,15 +3,14 @@
 
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
+using Axiotypic.Hashing;
 using Axiotypic.Values;
-using Axiotypic.Values.Primitives;
-using Axiotypic.Values.Primitives.Hashing;
 using Axiotypic.Values.Text.Json.Serialization;
 
 namespace Axiotypic.Globalization;
 
 /// <summary>
-/// An officially-assigned ISO 3166-1 alpha-3 country code.
+/// An officially assigned ISO 3166-1 alpha-3 country code.
 /// </summary>
 /// <remarks>
 /// An instance created with <see langword="default"/> holds no code. Formatting, serializing or converting it throws
@@ -26,17 +25,17 @@ public readonly partial struct CountryCode3
       IRepeatableHash64
 {
     /// <summary>The alpha-3 country code for Australia (AUS).</summary>
-    public static readonly CountryCode3 Australia = new((AsciiChar3)"AUS");
+    public static readonly CountryCode3 Australia = new((AsciiChar3)"AUS", true);
     /// <summary>The alpha-3 country code for Canada (CAN).</summary>
-    public static readonly CountryCode3 Canada = new((AsciiChar3)"CAN");
+    public static readonly CountryCode3 Canada = new((AsciiChar3)"CAN", true);
     /// <summary>The alpha-3 country code for Ireland (IRL).</summary>
-    public static readonly CountryCode3 Ireland = new((AsciiChar3)"IRL");
+    public static readonly CountryCode3 Ireland = new((AsciiChar3)"IRL", true);
     /// <summary>The alpha-3 country code for New Zealand (NZL).</summary>
-    public static readonly CountryCode3 NewZealand = new((AsciiChar3)"NZL");
+    public static readonly CountryCode3 NewZealand = new((AsciiChar3)"NZL", true);
     /// <summary>The alpha-3 country code for the United Kingdom (GBR).</summary>
-    public static readonly CountryCode3 UnitedKingdom = new((AsciiChar3)"GBR");
+    public static readonly CountryCode3 UnitedKingdom = new((AsciiChar3)"GBR", true);
     /// <summary>The alpha-3 country code for the United States (USA).</summary>
-    public static readonly CountryCode3 UnitedStates = new((AsciiChar3)"USA");
+    public static readonly CountryCode3 UnitedStates = new((AsciiChar3)"USA", true);
 
     /// <summary>
     /// Initializes a new instance of <see cref="CountryCode3"/> from the underlying value.
@@ -75,7 +74,7 @@ public readonly partial struct CountryCode3
     /// <param name="value">The value to check.</param>
     public static bool IsValidValue(AsciiChar3 value)
     {
-        return IsoCountryCodes.OfficiallyAssignedAlpha3Ascii.Contains(value);
+        return Iso3166.IsOfficiallyAssigned(value);
     }
 
     /// <inheritdoc/>

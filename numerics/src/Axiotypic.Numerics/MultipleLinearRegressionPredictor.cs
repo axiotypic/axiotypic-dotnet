@@ -20,6 +20,13 @@ public sealed class MultipleLinearRegressionPredictor
         _exponents = exponents;
     }
 
+    // The state that Predict reads, for saving. Coefficients are only a rounded summary of it.
+    internal LeastSquares.Estimates Estimates => _estimates;
+
+    internal double[] Origins => _origins;
+
+    internal int[] Exponents => _exponents;
+
     /// <summary>Whether the model includes a fitted intercept.</summary>
     public bool HasIntercept { get; }
 
@@ -37,13 +44,15 @@ public sealed class MultipleLinearRegressionPredictor
         sum.AddProduct(_estimates.Weights[j], 1, _estimates.ResponseExponent - _exponents[j]);
         if (_estimates.SmallWeights is { } small)
         {
-            sum.AddProduct(small[j], 1, -LeastSquares.SplitExponent - _exponents[j]);
+            sum.AddProduct(small[j], 1, -Scaled.SplitExponent - _exponents[j]);
         }
 
         return sum;
     }
 
     /// <summary>Predicts one response given one finite value per predictor, excluding any intercept.</summary>
+    /// <remarks>A prediction outside the range of a double is infinite.</remarks>
+    /// <exception cref="NumericsArgumentException">There is not one finite value per predictor.</exception>
     public double Predict(ReadOnlySpan<double> predictors)
     {
         if (predictors.Length != Slopes.Length)
@@ -59,9 +68,9 @@ public sealed class MultipleLinearRegressionPredictor
         var prediction = PredictPart(predictors, interceptWeight, _estimates.Weights, _estimates.ResponseOrigin);
         var extra = _estimates.SmallWeights is null ? 0
             : PredictPart(predictors, interceptWeight, _estimates.SmallWeights, 0);
-        if (!NeedsExactSum(prediction, extra, _estimates.ResponseExponent + LeastSquares.SplitExponent))
+        if (!NeedsExactSum(prediction, extra, _estimates.ResponseExponent + Scaled.SplitExponent))
         {
-            var restored = new LeastSquares.Scaled(prediction, _estimates.ResponseExponent).AddSmall(extra).Restore();
+            var restored = new Scaled(prediction, _estimates.ResponseExponent).AddSmall(extra).Restore();
             // Rounded subtotals can move the prediction to either side of the overflow midpoint.
             if (Math.Abs(restored) < double.MaxValue / 2)
             {
@@ -82,7 +91,7 @@ public sealed class MultipleLinearRegressionPredictor
         AddProducts(ref sum, ref intercept, predictors, _estimates.Weights, _estimates.ResponseExponent);
         if (_estimates.SmallWeights is { } small)
         {
-            AddProducts(ref sum, ref intercept, predictors, small, -LeastSquares.SplitExponent);
+            AddProducts(ref sum, ref intercept, predictors, small, -Scaled.SplitExponent);
         }
 
         // A contrast scales the entire intercept, including both origin shifts.

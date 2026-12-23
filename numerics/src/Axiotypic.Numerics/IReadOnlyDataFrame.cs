@@ -3,11 +3,7 @@
 
 namespace Axiotypic.Numerics;
 
-/// <summary>
-/// Read-only contract over the <see cref="DataFrame"/> / <see cref="ReadOnlyDataFrame"/>
-/// hierarchy. Exposes the metadata and column-level access common to both the
-/// mutable and read-only frame types so callers can program against either.
-/// </summary>
+/// <summary>The name and columns that <see cref="DataFrame"/> and <see cref="ReadOnlyDataFrame"/> have in common.</summary>
 public interface IReadOnlyDataFrame
 {
     /// <summary>Gets the optional frame name.</summary>

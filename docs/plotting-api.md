@@ -1,9 +1,10 @@
 # Plotting from C# and F#
 
-**API proposal for the [plotting plan](plotting-plan.md).** The `Axiotypic.Plot` library has no public
-API yet. The [contract signatures](plotting-contracts/README.md) hold the approved types that the
-examples on this page call. The [C#](plotting-reference.cs) and [F#](plotting-reference.fsx) reference
-programs run today and use only existing numerical operations.
+**API proposal for the [plotting plan](plotting-plan.md).** The `Axiotypic.Plot` library can
+[describe a figure](../plot/src/Axiotypic.Plot/README.md#compose-a-figure) but not draw one yet. The
+[contract signatures](plotting-contracts/README.md) hold the approved types that it still lacks. The
+[C#](plotting-reference.cs) and [F#](plotting-reference.fsx) reference programs run today and use
+only existing numerical operations.
 
 ## One fit in two languages
 
@@ -15,6 +16,7 @@ A call with no style uses the [default face](typography.md#a-default-face) and a
 `PlotSvg` is a convenience wrapper around the [Drawing](drawing.md) SVG writer.
 
 ```csharp
+using Axiotypic;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
 using Axiotypic.Plot;
@@ -39,6 +41,7 @@ PlotSvg.Write(figure, report, new SizeD(1200, 800), style);
 
 ```fsharp
 open System
+open Axiotypic
 open Axiotypic.Drawing
 open Axiotypic.Numerics
 open Axiotypic.Plot
@@ -150,7 +153,9 @@ produce a fully vector file.
 | `PlotLayout` | Drawing picture and the transforms between values and positions, for one logical size, with the labels that show a replacement glyph. Hit regions arrive with hover and selection, their first users. | Write the same picture to SVG and PNG |
 | `ViewState` | Per-view selection, visibility and viewport | Reset zoom without changing the figure |
 
-`Plot` and `Mark` are factories. `Plot.Line(x, y)` means `Panel.Create(Mark.Line(x, y))`.
+`Plot` and `Mark` are factories. With arrays, `Plot.Line(x, y)` means
+`Panel.Create(Mark.Line(Column.Copy(x), Column.Copy(y)))`, so the two give equal panels. Figures, panels, layers,
+axes and columns are equal when they describe the same thing with equal data.
 The `Plot` type shares its name with its namespace, `Axiotypic.Plot`. Test builds in both languages
 compiled `Plot.Points(x, y)` and `Plot.points x y` after a normal import. The exception is C# code inside
 another `Axiotypic` namespace, such as `Axiotypic.Learning`, where `Plot` means the namespace. There, put
@@ -163,6 +168,9 @@ return new values and share unchanged data. Two views can display the same figur
 
 Use IDs for matching data, layers, axes and panels. Generate deterministic local defaults for a
 single snapshot. Let callers provide keys across refreshes. Validate uniqueness within the parent.
+A layer with no key gets one from its place in the panel, such as `layer-1`. It gets a new one in another
+panel. The call that repeats a key throws an argument error. A replacement takes over the key of the old
+layer, unless the caller gave it one of its own.
 Titles, translated labels and palette positions can change without breaking selection.
 
 ### Make the language boundary deliberate

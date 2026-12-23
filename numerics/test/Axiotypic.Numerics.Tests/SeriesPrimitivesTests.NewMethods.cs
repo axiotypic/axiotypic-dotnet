@@ -417,6 +417,49 @@ public partial class SeriesPrimitivesTests
     }
 
     [Theory]
+    [InlineData(3_000)]
+    [InlineData(100_000)]
+    public void SoftMax_OfManyNarrowValues_AddsUpToOne(int length)
+    {
+        // The largest whole number that a Half can count to one at a time is 2,048.
+        AssertShares((Half)1, (Half)(1.0 / length));
+        AssertShares(1f, (float)(1.0 / length));
+
+        void AssertShares<T>(T value, T expected)
+            where T : struct, IFloatingPointIeee754<T>
+        {
+            Assert.All(Series.Create(Enumerable.Repeat(value, length).ToArray()).SoftMax(), x => Assert.Equal(expected, x));
+        }
+    }
+
+    [Fact]
+    public void SoftMax_OfALongFloatSeries_IsAccurate()
+    {
+        float[] values = [.. Enumerable.Range(0, 200_000).Select(i => i % 7 * 0.5f)];
+        var total = values.Sum(value => Math.Exp(value));
+
+        var result = Series.Create(values).SoftMax();
+
+        for (var i = 0; i < 7; i++)
+        {
+            Assert.Equal(1, result[i] / (Math.Exp(values[i]) / total), 1e-6);
+        }
+    }
+
+    [Fact]
+    public void HyperbolicFunctions_AreThoseOfTheType_AtEveryLength()
+    {
+        double[] values = [1e-20, 1e-5, 0.5, 20.0, 700.1, 709.9, -1e-9, -699.7, -2.0];
+        foreach (var length in new[] { 1, values.Length })
+        {
+            var part = values[..length];
+            Assert.Equal(part.Select(Math.Sinh), Series.Create(part).Sinh());
+            Assert.Equal(part.Select(Math.Cosh), Series.Create(part).Cosh());
+            Assert.Equal(part.Select(Math.Tanh), Series.Create(part).Tanh());
+        }
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(16)]
     public void Sigmoid_OfANegativeHalf_IsNotZero_AtEveryLength(int length)

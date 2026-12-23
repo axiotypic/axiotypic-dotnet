@@ -10,6 +10,8 @@ namespace Axiotypic.Numerics;
 /// </summary>
 public sealed class StudentTDistribution : ContinuousDistribution
 {
+    private static readonly double s_errorOfOneHalf = GammaFunctions.StirlingError(0.5);
+
     private readonly BetaFunction _beta;
     private readonly double _peak;
 
@@ -21,13 +23,16 @@ public sealed class StudentTDistribution : ContinuousDistribution
     public StudentTDistribution(double degreesOfFreedom)
     {
         DegreesOfFreedom = ValidateDegreesOfFreedom(degreesOfFreedom, nameof(degreesOfFreedom));
-        _beta = new BetaFunction(0.5 * degreesOfFreedom, 0.5);
+
+        var half = 0.5 * degreesOfFreedom;
+        var errorOfHalf = GammaFunctions.StirlingError(half);
+        var errorOfSum = GammaFunctions.StirlingError(half + 0.5);
+        _beta = new BetaFunction(half, 0.5, errorOfHalf, s_errorOfOneHalf, errorOfSum);
 
         // Γ((ν + 1) / 2) / (√(πν) Γ(ν / 2)), by Stirling's formula.
-        var half = 0.5 * degreesOfFreedom;
         _peak = Math.Exp(
-                GammaFunctions.StirlingError(half + 0.5)
-                - GammaFunctions.StirlingError(half)
+                errorOfSum
+                - errorOfHalf
                 + (half * GammaFunctions.LogOnePlus(0.5 / half))
                 - 0.5)
             / NormalFunctions.SqrtTwoPi;

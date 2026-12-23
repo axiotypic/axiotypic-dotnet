@@ -57,16 +57,19 @@ words:
   - anova
   - anticorrelation
   - arctan
+  - arev
   - autocorrelations
   - autocovariance
   - autocovariances
   - axiotypic
   - backpressure
   - baydin
+  - betabinom
   - betancourt
   - bfgs
   - bidi
   - bitgen
+  - bitstream
   - blas
   - blazor
   - bluestein
@@ -188,6 +191,7 @@ words:
   - KaTeX
   - keepdims
   - kenward
+  - Kleene
   - krmodcomp
   - kronrod
   - lanczos
@@ -208,12 +212,16 @@ words:
   - loadtxt
   - logaddexp
   - logdet
+  - loggamma
+  - lognorm
   - lognormal
   - logpdf
+  - logpmf
   - longley
   - lotka
   - lstsq
   - marquardt
+  - Marsaglia
   - matérn
   - mavro
   - maxclust
@@ -241,6 +249,7 @@ words:
   - neumaier
   - nfev
   - nfkc
+  - nocedal
   - nologo
   - nonblank
   - nonconstant
@@ -252,6 +261,7 @@ words:
   - nonlinear
   - nonnegative
   - nonpositive
+  - nonsingular
   - nonstationary
   - nonstiff
   - nonterminal
@@ -322,6 +332,7 @@ words:
   - rosen
   - rosenbrock
   - roszman
+  - roundings
   - roundoff
   - royston
   - rstv
@@ -339,6 +350,7 @@ words:
   - shadda
   - shampine
   - shellcheck
+  - significands
   - skia
   - slnf
   - slnx
@@ -373,6 +385,7 @@ words:
   - tridiagonal
   - tril
   - triu
+  - Tsang
   - ttest
   - tukey
   - uharfbuzz

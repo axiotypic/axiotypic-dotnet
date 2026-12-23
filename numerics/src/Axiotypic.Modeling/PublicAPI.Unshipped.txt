@@ -120,7 +120,6 @@ Axiotypic.Modeling.GroupIndex
 Axiotypic.Modeling.GroupIndex.Codes.get -> System.ReadOnlySpan<int>
 Axiotypic.Modeling.GroupIndex.Name.get -> string!
 Axiotypic.Modeling.GroupIndex.RowCount.get -> int
-Axiotypic.Modeling.GroupIndex.ValidateRows(Axiotypic.Modeling.DesignMatrix! design) -> void
 Axiotypic.Modeling.GroupIndex<T>
 Axiotypic.Modeling.GroupIndex<T>.Keys.get -> System.Collections.Generic.IReadOnlyList<T>!
 Axiotypic.Modeling.GroupIndex<T>.Levels.get -> Axiotypic.Numerics.CategoryLookup<T>!
@@ -170,8 +169,6 @@ Axiotypic.Modeling.RegressionSpec.PredictMean(Axiotypic.Modeling.DesignMatrix! r
 Axiotypic.Modeling.RegressionSpec.RegressionSpec(Axiotypic.Modeling.DesignMatrix! design, Axiotypic.Modeling.Response! response, Axiotypic.Modeling.Link link, Axiotypic.Modeling.Offset? offset = null) -> void
 Axiotypic.Modeling.RegressionSpec.Response.get -> Axiotypic.Modeling.Response!
 Axiotypic.Modeling.RegressionSpec.SelectRows(System.ReadOnlySpan<int> indices) -> Axiotypic.Modeling.RegressionSpec!
-Axiotypic.Modeling.RegressionSpec.ValidatePopulationRows(Axiotypic.Modeling.DesignMatrix! rows, Axiotypic.Modeling.Offset? offset = null) -> void
-Axiotypic.Modeling.RegressionSpec.ValidatePrediction(Axiotypic.Modeling.DesignMatrix! rows, Axiotypic.Modeling.Offset? offset = null) -> void
 Axiotypic.Modeling.RegressionSpec.Varying.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.VaryingBlock!>!
 Axiotypic.Modeling.RegressionSpec.Without(Axiotypic.Modeling.Term! term) -> Axiotypic.Modeling.RegressionSpec!
 Axiotypic.Modeling.RegressionSpec.WithResponse(Axiotypic.Modeling.Response! response) -> Axiotypic.Modeling.RegressionSpec!

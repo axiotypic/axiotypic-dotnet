@@ -49,13 +49,8 @@ Fitting takes linear time and storage. A scalar query uses binary search. Batch 
 accepts any query order and reuses the previous interval for nearby points. Cubic fits scale
 extreme axes by powers of two. If this loses a sample value or a fitted coefficient is
 nonfinite, fitting throws `ArithmeticException`. Results follow double-precision rounding and
-may overflow, particularly during extrapolation. Linear interpolation can use exact
-integer arithmetic for extreme fractions or cancellation near a zero crossing.
-Cubic evaluation uses integer arithmetic for the final step if scaling would
-erase a very small offset. For distant extrapolation it can evaluate the end
-polynomial without forming the interval fraction as a double. This preserves
-finite results even when scaling a query would overflow. These exceptional
-paths can allocate memory.
+may overflow, particularly during extrapolation. Extreme fractions, results near a zero
+crossing and distant extrapolation can use exact integer arithmetic, which allocates memory.
 
 ## Moving averages
 
@@ -146,19 +141,26 @@ appropriate to the application.
 
 ### Computation and reuse
 
-The filter factors a polynomial design on a centered grid within [−1, 1] with
+The filter evaluates Chebyshev polynomials on a centered grid within [−1, 1] and
+factors the result with
 [pivoted Householder QR](Linear-algebra.md#householder-qr). A transposed
 triangular solve followed by the stored reflectors yields the weights. The
 two endpoint fits reuse that factorization. When the derivative order equals the
 degree, each window has a constant result and the end samples reuse the nearest
-complete window's result. High polynomial degrees can make
-the design numerically rank deficient, in which case creation throws
-`InvalidOperationException`. Derivative coefficients outside the finite
-double range cause `OverflowException`. A local origin protects small
-derivatives when the observations have a large common offset. When nonzero
-samples in a window span more than 26 powers of two, the centered filter
-uses the original samples instead. It first adds or subtracts the two samples
-at equal distances from the center, so large ones that cancel leave no error.
+complete window's result.
+
+The weights keep about 13 digits up to degree 60 when the window is at least
+three times as long as the degree. They lose digits as the degree gets closer to
+the window length. Creation throws `InvalidOperationException` when the design is
+numerically rank deficient.
+
+Derivative coefficients outside the finite double range cause
+`OverflowException`. A filtered value outside that range is infinite. A local
+origin protects small derivatives when the observations have a large common
+offset. When nonzero samples in a window span more than 26 powers of two, the
+centered filter uses the original samples instead. It first adds or subtracts
+the two samples at equal distances from the center, so large ones that cancel
+leave no error.
 A compensated sum then loses less than the rounding of the weights. Only
 magnitudes so extreme that a product might overflow or underflow need an exact
 sum, which can allocate integer storage.

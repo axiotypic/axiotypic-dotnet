@@ -27,15 +27,19 @@ public sealed class ReadOnlyWordFeatureValueCollection
       ISpanFormattable
 {
     /// <summary>
-    /// A shared empty <see cref="ReadOnlyWordFeatureValueCollection"/>. Use <c>[]</c> for one to edit through
-    /// <see cref="ICollection{T}"/>.
+    /// A shared empty <see cref="ReadOnlyWordFeatureValueCollection"/> that rejects changes. Use <c>[]</c> for one to edit
+    /// through <see cref="ICollection{T}"/>.
     /// </summary>
-    public static readonly ReadOnlyWordFeatureValueCollection Empty = new();
+    public static readonly ReadOnlyWordFeatureValueCollection Empty = new(isReadOnly: true);
 
     /// <summary>
     /// Initializes a new empty <see cref="ReadOnlyWordFeatureValueCollection"/>.
     /// </summary>
     public ReadOnlyWordFeatureValueCollection()
+    {
+    }
+
+    private ReadOnlyWordFeatureValueCollection(bool isReadOnly) : base(isReadOnly)
     {
     }
 
@@ -50,7 +54,7 @@ public sealed class ReadOnlyWordFeatureValueCollection
     protected override WordFeatureKey GetKeyForItem(WordFeature item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return new(item.Name, item.Layer);
+        return item.Key;
     }
 
     /// <summary>
@@ -71,6 +75,7 @@ public sealed class ReadOnlyWordFeatureValueCollection
     {
         return Create((ReadOnlySpan<WordFeature>)items);
     }
+
     /// <inheritdoc/>
     public override string ToString()
     {
@@ -103,16 +108,7 @@ public sealed class ReadOnlyWordFeatureValueCollection
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out ReadOnlyWordFeatureValueCollection result)
     {
-        // A repeated feature is refused here as a parse failure, not left to throw from the keying.
-        if (WordFeatureSerializer.TryDeserialize(s, out var features)
-            && !WordFeatureCollection.HasDuplicateFeatureNames(features))
-        {
-            result = [.. features];
-            return true;
-        }
-
-        result = default;
-        return false;
+        return ConlluText.TryReadKeyedItems(s, trimEnd: true, (WordFeature f) => f.Key, out result);
     }
 
     /// <summary>
@@ -144,6 +140,12 @@ public sealed class ReadOnlyWordFeatureValueCollection
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out ReadOnlyWordFeatureValueCollection result)
     {
+        if (s is null)
+        {
+            result = default;
+            return false;
+        }
+
         return TryParse(s.AsSpan(), provider, out result);
     }
 

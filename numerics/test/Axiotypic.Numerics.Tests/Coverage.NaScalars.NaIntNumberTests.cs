@@ -31,7 +31,7 @@ public class NaScalarsNaIntNumberTests
         Assert.Equal(T.MaxValue - T.One, (T)NaScalarsMath.MaxValue<NaInt<T>>());
         Assert.Equal(T.MinValue, (T)NaScalarsMath.MinValue<NaInt<T>>());
         Assert.True(NaScalarsMath.Na<NaInt<T>, T>().IsNa);
-        Assert.Equal(one, (T)NaScalarsMath.FromValue<NaInt<T>, T>(one));
+        Assert.Equal(one, (T)NaScalarsConvert.FromValue<NaInt<T>, T>(one));
         Assert.Equal(one, NaScalarsMath.ValueOf<NaInt<T>, T>(one));
         Assert.Equal(NaScalarsMath.GetByteCount(one), NaScalarsMath.GetByteCount<NaInt<T>>(one));
         Assert.Equal(NaScalarsMath.GetByteCount(one), NaScalarsMath.GetByteCount(NaInt<T>.Na));
@@ -247,7 +247,42 @@ public class NaScalarsNaIntNumberTests
         Assert.True(NaScalarsMath.PopCount(na).IsNa);
         Assert.True(NaScalarsMath.TrailingZeroCount(na).IsNa);
         Assert.True(NaScalarsMath.Log2(na).IsNa);
+        Assert.True(NaScalarsMath.Log10(na).IsNa);
+        Assert.True(NaScalarsMath.RotateLeft(na, 1).IsNa);
+        Assert.True(NaScalarsMath.RotateRight(na, 1).IsNa);
         Assert.False(NaScalarsMath.IsPow2(na));
+    }
+
+    [Fact]
+    public void RotateAndLog10_AgreeWithTheUnderlyingType()
+    {
+        for (int raw = sbyte.MinValue; raw < sbyte.MaxValue; raw++)
+        {
+            var value = (sbyte)raw;
+            for (var amount = -17; amount <= 17; amount++)
+            {
+                AssertAgrees(sbyte.RotateLeft(value, amount), () => NaScalarsMath.RotateLeft<NaInt<sbyte>>(value, amount));
+                AssertAgrees(
+                    sbyte.RotateRight(value, amount), () => NaScalarsMath.RotateRight<NaInt<sbyte>>(value, amount));
+            }
+
+            if (value > 0)
+            {
+                Assert.Equal(sbyte.Log10(value), (sbyte)NaScalarsMath.Log10<NaInt<sbyte>>(value));
+            }
+        }
+
+        static void AssertAgrees(sbyte expected, Func<NaInt<sbyte>> actual)
+        {
+            if (expected == NaInt<sbyte>.Sentinel)
+            {
+                Assert.Throws<OverflowException>(() => actual());
+            }
+            else
+            {
+                Assert.Equal(expected, (sbyte)actual());
+            }
+        }
     }
 
     [Fact]
@@ -330,6 +365,19 @@ public class NaScalarsNaIntNumberTests
         Assert.True(NaScalarsMath.TryWriteLittleEndian(NaInt<long>.Na, buffer, out _));
         Assert.True(NaScalarsMath.TryReadLittleEndian<NaInt<long>>(buffer, isUnsigned: false, out var fromLittle));
         Assert.True(fromLittle.IsNa);
+    }
+
+    [Fact]
+    public void NaInt_OverDateTime64_ReadsAndWritesIso8601()
+    {
+        const string Text = "2026-01-02T03:04:05.678Z";
+        NaInt<DateTime64> value = new DateTime64(1767323045678);
+
+        Assert.Equal(Text, value.ToString());
+        Assert.Equal(value, NaInt<DateTime64>.Parse(Text, null));
+        Assert.Equal(NaValue.NaValueLabel, NaInt<DateTime64>.Na.ToString());
+        Assert.True(NaInt<DateTime64>.Parse(NaValue.NaValueLabel, null).IsNa);
+        Assert.False(NaInt<DateTime64>.TryParse(DateTime64.MaxValue.ToString(), null, out _));
     }
 
     [Fact]

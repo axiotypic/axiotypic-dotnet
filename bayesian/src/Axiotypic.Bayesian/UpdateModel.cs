@@ -1,7 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Bayesian;
@@ -15,7 +16,7 @@ public sealed partial class UpdateModel
 {
     private readonly ParameterDraws _source;
     private readonly Model _graph = new();
-    private readonly Dictionary<string, Expr> _inputs = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (Expr Value, int Offset)> _inputs = new(StringComparer.Ordinal);
     private readonly HashSet<string> _retained = new(StringComparer.Ordinal);
     private readonly List<Expr> _increments = [];
 
@@ -28,13 +29,16 @@ public sealed partial class UpdateModel
     /// <summary>Reads an existing variable on its declared scale in the current joint draw.</summary>
     public Expr Fitted(string name)
     {
-        if (!_inputs.TryGetValue(name, out var node))
+        if (!_inputs.TryGetValue(name, out var input))
         {
-            node = _graph.UpdateInput(_source[name].Length, _source[name].Dimension);
-            _inputs.Add(name, node);
+            var variable = _source[name];
+            var node = _graph.UpdateInput(variable.Length, variable.Dimension);
+            // A beta value can round to 0 or 1. Start from its log odds, so that both logarithms stay finite.
+            input = (variable.KeepsLogOdds ? Functions.Logistic(node) : node, node.Offset);
+            _inputs.Add(name, input);
         }
 
-        return node;
+        return input.Value;
     }
 
     /// <summary>Reads and retains an existing variable, preserving its dimension and coefficient schema.</summary>
@@ -70,6 +74,14 @@ public sealed partial class UpdateModel
     /// <summary>Draws new positive values from a half-normal prior, conditional on its scale.</summary>
     public Expr HalfNormal(string name, Expr scale, Dimension? dimension = null) => _graph.HalfNormal(name, scale, dimension);
 
+    /// <summary>Draws new positive values whose logarithms have a Gaussian prior, conditional on its inputs.</summary>
+    public Expr LogNormal(string name, Expr logMean, Expr logSd, Dimension? dimension = null) =>
+        _graph.LogNormal(name, logMean, logSd, dimension);
+
+    /// <summary>Draws new values between 0 and 1 from a beta prior, conditional on its shapes.</summary>
+    public Expr Beta(string name, Expr alpha, Expr beta, Dimension? dimension = null) =>
+        _graph.Beta(name, alpha, beta, dimension);
+
     /// <summary>Draws a new coefficient vector in design order.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior) =>
         _graph.Coefficients(name, schema, prior);
@@ -80,6 +92,17 @@ public sealed partial class UpdateModel
     /// <summary>Adds new Gaussian observations.</summary>
     public void Observe(string name, Normal likelihood, ReadOnlySpan<double> observed) =>
         _graph.Observe(name, likelihood, observed);
+
+    /// <summary>Converts new observations of any number type to doubles and adds them.</summary>
+    /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
+    /// <exception cref="ArgumentException">A value is missing, not finite or out of range for a double.</exception>
+    [OverloadResolutionPriority(-1)]
+    public void Observe<T>(string name, Normal likelihood, ReadOnlySpan<T> observed) where T : struct, INumberBase<T> =>
+        _graph.Observe(name, likelihood, observed);
+
+    /// <summary>Adds new beta-binomial counts.</summary>
+    public void Observe(string name, BetaBinomial likelihood, BinomialResponse counts) =>
+        _graph.Observe(name, likelihood, counts);
 
     /// <summary>Adds a batch of grouped binomial or Poisson counts.</summary>
     public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients) =>
@@ -99,6 +122,10 @@ public sealed partial class UpdateModel
 
     /// <summary>Declares future Gaussian responses without adding evidence.</summary>
     public void Outcome(string name, Normal distribution, int count) => _graph.Outcome(name, distribution, count);
+
+    /// <summary>Declares future beta-binomial counts without adding evidence.</summary>
+    public void Outcome(string name, BetaBinomial distribution, ReadOnlySpan<int> trials) =>
+        _graph.Outcome(name, distribution, trials);
 
     /// <summary>Declares future regression rows with the same schema and offset rules as the training data.</summary>
     public void Outcome(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
@@ -231,7 +258,7 @@ public sealed partial class CompiledModel
 
                 foreach (var (variable, offset) in plan.Inputs)
                 {
-                    variable.CopyValues(c, parent, position.AsSpan(offset, variable.Length));
+                    variable.CopyFittedInput(c, parent, position.AsSpan(offset, variable.Length));
                 }
 
                 for (var i = 0; i < laws.Length; i++)

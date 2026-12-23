@@ -23,63 +23,71 @@ internal sealed class RidgeStatistics
         SumY = ExactDotProduct.Sum(targets, cancellationToken);
 
         var n = targets.Length;
-        var weight = groups.ConstantNormSquared;
-        weight.Multiply(n);
-        if (penalizeIntercept)
+        Observations = n;
+        (Weight, Regularization) = Weigh(n, penalty, penalizeIntercept, groups);
+        _matrix = [];
+        if (groups.Count == 0)
         {
-            weight.AddProduct(penalty, 1);
+            return;
         }
 
-        Weight = weight;
-        weight.Multiply(penalty);
-        Regularization = weight;
-
-        // Gather each representative once, including for strided inputs.
+        // Read each representative once, with the targets in the last column.
         // Only form the Gram matrix if the optimum has a varying effect.
-        var buffer = ArrayPool<double>.Shared.Rent(checked(n * groups.Count));
+        using var columns = new ExactColumns(n, checked(groups.Count + 1));
+        columns.Set(groups.Count, targets);
+        var scratch = ArrayPool<double>.Shared.Rent(n);
         try
         {
             var constant = true;
             for (var j = 0; j < groups.Count; j++)
             {
-                var column = groups.Representative(j);
-                var x = buffer.AsSpan(n * j, n);
-                for (var i = 0; i < n; i++)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    x[i] = features[i, column];
-                }
-
+                var x = DenseData.ReadColumn(features, groups.Representative(j), scratch.AsSpan(0, n));
+                columns.Set(j, x);
                 Sums[j] = ExactDotProduct.Sum(x, cancellationToken);
                 Shifted |= Sums[j].MagnitudeExponent != int.MinValue;
-                Crosses[j] = Cross(j, ExactDotProduct.Compute(x, targets, cancellationToken), SumY);
+                Crosses[j] = Cross(j, columns.Dot(j, groups.Count, cancellationToken), SumY);
                 constant &= Crosses[j].MagnitudeExponent == int.MinValue;
             }
 
             if (constant)
             {
-                _matrix = [];
                 return;
-            }
-
-            _matrix = new ExactProductSum[groups.Count][];
-            for (var i = 0; i < groups.Count; i++)
-            {
-                var row = _matrix[i] = new ExactProductSum[groups.Count - i];
-                var x = buffer.AsSpan(n * i, n);
-                for (var j = i; j < groups.Count; j++)
-                {
-                    var z = buffer.AsSpan(n * j, n);
-                    row[j - i] = ExactDotProduct.Compute(x, z, cancellationToken);
-                }
             }
         }
         finally
         {
-            ArrayPool<double>.Shared.Return(buffer);
+            ArrayPool<double>.Shared.Return(scratch);
+        }
+
+        _matrix = new ExactProductSum[groups.Count][];
+        for (var i = 0; i < groups.Count; i++)
+        {
+            var row = _matrix[i] = new ExactProductSum[groups.Count - i];
+            for (var j = i; j < groups.Count; j++)
+            {
+                row[j - i] = columns.Dot(i, j, cancellationToken);
+            }
         }
     }
 
+    // Restores saved statistics. The caller has checked their sizes and ranges.
+    internal RidgeStatistics(int observations, double penalty, bool penalizeIntercept, RidgeColumns groups,
+        ExactProductSum sumY, ExactProductSum[] sums, ExactProductSum[] crosses, ExactProductSum[][] products)
+    {
+        Observations = observations;
+        (Weight, Regularization) = Weigh(observations, penalty, penalizeIntercept, groups);
+        Groups = groups;
+        SumY = sumY;
+        Sums = sums;
+        Crosses = crosses;
+        Shifted = Array.Exists(sums, sum => sum.MagnitudeExponent != int.MinValue);
+        IsRestored = true;
+        _matrix = products;
+    }
+
+    // Whether these statistics come from a file, which can hold sums that no training rows have.
+    internal bool IsRestored { get; }
+    internal int Observations { get; }
     internal RidgeColumns Groups { get; }
     internal ExactProductSum[] Sums { get; }
     internal ExactProductSum[] Crosses { get; }
@@ -89,9 +97,27 @@ internal sealed class RidgeStatistics
     internal bool Shifted { get; }
     internal bool IsConstant => _matrix.Length == 0;
 
+    // Row i starts at column i and holds the sums of products of two columns.
+    internal ReadOnlySpan<ExactProductSum[]> Products => _matrix;
+
     // Keep the raw products compact until a solve actually needs them.
     internal ExactProductSum Cross(int i, int j) =>
         Cross(i, i <= j ? _matrix[i][j - i] : _matrix[j][i - j], Sums[j]);
+
+    private static (ExactProductSum Weight, ExactProductSum Regularization) Weigh(int observations, double penalty,
+        bool penalizeIntercept, RidgeColumns groups)
+    {
+        var weight = groups.ConstantNormSquared;
+        weight.Multiply(observations);
+        if (penalizeIntercept)
+        {
+            weight.AddProduct(penalty, 1);
+        }
+
+        var regularization = weight;
+        regularization.Multiply(penalty);
+        return (weight, regularization);
+    }
 
     // Eliminate the intercept with C(x,z) = W Σxz − D (Σx)(Σz).
     private ExactProductSum Cross(int first, ExactProductSum product, ExactProductSum sum)

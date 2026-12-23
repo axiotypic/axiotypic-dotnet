@@ -8,9 +8,8 @@ using System.Text.Json.Serialization;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// A 2-D data point augmented with <see cref="High"/> and <see cref="Low"/>
-/// values describing a range around it — for example, an OHLC candle, an
-/// error bar, or a confidence interval. JSON-serialized as
+/// A point with a range from <see cref="Low"/> to <see cref="High"/>, such as an error bar or a
+/// confidence interval. It is written to JSON as
 /// <c>{ "x": …, "y": …, "h": …, "l": … }</c>. All four properties are required when reading.
 /// </summary>
 /// <typeparam name="T">The numeric type used for all four values.</typeparam>

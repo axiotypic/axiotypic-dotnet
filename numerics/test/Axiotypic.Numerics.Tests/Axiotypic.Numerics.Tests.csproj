@@ -6,8 +6,11 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Using Include="Axiotypic.Testing" />
     <Content Include="Serialization/Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../../core/test/Axiotypic.Core.Tests/NaScalarsMath.cs" Link="NaScalarsMath.cs" />
     <ProjectReference Include="../../src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <Using Include="System.Globalization" />
   </ItemGroup>

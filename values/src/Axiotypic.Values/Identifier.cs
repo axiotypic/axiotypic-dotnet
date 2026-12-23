@@ -8,8 +8,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
-using Axiotypic.Values.Primitives;
-using Axiotypic.Values.Primitives.Hashing;
+using Axiotypic.Hashing;
 using Axiotypic.Values.Runtime.InteropServices;
 using Axiotypic.Values.Text.Json.Serialization;
 
@@ -18,6 +17,11 @@ namespace Axiotypic.Values;
 /// <summary>
 /// An ASCII identifier, optionally prefixed by a short tag separated with <see cref="PrefixDelimiter"/>.
 /// </summary>
+/// <remarks>
+/// The identifier has <see cref="MinIdLength"/> to <see cref="MaxIdLength"/> letters and digits. A prefix has
+/// <see cref="MinPrefixLength"/> to <see cref="MaxPrefixLength"/> letters, digits and underscores, and cannot start
+/// with an underscore. The last underscore in the text is the delimiter.
+/// </remarks>
 [EquatableValue]
 [JsonConverter(typeof(JsonUtf8SpanSerializableValueConverter<Identifier, AsciiString>))]
 [StructLayout(LayoutKind.Sequential)]
@@ -73,8 +77,6 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     public const char PrefixDelimiter = '_';
 
     private const int ValidIdByteCount = 62;
-
-    private const int RandomIdByteUpperBound = byte.MaxValue + 1 - ((byte.MaxValue + 1) % ValidIdByteCount);
 
     private static ReadOnlySpan<byte> ValidIdBytes => "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"u8;
 
@@ -179,7 +181,9 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// <summary>
     /// Creates a new <see cref="Identifier"/> of the specified length with a random value.
     /// </summary>
-    /// <param name="length">The length of <see cref="Identifier"/> to create.</param>
+    /// <param name="length">The number of random characters.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is outside the range <see cref="MinIdLength"/>
+    /// through <see cref="MaxIdLength"/>.</exception>
     public static Identifier New(int length)
     {
         return New(length, ReadOnlySpan<byte>.Empty);
@@ -189,6 +193,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// Creates a new <see cref="Identifier"/> with the given prefix and a random value.
     /// </summary>
     /// <param name="prefix">The prefix to use.</param>
+    /// <exception cref="ArgumentException">The prefix is not empty and is not valid.</exception>
     public static Identifier New(ReadOnlySpan<char> prefix)
     {
         return New(DefaultLength, prefix);
@@ -200,6 +205,9 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// <param name="idLength">The number of random characters, excluding the prefix and its delimiter.</param>
     /// <param name="prefix">The prefix to use.</param>
     /// <returns>A new <see cref="Identifier"/> with the given prefix and a random value.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="idLength"/> is outside the range <see cref="MinIdLength"/>
+    /// through <see cref="MaxIdLength"/>.</exception>
+    /// <exception cref="ArgumentException">The prefix is not empty and is not valid.</exception>
     public static Identifier New(int idLength, ReadOnlySpan<char> prefix)
     {
         Guard.IsBetweenOrEqualTo(idLength, MinIdLength, MaxIdLength);
@@ -224,37 +232,17 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// <param name="idLength">The number of random characters, excluding the prefix and its delimiter.</param>
     /// <param name="utf8Prefix">The prefix to use.</param>
     /// <returns>A new <see cref="Identifier"/> with the given prefix and a random value.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="idLength"/> is outside the range <see cref="MinIdLength"/>
+    /// through <see cref="MaxIdLength"/>.</exception>
+    /// <exception cref="ArgumentException">The prefix is not empty and is not valid.</exception>
     public static Identifier New(int idLength, ReadOnlySpan<byte> utf8Prefix)
     {
         Guard.IsBetweenOrEqualTo(idLength, MinIdLength, MaxIdLength);
 
         var identifier = Allocate(utf8Prefix, idLength, out var id);
 
-        Debug.Assert(ValidIdBytes.Length == ValidIdByteCount);
-
-        Span<byte> randomBuffer = stackalloc byte[MaxIdLength];
-        var charsWritten = 0;
-
-        while (charsWritten < idLength)
-        {
-            RandomNumberGenerator.Fill(randomBuffer);
-
-            foreach (var randomByte in randomBuffer)
-            {
-                if (randomByte >= RandomIdByteUpperBound)
-                {
-                    continue;
-                }
-
-                id[charsWritten] = (AsciiChar)ValidIdBytes[randomByte % ValidIdByteCount];
-                charsWritten++;
-
-                if (charsWritten == idLength)
-                {
-                    break;
-                }
-            }
-        }
+        // Cryptographically random, with every character equally likely.
+        RandomNumberGenerator.GetItems(ValidIdBytes, ValuesMarshal.AsBytes(id));
 
         return new(identifier);
     }
@@ -289,8 +277,8 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// <summary>
     /// Creates an <see cref="Identifier"/> that deterministically encodes the supplied 128-bit value.
     /// </summary>
-    /// <param name="value">The value to encode. It is treated as an opaque 128-bit quantity —
-    /// no RFC 9562 version or variant bits are asserted or required.</param>
+    /// <param name="value">The value to encode. Every 128-bit value is accepted, whatever its RFC 9562 version and
+    /// variant.</param>
     /// <returns>An <see cref="Identifier"/> with a fixed-length body of <see cref="UuidIdLength"/>
     /// base-62 characters, most-significant digit first, zero-padded with leading <c>'0'</c>s.
     /// The same <paramref name="value"/> always produces the same <see cref="Identifier"/>.</returns>
@@ -304,12 +292,13 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// the supplied 128-bit value.
     /// </summary>
     /// <param name="prefix">The prefix to use.</param>
-    /// <param name="value">The value to encode. It is treated as an opaque 128-bit quantity —
-    /// no RFC 9562 version or variant bits are asserted or required.</param>
+    /// <param name="value">The value to encode. Every 128-bit value is accepted, whatever its RFC 9562 version and
+    /// variant.</param>
     /// <returns>An <see cref="Identifier"/> with a fixed-length body of <see cref="UuidIdLength"/>
     /// base-62 characters, most-significant digit first, zero-padded with leading <c>'0'</c>s.
     /// The same <paramref name="prefix"/> and <paramref name="value"/> always produce the same
     /// <see cref="Identifier"/>.</returns>
+    /// <exception cref="ArgumentException">The prefix is not empty and is not valid.</exception>
     public static Identifier FromUuid(ReadOnlySpan<char> prefix, Guid value)
     {
         Span<byte> utf8 = stackalloc byte[MaxPrefixLength];
@@ -321,14 +310,17 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// the supplied 128-bit value.
     /// </summary>
     /// <param name="utf8Prefix">The prefix to use.</param>
-    /// <param name="value">The value to encode. It is treated as an opaque 128-bit quantity —
-    /// no RFC 9562 version or variant bits are asserted or required.</param>
+    /// <param name="value">The value to encode. Every 128-bit value is accepted, whatever its RFC 9562 version and
+    /// variant.</param>
     /// <returns>An <see cref="Identifier"/> with a fixed-length body of <see cref="UuidIdLength"/>
     /// base-62 characters, most-significant digit first, zero-padded with leading <c>'0'</c>s.
     /// The same <paramref name="utf8Prefix"/> and <paramref name="value"/> always produce the same
     /// <see cref="Identifier"/>.</returns>
+    /// <exception cref="ArgumentException">The prefix is not empty and is not valid.</exception>
     public static Identifier FromUuid(ReadOnlySpan<byte> utf8Prefix, Guid value)
     {
+        Debug.Assert(ValidIdBytes.Length == ValidIdByteCount);
+
         var identifier = Allocate(utf8Prefix, UuidIdLength, out var id);
 
         Span<byte> bytes = stackalloc byte[16];
@@ -418,7 +410,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// </summary>
     public ReadOnlySpan<byte> AsBytes()
     {
-        return ValuesMarshal.AsBytes(_value.AsSpan());
+        return _value.AsBytes();
     }
 
     /// <inheritdoc/>

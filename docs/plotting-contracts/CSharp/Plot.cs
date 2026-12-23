@@ -3,7 +3,6 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
-using System.Numerics;
 using System.Numerics.Tensors;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
@@ -11,29 +10,57 @@ using Axiotypic.Typography;
 
 namespace Axiotypic.Plot
 {
-    public sealed class Column<T>
-        where T : notnull
+    /// <summary>The factories that the real types do not have yet.</summary>
+    public static class FactoryStubs
     {
-        private Column() { }
+        extension(Column)
+        {
+            public static Column<T> FromTensor<T>(in ReadOnlyTensorSpan<T> values)
+                where T : notnull => throw null!;
+
+            public static Column<T> FromNullable<T>(ReadOnlySpan<T?> values)
+                where T : struct => throw null!;
+        }
+
+        extension(Mark)
+        {
+            public static Layer Histogram(ReadOnlySpan<double> values, Bins bins, HistogramScale scale) => throw null!;
+        }
+
+        extension(Plot)
+        {
+            public static Panel Counts<T>(IReadOnlySeries<T> values)
+                where T : IEquatable<T> => throw null!;
+        }
+
+        extension(Figure)
+        {
+            public static Figure FacetColumns<T>(Panel panel, Column<T> by, SharedScale shared)
+                where T : notnull => throw null!;
+        }
     }
 
-    public static class Column
+    /// <summary>The methods that the real types do not have yet.</summary>
+    public static class MethodStubs
     {
-        public static Column<T> Copy<T>(ReadOnlySpan<T> values)
-            where T : notnull => throw null!;
+        extension(Layer layer)
+        {
+            public Layer GroupBy<T>(Column<T> column)
+                where T : notnull => throw null!;
 
-        /// <summary>Keeps the caller's storage. Every other factory copies.</summary>
-        public static Column<T> Share<T>(ImmutableArray<T> values)
-            where T : notnull => throw null!;
+            public Layer ColorBy<T>(Column<T> column)
+                where T : notnull => throw null!;
+        }
 
-        public static Column<T> FromTensor<T>(in ReadOnlyTensorSpan<T> values)
-            where T : notnull => throw null!;
+        extension(Figure figure)
+        {
+            /// <exception cref="PlotException">The figure has a fault. The exception lists every one that was found.</exception>
+            public PreparedFigure Prepare() => throw null!;
 
-        public static Column<T> FromSeries<T>(IReadOnlySeries<T> values)
-            where T : IEquatable<T> => throw null!;
-
-        public static Column<T> FromNullable<T>(ReadOnlySpan<T?> values)
-            where T : struct => throw null!;
+            public bool TryPrepare(
+                [NotNullWhen(true)] out PreparedFigure? prepared,
+                out ImmutableArray<PlotDiagnostic> diagnostics) => throw null!;
+        }
     }
 
     public sealed class Source
@@ -65,110 +92,6 @@ namespace Axiotypic.Plot
         X,
         Y,
         Both,
-    }
-
-    public sealed class Layer
-    {
-        private Layer() { }
-
-        public Layer WithTitle(string title) => throw null!;
-
-        public Layer WithKey(string key) => throw null!;
-
-        public Layer GroupBy<T>(Column<T> column)
-            where T : notnull => throw null!;
-
-        public Layer ColorBy<T>(Column<T> column)
-            where T : notnull => throw null!;
-    }
-
-    public static class Mark
-    {
-        public static Layer Points<TX, TY>(Column<TX> x, Column<TY> y)
-            where TX : notnull
-            where TY : notnull => throw null!;
-
-        public static Layer Line<TX, TY>(Column<TX> x, Column<TY> y)
-            where TX : notnull
-            where TY : notnull => throw null!;
-
-        public static Layer FittedLine<T>(LinearRegressionResult fit, Range<T> domain)
-            where T : INumber<T>, IMinMaxValue<T> => throw null!;
-
-        public static Layer Histogram(ReadOnlySpan<double> values, Bins bins, HistogramScale scale) => throw null!;
-    }
-
-    public static class Plot
-    {
-        public static Panel Points<TX, TY>(TX[] x, TY[] y)
-            where TX : notnull
-            where TY : notnull => throw null!;
-
-        public static Panel Points<TX, TY>(Column<TX> x, Column<TY> y)
-            where TX : notnull
-            where TY : notnull => throw null!;
-
-        public static Panel Points<T>(DataPoint<T>[] points)
-            where T : struct, INumber<T> => throw null!;
-
-        public static Panel Points<T, TX, TY>(IEnumerable<T> rows, Func<T, TX> x, Func<T, TY> y)
-            where TX : notnull
-            where TY : notnull => throw null!;
-
-        public static Panel Line<TX, TY>(TX[] x, TY[] y)
-            where TX : notnull
-            where TY : notnull => throw null!;
-
-        public static Panel Line<TX, TY>(IReadOnlySeries<TX> x, IReadOnlySeries<TY> y)
-            where TX : IEquatable<TX>
-            where TY : IEquatable<TY> => throw null!;
-
-        public static Panel Counts<T>(IReadOnlySeries<T> values)
-            where T : IEquatable<T> => throw null!;
-    }
-
-    public sealed class Axis
-    {
-        private Axis() { }
-
-        public static Axis Linear() => throw null!;
-
-        public static Axis Linear<T>(Range<T> domain)
-            where T : INumber<T>, IMinMaxValue<T> => throw null!;
-
-        public Axis WithTitle(string title) => throw null!;
-    }
-
-    public sealed class Panel
-    {
-        private Panel() { }
-
-        public static Panel Create(params ReadOnlySpan<Layer> layers) => throw null!;
-
-        public Panel Add(Layer layer) => throw null!;
-
-        public Panel WithX(Axis axis) => throw null!;
-
-        public Panel WithY(Axis axis) => throw null!;
-    }
-
-    public sealed class Figure
-    {
-        private Figure() { }
-
-        public static Figure Single(Panel panel) => throw null!;
-
-        public static Figure FacetColumns<T>(Panel panel, Column<T> by, SharedScale shared)
-            where T : notnull => throw null!;
-
-        public Figure WithTitle(string title) => throw null!;
-
-        /// <exception cref="PlotException">The figure has a fault. The exception lists every one that was found.</exception>
-        public PreparedFigure Prepare() => throw null!;
-
-        public bool TryPrepare(
-            [NotNullWhen(true)] out PreparedFigure? prepared,
-            out ImmutableArray<PlotDiagnostic> diagnostics) => throw null!;
     }
 
     public sealed class PreparedFigure

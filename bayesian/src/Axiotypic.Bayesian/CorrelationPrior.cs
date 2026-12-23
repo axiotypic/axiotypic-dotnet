@@ -98,7 +98,8 @@ public sealed partial class Model
             }
         }
 
-        var t = Declare($"{name}.logits", new Dimension("partial", size), ParameterTransform.Identity, shapes: shapes);
+        var t = Declare($"{name}.logits", new Dimension("partial", size), ParameterTransform.Identity,
+            new ParameterPrior(PartialShapes: shapes));
         var partials = Expr.Unary(Operation.PartialCorrelation, t);
         var logResidualSquared = Expr.Unary(Operation.LogSechSquaredHalf, t);
         // The density in t includes the logit Jacobian exactly once.

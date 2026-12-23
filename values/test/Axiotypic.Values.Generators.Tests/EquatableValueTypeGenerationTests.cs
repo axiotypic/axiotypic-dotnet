@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
 
 namespace Axiotypic.Values.Generators.Tests;
 
@@ -9,6 +10,67 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
 {
     public EquatableValueTypeGenerationTests(ITestOutputHelper testOutput) : base(testOutput)
     {
+    }
+
+    [Theory]
+    [InlineData("public")]
+    [InlineData("protected internal")]
+    [InlineData("internal")]
+    [InlineData("protected")]
+    [InlineData("private protected")]
+    [InlineData("private")]
+    public void Generated_declaration_repeats_the_accessibility(string accessibility)
+    {
+        var compilation = CompilationHelper.CreateCompilation($$"""
+            using Axiotypic.Values;
+
+            namespace TestNamespace;
+
+            public partial class Outer
+            {
+                [EquatableValue(MaxSerializedCharLength = 11)]
+                {{accessibility}} readonly partial struct Number : IEquatableValue<Number, int>
+                {
+                    public static bool IsValidValue(int value) => true;
+                }
+            }
+            """);
+
+        var result = CompilationHelper.RunValuesSourceGenerator(compilation);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Empty(result.NewCompilation.GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+        Assert.Contains(
+            $"\n    {accessibility} readonly partial struct Number\n",
+            Assert.Single(result.NewCompilation.SyntaxTrees.Skip(1)).ToString(),
+            StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void A_maximum_length_that_is_not_positive_leaves_the_property_to_the_struct(int maxLength)
+    {
+        var compilation = CompilationHelper.CreateCompilation($$"""
+            using Axiotypic.Values;
+
+            namespace TestNamespace;
+
+            [EquatableValue(MaxSerializedCharLength = {{maxLength}})]
+            public readonly partial struct Number : IEquatableValue<Number, int>
+            {
+                public static int MaxSerializedCharLength => 11;
+
+                public static bool IsValidValue(int value) => true;
+            }
+            """);
+
+        var result = CompilationHelper.RunValuesSourceGenerator(compilation);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Empty(result.NewCompilation.GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
     }
 
     [Fact]
@@ -61,7 +123,7 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
 
     [Theory]
     [InlineData("nint")]
-    [InlineData("Axiotypic.Values.Primitives.AsciiString")]
+    [InlineData("Axiotypic.AsciiString")]
     [InlineData("Measure<int>")]
     public void Documentation_can_name_any_underlying_type(string underlying)
     {
@@ -124,7 +186,7 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
         var compilation = CompilationHelper.CreateCompilation(
             $$"""
             using Axiotypic.Values;
-            using Axiotypic.Values.Primitives;
+            using Axiotypic;
 
             [EquatableValue(MaxSerializedCharLength = 16, AsciiStringConversion = true, ImplicitDowncast = {{(implicitDowncast ? "true" : "false")}})]
             public readonly partial struct Code : IEquatableValue<Code, AsciiString>
@@ -688,9 +750,9 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
 
         var generated = outputSyntaxTrees[1].ToString();
 
-        Assert.Contains("return (global::Axiotypic.Values.Primitives.AsciiString)_value;", generated, StringComparison.Ordinal);
-        Assert.Contains("public static implicit operator global::Axiotypic.Values.Primitives.AsciiString(MyIdentifier value)", generated, StringComparison.Ordinal);
-        Assert.Contains("return (global::Axiotypic.Values.Primitives.AsciiString)value._value;", generated, StringComparison.Ordinal);
+        Assert.Contains("return (global::Axiotypic.AsciiString)_value;", generated, StringComparison.Ordinal);
+        Assert.Contains("public static implicit operator global::Axiotypic.AsciiString(MyIdentifier value)", generated, StringComparison.Ordinal);
+        Assert.Contains("return (global::Axiotypic.AsciiString)value._value;", generated, StringComparison.Ordinal);
 
         var newCompilationDiagnostics = result.NewCompilation.GetDiagnostics(TestContext.Current.CancellationToken);
 
@@ -700,7 +762,7 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
         var emitted = result.NewCompilation.Emit(output, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
         var references = System.Reflection.Assembly.Load(output.ToArray()).GetReferencedAssemblies();
-        Assert.Contains(references, r => r.Name == "Axiotypic.Values.Primitives");
+        Assert.Contains(references, r => r.Name == "Axiotypic.Core");
         Assert.DoesNotContain(references, r => r.Name is "Axiotypic.Collections" or "Axiotypic.Values.Generators");
     }
 
@@ -744,7 +806,7 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
             using System;
             using System.Diagnostics.CodeAnalysis;
             using System.Numerics;
-            using Axiotypic.Values.Primitives;
+            using Axiotypic;
             using Axiotypic.Values;
 
             #nullable enable
@@ -924,7 +986,7 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
         var inputCompilation = CompilationHelper.CreateCompilation(
             """
             using System;
-            using Axiotypic.Values.Primitives;
+            using Axiotypic;
             using Axiotypic.Values;
 
             #nullable enable
@@ -1034,7 +1096,7 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
         var inputCompilation = CompilationHelper.CreateCompilation(
             """
             using System;
-            using Axiotypic.Values.Primitives;
+            using Axiotypic;
             using Axiotypic.Values;
 
             #nullable enable

@@ -58,7 +58,7 @@ public static class Jackknife
         ValidateLength(sample.Length);
 
         var estimate = statistic(sample);
-        using var buffer = new ResampleBuffer<double>(sample.Length);
+        using var buffer = new PooledBuffer<double>(sample.Length);
         var values = buffer.Values;
         Fill(sample, statistic, values);
 
@@ -104,7 +104,7 @@ public static class Jackknife
 
     internal static void Fill<T>(ReadOnlySpan<T> sample, Func<ReadOnlySpan<T>, double> statistic, Span<double> values)
     {
-        using var buffer = new ResampleBuffer<T>(sample.Length - 1);
+        using var buffer = new PooledBuffer<T>(sample.Length - 1);
         var reduced = buffer.Values;
         sample[1..].CopyTo(reduced);
         values[0] = statistic(reduced);

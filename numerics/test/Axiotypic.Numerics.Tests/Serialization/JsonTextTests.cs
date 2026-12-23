@@ -69,6 +69,12 @@ public class JsonTextTests
     [InlineData("""{"d":"string","v":["\ud800"]}""")]
     [InlineData("""{"d":"na_string","v":["\ud800"]}""")]
     [InlineData("""{"d":"char","v":["\ud800"]}""")]
+    [InlineData("""{"d":"datetime","v":["\udc00\ud800"]}""")]
+    [InlineData("""{"d":"na_datetime","v":["\udc00\ud800"]}""")]
+    [InlineData("""{"d":"datetimeoffset","v":["\udc00\ud800"]}""")]
+    [InlineData("""{"d":"na_datetimeoffset","v":["\udc00\ud800"]}""")]
+    [InlineData("""{"d":"float64","v":["\ud800"]}""")]
+    [InlineData("""{"d":"na_int32","v":["\ud800"]}""")]
     [InlineData("""{"d":"\ud800","v":[]}""")]
     [InlineData("""{"\ud800":"string","v":[]}""")]
     [InlineData("""{"d":"string","v":["#"]}""")]
@@ -102,6 +108,28 @@ public class JsonTextTests
         AssertRejected(json, (ref reader) => DataFrameJsonConverter.Default.Read(ref reader, typeof(DataFrame), options));
         AssertRejected(
             json, (ref reader) => DataFrameCollectionJsonConverter.Default.Read(ref reader, typeof(DataFrameCollection), options));
+    }
+
+    [Theory]
+    [InlineData("\\ud800")]
+    [InlineData("\\udc00\\ud800")]
+    [InlineData("#")]
+    public void ReadNumbersAndPoints_InvalidText_ThrowsJsonException(string text)
+    {
+        var options = NumericsJsonSharedOptions.Reflected;
+
+        AssertRejected(
+            $"[1,\"{text}\"]",
+            (ref reader) => new DataPointArrayJsonConverter<double>().Read(ref reader, typeof(DataPoint<double>), options));
+        AssertRejected(
+            $"[1,2,\"{text}\"]",
+            (ref reader) => new DataPoint3DArrayJsonConverter<double>().Read(ref reader, typeof(DataPoint3D<double>), options));
+        AssertRejected(
+            $"\"{text}\"",
+            (ref reader) => new NaIntJsonConverter<int>().Read(ref reader, typeof(NaInt<int>), options));
+        AssertRejected(
+            $"\"{text}\"",
+            (ref reader) => new NaFloatJsonConverter<double>().Read(ref reader, typeof(NaFloat<double>), options));
     }
 
     // Each # in the text stands for the byte FF, which no UTF-8 text holds.

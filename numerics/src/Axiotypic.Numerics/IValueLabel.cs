@@ -4,9 +4,7 @@
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// A label-and-value pair, type-erased. The non-generic interface exists so that
-/// <see cref="IReadOnlyValueLabelCollection"/> can iterate without knowing the
-/// element type at compile time.
+/// A label and its value, for code that does not know the type of the value.
 /// </summary>
 public interface IValueLabel
 {

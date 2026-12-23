@@ -5,7 +5,6 @@ using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Serialization;
-using Axiotypic.Values.Primitives;
 using Axiotypic.Values.Runtime.InteropServices;
 using Axiotypic.Values.Text.Json.Serialization;
 
@@ -318,11 +317,6 @@ public readonly partial struct UriAsciiPath
         return _value.ToStringUpper();
     }
 
-    private static string GetString(ReadOnlySpan<char> s)
-    {
-        return UriPathStringPool.Shared.GetOrAdd(s);
-    }
-
     private const string ValidChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~/";
     private static readonly SearchValues<char> s_validChars = SearchValues.Create(ValidChars);
     private static readonly SearchValues<byte> s_validBytes = SearchValues.Create(Encoding.ASCII.GetBytes(ValidChars));
@@ -425,7 +419,7 @@ public readonly partial struct UriAsciiPath
     {
         if (utf8Destination.Length >= _value.Length)
         {
-            var bytes = ValuesMarshal.AsBytes(_value.AsSpan());
+            var bytes = _value.AsBytes();
             bytes.CopyTo(utf8Destination);
             bytesWritten = bytes.Length;
             return true;
@@ -485,7 +479,8 @@ public readonly partial struct UriAsciiPath
     }
 
     /// <summary>
-    /// Creates a new <see cref="UriAsciiPath"/> by appending the supplied segment string, skipping empty paths.
+    /// Creates a new <see cref="UriAsciiPath"/> by appending the supplied text, which can have more than one segment.
+    /// Empty text adds nothing.
     /// </summary>
     public UriAsciiPath AppendSegment(string path)
     {
@@ -493,8 +488,7 @@ public readonly partial struct UriAsciiPath
     }
 
     /// <summary>
-    /// Returns a value representing the substring from the specified index to the end of the path.
-    /// If the resulting substring were to start with a '/', it is removed.
+    /// Returns the part of the path from the specified index to its end, without a '/' at the start.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="startIndex"/> is outside the path, or the rest of
     /// the path is not valid because it starts with a <c>.</c> or <c>..</c> segment.</exception>
@@ -531,8 +525,7 @@ public readonly partial struct UriAsciiPath
     }
 
     /// <summary>
-    /// Returns a value representing the substring from the specified index to the end of the path.
-    /// If the resulting substring were to start with a '/', it is removed.
+    /// Returns the part of the path from the specified index to its end, without a '/' at the start.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="startIndex"/> is outside the path, or the rest of
     /// the path is not valid because it starts with a <c>.</c> or <c>..</c> segment.</exception>

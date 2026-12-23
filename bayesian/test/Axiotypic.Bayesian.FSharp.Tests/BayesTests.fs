@@ -301,3 +301,49 @@ let ``A scoped prediction draws one deviation per new school in the same graph``
     let means = model.PredictWithNewGroups(draws, 42UL)
     Assert.Equal<float>(means["future.counts"].Draws(0), means["future.counts"].Draws(1))
     Assert.Equal<float>(means["y"].Draws(1), means["future.counts"].Draws(2))
+
+[<Fact>]
+let ``Log-normal, beta and beta-binomial steps match the core for a fit and an update`` () =
+    let groups = Dimension("clinic", 2)
+    let hits = Response.Binomial(ReadOnlySpan<int>([| 3; 8 |]), 10)
+    let program =
+        bayes {
+            let! size = logNormal "size" 1. 0.5
+            let! spread = logNormalExpr "spread" (Expr.FromDouble 0.) size
+            let! widths = logNormalOn "widths" groups (Expr.FromDouble 0.) spread
+            let! rate = beta "rate" 2. 3.
+            let! share = betaExpr "share" size spread
+            let! shares = betaOn "shares" groups widths (Expr.FromDouble 2.)
+            do! observeBetaBinomial "hits" (BetaBinomial(rate * size, share * shares)) hits
+        }
+    let actual = build program
+    let expected = Model()
+    let size = expected.LogNormal("size", 1., 0.5)
+    let spread = expected.LogNormal("spread", 0., size)
+    let widths = expected.LogNormal("widths", 0., spread, groups)
+    let rate = expected.Beta("rate", 2., 3.)
+    let share = expected.Beta("share", size, spread)
+    let shares = expected.Beta("shares", widths, 2., groups)
+    expected.Observe("hits", BetaBinomial(rate * size, share * shares), hits)
+    let point = [| 0.4; -0.2; 0.3; 0.9; -1.1; 0.6; 0.2; -0.7 |]
+    let density, gradient = evaluate actual point
+    let coreDensity, coreGradient = evaluate expected point
+    Assert.Equal(coreDensity, density)
+    Assert.Equal<float>(coreGradient, gradient)
+    let corePrior = expected.SamplePrior(20, 7UL)
+    let prior = actual.SamplePrior(20, 7UL)
+    Assert.Equal<float>(corePrior["shares"].Draws(1), prior["shares"].Draws(1))
+
+    let fit = actual.Sample(NutsOptions(11UL, Chains = 2, Warmup = 200, Draws = 100))
+    let likelihood = actual.LogLikelihood(fit, "hits")
+    Assert.Equal("BetaBinomial", likelihood.Distribution)
+    Assert.Equal(LikelihoodKind.Probability, likelihood.Kind)
+    Assert.True(Double.IsFinite(likelihood.Loo().Elpd))
+
+    let batch = fit.BeginUpdate()
+    let scale = batch.LogNormal("scale", 0., batch.Retain "spread")
+    let chance = batch.Beta("chance", batch.Retain "size", scale)
+    batch.Observe("more", BetaBinomial(chance * scale, scale), Response.Binomial(ReadOnlySpan<int>([| 4 |]), 10))
+    let updated = batch.Update()
+    Assert.All(updated["chance"].Draws(), (fun p -> Assert.InRange(p, 0., 1.)))
+    Assert.True(Double.IsFinite(updated["scale"].Summary().Mean))

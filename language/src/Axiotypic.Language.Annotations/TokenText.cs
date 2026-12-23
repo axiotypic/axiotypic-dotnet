@@ -3,9 +3,9 @@
 
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
+using System.Text.Unicode;
+using Axiotypic.Hashing;
 using Axiotypic.Values;
-using Axiotypic.Values.Primitives;
-using Axiotypic.Values.Primitives.Hashing;
 using Axiotypic.Values.Text.Json.Serialization;
 
 namespace Axiotypic.Language.Annotations;
@@ -33,7 +33,9 @@ public readonly partial struct TokenText
     /// Initializes a new <see cref="TokenText"/> from a <see cref="string"/>.
     /// </summary>
     /// <param name="word">The characters of the token.</param>
-    public TokenText(string word) : this((CharSequence)word)
+    /// <exception cref="ArgumentException">The text is empty, is too long, or contains half of a surrogate
+    /// pair.</exception>
+    public TokenText(string word) : this(SurrogatePairs.ThrowIfIncomplete((CharSequence)word, nameof(word)))
     {
     }
 
@@ -42,7 +44,10 @@ public readonly partial struct TokenText
     /// <see cref="ReadOnlyMemory{T}"/> of <see cref="char"/>.
     /// </summary>
     /// <param name="word">The characters of the token.</param>
-    public TokenText(ReadOnlyMemory<char> word) : this(new CharSequence(word))
+    /// <exception cref="ArgumentException">The text is empty, is too long, or contains half of a surrogate
+    /// pair.</exception>
+    public TokenText(ReadOnlyMemory<char> word)
+        : this(SurrogatePairs.ThrowIfIncomplete(new CharSequence(word), nameof(word)))
     {
     }
 
@@ -59,16 +64,13 @@ public readonly partial struct TokenText
 
     /// <summary>
     /// Returns <see langword="true"/> if <paramref name="value"/> is a valid
-    /// <see cref="TokenText"/> value (non-empty and within the maximum length).
+    /// <see cref="TokenText"/> value: not empty, within the maximum length, and without half of a surrogate pair.
     /// </summary>
     public static bool IsValidValue(CharSequence value)
     {
-        if (value.IsEmpty || value.Length > MaxSerializedCharLength)
-        {
-            return false;
-        }
-
-        return true;
+        return !value.IsEmpty
+            && value.Length <= MaxSerializedCharLength
+            && Utf16.IsValid(value.Span);
     }
 
     /// <summary>

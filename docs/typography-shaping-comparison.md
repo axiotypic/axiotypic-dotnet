@@ -112,7 +112,8 @@ pair table will miss cases before we reach Arabic.
 ## What the working probe found
 
 The reference is HarfBuzz 15.0.0, recorded separately using the [same procedure](typography-evaluation.md#shaping-evidence).
-The [vectors](typography-shaping-cases.json) retain the original 28 runs. From those we took
+The [vectors](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shaping-cases.json)
+retain the original 28 runs. From those we took
 the 20 Latin and Greek runs for Noto Sans and DejaVu Sans. The new `additionalCases` arrays
 add 16 default-feature runs and two feature-control checks per face. We compared glyph IDs,
 original UTF-16 cluster starts, advances and both offsets in sequence. Both published builds
@@ -231,12 +232,16 @@ description of pull request [5](https://github.com/axiotypic/axiotypic-dotnet/pu
 OpenFontSharp is the reference that keeps the code-page tables. The same client without it does
 not contain them.
 
-The prototype has no open defects against these checks. T5 settles two choices.
+The prototype has no open defects against these checks. T5 settled three choices.
 
 * **Scaled component offsets.** Engines disagree about a component whose offset is scaled with it.
-  The trial follows HarfBuzz. FreeType and OpenFontSharp both give other positions. None of the
-  six faces uses this form.
-* **Damaged glyphs.** The trial checks the tables on load and each outline when it is requested. A
+  The reader follows HarfBuzz, as the trial did. FreeType and OpenFontSharp both give other
+  positions. None of the six faces uses this form.
+* **Matched points.** A component can name a point of the composite that it must meet. The reader
+  counts from the start of that composite, as fontTools does. HarfBuzz 15.0.0 counts from the
+  start of the outermost glyph, which gives another position when one such composite is inside
+  another. None of the six faces uses this form.
+* **Damaged glyphs.** The reader checks the tables on load and each outline when it is requested. A
   font with one damaged glyph therefore loads, and only that glyph fails.
 
 Before the reader can ship, it needs a public API with documentation, an engineering review, a test
@@ -314,7 +319,7 @@ Run both variants from the repository root.
 ```powershell
 $d = "obj/typography-evaluation"
 foreach ($engine in "OPEN", "ASTRO") {
-    dotnet run -c Release --project "$d/replay/Replay.csproj" -p:Engine=$engine -- docs/typography-shaping-cases.json "$d/data"
+    dotnet run -c Release --project "$d/replay/Replay.csproj" -p:Engine=$engine -- typography/test/Axiotypic.Typography.Tests/ReferenceValues/shaping-cases.json "$d/data"
     if ($LASTEXITCODE) { throw "Probe failed for $engine" }
 }
 ```

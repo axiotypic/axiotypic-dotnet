@@ -1,6 +1,12 @@
-using SharpAstro.Fonts.IO;
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
 
-namespace SharpAstro.Fonts.Shaping.Otl;
+using Axiotypic.Typography.Internal.SharpAstro.IO;
+
+namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/Otl/ValueRecord.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
 /// A GPOS ValueRecord: the placement/advance adjustments a positioning subtable
@@ -35,14 +41,46 @@ internal readonly record struct ValueRecord(short XPlacement, short YPlacement, 
         // Bit order (low→high): XPlacement, YPlacement, XAdvance, YAdvance,
         // XPlaDevice, YPlaDevice, XAdvDevice, YAdvDevice.
         short xPla = 0, yPla = 0, xAdv = 0, yAdv = 0;
-        if ((valueFormat & 0x01) != 0) xPla = r.ReadInt16();
-        if ((valueFormat & 0x02) != 0) yPla = r.ReadInt16();
-        if ((valueFormat & 0x04) != 0) xAdv = r.ReadInt16();
-        if ((valueFormat & 0x08) != 0) yAdv = r.ReadInt16();
-        if ((valueFormat & 0x10) != 0) r.Skip(2); // XPlaDevice
-        if ((valueFormat & 0x20) != 0) r.Skip(2); // YPlaDevice
-        if ((valueFormat & 0x40) != 0) r.Skip(2); // XAdvDevice
-        if ((valueFormat & 0x80) != 0) r.Skip(2); // YAdvDevice
+        if ((valueFormat & 0x01) != 0)
+        {
+            xPla = r.ReadInt16();
+        }
+
+        if ((valueFormat & 0x02) != 0)
+        {
+            yPla = r.ReadInt16();
+        }
+
+        if ((valueFormat & 0x04) != 0)
+        {
+            xAdv = r.ReadInt16();
+        }
+
+        if ((valueFormat & 0x08) != 0)
+        {
+            yAdv = r.ReadInt16();
+        }
+
+        if ((valueFormat & 0x10) != 0)
+        {
+            r.Skip(2); // XPlaDevice
+        }
+
+        if ((valueFormat & 0x20) != 0)
+        {
+            r.Skip(2); // YPlaDevice
+        }
+
+        if ((valueFormat & 0x40) != 0)
+        {
+            r.Skip(2); // XAdvDevice
+        }
+
+        if ((valueFormat & 0x80) != 0)
+        {
+            r.Skip(2); // YAdvDevice
+        }
+
         return new ValueRecord(xPla, yPla, xAdv, yAdv);
     }
 }

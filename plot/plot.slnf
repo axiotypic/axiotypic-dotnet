@@ -3,8 +3,7 @@
     "path": "../Axiotypic.slnx",
     "projects": [
       "collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj",
-      "values/src/Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj",
-      "numerics/src/Axiotypic.Numerics.Ranges/Axiotypic.Numerics.Ranges.csproj",
+      "core/src/Axiotypic.Core/Axiotypic.Core.csproj",
       "numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj",
       "typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj",
       "drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj",

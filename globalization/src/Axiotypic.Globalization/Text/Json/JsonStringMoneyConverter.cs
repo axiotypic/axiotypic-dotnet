@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
-using Axiotypic.Values.Primitives.Text.Json.Serialization;
+using Axiotypic.Text.Json.Serialization;
 
 namespace Axiotypic.Globalization.Text.Json;
 
@@ -12,7 +12,7 @@ namespace Axiotypic.Globalization.Text.Json;
 /// </summary>
 /// <remarks>
 /// Reads also accept the object form that <see cref="JsonObjectMoneyConverter"/> writes. An amount with thousands
-/// separators is refused.
+/// separators is refused, and so is a string of more than 256 characters.
 /// </remarks>
 public sealed class JsonStringMoneyConverter : SpanParsableCharWritingJsonConverter<Money>
 {
@@ -32,6 +32,9 @@ public sealed class JsonStringMoneyConverter : SpanParsableCharWritingJsonConver
 
     /// <inheritdoc/>
     protected override string FormatString => "G";
+
+    /// <inheritdoc/>
+    protected override int MaxCharCountToRead => JsonObjectMoneyConverter.MaxTextLength;
 
     /// <inheritdoc/>
     protected override int GetMaxCharCountToWrite(Money value)

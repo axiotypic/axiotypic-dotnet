@@ -49,6 +49,18 @@ public sealed class TrainingCovariancesTests
     }
 
     [Fact]
+    public void PairsOfAJointPredictionShareTheCorrectionsOfTheirQueries()
+    {
+        // The posterior correlations of these queries range down to about 2^-67, so most pairs need higher precision.
+        // A model that keeps no covariances evaluates all of them once for each correction.
+        var model = Fit(Kernels.SquaredExponential(1, 0.02));
+        model.Covariances.ByteLimit = 0;
+        var queries = Enumerable.Range(0, 12).Select(i => 0.03 + 0.08 * i).ToArray();
+        _ = model.PredictJointLatent(Column(queries));
+        Assert.InRange(model.Covariances.Evaluations / Pairs, 1, 3 * queries.Length);
+    }
+
+    [Fact]
     [Trait("Tier", "Slow")]
     public async Task ConcurrentPredictionsMatchASequentialRun()
     {

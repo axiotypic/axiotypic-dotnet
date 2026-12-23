@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
-using Axiotypic.Values.Primitives.Hashing;
+using Axiotypic.Hashing;
 
 namespace Axiotypic.Values.Units;
 
@@ -93,42 +93,15 @@ public sealed class UnitOfMass : UnitOfMeasure<double>, IRepeatableHash64
     /// <returns><see langword="true"/> if a matching unit was found; otherwise, <see langword="false"/>.</returns>
     public static bool TryParse(ReadOnlySpan<char> abbreviation, [NotNullWhen(true)] out UnitOfMass? unitOfMass)
     {
-        unitOfMass = null;
-        var trimmed = abbreviation.Trim();
-
-        switch (trimmed.Length)
+        unitOfMass = abbreviation.Trim() switch
         {
-            case 1:
-            {
-                if (trimmed[0] == 'g')
-                {
-                    unitOfMass = Gram;
-                }
-
-                break;
-            }
-            case 2 when trimmed[0] == 'k' && trimmed[1] == 'g':
-                unitOfMass = Kilogram;
-                break;
-            case 2 when trimmed[0] == 'm' && trimmed[1] == 'g':
-                unitOfMass = Milligram;
-                break;
-            case 2 when trimmed[0] == 'l' && trimmed[1] == 'b':
-                unitOfMass = Pound;
-                break;
-            case 2:
-            {
-                if (trimmed[0] == 'o' && trimmed[1] == 'z')
-                {
-                    unitOfMass = Ounce;
-                }
-
-                break;
-            }
-
-            default:
-                break;
-        }
+            "g" => Gram,
+            "kg" => Kilogram,
+            "mg" => Milligram,
+            "oz" => Ounce,
+            "lb" => Pound,
+            _ => null,
+        };
 
         return unitOfMass is not null;
     }
@@ -136,9 +109,6 @@ public sealed class UnitOfMass : UnitOfMeasure<double>, IRepeatableHash64
     /// <inheritdoc/>
     public ulong GetRepeatableHashCode()
     {
-        var h0 = RepeatableHash64Provider.Default.GetRepeatableHashCode(BaseUnits);
-        var h1 = RepeatableHash64Provider.Default.GetRepeatableHashCode(Abbreviation);
-        var h2 = RepeatableHash64Provider.Default.GetRepeatableHashCode(Name);
-        return RepeatableHash64Provider.Default.CombineHashCodes(h0, h1, h2);
+        return UnitOfMeasureHash.Combine(this, Name);
     }
 }

@@ -61,7 +61,7 @@ public abstract class GroupIndex
     public abstract bool SharesLevels(GroupIndex other);
 
     /// <summary>Checks row alignment and the encoding of a predictor that also serves as this grouping.</summary>
-    public void ValidateRows(DesignMatrix design)
+    internal void ValidateRows(DesignMatrix design)
     {
         ArgumentNullException.ThrowIfNull(design);
         if (design.RowCount != RowCount)

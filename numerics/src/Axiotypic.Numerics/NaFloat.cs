@@ -44,7 +44,7 @@ public readonly struct NaFloat<T>
     /// <summary>The minimum representable value (<see cref="IMinMaxValue{T}.MinValue"/>).</summary>
     public static NaFloat<T> MinValue { get; } = new(T.MinValue);
 
-    static NaFloat<T> INaValue<NaFloat<T>, T>.Na { get; } = Na;
+    static NaFloat<T> INaValue<NaFloat<T>, T>.Na => Na;
 
     private readonly T _value;
 
@@ -198,7 +198,7 @@ public readonly struct NaFloat<T>
         return new NaFloat<T>(left._value + right._value);
     }
 
-    /// <summary>Pre-decrement. NA propagates through IEEE 754 NaN semantics.</summary>
+    /// <summary>Decrement. NA propagates through IEEE 754 NaN semantics.</summary>
     public static NaFloat<T> operator --(NaFloat<T> value)
     {
         var v = value._value;
@@ -211,7 +211,7 @@ public readonly struct NaFloat<T>
         return new NaFloat<T>(left._value / right._value);
     }
 
-    /// <summary>Pre-increment. NA propagates through IEEE 754 NaN semantics.</summary>
+    /// <summary>Increment. NA propagates through IEEE 754 NaN semantics.</summary>
     public static NaFloat<T> operator ++(NaFloat<T> value)
     {
         var v = value._value;
@@ -407,7 +407,7 @@ public readonly struct NaFloat<T>
     /// <summary>Parses a value from <paramref name="s"/> using the given styles and provider.</summary>
     public static NaFloat<T> Parse(ReadOnlySpan<char> s, NumberStyles style, IFormatProvider? provider)
     {
-        if (s.Trim().Equals(NaValue.NaValueLabel, StringComparison.OrdinalIgnoreCase))
+        if (NaText.IsNa(s))
         {
             return Na;
         }
@@ -548,7 +548,7 @@ public readonly struct NaFloat<T>
     /// <summary>Attempts to parse a value from <paramref name="s"/>.</summary>
     public static bool TryParse(ReadOnlySpan<char> s, NumberStyles style, IFormatProvider? provider, out NaFloat<T> result)
     {
-        if (s.Trim().Equals(NaValue.NaValueLabel, StringComparison.OrdinalIgnoreCase))
+        if (NaText.IsNa(s))
         {
             result = Na;
             return true;
@@ -585,15 +585,7 @@ public readonly struct NaFloat<T>
     {
         if (IsNa)
         {
-            if (destination.Length < NaValue.NaValueLabel.Length)
-            {
-                charsWritten = 0;
-                return false;
-            }
-
-            NaValue.NaValueLabel.AsSpan().CopyTo(destination);
-            charsWritten = NaValue.NaValueLabel.Length;
-            return true;
+            return NaText.TryFormat(destination, out charsWritten);
         }
 
         if (_value.TryFormat(destination, out charsWritten, format, provider))
@@ -623,7 +615,7 @@ public readonly struct NaFloat<T>
     /// <summary>Parses a value from <paramref name="s"/>.</summary>
     public static NaFloat<T> Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {
-        if (s.Trim().Equals(NaValue.NaValueLabel, StringComparison.OrdinalIgnoreCase))
+        if (NaText.IsNa(s))
         {
             return Na;
         }
@@ -634,7 +626,7 @@ public readonly struct NaFloat<T>
     /// <summary>Attempts to parse a value from <paramref name="s"/>.</summary>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out NaFloat<T> result)
     {
-        if (s.Trim().Equals(NaValue.NaValueLabel, StringComparison.OrdinalIgnoreCase))
+        if (NaText.IsNa(s))
         {
             result = Na;
             return true;

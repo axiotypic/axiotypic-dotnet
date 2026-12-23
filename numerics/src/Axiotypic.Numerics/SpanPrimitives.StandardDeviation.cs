@@ -11,6 +11,7 @@ public static partial class SpanPrimitives
     /// Gets the sample standard deviation (square root of the sample variance) of a
     /// sequence of at least two numbers.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">The sequence has fewer than two values.</exception>
     public static T StandardDeviation<T>(ReadOnlySpan<T> span)
         where T : struct, IRootFunctions<T>
     {
@@ -19,7 +20,7 @@ public static partial class SpanPrimitives
 
     /// <summary>
     /// Gets the sample standard deviation (square root of the sample variance) of a
-    /// sequence of at least two numbers, accumulating into <typeparamref name="TResult"/>.
+    /// sequence of at least two numbers, with a result of type <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
     /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/> or <see cref="BFloat16"/> result, with or
@@ -27,13 +28,14 @@ public static partial class SpanPrimitives
     /// variance would overflow or vanish.
     /// The squared deviations of <see cref="double"/> values are added in the same order as their mean.
     /// </remarks>
+    /// <exception cref="NumericsArgumentException">The sequence has fewer than two values.</exception>
     public static TResult StandardDeviation<T, TResult>(ReadOnlySpan<T> span)
         where T : struct, INumberBase<T>
         where TResult : struct, IRootFunctions<TResult>
     {
         if (span.Length < 2)
         {
-            NumericsArgumentException.Throw();
+            NumericsArgumentException.Throw("A sample standard deviation needs at least two values.");
         }
 
         return NumericsNumberHelper.IsComputedInDouble<TResult>()

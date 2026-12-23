@@ -3,7 +3,7 @@
 
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
-using Axiotypic.Values.Primitives.Hashing;
+using Axiotypic.Hashing;
 using Axiotypic.Values.Text.Json.Serialization;
 
 namespace Axiotypic.Values;
@@ -32,6 +32,10 @@ public readonly record struct Code
 
     private readonly string? _code;
 
+    // The last text read into each slot, so that repeated codes share memory. MaxLength limits what it can hold.
+    // Threads share it without a lock, and a race only makes another copy.
+    private static readonly string?[] s_recent = new string?[512];
+
     /// <summary>
     /// Initializes a new <see cref="Code"/> from the supplied string, after trimming whitespace.
     /// </summary>
@@ -51,12 +55,26 @@ public readonly record struct Code
         }
 
         // An empty code is always held as null, so that it matches Empty in every comparison.
-        _code = code.Length == 0 ? null : CodeStringPool.Shared.GetOrAdd(code);
+        _code = code.Length == 0 ? null : GetText(code, code);
     }
 
     private Code(ReadOnlySpan<char> code, bool valid)
     {
-        _code = CodeStringPool.Shared.GetOrAdd(code);
+        _code = GetText(code);
+    }
+
+    // Pass the text as a string too if there is one, so that it is kept rather than copied.
+    private static string GetText(ReadOnlySpan<char> code, string? existing = null)
+    {
+        ref var slot = ref s_recent[(uint)string.GetHashCode(code, StringComparison.Ordinal) % (uint)s_recent.Length];
+        var text = slot;
+        if (text is null || !code.SequenceEqual(text))
+        {
+            text = existing ?? code.ToString();
+            slot = text;
+        }
+
+        return text;
     }
 
     /// <summary>

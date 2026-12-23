@@ -13,8 +13,11 @@ namespace Axiotypic.Collections.Generic;
 /// Equality and hashing use default key and value equality, independently of the sort comparer and iteration order.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
 /// Without a comparer, string keys sort by the current culture, which can treat different strings as the same key.
-/// Pass <see cref="StringComparer.Ordinal"/> for an order that does not depend on the culture.
-/// <see cref="IDictionary{TKey,TValue}"/> is implemented explicitly to support deserialization.
+/// If the culture changes later, lookups can miss keys that are present. Pass <see cref="StringComparer.Ordinal"/>
+/// for an order and lookups that do not depend on the culture.
+/// <see cref="IDictionary{TKey,TValue}"/> is implemented explicitly to support deserialization. Its <c>Add</c>,
+/// <c>Clear</c> and indexer can change the dictionary, and so can the <c>TryAdd</c> extension method, which needs no
+/// cast. Its <c>Remove</c> throws <see cref="NotSupportedException"/>.
 /// </remarks>
 [SuppressMessage("Design", "CA1033:Interface methods should be callable by child types", Justification = "Required")]
 public class ReadOnlySortedValueDictionary<TKey, TValue>
@@ -24,7 +27,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     where TKey : notnull
 {
     /// <summary>
-    /// An empty <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/>.
+    /// An empty <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> that every caller shares and that rejects changes.
     /// </summary>
     public static readonly ReadOnlySortedValueDictionary<TKey, TValue> Empty = new(isReadOnly: true);
 
@@ -104,7 +107,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
         get => _inner[key];
         set
         {
-            EnsureMutable();
+            ReadOnlyGuard.ThrowIf(_isReadOnly);
             _inner[key] = value;
         }
     }
@@ -153,7 +156,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     /// </summary>
     public static bool operator ==(ReadOnlySortedValueDictionary<TKey, TValue>? left, ReadOnlySortedValueDictionary<TKey, TValue>? right)
     {
-        return DictionaryEqualityComparer<TKey, TValue>.Default.Equals(left, right);
+        return left?.Equals(right) ?? right is null;
     }
 
     /// <summary>
@@ -161,7 +164,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     /// </summary>
     public static bool operator !=(ReadOnlySortedValueDictionary<TKey, TValue>? left, ReadOnlySortedValueDictionary<TKey, TValue>? right)
     {
-        return !DictionaryEqualityComparer<TKey, TValue>.Default.Equals(left, right);
+        return !(left == right);
     }
 
     /// <inheritdoc/>
@@ -190,29 +193,21 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
         return _inner.TryGetValue(key, out value);
     }
 
-    private void EnsureMutable()
-    {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only dictionary.");
-        }
-    }
-
     void IDictionary<TKey, TValue>.Add(TKey key, TValue value)
     {
-        EnsureMutable();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _inner.Add(key, value);
     }
 
     void ICollection<KeyValuePair<TKey, TValue>>.Add(KeyValuePair<TKey, TValue> item)
     {
-        EnsureMutable();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         ((ICollection<KeyValuePair<TKey, TValue>>)_inner).Add(item);
     }
 
     void ICollection<KeyValuePair<TKey, TValue>>.Clear()
     {
-        EnsureMutable();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _inner.Clear();
     }
 
@@ -233,14 +228,18 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
 
     bool IDictionary<TKey, TValue>.Remove(TKey key)
     {
-        EnsureMutable();
-        return _inner.Remove(key);
+        throw ReadOnlyGuard.Error();
     }
 
     bool ICollection<KeyValuePair<TKey, TValue>>.Remove(KeyValuePair<TKey, TValue> item)
     {
-        EnsureMutable();
-        return ((ICollection<KeyValuePair<TKey, TValue>>)_inner).Remove(item);
+        throw ReadOnlyGuard.Error();
+    }
+
+    private static ReadOnlySortedValueDictionary<TKey, TValue> Copy(IEnumerable<KeyValuePair<TKey, TValue>> value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return new(value);
     }
 
 #pragma warning disable CA2225 // Operator overloads have named alternates
@@ -250,7 +249,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     /// </summary>
     public static explicit operator ReadOnlySortedValueDictionary<TKey, TValue>(KeyValuePair<TKey, TValue>[] value)
     {
-        return new(value);
+        return Copy(value);
     }
 
     /// <summary>
@@ -258,7 +257,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     /// </summary>
     public static explicit operator ReadOnlySortedValueDictionary<TKey, TValue>(ListCollection<KeyValuePair<TKey, TValue>> value)
     {
-        return new(value);
+        return Copy(value);
     }
 
     /// <summary>
@@ -266,15 +265,16 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     /// </summary>
     public static explicit operator ReadOnlySortedValueDictionary<TKey, TValue>(System.Collections.ObjectModel.Collection<KeyValuePair<TKey, TValue>> value)
     {
-        return new(value);
+        return Copy(value);
     }
 
     /// <summary>
-    /// Creates a <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> containing the entries of the specified dictionary.
+    /// Creates a <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> containing the entries of the specified dictionary,
+    /// sorted by the default comparer.
     /// </summary>
     public static explicit operator ReadOnlySortedValueDictionary<TKey, TValue>(Dictionary<TKey, TValue> value)
     {
-        return new(value);
+        return Copy(value);
     }
 
 #pragma warning restore CA2225 // Operator overloads have named alternates

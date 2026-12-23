@@ -5,9 +5,10 @@ name: SQL Server
 # processor time, so the tests are split over several runners.
 
 on:
-  # A change to the deployment libraries, their tests or this workflow.
+  # A change to the deployment libraries, what their tool and sqlpackage run through, their tests or this workflow.
   pull_request:
     paths:
+      - 'commandline/src/**'
       - 'sql/src/Axiotypic.Sql.Deployment*/**'
       - 'sql/test/Axiotypic.Sql.Deployment.Tests/**'
       - '.github/workflows/sql-server.yml'

@@ -4,7 +4,6 @@
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Values;
-using Axiotypic.Values.Primitives;
 using Axiotypic.Values.Text.Json.Serialization;
 
 namespace Axiotypic.Globalization;
@@ -66,7 +65,7 @@ public readonly partial struct CurrencyCode
     {
     }
 
-    private CurrencyCode(AsciiChar3 value, bool skipValidation)
+    internal CurrencyCode(AsciiChar3 value, bool skipValidation)
     {
         if (!skipValidation)
         {
@@ -88,7 +87,7 @@ public readonly partial struct CurrencyCode
     /// <param name="value">The value to check.</param>
     public static bool IsValidValue(AsciiChar3 value)
     {
-        return Iso4217.Contains(value.ToUpper());
+        return Iso4217.Contains(value);
     }
 
     /// <summary>

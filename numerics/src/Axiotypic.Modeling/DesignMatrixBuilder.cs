@@ -133,9 +133,21 @@ public sealed class DesignMatrixBuilder
         Interaction(Find(left), Find(right));
 
     /// <summary>Materializes the design and its training schema without retaining the original series.</summary>
-    public DesignMatrix Build() => BuildInOrder(null);
+    /// <exception cref="InvalidOperationException">
+    /// The design has no terms or no row count, or it has no intercept and a category has no chosen coding. The second
+    /// case is valid if one category uses <see cref="Coding.Indicators"/>.
+    /// </exception>
+    public DesignMatrix Build()
+    {
+        // Intercept can follow Categorical, so this check has to wait until now.
+        var error = Coding.FindMissingChoice(_intercept,
+            _inputs.ConvertAll(input => (input.Name, input.UsesIndicators, input.UsesDefaultCoding)),
+            _terms.Where(term => term.Right >= 0).Select(term => (_inputs[term.Left].Name, _inputs[term.Right].Name)));
+        return error is null ? BuildInOrder(null) : throw new InvalidOperationException(error);
+    }
 
-    // Formulas register all inputs before products, then restore the requested column order.
+    // Formulas register all inputs before products, then restore the requested column order. They check the codings
+    // before they read any data, so the check in Build does not run for them.
     internal DesignMatrix BuildInOrder(List<int>? order)
     {
         if (_rows is null || (!_intercept && _inputs.Count == 0))

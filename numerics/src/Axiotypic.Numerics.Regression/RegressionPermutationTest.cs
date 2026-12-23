@@ -79,9 +79,9 @@ public sealed class RegressionPermutationTest
             throw new ArgumentOutOfRangeException(nameof(scheme));
         }
 
-        if (reduced.Status != FitStatus.Success || full.Missing.Count != 0)
+        if (full.Missing.Count != 0)
         {
-            throw new ArgumentException("Supply a successful reduced fit and a complete full specification.");
+            throw new ArgumentException("Supply a complete full specification.", nameof(full));
         }
 
         var options = new ParallelOptions
@@ -109,8 +109,7 @@ public sealed class RegressionPermutationTest
         else
         {
             var small = (GaussianFit)reduced;
-            var large = GeneralizedLinearModel.FitGaussian(full);
-            if (!large.HasResidualVariance)
+            if (GeneralizedLinearModel.FitGaussian(full).Value is not GaussianFit { HasResidualVariance: true } large)
             {
                 throw new ArgumentException("The full design needs independent columns and residual degrees of freedom.", nameof(full));
             }

@@ -26,20 +26,8 @@ internal static class DataFrameJsonReader
         var seenArray = false;
         ListCollection<T> items = [];
 
-        while (SeriesValuesJsonReader.ReadSkippingComments(ref reader))
+        while (SeriesValuesJsonReader.TryReadPropertyName(ref reader, out var property))
         {
-            if (reader.TokenType == JsonTokenType.EndObject)
-            {
-                return (name, items);
-            }
-
-            if (reader.TokenType != JsonTokenType.PropertyName)
-            {
-                throw new JsonException("Expected property name");
-            }
-
-            var property = reader.GetSchemaName();
-
             if (property == NumericsPropertyNames.Name)
             {
                 if (seenName)
@@ -97,6 +85,6 @@ internal static class DataFrameJsonReader
             }
         }
 
-        throw new JsonException("Expected end of object");
+        return (name, items);
     }
 }

@@ -4,9 +4,8 @@
 using System.Collections.Frozen;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
+using Axiotypic.Hashing;
 using Axiotypic.Values;
-using Axiotypic.Values.Primitives;
-using Axiotypic.Values.Primitives.Hashing;
 using Axiotypic.Values.Text.Json.Serialization;
 
 namespace Axiotypic.Language.Annotations;
@@ -130,10 +129,10 @@ public readonly partial struct UniversalFeatureName
     /// <summary><c>Degree</c>: degree of comparison.</summary>
     public static readonly UniversalFeatureName Degree = new("Degree", true);
 
-    /// <summary><c>Deixis</c>: deixis.</summary>
+    /// <summary><c>Deixis</c>: relative location encoded in demonstratives.</summary>
     public static readonly UniversalFeatureName Deixis = new("Deixis", true);
 
-    /// <summary><c>DeixisRef</c>: deictic reference (relative to a reference point).</summary>
+    /// <summary><c>DeixisRef</c>: person to which deixis is relative.</summary>
     public static readonly UniversalFeatureName DeixisRef = new("DeixisRef", true);
 
     /// <summary><c>Evident</c>: evidentiality.</summary>

@@ -8,7 +8,7 @@
 
 namespace Snapshots;
 
-[global::System.ComponentModel.TypeConverter(typeof(global::Axiotypic.Values.ValueTypeConverter<TextLabel, global::Axiotypic.Values.Primitives.CharSequence>))]
+[global::System.ComponentModel.TypeConverter(typeof(global::Axiotypic.Values.ValueTypeConverter<TextLabel, global::Axiotypic.CharSequence>))]
 public readonly partial struct TextLabel
 {
     /// <summary>
@@ -16,7 +16,7 @@ public readonly partial struct TextLabel
     /// </summary>
     public static int MaxSerializedCharLength => 200;
 
-    private readonly global::Axiotypic.Values.Primitives.CharSequence _value;
+    private readonly global::Axiotypic.CharSequence _value;
 
     /// <summary>
     /// Initializes a new instance of <see cref="TextLabel"/> from the underlying value.
@@ -24,18 +24,17 @@ public readonly partial struct TextLabel
     /// <param name="value">The underlying value.</param>
     /// <param name="skipValidation">If <see langword="true"/>, skips the <c>IsValidValue</c> check; the caller must guarantee the value is valid.</param>
     /// <exception cref="global::System.ArgumentOutOfRangeException"><paramref name="value"/> is not a valid <see cref="TextLabel"/> value.</exception>
-
-    private TextLabel(global::Axiotypic.Values.Primitives.CharSequence value, bool skipValidation = false)
+    private TextLabel(global::Axiotypic.CharSequence value, bool skipValidation = false)
     {
         if (!skipValidation)
         {
             EnsureIsValidValue(value);
         }
-
+    
         _value = value;
     }
 
-    private static void EnsureIsValidValue(global::Axiotypic.Values.Primitives.CharSequence value)
+    private static void EnsureIsValidValue(global::Axiotypic.CharSequence value)
     {
         if (!IsValidValue(value))
         {
@@ -50,7 +49,7 @@ public readonly partial struct TextLabel
     /// <param name="value">The underlying value to wrap.</param>
     /// <param name="result">When this method returns <see langword="true"/>, the resulting <see cref="TextLabel"/>; otherwise <see langword="default"/>.</param>
     /// <returns><see langword="true"/> if <paramref name="value"/> is a valid <see cref="TextLabel"/> value; otherwise <see langword="false"/>.</returns>
-    public static bool TryFromValue(global::Axiotypic.Values.Primitives.CharSequence value, out TextLabel result)
+    public static bool TryFromValue(global::Axiotypic.CharSequence value, out TextLabel result)
     {
         if (IsValidValue(value))
         {
@@ -68,26 +67,26 @@ public readonly partial struct TextLabel
     /// <param name="value">The underlying value to wrap.</param>
     /// <returns>A <see cref="TextLabel"/> wrapping <paramref name="value"/>.</returns>
     /// <exception cref="global::System.ArgumentOutOfRangeException"><paramref name="value"/> is not a valid <see cref="TextLabel"/> value.</exception>
-    public static TextLabel FromValue(global::Axiotypic.Values.Primitives.CharSequence value)
+    public static TextLabel FromValue(global::Axiotypic.CharSequence value)
     {
         EnsureIsValidValue(value);
         return new(value, true);
     }
 
     /// <summary>
-    /// Converts the underlying <see cref="global::Axiotypic.Values.Primitives.CharSequence"/> value to a <see cref="TextLabel"/>.
+    /// Converts the underlying <see cref="global::Axiotypic.CharSequence"/> value to a <see cref="TextLabel"/>.
     /// </summary>
     /// <exception cref="global::System.ArgumentOutOfRangeException"><paramref name="value"/> is not a valid <see cref="TextLabel"/> value.</exception>
-    public static explicit operator TextLabel(global::Axiotypic.Values.Primitives.CharSequence value)
+    public static explicit operator TextLabel(global::Axiotypic.CharSequence value)
         => FromValue(value);
 
-    static global::Axiotypic.Values.Primitives.CharSequence global::Axiotypic.Values.Primitives.IConvertibleTo<TextLabel, global::Axiotypic.Values.Primitives.CharSequence>.ConvertTo(TextLabel value)
-        => (global::Axiotypic.Values.Primitives.CharSequence)value;
+    static global::Axiotypic.CharSequence global::Axiotypic.IConvertibleTo<TextLabel, global::Axiotypic.CharSequence>.ConvertTo(TextLabel value)
+        => (global::Axiotypic.CharSequence)value;
 
     /// <summary>
-    /// Returns the underlying <see cref="global::Axiotypic.Values.Primitives.CharSequence"/> value of <paramref name="value"/>.
+    /// Returns the underlying <see cref="global::Axiotypic.CharSequence"/> value of <paramref name="value"/>.
     /// </summary>
-    public static implicit operator global::Axiotypic.Values.Primitives.CharSequence(TextLabel value)
+    public static implicit operator global::Axiotypic.CharSequence(TextLabel value)
     {
         return value._value;
     }
@@ -95,7 +94,7 @@ public readonly partial struct TextLabel
     // IEquatable<T>
 
     /// <inheritdoc/>
-    public bool Equals(TextLabel other) => global::System.Collections.Generic.EqualityComparer<global::Axiotypic.Values.Primitives.CharSequence>.Default.Equals(_value, other._value);
+    public bool Equals(TextLabel other) => global::System.Collections.Generic.EqualityComparer<global::Axiotypic.CharSequence>.Default.Equals(_value, other._value);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is TextLabel other && Equals(other);
@@ -127,7 +126,7 @@ public readonly partial struct TextLabel
         global::System.ReadOnlySpan<char> format,
         global::System.IFormatProvider? provider)
     {
-        return global::Axiotypic.Values.ValueFormatter.TryFormat<TextLabel, global::Axiotypic.Values.Primitives.CharSequence>(this, destination, out charsWritten, format, provider);
+        return global::Axiotypic.Values.ValueFormatter.TryFormat<TextLabel, global::Axiotypic.CharSequence>(this, destination, out charsWritten, format, provider);
     }
 
     /// <summary>
@@ -170,7 +169,7 @@ public readonly partial struct TextLabel
     /// </summary>
     public string ToString(string? format, global::System.IFormatProvider? formatProvider)
     {
-        return global::Axiotypic.Values.ValueFormatter.Format<TextLabel, global::Axiotypic.Values.Primitives.CharSequence>(this, format, formatProvider);
+        return global::Axiotypic.Values.ValueFormatter.Format<TextLabel, global::Axiotypic.CharSequence>(this, format, formatProvider);
     }
 
     /// <summary>
@@ -204,7 +203,7 @@ public readonly partial struct TextLabel
 
     /// <inheritdoc/>
     public static TextLabel Parse(global::System.ReadOnlySpan<char> s, global::System.IFormatProvider? provider)
-        => global::Axiotypic.Values.ValueParser.Parse<TextLabel, global::Axiotypic.Values.Primitives.CharSequence>(s, provider);
+        => global::Axiotypic.Values.ValueParser.Parse<TextLabel, global::Axiotypic.CharSequence>(s, provider);
 
     /// <summary>
     /// Parses a span of characters into a <see cref="TextLabel"/> using the invariant culture.
@@ -217,7 +216,7 @@ public readonly partial struct TextLabel
         global::System.ReadOnlySpan<char> s,
         global::System.IFormatProvider? provider,
         out TextLabel result)
-        => global::Axiotypic.Values.ValueParser.TryParse<TextLabel, global::Axiotypic.Values.Primitives.CharSequence>(s, provider, out result);
+        => global::Axiotypic.Values.ValueParser.TryParse<TextLabel, global::Axiotypic.CharSequence>(s, provider, out result);
 
     /// <summary>
     /// Attempts to parse a span of characters into a <see cref="TextLabel"/> using the default format provider.
@@ -239,7 +238,7 @@ public readonly partial struct TextLabel
 
     /// <inheritdoc/>
     public static TextLabel Parse(string s, global::System.IFormatProvider? provider)
-        => global::Axiotypic.Values.ValueParser.Parse<TextLabel, global::Axiotypic.Values.Primitives.CharSequence>(s, provider);
+        => global::Axiotypic.Values.ValueParser.Parse<TextLabel, global::Axiotypic.CharSequence>(s, provider);
 
     /// <summary>
     /// Parses a string into a <see cref="TextLabel"/> using the default format provider.
@@ -287,7 +286,7 @@ public readonly partial struct TextLabel
     /// <inheritdoc/>
     public int CompareTo(TextLabel other)
     {
-        return global::System.Collections.Generic.Comparer<global::Axiotypic.Values.Primitives.CharSequence>.Default.Compare(_value, other._value);
+        return global::System.Collections.Generic.Comparer<global::Axiotypic.CharSequence>.Default.Compare(_value, other._value);
     }
 
     // IComparisonOperators<TextLabel, TextLabel, bool>

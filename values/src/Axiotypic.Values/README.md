@@ -19,7 +19,7 @@ address, check that the result differs from `EmailAddress.Empty`.
 
 To define your own wrapper, add `Axiotypic.Values.Generators` as an analyzer.
 This package supplies the runtime converters and references `Axiotypic.Values.Abstractions`
-and `Axiotypic.Values.Primitives`.
+and `Axiotypic.Core`.
 
 ## Decimal quantities
 
@@ -67,12 +67,12 @@ for another kind. The catalog recognizes this finite subset of UCUM codes.
 
 | Kind | Codes | Named units in `KnownUnits` |
 | --- | --- | --- |
-| Duration | `s`, `min`, `h` | Second, Minute, Hour |
+| Duration | `s`, `min`, `h` | `Second`, `Minute`, `Hour` |
 | Length | `mm`, `cm`, `m`, `km` | `Millimeter`, `Centimeter`, `Meter`, `Kilometer` |
-| Mass | `g`, `kg` | Gram, Kilogram |
-| Count | `1` | One |
-| Fraction | `1`, `%` | Fraction, Percent |
-| Temperature | `Cel` | Celsius |
+| Mass | `g`, `kg` | `Gram`, `Kilogram` |
+| Count | `1` | `One` |
+| Fraction | `1`, `%` | `Fraction`, `Percent` |
+| Temperature | `Cel` | `Celsius` |
 
 Store the kind alongside the code. A count and a fraction both use `1` and cannot be
 converted into each other. Counts and Celsius readings support same-unit operations only.
