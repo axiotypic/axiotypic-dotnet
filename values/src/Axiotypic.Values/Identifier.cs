@@ -73,8 +73,6 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
 
     private const int ValidIdByteCount = 62;
 
-    private const int RandomIdByteUpperBound = byte.MaxValue + 1 - ((byte.MaxValue + 1) % ValidIdByteCount);
-
     private static ReadOnlySpan<byte> ValidIdBytes => "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"u8;
 
     private static ReadOnlySpan<byte> ValidPrefixBytes => "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_"u8;
@@ -229,31 +227,8 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
 
         var identifier = Allocate(utf8Prefix, idLength, out var id);
 
-        Debug.Assert(ValidIdBytes.Length == ValidIdByteCount);
-
-        Span<byte> randomBuffer = stackalloc byte[MaxIdLength];
-        var charsWritten = 0;
-
-        while (charsWritten < idLength)
-        {
-            RandomNumberGenerator.Fill(randomBuffer);
-
-            foreach (var randomByte in randomBuffer)
-            {
-                if (randomByte >= RandomIdByteUpperBound)
-                {
-                    continue;
-                }
-
-                id[charsWritten] = (AsciiChar)ValidIdBytes[randomByte % ValidIdByteCount];
-                charsWritten++;
-
-                if (charsWritten == idLength)
-                {
-                    break;
-                }
-            }
-        }
+        // Cryptographically random, with every character equally likely.
+        RandomNumberGenerator.GetItems(ValidIdBytes, ValuesMarshal.AsBytes(id));
 
         return new(identifier);
     }
@@ -328,6 +303,8 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// <see cref="Identifier"/>.</returns>
     public static Identifier FromUuid(ReadOnlySpan<byte> utf8Prefix, Guid value)
     {
+        Debug.Assert(ValidIdBytes.Length == ValidIdByteCount);
+
         var identifier = Allocate(utf8Prefix, UuidIdLength, out var id);
 
         Span<byte> bytes = stackalloc byte[16];
