@@ -9,10 +9,9 @@ using System.Runtime.CompilerServices;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Element-wise operations over spans of <see cref="NaInt{T}"/> that use vectors. Each views its spans as spans of
-/// the wrapped integers, and calls <see cref="TensorPrimitives"/> when no input is NA. The results are those
-/// of the <see cref="NaInt{T}"/> operators: an NA input gives NA, arithmetic wraps as it does in the wrapped type, and a
-/// result equal to <see cref="NaInt{T}.Sentinel"/> throws <see cref="OverflowException"/>.
+/// Operations over spans of <see cref="NaInt{T}"/> that use vectors. The results are those of the
+/// <see cref="NaInt{T}"/> operators: an NA input gives NA, arithmetic wraps as it does in the wrapped type, and a result
+/// equal to <see cref="NaInt{T}.Sentinel"/> throws <see cref="OverflowException"/>.
 /// </summary>
 public static class NaNumberPrimitives
 {
@@ -45,36 +44,37 @@ public static class NaNumberPrimitives
 
         var sentinel = NaInt<T>.Sentinel;
 
-        // Find NA inputs before writing: the destination may be an input, so its NA would be
-        // overwritten by the sum before a later mask could read it.
-        if (!xv.Contains(sentinel) && !yv.Contains(sentinel))
+        var i = 0;
+
+        // Each step reads both inputs before it writes, so the destination can be an input. A sum equal to the sentinel
+        // ends the vector loop, and the scalar loop then finds the element.
+        if (Vector.IsHardwareAccelerated && Vector<T>.IsSupported)
         {
-            TensorPrimitives.Add(xv, yv, dv);
-
-            var index = dv.IndexOf(sentinel);
-
-            if (index >= 0)
+            var na = new Vector<T>(sentinel);
+            for (; i <= dv.Length - Vector<T>.Count; i += Vector<T>.Count)
             {
-                ThrowSentinelSum<T>(index);
-            }
+                var left = new Vector<T>(xv[i..]);
+                var right = new Vector<T>(yv[i..]);
+                var missing = Vector.Equals(left, na) | Vector.Equals(right, na);
+                var sums = Vector.ConditionalSelect(missing, na, left + right);
+                if (Vector.Equals(sums, na) != missing)
+                {
+                    break;
+                }
 
-            return;
+                sums.CopyTo(dv[i..]);
+            }
         }
 
-        // Each position reads both inputs before writing, so a destination that is an input is safe.
-        for (var i = 0; i < dv.Length; i++)
+        for (; i < dv.Length; i++)
         {
-            var xi = xv[i];
-            var yi = yv[i];
-
-            if (xi == sentinel || yi == sentinel)
+            if (xv[i] == sentinel || yv[i] == sentinel)
             {
                 dv[i] = sentinel;
                 continue;
             }
 
-            var sum = xi + yi;
-
+            var sum = xv[i] + yv[i];
             if (sum == sentinel)
             {
                 ThrowSentinelSum<T>(i);
@@ -162,7 +162,7 @@ public static class NaNumberPrimitives
         return Sum(sample.Values);
     }
 
-    // TensorPrimitives allows only exact overlap, and the element-wise path relies on the same rule.
+    // A result must not overwrite an input that has not been read, so only an exact overlap is allowed.
     private static void ThrowIfPartlyOverlapping<T>(ReadOnlySpan<T> input, ReadOnlySpan<T> destination, string inputName)
     {
         if (input.Overlaps(destination, out var elementOffset) && elementOffset != 0)

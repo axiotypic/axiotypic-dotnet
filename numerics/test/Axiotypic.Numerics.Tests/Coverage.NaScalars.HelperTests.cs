@@ -177,6 +177,67 @@ public class NaScalarsHelperTests
     }
 
     [Fact]
+    public void Add_OfAnyLength_AgreesWithTheOperator()
+    {
+        for (var length = 0; length <= 70; length++)
+        {
+            AssertAgrees(length, static i => (sbyte)(i * 37));
+            AssertAgrees(length, static i => (ushort)(i * 9001));
+            AssertAgrees(length, static i => i * 715827883);
+            AssertAgrees(length, static i => i * 6148914691236517205L);
+            AssertAgrees(length, static i => (Int128)i);
+        }
+
+        static void AssertAgrees<T>(int length, Func<int, T> create)
+            where T : struct, IBinaryInteger<T>, IMinMaxValue<T>
+        {
+            var x = new NaInt<T>[length];
+            var y = new NaInt<T>[length];
+            var expected = new NaInt<T>[length];
+            for (var i = 0; i < length; i++)
+            {
+                x[i] = i % 5 == 4 ? NaInt<T>.Na : Avoid(create(i));
+                y[i] = i % 7 == 2 ? NaInt<T>.Na : Avoid(create(3 * i + 1));
+                if (!x[i].IsNa && !y[i].IsNa && (T)x[i] + (T)y[i] == NaInt<T>.Sentinel)
+                {
+                    y[i] = NaInt<T>.Na;
+                }
+
+                expected[i] = x[i] + y[i];
+            }
+
+            var destination = new NaInt<T>[length];
+            NaNumberPrimitives.Add<T>(x, y, destination);
+            Assert.Equal(expected, destination);
+
+            // The destination can be an input.
+            NaNumberPrimitives.Add<T>(x, y, x);
+            Assert.Equal(expected, x);
+        }
+
+        static T Avoid<T>(T value)
+            where T : struct, IBinaryInteger<T>, IMinMaxValue<T> => value == T.MaxValue ? T.Zero : value;
+    }
+
+    [Fact]
+    public void Add_OntoTheSentinelAtAnyPosition_NamesTheIndex()
+    {
+        for (var length = 1; length <= 40; length++)
+        {
+            for (var position = 0; position < length; position++)
+            {
+                var x = new NaInt<int>[length];
+                x[position] = NaInt<int>.MaxValue;
+                var y = new NaInt<int>[length];
+                y[position] = 1;
+
+                var exception = Assert.Throws<OverflowException>(() => NaNumberPrimitives.Add<int>(x, y, x));
+                Assert.Contains($"at index {position} ", exception.Message, StringComparison.Ordinal);
+            }
+        }
+    }
+
+    [Fact]
     public void Add_SpansOfDifferentLengths_ThrowsNumericsArgumentException()
     {
         NaInt<int>[] two = [1, 2];
