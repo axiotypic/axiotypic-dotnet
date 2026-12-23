@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Numerics.Tensors;
 using System.Text.Json;
 
 namespace Axiotypic.Numerics.Regression;
@@ -44,15 +45,20 @@ internal sealed class ModelReference
         }
     }
 
-    internal void CheckMatrix(string path, Func<int, int, double> actual, double tolerance)
+    /// <summary>Checks a matrix after it multiplies each row and column by its unit, if there are units.</summary>
+    internal void CheckMatrix(string path, ReadOnlyTensorSpan<double> actual, double tolerance,
+        ReadOnlySpan<double> units = default)
     {
         var rows = Field(path);
-        for (var i = 0; i < rows.GetArrayLength(); i++)
+        Assert.Equal(actual.Lengths[0], rows.GetArrayLength());
+        for (var i = 0; i < actual.Lengths[0]; i++)
         {
             var expected = ReferenceFile.Doubles(rows[i]);
+            Assert.Equal(actual.Lengths[1], expected.Length);
             for (var j = 0; j < expected.Length; j++)
             {
-                Check($"{path}[{i}, {j}]", expected[j], actual(i, j), tolerance);
+                var value = units.IsEmpty ? actual[i, j] : actual[i, j] * units[i] * units[j];
+                Check($"{path}[{i}, {j}]", expected[j], value, tolerance);
             }
         }
     }

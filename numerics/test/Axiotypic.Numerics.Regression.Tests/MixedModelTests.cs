@@ -76,9 +76,9 @@ public sealed partial class MixedModelTests
             reference.Check("logLikelihood", fit.LogLikelihood, 5e-9);
             reference.Check("dispersion", fit.Dispersion, 5e-7);
             reference.CheckVector("coefficients", fit.Coefficients.AsReadOnlySpan(), 5e-9);
-            reference.CheckMatrix("covariance", (i, j) => fit.Covariance[i, j], 5e-7);
+            reference.CheckMatrix("covariance", fit.Covariance, 5e-7);
             var effects = fit.Varying[0];
-            reference.CheckMatrix("groupCovariance", (i, j) => effects.Covariance[i, j], 5e-7);
+            reference.CheckMatrix("groupCovariance", effects.Covariance, 5e-7);
             reference.CheckVector("firstGroupEffects", [effects.Modes[0, 0], effects.Modes[0, 1]], 5e-7);
             reference.Check("firstFittedValue", fit.FittedValues[0], 5e-7);
             Assert.Throws<ArgumentException>(() => fit.PredictPopulationMean(spec.Design));
@@ -106,9 +106,9 @@ public sealed partial class MixedModelTests
         reference.Check("logLikelihood", fit.LogLikelihood, 5e-9);
         Assert.False(fit.IsSingular);
         reference.CheckVector("coefficients", [fit.Coefficients[0], fit.Coefficients[1] * scale], 5e-9);
-        reference.CheckMatrix("covariance", (i, j) => fit.Covariance[i, j] * units[i] * units[j], 5e-8);
+        reference.CheckMatrix("covariance", fit.Covariance, 5e-8, units);
         var effects = fit.Varying[0];
-        reference.CheckMatrix("groupCovariance", (i, j) => effects.Covariance[i, j] * units[i] * units[j], 5e-7);
+        reference.CheckMatrix("groupCovariance", effects.Covariance, 5e-7, units);
         reference.CheckVector("firstGroupEffects", [effects.Modes[0, 0], effects.Modes[0, 1] * scale], 5e-7);
         reference.Check("firstFittedValue", fit.FittedValues[0], 5e-7);
         Assert.Equal(16, fit.GetCoefficientTest(1).DegreesOfFreedom, 4);
@@ -163,9 +163,9 @@ public sealed partial class MixedModelTests
             Assert.Equal(1, fit.Dispersion);
             reference.Check("logLikelihood", fit.LogLikelihood, 5e-7);
             reference.CheckVector("coefficients", fit.Coefficients.AsReadOnlySpan(), Tolerance);
-            reference.CheckMatrix("covariance", (i, j) => fit.Covariance[i, j], Tolerance);
+            reference.CheckMatrix("covariance", fit.Covariance, Tolerance);
             var effects = fit.Varying[0];
-            reference.CheckMatrix("groupCovariance", (i, j) => effects.Covariance[i, j], Tolerance);
+            reference.CheckMatrix("groupCovariance", effects.Covariance, Tolerance);
             reference.CheckVector("firstGroupEffects", [effects.Modes[0, 0], effects.Modes[0, 1]], Tolerance);
             reference.Check("firstFittedValue", fit.FittedValues[0], Tolerance);
             var observed = spec.Response is BinomialResponse counts
@@ -681,7 +681,7 @@ public sealed partial class MixedModelTests
             Assert.Same(kr, fit.KenwardRoger);
             Assert.Equal(original, fit.Covariance[0, 0]);
             Assert.True(kr.Covariance[0, 0] > original);
-            reference.CheckMatrix("covariance", (i, j) => kr.Covariance[i, j] * units[i] * units[j], 2e-8);
+            reference.CheckMatrix("covariance", kr.Covariance, 2e-8, units);
             Assert.Equal(kr.Covariance[1, 0], kr.Covariance[0, 1]);
 
             var single = Contrast.Linear(fit.Schema, [1, 0.7 * scale]).EqualTo([3]);
@@ -740,7 +740,7 @@ public sealed partial class MixedModelTests
         Success(fit);
         var kr = fit.KenwardRoger;
         var reference = ModelReference.Mixed("kenwardRogerCrossed");
-        reference.CheckMatrix("covariance", (i, j) => kr.Covariance[i, j], 5e-7);
+        reference.CheckMatrix("covariance", kr.Covariance, 5e-7);
         reference.Check("covariance.1.2", kr.Covariance[1, 2], 5e-9);
         reference.Check("covariance.2.2", kr.Covariance[2, 2], 5e-9);
 

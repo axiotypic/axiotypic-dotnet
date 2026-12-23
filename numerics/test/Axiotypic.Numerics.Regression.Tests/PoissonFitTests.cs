@@ -29,7 +29,7 @@ public sealed class PoissonFitTests
         reference.CheckVector("coefficients", fit.Coefficients.AsReadOnlySpan(), 5e-12);
         reference.CheckVector("fittedValues", fit.FittedValues, 5e-12);
         Assert.Equal(10 - fit.FittedValues[7], fit.Residuals[7]);
-        reference.CheckMatrix("covariance", (i, j) => fit.Covariance[i, j], 5e-10);
+        reference.CheckMatrix("covariance", fit.Covariance, 5e-10);
         reference.Check("deviance", fit.Deviance, 5e-12);
         reference.Check("logLikelihood", fit.LogLikelihood, 5e-12);
         reference.CheckVector("pearsonResiduals", fit.PearsonResiduals, 5e-11);
