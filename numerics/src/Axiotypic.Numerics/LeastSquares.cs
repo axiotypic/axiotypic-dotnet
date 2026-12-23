@@ -94,7 +94,9 @@ public sealed class LeastSquares
         var matrix = new double[checked(rows * p)];
         var exponents = new int[p];
         var origins = new double[p];
-        var column = new double[n];
+        using var pooledColumn = new PooledBuffer<double>(n);
+        using var pooledEntries = new PooledBuffer<T>(n);
+        var column = pooledColumn.Values;
         for (var j = 0; j < p; j++)
         {
             if (includeIntercept && j == 0)
@@ -107,9 +109,10 @@ public sealed class LeastSquares
                 continue;
             }
 
+            var entries = TensorViews.ReadLane(design, [0, j - first], 0, pooledEntries.Values);
             for (var i = 0; i < n; i++)
             {
-                column[i] = DenseMatrix.Read(design[i, j - first], name);
+                column[i] = DenseMatrix.Read(entries[i], name);
             }
 
             var scale = new SampleCenter<double, double>(column, aboutZero: !includeIntercept);
@@ -174,13 +177,16 @@ public sealed class LeastSquares
         var coefficients = new double[n];
         svd.SolveWithRank(fitted, coefficients, rank);
         var residuals = new double[m];
-        var row = new double[n];
+        using var rows = new MatrixLanes<TX>(design, reread: false);
+        using var pooledRow = new PooledBuffer<double>(n);
+        var row = pooledRow.Values;
         var norm = new Norm();
         for (var i = 0; i < m; i++)
         {
+            var entries = rows.Get(i);
             for (var j = 0; j < n; j++)
             {
-                row[j] = DenseMatrix.Read(design[i, j], nameof(design));
+                row[j] = DenseMatrix.Read(entries[j], nameof(design));
             }
 
             residuals[i] = SpectralProduct.Difference(fitted[i], row, coefficients);
