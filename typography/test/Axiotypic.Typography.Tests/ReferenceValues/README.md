@@ -27,8 +27,11 @@ The first form compares and changes nothing. It exits with an error if a value d
 values that differ. It never changes the text, language or features of a case. Run the first form before the second,
 and explain every difference in the pull request.
 
-To add a case, write its line with any glyph row, such as `"glyphs":[[0,0,0,0,0]]`, and use `--write`. To move to
-another HarfBuzz version, edit `pyproject.toml` and the versions in `shape.py`, then run `uv lock`.
+To add a case, write its line with any glyph row, such as `"glyphs":[[0,0,0,0,0]]`, and use `--write`. Then change the
+number of cases in the table above and in `TestFontTests.cs`. To add or replace a font, follow the
+[font guide](../Fonts/README.md#add-or-replace-a-font). It lists the hashes and numbers to change by hand.
+
+To move to another HarfBuzz version, edit `pyproject.toml` and the versions in `shape.py`, then run `uv lock`.
 
 ## How an outline becomes a digest
 

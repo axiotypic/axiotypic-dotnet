@@ -18,4 +18,8 @@ every hash.
 
 1. Check that its license allows redistribution, and commit the license text here.
 2. Add the font to `fonts.json` and to the table above. Name a fixed version or commit as the source.
-3. Run the [generator](../ReferenceValues/README.md) with `--write`, and review what changed.
+3. If you replace a font, change its SHA-256 in `shaping-cases.json` and `feature-cases.json` too. The generator stops
+   if one of them differs from `fonts.json`.
+4. Run the [generator](../ReferenceValues/README.md) with `--write`, and review what changed.
+5. Update the numbers of fonts, glyphs, cases and full outlines in `TestFontTests.cs`, in the generator's guide and at
+   the top of this page.
