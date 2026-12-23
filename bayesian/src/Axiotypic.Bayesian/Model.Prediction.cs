@@ -6,7 +6,14 @@ using Axiotypic.Modeling;
 namespace Axiotypic.Bayesian;
 
 internal sealed record OutcomeSpec(string Name, int Length, Expr Mean, Expr? StandardDeviation, int[]? Trials,
-    bool UseDrawStream = false, Expr? ProcessTerms = null);
+    bool UseDrawStream = false, Expr? ProcessTerms = null, BetaShapes? Shapes = null)
+{
+    internal static OutcomeSpec Counts(string name, BetaBinomial distribution, int[] trials)
+    {
+        var (alpha, beta) = distribution.Shapes;
+        return new(name, trials.Length, alpha / (alpha + beta), null, trials, Shapes: distribution.Shapes);
+    }
+}
 
 public sealed partial class Model
 {
@@ -25,6 +32,23 @@ public sealed partial class Model
     /// <summary>Declares Gaussian prediction rows without adding evidence to the model.</summary>
     public void Outcome(string name, Normal distribution, int count)
         => GaussianOutcome(name, distribution, count, useDrawStream: false);
+
+    /// <summary>Declares beta-binomial prediction rows without adding evidence to the model.</summary>
+    /// <param name="name">The name of the outcome.</param>
+    /// <param name="distribution">The shapes, each common to all rows or with one value per row.</param>
+    /// <param name="trials">The positive number of trials in each row.</param>
+    public void Outcome(string name, BetaBinomial distribution, ReadOnlySpan<int> trials)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        if (trials.IsEmpty || trials.ContainsAnyExceptInRange(1, int.MaxValue))
+        {
+            throw new ArgumentException("Supply a positive trial count per prediction row.", nameof(trials));
+        }
+
+        distribution.Validate(_owner, trials.Length);
+        Reserve(name);
+        _outcomes.Add(OutcomeSpec.Counts(name, distribution, trials.ToArray()));
+    }
 
     private void GaussianOutcome(string name, Normal distribution, int count, bool useDrawStream)
     {
