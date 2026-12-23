@@ -232,8 +232,33 @@
 *REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesNaValueString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.Numerics.NaValue<string>>>
 *REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.Trilean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Trilean>
 *REMOVED*~override Axiotypic.Numerics.DateTime64.Equals(object obj) -> bool
+Axiotypic.Numerics.EmptyPeriods
+Axiotypic.Numerics.EmptyPeriods.Missing = 1 -> Axiotypic.Numerics.EmptyPeriods
+Axiotypic.Numerics.EmptyPeriods.Omit = 0 -> Axiotypic.Numerics.EmptyPeriods
+Axiotypic.Numerics.EmptyPeriods.Zero = 2 -> Axiotypic.Numerics.EmptyPeriods
 Axiotypic.Numerics.NaFloat<T>.TernaryEquals(Axiotypic.Numerics.NaFloat<T> other) -> Axiotypic.Trilean
 Axiotypic.Numerics.NaInt<T>.TernaryEquals(Axiotypic.Numerics.NaInt<T> other) -> Axiotypic.Trilean
+Axiotypic.Numerics.ResamplingFrequency.Quarterly = 4 -> Axiotypic.Numerics.ResamplingFrequency
+Axiotypic.Numerics.ResamplingOptions
+Axiotypic.Numerics.ResamplingOptions.<Clone>$() -> Axiotypic.Numerics.ResamplingOptions!
+Axiotypic.Numerics.ResamplingOptions.DataThrough.get -> System.DateOnly?
+Axiotypic.Numerics.ResamplingOptions.DataThrough.init -> void
+Axiotypic.Numerics.ResamplingOptions.EmptyPeriods.get -> Axiotypic.Numerics.EmptyPeriods
+Axiotypic.Numerics.ResamplingOptions.EmptyPeriods.init -> void
+Axiotypic.Numerics.ResamplingOptions.Equals(Axiotypic.Numerics.ResamplingOptions? other) -> bool
+Axiotypic.Numerics.ResamplingOptions.FirstMonthOfYear.get -> int
+Axiotypic.Numerics.ResamplingOptions.FirstMonthOfYear.init -> void
+Axiotypic.Numerics.ResamplingOptions.ResamplingOptions() -> void
+const Axiotypic.Numerics.Resampler.CompleteSeriesName = "complete" -> string!
+override Axiotypic.Numerics.ResamplingOptions.Equals(object? obj) -> bool
+override Axiotypic.Numerics.ResamplingOptions.GetHashCode() -> int
+override Axiotypic.Numerics.ResamplingOptions.ToString() -> string!
+static Axiotypic.Numerics.ReadOnlyDataFrameExtensions.Resample<T>(this Axiotypic.Numerics.ReadOnlyDataFrame! dataFrame, string! dateSeriesName, string! valueSeriesName, Axiotypic.Numerics.ResamplingFrequency frequency, Axiotypic.Numerics.ResamplingMethod method, Axiotypic.Numerics.ResamplingOptions! options) -> Axiotypic.Numerics.ReadOnlyDataFrame!
+static Axiotypic.Numerics.Resampler.Resample<T>(System.ReadOnlySpan<Axiotypic.DateTime64> dates, System.ReadOnlySpan<T> values, Axiotypic.Numerics.ResamplingFrequency frequency, Axiotypic.Numerics.ResamplingMethod method, Axiotypic.Numerics.ResamplingOptions! options) -> Axiotypic.Numerics.ReadOnlyDataFrame!
+static Axiotypic.Numerics.Resampler.Resample<T>(System.ReadOnlySpan<System.DateTime> dates, System.ReadOnlySpan<T> values, Axiotypic.Numerics.ResamplingFrequency frequency, Axiotypic.Numerics.ResamplingMethod method, Axiotypic.Numerics.ResamplingOptions! options) -> Axiotypic.Numerics.ReadOnlyDataFrame!
+static Axiotypic.Numerics.Resampler.Resample<T>(System.ReadOnlySpan<System.DateTimeOffset> dates, System.ReadOnlySpan<T> values, Axiotypic.Numerics.ResamplingFrequency frequency, Axiotypic.Numerics.ResamplingMethod method, Axiotypic.Numerics.ResamplingOptions! options) -> Axiotypic.Numerics.ReadOnlyDataFrame!
+static Axiotypic.Numerics.ResamplingOptions.operator !=(Axiotypic.Numerics.ResamplingOptions? left, Axiotypic.Numerics.ResamplingOptions? right) -> bool
+static Axiotypic.Numerics.ResamplingOptions.operator ==(Axiotypic.Numerics.ResamplingOptions? left, Axiotypic.Numerics.ResamplingOptions? right) -> bool
 static Axiotypic.Numerics.SeriesPrimitives.BiasCorrectedSquaredDistanceCorrelation<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y) -> T
 static Axiotypic.Numerics.SeriesPrimitives.BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TX>! x, Axiotypic.Numerics.IReadOnlySeries<TY>! y) -> TResult
 static Axiotypic.Numerics.SeriesPrimitives.CorrelationRatio<TGroup, T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TGroup>! groups, Axiotypic.Numerics.IReadOnlySeries<T>! values) -> TResult
