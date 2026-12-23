@@ -34,14 +34,8 @@ internal sealed class RidgeStatistics
             var constant = true;
             for (var j = 0; j < groups.Count; j++)
             {
-                var column = groups.Representative(j);
                 var x = buffer.AsSpan(n * j, n);
-                for (var i = 0; i < n; i++)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    x[i] = features[i, column];
-                }
-
+                DenseData.ReadColumn(features, groups.Representative(j), x).CopyTo(x);
                 Sums[j] = ExactDotProduct.Sum(x, cancellationToken);
                 Shifted |= Sums[j].MagnitudeExponent != int.MinValue;
                 Crosses[j] = Cross(j, ExactDotProduct.Compute(x, targets, cancellationToken), SumY);
