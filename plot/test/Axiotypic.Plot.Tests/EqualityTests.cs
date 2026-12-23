@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.ObjectModel;
+using System.Numerics;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot.Tests;
@@ -65,6 +67,7 @@ public class EqualityTests
             Figure.Single(panel.Add(line)),
             Figure.Single(panel.Add(line.WithTitle("Least squares"))),
             Figure.Single(panel.Add(line.WithKey("fit"))),
+            Figure.Single(panel.Add(line.WithKey("layer-2"))),
             Figure.Single(panel.Add(Mark.FittedLine(_fit, new Range<int>(0, 11)))),
             Figure.Single(panel.Add(Mark.FittedLine(_fit, new Range<double>(0, 10)))),
             Figure.Single(panel.Add(Mark.FittedLine(_fit with { Slope = 3 }, new Range<int>(0, 10)))),
@@ -100,6 +103,63 @@ public class EqualityTests
         AssertEqual(column, Column.FromSeries(series));
         Assert.All(others, other => Assert.False(column.Equals(other)));
         Assert.Equal(others.Length, others.Distinct().Count());
+    }
+
+    [Fact]
+    public void ColumnsCompareTheCategoryOfEachRow()
+    {
+        // The two zeros are equal numbers, but this comparer puts them in categories of their own.
+        var comparer = new TotalOrderIeee754Comparer<double>();
+        Column<double>[] columns =
+        [
+            WithCategories([0.0], 0.0, -0.0),
+            WithCategories([-0.0], 0.0, -0.0),
+            WithCategories([0.0], -0.0, 0.0),
+            WithCategories([double.NaN], 0.0, -0.0),
+            WithCategories([double.NaN], -0.0, 0.0),
+        ];
+
+        Assert.Equal(columns.Length, columns.Distinct().Count());
+        Assert.NotEqual(Plot.Points(columns[0], columns[0]), Plot.Points(columns[0], columns[1]));
+        AssertEqual(columns[1], WithCategories([-0.0], 0.0, -0.0));
+        AssertEqual(columns[3], WithCategories([double.NaN], 0.0, -0.0));
+
+        // The first comparer accepts both spellings of the only category, and the second accepts one.
+        var loose = WithText(["low"], new HashSet<string>(["low", "high"], StringComparer.OrdinalIgnoreCase));
+        AssertEqual(loose, WithText(["low"], new HashSet<string>(["low", "high"])));
+        Assert.NotEqual(loose, WithText(["LOW"], new HashSet<string>(["low", "high"], StringComparer.OrdinalIgnoreCase)));
+
+        // An unordered set can list a missing category, and a set can hide its comparer.
+        AssertEqual(WithText(["low", null!], new HashSet<string>([null!, "low"])), WithText(["low", null!], new HashSet<string>([null!, "low"])));
+        AssertEqual(WithText(["low"], new ReadOnlySet<string>(new HashSet<string>(["low", "high"]))), loose);
+        AssertEqual(WithText(["low"], new SortedSet<string>(["low", "high"])), WithText(["low"], new SortedSet<string>(["low", "high"])));
+
+        Column<double> WithCategories(double[] values, params double[] categories)
+        {
+            var set = ReadOnlyCategorySet.Create(new HashSet<double>(categories, comparer), comparer);
+            return Column.FromSeries(new ReadOnlySeries<double>(values, categories: set));
+        }
+
+        static Column<string> WithText(string[] values, IReadOnlySet<string> categories)
+        {
+            return Column.FromSeries(new ReadOnlySeries<string>(values, categories: ReadOnlyCategorySet.Create(categories)));
+        }
+    }
+
+    [Fact]
+    public void AChangeToTheEndOfAColumnChangesItsHash()
+    {
+        var x = Enumerable.Range(0, 10_000).ToArray();
+        var y = Array.ConvertAll(x, value => value / 2.0);
+        var hashes = Enumerable.Range(0, 200).Select(value =>
+        {
+            y[^1] = value;
+            return Figure.Single(Plot.Points(x, y)).GetHashCode();
+        });
+
+        Assert.InRange(hashes.Distinct().Count(), 199, 200);
+        AssertEqual(Column.Copy([0.0, double.NaN]), Column.Copy([-0.0, BitConverter.Int64BitsToDouble(0x7FF8_0000_0000_0001)]));
+        AssertEqual(Column.Copy<int>([]), Column.Copy(ReadOnlySpan<int>.Empty));
     }
 
     [Fact]

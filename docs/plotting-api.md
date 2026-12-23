@@ -153,8 +153,9 @@ produce a fully vector file.
 | `PlotLayout` | Drawing picture and the transforms between values and positions, for one logical size, with the labels that show a replacement glyph. Hit regions arrive with hover and selection, their first users. | Write the same picture to SVG and PNG |
 | `ViewState` | Per-view selection, visibility and viewport | Reset zoom without changing the figure |
 
-`Plot` and `Mark` are factories. `Plot.Line(x, y)` means `Panel.Create(Mark.Line(x, y))`, so the two give equal
-panels. Figures, panels, layers, axes and columns are equal when they describe the same thing with equal data.
+`Plot` and `Mark` are factories. With arrays, `Plot.Line(x, y)` means
+`Panel.Create(Mark.Line(Column.Copy(x), Column.Copy(y)))`, so the two give equal panels. Figures, panels, layers,
+axes and columns are equal when they describe the same thing with equal data.
 The `Plot` type shares its name with its namespace, `Axiotypic.Plot`. Test builds in both languages
 compiled `Plot.Points(x, y)` and `Plot.points x y` after a normal import. The exception is C# code inside
 another `Axiotypic` namespace, such as `Axiotypic.Learning`, where `Plot` means the namespace. There, put

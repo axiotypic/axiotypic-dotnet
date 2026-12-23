@@ -41,6 +41,8 @@ public sealed class Panel
     public static Panel Create(params ReadOnlySpan<Layer> layers)
     {
         var keyed = ImmutableArray.CreateBuilder<Layer>(layers.Length);
+        var positions = new Dictionary<string, int>(layers.Length, StringComparer.Ordinal);
+        var nextNumber = 1;
         foreach (var layer in layers)
         {
             if (layer is null)
@@ -48,7 +50,10 @@ public sealed class Panel
                 throw new ArgumentException($"Layer {keyed.Count + 1} is null.", nameof(layers));
             }
 
-            keyed.Add(GiveKey(keyed, layer, nameof(layers)));
+            var added = GiveKey(
+                layer, keyed.Count, key => positions.GetValueOrDefault(key, -1), ref nextNumber, nameof(layers));
+            positions.Add(added.Key!, keyed.Count);
+            keyed.Add(added);
         }
 
         return new(keyed.MoveToImmutable(), null, null);
@@ -60,7 +65,9 @@ public sealed class Panel
     public Panel Add(Layer layer)
     {
         ArgumentNullException.ThrowIfNull(layer);
-        return new(Layers.Add(GiveKey(Layers, layer, nameof(layer))), X, Y);
+        var nextNumber = 1;
+        return new(
+            Layers.Add(GiveKey(layer, Layers.Length, key => IndexOf(Layers, key), ref nextNumber, nameof(layer))), X, Y);
     }
 
     /// <summary>Returns a panel with another layer in the place of the one that has a key.</summary>
@@ -137,23 +144,25 @@ public sealed class Panel
         return hash.ToHashCode();
     }
 
-    // Looks only at earlier layers, so adding a layer never changes a key that the caller has seen.
-    private static Layer GiveKey(IReadOnlyList<Layer> earlier, Layer layer, string parameter)
+    // Looks only at earlier layers, so adding a layer never changes a key that the caller has seen. Each number below the
+    // next one is used or below the layer's place, so a list of many layers tries each number once.
+    private static Layer GiveKey(
+        Layer layer, int position, Func<string, int> positionOf, ref int nextNumber, string parameter)
     {
         if (layer.HasOwnKey)
         {
-            var used = IndexOf(earlier, layer.Key!);
-            return used < 0 ? layer : throw UsedTwice(layer.Key!, used, earlier.Count, parameter);
+            var used = positionOf(layer.Key!);
+            return used < 0 ? layer : throw UsedTwice(layer.Key!, used, position, parameter);
         }
 
-        var number = earlier.Count;
+        nextNumber = Math.Max(nextNumber, position + 1);
         string key;
         do
         {
-            number++;
-            key = string.Create(CultureInfo.InvariantCulture, $"layer-{number}");
+            key = string.Create(CultureInfo.InvariantCulture, $"layer-{nextNumber}");
+            nextNumber++;
         }
-        while (IndexOf(earlier, key) >= 0);
+        while (positionOf(key) >= 0);
 
         return layer.WithDefaultKey(key);
     }
