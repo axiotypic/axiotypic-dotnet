@@ -1,4 +1,262 @@
 #nullable enable
+*REMOVED*Axiotypic.Numerics.DateTime64
+*REMOVED*Axiotypic.Numerics.DateTime64.Add(Axiotypic.Numerics.DateTime64 value) -> Axiotypic.Numerics.DateTime64
+*REMOVED*Axiotypic.Numerics.DateTime64.CompareTo(Axiotypic.Numerics.DateTime64 other) -> int
+*REMOVED*Axiotypic.Numerics.DateTime64.CompareTo(object? obj) -> int
+*REMOVED*Axiotypic.Numerics.DateTime64.Date.get -> System.DateTime
+*REMOVED*Axiotypic.Numerics.DateTime64.DateTime.get -> System.DateTime
+*REMOVED*Axiotypic.Numerics.DateTime64.DateTime64() -> void
+*REMOVED*Axiotypic.Numerics.DateTime64.DateTime64(long millisecondsSinceUnixEpoch) -> void
+*REMOVED*Axiotypic.Numerics.DateTime64.DateTime64(System.DateTimeOffset dateTime) -> void
+*REMOVED*Axiotypic.Numerics.DateTime64.Equals(Axiotypic.Numerics.DateTime64 other) -> bool
+*REMOVED*Axiotypic.Numerics.DateTime64.ToDateTimeOffset() -> System.DateTimeOffset
+*REMOVED*Axiotypic.Numerics.DateTime64.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+*REMOVED*Axiotypic.Numerics.DateTime64.TotalMilliseconds.get -> long
+*REMOVED*Axiotypic.Numerics.DateTime64.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+*REMOVED*Axiotypic.Numerics.DateTime64.UtcDateTime.get -> System.DateTime
+*REMOVED*Axiotypic.Numerics.INaValue
+*REMOVED*Axiotypic.Numerics.INaValue.HasValue.get -> bool
+*REMOVED*Axiotypic.Numerics.INaValue.IsNa.get -> bool
+*REMOVED*Axiotypic.Numerics.INaValue.Value.get -> object!
+*REMOVED*Axiotypic.Numerics.INaValue<TSelf, T>
+*REMOVED*Axiotypic.Numerics.INaValue<TSelf, T>.Na.get -> TSelf
+*REMOVED*Axiotypic.Numerics.INaValue<TSelf, T>.Value.get -> T
+*REMOVED*Axiotypic.Numerics.ITernaryEquatable<T>
+*REMOVED*Axiotypic.Numerics.ITernaryEquatable<T>.EqualAndNotNa(T other) -> bool
+*REMOVED*Axiotypic.Numerics.ITernaryEquatable<T>.EqualOrBothNa(T other) -> bool
+*REMOVED*Axiotypic.Numerics.ITernaryEquatable<T>.EqualOrEitherNa(T other) -> bool
+*REMOVED*Axiotypic.Numerics.ITernaryEquatable<T>.TernaryEquals(T other) -> Axiotypic.Numerics.Trilean
+*REMOVED*Axiotypic.Numerics.NaFloat<T>.TernaryEquals(Axiotypic.Numerics.NaFloat<T> other) -> Axiotypic.Numerics.Trilean
+*REMOVED*Axiotypic.Numerics.NaInt<T>.TernaryEquals(Axiotypic.Numerics.NaInt<T> other) -> Axiotypic.Numerics.Trilean
+*REMOVED*Axiotypic.Numerics.NaValue
+*REMOVED*Axiotypic.Numerics.NaValue<T>
+*REMOVED*Axiotypic.Numerics.NaValue<T>.CompareTo(Axiotypic.Numerics.NaValue<T> other) -> int
+*REMOVED*Axiotypic.Numerics.NaValue<T>.EqualAndNotNa(Axiotypic.Numerics.NaValue<T> other) -> bool
+*REMOVED*Axiotypic.Numerics.NaValue<T>.EqualOrBothNa(Axiotypic.Numerics.NaValue<T> other) -> bool
+*REMOVED*Axiotypic.Numerics.NaValue<T>.EqualOrEitherNa(Axiotypic.Numerics.NaValue<T> other) -> bool
+*REMOVED*Axiotypic.Numerics.NaValue<T>.Equals(Axiotypic.Numerics.NaValue<T> other) -> bool
+*REMOVED*Axiotypic.Numerics.NaValue<T>.Equals(T? value) -> bool
+*REMOVED*Axiotypic.Numerics.NaValue<T>.HasValue.get -> bool
+*REMOVED*Axiotypic.Numerics.NaValue<T>.IsNa.get -> bool
+*REMOVED*Axiotypic.Numerics.NaValue<T>.NaValue() -> void
+*REMOVED*Axiotypic.Numerics.NaValue<T>.TernaryEquals(Axiotypic.Numerics.NaValue<T> other) -> Axiotypic.Numerics.Trilean
+*REMOVED*Axiotypic.Numerics.NaValue<T>.Value.get -> T
+*REMOVED*Axiotypic.Numerics.NaValueException
+*REMOVED*Axiotypic.Numerics.NaValueException.NaValueException() -> void
+*REMOVED*Axiotypic.Numerics.NaValueException.NaValueException(string? message) -> void
+*REMOVED*Axiotypic.Numerics.NaValueException.NaValueException(string? message, System.Exception? innerException) -> void
+*REMOVED*Axiotypic.Numerics.Serialization.JsonDateTime64NumberConverter
+*REMOVED*Axiotypic.Numerics.Serialization.JsonDateTime64NumberConverter.JsonDateTime64NumberConverter() -> void
+*REMOVED*Axiotypic.Numerics.Serialization.NaValueJsonConverter<T>
+*REMOVED*Axiotypic.Numerics.Serialization.NaValueJsonConverter<T>.NaValueJsonConverter() -> void
+*REMOVED*Axiotypic.Numerics.Serialization.TrileanJsonConverter
+*REMOVED*Axiotypic.Numerics.Serialization.TrileanJsonConverter.TrileanJsonConverter() -> void
+*REMOVED*Axiotypic.Numerics.SeriesValue.ToDateTime64() -> Axiotypic.Numerics.DateTime64
+*REMOVED*Axiotypic.Numerics.SeriesValue.ToNaBoolean() -> Axiotypic.Numerics.NaValue<bool>
+*REMOVED*Axiotypic.Numerics.SeriesValue.ToNaChar() -> Axiotypic.Numerics.NaValue<char>
+*REMOVED*Axiotypic.Numerics.SeriesValue.ToNaDateTime() -> Axiotypic.Numerics.NaValue<System.DateTime>
+*REMOVED*Axiotypic.Numerics.SeriesValue.ToNaDateTime64() -> Axiotypic.Numerics.NaInt<Axiotypic.Numerics.DateTime64>
+*REMOVED*Axiotypic.Numerics.SeriesValue.ToNaDateTimeOffset() -> Axiotypic.Numerics.NaValue<System.DateTimeOffset>
+*REMOVED*Axiotypic.Numerics.SeriesValue.ToNaString() -> Axiotypic.Numerics.NaValue<string!>
+*REMOVED*Axiotypic.Numerics.Ternary
+*REMOVED*Axiotypic.Numerics.Trilean
+*REMOVED*Axiotypic.Numerics.Trilean.Deconstruct(out bool? value) -> void
+*REMOVED*Axiotypic.Numerics.Trilean.EqualAndNotNa(Axiotypic.Numerics.Trilean other) -> bool
+*REMOVED*Axiotypic.Numerics.Trilean.EqualOrBothNa(Axiotypic.Numerics.Trilean other) -> bool
+*REMOVED*Axiotypic.Numerics.Trilean.EqualOrEitherNa(Axiotypic.Numerics.Trilean other) -> bool
+*REMOVED*Axiotypic.Numerics.Trilean.Equals(Axiotypic.Numerics.Trilean other) -> bool
+*REMOVED*Axiotypic.Numerics.Trilean.IsFalse.get -> bool
+*REMOVED*Axiotypic.Numerics.Trilean.IsNa.get -> bool
+*REMOVED*Axiotypic.Numerics.Trilean.IsTrue.get -> bool
+*REMOVED*Axiotypic.Numerics.Trilean.TernaryEquals(Axiotypic.Numerics.Trilean other) -> Axiotypic.Numerics.Trilean
+*REMOVED*Axiotypic.Numerics.Trilean.ToBoolean() -> bool
+*REMOVED*Axiotypic.Numerics.Trilean.ToNullableBoolean() -> bool?
+*REMOVED*Axiotypic.Numerics.Trilean.ToSignedInteger() -> sbyte
+*REMOVED*Axiotypic.Numerics.Trilean.ToSignedNumber<T>() -> T
+*REMOVED*Axiotypic.Numerics.Trilean.ToSqlBoolean() -> System.Data.SqlTypes.SqlBoolean
+*REMOVED*Axiotypic.Numerics.Trilean.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+*REMOVED*Axiotypic.Numerics.Trilean.ToUnsignedNumber<T>() -> T
+*REMOVED*Axiotypic.Numerics.Trilean.Trilean() -> void
+*REMOVED*Axiotypic.Numerics.Trilean.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+*REMOVED*Axiotypic.Numerics.Trilean.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+*REMOVED*const Axiotypic.Numerics.NaValue.NaValueLabel = "NA" -> string!
+*REMOVED*override Axiotypic.Numerics.DateTime64.GetHashCode() -> int
+*REMOVED*override Axiotypic.Numerics.DateTime64.ToString() -> string!
+*REMOVED*override Axiotypic.Numerics.NaValue<T>.Equals(object? obj) -> bool
+*REMOVED*override Axiotypic.Numerics.NaValue<T>.GetHashCode() -> int
+*REMOVED*override Axiotypic.Numerics.NaValue<T>.ToString() -> string!
+*REMOVED*override Axiotypic.Numerics.Serialization.JsonDateTime64NumberConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Numerics.DateTime64
+*REMOVED*override Axiotypic.Numerics.Serialization.JsonDateTime64NumberConverter.Write(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Numerics.DateTime64 value, System.Text.Json.JsonSerializerOptions! options) -> void
+*REMOVED*override Axiotypic.Numerics.Serialization.NaValueJsonConverter<T>.HandleNull.get -> bool
+*REMOVED*override Axiotypic.Numerics.Serialization.NaValueJsonConverter<T>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Numerics.NaValue<T>
+*REMOVED*override Axiotypic.Numerics.Serialization.NaValueJsonConverter<T>.Write(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Numerics.NaValue<T> value, System.Text.Json.JsonSerializerOptions! options) -> void
+*REMOVED*override Axiotypic.Numerics.Serialization.TrileanJsonConverter.HandleNull.get -> bool
+*REMOVED*override Axiotypic.Numerics.Serialization.TrileanJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Numerics.Trilean
+*REMOVED*override Axiotypic.Numerics.Serialization.TrileanJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Numerics.Trilean value, System.Text.Json.JsonSerializerOptions! options) -> void
+*REMOVED*override Axiotypic.Numerics.Trilean.Equals(object? obj) -> bool
+*REMOVED*override Axiotypic.Numerics.Trilean.GetHashCode() -> int
+*REMOVED*override Axiotypic.Numerics.Trilean.ToString() -> string!
+*REMOVED*static Axiotypic.Numerics.DateTime64.FromDateTimeOffset(System.DateTimeOffset value) -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.FromUnixTimeMilliseconds(long milliseconds) -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.FromUnixTimeSeconds(long seconds) -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.implicit operator Axiotypic.Numerics.DateTime64(System.DateTimeOffset value) -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.implicit operator System.DateTimeOffset(Axiotypic.Numerics.DateTime64 value) -> System.DateTimeOffset
+*REMOVED*static Axiotypic.Numerics.DateTime64.MaxValue.get -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.MinValue.get -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.Now.get -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.One.get -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.operator !=(Axiotypic.Numerics.DateTime64 left, Axiotypic.Numerics.DateTime64 right) -> bool
+*REMOVED*static Axiotypic.Numerics.DateTime64.operator %(Axiotypic.Numerics.DateTime64 left, Axiotypic.Numerics.DateTime64 right) -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.operator <(Axiotypic.Numerics.DateTime64 left, Axiotypic.Numerics.DateTime64 right) -> bool
+*REMOVED*static Axiotypic.Numerics.DateTime64.operator <=(Axiotypic.Numerics.DateTime64 left, Axiotypic.Numerics.DateTime64 right) -> bool
+*REMOVED*static Axiotypic.Numerics.DateTime64.operator ==(Axiotypic.Numerics.DateTime64 left, Axiotypic.Numerics.DateTime64 right) -> bool
+*REMOVED*static Axiotypic.Numerics.DateTime64.operator >(Axiotypic.Numerics.DateTime64 left, Axiotypic.Numerics.DateTime64 right) -> bool
+*REMOVED*static Axiotypic.Numerics.DateTime64.operator >=(Axiotypic.Numerics.DateTime64 left, Axiotypic.Numerics.DateTime64 right) -> bool
+*REMOVED*static Axiotypic.Numerics.DateTime64.Parse(string! s, System.Globalization.NumberStyles style, System.IFormatProvider? provider) -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.Parse(System.ReadOnlySpan<char> s, System.Globalization.NumberStyles style, System.IFormatProvider? provider) -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.Remainder(Axiotypic.Numerics.DateTime64 left, Axiotypic.Numerics.DateTime64 right) -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.TryParse(string? s, System.Globalization.NumberStyles style, System.IFormatProvider? provider, out Axiotypic.Numerics.DateTime64 result) -> bool
+*REMOVED*static Axiotypic.Numerics.DateTime64.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Numerics.DateTime64 result) -> bool
+*REMOVED*static Axiotypic.Numerics.DateTime64.TryParse(System.ReadOnlySpan<char> s, System.Globalization.NumberStyles style, System.IFormatProvider? provider, out Axiotypic.Numerics.DateTime64 result) -> bool
+*REMOVED*static Axiotypic.Numerics.DateTime64.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Numerics.DateTime64 result) -> bool
+*REMOVED*static Axiotypic.Numerics.DateTime64.UtcNow.get -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.Zero.get -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.NaValue.Compare<T>(Axiotypic.Numerics.NaValue<T> n1, Axiotypic.Numerics.NaValue<T> n2) -> int
+*REMOVED*static Axiotypic.Numerics.NaValue.EqualAndNotNa<T>(Axiotypic.Numerics.NaValue<T> n1, Axiotypic.Numerics.NaValue<T> n2) -> bool
+*REMOVED*static Axiotypic.Numerics.NaValue.Equals<T>(Axiotypic.Numerics.NaValue<T> n1, T? n2) -> bool
+*REMOVED*static Axiotypic.Numerics.NaValue<T>.explicit operator T(Axiotypic.Numerics.NaValue<T> value) -> T
+*REMOVED*static Axiotypic.Numerics.NaValue<T>.implicit operator Axiotypic.Numerics.NaValue<T>(T? value) -> Axiotypic.Numerics.NaValue<T>
+*REMOVED*static Axiotypic.Numerics.NaValue<T>.Na.get -> Axiotypic.Numerics.NaValue<T>
+*REMOVED*static Axiotypic.Numerics.NaValue<T>.operator !=(Axiotypic.Numerics.NaValue<T> left, Axiotypic.Numerics.NaValue<T> right) -> bool
+*REMOVED*static Axiotypic.Numerics.NaValue<T>.operator <(Axiotypic.Numerics.NaValue<T> left, Axiotypic.Numerics.NaValue<T> right) -> bool
+*REMOVED*static Axiotypic.Numerics.NaValue<T>.operator <=(Axiotypic.Numerics.NaValue<T> left, Axiotypic.Numerics.NaValue<T> right) -> bool
+*REMOVED*static Axiotypic.Numerics.NaValue<T>.operator ==(Axiotypic.Numerics.NaValue<T> left, Axiotypic.Numerics.NaValue<T> right) -> bool
+*REMOVED*static Axiotypic.Numerics.NaValue<T>.operator >(Axiotypic.Numerics.NaValue<T> left, Axiotypic.Numerics.NaValue<T> right) -> bool
+*REMOVED*static Axiotypic.Numerics.NaValue<T>.operator >=(Axiotypic.Numerics.NaValue<T> left, Axiotypic.Numerics.NaValue<T> right) -> bool
+*REMOVED*static Axiotypic.Numerics.NaValue<T>.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Numerics.NaValue<T>
+*REMOVED*static Axiotypic.Numerics.NaValue<T>.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Numerics.NaValue<T>
+*REMOVED*static Axiotypic.Numerics.NaValue<T>.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Numerics.NaValue<T> result) -> bool
+*REMOVED*static Axiotypic.Numerics.NaValue<T>.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Numerics.NaValue<T> result) -> bool
+*REMOVED*static Axiotypic.Numerics.NaValueException.ThrowIfNa(Axiotypic.Numerics.INaValue! value, string? message = null) -> void
+*REMOVED*static Axiotypic.Numerics.NaValueException.ThrowIfUnknown(Axiotypic.Numerics.Trilean value, string? message = null) -> void
+*REMOVED*static Axiotypic.Numerics.Resampler.Resample<T>(System.ReadOnlySpan<Axiotypic.Numerics.DateTime64> dates, System.ReadOnlySpan<T> values, Axiotypic.Numerics.ResamplingFrequency frequency, Axiotypic.Numerics.ResamplingMethod method) -> Axiotypic.Numerics.ReadOnlyDataFrame!
+*REMOVED*static Axiotypic.Numerics.Serialization.SeriesValuesJsonReader.ReadNaBooleanValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.Numerics.Serialization.SeriesJsonFormat format = Axiotypic.Numerics.Serialization.SeriesJsonFormat.Default) -> Axiotypic.Numerics.Series<Axiotypic.Numerics.NaValue<bool>>!
+*REMOVED*static Axiotypic.Numerics.Serialization.SeriesValuesJsonReader.ReadNaCharValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.Numerics.Serialization.SeriesJsonFormat format = Axiotypic.Numerics.Serialization.SeriesJsonFormat.Default) -> Axiotypic.Numerics.Series<Axiotypic.Numerics.NaValue<char>>!
+*REMOVED*static Axiotypic.Numerics.Serialization.SeriesValuesJsonReader.ReadNaDateTimeOffsetValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.Numerics.Serialization.SeriesJsonFormat format = Axiotypic.Numerics.Serialization.SeriesJsonFormat.Default) -> Axiotypic.Numerics.Series<Axiotypic.Numerics.NaValue<System.DateTimeOffset>>!
+*REMOVED*static Axiotypic.Numerics.Serialization.SeriesValuesJsonReader.ReadNaDateTimeValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.Numerics.Serialization.SeriesJsonFormat format = Axiotypic.Numerics.Serialization.SeriesJsonFormat.Default) -> Axiotypic.Numerics.Series<Axiotypic.Numerics.NaValue<System.DateTime>>!
+*REMOVED*static Axiotypic.Numerics.Serialization.SeriesValuesJsonReader.ReadNaStringValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.Numerics.Serialization.SeriesJsonFormat format = Axiotypic.Numerics.Serialization.SeriesJsonFormat.Default) -> Axiotypic.Numerics.Series<Axiotypic.Numerics.NaValue<string!>>!
+*REMOVED*static Axiotypic.Numerics.SeriesValue.FromDateTime64(Axiotypic.Numerics.DateTime64 value) -> Axiotypic.Numerics.SeriesValue
+*REMOVED*static Axiotypic.Numerics.SeriesValue.FromNaBoolean(Axiotypic.Numerics.NaValue<bool> value) -> Axiotypic.Numerics.SeriesValue
+*REMOVED*static Axiotypic.Numerics.SeriesValue.FromNaChar(Axiotypic.Numerics.NaValue<char> value) -> Axiotypic.Numerics.SeriesValue
+*REMOVED*static Axiotypic.Numerics.SeriesValue.FromNaDateTime(Axiotypic.Numerics.NaValue<System.DateTime> value) -> Axiotypic.Numerics.SeriesValue
+*REMOVED*static Axiotypic.Numerics.SeriesValue.FromNaDateTime64(Axiotypic.Numerics.NaInt<Axiotypic.Numerics.DateTime64> value) -> Axiotypic.Numerics.SeriesValue
+*REMOVED*static Axiotypic.Numerics.SeriesValue.FromNaDateTimeOffset(Axiotypic.Numerics.NaValue<System.DateTimeOffset> value) -> Axiotypic.Numerics.SeriesValue
+*REMOVED*static Axiotypic.Numerics.SeriesValue.FromNaString(Axiotypic.Numerics.NaValue<string!> value) -> Axiotypic.Numerics.SeriesValue
+*REMOVED*static Axiotypic.Numerics.SeriesValue.implicit operator Axiotypic.Numerics.SeriesValue(Axiotypic.Numerics.DateTime64 value) -> Axiotypic.Numerics.SeriesValue
+*REMOVED*static Axiotypic.Numerics.SeriesValue.implicit operator Axiotypic.Numerics.SeriesValue(Axiotypic.Numerics.NaInt<Axiotypic.Numerics.DateTime64> value) -> Axiotypic.Numerics.SeriesValue
+*REMOVED*static Axiotypic.Numerics.SeriesValue.implicit operator Axiotypic.Numerics.SeriesValue(Axiotypic.Numerics.NaValue<bool> value) -> Axiotypic.Numerics.SeriesValue
+*REMOVED*static Axiotypic.Numerics.SeriesValue.implicit operator Axiotypic.Numerics.SeriesValue(Axiotypic.Numerics.NaValue<char> value) -> Axiotypic.Numerics.SeriesValue
+*REMOVED*static Axiotypic.Numerics.SeriesValue.implicit operator Axiotypic.Numerics.SeriesValue(Axiotypic.Numerics.NaValue<string!> value) -> Axiotypic.Numerics.SeriesValue
+*REMOVED*static Axiotypic.Numerics.SeriesValue.implicit operator Axiotypic.Numerics.SeriesValue(Axiotypic.Numerics.NaValue<System.DateTime> value) -> Axiotypic.Numerics.SeriesValue
+*REMOVED*static Axiotypic.Numerics.SeriesValue.implicit operator Axiotypic.Numerics.SeriesValue(Axiotypic.Numerics.NaValue<System.DateTimeOffset> value) -> Axiotypic.Numerics.SeriesValue
+*REMOVED*static Axiotypic.Numerics.Ternary.EqualAndNeitherNa<T>(T left, T right) -> bool
+*REMOVED*static Axiotypic.Numerics.Ternary.EqualAndNeitherNa<T>(T? left, T? right) -> bool
+*REMOVED*static Axiotypic.Numerics.Ternary.EqualOrBothNa<T>(T left, T right) -> bool
+*REMOVED*static Axiotypic.Numerics.Ternary.EqualOrBothNa<T>(T? left, T? right) -> bool
+*REMOVED*static Axiotypic.Numerics.Ternary.EqualOrEitherNa<T>(T left, T right) -> bool
+*REMOVED*static Axiotypic.Numerics.Ternary.EqualOrEitherNa<T>(T? left, T? right) -> bool
+*REMOVED*static Axiotypic.Numerics.Ternary.Equals<T>(T left, T right) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Ternary.Equals<T>(T? left, T? right) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Ternary.Equals<TSelf, T>(TSelf left, TSelf right) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.Equals(Axiotypic.Numerics.Trilean left, bool right) -> bool
+*REMOVED*static Axiotypic.Numerics.Trilean.explicit operator bool(Axiotypic.Numerics.Trilean t) -> bool
+*REMOVED*static Axiotypic.Numerics.Trilean.FromBoolean(bool value) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.FromBoolean(bool? value) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.FromInt16(short value) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.FromInt32(int value) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.FromInt64(long value) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.FromInteger(sbyte value) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.FromSignedNumber<T>(T value) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.FromSignedNumber<T>(T? value) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.FromUnsignedNumber<T>(T value) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.FromUnsignedNumber<T>(T? value) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.implicit operator Axiotypic.Numerics.Trilean(bool b) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.implicit operator Axiotypic.Numerics.Trilean(bool? b) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.implicit operator bool?(Axiotypic.Numerics.Trilean t) -> bool?
+*REMOVED*static Axiotypic.Numerics.Trilean.implicit operator System.Data.SqlTypes.SqlBoolean(Axiotypic.Numerics.Trilean t) -> System.Data.SqlTypes.SqlBoolean
+*REMOVED*static Axiotypic.Numerics.Trilean.LogicalAnd(Axiotypic.Numerics.Trilean left, Axiotypic.Numerics.Trilean right) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.LogicalNot(Axiotypic.Numerics.Trilean value) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.LogicalOr(Axiotypic.Numerics.Trilean left, Axiotypic.Numerics.Trilean right) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.LogicalXor(Axiotypic.Numerics.Trilean left, Axiotypic.Numerics.Trilean right) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.operator !(Axiotypic.Numerics.Trilean value) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.operator !=(Axiotypic.Numerics.Trilean left, Axiotypic.Numerics.Trilean right) -> bool
+*REMOVED*static Axiotypic.Numerics.Trilean.operator !=(Axiotypic.Numerics.Trilean left, bool right) -> bool
+*REMOVED*static Axiotypic.Numerics.Trilean.operator !=(bool left, Axiotypic.Numerics.Trilean right) -> bool
+*REMOVED*static Axiotypic.Numerics.Trilean.operator &(Axiotypic.Numerics.Trilean left, Axiotypic.Numerics.Trilean right) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.operator ==(Axiotypic.Numerics.Trilean left, Axiotypic.Numerics.Trilean right) -> bool
+*REMOVED*static Axiotypic.Numerics.Trilean.operator ==(Axiotypic.Numerics.Trilean left, bool right) -> bool
+*REMOVED*static Axiotypic.Numerics.Trilean.operator ==(bool left, Axiotypic.Numerics.Trilean right) -> bool
+*REMOVED*static Axiotypic.Numerics.Trilean.operator ^(Axiotypic.Numerics.Trilean left, Axiotypic.Numerics.Trilean right) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.operator |(Axiotypic.Numerics.Trilean left, Axiotypic.Numerics.Trilean right) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.TernaryEquals(Axiotypic.Numerics.Trilean left, Axiotypic.Numerics.Trilean right) -> Axiotypic.Numerics.Trilean
+*REMOVED*static Axiotypic.Numerics.Trilean.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Numerics.Trilean result) -> bool
+*REMOVED*static Axiotypic.Numerics.Trilean.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Numerics.Trilean result) -> bool
+*REMOVED*static readonly Axiotypic.Numerics.Trilean.False -> Axiotypic.Numerics.Trilean
+*REMOVED*static readonly Axiotypic.Numerics.Trilean.Na -> Axiotypic.Numerics.Trilean
+*REMOVED*static readonly Axiotypic.Numerics.Trilean.True -> Axiotypic.Numerics.Trilean
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.DataPoint3DDateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.DataPoint3D<Axiotypic.Numerics.DateTime64>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.DataPointDateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.DataPoint<Axiotypic.Numerics.DateTime64>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.DateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.DateTime64>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.NaValueBoolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.NaValue<bool>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.NaValueChar.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.NaValue<char>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.NaValueDateTime.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.NaValue<System.DateTime>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.NaValueDateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.NaValue<System.DateTimeOffset>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.NaValueString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.NaValue<string>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.ReadOnlySeriesDateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.ReadOnlySeries<Axiotypic.Numerics.DateTime64>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.ReadOnlySeriesNaIntDateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.ReadOnlySeries<Axiotypic.Numerics.NaInt<Axiotypic.Numerics.DateTime64>>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.ReadOnlySeriesNaValueBoolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.ReadOnlySeries<Axiotypic.Numerics.NaValue<bool>>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.ReadOnlySeriesNaValueChar.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.ReadOnlySeries<Axiotypic.Numerics.NaValue<char>>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.ReadOnlySeriesNaValueDateTime.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.ReadOnlySeries<Axiotypic.Numerics.NaValue<System.DateTime>>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.ReadOnlySeriesNaValueDateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.ReadOnlySeries<Axiotypic.Numerics.NaValue<System.DateTimeOffset>>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.ReadOnlySeriesNaValueString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.ReadOnlySeries<Axiotypic.Numerics.NaValue<string>>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesDateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.Numerics.DateTime64>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesNaIntDateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.Numerics.NaInt<Axiotypic.Numerics.DateTime64>>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesNaValueBoolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.Numerics.NaValue<bool>>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesNaValueChar.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.Numerics.NaValue<char>>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesNaValueDateTime.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.Numerics.NaValue<System.DateTime>>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesNaValueDateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.Numerics.NaValue<System.DateTimeOffset>>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesNaValueString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.Numerics.NaValue<string>>>
+*REMOVED*~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.Trilean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Trilean>
+*REMOVED*~override Axiotypic.Numerics.DateTime64.Equals(object obj) -> bool
+Axiotypic.Numerics.NaFloat<T>.TernaryEquals(Axiotypic.Numerics.NaFloat<T> other) -> Axiotypic.Trilean
+Axiotypic.Numerics.NaInt<T>.TernaryEquals(Axiotypic.Numerics.NaInt<T> other) -> Axiotypic.Trilean
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.DataPoint3DDateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.DataPoint3D<Axiotypic.DateTime64>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.DataPointDateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.DataPoint<Axiotypic.DateTime64>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.DateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DateTime64>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.NaValueBoolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.NaValue<bool>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.NaValueChar.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.NaValue<char>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.NaValueDateTime.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.NaValue<System.DateTime>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.NaValueDateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.NaValue<System.DateTimeOffset>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.NaValueString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.NaValue<string>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.ReadOnlySeriesDateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.ReadOnlySeries<Axiotypic.DateTime64>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.ReadOnlySeriesNaIntDateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.ReadOnlySeries<Axiotypic.Numerics.NaInt<Axiotypic.DateTime64>>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.ReadOnlySeriesNaValueBoolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.ReadOnlySeries<Axiotypic.NaValue<bool>>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.ReadOnlySeriesNaValueChar.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.ReadOnlySeries<Axiotypic.NaValue<char>>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.ReadOnlySeriesNaValueDateTime.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.ReadOnlySeries<Axiotypic.NaValue<System.DateTime>>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.ReadOnlySeriesNaValueDateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.ReadOnlySeries<Axiotypic.NaValue<System.DateTimeOffset>>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.ReadOnlySeriesNaValueString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.ReadOnlySeries<Axiotypic.NaValue<string>>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesDateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.DateTime64>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesNaIntDateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.Numerics.NaInt<Axiotypic.DateTime64>>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesNaValueBoolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.NaValue<bool>>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesNaValueChar.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.NaValue<char>>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesNaValueDateTime.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.NaValue<System.DateTime>>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesNaValueDateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.NaValue<System.DateTimeOffset>>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesNaValueString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.NaValue<string>>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.Trilean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Trilean>
 Axiotypic.Numerics.Serialization.SavedFileLimits
 Axiotypic.Numerics.Serialization.SavedFileLimits.MaxArrays.get -> int
 Axiotypic.Numerics.Serialization.SavedFileLimits.MaxArrays.init -> void
@@ -17,4 +275,31 @@ Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Numerics.Serialization.SavedTrainingData.Derived = 1 -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Numerics.Serialization.SavedTrainingData.None = 0 -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Numerics.Serialization.SavedTrainingData.Rows = 2 -> Axiotypic.Numerics.Serialization.SavedTrainingData
+Axiotypic.Numerics.SeriesValue.ToDateTime64() -> Axiotypic.DateTime64
+Axiotypic.Numerics.SeriesValue.ToNaBoolean() -> Axiotypic.NaValue<bool>
+Axiotypic.Numerics.SeriesValue.ToNaChar() -> Axiotypic.NaValue<char>
+Axiotypic.Numerics.SeriesValue.ToNaDateTime() -> Axiotypic.NaValue<System.DateTime>
+Axiotypic.Numerics.SeriesValue.ToNaDateTime64() -> Axiotypic.Numerics.NaInt<Axiotypic.DateTime64>
+Axiotypic.Numerics.SeriesValue.ToNaDateTimeOffset() -> Axiotypic.NaValue<System.DateTimeOffset>
+Axiotypic.Numerics.SeriesValue.ToNaString() -> Axiotypic.NaValue<string!>
+static Axiotypic.Numerics.Resampler.Resample<T>(System.ReadOnlySpan<Axiotypic.DateTime64> dates, System.ReadOnlySpan<T> values, Axiotypic.Numerics.ResamplingFrequency frequency, Axiotypic.Numerics.ResamplingMethod method) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.Serialization.SavedFileLimits.Default.get -> Axiotypic.Numerics.Serialization.SavedFileLimits!
+static Axiotypic.Numerics.Serialization.SeriesValuesJsonReader.ReadNaBooleanValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.Numerics.Serialization.SeriesJsonFormat format = Axiotypic.Numerics.Serialization.SeriesJsonFormat.Default) -> Axiotypic.Numerics.Series<Axiotypic.NaValue<bool>>!
+static Axiotypic.Numerics.Serialization.SeriesValuesJsonReader.ReadNaCharValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.Numerics.Serialization.SeriesJsonFormat format = Axiotypic.Numerics.Serialization.SeriesJsonFormat.Default) -> Axiotypic.Numerics.Series<Axiotypic.NaValue<char>>!
+static Axiotypic.Numerics.Serialization.SeriesValuesJsonReader.ReadNaDateTimeOffsetValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.Numerics.Serialization.SeriesJsonFormat format = Axiotypic.Numerics.Serialization.SeriesJsonFormat.Default) -> Axiotypic.Numerics.Series<Axiotypic.NaValue<System.DateTimeOffset>>!
+static Axiotypic.Numerics.Serialization.SeriesValuesJsonReader.ReadNaDateTimeValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.Numerics.Serialization.SeriesJsonFormat format = Axiotypic.Numerics.Serialization.SeriesJsonFormat.Default) -> Axiotypic.Numerics.Series<Axiotypic.NaValue<System.DateTime>>!
+static Axiotypic.Numerics.Serialization.SeriesValuesJsonReader.ReadNaStringValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.Numerics.Serialization.SeriesJsonFormat format = Axiotypic.Numerics.Serialization.SeriesJsonFormat.Default) -> Axiotypic.Numerics.Series<Axiotypic.NaValue<string!>>!
+static Axiotypic.Numerics.SeriesValue.FromDateTime64(Axiotypic.DateTime64 value) -> Axiotypic.Numerics.SeriesValue
+static Axiotypic.Numerics.SeriesValue.FromNaBoolean(Axiotypic.NaValue<bool> value) -> Axiotypic.Numerics.SeriesValue
+static Axiotypic.Numerics.SeriesValue.FromNaChar(Axiotypic.NaValue<char> value) -> Axiotypic.Numerics.SeriesValue
+static Axiotypic.Numerics.SeriesValue.FromNaDateTime(Axiotypic.NaValue<System.DateTime> value) -> Axiotypic.Numerics.SeriesValue
+static Axiotypic.Numerics.SeriesValue.FromNaDateTime64(Axiotypic.Numerics.NaInt<Axiotypic.DateTime64> value) -> Axiotypic.Numerics.SeriesValue
+static Axiotypic.Numerics.SeriesValue.FromNaDateTimeOffset(Axiotypic.NaValue<System.DateTimeOffset> value) -> Axiotypic.Numerics.SeriesValue
+static Axiotypic.Numerics.SeriesValue.FromNaString(Axiotypic.NaValue<string!> value) -> Axiotypic.Numerics.SeriesValue
+static Axiotypic.Numerics.SeriesValue.implicit operator Axiotypic.Numerics.SeriesValue(Axiotypic.DateTime64 value) -> Axiotypic.Numerics.SeriesValue
+static Axiotypic.Numerics.SeriesValue.implicit operator Axiotypic.Numerics.SeriesValue(Axiotypic.NaValue<bool> value) -> Axiotypic.Numerics.SeriesValue
+static Axiotypic.Numerics.SeriesValue.implicit operator Axiotypic.Numerics.SeriesValue(Axiotypic.NaValue<char> value) -> Axiotypic.Numerics.SeriesValue
+static Axiotypic.Numerics.SeriesValue.implicit operator Axiotypic.Numerics.SeriesValue(Axiotypic.NaValue<string!> value) -> Axiotypic.Numerics.SeriesValue
+static Axiotypic.Numerics.SeriesValue.implicit operator Axiotypic.Numerics.SeriesValue(Axiotypic.NaValue<System.DateTime> value) -> Axiotypic.Numerics.SeriesValue
+static Axiotypic.Numerics.SeriesValue.implicit operator Axiotypic.Numerics.SeriesValue(Axiotypic.NaValue<System.DateTimeOffset> value) -> Axiotypic.Numerics.SeriesValue
+static Axiotypic.Numerics.SeriesValue.implicit operator Axiotypic.Numerics.SeriesValue(Axiotypic.Numerics.NaInt<Axiotypic.DateTime64> value) -> Axiotypic.Numerics.SeriesValue

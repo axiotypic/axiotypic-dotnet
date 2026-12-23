@@ -1,9 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.ComponentModel;
 using System.Text;
 using System.Text.RegularExpressions;
+using Axiotypic.Processes;
 
 namespace Axiotypic.Sql.Deployment;
 
@@ -11,10 +11,13 @@ namespace Axiotypic.Sql.Deployment;
 internal sealed record PublishRunResult(bool Succeeded, string Output, DatabaseIdentity? Created = null);
 
 /// <summary>Runs sqlpackage as the settings say, and writes what it prints to the log.</summary>
-internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter log)
+internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter log, IProcessRunner runner)
 {
     private const string VersionVariable = "DacVersion";
     private const string VersionVariableUse = $"$({VersionVariable})";
+
+    /// <summary>What sqlpackage and the Azure CLI write in. On Windows, that is the console's code page.</summary>
+    internal static Encoding ConsoleEncoding => OperatingSystem.IsWindows() ? Console.OutputEncoding : Encoding.UTF8;
 
     /// <summary>
     /// The arguments a publish of <paramref name="dacpac"/> takes beside its profile: the settings' own, the
@@ -168,9 +171,9 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
     /// </summary>
     internal static string Explain(string output)
     {
-        // The time comes from another stream, so it can be anywhere, even between an error and its script.
+        // Progress comes from another stream, so it can be anywhere, even between an error and its script.
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(line => !line.StartsWith("Time elapsed ", StringComparison.Ordinal))
+            .Where(line => !ProgressLine().IsMatch(line))
             .ToList();
         // Each with the lines that follow it, because the text of an error can have several.
         var messages = new List<string>();
@@ -179,6 +182,7 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
         {
             if (MessageStart().IsMatch(line))
             {
+                // SQL72045 gives the script, and no reason.
                 inMessage = !line.StartsWith("Error SQL72045:", StringComparison.Ordinal);
                 if (inMessage)
                 {
@@ -191,7 +195,7 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
             }
         }
 
-        var errors = messages.Where(message => ErrorStart().IsMatch(message)).ToList();
+        var errors = messages.Where(message => message.StartsWith("Error ", StringComparison.Ordinal)).ToList();
         // Without one, such as when it cannot sign in, sqlpackage gives the reason last.
         var chosen = errors.Count > 0
             ? errors.Concat(messages.Where(message => message.StartsWith("Warning ", StringComparison.Ordinal))).Take(3)
@@ -199,6 +203,10 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
         var explanation = string.Join(' ', chosen);
         return explanation is [.., not ('.' or '!' or '?')] ? $"{explanation}." : explanation;
     }
+
+    /// <summary>Whether a run ended with something that could not be stopped, and that may still change the database.</summary>
+    internal static bool MayStillRun(Exception exception) =>
+        exception is ProcessStopException or ProcessCanceledException { Result.IsStopIncomplete: true };
 
     // The arguments that carry a credential go in a response file only its owner can read, not on the command
     // line, where any process on the machine could read them.
@@ -227,13 +235,30 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
                 all.Add($"@{path}");
             }
 
-            return await ChildProcess.RunAsync(settings.FileName, all, settings.WorkingDirectory, redact, onLine, cancellationToken).ConfigureAwait(false);
+            var result = await runner.RunAsync(
+                new ProcessCommand(settings.FileName, all)
+                {
+                    WorkingDirectory = settings.WorkingDirectory,
+                    Encoding = ConsoleEncoding,
+                    Redact = redact,
+                    OnLine = line => onLine?.Invoke(line.Content),
+                },
+                cancellationToken).ConfigureAwait(false);
+            // sqlpackage itself can have ended with 0 while something that it started goes on.
+            return result.IsStopIncomplete
+                ? throw new ProcessCanceledException(result, cancellationToken)
+                : (result.ExitCode, string.Concat(result.Lines.Select(line => line.Content + Environment.NewLine)));
         }
-        catch (Win32Exception exception)
+        catch (ProcessStartException exception)
         {
             throw new SqlDeploymentException(
-                $"'{settings.FileName}' could not be started: {exception.Message}. Install sqlpackage with 'dotnet tool install --global microsoft.sqlpackage', or name it in the settings.",
+                $"{exception.Message} Install sqlpackage with 'dotnet tool install --global microsoft.sqlpackage', or name it in the settings.",
                 exception);
+        }
+        catch (Exception exception) when (MayStillRun(exception))
+        {
+            await log.WriteLineAsync(exception.Message.AsMemory(), CancellationToken.None).ConfigureAwait(false);
+            throw;
         }
         finally
         {
@@ -281,9 +306,12 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
         return $"\"{trimmed.Replace("\"", "\\\"\"", StringComparison.Ordinal)}\"{trailingBackslashes}";
     }
 
-    [GeneratedRegex(@"^(?:\*\*\*|(?:Error|Warning) SQL\d+:|Msg \d+,)", RegexOptions.CultureInvariant)]
-    private static partial Regex MessageStart();
+    [GeneratedRegex(
+        @"^(?:Time elapsed \d|An error occurred while the batch was being executed\.$|(?:Initializing deployment|Analyzing deployment plan|Updating database) \((?:Start|Complete|Failed)\)$)",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex ProgressLine();
 
-    [GeneratedRegex(@"^(?:\*\*\* )?(?:Error SQL\d+:|Msg \d+,)", RegexOptions.CultureInvariant)]
-    private static partial Regex ErrorStart();
+    // A script's PRINT can write "Msg 1," or "***" at the start of a line, so neither starts a message.
+    [GeneratedRegex(@"^(?:Error|Warning) SQL\d+:", RegexOptions.CultureInvariant)]
+    private static partial Regex MessageStart();
 }

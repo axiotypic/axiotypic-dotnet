@@ -1,9 +1,48 @@
 #nullable enable
+*REMOVED*Axiotypic.Globalization.CountryCode.CountryCode(Axiotypic.Values.Primitives.AsciiChar2 value) -> void
+*REMOVED*Axiotypic.Globalization.CountryCode.ToAsciiChar2() -> Axiotypic.Values.Primitives.AsciiChar2
+*REMOVED*Axiotypic.Globalization.CountryCode3.CountryCode3(Axiotypic.Values.Primitives.AsciiChar3 value) -> void
+*REMOVED*Axiotypic.Globalization.LanguageCode2.LanguageCode2(Axiotypic.Values.Primitives.AsciiChar2 value) -> void
+*REMOVED*Axiotypic.Globalization.LanguageTag.AsAsciiString() -> Axiotypic.Values.Primitives.AsciiString
+*REMOVED*Axiotypic.Globalization.LanguageTag.Equals(Axiotypic.Values.Primitives.AsciiString other) -> bool
+*REMOVED*Axiotypic.Globalization.LanguageTag.GetLanguagePartSpan() -> System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar>
+*REMOVED*Axiotypic.Globalization.LanguageTag.LanguagePartEquals(System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar> otherLangPart) -> bool
 *REMOVED*override Axiotypic.Globalization.Text.Json.JsonStringCountryCodeConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Globalization.CountryCode
+*REMOVED*static Axiotypic.Globalization.CountryCode.explicit operator Axiotypic.Globalization.CountryCode(Axiotypic.Values.Primitives.AsciiChar2 value) -> Axiotypic.Globalization.CountryCode
+*REMOVED*static Axiotypic.Globalization.CountryCode.FromAsciiChar2(Axiotypic.Values.Primitives.AsciiChar2 value) -> Axiotypic.Globalization.CountryCode
+*REMOVED*static Axiotypic.Globalization.CountryCode.FromValue(Axiotypic.Values.Primitives.AsciiChar2 value) -> Axiotypic.Globalization.CountryCode
+*REMOVED*static Axiotypic.Globalization.CountryCode.implicit operator Axiotypic.Values.Primitives.AsciiChar2(Axiotypic.Globalization.CountryCode value) -> Axiotypic.Values.Primitives.AsciiChar2
+*REMOVED*static Axiotypic.Globalization.CountryCode.IsValidValue(Axiotypic.Values.Primitives.AsciiChar2 value) -> bool
+*REMOVED*static Axiotypic.Globalization.CountryCode.TryFromValue(Axiotypic.Values.Primitives.AsciiChar2 value, out Axiotypic.Globalization.CountryCode result) -> bool
+*REMOVED*static Axiotypic.Globalization.CountryCode3.explicit operator Axiotypic.Globalization.CountryCode3(Axiotypic.Values.Primitives.AsciiChar3 value) -> Axiotypic.Globalization.CountryCode3
+*REMOVED*static Axiotypic.Globalization.CountryCode3.FromValue(Axiotypic.Values.Primitives.AsciiChar3 value) -> Axiotypic.Globalization.CountryCode3
+*REMOVED*static Axiotypic.Globalization.CountryCode3.implicit operator Axiotypic.Values.Primitives.AsciiChar3(Axiotypic.Globalization.CountryCode3 value) -> Axiotypic.Values.Primitives.AsciiChar3
+*REMOVED*static Axiotypic.Globalization.CountryCode3.IsValidValue(Axiotypic.Values.Primitives.AsciiChar3 value) -> bool
+*REMOVED*static Axiotypic.Globalization.CountryCode3.TryFromValue(Axiotypic.Values.Primitives.AsciiChar3 value, out Axiotypic.Globalization.CountryCode3 result) -> bool
+*REMOVED*static Axiotypic.Globalization.LanguageCode2.explicit operator Axiotypic.Globalization.LanguageCode2(Axiotypic.Values.Primitives.AsciiChar2 value) -> Axiotypic.Globalization.LanguageCode2
+*REMOVED*static Axiotypic.Globalization.LanguageCode2.FromAsciiChar2(Axiotypic.Values.Primitives.AsciiChar2 value) -> Axiotypic.Globalization.LanguageCode2
+*REMOVED*static Axiotypic.Globalization.LanguageCode2.FromValue(Axiotypic.Values.Primitives.AsciiChar2 value) -> Axiotypic.Globalization.LanguageCode2
+*REMOVED*static Axiotypic.Globalization.LanguageCode2.implicit operator Axiotypic.Values.Primitives.AsciiChar2(Axiotypic.Globalization.LanguageCode2 value) -> Axiotypic.Values.Primitives.AsciiChar2
+*REMOVED*static Axiotypic.Globalization.LanguageCode2.IsValidValue(Axiotypic.Values.Primitives.AsciiChar2 value) -> bool
+*REMOVED*static Axiotypic.Globalization.LanguageCode2.TryFromValue(Axiotypic.Values.Primitives.AsciiChar2 value, out Axiotypic.Globalization.LanguageCode2 result) -> bool
+*REMOVED*static Axiotypic.Globalization.LanguageTag.explicit operator Axiotypic.Globalization.LanguageTag(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Globalization.LanguageTag
+*REMOVED*static Axiotypic.Globalization.LanguageTag.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Globalization.LanguageTag
+*REMOVED*static Axiotypic.Globalization.LanguageTag.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Globalization.LanguageTag value) -> Axiotypic.Values.Primitives.AsciiString
+*REMOVED*static Axiotypic.Globalization.LanguageTag.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+*REMOVED*static Axiotypic.Globalization.LanguageTag.IsValidValue(System.ReadOnlySpan<Axiotypic.Values.Primitives.AsciiChar> value) -> bool
+*REMOVED*static Axiotypic.Globalization.LanguageTag.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Globalization.LanguageTag result) -> bool
+*REMOVED*static readonly Axiotypic.Globalization.IsoCountryCodes.AssignedAlpha2Ascii -> System.Collections.Frozen.FrozenSet<Axiotypic.Values.Primitives.AsciiChar2>!
+*REMOVED*static readonly Axiotypic.Globalization.IsoCountryCodes.OfficiallyAssignedAlpha2Ascii -> System.Collections.Frozen.FrozenSet<Axiotypic.Values.Primitives.AsciiChar2>!
+*REMOVED*static readonly Axiotypic.Globalization.IsoCountryCodes.OfficiallyAssignedAlpha3Ascii -> System.Collections.Frozen.FrozenSet<Axiotypic.Values.Primitives.AsciiChar3>!
+*REMOVED*static readonly Axiotypic.Globalization.IsoCountryCodes.UserAssignedAlpha2Ascii -> System.Collections.Frozen.FrozenSet<Axiotypic.Values.Primitives.AsciiChar2>!
+*REMOVED*static readonly Axiotypic.Globalization.IsoLanguageCodes.OfficiallyAssignedAlpha2Ascii -> System.Collections.Frozen.FrozenSet<Axiotypic.Values.Primitives.AsciiChar2>!
+Axiotypic.Globalization.CountryCode.CountryCode(Axiotypic.AsciiChar2 value) -> void
+Axiotypic.Globalization.CountryCode.ToAsciiChar2() -> Axiotypic.AsciiChar2
+Axiotypic.Globalization.CountryCode3.CountryCode3(Axiotypic.AsciiChar3 value) -> void
 Axiotypic.Globalization.CurrencyCode
 Axiotypic.Globalization.CurrencyCode.CompareTo(Axiotypic.Globalization.CurrencyCode other) -> int
 Axiotypic.Globalization.CurrencyCode.CurrencyCode() -> void
-Axiotypic.Globalization.CurrencyCode.CurrencyCode(Axiotypic.Values.Primitives.AsciiChar3 value) -> void
+Axiotypic.Globalization.CurrencyCode.CurrencyCode(Axiotypic.AsciiChar3 value) -> void
 Axiotypic.Globalization.CurrencyCode.Equals(Axiotypic.Globalization.CurrencyCode other) -> bool
 Axiotypic.Globalization.CurrencyCode.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 Axiotypic.Globalization.CurrencyCode.ToStringInvariant() -> string!
@@ -25,6 +64,11 @@ Axiotypic.Globalization.CurrencyMismatchException
 Axiotypic.Globalization.CurrencyMismatchException.CurrencyMismatchException() -> void
 Axiotypic.Globalization.CurrencyMismatchException.CurrencyMismatchException(string! message) -> void
 Axiotypic.Globalization.CurrencyMismatchException.CurrencyMismatchException(string! message, System.Exception! innerException) -> void
+Axiotypic.Globalization.LanguageCode2.LanguageCode2(Axiotypic.AsciiChar2 value) -> void
+Axiotypic.Globalization.LanguageTag.AsAsciiString() -> Axiotypic.AsciiString
+Axiotypic.Globalization.LanguageTag.Equals(Axiotypic.AsciiString other) -> bool
+Axiotypic.Globalization.LanguageTag.GetLanguagePartSpan() -> System.ReadOnlySpan<Axiotypic.AsciiChar>
+Axiotypic.Globalization.LanguageTag.LanguagePartEquals(System.ReadOnlySpan<Axiotypic.AsciiChar> otherLangPart) -> bool
 Axiotypic.Globalization.Money
 Axiotypic.Globalization.Money.Amount.get -> decimal
 Axiotypic.Globalization.Money.CompareTo(Axiotypic.Globalization.Money obj) -> int
@@ -62,10 +106,21 @@ override Axiotypic.Globalization.Text.Json.JsonObjectMoneyConverter.Read(ref Sys
 override Axiotypic.Globalization.Text.Json.JsonObjectMoneyConverter.Write(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Globalization.Money value, System.Text.Json.JsonSerializerOptions! options) -> void
 override Axiotypic.Globalization.Text.Json.JsonStringCountryCodeConverter.MaxCharCountToRead.get -> int
 override Axiotypic.Globalization.Text.Json.JsonStringMoneyConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Globalization.Money
-static Axiotypic.Globalization.CurrencyCode.explicit operator Axiotypic.Globalization.CurrencyCode(Axiotypic.Values.Primitives.AsciiChar3 value) -> Axiotypic.Globalization.CurrencyCode
-static Axiotypic.Globalization.CurrencyCode.FromValue(Axiotypic.Values.Primitives.AsciiChar3 value) -> Axiotypic.Globalization.CurrencyCode
-static Axiotypic.Globalization.CurrencyCode.implicit operator Axiotypic.Values.Primitives.AsciiChar3(Axiotypic.Globalization.CurrencyCode value) -> Axiotypic.Values.Primitives.AsciiChar3
-static Axiotypic.Globalization.CurrencyCode.IsValidValue(Axiotypic.Values.Primitives.AsciiChar3 value) -> bool
+static Axiotypic.Globalization.CountryCode.explicit operator Axiotypic.Globalization.CountryCode(Axiotypic.AsciiChar2 value) -> Axiotypic.Globalization.CountryCode
+static Axiotypic.Globalization.CountryCode.FromAsciiChar2(Axiotypic.AsciiChar2 value) -> Axiotypic.Globalization.CountryCode
+static Axiotypic.Globalization.CountryCode.FromValue(Axiotypic.AsciiChar2 value) -> Axiotypic.Globalization.CountryCode
+static Axiotypic.Globalization.CountryCode.implicit operator Axiotypic.AsciiChar2(Axiotypic.Globalization.CountryCode value) -> Axiotypic.AsciiChar2
+static Axiotypic.Globalization.CountryCode.IsValidValue(Axiotypic.AsciiChar2 value) -> bool
+static Axiotypic.Globalization.CountryCode.TryFromValue(Axiotypic.AsciiChar2 value, out Axiotypic.Globalization.CountryCode result) -> bool
+static Axiotypic.Globalization.CountryCode3.explicit operator Axiotypic.Globalization.CountryCode3(Axiotypic.AsciiChar3 value) -> Axiotypic.Globalization.CountryCode3
+static Axiotypic.Globalization.CountryCode3.FromValue(Axiotypic.AsciiChar3 value) -> Axiotypic.Globalization.CountryCode3
+static Axiotypic.Globalization.CountryCode3.implicit operator Axiotypic.AsciiChar3(Axiotypic.Globalization.CountryCode3 value) -> Axiotypic.AsciiChar3
+static Axiotypic.Globalization.CountryCode3.IsValidValue(Axiotypic.AsciiChar3 value) -> bool
+static Axiotypic.Globalization.CountryCode3.TryFromValue(Axiotypic.AsciiChar3 value, out Axiotypic.Globalization.CountryCode3 result) -> bool
+static Axiotypic.Globalization.CurrencyCode.explicit operator Axiotypic.Globalization.CurrencyCode(Axiotypic.AsciiChar3 value) -> Axiotypic.Globalization.CurrencyCode
+static Axiotypic.Globalization.CurrencyCode.FromValue(Axiotypic.AsciiChar3 value) -> Axiotypic.Globalization.CurrencyCode
+static Axiotypic.Globalization.CurrencyCode.implicit operator Axiotypic.AsciiChar3(Axiotypic.Globalization.CurrencyCode value) -> Axiotypic.AsciiChar3
+static Axiotypic.Globalization.CurrencyCode.IsValidValue(Axiotypic.AsciiChar3 value) -> bool
 static Axiotypic.Globalization.CurrencyCode.MaxSerializedByteLength.get -> int
 static Axiotypic.Globalization.CurrencyCode.MaxSerializedCharLength.get -> int
 static Axiotypic.Globalization.CurrencyCode.operator !=(Axiotypic.Globalization.CurrencyCode left, Axiotypic.Globalization.CurrencyCode right) -> bool
@@ -80,7 +135,7 @@ static Axiotypic.Globalization.CurrencyCode.Parse(System.ReadOnlySpan<byte> utf8
 static Axiotypic.Globalization.CurrencyCode.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Globalization.CurrencyCode
 static Axiotypic.Globalization.CurrencyCode.ParseInvariant(string! s) -> Axiotypic.Globalization.CurrencyCode
 static Axiotypic.Globalization.CurrencyCode.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Globalization.CurrencyCode
-static Axiotypic.Globalization.CurrencyCode.TryFromValue(Axiotypic.Values.Primitives.AsciiChar3 value, out Axiotypic.Globalization.CurrencyCode result) -> bool
+static Axiotypic.Globalization.CurrencyCode.TryFromValue(Axiotypic.AsciiChar3 value, out Axiotypic.Globalization.CurrencyCode result) -> bool
 static Axiotypic.Globalization.CurrencyCode.TryParse(string? s, out Axiotypic.Globalization.CurrencyCode result) -> bool
 static Axiotypic.Globalization.CurrencyCode.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Globalization.CurrencyCode result) -> bool
 static Axiotypic.Globalization.CurrencyCode.TryParse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider, out Axiotypic.Globalization.CurrencyCode result) -> bool
@@ -93,6 +148,18 @@ static Axiotypic.Globalization.CurrencyInfo.TryGetInfo(Axiotypic.Globalization.C
 static Axiotypic.Globalization.CurrencyMismatchException.Throw() -> void
 static Axiotypic.Globalization.CurrencyMismatchException.Throw(string! message) -> void
 static Axiotypic.Globalization.CurrencyMismatchException.Throw(string! message, System.Exception! innerException) -> void
+static Axiotypic.Globalization.LanguageCode2.explicit operator Axiotypic.Globalization.LanguageCode2(Axiotypic.AsciiChar2 value) -> Axiotypic.Globalization.LanguageCode2
+static Axiotypic.Globalization.LanguageCode2.FromAsciiChar2(Axiotypic.AsciiChar2 value) -> Axiotypic.Globalization.LanguageCode2
+static Axiotypic.Globalization.LanguageCode2.FromValue(Axiotypic.AsciiChar2 value) -> Axiotypic.Globalization.LanguageCode2
+static Axiotypic.Globalization.LanguageCode2.implicit operator Axiotypic.AsciiChar2(Axiotypic.Globalization.LanguageCode2 value) -> Axiotypic.AsciiChar2
+static Axiotypic.Globalization.LanguageCode2.IsValidValue(Axiotypic.AsciiChar2 value) -> bool
+static Axiotypic.Globalization.LanguageCode2.TryFromValue(Axiotypic.AsciiChar2 value, out Axiotypic.Globalization.LanguageCode2 result) -> bool
+static Axiotypic.Globalization.LanguageTag.explicit operator Axiotypic.Globalization.LanguageTag(Axiotypic.AsciiString value) -> Axiotypic.Globalization.LanguageTag
+static Axiotypic.Globalization.LanguageTag.FromValue(Axiotypic.AsciiString value) -> Axiotypic.Globalization.LanguageTag
+static Axiotypic.Globalization.LanguageTag.implicit operator Axiotypic.AsciiString(Axiotypic.Globalization.LanguageTag value) -> Axiotypic.AsciiString
+static Axiotypic.Globalization.LanguageTag.IsValidValue(Axiotypic.AsciiString value) -> bool
+static Axiotypic.Globalization.LanguageTag.IsValidValue(System.ReadOnlySpan<Axiotypic.AsciiChar> value) -> bool
+static Axiotypic.Globalization.LanguageTag.TryFromValue(Axiotypic.AsciiString value, out Axiotypic.Globalization.LanguageTag result) -> bool
 static Axiotypic.Globalization.Money.Add(in Axiotypic.Globalization.Money baseValue, in Axiotypic.Globalization.Money m2) -> Axiotypic.Globalization.Money
 static Axiotypic.Globalization.Money.Add(in Axiotypic.Globalization.Money money, decimal amount) -> Axiotypic.Globalization.Money
 static Axiotypic.Globalization.Money.BritishPound(decimal amount) -> Axiotypic.Globalization.Money
@@ -139,6 +206,11 @@ static readonly Axiotypic.Globalization.CurrencyCode.SwedishKrona -> Axiotypic.G
 static readonly Axiotypic.Globalization.CurrencyCode.SwissFranc -> Axiotypic.Globalization.CurrencyCode
 static readonly Axiotypic.Globalization.CurrencyCode.TestCurrency -> Axiotypic.Globalization.CurrencyCode
 static readonly Axiotypic.Globalization.CurrencyCode.UsDollar -> Axiotypic.Globalization.CurrencyCode
+static readonly Axiotypic.Globalization.IsoCountryCodes.AssignedAlpha2Ascii -> System.Collections.Frozen.FrozenSet<Axiotypic.AsciiChar2>!
+static readonly Axiotypic.Globalization.IsoCountryCodes.OfficiallyAssignedAlpha2Ascii -> System.Collections.Frozen.FrozenSet<Axiotypic.AsciiChar2>!
+static readonly Axiotypic.Globalization.IsoCountryCodes.OfficiallyAssignedAlpha3Ascii -> System.Collections.Frozen.FrozenSet<Axiotypic.AsciiChar3>!
+static readonly Axiotypic.Globalization.IsoCountryCodes.UserAssignedAlpha2Ascii -> System.Collections.Frozen.FrozenSet<Axiotypic.AsciiChar2>!
+static readonly Axiotypic.Globalization.IsoLanguageCodes.OfficiallyAssignedAlpha2Ascii -> System.Collections.Frozen.FrozenSet<Axiotypic.AsciiChar2>!
 static readonly Axiotypic.Globalization.Money.Zero -> Axiotypic.Globalization.Money
 static readonly Axiotypic.Globalization.Text.Json.JsonObjectMoneyConverter.Default -> Axiotypic.Globalization.Text.Json.JsonObjectMoneyConverter!
 static readonly Axiotypic.Globalization.Text.Json.JsonStringMoneyConverter.Default -> Axiotypic.Globalization.Text.Json.JsonStringMoneyConverter!

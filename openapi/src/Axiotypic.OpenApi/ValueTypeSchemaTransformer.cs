@@ -10,7 +10,6 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Axiotypic.Values;
-using Axiotypic.Values.Primitives;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 

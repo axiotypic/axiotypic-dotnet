@@ -2,11 +2,10 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
-using Axiotypic.Values.Primitives;
 
 namespace Axiotypic.Values.Runtime.InteropServices;
 
-// Views between AsciiChar and byte spans, the subset of Axiotypic.Values.Primitives' internal ValuesMarshal
+// Views between AsciiChar and byte spans, the subset of Axiotypic.Core's internal ValuesMarshal
 // this package needs. AsciiChar is a sequential struct with one byte field, so the two have the same size,
 // no padding and the same alignment, and every byte is a valid AsciiChar bit pattern. That a byte is ASCII is
 // AsciiChar's own invariant, not a memory-safety one: callers may view unchecked bytes as AsciiChar to compare

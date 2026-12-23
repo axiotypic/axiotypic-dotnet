@@ -40,8 +40,8 @@ later change to the types that leave it.
 | Drawing | Plot | The types in the row above, with `VectorD`, `SizeD`, `Affine2D`, `Colors`, `Pen`, `Picture`, `SvgWriter`, `SvgOptions` and the bridge's `DrawText` and `ToRectD` |
 | Plot | Applications, in C# and F# | `Figure`, `PreparedFigure`, `PlotLayout`, `PlotDiagnostic`, `PlotDiagnosticCode`, `PlotException`, `PlotSvg` and the factories that the examples call |
 
-Plot also takes `Range<T>`, `LinearRegressionResult`, `DataPoint<T>`, `IReadOnlySeries<T>` and `IReadOnlyDataFrame` from
-Numerics. The check uses the real library for those.
+Plot also takes `Range<T>` from Core, and `LinearRegressionResult`, `DataPoint<T>`, `IReadOnlySeries<T>` and
+`IReadOnlyDataFrame` from Numerics. The check uses the real libraries for those.
 
 ## Choices made while writing the signatures
 
@@ -60,6 +60,10 @@ rule given to the `PathBuilder` constructor, and the examples here use all three
 D2 also added to the approved signatures. Each `PictureBuilder` method that takes a span now has an overload that takes
 an array, because F# does not convert an array written inside a call to a span. The owner approved this on
 22 December 2026.
+
+`Column<T>` and the `Copy`, `Share` and `FromSeries` factories came with P1. The check uses the real library for those.
+`Copy` also has an overload that takes an array, for the same reason as in D2. The `FromTensor` and `FromNullable`
+stubs stay until P9 and P8 add them, as extensions of the real `Column`.
 
 T7 added `TextStyle.Language`, `TextStyle.Features` and the record `FontFeature`. A language is a BCP 47 tag, and a
 feature is an OpenType tag with a whole number. T7 also added the codes `UnsupportedLanguage`, `UnsupportedFeature` and

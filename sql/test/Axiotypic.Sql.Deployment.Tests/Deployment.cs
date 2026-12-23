@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using Axiotypic.Processes;
 
 namespace Axiotypic.Sql.Deployment.Tests;
 
@@ -29,6 +30,9 @@ internal sealed class Deployment : IAsyncDisposable
 
     /// <summary>Where the deployer logs, when not to <see cref="Log"/>.</summary>
     public TextWriter? LogTo { get; set; }
+
+    /// <summary>What runs sqlpackage.</summary>
+    public IProcessRunner Runner { get; set; } = new ProcessRunner();
 
     /// <summary>What the last request wrote, under its directory.</summary>
     public string Output { get; private set; } = "";
@@ -146,7 +150,7 @@ internal sealed class Deployment : IAsyncDisposable
 
     private Task<DeploymentVerdict> ReportAsync(ReportRequest request) => Deployer().ReportAsync(request, TestContext.Current.CancellationToken);
 
-    private SqlDeployer Deployer() => new(Settings, LogTo ?? _log);
+    private SqlDeployer Deployer() => new(Settings, LogTo ?? _log, Runner);
 
     private string NextOutput() => Output = Path.Combine(_directory.FullName, $"output-{++_outputs}");
 }

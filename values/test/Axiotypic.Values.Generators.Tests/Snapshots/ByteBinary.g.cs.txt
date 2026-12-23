@@ -76,7 +76,7 @@ public readonly partial struct ByteBinary
     public static explicit operator ByteBinary(byte value)
         => FromValue(value);
 
-    static byte global::Axiotypic.Values.Primitives.IConvertibleTo<ByteBinary, byte>.ConvertTo(ByteBinary value)
+    static byte global::Axiotypic.IConvertibleTo<ByteBinary, byte>.ConvertTo(ByteBinary value)
         => (byte)value;
 
     /// <summary>

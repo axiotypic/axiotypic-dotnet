@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
-using Axiotypic.Values.Primitives;
 using Axiotypic.Values.TestValues;
 using Axiotypic.Values.Text;
 using Axiotypic.Values.Units;
