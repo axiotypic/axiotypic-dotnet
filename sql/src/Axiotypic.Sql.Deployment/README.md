@@ -6,7 +6,8 @@ reviewed. It records each release in the target database.
 
 It targets .NET 11 and needs [sqlpackage](https://learn.microsoft.com/sql/tools/sqlpackage/sqlpackage-download)
 on the path, or in a .NET tool manifest. It never starts a program from the current directory. To run the library from
-a command line, use the [`Axiotypic.Sql.Deployment.Tool`](../Axiotypic.Sql.Deployment.Tool/README.md) package.
+a command line, use the [`Axiotypic.Sql.Deployment.Tool`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/sql/src/Axiotypic.Sql.Deployment.Tool/README.md)
+package.
 
 ## Report, review, publish
 
