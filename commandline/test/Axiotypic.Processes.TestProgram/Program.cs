@@ -143,11 +143,7 @@ for (var i = 0; i < args.Length; i++)
             break;
         // Stops a run once a child that this program may not open has a file open in this directory, and deletes the file.
         case "stop-denied" when OperatingSystem.IsWindows():
-            if (Environment.GetEnvironmentVariable("AXIOTYPIC_KEEP_PRIVILEGES") is null)
-            {
-                WindowsRights.GiveUpPrivileges();
-            }
-
+            WindowsRights.GiveUpPrivileges();
             using (var cancellation = new CancellationTokenSource())
             {
                 string[] steps = ["start-and-wait", "deny", "fill:512", $"hold-in:{value}", "wait"];
