@@ -27,7 +27,7 @@ computation expression.
 
 ## What exists and what remains
 
-Everything in the middle column runs from source. Releases after 0.20.0 include Modeling and Regression as packages.
+Everything in the middle column runs from source. Modeling and Regression are packages from version 0.21.0.
 Bayesian and its F# companion have no package yet.
 
 | Project | Available | Remaining |
