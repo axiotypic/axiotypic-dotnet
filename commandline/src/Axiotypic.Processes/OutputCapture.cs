@@ -21,26 +21,19 @@ internal abstract class OutputCapture<TResult>
     protected Lock Gate { get; } = new();
 
     /// <summary>
-    /// Reads until the program, and everything else that holds its output, has closed it. An exception from either stream,
-    /// or from a function of the caller's, ends the reading of both.
+    /// Starts to read until the program, and everything else that holds its output, has closed it. An exception from either
+    /// stream, or from a function of the caller's, ends the reading of both.
     /// </summary>
-    public virtual async Task ReadAsync(Process process, CancellationToken cancellationToken)
+    /// <returns>
+    /// The reading, which fails with the first exception at once. And its end, which never fails, and can come later: the
+    /// other stream may be waiting for a function of the caller's.
+    /// </returns>
+    public virtual (Task Reading, Task End) StartReading(Process process, CancellationToken cancellationToken)
     {
-        using var both = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        Task[] readings = [StartAsync(process.StandardOutput, isError: false, both.Token), StartAsync(process.StandardError, isError: true, both.Token)];
-        try
-        {
-            await foreach (var ended in Task.WhenEach(readings).ConfigureAwait(false))
-            {
-                await ended.ConfigureAwait(false);
-            }
-        }
-        finally
-        {
-            // With one stream unread, the program can wait for ever to write to it and leave the other open.
-            await both.CancelAsync().ConfigureAwait(false);
-            await Task.WhenAll(readings).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        }
+        var both = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Task[] streams = [StartAsync(process.StandardOutput, isError: false, both.Token), StartAsync(process.StandardError, isError: true, both.Token)];
+        var reading = ReadAllAsync(streams);
+        return (reading, EndAsync(reading, streams, both));
     }
 
     /// <summary>
@@ -59,6 +52,25 @@ internal abstract class OutputCapture<TResult>
 
     /// <summary>Reads one stream until everything that holds it has closed it.</summary>
     protected abstract Task ReadAsync(StreamReader reader, bool isError, CancellationToken cancellationToken);
+
+    private static async Task ReadAllAsync(Task[] streams)
+    {
+        await foreach (var ended in Task.WhenEach(streams).ConfigureAwait(false))
+        {
+            await ended.ConfigureAwait(false);
+        }
+    }
+
+    private static async Task EndAsync(Task reading, Task[] streams, CancellationTokenSource both)
+    {
+        using (both)
+        {
+            await reading.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            // With one stream unread, the program can wait for ever to write to it and leave the other open.
+            await both.CancelAsync().ConfigureAwait(false);
+            await Task.WhenAll(streams).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+    }
 
     // On another thread, so that a caller's function that never returns cannot hold up the stop.
     private Task StartAsync(StreamReader reader, bool isError, CancellationToken cancellationToken) =>
@@ -124,8 +136,7 @@ internal sealed class LineCapture(ProcessCommand command) : OutputCapture<Proces
 /// <summary>Keeps bytes.</summary>
 internal sealed class ByteCapture(ProcessCommand command) : OutputCapture<ProcessBytesResult>
 {
-    // Room for a short output. The writers grow, and each reading then takes all the room that there is.
-    private const int LeastRoom = 4096;
+    private const int SpareLength = 4096;
 
     private readonly ArrayBufferWriter<byte> _output = new();
     private readonly ArrayBufferWriter<byte> _error = new();
@@ -136,9 +147,18 @@ internal sealed class ByteCapture(ProcessCommand command) : OutputCapture<Proces
     protected override async Task ReadAsync(StreamReader reader, bool isError, CancellationToken cancellationToken)
     {
         var kept = isError ? _error : _output;
-        // A reading that goes on after the run writes past the end of what the result has.
-        while (await reader.BaseStream.ReadAsync(kept.GetMemory(LeastRoom), cancellationToken).ConfigureAwait(false) is > 0 and var count)
+        // To get more room, a writer doubles all that it has. So once it is full, find out whether there is more to keep.
+        var spare = new byte[SpareLength];
+        while (true)
         {
+            var isFull = kept.FreeCapacity is 0;
+            // A reading that goes on after the run writes past the end of what the result has.
+            var count = await reader.BaseStream.ReadAsync(isFull ? spare : kept.GetMemory(), cancellationToken).ConfigureAwait(false);
+            if (count is 0)
+            {
+                return;
+            }
+
             lock (Gate)
             {
                 if (IsClosed)
@@ -146,7 +166,14 @@ internal sealed class ByteCapture(ProcessCommand command) : OutputCapture<Proces
                     return;
                 }
 
-                kept.Advance(count);
+                if (isFull)
+                {
+                    kept.Write(spare.AsSpan(0, count));
+                }
+                else
+                {
+                    kept.Advance(count);
+                }
             }
         }
     }
@@ -157,7 +184,7 @@ internal sealed class NoCapture(ProcessCommand command) : OutputCapture<ProcessR
 {
     public override bool IsCaptured => false;
 
-    public override Task ReadAsync(Process process, CancellationToken cancellationToken) => Task.CompletedTask;
+    public override (Task Reading, Task End) StartReading(Process process, CancellationToken cancellationToken) => (Task.CompletedTask, Task.CompletedTask);
 
     public override ProcessResult CreateResult(int exitCode, bool isStopIncomplete, bool isOutputIncomplete) =>
         new(command.Program, exitCode) { IsStopIncomplete = isStopIncomplete, IsOutputIncomplete = isOutputIncomplete };

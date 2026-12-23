@@ -1,7 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Axiotypic.Processes.Tests;
@@ -144,6 +146,29 @@ public sealed class ProcessOutputTests
         Assert.Equal([0x80], result.StandardError.ToArray());
     }
 
+    // The length is a power of two, so the array is full when the output ends.
+    [Fact]
+    public async Task Bytes_do_not_take_twice_the_memory_that_they_need()
+    {
+        const int Length = 1 << 16;
+
+        var result = await s_runner.RunForBytesAsync(
+            new ProcessCommand(TestProgram.FullPath, ["input"]) { Input = new string('x', Length) }, TestContext.Current.CancellationToken).InTime();
+
+        Assert.Equal(Length, result.StandardOutput.Length);
+        Assert.InRange(ArrayLength(result.StandardOutput), Length, (2 * Length) - 1);
+    }
+
+    private static int ArrayLength(ReadOnlyMemory<byte> memory)
+    {
+        unsafe
+        {
+            // This only reads its length.
+            Assert.True(MemoryMarshal.TryGetArray(memory, out var array));
+            return array.Array!.Length;
+        }
+    }
+
     [Fact]
     public async Task The_encoding_applies_to_the_input_and_the_output()
     {
@@ -275,6 +300,28 @@ public sealed class ProcessOutputTests
         Assert.Same(expected, actual);
     }
 
+    // The caller's function waits for the end of the program, which comes only once the run has seen that the other stream
+    // cannot be read.
+    [Fact]
+    public async Task A_stream_that_cannot_be_read_stops_the_program_while_the_caller_is_busy()
+    {
+        var strict = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+        var hasSeenTheEnd = false;
+        var command = new ProcessCommand(TestProgram.FullPath, ["id", "error-bytes:80", "wait"])
+        {
+            Encoding = strict,
+            OnLine = line =>
+            {
+                TestProgram.WaitUntilEnded(line.Content);
+                hasSeenTheEnd = true;
+            },
+        };
+
+        await Assert.ThrowsAsync<DecoderFallbackException>(() => RunAsync(command));
+
+        Assert.True(hasSeenTheEnd);
+    }
+
     [Fact]
     public async Task Output_that_the_encoding_cannot_read_stops_the_program_and_ends_the_run()
     {
@@ -332,7 +379,8 @@ public sealed class ProcessOutputTests
         Assert.Equal(nameof(ProcessStartException), result.StandardOutput);
     }
 
-    // A shell passes on a file that it has open, and so would this program.
+    // A shell passes on a file that it has open, and so would this program. On an older Linux, or in a container that forbids
+    // the system call, .NET cannot start a program without them.
     [Fact]
     public async Task A_program_does_not_get_the_other_files_that_this_one_has_open()
     {
@@ -340,7 +388,7 @@ public sealed class ProcessOutputTests
 
         var result = await RunAsync(new ProcessCommand("/bin/sh", ["-c", "exec 9</dev/null \"$0\" has-file:9", TestProgram.FullPath]));
 
-        Assert.Equal("True False False", result.StandardOutput);
+        Assert.Equal(CanKeepFilesBack() ? "True False False" : "True True True", result.StandardOutput);
     }
 
     [Fact]
@@ -355,6 +403,20 @@ public sealed class ProcessOutputTests
     }
 
     private static Task<ProcessTextResult> RunAsync(ProcessCommand command) => s_runner.RunAsync(command, TestContext.Current.CancellationToken).InTime();
+
+    private static bool CanKeepFilesBack()
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo("true") { InheritedHandles = [] })!;
+            process.WaitForExit();
+            return true;
+        }
+        catch (Win32Exception)
+        {
+            return false;
+        }
+    }
 
     /// <summary>Cannot read one stream, and reads the other to its end.</summary>
     private sealed class FailingCapture(bool failsOnError, Exception failure) : OutputCapture<ProcessResult>

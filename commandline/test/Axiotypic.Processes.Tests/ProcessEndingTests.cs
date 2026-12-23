@@ -350,7 +350,7 @@ public sealed class ProcessEndingTests
 
         // The caller has a thread of its own, so what runs on a thread of the pool does not hold it up.
         _ = await Task.Factory.StartNew(
-            () => ProcessRunner.StopAsync(program, reading: Task.CompletedTask, s_longStop, clock),
+            () => ProcessRunner.StopAsync(program, reading: Task.CompletedTask, readingEnd: Task.CompletedTask, s_longStop, clock),
             CancellationToken.None,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default).Unwrap().InTime();
@@ -365,7 +365,7 @@ public sealed class ProcessEndingTests
         using var program = RunningProgram.Start(TestProgram.FullPath, TestProgram.Command("wait"), isCaptured: true);
         var clock = new StopClock(program.Process);
 
-        var (isStopped, _) = await ProcessRunner.StopAsync(program, reading: Task.CompletedTask, TimeSpan.FromSeconds(20), clock).InTime();
+        var (isStopped, _) = await ProcessRunner.StopAsync(program, reading: Task.CompletedTask, readingEnd: Task.CompletedTask, TimeSpan.FromSeconds(20), clock).InTime();
 
         Assert.True(clock.HadEnded);
         Assert.True(isStopped);
