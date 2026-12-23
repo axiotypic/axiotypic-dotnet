@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Axiotypic.Cosmos.ChangeFeed.Tests;
@@ -83,6 +84,89 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
         var recorder = await RunUntilAsync(restarted, r => !r.Items.IsEmpty);
 
         Assert.Equal(["order-1"], recorder.Ids);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DoesNotReportABatchThatAShutdownStopsAsAnError(bool asAnotherException)
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        var metrics = new RecordingChangeFeedMetrics();
+        using var logs = new RecordingLoggerProvider();
+
+        using var host = TestHost.Create(_client, configureServices: services => services
+            .AddSingleton<IChangeFeedMetrics>(metrics)
+            .AddSingleton<ILoggerProvider>(logs));
+
+        host.Services.GetRequiredService<ItemRecorder>().Handle = async (_, cancellationToken) =>
+        {
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (asAnotherException)
+            {
+                throw new IOException("Operation cancelled by user.");
+            }
+        };
+
+        var recorder = await RunUntilAsync(host, r => r.Items.Count == 1);
+
+        _ = Assert.Single(recorder.Items);
+        Assert.Equal(0, metrics.BatchesFailed);
+        Assert.Null(Lease()["ContinuationToken"]);
+        Assert.DoesNotContain(logs.Entries, entry => entry.Level >= LogLevel.Warning);
+        _ = Assert.Single(logs.Entries, entry => entry.Message.Contains("stopped partway", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task DoesNotReportALeaseThatAnotherInstanceTakesAsAnError()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        using var logs = new RecordingLoggerProvider();
+        using var host = TestHost.Create(
+            _client, configureServices: services => services.AddSingleton<ILoggerProvider>(logs));
+
+        // The SDK finds out when it stores the position after the batch.
+        host.Services.GetRequiredService<ItemRecorder>().Handle = (_, _) =>
+        {
+            var lease = Lease();
+            lease["Owner"] = "another-instance";
+            _gateway.Write("leases", lease.ToJsonString());
+            return Task.CompletedTask;
+        };
+
+        _ = await RunUntilAsync(
+            host, _ => logs.Entries.Any(entry => entry.Message.Contains("lease 0", StringComparison.Ordinal)));
+
+        Assert.DoesNotContain(logs.Entries, entry => entry.Level >= LogLevel.Warning);
+        _ = Assert.Single(logs.Entries, entry => entry.Message.Contains("lost lease 0", StringComparison.Ordinal));
+        Assert.Equal("another-instance", LeaseOwner());
+    }
+
+    [Fact]
+    public async Task ReportsATimeoutThatLooksLikeACancellationAsAnError()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        var metrics = new RecordingChangeFeedMetrics();
+        using var logs = new RecordingLoggerProvider();
+
+        // HttpClient reports a timeout like this.
+        var store = new FakeQuarantineStore { Throws = new TaskCanceledException("The request timed out.") };
+
+        using var host = TestHost.Create(_client, configureServices: services => services
+            .AddSingleton<IChangeFeedMetrics>(metrics)
+            .AddSingleton<ILoggerProvider>(logs)
+            .AddKeyedSingleton<IChangeFeedQuarantineStore>(TestHost.ProcessorName, store));
+
+        host.Services.GetRequiredService<ItemRecorder>().Handle =
+            (_, _) => throw ChangeFeedItemException.Permanent("Unknown type.");
+
+        _ = await RunUntilAsync(host, _ => logs.Entries.Any(ReportsAnError));
+
+        Assert.Equal(1, metrics.BatchesFailed);
+        Assert.Same(store.Throws, Assert.Single(logs.Entries, ReportsAnError).Exception!.InnerException);
     }
 
     [Fact]
@@ -398,6 +482,11 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
         await host.StopAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         return recorder;
+    }
+
+    private static bool ReportsAnError(LogEntry entry)
+    {
+        return entry.Level is LogLevel.Error && entry.Message.Contains("reported an error", StringComparison.Ordinal);
     }
 
     private static bool IsFeedRead(HttpRequestMessage request)

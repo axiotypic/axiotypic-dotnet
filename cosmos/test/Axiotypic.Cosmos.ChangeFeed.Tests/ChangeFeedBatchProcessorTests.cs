@@ -409,6 +409,62 @@ public sealed class ChangeFeedBatchProcessorTests
         Assert.Equal(0, _metrics.BatchesFailed);
     }
 
+    // Some clients, such as the one for SQL Server, report cancellation as an exception of their own.
+    [Fact]
+    public async Task AbandonsTheBatchWhenAClientReportsCancellationAsAnotherException()
+    {
+        using var cancellation = new CancellationTokenSource();
+
+        _itemProcessor.Fallback = _ =>
+        {
+            cancellation.Cancel();
+            return new IOException("Operation cancelled by user.");
+        };
+
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => CreateBatchProcessor().ProcessBatchAsync(
+                _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], cancellation.Token));
+
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
+        Assert.Equal(1, _itemProcessor.Attempts);
+        Assert.Equal(0, _metrics.Retries);
+        Assert.Equal(0, _metrics.BatchesFailed);
+    }
+
+    [Fact]
+    public async Task DoesNotQuarantineAnItemAfterCancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+
+        _itemProcessor.Fallback = _ =>
+        {
+            cancellation.Cancel();
+            return ChangeFeedItemException.Permanent("The response is empty.");
+        };
+
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => CreateBatchProcessor().ProcessBatchAsync(
+                _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], cancellation.Token));
+
+        Assert.Empty(_quarantine.Items);
+        Assert.Equal(0, _metrics.BatchesFailed);
+    }
+
+    [Fact]
+    public async Task DoesNotCountABatchAsFailedWhenCancellationStopsTheQuarantineStore()
+    {
+        using var cancellation = new CancellationTokenSource();
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        _quarantine.Throws = new IOException("Operation cancelled by user.");
+        _quarantine.Storing = cancellation.Cancel;
+
+        _ = await Assert.ThrowsAsync<IOException>(
+            () => CreateBatchProcessor().ProcessBatchAsync(
+                _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], cancellation.Token));
+
+        Assert.Equal(0, _metrics.BatchesFailed);
+    }
+
     [Fact]
     public async Task ReportsWhenEachProcessedItemWasWritten()
     {

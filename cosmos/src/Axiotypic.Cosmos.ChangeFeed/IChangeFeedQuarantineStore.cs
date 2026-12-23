@@ -22,7 +22,8 @@ public interface IChangeFeedQuarantineStore
     /// record. The same item can arrive more than once, so storing it again must succeed.
     /// </remarks>
     /// <param name="item">The quarantine record.</param>
-    /// <param name="cancellationToken">Canceled when the host shuts down.</param>
+    /// <param name="cancellationToken">Canceled when the host shuts down or loses the lease to another
+    /// instance.</param>
     /// <returns>A task that completes when the record is durable.</returns>
     ValueTask QuarantineAsync(QuarantinedChangeFeedItem item, CancellationToken cancellationToken);
 }

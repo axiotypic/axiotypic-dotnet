@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
@@ -78,7 +79,7 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
             .WithLeaseContainer(leaseContainer)
             .WithErrorNotification((leaseToken, exception) =>
             {
-                ChangeFeedLog.ProcessorErrorNotification(_logger, processorName, leaseToken, exception);
+                LogProcessorError(processorName, leaseToken, exception);
                 return Task.CompletedTask;
             });
 
@@ -143,6 +144,26 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
         Stream changes,
         CancellationToken cancellationToken)
     {
+        try
+        {
+            await ProcessChangesAsync(batchProcessor, processorName, context, changes, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (cancellationToken.IsCancellationRequested)
+        {
+            // The SDK reports anything that this throws as an error, and it must throw, or the SDK would save the
+            // position after the batch.
+            throw new BatchCanceledException(exception);
+        }
+    }
+
+    private async Task ProcessChangesAsync(
+        ChangeFeedBatchProcessor batchProcessor,
+        string processorName,
+        ChangeFeedProcessorContext context,
+        Stream changes,
+        CancellationToken cancellationToken)
+    {
         var page = await JsonSerializer
             .DeserializeAsync(changes, ChangeFeedJsonContext.Shared.ChangeFeedPage, cancellationToken)
             .ConfigureAwait(false);
@@ -166,6 +187,27 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
 
         await batchProcessor.ProcessBatchAsync(
             itemProcessor, context.LeaseToken, documents, cancellationToken).ConfigureAwait(false);
+    }
+
+    // The SDK reports a canceled batch and a lost lease as errors, although both are routine. What the handler throws
+    // arrives inside a ChangeFeedProcessorUserException, so a CosmosException that is not in one comes from the SDK. It
+    // uses this status only for a lease that has another owner.
+    private void LogProcessorError(string processorName, string leaseToken, Exception exception)
+    {
+        switch (exception)
+        {
+            case ChangeFeedProcessorUserException { InnerException: BatchCanceledException }:
+                ChangeFeedLog.BatchCanceled(_logger, processorName, leaseToken);
+                break;
+
+            case CosmosException { StatusCode: HttpStatusCode.PreconditionFailed }:
+                ChangeFeedLog.LeaseLost(_logger, processorName, leaseToken);
+                break;
+
+            default:
+                ChangeFeedLog.ProcessorErrorNotification(_logger, processorName, leaseToken, exception);
+                break;
+        }
     }
 
     private async Task EstimateLagPeriodicallyAsync(
@@ -252,4 +294,10 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
     {
         return string.Create(CultureInfo.InvariantCulture, $"{Environment.MachineName}/{Environment.ProcessId}");
     }
+
+    /// <summary>
+    /// Tells the error callback that a batch stopped because the host is shutting down or has lost the lease.
+    /// </summary>
+    private sealed class BatchCanceledException(Exception innerException)
+        : OperationCanceledException("The batch was canceled.", innerException);
 }

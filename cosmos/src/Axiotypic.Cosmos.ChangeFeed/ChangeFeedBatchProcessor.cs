@@ -88,9 +88,11 @@ public sealed class ChangeFeedBatchProcessor
     /// <param name="itemProcessor">The item processor, from the batch's own service scope.</param>
     /// <param name="leaseToken">The lease that the batch was delivered under.</param>
     /// <param name="changes">The delivered documents, as raw JSON.</param>
-    /// <param name="cancellationToken">Canceled when the host shuts down.</param>
+    /// <param name="cancellationToken">Canceled when the host shuts down or loses the lease. The batch is then
+    /// abandoned, and is not counted as failed.</param>
     /// <returns>A task that completes when the batch can be checkpointed. If it fails, the batch must be
     /// delivered again.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     /// <exception cref="ChangeFeedBatchFailedException">An item still failed transiently after
     /// <see cref="ChangeFeedHostOptions.MaxAttempts"/> attempts.</exception>
     public async Task ProcessBatchAsync(
@@ -111,15 +113,10 @@ public sealed class ChangeFeedBatchProcessor
                 await ProcessItemAsync(itemProcessor, document, leaseToken, cancellationToken).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            // The host is shutting down. The batch is delivered again after a restart, so it has not failed.
-            throw;
-        }
-        catch (Exception)
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             // Counted here, not where the retries run out, because a quarantine record that cannot be
-            // written also fails the batch.
+            // written also fails the batch. A canceled batch is delivered again, but it has not failed.
             _metrics.RecordBatchFailed(_processorName);
             throw;
         }
@@ -184,6 +181,10 @@ public sealed class ChangeFeedBatchProcessor
 
                 return;
             }
+
+            // Whatever the item processor threw, it can be the result of the cancellation. Some clients report one
+            // as an exception of their own.
+            cancellationToken.ThrowIfCancellationRequested();
 
             // The item processor's own classification comes before the classifier's.
             var kind = exception is ChangeFeedItemException classified
@@ -252,10 +253,6 @@ public sealed class ChangeFeedBatchProcessor
         {
             await itemProcessor.ProcessAsync(item, cancellationToken).ConfigureAwait(false);
             return null;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
         }
 #pragma warning disable CA1031 // Do not catch general exception types. The item processor can throw anything.
         catch (Exception exception)
