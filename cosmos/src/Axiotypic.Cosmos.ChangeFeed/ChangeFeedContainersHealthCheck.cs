@@ -52,41 +52,57 @@ internal sealed class ChangeFeedContainersHealthCheck : IHealthCheck
         var database = options.GetCosmosClient(_serviceProvider).GetDatabase(options.DatabaseName);
         var failures = new List<string>();
 
-        var source = await ReadContainerAsync(database, options.SourceContainerName, failures, cancellationToken)
-            .ConfigureAwait(false);
-
-        var leases = await ReadContainerAsync(database, options.LeaseContainerName, failures, cancellationToken)
-            .ConfigureAwait(false);
-
-        ContainerProperties? quarantine = null;
+        await CheckSourceAsync(database, options, failures, cancellationToken).ConfigureAwait(false);
+        await CheckLeasesAsync(database, options, failures, cancellationToken).ConfigureAwait(false);
 
         if (!_serviceProvider.HasQuarantineStore(_optionsName))
         {
-            quarantine = await ReadContainerAsync(database, options.QuarantineContainerName, failures, cancellationToken)
-                .ConfigureAwait(false);
-
-            await VerifyQuarantineReadAsync(database, options.QuarantineContainerName, failures, cancellationToken)
-                .ConfigureAwait(false);
+            await CheckQuarantineAsync(database, options, failures, cancellationToken).ConfigureAwait(false);
         }
 
-        if (source is not null)
+        return failures.Count == 0
+            ? HealthCheckResult.Healthy()
+            : HealthCheckResult.Unhealthy(string.Join(" ", failures));
+    }
+
+    private static async Task CheckSourceAsync(
+        Database database,
+        ChangeFeedHostOptions options,
+        List<string> failures,
+        CancellationToken cancellationToken)
+    {
+        var source = await ReadContainerAsync(database, options.SourceContainerName, failures, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (source is null)
         {
-            if (source.PartitionKeyPaths is not [var sourcePath]
-                || !string.Equals(sourcePath, options.SourcePartitionKeyPath, StringComparison.Ordinal))
-            {
-                failures.Add(string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"Container '{options.SourceContainerName}' has partition key path '{Describe(source.PartitionKeyPaths)}', but the processor reads partitions from '{options.SourcePartitionKeyPath}'."));
-            }
-
-            if (options.ExpectedSourceDefaultTimeToLive is { } expectedTtl
-                && source.DefaultTimeToLive != expectedTtl)
-            {
-                failures.Add(string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"Container '{options.SourceContainerName}' has DefaultTimeToLive '{source.DefaultTimeToLive?.ToString(CultureInfo.InvariantCulture) ?? "(none)"}', expected '{expectedTtl}'."));
-            }
+            return;
         }
+
+        if (source.PartitionKeyPaths is not [var path]
+            || !string.Equals(path, options.SourcePartitionKeyPath, StringComparison.Ordinal))
+        {
+            failures.Add(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Container '{options.SourceContainerName}' has partition key path '{Describe(source.PartitionKeyPaths)}', but the processor reads partitions from '{options.SourcePartitionKeyPath}'."));
+        }
+
+        if (options.ExpectedSourceDefaultTimeToLive is { } expected && source.DefaultTimeToLive != expected)
+        {
+            failures.Add(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Container '{options.SourceContainerName}' has DefaultTimeToLive '{source.DefaultTimeToLive?.ToString(CultureInfo.InvariantCulture) ?? "(none)"}', expected '{expected}'."));
+        }
+    }
+
+    private static async Task CheckLeasesAsync(
+        Database database,
+        ChangeFeedHostOptions options,
+        List<string> failures,
+        CancellationToken cancellationToken)
+    {
+        var leases = await ReadContainerAsync(database, options.LeaseContainerName, failures, cancellationToken)
+            .ConfigureAwait(false);
 
         // The SDK refuses to start with any other path. It accepts '/partitionKey' for accounts that cannot
         // partition by id, such as those with the Gremlin API.
@@ -96,10 +112,28 @@ internal sealed class ChangeFeedContainersHealthCheck : IHealthCheck
                 CultureInfo.InvariantCulture,
                 $"Container '{options.LeaseContainerName}' has partition key path '{Describe(leases.PartitionKeyPaths)}', but leases need '/id'."));
         }
+    }
+
+    private static async Task CheckQuarantineAsync(
+        Database database,
+        ChangeFeedHostOptions options,
+        List<string> failures,
+        CancellationToken cancellationToken)
+    {
+        var quarantine = await ReadContainerAsync(
+            database, options.QuarantineContainerName, failures, cancellationToken).ConfigureAwait(false);
+
+        await VerifyQuarantineReadAsync(database, options.QuarantineContainerName, failures, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (quarantine is null)
+        {
+            return;
+        }
 
         // With any other path, Cosmos refuses every record, because the partition key value that it is sent with
         // is not the one at that path. Trying to read an item, as above, does not find this.
-        if (quarantine is not null && quarantine.PartitionKeyPaths is not ["/partition"])
+        if (quarantine.PartitionKeyPaths is not ["/partition"])
         {
             failures.Add(string.Create(
                 CultureInfo.InvariantCulture,
@@ -107,16 +141,12 @@ internal sealed class ChangeFeedContainersHealthCheck : IHealthCheck
         }
 
         // Cosmos ignores an item's ttl in a container without a default, so the records would never expire.
-        if (quarantine is not null && options.QuarantineTimeToLive is not null && quarantine.DefaultTimeToLive is null)
+        if (options.QuarantineTimeToLive is not null && quarantine.DefaultTimeToLive is null)
         {
             failures.Add(string.Create(
                 CultureInfo.InvariantCulture,
                 $"Container '{options.QuarantineContainerName}' has no DefaultTimeToLive, so the records that processor '{options.ProcessorName}' quarantines would never expire; set it (-1 turns on per-item expiry only)."));
         }
-
-        return failures.Count == 0
-            ? HealthCheckResult.Healthy()
-            : HealthCheckResult.Unhealthy(string.Join(" ", failures));
     }
 
     // Not PartitionKeyPath, which throws for a container with a hierarchical partition key.
