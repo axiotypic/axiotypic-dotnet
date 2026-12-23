@@ -43,18 +43,8 @@ public readonly partial struct AlphaNumericCode
     /// a letter or digit.
     /// </exception>
     /// <exception cref="FormatException"><paramref name="code"/> contains a non-ASCII character.</exception>
-    public AlphaNumericCode(string code)
+    public AlphaNumericCode(string code) : this(code is not null ? code.AsSpan() : throw new ArgumentNullException(nameof(code)))
     {
-        ArgumentNullException.ThrowIfNull(code);
-
-        if (code.Length is 0 or > MaxLength)
-        {
-            ThrowHelper.ThrowArgumentOutOfRangeException(nameof(code), $"Invalid {nameof(AlphaNumericCode)} value.");
-        }
-
-        var parsed = AsciiString.Parse(code, CultureInfo.InvariantCulture);
-        EnsureIsValidValue(parsed);
-        _value = parsed;
     }
 
     /// <summary>
@@ -129,19 +119,10 @@ public readonly partial struct AlphaNumericCode
     /// <inheritdoc/>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out AlphaNumericCode result)
     {
-        if (s.Length is 0 or > MaxLength)
+        if (s.Length is 0 or > MaxLength || !s.ContainsOnlyAsciiLettersOrDigits())
         {
             result = default;
             return false;
-        }
-
-        for (var i = 0; i < s.Length; i++)
-        {
-            if (!char.IsAsciiLetterOrDigit(s[i]))
-            {
-                result = default;
-                return false;
-            }
         }
 
         result = new AlphaNumericCode(AsciiString.Parse(s, provider), true);
@@ -178,19 +159,10 @@ public readonly partial struct AlphaNumericCode
     /// <inheritdoc/>
     public static bool TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out AlphaNumericCode result)
     {
-        if (utf8Text.Length is 0 or > MaxLength)
+        if (utf8Text.Length is 0 or > MaxLength || !utf8Text.ContainsOnlyAsciiLettersOrDigits())
         {
             result = default;
             return false;
-        }
-
-        for (var i = 0; i < utf8Text.Length; i++)
-        {
-            if (!char.IsAsciiLetterOrDigit((char)utf8Text[i]))
-            {
-                result = default;
-                return false;
-            }
         }
 
         result = new AlphaNumericCode(AsciiString.Parse(utf8Text, provider), true);
