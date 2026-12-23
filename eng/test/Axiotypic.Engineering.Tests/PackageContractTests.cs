@@ -4,6 +4,7 @@
 namespace Axiotypic.Engineering.Tests;
 
 /// <summary>A contract must be complete, and a mistake in it must not turn off a check.</summary>
+[Trait("Tier", "Functional")]
 public sealed class PackageContractTests : IDisposable
 {
     private readonly TemporaryDirectory _directory = new();

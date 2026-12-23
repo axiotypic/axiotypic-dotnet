@@ -2,9 +2,9 @@ name: Publish
 
 # Publishes every package to the Axiotypic feed on feedz.io when a release tag, v<version>, is pushed. The tag
 # must be on main and match eng/Version.props, as docs/versioning.md describes. Only the publish job can push,
-# and only the release job can write to the repository. A manual run from main rehearses the release: it checks
-# the version, builds, tests and packs every package, validates those of each family with a package contract, and
-# compares the packages with the feed, but pushes nothing.
+# and only the release job can write to the repository. Nothing is pushed until the full checks and the long
+# calibration pass on the tagged commit. A manual run from main rehearses the release: it makes the same checks,
+# packs every package and compares the packages with the feed, but pushes nothing.
 
 on:
   push:
@@ -56,12 +56,16 @@ jobs:
           TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
         run: dotnet run --project eng/src/Axiotypic.Engineering -- check-version --tag "$TAG"
 
-  build:
+  # The solution on every platform, the tests that need a SQL Server and the packages of each family with a contract.
+  full:
+    name: Full checks
     needs: version
-    uses: ./.github/workflows/build.yml
-    with:
-      runner: ubuntu-26.04-arm
-      solution: Axiotypic.slnx
+    uses: ./.github/workflows/full.yml
+
+  calibration:
+    name: Calibration
+    needs: version
+    uses: ./.github/workflows/calibration.yml
 
   pack:
     name: Pack every package
@@ -95,17 +99,10 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  packages:
-    name: Packages
-    needs: version
-    uses: ./.github/workflows/packages.yml
-    with:
-      every-family: true
-
   publish:
     name: Push to feedz.io
     if: github.event_name == 'push'
-    needs: [version, build, pack, packages]
+    needs: [version, full, calibration, pack]
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -133,6 +133,7 @@ public sealed class DistributionTests
     }
 
     [Theory]
+    [Trait("Tier", "Slow")]
     [InlineData(1e15, 5.8e14)]
     [InlineData(1e14, 1e15)]
     [InlineData(1e9, 3e8)]

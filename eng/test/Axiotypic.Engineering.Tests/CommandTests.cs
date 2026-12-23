@@ -18,6 +18,7 @@ public sealed class CommandTests : IDisposable
     }
 
     [Theory]
+    [Trait("Tier", "Functional")]
     [InlineData("<IsPackable>false</IsPackable>", false)]
     [InlineData("<IsPackable>true</IsPackable>", true)]
     [InlineData("", true)]

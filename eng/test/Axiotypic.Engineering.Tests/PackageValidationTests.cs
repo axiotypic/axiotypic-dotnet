@@ -9,6 +9,7 @@ namespace Axiotypic.Engineering.Tests;
 /// Runs the command that the workflows use on small repositories. It restores packages from nuget.org, so these tests run
 /// only when <see cref="Variable"/> is true.
 /// </summary>
+[Trait("Tier", "Functional")]
 public sealed class PackageValidationTests : IDisposable
 {
     public const string Variable = "AXIOTYPIC_PACKAGE_TESTS";

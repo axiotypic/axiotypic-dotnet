@@ -81,6 +81,7 @@ public class ReleaseRulesTests
     }
 
     [Fact]
+    [Trait("Tier", "Functional")]
     public void ChecksTheTagAndTheCommitOfACheckout()
     {
         using var directory = new TemporaryDirectory();

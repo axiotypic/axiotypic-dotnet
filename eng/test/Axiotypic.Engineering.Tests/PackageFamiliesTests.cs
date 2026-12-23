@@ -42,6 +42,7 @@ public sealed class PackageFamiliesTests : IDisposable
     [InlineData("eng/Version.props", "first,fourth")]
     [InlineData("Directory.Packages.props", "first,fourth")]
     [InlineData(".github/workflows/packages.yml", "first,fourth")]
+    [InlineData(".github/workflows/full.yml", "first,fourth")]
     [InlineData(".github/workflows/ci.yml", "")]
     public void SelectsTheFamiliesThatAChangeCanAffect(string path, string families)
     {

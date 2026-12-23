@@ -9,8 +9,8 @@ namespace Axiotypic.Engineering;
 /// <summary>Which families have package checks, and which of them a change can affect.</summary>
 internal static partial class PackageFamilies
 {
-    /// <summary>Every package builds with these files, and every check runs from eng/ and the two workflows.</summary>
-    [GeneratedRegex(@"^(eng/|Directory\.[^/]+$|NuGet\.config$|global\.json$|\.editorconfig$|\.github/workflows/(packages|publish)\.yml$)")]
+    /// <summary>Every package builds with these files, and every check runs from eng/ and these workflows.</summary>
+    [GeneratedRegex(@"^(eng/|Directory\.[^/]+$|NuGet\.config$|global\.json$|\.editorconfig$|\.github/workflows/(full|packages|publish)\.yml$)")]
     private static partial Regex SharedFile { get; }
 
     /// <summary>Another family's tests, benchmarks and package contract cannot change its packages.</summary>

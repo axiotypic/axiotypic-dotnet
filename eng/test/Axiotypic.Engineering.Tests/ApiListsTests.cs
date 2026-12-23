@@ -3,6 +3,7 @@
 
 namespace Axiotypic.Engineering.Tests;
 
+[Trait("Tier", "Functional")]
 public sealed class ApiListsTests : IDisposable
 {
     private const string Header = "#nullable enable";
