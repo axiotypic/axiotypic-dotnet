@@ -79,9 +79,33 @@ public sealed class ChangeFeedItemProvenanceTests
     [Theory]
     [InlineData("""{ "id": "first", "id": "last" }""")]
     [InlineData("""{ "id": "first", "id": "last", "\uD800": 0 }""")]
+    [InlineData("""{ "id": "first", "i\u0064": "last", "\uD800": 0 }""")]
+    [InlineData("""{ "i\u0064": "first", "id": "last", "\uD800": 0 }""")]
     public void ReadsTheLastOfTwoPropertiesWithOneName(string json)
     {
         Assert.Equal("last", Read(json)?.Id);
+    }
+
+    [Theory]
+    [InlineData("\\uD800")]
+    [InlineData("\\uDC00")]
+    [InlineData("\\uD800-")]
+    [InlineData("\\uD800\\n")]
+    [InlineData("\\uD800\\uD800")]
+    [InlineData("\\uD800\\uD83D\\uDE00")]
+    [InlineData("\\uD83D\\uDE00\\uDE00")]
+    [InlineData("\\\\\\ud800")]
+    public void FindsAnEscapedNameBesideOneThatCannotBeDecoded(string name)
+    {
+        var json = $$"""
+            { "{{name}}": 0, "i\u0064": "order-1", "\uD83D\uDE00": { "\\ud800\t": "p", "{{name}}": 0 }, "{{name}}": 0 }
+            """;
+
+        var provenance = Read(json, "/\U0001F600/\"\\ud800\t\"");
+
+        Assert.NotNull(provenance);
+        Assert.Equal("order-1", provenance.Id);
+        Assert.Equal("p", provenance.Partition);
     }
 
     [Fact]
