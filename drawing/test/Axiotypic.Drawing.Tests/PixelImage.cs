@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Drawing.Tests;
 
@@ -22,7 +23,7 @@ internal sealed class PixelImage
     {
         Width = width;
         Height = height;
-        _pixels = new Vector4[width * height];
+        _pixels = new Vector4[checked(width * height)];
         Array.Fill(_pixels, Multiplied(background));
     }
 
@@ -37,10 +38,11 @@ internal sealed class PixelImage
     /// <param name="picture">The picture.</param>
     /// <param name="scale">The number of pixels in one logical unit.</param>
     /// <param name="background">The color of the page. The default is transparent.</param>
+    /// <exception cref="OverflowException">The page has more pixels than an array can hold.</exception>
     internal static PixelImage Render(Picture picture, double scale, Rgba32 background = default)
     {
-        var width = (int)Math.Ceiling(picture.Size.Width * scale);
-        var height = (int)Math.Ceiling(picture.Size.Height * scale);
+        var width = checked((int)Math.Ceiling(picture.Size.Width * scale));
+        var height = checked((int)Math.Ceiling(picture.Size.Height * scale));
         var image = new PixelImage(width, height, background);
         image.Replay(picture, Affine2D.Scaling(scale), []);
         return image;
@@ -54,15 +56,17 @@ internal sealed class PixelImage
 
     private void Replay(Picture picture, Affine2D place, Clip[] clips)
     {
+        // Running out of stack would end the test process. This throws an exception first.
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         foreach (var command in picture.Commands)
         {
             switch (command)
             {
                 case PictureCommand.Fill fill:
-                    Paint(PixelShape.OfFill(fill.Path), fill.Color, place, clips);
+                    Paint(PixelShape.OfFill(fill.Path, place), fill.Color, place, clips);
                     break;
                 case PictureCommand.Stroke stroke:
-                    Paint(PixelShape.OfStroke(stroke.Path, stroke.Pen), stroke.Pen.Color, place, clips);
+                    Paint(PixelShape.OfStroke(stroke.Path, stroke.Pen, place), stroke.Pen.Color, place, clips);
                     break;
                 case PictureCommand.Symbols symbols:
                     foreach (var position in symbols.Positions)
@@ -70,12 +74,12 @@ internal sealed class PixelImage
                         var moved = Affine2D.Translation(position.X, position.Y).Then(place);
                         if (symbols.FillColor is { } color)
                         {
-                            Paint(PixelShape.OfFill(symbols.Symbol), color, moved, clips);
+                            Paint(PixelShape.OfFill(symbols.Symbol, moved), color, moved, clips);
                         }
 
                         if (symbols.Outline is { } pen)
                         {
-                            Paint(PixelShape.OfStroke(symbols.Symbol, pen), pen.Color, moved, clips);
+                            Paint(PixelShape.OfStroke(symbols.Symbol, pen, moved), pen.Color, moved, clips);
                         }
                     }
 

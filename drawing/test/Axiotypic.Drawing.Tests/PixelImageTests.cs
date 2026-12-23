@@ -15,6 +15,7 @@ public class PixelImageTests
     private static readonly double[] s_scales = [1, 2];
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void APictureLooksTheSameAtTwoScales()
     {
         // Every kind of step is here, some of them inside a turned and clipped picture.
@@ -88,6 +89,44 @@ public class PixelImageTests
         AssertPlaced(builder => builder.FillPath(cubic.Build(), Colors.Black), 1200, new(40, 38));
     }
 
+    [Fact]
+    public void ACurveIsFollowedHoweverLargeItIs()
+    {
+        // The page shows only the tip of the curve y = 4 + x²/4, which is 256 wide. The whole of pixel (3, 8) is inside.
+        var page = new SizeD(8, 10);
+        var curve = new PathBuilder();
+        curve.MoveTo(new(-128, 4100));
+        curve.QuadraticTo(new(0, -4092), new(128, 4100));
+        var direct = new PictureBuilder(page);
+        direct.FillPath(curve.Build(), Colors.Black);
+
+        // The same curve, a thousand times smaller in its own picture.
+        var small = new PathBuilder();
+        small.MoveTo(new(-0.128, 4.1));
+        small.QuadraticTo(new(0, -4.092), new(0.128, 4.1));
+        var inner = Build(builder => builder.FillPath(small.Build(), Colors.Black));
+        var enlarged = new PictureBuilder(page);
+        enlarged.DrawPicture(inner, Affine2D.Scaling(1000));
+
+        Assert.All([direct, enlarged], builder =>
+        {
+            var image = PixelImage.Render(builder.Build(), 1);
+            Assert.Equal(1, image[3, 8].W);
+            Assert.Equal(0, image[3, 5].W);
+        });
+    }
+
+    [Fact]
+    public void ACurveTooLargeToFollowIsRejected()
+    {
+        var curve = new PathBuilder();
+        curve.MoveTo(new(0, 0));
+        curve.QuadraticTo(new(1e9, 1e9), new(0, 1));
+        var picture = Build(builder => builder.FillPath(curve.Build(), Colors.Black));
+
+        Assert.Throws<InvalidOperationException>(() => PixelImage.Render(picture, 1));
+    }
+
     [Theory]
     [InlineData(LineCap.Butt, 0)]
     [InlineData(LineCap.Round, Math.PI * 4)]
@@ -146,6 +185,49 @@ public class PixelImageTests
             builder => builder.DrawPath(Closed([new(20, 20), new(40, 20), new(40, 40), new(20, 40)]), pen),
             1024 + (4 * corner),
             new(30, 30));
+    }
+
+    [Fact]
+    public void ACornerNextToACurveUsesTheDirectionOfTheCurve()
+    {
+        // The curve leaves the corner at (30, 20) toward (20, 25), and that makes the corner too sharp for a miter. The
+        // same curve in two halves must look the same, as must the whole path drawn backward.
+        var pen = new Pen(Colors.Black, 8);
+        var whole = new PathBuilder();
+        whole.MoveTo(new(10, 20));
+        whole.LineTo(new(30, 20));
+        whole.QuadraticTo(new(20, 25), new(30, 65));
+        var halves = new PathBuilder();
+        halves.MoveTo(new(10, 20));
+        halves.LineTo(new(30, 20));
+        halves.QuadraticTo(new(25, 22.5), new(25, 33.75));
+        halves.QuadraticTo(new(25, 45), new(30, 65));
+        var backward = new PathBuilder();
+        backward.MoveTo(new(30, 65));
+        backward.QuadraticTo(new(20, 25), new(30, 20));
+        backward.LineTo(new(10, 20));
+
+        Assert.All([whole, halves, backward], path =>
+        {
+            var image = PixelImage.Render(Build(builder => builder.DrawPath(path.Build(), pen)), 1);
+            Assert.Equal(0, image[38, 17].W);
+            Assert.Equal(1, image[28, 18].W);
+        });
+    }
+
+    [Fact]
+    public void ACapUsesTheDirectionOfItsCurve()
+    {
+        // The curve starts straight up, so its square cap is a level bar below the start.
+        var curve = new PathBuilder();
+        curve.MoveTo(new(30, 40));
+        curve.QuadraticTo(new(30, 30), new(40, 30));
+
+        var image = PixelImage.Render(
+            Build(builder => builder.DrawPath(curve.Build(), new(Colors.Black, 16) { Cap = LineCap.Square })), 1);
+
+        Assert.All([22, 30, 37], x => Assert.Equal((1f, 0f), (image[x, 47].W, image[x, 48].W)));
+        Assert.All([22, 30, 37], y => Assert.Equal((1f, 0f), (image[47, y].W, image[48, y].W)));
     }
 
     [Theory]
@@ -231,6 +313,17 @@ public class PixelImageTests
             4 * 80,
             new(35, 30));
 
+        // The same holds for a last dash that ends exactly where the first one starts, unless the gap has no length.
+        Assert.Equal(1, Corner([8, 4]));
+        Assert.Equal(0, Corner([16, 0]));
+
+        static float Corner(double[] dashes)
+        {
+            var square = Closed([new(10, 10), new(30, 10), new(30, 30), new(10, 30)]);
+            var pen = new Pen(Colors.Black, 4) { Dashes = [.. dashes] };
+            return PixelImage.Render(Build(builder => builder.DrawPath(square, pen)), 1)[9, 9].W;
+        }
+
         static void Draw(PictureBuilder builder, double[] dashes, double phase)
         {
             builder.DrawLine(
@@ -283,6 +376,16 @@ public class PixelImageTests
     }
 
     [Fact]
+    public void AnOddPatternTooLongToRepeatIsRejected()
+    {
+        // The pen accepts this length, but two rounds of the pattern are more than a double can hold.
+        var pen = new Pen(Colors.Black, 4) { Dashes = [1e308], DashPhase = -1 };
+        var picture = Build(builder => builder.DrawLine(new(10, 30), new(16, 30), pen));
+
+        Assert.Throws<InvalidOperationException>(() => PixelImage.Render(picture, 1));
+    }
+
+    [Fact]
     public void ADashWithNoLengthTurnsWithItsLine()
     {
         // The first dash is on a line at 45 degrees and the last one on a level line, so only the first is a diamond.
@@ -319,6 +422,29 @@ public class PixelImageTests
         var clipped = Build(builder => builder.DrawPicture(square, Affine2D.Identity, new(5, 0, 30, 30)));
         AssertPlaced(
             builder => builder.DrawPicture(clipped, turn, new(0, 0, 30, 8)), 120, turn.Transform(new PointD(12.5, 4)));
+    }
+
+    [Fact]
+    public void PicturesNestedTooDeepAreRejected()
+    {
+        var picture = Build(builder => builder.FillRectangle(new(0, 0, 1, 1), Colors.Red));
+        for (var i = 0; i < 200_000; i++)
+        {
+            var inner = picture;
+            picture = Build(builder => builder.DrawPicture(inner, Affine2D.Identity));
+        }
+
+        Assert.Throws<InsufficientExecutionStackException>(() => PixelImage.Render(picture, 1));
+    }
+
+    [Theory]
+    [InlineData(65_536, 65_536)]
+    [InlineData(1e10, 1)]
+    public void APageWithTooManyPixelsIsRejected(double width, double height)
+    {
+        var picture = new PictureBuilder(new(width, height)).Build();
+
+        Assert.Throws<OverflowException>(() => PixelImage.Render(picture, 1));
     }
 
     [Fact]

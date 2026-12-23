@@ -6,28 +6,37 @@ namespace Axiotypic.Drawing.Tests;
 /// <summary>The area that a fill or a stroke covers, in the coordinates of its path.</summary>
 internal abstract class PixelShape
 {
-    // On a curve 100 units long, the straight lines stay within about 0.01 units of it.
-    private const int LinesPerCurve = 32;
+    // The straight lines stay this close to their curve, in pixels. The points that the renderer tests are 1/8 apart.
+    private const double Tolerance = 0.01;
+
+    // Enough for a curve about four million pixels across.
+    private const double MostLinesPerCurve = 10_000;
 
     /// <summary>Gets a rectangle around the area, or no value for an empty one.</summary>
     internal abstract RectD? Bounds { get; }
 
-    internal static PixelShape OfFill(Path2D path)
+    /// <param name="path">The path.</param>
+    /// <param name="place">The transform from the path to pixels, which decides how closely to follow a curve.</param>
+    internal static PixelShape OfFill(Path2D path, Affine2D place)
     {
-        return new FillShape(path);
+        return new FillShape(path, place);
     }
 
-    internal static PixelShape OfStroke(Path2D path, Pen pen)
+    /// <param name="path">The path.</param>
+    /// <param name="pen">The pen.</param>
+    /// <param name="place">The transform from the path to pixels, which decides how closely to follow a curve.</param>
+    internal static PixelShape OfStroke(Path2D path, Pen pen, Affine2D place)
     {
-        return new StrokeShape(path, pen);
+        return new StrokeShape(path, pen, place);
     }
 
     internal abstract bool Covers(PointD point);
 
     /// <summary>Turns every contour into straight lines.</summary>
     /// <param name="path">The path.</param>
+    /// <param name="place">The transform from the path to pixels.</param>
     /// <param name="sliver">The distance up to which two neighboring points count as one.</param>
-    private static List<Contour> Flatten(Path2D path, double sliver)
+    private static List<Contour> Flatten(Path2D path, Affine2D place, double sliver)
     {
         var contours = new List<Contour>();
         var points = path.Points;
@@ -44,11 +53,11 @@ internal abstract class PixelShape
                     points = points[1..];
                     break;
                 case PathCommand.Quadratic:
-                    AddCurve(contours[^1], [contours[^1].End, points[0], points[1]]);
+                    contours[^1].AddCurve([contours[^1].End, points[0], points[1]], place);
                     points = points[2..];
                     break;
                 case PathCommand.Cubic:
-                    AddCurve(contours[^1], [contours[^1].End, points[0], points[1], points[2]]);
+                    contours[^1].AddCurve([contours[^1].End, points[0], points[1], points[2]], place);
                     points = points[3..];
                     break;
                 case PathCommand.Close:
@@ -60,22 +69,6 @@ internal abstract class PixelShape
         }
 
         return contours;
-
-        static void AddCurve(Contour contour, PointD[] controls)
-        {
-            for (var line = 1; line <= LinesPerCurve; line++)
-            {
-                // De Casteljau's method. Mix neighbors until one point is left.
-                var t = (double)line / LinesPerCurve;
-                var mixed = controls;
-                while (mixed.Length > 1)
-                {
-                    mixed = [.. mixed.Zip(mixed.Skip(1), (from, to) => from + ((to - from) * t))];
-                }
-
-                contour.Add(mixed[0], isCorner: line == LinesPerCurve);
-            }
-        }
     }
 
     /// <summary>Counts the edges of a polygon that cross a line from a point to the right.</summary>
@@ -111,39 +104,88 @@ internal abstract class PixelShape
                 new(all.Max(point => point.X), all.Max(point => point.Y)));
     }
 
+    /// <summary>A point between two lines of a contour.</summary>
+    /// <param name="Point">The position.</param>
+    /// <param name="IsCorner">Whether the path has a point here. The others are inside a curve.</param>
+    /// <param name="Before">The direction in which a curve arrives, or no value after a straight line.</param>
+    /// <param name="After">The direction in which a curve leaves, or no value before a straight line.</param>
+    private sealed record Node(PointD Point, bool IsCorner, VectorD? Before = null, VectorD? After = null);
+
     /// <summary>One contour as straight lines. No two neighboring points are within a sliver of each other.</summary>
     private sealed class Contour(PointD start, double sliver)
     {
-        internal List<PointD> Points { get; } = [start];
-
-        /// <summary>Gets whether each point is a corner. The others are inside a curve.</summary>
-        internal List<bool> Corners { get; } = [true];
+        internal List<Node> Nodes { get; } = [new(start, IsCorner: true)];
 
         internal bool IsClosed { get; private set; }
 
-        internal PointD End => Points[^1];
+        internal PointD End => Nodes[^1].Point;
 
         internal void Add(PointD point, bool isCorner)
         {
             if ((point - End).Length <= sliver)
             {
-                Corners[^1] |= isCorner;
+                Nodes[^1] = Nodes[^1] with { IsCorner = Nodes[^1].IsCorner || isCorner };
                 return;
             }
 
-            Points.Add(point);
-            Corners.Add(isCorner);
+            Nodes.Add(new(point, isCorner));
+        }
+
+        internal void AddCurve(PointD[] controls, Affine2D place)
+        {
+            // With one line, a curve of degree n strays from it by at most n(n - 1)/8 of its largest second difference.
+            // Twice as many lines stray by a quarter of that.
+            var degree = controls.Length - 1;
+            var bend = Enumerable.Range(1, degree - 1).Max(i =>
+                place.Transform((controls[i + 1] - controls[i]) - (controls[i] - controls[i - 1])).Length);
+            var lines = Math.Max(1, Math.Ceiling(Math.Sqrt(degree * (degree - 1) / 8.0 * bend / Tolerance)));
+            if (!(lines <= MostLinesPerCurve))
+            {
+                throw new InvalidOperationException($"A curve needs more than {MostLinesPerCurve} lines.");
+            }
+
+            var first = Nodes.Count;
+            for (var line = 1; line <= lines; line++)
+            {
+                // De Casteljau's method. Mix neighbors until one point is left.
+                var t = line / lines;
+                var mixed = controls;
+                while (mixed.Length > 1)
+                {
+                    mixed = [.. mixed.Zip(mixed.Skip(1), (from, to) => from + ((to - from) * t))];
+                }
+
+                Add(mixed[0], isCorner: line == lines);
+            }
+
+            if (Nodes.Count > first)
+            {
+                // The lines only come close to the direction of the curve at its ends. A join or a cap needs the exact one.
+                Nodes[first - 1] = Nodes[first - 1] with { After = Leaving(controls) };
+                Nodes[^1] = Nodes[^1] with { Before = -Leaving([.. controls.Reverse()]) };
+            }
         }
 
         internal void Close()
         {
             IsClosed = true;
-            while (Points.Count > 1 && (End - Points[0]).Length <= sliver)
+            while (Nodes.Count > 1 && (End - Nodes[0].Point).Length <= sliver)
             {
-                Points.RemoveAt(Points.Count - 1);
-                Corners.RemoveAt(Corners.Count - 1);
+                Nodes[0] = Nodes[0] with { Before = Nodes[0].Before ?? Nodes[^1].Before };
+                Nodes.RemoveAt(Nodes.Count - 1);
             }
         }
+
+        /// <summary>Gets the direction from the first control point to the next one in another place.</summary>
+        private VectorD Leaving(PointD[] controls)
+        {
+            return Direction(controls[0], controls.Skip(1).First(point => (point - controls[0]).Length > sliver));
+        }
+    }
+
+    private static VectorD Direction(PointD from, PointD to)
+    {
+        return (to - from) * (1 / (to - from).Length);
     }
 
     private sealed class FillShape : PixelShape
@@ -151,9 +193,9 @@ internal abstract class PixelShape
         private readonly PointD[][] _contours;
         private readonly FillRule _rule;
 
-        internal FillShape(Path2D path)
+        internal FillShape(Path2D path, Affine2D place)
         {
-            _contours = [.. Flatten(path, sliver: 0).Select(contour => contour.Points.ToArray())];
+            _contours = [.. Flatten(path, place, sliver: 0).Select(contour => contour.Nodes.Select(node => node.Point).ToArray())];
             _rule = path.FillRule;
             Bounds = Around(_contours.SelectMany(points => points));
         }
@@ -180,35 +222,42 @@ internal abstract class PixelShape
         // A pattern that repeats more often than this in one contour takes too long to draw, or never ends.
         private const int MostRepeats = 10_000;
 
-        private readonly List<PointD[]> _polygons = [];
+        private readonly List<(PointD[] Corners, RectD Bounds)> _polygons = [];
         private readonly Pen _pen;
         private readonly double _half;
 
         // Lengths up to this are rounding errors. It is far too small to see.
         private readonly double _sliver;
 
-        internal StrokeShape(Path2D path, Pen pen)
+        // The largest angle between two sides of a round join or cap.
+        private readonly double _fanStep;
+
+        internal StrokeShape(Path2D path, Pen pen, Affine2D place)
         {
             _pen = pen;
             _half = pen.Width / 2;
             _sliver = pen.Width * 1e-6;
-            foreach (var contour in Flatten(path, _sliver))
+
+            // A side that spans an angle a of a circle of radius r strays from it by about ra²/8.
+            var (across, down) = (place.Transform(new VectorD(_half, 0)).Length, place.Transform(new VectorD(0, _half)).Length);
+            _fanStep = Math.Min(0.1, Math.Sqrt(8 * Tolerance / Math.Max(across + down, double.Epsilon)));
+            foreach (var contour in Flatten(path, place, _sliver))
             {
                 if (!pen.Dashes.IsEmpty)
                 {
                     AddDashes(contour);
                 }
-                else if (contour.Points.Count == 1)
+                else if (contour.Nodes.Count == 1)
                 {
-                    AddDot(contour.Points[0], new(1, 0));
+                    AddDot(contour.Nodes[0].Point, new(1, 0));
                 }
                 else
                 {
-                    AddLine(contour.Points, contour.Corners, contour.IsClosed);
+                    AddLine(contour.Nodes, contour.IsClosed);
                 }
             }
 
-            Bounds = Around(_polygons.SelectMany(polygon => polygon));
+            Bounds = Around(_polygons.SelectMany(polygon => polygon.Corners));
         }
 
         internal override RectD? Bounds { get; }
@@ -216,7 +265,10 @@ internal abstract class PixelShape
         internal override bool Covers(PointD point)
         {
             // A polygon with no area covers nothing, such as the join of two lines that go straight on.
-            return _polygons.Exists(polygon => CountCrossings(polygon, point).Turns != 0);
+            // Most polygons are nowhere near the point, so look at their bounds first.
+            return _polygons.Exists(polygon => point.X >= polygon.Bounds.X && point.X <= polygon.Bounds.Right
+                && point.Y >= polygon.Bounds.Y && point.Y <= polygon.Bounds.Bottom
+                && CountCrossings(polygon.Corners, point).Turns != 0);
         }
 
         private static double Cross(VectorD a, VectorD b)
@@ -224,9 +276,9 @@ internal abstract class PixelShape
             return (a.X * b.Y) - (a.Y * b.X);
         }
 
-        private static VectorD Direction(PointD from, PointD to)
+        private void AddPolygon(PointD[] corners)
         {
-            return (to - from) * (1 / (to - from).Length);
+            _polygons.Add((corners, Around(corners)!.Value));
         }
 
         /// <summary>Gets the vector from the middle of the stroke to one of its edges.</summary>
@@ -235,24 +287,44 @@ internal abstract class PixelShape
             return new(-direction.Y * _half, direction.X * _half);
         }
 
-        private void AddLine(List<PointD> points, List<bool> corners, bool isClosed)
+        private void AddLine(List<Node> nodes, bool isClosed)
         {
-            var count = points.Count;
-            for (var i = 0; i < (isClosed ? count : count - 1); i++)
+            var count = nodes.Count;
+            var directions = Enumerable.Range(0, isClosed ? count : count - 1)
+                .Select(i => Direction(nodes[i].Point, nodes[(i + 1) % count].Point)).ToArray();
+            for (var i = 0; i < count; i++)
             {
-                var (start, end) = (points[i], points[(i + 1) % count]);
-                var direction = Direction(start, end);
-                AddBar(start, end, direction);
-                if (isClosed || i > 0)
+                var node = nodes[i];
+                VectorD? before = i > 0 ? directions[i - 1] : isClosed ? directions[^1] : null;
+                VectorD? after = i < directions.Length ? directions[i] : null;
+                var (arriving, leaving) = (node.Before ?? before, node.After ?? after);
+                if (after is { } next)
                 {
-                    AddJoin(start, Direction(points[(i + count - 1) % count], start), direction, corners[i]);
+                    AddBar(node.Point, nodes[(i + 1) % count].Point, next);
+                    AddTurn(node.Point, leaving!.Value, next);
                 }
-            }
 
-            if (!isClosed)
-            {
-                AddCap(points[0], -Direction(points[0], points[1]));
-                AddCap(points[^1], Direction(points[^2], points[^1]));
+                if (before is { } last)
+                {
+                    AddTurn(node.Point, last, arriving!.Value);
+                }
+
+                if (before is null)
+                {
+                    AddCap(node.Point, -leaving!.Value);
+                }
+                else if (after is null)
+                {
+                    AddCap(node.Point, arriving!.Value);
+                }
+                else if (node.IsCorner)
+                {
+                    AddJoin(node.Point, arriving!.Value, leaving!.Value);
+                }
+                else
+                {
+                    AddTurn(node.Point, arriving!.Value, leaving!.Value);
+                }
             }
         }
 
@@ -261,27 +333,36 @@ internal abstract class PixelShape
             var across = Across(direction);
 
             // The joins and caps have corners at the start and end, so the bar has them too. See CountCrossings.
-            _polygons.Add([start + across, end + across, end, end - across, start - across, start]);
+            AddPolygon([start + across, end + across, end, end - across, start - across, start]);
         }
 
-        private void AddJoin(PointD corner, VectorD before, VectorD after, bool isCorner)
+        private void AddJoin(PointD corner, VectorD before, VectorD after)
         {
+            if (_pen.Join == LineJoin.Round)
+            {
+                AddTurn(corner, before, after);
+                return;
+            }
+
             // The gap is on the side that the path turns away from.
             var side = Cross(before, after) > 0 ? -1 : 1;
             var (first, second) = (Across(before) * side, Across(after) * side);
             var cosine = (before.X * after.X) + (before.Y * after.Y);
-
-            // Inside a curve there is no join. The edge of the stroke turns with the path, as it does in a round join.
-            if (!isCorner || _pen.Join == LineJoin.Round)
-            {
-                AddFan(corner, first, Math.Acos(Math.Clamp(cosine, -1, 1)) * -side);
-                return;
-            }
-
             var miter = 1 / Math.Sqrt(Math.Max(0, (1 + cosine) / 2));
-            _polygons.Add(_pen.Join == LineJoin.Miter && miter <= _pen.MiterLimit
+            AddPolygon(_pen.Join == LineJoin.Miter && miter <= _pen.MiterLimit
                 ? [corner, corner + first, corner + ((first + second) * (1 / (1 + cosine))), corner + second]
                 : [corner, corner + first, corner + second]);
+        }
+
+        /// <summary>Lets the edge of the stroke turn with the path, as it does inside a curve and in a round join.</summary>
+        private void AddTurn(PointD center, VectorD before, VectorD after)
+        {
+            if (before != after)
+            {
+                var side = Cross(before, after) > 0 ? -1 : 1;
+                var cosine = (before.X * after.X) + (before.Y * after.Y);
+                AddFan(center, Across(before) * side, Math.Acos(Math.Clamp(cosine, -1, 1)) * -side);
+            }
         }
 
         private void AddCap(PointD end, VectorD outward)
@@ -299,9 +380,8 @@ internal abstract class PixelShape
         /// <summary>Adds the part of a disc that an edge sweeps when it turns by an angle of up to half a turn.</summary>
         private void AddFan(PointD center, VectorD edge, double angle)
         {
-            // The straight sides stay within 1/800 of the radius of the disc.
-            var steps = 1 + (int)(Math.Abs(angle) * 10);
-            _polygons.Add([center, .. Enumerable.Range(0, steps + 1).Select(step =>
+            var steps = 1 + (int)(Math.Abs(angle) / _fanStep);
+            AddPolygon([center, .. Enumerable.Range(0, steps + 1).Select(step =>
             {
                 var (sin, cos) = Math.SinCos(angle * step / steps);
                 return center + new VectorD((edge.X * cos) - (edge.Y * sin), (edge.X * sin) + (edge.Y * cos));
@@ -320,6 +400,11 @@ internal abstract class PixelShape
             // An odd pattern repeats after two rounds, because dashes and gaps change places.
             var pattern = _pen.Dashes.Length % 2 == 0 ? _pen.Dashes : [.. _pen.Dashes, .. _pen.Dashes];
             var total = pattern.Sum();
+            if (!double.IsFinite(total))
+            {
+                throw new InvalidOperationException("The dashes are too long to add up.");
+            }
+
             var left = _pen.DashPhase % total;
             left += left < 0 ? total : 0;
             var index = 0;
@@ -331,52 +416,54 @@ internal abstract class PixelShape
 
             left = pattern[index] - Math.Max(left, 0);
             var startsWithDash = index % 2 == 0;
-            var count = contour.Points.Count;
+            var nodes = contour.Nodes;
+            var count = nodes.Count;
             if (count == 1)
             {
                 if (startsWithDash)
                 {
-                    AddDot(contour.Points[0], new(1, 0));
+                    AddDot(nodes[0].Point, new(1, 0));
                 }
 
                 return;
             }
 
             var sides = contour.IsClosed ? count : count - 1;
-            var around = Enumerable.Range(0, sides).Sum(i => (contour.Points[(i + 1) % count] - contour.Points[i]).Length);
+            var around = Enumerable.Range(0, sides).Sum(i => (nodes[(i + 1) % count].Point - nodes[i].Point).Length);
             if (around / total > MostRepeats)
             {
                 throw new InvalidOperationException($"The dashes repeat more than {MostRepeats} times in one contour.");
             }
 
-            var dashes = new List<(List<PointD> Points, List<bool> Corners, VectorD End)>();
-            var dash = new List<PointD> { contour.Points[0] };
-            var corners = new List<bool> { true };
+            var dashes = new List<(List<Node> Nodes, VectorD End)>();
+            var dash = new List<Node> { nodes[0] };
             var direction = new VectorD(1, 0);
             for (var i = 0; i < sides; i++)
             {
-                var (start, end) = (contour.Points[i], contour.Points[(i + 1) % count]);
-                var length = (end - start).Length;
+                var (start, end) = (nodes[i], nodes[(i + 1) % count]);
+                var length = (end.Point - start.Point).Length;
                 var done = 0.0;
-                direction = Direction(start, end);
+                direction = Direction(start.Point, end.Point);
                 while (done < length && left <= length - done + _sliver)
                 {
                     // Rounding can put the end of a dash or gap just before or after the end of the line.
                     done = left < length - done - _sliver ? done + left : length;
-                    var at = done < length ? start + (direction * done) : end;
+                    var at = done < length ? new(start.Point + (direction * done), IsCorner: true) : end;
                     EndDash(at);
                     index = (index + 1) % pattern.Length;
                     left = pattern[index];
-                    (dash, corners) = ([at], [true]);
+                    dash = [at];
                 }
 
                 left -= length - done;
-                Extend(end, contour.Corners[(i + 1) % count]);
+                Extend(end);
             }
 
-            // A dash that starts exactly at the end of the contour is not part of it.
-            var endsWithDash = dash.Count > 1 && index % 2 == 0;
-            if (endsWithDash)
+            // A dash that starts exactly at the end of the contour is not part of it. A gap that starts there follows a
+            // dash that ends there. With no length the gap is already over, and Chromium leaves the two dashes apart.
+            var isInDash = index % 2 == 0;
+            var endsWithDash = isInDash ? dash.Count > 1 : dash.Count == 1 && left > _sliver;
+            if (isInDash && endsWithDash)
             {
                 EndDash(dash[^1]);
             }
@@ -384,47 +471,44 @@ internal abstract class PixelShape
             if (contour.IsClosed && startsWithDash && endsWithDash)
             {
                 // The last dash runs on into the first one, as it does in Chromium.
-                var (points, flags, _) = dashes[^1];
+                var last = dashes[^1].Nodes;
                 dashes.RemoveAt(dashes.Count - 1);
                 if (dashes.Count == 0)
                 {
-                    AddLine(contour.Points, contour.Corners, isClosed: true);
+                    AddLine(nodes, isClosed: true);
                     return;
                 }
 
-                dashes[0] = ([.. points, .. dashes[0].Points.Skip(1)],
-                    [.. flags.SkipLast(1), contour.Corners[0], .. dashes[0].Corners.Skip(1)],
-                    dashes[0].End);
+                dashes[0] = ([.. last, .. dashes[0].Nodes.Skip(1)], dashes[0].End);
             }
 
-            foreach (var (points, flags, end) in dashes)
+            foreach (var (parts, end) in dashes)
             {
-                if (points.Count == 1)
+                if (parts.Count == 1)
                 {
-                    AddDot(points[0], end);
+                    AddDot(parts[0].Point, end);
                 }
                 else
                 {
-                    AddLine(points, flags, isClosed: false);
+                    AddLine(parts, isClosed: false);
                 }
             }
 
-            void Extend(PointD point, bool isCorner)
+            void Extend(Node node)
             {
-                if (point != dash[^1])
+                if (node.Point != dash[^1].Point)
                 {
-                    dash.Add(point);
-                    corners.Add(isCorner);
+                    dash.Add(node);
                 }
             }
 
-            void EndDash(PointD point)
+            void EndDash(Node node)
             {
                 // Every second length is a gap.
                 if (index % 2 == 0)
                 {
-                    Extend(point, isCorner: true);
-                    dashes.Add((dash, corners, direction));
+                    Extend(node);
+                    dashes.Add((dash, direction));
                 }
             }
         }
