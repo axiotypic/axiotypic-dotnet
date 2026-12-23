@@ -166,7 +166,7 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
 
         // Stopping gives the lease up, so that another instance can take it without waiting for it to expire. The SDK
         // does not always wait for the release when it stops.
-        await TestHost.WaitUntilAsync(() => LeaseOwner() is null);
+        await TestHost.WaitUntilAsync(() => Lease()["Owner"] is null);
     }
 
     [Fact]
