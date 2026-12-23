@@ -45,7 +45,7 @@ public static partial class SpanPrimitives
     {
         if (span.Length < 2)
         {
-            NumericsArgumentException.Throw();
+            NumericsArgumentException.Throw("A sample variance needs at least two values.");
         }
 
         return GetVariance<T, TResult>(span, mean, span.Length - 1);

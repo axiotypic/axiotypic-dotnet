@@ -33,7 +33,7 @@ public static partial class SpanPrimitives
     {
         if (span.Length < 2)
         {
-            NumericsArgumentException.Throw();
+            NumericsArgumentException.Throw("A sample standard deviation needs at least two values.");
         }
 
         return NumericsNumberHelper.IsComputedInDouble<TResult>()

@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
 
@@ -139,11 +138,11 @@ public static class Resampler
             var result = method switch
             {
                 ResamplingMethod.Mean => SpanPrimitives.Mean(span),
-                ResamplingMethod.Min => TensorPrimitives.Min(span),
-                ResamplingMethod.Max => TensorPrimitives.Max(span),
+                ResamplingMethod.Min => ElementwiseKernels.Min(span),
+                ResamplingMethod.Max => ElementwiseKernels.Max(span),
                 ResamplingMethod.First => span[0],
                 ResamplingMethod.Last => span[^1],
-                ResamplingMethod.Sum => TensorPrimitives.Sum(span),
+                ResamplingMethod.Sum => ElementwiseKernels.Sum(span),
                 _ => throw new NotSupportedException($"Unsupported method: {method}"),
             };
 

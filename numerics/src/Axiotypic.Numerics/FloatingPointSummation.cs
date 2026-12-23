@@ -14,14 +14,14 @@ internal struct FloatingPointSummation<T> where T : struct, IFloatingPointIeee75
     private T _sum;
     private T _correction;
 
-    public FloatingPointSummation(SummationCompensation method)
+    public FloatingPointSummation(SummationCompensation summation)
     {
-        if ((uint)method > (uint)SummationCompensation.KahanBabushkaNeumaier)
+        if ((uint)summation > (uint)SummationCompensation.KahanBabushkaNeumaier)
         {
-            throw new ArgumentOutOfRangeException(nameof(method));
+            throw new ArgumentOutOfRangeException(nameof(summation), summation, "The summation method is unknown.");
         }
-        _method = method;
-        _partials = method == SummationCompensation.Pairwise ? new T[64] : null;
+        _method = summation;
+        _partials = summation == SummationCompensation.Pairwise ? new T[64] : null;
         _count = 0;
         _sum = T.Zero;
         _correction = T.Zero;
@@ -35,6 +35,7 @@ internal struct FloatingPointSummation<T> where T : struct, IFloatingPointIeee75
             {
                 throw new OverflowException("The sequence contains too many values.");
             }
+            _sum = checked(_sum + value);
             var occupied = _count;
             var level = 0;
             while ((occupied & 1) != 0)
@@ -92,6 +93,8 @@ internal struct FloatingPointSummation<T> where T : struct, IFloatingPointIeee75
                 result = checked(result + _partials[level]);
             }
         }
-        return result;
+        // Two blocks can overflow in opposite directions, and their sum is NaN, which can mean that a value is
+        // missing. Finite values added one at a time never give NaN.
+        return T.IsFinite(result) ? result : _sum;
     }
 }

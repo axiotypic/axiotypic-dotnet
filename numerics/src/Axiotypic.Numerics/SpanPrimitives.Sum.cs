@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
@@ -145,7 +144,7 @@ public static partial class SpanPrimitives
     {
         if (summation == SummationCompensation.None && typeof(T) == typeof(TResult))
         {
-            return TResult.CreateChecked(TensorPrimitives.Sum(span));
+            return TResult.CreateChecked(ElementwiseKernels.Sum(span));
         }
         var accumulator = new FloatingPointSummation<TResult>(summation);
         foreach (var value in span)
