@@ -61,8 +61,10 @@ the element type reports as `IsNaN`, which covers floating NaN and the NA of `Na
 `NaValue<T>` is not a numeric type, so it has no mode here. Other values are compared with
 `EqualityComparer<T>.Default`. For tied final frequencies, the first value to reach that frequency wins.
 The result is converted only after the mode is chosen. The input is read at most once, stopping at the
-first missing value, and the count map uses memory proportional to its distinct values. The map uses the
-type's own hash codes, so many distinct values chosen to collide make mode take quadratic time.
+first missing value, and the count map uses memory proportional to its distinct values. Above 1,000
+distinct values the map uses hash codes with random keys, so values chosen to share a hash code cannot make mode take
+quadratic time. That does not hold for `BigInteger`, `Complex` or a number type of your own, which keep their own hash
+codes.
 
 Sample variance requires at least two values and divides the sum of squared deviations by `n - 1`.
 Population variance requires at least one value and divides by `n`. Both use a supplied mean as the
