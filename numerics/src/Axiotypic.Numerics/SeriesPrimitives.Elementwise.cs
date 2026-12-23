@@ -44,6 +44,24 @@ public static partial class SeriesPrimitives
         return new Series<T>(result, x.Name);
     }
 
+    /// <summary>
+    /// Applies a function to one value at a time. It is for a function that TensorPrimitives computes less accurately
+    /// than the type does.
+    /// </summary>
+    private static Series<T> MapEach<T>(IReadOnlySeries<T> x, Func<T, T> function)
+        where T : IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(x);
+        var values = x.AsReadOnlySpan();
+        var result = new T[values.Length];
+        for (var i = 0; i < result.Length; i++)
+        {
+            result[i] = function(values[i]);
+        }
+
+        return new Series<T>(result, x.Name);
+    }
+
     private static Series<bool> Compare<T, TOperation>(IReadOnlySeries<T> x, IReadOnlySeries<T> y)
         where T : IComparisonOperators<T, T, bool>, IEquatable<T>
         where TOperation : ComparisonKernels.IComparison
