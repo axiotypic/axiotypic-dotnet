@@ -16,9 +16,9 @@ dotnet run --file docs/plotting-contracts/Check.cs
 ```
 
 This compiles every C# and F# example on the [typography](../typography.md), [drawing](../drawing.md) and
-[plotting](../plotting-api.md) pages, and each call in the table of
-[typed input paths](../plotting-api.md#typed-input-paths). It reads the code from the pages. An error names the
-page and line. CI runs the same script.
+[plotting](../plotting-api.md) pages and in the [Plot README](../../plot/src/Axiotypic.Plot/README.md). It also
+compiles each call in the table of [typed input paths](../plotting-api.md#typed-input-paths). It reads the code from the
+pages. An error names the page and line. CI runs the same script.
 
 Open a code block on those pages with `csharp`, `fsharp` or `text` straight after three backticks, at the start of the
 line. The script stops at any other form, so it cannot skip an example unnoticed.
@@ -68,6 +68,18 @@ stubs stay until P9 and P8 add them, as extensions of the real `Column`.
 T7 added `TextStyle.Language`, `TextStyle.Features` and the record `FontFeature`. A language is a BCP 47 tag, and a
 feature is an OpenType tag with a whole number. T7 also added the codes `UnsupportedLanguage`, `UnsupportedFeature` and
 `UnsupportedLookup` to `TextDiagnosticCode`.
+
+`Layer`, `Mark`, `Axis`, `Panel`, `Figure` and `Plot` came with P2, with their F# modules. The members that later changes
+add stay here as extensions of the real types. P2 also added to the approved signatures:
+
+| Addition | Reason |
+| --- | --- |
+| `Layer.Key`, `Panel.Layers` and `Figure.Panels` | The [API page](../plotting-api.md#small-public-surface) asks for read-only access to layers. |
+| `ReplaceLayer` on `Panel` and on `Figure` | It asks for a way to replace a layer by its key. |
+| `Equals` on each of these types and on `Column<T>` | A short call and an explicit composition must give equal figures. |
+| `Panel.create` and `Mark.pointsColumns` in F# | F# cannot pass several layers to `Panel.Create`, and had no way to make a layer of points. |
+
+These are the nine choices that the owner accepted with the first signatures.
 
 | Point | Accepted choice | Reason |
 | --- | --- | --- |

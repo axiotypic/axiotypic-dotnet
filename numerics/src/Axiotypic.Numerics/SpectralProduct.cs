@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using static Axiotypic.Numerics.LeastSquares;
-
 namespace Axiotypic.Numerics;
 
 /// <summary>Compensated projections with a wider exponent range for exceptional rows.</summary>

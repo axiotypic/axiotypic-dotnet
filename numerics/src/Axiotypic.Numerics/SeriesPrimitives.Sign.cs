@@ -23,11 +23,9 @@ public static partial class SeriesPrimitives
     {
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(sign);
-        NumericsArgumentException.ThrowIfNot(x.Length == sign.Length);
-        var result = new T[x.Length];
-        TensorPrimitives.CopySign(x.AsReadOnlySpan(), sign.AsReadOnlySpan(), result);
-        ThrowIfSignNotCopied<T>(result, sign.AsReadOnlySpan());
-        return new Series<T>(result, x.Name);
+        var result = Map(x, sign, TensorPrimitives.CopySign);
+        ThrowIfSignNotCopied(result.AsReadOnlySpan(), sign.AsReadOnlySpan());
+        return result;
     }
 
     // The smallest signed integer has no positive counterpart. TensorPrimitives throws for it only where it does not

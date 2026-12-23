@@ -20,8 +20,8 @@ public sealed class ParametricBootstrapTests
     {
         var token = TestContext.Current.CancellationToken;
         var spec = Example(Response.Gaussian([1, 2, 3, 4, 5, 6]), Offset.Fixed([0, 0, 0, 2, 2, 2]));
-        var full = GeneralizedLinearModel.FitGaussian(spec);
-        var small = GeneralizedLinearModel.FitGaussian(spec.Without(full.Schema.Term("group")));
+        var full = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
+        var small = GeneralizedLinearModel.FitGaussian(spec.Without(full.Schema.Term("group"))).GetFitOrThrow();
         var serial = ParametricBootstrapTest.Compare(small, full, 2048, 213, 1, token);
         var parallel = ParametricBootstrapTest.Compare(small, full, 2048, 213, 4, token);
         Assert.Equal(1.5, serial.Statistic, 12);
@@ -42,8 +42,8 @@ public sealed class ParametricBootstrapTests
         var spec = new RegressionSpec(design, Response.Poisson([11, 22, 12, 17, 27, 16]), Link.Log,
             Offset.LogExposure([1d, 2, 1, 1, 2, 1]));
         var reduced = spec.Without(design.Schema.Term("group"));
-        var small = GeneralizedLinearModel.Fit(reduced);
-        var full = GeneralizedLinearModel.Fit(spec);
+        var small = GeneralizedLinearModel.Fit(reduced).GetFitOrThrow();
+        var full = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
         var test = ParametricBootstrapTest.Compare(small, full, 100, 318, cancellationToken: token);
         Assert.Equal(LikelihoodRatioTest.Compare(small, full).Statistic, test.Statistic);
         Assert.Equal(0, test.Failed);
@@ -55,8 +55,8 @@ public sealed class ParametricBootstrapTests
         // Reconstruct the first replicate from its child stream, including the log exposure.
         var rng = new Philox(((UInt128)0x42535450 << 96) | 318, 0);
         var copy = Response.Poisson(small.FittedValues.ToArray().Select(rng.NextPoisson).ToArray());
-        var a = GeneralizedLinearModel.Fit(reduced.WithResponse(copy));
-        var b = GeneralizedLinearModel.Fit(spec.WithResponse(copy));
+        var a = GeneralizedLinearModel.Fit(reduced.WithResponse(copy)).GetFitOrThrow();
+        var b = GeneralizedLinearModel.Fit(spec.WithResponse(copy)).GetFitOrThrow();
         Assert.Equal(LikelihoodRatioTest.Compare(a, b).Statistic, test.Replicates[0].Statistic);
     }
 
@@ -64,8 +64,8 @@ public sealed class ParametricBootstrapTests
     public void SeparationLeavesFailuresInPlaceAndBoundsTheTailProbability()
     {
         var spec = Example(Response.Bernoulli([0, 1, 0, 1, 0, 1]));
-        var full = GeneralizedLinearModel.Fit(spec);
-        var small = GeneralizedLinearModel.Fit(spec.Without(full.Schema.Term("group")));
+        var full = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(spec.Without(full.Schema.Term("group"))).GetFitOrThrow();
         var result = ParametricBootstrapTest.Compare(small, full, 512, 14,
             cancellationToken: TestContext.Current.CancellationToken);
         // Each three-trial group is constant with probability 1/4. Both must vary for a finite fit.
@@ -82,8 +82,8 @@ public sealed class ParametricBootstrapTests
     public void GroupedTrialsAndTiesAreRetained()
     {
         var spec = Example(Response.Binomial([8, 9, 10, 9, 10, 8], [16, 18, 20, 18, 20, 16]));
-        var full = GeneralizedLinearModel.Fit(spec);
-        var small = GeneralizedLinearModel.Fit(spec.Without(full.Schema.Term("group")));
+        var full = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(spec.Without(full.Schema.Term("group"))).GetFitOrThrow();
         var result = ParametricBootstrapTest.Compare(small, full, 64, 114,
             cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(1, result.PValue);
@@ -107,15 +107,12 @@ public sealed class ParametricBootstrapTests
     {
         var token = TestContext.Current.CancellationToken;
         var spec = Example(Response.Poisson([2, 1, 0, 1, 3, 1]));
-        var full = GeneralizedLinearModel.Fit(spec);
-        var small = GeneralizedLinearModel.Fit(spec.Without(full.Schema.Term("group")));
+        var full = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(spec.Without(full.Schema.Term("group"))).GetFitOrThrow();
         Assert.Throws<ArgumentException>(() => ParametricBootstrapTest.Compare(full, small, 10, 1, cancellationToken: token));
         Assert.Throws<ArgumentOutOfRangeException>(() => ParametricBootstrapTest.Compare(small, full, 0, 1, cancellationToken: token));
         Assert.Throws<OperationCanceledException>(() => ParametricBootstrapTest.Compare(small, full, 10, 1,
             cancellationToken: new CancellationToken(true)));
-        var invalid = spec.WithResponse(Response.Poisson([0, 0, 0, 0, 0, 0]));
-        var failed = GeneralizedLinearModel.Fit(invalid);
-        Assert.Throws<ArgumentException>(() => ParametricBootstrapTest.Compare(small, failed, 10, 1, cancellationToken: token));
         Assert.Throws<ArgumentException>(() => spec.WithResponse(Response.Gaussian([1, 2, 3, 4, 5, 6])));
     }
 }

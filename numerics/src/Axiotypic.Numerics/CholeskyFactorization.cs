@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Numerics.Tensors;
 
@@ -37,34 +38,51 @@ public sealed partial class CholeskyFactorization
                 }
 
                 // A vectorized product has a fixed cost that short rows do not repay.
+                var x = matrix.AsSpan(i * order, j);
+                var y = matrix.AsSpan(j * order, j);
                 if (j < 32)
                 {
-                    for (var k = 0; k < j; k++)
+                    for (var k = 0; k < x.Length; k++)
                     {
-                        sum = Math.FusedMultiplyAdd(-matrix[i * order + k], matrix[j * order + k], sum);
+                        sum = Math.FusedMultiplyAdd(-x[k], y[k], sum);
                     }
                 }
                 else
                 {
-                    sum -= TensorPrimitives.Dot<double>(matrix.AsSpan(i * order, j), matrix.AsSpan(j * order, j));
+                    sum -= TensorPrimitives.Dot<double>(x, y);
                 }
 
                 if (i == j)
                 {
                     if (sum <= 0)
                     {
-                        throw new NumericsArgumentException("The matrix must be positive definite.", nameof(matrix));
+                        ThrowNotPositiveDefinite();
                     }
 
-                    matrix[index] = DenseMatrix.CheckResult(Math.Sqrt(sum));
+                    matrix[index] = Math.Sqrt(sum);
                 }
                 else
                 {
-                    matrix[index] = matrix[j * order + i] = DenseMatrix.CheckResult(sum / matrix[j * order + j]);
+                    matrix[index] = matrix[j * order + i] = CheckEntry(sum / matrix[j * order + j]);
                 }
             }
         }
     }
+
+    // For a positive definite A, Lᵢⱼ² < Aᵢᵢ, so an entry that is not finite shows that A is not one.
+    private static double CheckEntry(double value)
+    {
+        if (!double.IsFinite(value))
+        {
+            ThrowNotPositiveDefinite();
+        }
+
+        return value;
+    }
+
+    [DoesNotReturn]
+    private static void ThrowNotPositiveDefinite() =>
+        throw new NumericsArgumentException("The matrix must be positive definite.", "matrix");
 
     /// <summary>Number of rows and columns in the input.</summary>
     public int Order { get; }
@@ -73,6 +91,7 @@ public sealed partial class CholeskyFactorization
     /// Factors a nonempty square matrix in double precision. Both triangles are read and must agree
     /// exactly after conversion. All entries must be finite and the matrix must be positive definite.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">The matrix does not meet these requirements.</exception>
     public static CholeskyFactorization Create<T>(in ReadOnlyTensorSpan<T> matrix) where T : struct, INumberBase<T>
     {
         var (order, _) = DenseMatrix.Shape(matrix, square: true);
@@ -89,6 +108,7 @@ public sealed partial class CholeskyFactorization
     /// <param name="matrix">A nonempty finite square matrix whose triangles agree exactly after conversion.</param>
     /// <param name="relativeTolerance">A finite threshold in [0, 1). Each selected ratio must exceed it.</param>
     /// <exception cref="NumericsArgumentException">The matrix is invalid or fails the pivot test.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="relativeTolerance"/> is not in [0, 1).</exception>
     public static (CholeskyFactorization Factor, int[] Permutation) CreatePivoted<T>(
         in ReadOnlyTensorSpan<T> matrix, double relativeTolerance) where T : struct, INumberBase<T> =>
         CreatePivoted(matrix, relativeTolerance, CancellationToken.None);
@@ -152,7 +172,7 @@ public sealed partial class CholeskyFactorization
 
             for (var j = 0; j < entries.Length; j++)
             {
-                var entry = DenseMatrix.CheckResult(entries[j] / pivot);
+                var entry = CheckEntry(entries[j] / pivot);
                 entries[j] = entry;
                 ref var residual = ref lower[(i + 1 + j) * (n + 1)];
                 residual = Math.FusedMultiplyAdd(-entry, entry, residual);
@@ -199,6 +219,16 @@ public sealed partial class CholeskyFactorization
         }
     }
 
+    private ReadOnlyTensorSpan<double> FactorView => new(_factor, [Order, Order]);
+
+    private Span<double> CopyRightHandSide(ReadOnlySpan<double> rightHandSide, Span<double> destination)
+    {
+        DenseMatrix.CheckVectors(rightHandSide, Order, destination, Order);
+        var solution = destination[..Order];
+        rightHandSide.CopyTo(solution);
+        return solution;
+    }
+
     /// <summary>Returns a row-major copy of the lower triangular factor.</summary>
     public double[] GetL()
     {
@@ -223,14 +253,12 @@ public sealed partial class CholeskyFactorization
     // the input was normal and every rounded output is finite.
     internal void SolveLower(ReadOnlySpan<double> rightHandSide, Span<double> destination, out bool underflowed)
     {
-        DenseMatrix.CheckVectors(rightHandSide, Order, destination, Order);
-        var solution = destination[..Order];
-        rightHandSide.CopyTo(solution);
-        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
-        Triangular.SubstituteLower(factor, solution, out underflowed);
+        var solution = CopyRightHandSide(rightHandSide, destination);
+        Triangular.SubstituteLower(FactorView, solution, out underflowed);
     }
 
     /// <summary>Solves a system with one right-hand side.</summary>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public double[] Solve(ReadOnlySpan<double> rightHandSide)
     {
         var result = new double[Order];
@@ -245,20 +273,17 @@ public sealed partial class CholeskyFactorization
     public ScaledLinearSolution SolveScaled(ReadOnlySpan<double> rightHandSide)
     {
         var values = new double[Order];
-        DenseMatrix.CheckVectors(rightHandSide, Order, values, Order);
-        rightHandSide.CopyTo(values);
-        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
-        var exponents = Triangular.SubstituteScaled(factor, values);
+        CopyRightHandSide(rightHandSide, values);
+        var exponents = Triangular.SubstituteScaled(FactorView, values);
         return new ScaledLinearSolution(values, exponents);
     }
 
     /// <summary>Writes the solution. The destination may overlap the right-hand side.</summary>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public void Solve(ReadOnlySpan<double> rightHandSide, Span<double> destination)
     {
-        DenseMatrix.CheckVectors(rightHandSide, Order, destination, Order);
-        var solution = destination[..Order];
-        rightHandSide.CopyTo(solution);
-        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
+        var solution = CopyRightHandSide(rightHandSide, destination);
+        var factor = FactorView;
         Triangular.Substitute(factor, solution, Triangle.Lower);
         Triangular.Substitute(factor, solution, Triangle.Upper);
     }
@@ -266,37 +291,34 @@ public sealed partial class CholeskyFactorization
     /// <summary>Solves A X = B with one right-hand side per column, reusing both triangular factors.</summary>
     /// <remarks>Both matrices must have Order rows and the same column count. They may coincide exactly
     /// for an in-place solve. Otherwise their elements must not overlap.</remarks>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public void SolveMany(in ReadOnlyTensorSpan<double> rightHandSide, in TensorSpan<double> destination)
     {
-        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
-        Triangular.SolveBatch(factor, rightHandSide, destination, Triangle.Lower, solveUpper: true);
+        Triangular.SolveBatch(FactorView, rightHandSide, destination, Triangle.Lower, solveUpper: true);
     }
 
     /// <summary>Solves L x = b, or Lᵀ x = b when transposed, directly from the stored factor.</summary>
     /// <remarks>The destination may overlap the right-hand side.</remarks>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public void SolveLower(ReadOnlySpan<double> rightHandSide, Span<double> destination, bool transpose = false)
     {
-        DenseMatrix.CheckVectors(rightHandSide, Order, destination, Order);
-        var solution = destination[..Order];
-        rightHandSide.CopyTo(solution);
-        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
-        Triangular.Substitute(factor, solution, transpose ? Triangle.Upper : Triangle.Lower);
+        var solution = CopyRightHandSide(rightHandSide, destination);
+        Triangular.Substitute(FactorView, solution, transpose ? Triangle.Upper : Triangle.Lower);
     }
 
     /// <summary>Solves L X = B, or Lᵀ X = B when transposed, with one right-hand side per column.</summary>
     /// <remarks>Both matrices must have Order rows and the same column count. They may coincide exactly
     /// for an in-place solve. Otherwise their elements must not overlap.</remarks>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public void SolveLowerMany(in ReadOnlyTensorSpan<double> rightHandSide, in TensorSpan<double> destination,
         bool transpose = false)
     {
-        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
-        Triangular.SolveBatch(factor, rightHandSide, destination, transpose ? Triangle.Upper : Triangle.Lower);
+        Triangular.SolveBatch(FactorView, rightHandSide, destination, transpose ? Triangle.Upper : Triangle.Lower);
     }
 
     // Retain an independent range-loss flag for each in-place projection.
     internal void SolveLowerMany(in TensorSpan<double> columns, Span<bool> underflowed)
     {
-        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
-        Triangular.SolveBatch(factor, columns, columns, Triangle.Lower, underflowed: underflowed);
+        Triangular.SolveBatch(FactorView, columns, columns, Triangle.Lower, underflowed: underflowed);
     }
 }

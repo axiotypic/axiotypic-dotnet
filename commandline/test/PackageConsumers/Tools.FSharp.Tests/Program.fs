@@ -4,11 +4,12 @@
 open System
 open System.CommandLine
 open System.IO
+open System.Text.Json
 open System.Threading
 open System.Threading.Tasks
 open Axiotypic.CommandLine
 
-// The tool in the package's README.
+// The two tools in the package's README, as one.
 let count =
     let file = Argument<string>("file", Description = "The file to read.")
     let command = Command("count", "Count the lines of a file.")
@@ -25,9 +26,60 @@ let count =
 
     command
 
+type FileCount = { File: string; Lines: int }
+
+let results =
+    ResultWriter<FileCount[]>(
+        Text =
+            (fun counts text ->
+                for count in counts do
+                    text.WriteLine $"{count.File} has {count.Lines} lines"),
+        Table =
+            (fun counts ->
+                Table<FileCount>(
+                    counts,
+                    TableColumn<_>("File", (fun count -> box count.File)),
+                    TableColumn<_>("Lines", (fun count -> box count.Lines), Alignment = TableAlignment.Right),
+                    Notes = [| $"{counts |> Array.sumBy _.Lines} lines in all" |],
+                    EmptyMessage = "There are no files."
+                )),
+        Json = JsonSerializerOptions.Web.GetTypeInfo<FileCount[]>()
+    )
+
+let list =
+    let files = Argument<string[]>("files", Description = "The files to read.")
+    let format = results.CreateOption OutputFormat.Table
+    let command = Command("list", "List files and how many lines they have.")
+    command.Add files
+    command.Add format
+
+    command.SetAction(
+        Func<ParseResult, CancellationToken, Task<int>>(fun parsed cancellationToken ->
+            task {
+                let counts =
+                    [|
+                        for file in parsed.GetRequiredValue files ->
+                            { File = file; Lines = File.ReadAllLines(file).Length }
+                    |]
+
+                do!
+                    results.WriteAsync(
+                        counts,
+                        parsed.GetRequiredValue format,
+                        parsed.InvocationConfiguration.Output,
+                        cancellationToken
+                    )
+
+                return 0
+            })
+    )
+
+    command
+
 let tool =
     let root = RootCommand("Counts what is in files.", HelpName = "counter")
     root.Add count
+    root.Add list
 
     let trace =
         Option<bool>(
@@ -63,6 +115,20 @@ try
     require [| "count"; path |] 1 "0" ""
     File.WriteAllText(path, "one\ntwo\n")
     require [| "count"; path |] 0 "2" ""
+
+    let lines = String.concat Environment.NewLine
+    let heading = "File".PadRight path.Length
+    let dashes = String('-', path.Length)
+
+    require
+        [| "list"; path |]
+        0
+        (lines [ $"{heading}  Lines"; $"{dashes}  -----"; $"{path}      2"; ""; "2 lines in all" ])
+        ""
+
+    require [| "list"; path; "-o"; "text" |] 0 $"{path} has 2 lines" ""
+
+    require [| "list"; path; "-o"; "json" |] 0 $"""[{{"file":{JsonSerializer.Serialize path},"lines":2}}]""" ""
 finally
     File.Delete path
 

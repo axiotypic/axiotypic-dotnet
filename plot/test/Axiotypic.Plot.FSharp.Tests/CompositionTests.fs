@@ -1,0 +1,133 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+module Axiotypic.Plot.FSharp.Tests.CompositionTests
+
+open System
+open Axiotypic
+open Axiotypic.Numerics
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+open Xunit
+
+let private x = [| 0; 1; 10 |]
+let private y = [| 10.; -7.; 22. |]
+let private domain = Range<int>(0, 10)
+let private fit = LinearRegression.Fit(ReadOnlySpan<int>(x), ReadOnlySpan<float>(y))
+let private points = Mark.pointsColumns (Column.ofArray x) (Column.ofArray y)
+let private line = Mark.fittedLine fit domain |> Mark.withKey "fit"
+
+let private responsePlot () =
+    Plot.points x y
+    |> Panel.add line
+    |> Panel.withX (Axis.linearBetween domain |> Axis.withTitle "Dose")
+    |> Panel.withY (Axis.linear |> Axis.withTitle "Response")
+    |> Figure.single
+    |> Figure.withTitle "Response by dose"
+
+let private keys (panel: Panel) = [ for layer in panel.Layers -> string layer.Key ]
+
+[<Fact>]
+let ``The short call equals the explicit composition`` () =
+    let composed =
+        [ points; line ]
+        |> Panel.create
+        |> Panel.withX (Axis.linearBetween domain |> Axis.withTitle "Dose")
+        |> Panel.withY (Axis.linear |> Axis.withTitle "Response")
+        |> Figure.single
+        |> Figure.withTitle "Response by dose"
+
+    // The = operator compares figures by what they draw.
+    Assert.True((composed = responsePlot ()))
+    Assert.False((composed = Figure.withTitle "Response" composed))
+    Assert.False((composed = Figure.replaceLayer "fit" points composed))
+
+[<Fact>]
+let ``Every short call equals its explicit composition`` () =
+    let x = [| 1.; 2.; 4. |]
+    let y = [| 3.; 5.; 8. |]
+    let columns = Column.ofArray x, Column.ofArray y
+    let points = columns ||> Mark.pointsColumns |> Panel.single
+    let line = columns ||> Mark.lineColumns |> Panel.single
+
+    Assert.Equal(points, Plot.points x y)
+    Assert.Equal(points, columns ||> Plot.pointsColumns)
+    Assert.Equal(points, Array.map2 (fun x y -> DataPoint<float>(x, y)) x y |> Plot.ofPoints)
+    Assert.Equal(points, Seq.zip x y |> Plot.pointsBy fst snd)
+    Assert.Equal(line, Plot.line x y)
+    Assert.Equal(line, Plot.lineSeries (Series<float>(x)) (Series<float>(y)))
+    Assert.NotEqual(line, points)
+
+[<Fact>]
+let ``The functions that make a span work with any number of layers`` () =
+    Assert.Equal<string list>([ "layer-1" ], Panel.single points |> keys)
+    Assert.Empty(Panel.create [] |> _.Layers)
+    Assert.Equal(Panel.single points, Panel.create [| points |])
+    Assert.Equal<string list>([ "layer-1"; "fit"; "layer-3" ], Panel.create [ points; line; points ] |> keys)
+
+[<Fact>]
+let ``The functions give the same figure as the C# methods`` () =
+    let figure =
+        Figure
+            .Single(
+                Plot
+                    .Points(x, y)
+                    .Add(Mark.FittedLine(fit, domain).WithKey "fit")
+                    .WithX(Axis.Linear(domain).WithTitle "Dose")
+                    .WithY(Axis.Linear().WithTitle "Response")
+            )
+            .WithTitle("Response by dose")
+
+    Assert.Equal(figure, responsePlot ())
+
+    // Each language changes the figure that the other made.
+    Assert.Equal(responsePlot().ReplaceLayer("fit", points), figure |> Figure.replaceLayer "fit" points)
+    Assert.Equal(responsePlot().WithTitle "New", figure |> Figure.withTitle "New")
+
+[<Fact>]
+let ``Replacing a layer leaves the first figure unchanged`` () =
+    let first = responsePlot ()
+    let second = first |> Figure.replaceLayer "fit" (points |> Mark.withTitle "Observations")
+
+    Assert.Equal(responsePlot (), first)
+    Assert.NotEqual(first, second)
+    Assert.Equal<string list>([ "layer-1"; "fit" ], keys second.Panels[0])
+    Assert.Same(first.Panels[0].Layers[0], second.Panels[0].Layers[0])
+
+    // A layer's own key replaces the earlier one.
+    let named = Plot.points x y |> Panel.replaceLayer "layer-1" (points |> Mark.withKey "observations")
+    Assert.Equal<string list>([ "observations" ], keys named)
+
+[<Fact>]
+let ``A key used twice is reported by the call that repeats it`` () =
+    let created = Assert.Throws<ArgumentException>("layers", (fun () -> Panel.create [ line; line ] |> ignore))
+    let added = Assert.Throws<ArgumentException>("layer", (fun () -> Panel.single line |> Panel.add line |> ignore))
+
+    Assert.StartsWith("Layers 1 and 2 both have the key 'fit'.", created.Message)
+    Assert.StartsWith("Layers 1 and 2 both have the key 'fit'.", added.Message)
+
+[<Fact>]
+let ``Different lengths are rejected`` () =
+    let message = "The columns need the same length, but x has 3 values and y has 1."
+
+    let check (call: unit -> Panel) =
+        Assert.StartsWith(message, Assert.Throws<ArgumentException>("y", (fun () -> call () |> ignore)).Message)
+
+    check (fun () -> Plot.points x [| 1 |])
+    check (fun () -> Plot.line x [| 1 |])
+    check (fun () -> Plot.lineSeries (Series<int>(x)) (Series<int>([| 1 |])))
+    check (fun () -> Plot.pointsColumns (Column.ofArray x) (Column.ofArray [| 1 |]))
+
+[<Fact>]
+let ``A missing argument is rejected`` () =
+    let check (name: string) (call: unit -> 'T) =
+        Assert.Throws<ArgumentNullException>(name, (fun () -> call () |> ignore)) |> ignore
+
+    check "layers" (fun () -> Panel.create Unchecked.defaultof<Layer list>)
+    check "layer" (fun () -> Panel.single Unchecked.defaultof<Layer>)
+    check "layer" (fun () -> Panel.single points |> Panel.add Unchecked.defaultof<Layer>)
+    check "x" (fun () -> Plot.points Unchecked.defaultof<int array> y)
+    check "panel" (fun () -> Figure.single Unchecked.defaultof<Panel>)
+
+    Assert.Throws<ArgumentException>("layers", (fun () -> Panel.create [ Unchecked.defaultof<Layer> ] |> ignore))
+    |> ignore

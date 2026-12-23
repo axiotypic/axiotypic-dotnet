@@ -5,11 +5,12 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Numerics;
 using System.Numerics.Tensors;
-using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
-/// <summary>The part of a square matrix used in a triangular solve, before any transposition.</summary>
+/// <summary>
+/// The triangle of a square matrix that an operation reads. For a triangular solve, this is before any transposition.
+/// </summary>
 public enum Triangle
 {
     /// <summary>Use entries on and below the diagonal.</summary>
@@ -30,6 +31,7 @@ public static partial class Triangular
     /// Use transpose to solve with the transpose of the selected triangle.
     /// </remarks>
     /// <exception cref="InvalidOperationException">A required diagonal entry is zero.</exception>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public static void Solve<T>(in ReadOnlyTensorSpan<T> matrix, ReadOnlySpan<double> rightHandSide,
         Span<double> destination, Triangle triangle, bool transpose = false, bool unitDiagonal = false)
         where T : struct, INumberBase<T>
@@ -50,6 +52,7 @@ public static partial class Triangular
     /// is never read when unitDiagonal is true. Transposition applies to the selected triangle.
     /// </remarks>
     /// <exception cref="InvalidOperationException">A required diagonal entry is zero.</exception>
+    /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public static void SolveMany<T>(in ReadOnlyTensorSpan<T> matrix, in ReadOnlyTensorSpan<double> rightHandSide,
         in TensorSpan<double> destination, Triangle triangle, bool transpose = false, bool unitDiagonal = false)
         where T : struct, INumberBase<T>
@@ -124,12 +127,7 @@ public static partial class Triangular
                 }
             }
 
-            var diagonal = unitDiagonal ? 1 : DenseMatrix.Read(matrix[i, i], nameof(matrix));
-            if (diagonal == 0)
-            {
-                throw new InvalidOperationException("The triangular matrix is singular.");
-            }
-
+            var diagonal = ReadDiagonal(matrix, i, unitDiagonal);
             var result = sum / diagonal;
             if (exponents is not null || NeedsExactRow(hasNonzeroComponent, sum, result))
             {
@@ -199,12 +197,7 @@ public static partial class Triangular
                     }
                 }
 
-                var diagonal = unitDiagonal ? 1 : DenseMatrix.Read(matrix[i, i], nameof(matrix));
-                if (diagonal == 0)
-                {
-                    throw new InvalidOperationException("The triangular matrix is singular.");
-                }
-
+                var diagonal = ReadDiagonal(matrix, i, unitDiagonal);
                 var result = sum / diagonal;
                 if (NeedsExactRow(hasNonzeroComponent, sum, result))
                 {
@@ -232,13 +225,7 @@ public static partial class Triangular
                     throw new UnreachableException("Every row of the matrix holds adjacent entries.");
                 }
 
-                ReadOnlySpan<double> entries;
-                // SAFETY: T is double here.
-                unsafe
-                {
-                    entries = MemoryMarshal.Cast<T, double>(row);
-                }
-
+                var entries = SpanViews.As<T, double>(row);
                 var remaining = numerators.Slice(start, length);
                 var component = -x[i];
                 if (length < ShortRow || !CompensatedLanes.IsHardwareAccelerated)
@@ -277,18 +264,16 @@ public static partial class Triangular
             return false;
         }
 
-        // SAFETY: T is double here.
-        unsafe
-        {
-            entries = MemoryMarshal.Cast<T, double>(row);
-        }
-
-        if (!TensorPrimitives.IsFiniteAll(entries))
-        {
-            throw new NumericsArgumentException("All entries must be finite.", nameof(matrix));
-        }
-
+        entries = SpanViews.As<T, double>(row);
+        DenseMatrix.CheckEntries(entries, nameof(matrix));
         return true;
+    }
+
+    private static double ReadDiagonal<T>(in ReadOnlyTensorSpan<T> matrix, int i, bool unitDiagonal)
+        where T : struct, INumberBase<T>
+    {
+        var diagonal = unitDiagonal ? 1 : DenseMatrix.Read(matrix[i, i], nameof(matrix));
+        return diagonal != 0 ? diagonal : throw new InvalidOperationException("The triangular matrix is singular.");
     }
 
     // When all solved components are zero the numerator is exactly the RHS.

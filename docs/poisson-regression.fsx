@@ -29,10 +29,9 @@ frame.Add time
 let terms = Formula.Intercept + Formula.Continuous<float>("x") + Formula.Continuous<float>("g")
 let named = Formula.Poisson("events").On(terms, offset = Formula.LogExposure("time")).Bind(frame)
 for spec in [ built; direct; named ] do
-    let full = GeneralizedLinearModel.FitPoisson(spec)
-    if full.Status <> FitStatus.Success then failwithf "Fit failed with %A" full.Status
+    let full = GeneralizedLinearModel.FitPoisson(spec).GetFitOrThrow()
     let group = full.Schema.Term("g")
-    let reduced = spec.Without(group) |> GeneralizedLinearModel.Fit
+    let reduced = GeneralizedLinearModel.Fit(spec.Without(group)).GetFitOrThrow()
     check "deviance" 3.408314938082332 full.Deviance
     check "score" 3.5785456422053 (ScoreTest.Compare(reduced, spec).Statistic)
     check "likelihood ratio" 3.7423354707131 (LikelihoodRatioTest.Compare(reduced, full).Statistic)
@@ -54,7 +53,7 @@ for spec in [ built; direct; named ] do
 let counts =
     Series.Create([| 2; 1; 3; 4; 2; 1; 5; 2; 3; 4; 2; 1; 4; 5; 3; 6; 4; 3; 2; 7; 5; 4; 3; 6 |], name = "events")
 let treated = Series.Create(Array.init 24 (fun i -> if i < 12 then 0. else 1.), name = "treated")
-let rates = GeneralizedLinearModel.FitPoisson(Poisson(counts).On(Intercept + Effect treated))
+let rates = GeneralizedLinearModel.FitPoisson(Poisson(counts).On(Intercept + Effect treated)).GetFitOrThrow()
 let effect = Contrast.ForTerm(rates.Schema.Term("treated"))
 let intervals = PairsBootstrap.ConfidenceIntervals(rates, replicates = 1999, seed = 173UL, contrast = effect)
 if intervals.Failed <> 0 then failwithf "%d failed pairs refits" intervals.Failed

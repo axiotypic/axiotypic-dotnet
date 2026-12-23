@@ -6,8 +6,8 @@ using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics;
 
-/// <summary>Scratch storage reused for every replicate within a resampling operation.</summary>
-internal readonly ref struct ResampleBuffer<T>(int length) : IDisposable
+/// <summary>Scratch storage rented from <see cref="ArrayPool{T}.Shared"/>. It is not cleared before use.</summary>
+internal readonly ref struct PooledBuffer<T>(int length) : IDisposable
 {
     private readonly T[] _buffer = ArrayPool<T>.Shared.Rent(length);
 
@@ -15,6 +15,7 @@ internal readonly ref struct ResampleBuffer<T>(int length) : IDisposable
 
     public void Dispose()
     {
+        // A number type can hold a reference, as BigInteger does, and the pool would keep it alive.
         ArrayPool<T>.Shared.Return(_buffer, RuntimeHelpers.IsReferenceOrContainsReferences<T>());
     }
 }

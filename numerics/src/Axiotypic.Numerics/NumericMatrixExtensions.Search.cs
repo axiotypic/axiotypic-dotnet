@@ -59,6 +59,17 @@ public static partial class MatrixExtensions
     /// returns <see langword="true"/> if found. If not found, returns <see langword="false"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool ContainsAny<T>(this NumericMatrix<T> matrix, SearchValues<T> values)
+        where T : struct, INumber<T>
+    {
+        return MatrixSearch.ContainsAny(matrix.Span, values);
+    }
+
+    /// <summary>
+    /// Searches for an occurrence of any of the specified values anywhere in the matrix and
+    /// returns <see langword="true"/> if found. If not found, returns <see langword="false"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool ContainsAny<T>(this ReadOnlyNumericMatrix<T> matrix, SearchValues<T> values)
         where T : struct, INumber<T>
     {
@@ -88,8 +99,8 @@ public static partial class MatrixExtensions
     }
 
     /// <summary>
-    /// Returns the indexes of the first occurrences of a specified value in each row of
-    /// the matrix, or -1 if the value is not found in the row.
+    /// Returns the index of the first occurrence of a specified value in each row of the matrix. The column is -1 for
+    /// a row without the value.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlySpan<MatrixIndex> RowIndexesOf<T>(this NumericMatrix<T> matrix, T value)
@@ -99,8 +110,8 @@ public static partial class MatrixExtensions
     }
 
     /// <summary>
-    /// Returns the indexes of the first occurrences of a specified value in each row of
-    /// the matrix, or -1 if the value is not found in the row.
+    /// Returns the index of the first occurrence of a specified value in each row of the matrix. The column is -1 for
+    /// a row without the value.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlySpan<MatrixIndex> RowIndexesOf<T>(this ReadOnlyNumericMatrix<T> matrix, T value)

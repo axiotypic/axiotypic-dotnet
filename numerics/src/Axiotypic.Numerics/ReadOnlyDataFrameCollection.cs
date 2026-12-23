@@ -26,7 +26,7 @@ public class ReadOnlyDataFrameCollection : IReadOnlyList<ReadOnlyDataFrame>
     }
 
     /// <summary>Creates a read-only collection wrapping <paramref name="dataFrames"/>.</summary>
-    /// <exception cref="ArgumentNullException"><paramref name="dataFrames"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="dataFrames"/> is <see langword="null"/> or contains <see langword="null"/>.</exception>
     public ReadOnlyDataFrameCollection(ReadOnlyListCollection<ReadOnlyDataFrame> dataFrames, string? name = null)
     {
         ArgumentNullException.ThrowIfNull(dataFrames);

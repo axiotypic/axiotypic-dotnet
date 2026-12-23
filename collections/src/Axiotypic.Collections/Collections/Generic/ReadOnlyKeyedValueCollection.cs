@@ -12,7 +12,8 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// <c>==</c> compares contents, as <c>Equals</c> does.
 /// <see cref="ICollection{T}"/> is implemented explicitly to support deserialization. Its <c>Add</c> and <c>Clear</c>
-/// can change the collection, and its <c>Remove</c> throws <see cref="NotSupportedException"/>.
+/// can change the collection unless a derived class created it as read-only. Its <c>Remove</c> always throws
+/// <see cref="NotSupportedException"/>.
 /// </remarks>
 public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     : ICollection<TValue>,
@@ -23,6 +24,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     // Dictionary<TKey, TValue> enumerates in insertion order until an entry is removed. Nothing here removes a single
     // entry, so its values are also the sequence.
     private readonly Dictionary<TKey, TValue> _dictionary;
+    private readonly bool _isReadOnly;
 
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlyKeyedValueCollection{TKey, TValue}"/>.
@@ -30,6 +32,22 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     protected ReadOnlyKeyedValueCollection()
     {
         _dictionary = [];
+    }
+
+    /// <summary>
+    /// Initializes a new, empty <see cref="ReadOnlyKeyedValueCollection{TKey, TValue}"/> that can reject changes,
+    /// for an instance that callers share.
+    /// </summary>
+    /// <param name="isReadOnly">
+    /// If <c>true</c>, <see cref="ICollection{T}.Add"/> and <see cref="ICollection{T}.Clear"/> throw
+    /// <see cref="NotSupportedException"/>. If <c>false</c>, they change the collection, as they do after the
+    /// constructor without parameters.
+    /// </param>
+    /// <remarks>A copy of a read-only instance can be changed.</remarks>
+    protected ReadOnlyKeyedValueCollection(bool isReadOnly)
+    {
+        _dictionary = [];
+        _isReadOnly = isReadOnly;
     }
 
     /// <summary>
@@ -95,15 +113,19 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
 
 #pragma warning disable CA1033 // Interface methods should be callable by child types
 
-    bool ICollection<TValue>.IsReadOnly => false; // JsonSerialization
+    bool ICollection<TValue>.IsReadOnly => _isReadOnly; // JsonSerialization
 
     void ICollection<TValue>.Add(TValue item)
     {
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
+
         _dictionary.Add(GetKeyForItem(item), item); // JsonSerialization
     }
 
     void ICollection<TValue>.Clear()
     {
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
+
         _dictionary.Clear(); // JsonSerialization
     }
 

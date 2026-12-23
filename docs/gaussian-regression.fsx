@@ -17,14 +17,13 @@ let x = Series.Create([| -1.; 0.; 1. |], name = "x")
 let y = Series.Create([| 2.; 3.; 6. |], name = "score")
 let shifts = Series.Create([| 1.; -1.; 2. |], name = "baseline")
 let spec = Gaussian(y).On(Intercept + Effect x, Link.Identity, Offset.Fixed(shifts))
-let fit = spec |> GeneralizedLinearModel.FitGaussian
-if fit.Status <> FitStatus.Success then failwithf "Fit failed with %A" fit.Status
+let fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow()
 check "intercept" 3. fit.Coefficients[0]
 check "slope" 1.5 fit.Coefficients[1]
 check "slope variance" 0.75 fit.Covariance[System.ReadOnlySpan<nativeint>([| 1n; 1n |])]
 let slope = fit.Schema.Term("x")
 let change = Contrast.ForTerm(slope)
-let reduced = spec.Without(slope) |> GeneralizedLinearModel.FitGaussian
+let reduced = GeneralizedLinearModel.FitGaussian(spec.Without(slope)).GetFitOrThrow()
 check "slope t" (sqrt 3.) (fit.TTest(change.EqualTo()).Statistic)
 check "Wald F" 3. (fit.WaldTest(change.EqualTo()).Statistic)
 check "nested F" 3. (fit.CompareNested(reduced).Statistic)
@@ -33,7 +32,7 @@ let assignment = Series.Create([| 0.; 0.; 0.; 1.; 1.; 1. |], name = "treated")
 let assigned = DesignMatrixBuilder().Intercept().Continuous(assignment).Build()
 let outcomes = Response.Bernoulli(System.ReadOnlySpan<int>([| 0; 0; 0; 1; 1; 1 |]))
 let binary = RegressionSpec(assigned, outcomes, Link.Logit)
-let control = binary.Without(assigned.Schema.Term("treated")) |> GeneralizedLinearModel.Fit
+let control = GeneralizedLinearModel.Fit(binary.Without(assigned.Schema.Term("treated"))).GetFitOrThrow()
 let permutation = RegressionPermutationTest.Compare(control, binary, permutations = 999, seed = 17UL)
 if not permutation.IsExact || permutation.Extreme <> 72 then failwith "Permutation count"
 check "permutation tail" 0.1 permutation.PValue

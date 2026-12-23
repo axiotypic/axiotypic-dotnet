@@ -20,7 +20,7 @@ internal static class NumericsEnumerableExtensions
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)] // fast type checks that don't add a lot of overhead
     public static bool TryGetSpan<TSource>(this IEnumerable<TSource> source, out ReadOnlySpan<TSource> span)
-        where TSource : struct
+        where TSource : struct, IEquatable<TSource>
     {
         ArgumentNullException.ThrowIfNull(source);
 
@@ -50,6 +50,10 @@ internal static class NumericsEnumerableExtensions
         {
             span = ((ReadOnlyValueCollection<TSource>)source).AsSpan();
         }
+        else if (source is IReadOnlySeries<TSource> series)
+        {
+            span = series.AsReadOnlySpan();
+        }
         else
         {
             span = default;
@@ -58,46 +62,4 @@ internal static class NumericsEnumerableExtensions
 
         return true;
     }
-
-    /// <summary>
-    /// Copies the data from a jagged array to a new 2-dimensional array.
-    /// </summary>
-    /// <exception cref="ArgumentException">A row is null or has a different length from the first row.</exception>
-#pragma warning disable CA1814 // Prefer jagged arrays over multidimensional
-    public static T[,] ToArray2D<T>(this T[][] data)
-    {
-        ArgumentNullException.ThrowIfNull(data);
-
-        if (data.Length == 0)
-        {
-            return new T[0, 0];
-        }
-
-        var rows = data.GetLength(0);
-        var columns = data[0]?.Length
-            ?? throw new ArgumentException("Every row must be non-null.", nameof(data));
-
-        for (var i = 1; i < rows; i++)
-        {
-            if (data[i] is null || data[i].Length != columns)
-            {
-                throw new ArgumentException("Every row must be non-null and have the same length.", nameof(data));
-            }
-        }
-
-        var result = new T[rows, columns];
-
-        for (var i = 0; i < rows; i++)
-        {
-            var row = data[i];
-
-            for (var j = 0; j < columns; j++)
-            {
-                result[i, j] = row[j];
-            }
-        }
-
-        return result;
-    }
-#pragma warning restore CA1814
 }

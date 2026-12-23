@@ -57,6 +57,11 @@ public sealed class ExactDotProductTests
         using var columns = new ExactColumns(left.Length, 2);
         columns.Set(0, left);
         columns.Set(1, right);
-        return columns.Dot(0, 1, TestContext.Current.CancellationToken);
+        var result = columns.Dot(0, 1, TestContext.Current.CancellationToken);
+        var difference = ExactDotProduct.Compute(left, right);
+        difference.Multiply(-1);
+        difference.Add(result);
+        Assert.Equal(0, difference.Sign);
+        return result;
     }
 }

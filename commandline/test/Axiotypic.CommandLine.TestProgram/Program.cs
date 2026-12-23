@@ -5,9 +5,16 @@ using System.CommandLine;
 using System.CommandLine.Invocation;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Axiotypic.CommandLine;
 
 Signals.TurnOn();
+if (args is ["list", ..])
+{
+    CodePage.Set437();
+}
 
 // Each command that takes a signal sends it to this process, as a terminal does for Ctrl+C.
 var signal = new Argument<PosixSignal>("signal");
@@ -88,9 +95,21 @@ lines.SetAction(async (parsed, cancellationToken) =>
     return 3;
 });
 
+// A value that is wider than a terminal, and has letters that the code page of a console can lack.
+var results = new ResultWriter<string[]>
+{
+    Table = names => new Table<string>(names, new TableColumn<string>("Name", name => name)),
+    Json = new ToolJson(new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).StringArray,
+};
+var format = results.CreateOption(OutputFormat.Table);
+var name = new Argument<string>("name") { DefaultValueFactory = _ => string.Join(' ', Enumerable.Repeat("Åbo 東京", 50)) };
+var list = new Command("list", "Writes a result.") { name, format };
+list.SetAction((parsed, cancellationToken) => results.WriteAsync(
+    [parsed.GetRequiredValue(name)], parsed.GetRequiredValue(format), parsed.InvocationConfiguration.Output, cancellationToken));
+
 var root = new RootCommand("Ends in many ways.")
 {
-    stop, finish, hang, stall, callback, block, before, wait, lines,
+    stop, finish, hang, stall, callback, block, before, wait, lines, list,
     new Option<bool>("--stop") { Action = new StoppingAction(isTerminating: true) },
 };
 root.Add(new Directive("stop") { Action = new StoppingAction(isTerminating: true) });
@@ -125,6 +144,27 @@ internal sealed class StoppingAction(bool isTerminating) : AsynchronousCommandLi
         await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
         return 0;
     }
+}
+
+[JsonSerializable(typeof(string[]))]
+internal sealed partial class ToolJson : JsonSerializerContext;
+
+/// <summary>Sets the code page of the console, so that a test on Windows does not depend on the computer's.</summary>
+internal static partial class CodePage
+{
+    /// <summary>437 is the one that Windows has in the United States. Without it a console there can also have UTF-8.</summary>
+    public static void Set437()
+    {
+        if (OperatingSystem.IsWindows() && !SetConsoleOutputCP(437))
+        {
+            throw new InvalidOperationException("Could not set the code page.");
+        }
+    }
+
+    [LibraryImport("kernel32", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static safe partial bool SetConsoleOutputCP(uint codePage);
 }
 
 /// <summary>Sends signals to this process.</summary>

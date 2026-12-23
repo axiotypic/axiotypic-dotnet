@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Numerics.Serialization;
 
@@ -11,7 +12,7 @@ namespace Axiotypic.Numerics;
 /// (see <see cref="SeriesDataType"/>).
 /// </summary>
 /// <remarks>
-/// <see cref="SeriesValue"/> is a small (≈24-byte) tagged union of a <see cref="ulong"/>
+/// <see cref="SeriesValue"/> is a small (24-byte) tagged union of a <see cref="ulong"/>
 /// bit pattern, an optional reference (strings, boxed decimals, boxed 128-bit integers or the NA sentinel), and a
 /// <see cref="SeriesDataType"/> tag. It is the type used by
 /// <see cref="IReadOnlySeries.GetValue(int)"/> and the row collection types
@@ -29,12 +30,8 @@ public readonly struct SeriesValue
       IEquatable<double>
 {
     /// <summary>
-    /// Singleton reference used to mark an Na <see cref="SeriesValue"/> independently of
-    /// the value bits. Required because the natural sentinels of the typed Na wrappers
-    /// (e.g. <see cref="NaInt{T}"/>'s <c>T.MaxValue</c>, <see cref="NaFloat{T}"/>'s
-    /// <c>NaN</c>) cannot all be represented and round-tripped through the public typed
-    /// constructors of those wrappers — and because <see cref="NaValue{T}"/> has no
-    /// in-band sentinel at all.
+    /// The reference that marks an NA value of any kind except <see cref="SeriesDataType.NaString"/>. The bits cannot
+    /// mark it, because <see cref="NaValue{T}"/> reserves no value for NA.
     /// </summary>
     private static readonly object s_naSentinel = new();
 
@@ -155,7 +152,10 @@ public readonly struct SeriesValue
         return new(BitConverter.DoubleToUInt64Bits(value), null, SeriesDataType.Float64);
     }
 
-    /// <summary>Creates a <see cref="SeriesValue"/> wrapping a <see cref="string"/>.</summary>
+    /// <summary>
+    /// Creates a <see cref="SeriesValue"/> wrapping a <see cref="string"/>. A null string is kept, and
+    /// <see cref="ToString"/> then gives <c>NULL</c>.
+    /// </summary>
     public static SeriesValue FromString(string value)
     {
         return new(0, value, SeriesDataType.String);
@@ -189,7 +189,8 @@ public readonly struct SeriesValue
         return new((ulong)value.Ticks, null, SeriesDataType.DateTime);
     }
 
-    /// <summary>Creates a <see cref="SeriesValue"/> wrapping a <see cref="DateTimeOffset"/> (ticks-encoded).</summary>
+    /// <summary>Creates a <see cref="SeriesValue"/> wrapping a <see cref="DateTimeOffset"/>.</summary>
+    /// <remarks>Only the instant is kept. <see cref="ToDateTimeOffset"/> returns it with an offset of zero.</remarks>
     public static SeriesValue FromDateTimeOffset(DateTimeOffset value)
     {
         return new((ulong)value.UtcTicks, null, SeriesDataType.DateTimeOffset);
@@ -308,8 +309,7 @@ public readonly struct SeriesValue
     /// <summary>Creates a <see cref="SeriesValue"/> wrapping an <see cref="NaValue{T}"/> over <see cref="string"/>. Na is encoded as a null reference and is recovered by <see cref="ToNaString"/>.</summary>
     public static SeriesValue FromNaString(NaValue<string> value)
     {
-        // For NaString the existing convention is to encode Na as _ref==null and a
-        // present value as _ref==<the string>; preserved here.
+        // NA is a null reference.
         return value.IsNa
             ? new(0, null, SeriesDataType.NaString)
             : new(0, (string)value, SeriesDataType.NaString);
@@ -352,6 +352,7 @@ public readonly struct SeriesValue
     }
 
     /// <summary>Creates a <see cref="SeriesValue"/> wrapping an <see cref="NaValue{T}"/> over <see cref="DateTimeOffset"/>.</summary>
+    /// <remarks>Only the instant is kept. <see cref="ToNaDateTimeOffset"/> returns it with an offset of zero.</remarks>
     public static SeriesValue FromNaDateTimeOffset(NaValue<DateTimeOffset> value)
     {
         return value.IsNa
@@ -361,10 +362,9 @@ public readonly struct SeriesValue
 
     /// <summary>
     /// Creates a <see cref="SeriesValue"/> from a generic <typeparamref name="T"/> by
-    /// dispatching on the runtime type to the appropriate strongly-typed factory
-    /// (<see cref="FromInt32(int)"/>, <see cref="FromString(string)"/>, etc.).
+    /// calling the factory for that type (<see cref="FromInt32(int)"/>, <see cref="FromString(string)"/>, etc.).
     /// </summary>
-    /// <typeparam name="T">The element type. Must be one of the runtime types that
+    /// <typeparam name="T">The element type. Must be one of the types that
     /// has a corresponding <see cref="SeriesDataType"/>.</typeparam>
     /// <exception cref="NotSupportedException"><typeparamref name="T"/> is not a
     /// supported element type.</exception>
@@ -982,9 +982,7 @@ public readonly struct SeriesValue
             throw new InvalidOperationException($"Cannot convert to NaChar from {_kind}.");
         }
 
-        // Important: explicit `default(NaValue<char>)` — using bare `default` here
-        // would let the conditional infer `char` (from the other branch) and bind
-        // the result to NaValue<char>('\0') via the implicit operator.
+        // A bare `default` would take its type from the other branch, and so give the character '\0' in place of NA.
         return IsNaSentinel ? default(NaValue<char>) : (char)_bits;
     }
 
@@ -1037,11 +1035,9 @@ public readonly struct SeriesValue
     }
 
     /// <summary>
-    /// Returns the value's invariant string representation. Numeric and date types
-    /// format with <see cref="CultureInfo.InvariantCulture"/>; NA-aware numeric and
-    /// date types render as <see cref="NaValue.NaValueLabel"/> when the value is Na;
-    /// strings round-trip as themselves with <c>NULL</c>
-    /// for a null <see cref="SeriesDataType.String"/>.
+    /// Returns the value as text, with numbers and dates in <see cref="CultureInfo.InvariantCulture"/>. An NA value
+    /// gives <see cref="NaValue.NaValueLabel"/>, and a null <see cref="SeriesDataType.String"/> gives <c>NULL</c>. The
+    /// text of a <see cref="DateTime"/> or <see cref="DateTimeOffset"/> leaves out fractions of a second.
     /// </summary>
     public override string ToString()
     {
@@ -1067,10 +1063,7 @@ public readonly struct SeriesValue
             SeriesDataType.UInt32 => ToUInt32().ToString(CultureInfo.InvariantCulture),
             SeriesDataType.UInt64 => ToUInt64().ToString(CultureInfo.InvariantCulture),
             SeriesDataType.UInt8 => ToUInt8().ToString(CultureInfo.InvariantCulture),
-            // Na* numeric branches mirror their non-Na siblings by formatting with
-            // CultureInfo.InvariantCulture; NaInt<T>.ToString(format, provider) and
-            // NaFloat<T>.ToString(format, provider) honor IsNa internally and emit
-            // NaValue.NaValueLabel themselves.
+            // NaInt<T> and NaFloat<T> write NaValue.NaValueLabel for NA themselves.
             SeriesDataType.NaBool => ToNaBoolean().ToString(),
             SeriesDataType.NaChar => ToNaChar().ToString(),
             SeriesDataType.NaDateTime => ToNaDateTime().IsNa
@@ -1099,9 +1092,8 @@ public readonly struct SeriesValue
     }
 
     /// <summary>
-    /// Compares this value with <paramref name="other"/> by both data type and
-    /// underlying bits/reference. Two NA values of the same kind compare equal;
-    /// two values of different kinds compare unequal even if their bit patterns coincide.
+    /// Returns whether both values have the same data type and hold the same value. Two NA values of the same type are
+    /// equal. Floating-point values compare by their bits, so zero and negative zero differ.
     /// </summary>
     public bool Equals(SeriesValue other)
     {
@@ -1111,11 +1103,11 @@ public readonly struct SeriesValue
     }
 
     /// <summary>
-    /// Returns <see langword="true"/> when this value is a <see cref="SeriesDataType.Float64"/>
-    /// equal in bit pattern to <paramref name="other"/>. Note: this is bitwise equality,
-    /// so positive/negative zero are distinct and <see cref="double.NaN"/> only equals NaN
-    /// with the same bit pattern.
+    /// Returns whether this value is a <see cref="SeriesDataType.Float64"/> with the same bits as
+    /// <paramref name="other"/>. Zero and negative zero therefore differ, and NaN equals only a NaN with the same bits.
     /// </summary>
+    // Without the lower priority, value.Equals(1) would convert 1 to a double and so differ from value == 1.
+    [OverloadResolutionPriority(-1)]
     public bool Equals(double other)
     {
         return _kind == SeriesDataType.Float64
@@ -1123,8 +1115,7 @@ public readonly struct SeriesValue
     }
 
     /// <summary>
-    /// Compares two boxed series values. Use <see cref="Equals(double)"/> to compare
-    /// the bits of a Float64 cell with a double.
+    /// Returns whether <paramref name="obj"/> is a <see cref="SeriesValue"/> equal to this one. A boxed number is not.
     /// </summary>
     public override bool Equals(object? obj) => obj is SeriesValue other && Equals(other);
 

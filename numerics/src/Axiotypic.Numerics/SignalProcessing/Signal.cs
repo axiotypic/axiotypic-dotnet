@@ -40,6 +40,7 @@ public enum ConvolutionMethod
 public static partial class Signal
 {
     /// <summary>Returns the linear convolution of x and y. Full sample k sums x[i] times y[k − i].</summary>
+    /// <exception cref="ArgumentOutOfRangeException">An input is empty, or the result or its transform is too long.</exception>
     public static double[] Convolve(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
         ConvolutionMode mode = ConvolutionMode.Full, ConvolutionMethod method = ConvolutionMethod.Auto)
     {
@@ -49,11 +50,14 @@ public static partial class Signal
     }
 
     /// <summary>Writes the linear convolution of x and y into a separate destination.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">An input is empty, or the result or its transform is too long.</exception>
+    /// <exception cref="ArgumentException">The destination is too short or overlaps an input.</exception>
     public static void Convolve(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination,
         ConvolutionMode mode = ConvolutionMode.Full, ConvolutionMethod method = ConvolutionMethod.Auto) =>
         Combine(x, y, destination, mode, method, correlate: false);
 
     /// <summary>Returns the uncentered cross-correlation of x and y. Lag k sums x[i + k] times y[i].</summary>
+    /// <exception cref="ArgumentOutOfRangeException">An input is empty, or the result or its transform is too long.</exception>
     public static double[] Correlate(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
         ConvolutionMode mode = ConvolutionMode.Full, ConvolutionMethod method = ConvolutionMethod.Auto)
     {
@@ -63,11 +67,14 @@ public static partial class Signal
     }
 
     /// <summary>Writes the uncentered cross-correlation of x and y into a separate destination.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">An input is empty, or the result or its transform is too long.</exception>
+    /// <exception cref="ArgumentException">The destination is too short or overlaps an input.</exception>
     public static void Correlate(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination,
         ConvolutionMode mode = ConvolutionMode.Full, ConvolutionMethod method = ConvolutionMethod.Auto) =>
         Combine(x, y, destination, mode, method, correlate: true);
 
     /// <summary>Returns the lags of the cross-correlation in output order. Full lags run from 1 − m to n − 1.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A length is not positive, or the result is too long.</exception>
     public static int[] CorrelationLags(int xLength, int yLength, ConvolutionMode mode = ConvolutionMode.Full)
     {
         var (offset, length) = Window(xLength, yLength, mode);
@@ -83,6 +90,7 @@ public static partial class Signal
 
     /// <summary>Returns the autocovariances about the sample mean for lags zero through maxLag inclusive.</summary>
     /// <remarks>By default all n lags are returned. Divide by n, or by n − lag when adjusted.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The input is empty, or maxLag is outside 0 to n − 1.</exception>
     public static double[] Autocovariance(ReadOnlySpan<double> x, int? maxLag = null,
         bool adjusted = false, ConvolutionMethod method = ConvolutionMethod.Auto)
     {
@@ -92,12 +100,15 @@ public static partial class Signal
     }
 
     /// <summary>Writes autocovariances at nonnegative lags into a separate destination.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The input is empty, or maxLag is outside 0 to n − 1.</exception>
+    /// <exception cref="ArgumentException">The destination is too short or overlaps an input.</exception>
     public static void Autocovariance(ReadOnlySpan<double> x, Span<double> destination, int? maxLag = null,
         bool adjusted = false, ConvolutionMethod method = ConvolutionMethod.Auto) =>
         AutoProducts(x, destination, maxLag, adjusted, method, normalize: false);
 
     /// <summary>Returns autocovariances divided by the lag-zero covariance. A constant signal gives NaN.</summary>
     /// <remarks>Return lags zero through maxLag (default n − 1). Adjusting divides by n − lag before normalizing.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The input is empty, or maxLag is outside 0 to n − 1.</exception>
     public static double[] Autocorrelation(ReadOnlySpan<double> x, int? maxLag = null,
         bool adjusted = false, ConvolutionMethod method = ConvolutionMethod.Auto)
     {
@@ -107,6 +118,8 @@ public static partial class Signal
     }
 
     /// <summary>Writes normalized autocovariances at nonnegative lags into a separate destination.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The input is empty, or maxLag is outside 0 to n − 1.</exception>
+    /// <exception cref="ArgumentException">The destination is too short or overlaps an input.</exception>
     public static void Autocorrelation(ReadOnlySpan<double> x, Span<double> destination, int? maxLag = null,
         bool adjusted = false, ConvolutionMethod method = ConvolutionMethod.Auto) =>
         AutoProducts(x, destination, maxLag, adjusted, method, normalize: true);
@@ -150,7 +163,10 @@ public static partial class Signal
         destination = destination[..length];
 
         var products = Math.Min((long)x.Length * y.Length, (long)length * Math.Min(x.Length, y.Length));
-        var padded = TransformLength(method, (long)x.Length + y.Length - 1, products, autocorrelation: false);
+        // Circular wraparound may change samples of the full result outside the requested part.
+        var full = (long)x.Length + y.Length - 1;
+        var required = Math.Max(Math.Max(x.Length, y.Length), Math.Max(full - offset, (long)offset + length));
+        var padded = TransformLength(method, required, products, autocorrelation: false);
         var xMax = Math.Abs(TensorPrimitives.MaxMagnitude(x));
         var yMax = Math.Abs(TensorPrimitives.MaxMagnitude(y));
         if (!double.IsFinite(xMax) || !double.IsFinite(yMax))

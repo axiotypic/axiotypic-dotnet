@@ -13,7 +13,8 @@ namespace Axiotypic.Numerics;
 public static class NumberExtensions
 {
     /// <summary>Converts <paramref name="value"/> to <see cref="int"/> with overflow checking.</summary>
-    /// <exception cref="OverflowException"><paramref name="value"/> is outside <see cref="int"/>'s range.</exception>
+    /// <exception cref="OverflowException"><paramref name="value"/> is outside <see cref="int"/>'s range, or is NaN or
+    /// NA.</exception>
     public static int ToInt32Checked<T>(this T value)
         where T : struct, INumber<T>
     {
@@ -38,7 +39,8 @@ public static class NumberExtensions
     }
 
     /// <summary>Converts <paramref name="value"/> to <see cref="uint"/> with overflow checking.</summary>
-    /// <exception cref="OverflowException"><paramref name="value"/> is outside <see cref="uint"/>'s range.</exception>
+    /// <exception cref="OverflowException"><paramref name="value"/> is outside <see cref="uint"/>'s range, or is NaN or
+    /// NA.</exception>
     public static uint ToUInt32Checked<T>(this T value)
         where T : struct, INumber<T>
     {
@@ -63,7 +65,8 @@ public static class NumberExtensions
     }
 
     /// <summary>Converts <paramref name="value"/> to <see cref="long"/> with overflow checking.</summary>
-    /// <exception cref="OverflowException"><paramref name="value"/> is outside <see cref="long"/>'s range.</exception>
+    /// <exception cref="OverflowException"><paramref name="value"/> is outside <see cref="long"/>'s range, or is NaN or
+    /// NA.</exception>
     public static long ToInt64Checked<T>(this T value)
         where T : struct, INumber<T>
     {
@@ -88,7 +91,8 @@ public static class NumberExtensions
     }
 
     /// <summary>Converts <paramref name="value"/> to <see cref="ulong"/> with overflow checking.</summary>
-    /// <exception cref="OverflowException"><paramref name="value"/> is outside <see cref="ulong"/>'s range.</exception>
+    /// <exception cref="OverflowException"><paramref name="value"/> is outside <see cref="ulong"/>'s range, or is NaN or
+    /// NA.</exception>
     public static ulong ToUInt64Checked<T>(this T value)
         where T : struct, INumber<T>
     {

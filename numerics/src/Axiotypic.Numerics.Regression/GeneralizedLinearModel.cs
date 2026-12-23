@@ -18,20 +18,20 @@ public static class GeneralizedLinearModel
     }
 
     /// <summary>Dispatches by response family. Use FitGaussian, FitBinomial or FitPoisson for a typed result.</summary>
-    public static RegressionFit Fit(RegressionSpec spec)
+    public static FitResult<RegressionFit> Fit(RegressionSpec spec)
     {
         ArgumentNullException.ThrowIfNull(spec);
         return spec.Response switch
         {
-            PoissonResponse => FitPoisson(spec),
-            BinomialResponse => FitBinomial(spec),
-            _ => FitGaussian(spec),
+            PoissonResponse => FitPoisson(spec).Then<RegressionFit>(static fit => fit),
+            BinomialResponse => FitBinomial(spec).Then<RegressionFit>(static fit => fit),
+            _ => FitGaussian(spec).Then<RegressionFit>(static fit => fit),
         };
     }
 
     /// <summary>Fits a Bernoulli or grouped binomial response by iteratively reweighted least squares.</summary>
     /// <remarks>Tolerance bounds the largest change in a fitted log odds at a full Newton step.</remarks>
-    public static BinomialFit FitBinomial(RegressionSpec spec, int maxIterations = 50, double tolerance = 1e-9)
+    public static FitResult<BinomialFit> FitBinomial(RegressionSpec spec, int maxIterations = 50, double tolerance = 1e-9)
     {
         RequireFixedEffects(spec);
         if (spec.Response is not BinomialResponse)
@@ -39,12 +39,13 @@ public static class GeneralizedLinearModel
             throw new ArgumentException("Supply a binomial response with a logit link.", nameof(spec));
         }
 
-        return new BinomialFit(spec, CountSolver.Fit(spec, maxIterations, tolerance));
+        return CountSolver.Fit(spec, maxIterations, tolerance)
+            .Then<BinomialFit>(solution => new BinomialFit(spec, solution));
     }
 
     /// <summary>Fits a log-linear Poisson model with optional exposure using Fisher scoring.</summary>
     /// <remarks>Tolerance bounds the largest full-step change in a fitted log mean.</remarks>
-    public static PoissonFit FitPoisson(RegressionSpec spec, int maxIterations = 50, double tolerance = 1e-9)
+    public static FitResult<PoissonFit> FitPoisson(RegressionSpec spec, int maxIterations = 50, double tolerance = 1e-9)
     {
         RequireFixedEffects(spec);
         if (spec.Response is not PoissonResponse)
@@ -52,12 +53,13 @@ public static class GeneralizedLinearModel
             throw new ArgumentException("Supply a Poisson response with a log link.", nameof(spec));
         }
 
-        return new PoissonFit(spec, CountSolver.Fit(spec, maxIterations, tolerance));
+        return CountSolver.Fit(spec, maxIterations, tolerance)
+            .Then<PoissonFit>(solution => new PoissonFit(spec, solution));
     }
 
     /// <summary>Fits a Gaussian response with identity link, retaining the schema and observation order.</summary>
-    /// <remarks>Inspect the status before accessing estimates. No row or aliased column is dropped.</remarks>
-    public static GaussianFit FitGaussian(RegressionSpec spec)
+    /// <remarks>No row or aliased column is dropped.</remarks>
+    public static FitResult<GaussianFit> FitGaussian(RegressionSpec spec)
     {
         RequireFixedEffects(spec);
         if (spec.Response is not GaussianResponse response || spec.Link != Link.Identity)
@@ -67,7 +69,7 @@ public static class GeneralizedLinearModel
 
         if (spec.Missing.Count != 0)
         {
-            return new GaussianFit(spec, FitStatus.MissingData);
+            return new MissingData(spec.Missing);
         }
 
         var y = response.Values;
@@ -100,24 +102,9 @@ public static class GeneralizedLinearModel
         catch (InvalidOperationException)
         {
             // Both solvers reject wide designs and numerically deficient QR factors.
-            return new GaussianFit(spec, FitStatus.RankDeficient);
+            return new RankDeficient();
         }
 
         return new GaussianFit(spec, result);
     }
-}
-
-/// <summary>The outcome of fitting a regression specification.</summary>
-public enum FitStatus
-{
-    /// <summary>All coefficients have unique estimates. Residual degrees of freedom may be zero.</summary>
-    Success,
-    /// <summary>See the specification's missing input coordinates.</summary>
-    MissingData,
-    /// <summary>The design has more columns than observations or failed the numerical rank check.</summary>
-    RankDeficient,
-    /// <summary>A separating direction precludes a finite maximum, including a Poisson rate driven to zero.</summary>
-    Separated,
-    /// <summary>The iteration limit or numerical precision prevented a reliable fit.</summary>
-    NotConverged,
 }

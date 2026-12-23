@@ -56,4 +56,12 @@ public class CategorySetTests
     {
         Assert.False(Empty.IsProperSupersetOf(NonEmpty));
     }
+
+    [Fact]
+    public void ANullElement_IsNamedInTheMessage()
+    {
+        var exception = Assert.Throws<NumericsArgumentException>(
+            () => Series.Create(new string[] { "a", null! }, "x", CategorySet.Create(["a"])));
+        Assert.Contains("Value null is not in the set.", exception.Message, StringComparison.Ordinal);
+    }
 }

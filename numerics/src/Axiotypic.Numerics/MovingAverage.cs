@@ -75,7 +75,8 @@ public static class MovingAverage
     /// <summary>Writes one recursive exponentially weighted average per observation.</summary>
     /// <remarks>
     /// The first observation seeds the average. Each next value has weight alpha and the preceding
-    /// average has weight 1 - alpha. At alpha = 1 the result is a copy. Otherwise NaN propagates.
+    /// average has weight 1 - alpha. At alpha = 1 the result is a copy. Otherwise NaN or an
+    /// infinity stays in every later average, and infinities of both signs give NaN.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Alpha must be positive and at most one.</exception>
     /// <exception cref="NumericsArgumentException">The destination is too short or overlaps at an offset.</exception>

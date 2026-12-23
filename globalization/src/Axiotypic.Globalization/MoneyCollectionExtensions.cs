@@ -9,36 +9,29 @@ namespace Axiotypic.Globalization;
 public static class MoneyCollectionExtensions
 {
     /// <summary>
-    /// Computes the sum of a sequence of <see cref="Money"/> values projected from each element.
+    /// Adds the <see cref="Money"/> value that each element gives. All of them must have the same currency.
     /// </summary>
-    /// <typeparam name="TSource">The element type.</typeparam>
-    /// <param name="source">The source sequence.</param>
-    /// <param name="selector">A function that projects a <see cref="Money"/> value from each element.</param>
-    /// <returns>The summed amount, with the currency of the first projected value.</returns>
+    /// <typeparam name="TSource">The type of the elements.</typeparam>
+    /// <param name="source">The elements.</param>
+    /// <param name="selector">Gets the value to add from an element.</param>
+    /// <returns>The total, or <see cref="Money.Zero"/> if there are no elements.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="selector"/> is <see langword="null"/>.</exception>
-    /// <exception cref="CurrencyMismatchException">Projected values have differing currencies.</exception>
+    /// <exception cref="CurrencyMismatchException">The values have different currencies.</exception>
     public static Money Sum<TSource>(this IEnumerable<TSource> source, Func<TSource, Money> selector)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(selector);
 
-        CurrencyCode? currencyCode = default;
-        decimal amount = 0;
+        CurrencyCode? currencyCode = null;
+        var amount = decimal.Zero;
 
         foreach (var item in source)
         {
-            var val = selector(item);
+            var money = selector(item);
 
-            if (!currencyCode.HasValue)
-            {
-                currencyCode = val.CurrencyCode;
-            }
-            else
-            {
-                Money.EnsureCurrenciesMatch(currencyCode.Value, val.CurrencyCode);
-            }
-
-            amount += val.Amount;
+            currencyCode ??= money.CurrencyCode;
+            Money.EnsureCurrenciesMatch(currencyCode.Value, money.CurrencyCode);
+            amount += money.Amount;
         }
 
         return new Money(amount, currencyCode ?? CurrencyCode.NoCurrency);

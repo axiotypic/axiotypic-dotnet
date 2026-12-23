@@ -59,14 +59,19 @@ public static partial class Matrix
         var dimension = transpose ? 1 : 0;
         if (length == 1 || matrix.Strides[dimension] == 1)
         {
-            // Adjacent rows or columns can be read directly, even on padded views.
-            for (var i = 0; i < order; i++)
+            // Adjacent rows or columns can be read directly, even on padded views. Take a few of them at a time as the
+            // right factor, so that they stay in cache.
+            for (var first = 0; first < order; first += PanelWidth)
             {
-                var left = ReadVector(matrix, dimension, i, []);
-                for (var j = 0; j <= i; j++)
+                for (var i = first; i < order; i++)
                 {
-                    var right = ReadVector(matrix, dimension, j, []);
-                    StoreSymmetric(destination, i, j, alpha * TensorPrimitives.Dot(left, right), beta, triangle);
+                    var left = ReadVector(matrix, dimension, i, []);
+                    var last = Math.Min(i, first + PanelWidth - 1);
+                    for (var j = first; j <= last; j++)
+                    {
+                        var right = ReadVector(matrix, dimension, j, []);
+                        StoreSymmetric(destination, i, j, alpha * TensorPrimitives.Dot(left, right), beta, triangle);
+                    }
                 }
             }
         }
@@ -110,7 +115,6 @@ public static partial class Matrix
         int order, int length, int dimension, T alpha, T beta, Triangle triangle)
         where T : struct, IFloatingPointIeee754<T>
     {
-        const int TileOrder = 32;
         var width = Math.Min(length, BlockLength);
         var buffer = ArrayPool<T>.Shared.Rent(checked(order * (width + 1)));
         try
@@ -125,12 +129,12 @@ public static partial class Matrix
                     CopyVector(block, dimension, i, buffer.AsSpan(i * width, end - start));
                 }
 
-                for (var first = 0; first < order; first += TileOrder)
+                for (var first = 0; first < order; first += PanelWidth)
                 {
                     for (var i = first; i < order; i++)
                     {
                         var left = buffer.AsSpan(i * width, end - start);
-                        var last = Math.Min(i, first + TileOrder - 1);
+                        var last = Math.Min(i, first + PanelWidth - 1);
                         for (var j = first; j <= last; j++)
                         {
                             var sum = TensorPrimitives.Dot<T>(left, buffer.AsSpan(j * width, end - start));

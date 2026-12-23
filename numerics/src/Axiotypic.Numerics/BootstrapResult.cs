@@ -9,13 +9,16 @@ public readonly record struct BootstrapResult
     /// <summary>Gets the statistic evaluated on the original sample.</summary>
     public required double Estimate { get; init; }
 
-    /// <summary>Gets the sample standard deviation of the bootstrap replicates.</summary>
+    /// <summary>
+    /// Gets the sample standard deviation of the bootstrap replicates, or NaN when the estimate or a replicate is
+    /// not finite.
+    /// </summary>
     public required double StandardError { get; init; }
 
-    /// <summary>Gets the lower limit, or negative infinity for an upper bound.</summary>
+    /// <summary>Gets the lower limit, negative infinity for an upper bound, or NaN when the interval is undefined.</summary>
     public required double Lower { get; init; }
 
-    /// <summary>Gets the upper limit, or positive infinity for a lower bound.</summary>
+    /// <summary>Gets the upper limit, positive infinity for a lower bound, or NaN when the interval is undefined.</summary>
     public required double Upper { get; init; }
 
     /// <summary>Gets the confidence level, such as 0.95.</summary>

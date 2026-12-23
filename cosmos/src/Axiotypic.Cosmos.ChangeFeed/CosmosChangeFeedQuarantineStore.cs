@@ -66,7 +66,8 @@ public sealed class CosmosChangeFeedQuarantineStore : IChangeFeedQuarantineStore
 
         if (existing is null || !Equivalent(existing, item))
         {
-            throw new InvalidOperationException("The deterministic quarantine id is occupied by a different record.");
+            throw new InvalidOperationException(
+                $"The quarantine container already has a different record with the id '{item.Id}'.");
         }
     }
 
@@ -77,26 +78,14 @@ public sealed class CosmosChangeFeedQuarantineStore : IChangeFeedQuarantineStore
         return string.Equals(existing.Id, candidate.Id, StringComparison.Ordinal)
             && string.Equals(existing.Partition, candidate.Partition, StringComparison.Ordinal)
             && string.Equals(existing.Processor, candidate.Processor, StringComparison.Ordinal)
-            && Equivalent(existing.Source, candidate.Source)
+            && EquivalentSource(existing.Source, candidate.Source)
             && EquivalentDocument(existing, candidate);
     }
 
-    private static bool Equivalent(ChangeFeedItemProvenance? existing, ChangeFeedItemProvenance? candidate)
+    // A stored source can be null, whatever its type says. The lease can change between deliveries.
+    private static bool EquivalentSource(ChangeFeedItemProvenance? existing, ChangeFeedItemProvenance candidate)
     {
-        if (existing is null || candidate is null)
-        {
-            return existing is null && candidate is null;
-        }
-
-        // Not the lease, which can change between deliveries.
-        return string.Equals(existing.DatabaseName, candidate.DatabaseName, StringComparison.Ordinal)
-            && string.Equals(existing.ContainerName, candidate.ContainerName, StringComparison.Ordinal)
-            && string.Equals(existing.Partition, candidate.Partition, StringComparison.Ordinal)
-            && string.Equals(existing.Id, candidate.Id, StringComparison.Ordinal)
-            && string.Equals(existing.ETag, candidate.ETag, StringComparison.Ordinal)
-            && existing.Timestamp == candidate.Timestamp
-            && string.Equals(existing.DocumentType, candidate.DocumentType, StringComparison.Ordinal)
-            && existing.DocumentVersion == candidate.DocumentVersion;
+        return existing is not null && existing with { LeaseToken = candidate.LeaseToken } == candidate;
     }
 
     private static bool EquivalentDocument(
@@ -124,11 +113,31 @@ public sealed class CosmosChangeFeedQuarantineStore : IChangeFeedQuarantineStore
             && SerializeDocument(stored).Span.SequenceEqual(SerializeDocument(delivered).Span);
     }
 
+    // Leaves out the same property as the hash.
     private static ReadOnlyMemory<byte> SerializeDocument(JsonElement document)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using var writer = new Utf8JsonWriter(buffer);
-        document.WriteTo(writer);
+
+        if (document.ValueKind == JsonValueKind.Object)
+        {
+            writer.WriteStartObject();
+
+            foreach (var property in document.EnumerateObject())
+            {
+                if (!QuarantinedChangeFeedItem.IsSequenceNumber(property))
+                {
+                    property.WriteTo(writer);
+                }
+            }
+
+            writer.WriteEndObject();
+        }
+        else
+        {
+            document.WriteTo(writer);
+        }
+
         writer.Flush();
         return buffer.WrittenMemory;
     }

@@ -43,11 +43,7 @@ public static partial class SpanPrimitives
             return TResult.CreateChecked(Kurtosis<T, double>(span));
         }
 
-        var n = (double)span.Length;
-        var divisor = (n - 2.0) * (n - 3.0);
-        var slope = TResult.CreateChecked((n + 1.0) * (n - 1.0) / divisor);
-        var offset = TResult.CreateChecked(6.0 * (n - 1.0) / divisor);
-        return (slope * PopulationKurtosis<T, TResult>(span)) + offset;
+        return AdjustKurtosis(PopulationKurtosis<T, TResult>(span), span.Length);
     }
 
     /// <summary>
@@ -83,26 +79,16 @@ public static partial class SpanPrimitives
             return TResult.CreateChecked(PopulationKurtosis<T, double>(span));
         }
 
-        var center = new SampleCenter<T, TResult>(span);
+        return GetStandardizedMoments<T, TResult>(span).Kurtosis;
+    }
 
-        if (center.IsConstant)
-        {
-            return TResult.NaN;
-        }
-
-        var squares = TResult.Zero;
-        var fourths = TResult.Zero;
-
-        foreach (var item in span)
-        {
-            var deviation = center.GetDeviation(item);
-            var square = deviation * deviation;
-            squares += square;
-            fourths += square * square;
-        }
-
-        var count = TResult.CreateChecked(span.Length);
-        var variance = squares / count;
-        return (fourths / count / (variance * variance)) - TResult.CreateChecked(3);
+    /// <summary>Gets the sample excess kurtosis from the population excess kurtosis of at least four values.</summary>
+    private static TResult AdjustKurtosis<TResult>(TResult population, double n)
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        var divisor = (n - 2.0) * (n - 3.0);
+        var slope = TResult.CreateChecked((n + 1.0) * (n - 1.0) / divisor);
+        var offset = TResult.CreateChecked(6.0 * (n - 1.0) / divisor);
+        return (slope * population) + offset;
     }
 }

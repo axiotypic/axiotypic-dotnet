@@ -30,7 +30,7 @@ public static class TTest
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
         where T : struct, INumberBase<T>
     {
-        Validate(alternative);
+        StudentTInference.Validate(alternative);
 
         if (sample.Length < 2)
         {
@@ -97,7 +97,7 @@ public static class TTest
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
-        Validate(alternative);
+        StudentTInference.Validate(alternative);
 
         if (x.Length != y.Length)
         {
@@ -109,27 +109,19 @@ public static class TTest
             NumericsArgumentException.Throw("A paired t-test needs at least two pairs.");
         }
 
-        var rented = ArrayPool<double>.Shared.Rent(x.Length);
+        using var buffer = new PooledBuffer<double>(x.Length);
+        var differences = buffer.Values;
 
-        try
+        if (TryGetDifferences(x, y, 1.0, differences))
         {
-            var differences = rented.AsSpan(0, x.Length);
-
-            if (TryGetDifferences(x, y, 1.0, differences))
-            {
-                return OneSample<double>(differences, difference, alternative);
-            }
-
-            // A difference of finite values can overflow, and half of it cannot. If a value is itself infinite, so is
-            // half of it, and the statistic is NaN either way.
-            TryGetDifferences(x, y, 0.5, differences);
-            var half = OneSample<double>(differences, 0.5 * difference, alternative);
-            return half with { Estimate = 2.0 * half.Estimate, StandardError = 2.0 * half.StandardError };
+            return OneSample<double>(differences, difference, alternative);
         }
-        finally
-        {
-            ArrayPool<double>.Shared.Return(rented);
-        }
+
+        // A difference of finite values can overflow, and half of it cannot. If a value is itself infinite, so is
+        // half of it, and the statistic is NaN either way.
+        TryGetDifferences(x, y, 0.5, differences);
+        var half = OneSample<double>(differences, 0.5 * difference, alternative);
+        return half with { Estimate = 2.0 * half.Estimate, StandardError = 2.0 * half.StandardError };
     }
 
     /// <summary>Tests paired observations from two rank-one tensors.</summary>
@@ -188,7 +180,7 @@ public static class TTest
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
-        Validate(alternative);
+        StudentTInference.Validate(alternative);
 
         if (!equalVariances && (x.Length < 2 || y.Length < 2))
         {
@@ -274,28 +266,6 @@ public static class TTest
         return TwoSample(x.AsReadOnlySpan(), y.AsReadOnlySpan(), difference, alternative, equalVariances);
     }
 
-    internal static void Validate(AlternativeHypothesis alternative)
-    {
-        if (alternative is not
-            (AlternativeHypothesis.TwoSided or AlternativeHypothesis.Greater or AlternativeHypothesis.Less))
-        {
-            throw new ArgumentOutOfRangeException(nameof(alternative), alternative, "The alternative is not known.");
-        }
-    }
-
-    internal static double GetPValue(double statistic, double degreesOfFreedom, AlternativeHypothesis alternative)
-    {
-        if (double.IsNaN(statistic))
-        {
-            return double.NaN;
-        }
-
-        var distribution = new StudentTDistribution(degreesOfFreedom);
-        return alternative == AlternativeHypothesis.Greater ? distribution.UpperProbability(statistic)
-            : alternative == AlternativeHypothesis.Less ? distribution.CumulativeProbability(statistic)
-            : 2.0 * distribution.UpperProbability(Math.Abs(statistic));
-    }
-
     /// <summary>Creates a result from a distance and its standard error, each divided by a power of two.</summary>
     private static TTestResult CreateResult(
         double distance,
@@ -312,7 +282,7 @@ public static class TTest
         {
             Statistic = statistic,
             DegreesOfFreedom = degreesOfFreedom,
-            PValue = GetPValue(statistic, degreesOfFreedom, alternative),
+            PValue = StudentTInference.GetPValue(statistic, degreesOfFreedom, alternative),
             Alternative = alternative,
             Estimate = estimate,
             StandardError = double.ScaleB(standardError, errorExponent),
