@@ -247,6 +247,7 @@ words:
   - neumaier
   - nfev
   - nfkc
+  - nocedal
   - nologo
   - nonblank
   - nonconstant

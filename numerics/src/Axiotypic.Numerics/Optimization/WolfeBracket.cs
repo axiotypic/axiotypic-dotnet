@@ -1,0 +1,100 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics.Optimization;
+
+/// <summary>Chooses and judges the trial steps of a line search with the strong Wolfe conditions.</summary>
+/// <remarks>
+/// The bracketing follows algorithms 3.5 and 3.6 of Nocedal and Wright, Numerical Optimization (2006).
+/// Every slope is the directional derivative over the divisor. No step passes the limit.
+/// </remarks>
+internal struct WolfeBracket(double value, double slope, double norm, double divisor, double limit, double step)
+{
+    private const double Decrease = 1e-4;
+    private const double Curvature = 0.9;
+
+    // Low is the best sufficient-decrease step so far. Its derivative points toward
+    // high, which can lie on either side of low after a slope reversal.
+    private Sample _low = new(0, value, slope);
+    private Sample _high = new(double.NaN, double.NaN, double.NaN);
+    private double _width = double.PositiveInfinity;
+    private bool _haveFiniteTrial;
+
+    /// <summary>The next step to try.</summary>
+    public double Step { get; private set; } = step;
+
+    /// <summary>The status of a search that has used all its trials.</summary>
+    public readonly SolverStatus Failure =>
+        _haveFiniteTrial ? SolverStatus.LineSearchFailed : SolverStatus.NonFiniteValue;
+
+    /// <summary>Judges the trial at <see cref="Step"/> and chooses the next one.</summary>
+    /// <returns>
+    /// <see cref="SolverStatus.Converged"/> to accept the trial, <see cref="SolverStatus.Stagnation"/>
+    /// if no other step is left, or null to continue.
+    /// </returns>
+    public SolverStatus? Advance(double trialValue, double trialSlope, double trialNorm)
+    {
+        var finite = double.IsFinite(trialValue) && double.IsFinite(trialSlope) && double.IsFinite(trialNorm);
+        _haveFiniteTrial |= finite;
+        var sufficient = trialValue <= value + Decrease * slope * Step * divisor;
+
+        // At the last feasible step the derivative may still be negative.
+        // Away from that endpoint require the strong Wolfe curvature test.
+        if (finite && (Math.Abs(trialSlope) <= -Curvature * slope || (Step == limit && trialSlope < 0)))
+        {
+            // Near a minimum the predicted reduction may be smaller than the rounding
+            // error in summing a loss. Still require strong curvature and a clear
+            // gradient improvement before accepting such a step.
+            var roundoff = Math.ScaleB(Math.Abs(value), -46);
+            if (sufficient || (-slope * Step * divisor <= roundoff &&
+                Math.Abs(trialValue - value) <= roundoff && trialNorm <= 0.5 * norm))
+            {
+                return SolverStatus.Converged;
+            }
+        }
+
+        var bracketed = !double.IsNaN(_high.Step);
+        var sample = new Sample(Step, trialValue, trialSlope);
+        if (!finite || !sufficient || (_low.Step > 0 && trialValue >= _low.Value))
+        {
+            _high = sample;
+            bracketed = true;
+        }
+        else
+        {
+            if (bracketed ? trialSlope * (_high.Step - _low.Step) >= 0 : trialSlope >= 0)
+            {
+                _high = _low;
+                bracketed = true;
+            }
+
+            _low = sample;
+        }
+
+        Step = bracketed ? Interpolate() : Math.Min(2 * Step, Math.Min(limit, double.MaxValue));
+        return Step == _low.Step || Step == _high.Step ? SolverStatus.Stagnation : null;
+    }
+
+    // Fit a quadratic to the two values and the slope at low, where the divisor restores the scale of the
+    // slope. A steep value at high puts every vertex next to low, so the bracket would shrink by only a
+    // tenth each time. Bisect instead when it has barely shrunk. A value that is not finite gives no
+    // curvature. Bisect then too, unless this search has found no sufficient decrease yet. The domain may
+    // then be far smaller than the step, so divide by ten.
+    private double Interpolate()
+    {
+        var previous = _width;
+        var signed = _high.Step - _low.Step;
+        _width = Math.Abs(signed);
+        if (!double.IsFinite(_high.Value))
+        {
+            return _low.Step + signed * (_low.Step == 0 ? 0.1 : 0.5);
+        }
+
+        var linear = _low.Slope * signed * divisor;
+        var fraction = -0.5 * linear / (_high.Value - _low.Value - linear);
+        var bisect = _width > 0.66 * previous || !double.IsFinite(fraction);
+        return _low.Step + signed * (bisect ? 0.5 : Math.Clamp(fraction, 0.1, 0.9));
+    }
+
+    private readonly record struct Sample(double Step, double Value, double Slope);
+}

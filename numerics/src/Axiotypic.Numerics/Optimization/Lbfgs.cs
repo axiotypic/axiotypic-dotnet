@@ -109,7 +109,7 @@ public static partial class Lbfgs
                 }
 
                 status = Search(objective, options, point, value, norm, direction, slope, step, trial, trialGradient,
-                    ref evaluations, out var trialValue);
+                    ref evaluations, out var trialValue, out var trialNorm);
                 if (status != SolverStatus.Converged)
                 {
                     if (status != SolverStatus.EvaluationLimit && history.Clear())
@@ -125,7 +125,7 @@ public static partial class Lbfgs
                 trial.CopyTo(point);
                 trialGradient.CopyTo(gradient);
                 value = trialValue;
-                norm = Norm(gradient);
+                norm = trialNorm;
                 iterations++;
             }
         }
