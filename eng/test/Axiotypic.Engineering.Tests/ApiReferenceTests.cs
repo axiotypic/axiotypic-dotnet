@@ -117,9 +117,7 @@ public class ApiReferenceTests
             warning: Duplicate parameter 'options' found in comments, the latter one is ignored.
             methods.md(6,1): warning InvalidFileLink: Invalid file link:(~/../methods/area/one.html).
             index.md(4,1): warning InvalidFileLink: Invalid file link:(~/missing.md).
-            warning: Duplicate parameter 'function' found in comments, the latter one is ignored.
-            warning: Duplicate parameter 'options' found in comments, the latter one is ignored.
-            warning: Duplicate parameter 'values' found in comments, the latter one is ignored.
+            warning: Duplicate type parameter 'T' found in comments, the latter one is ignored.
             warning: InvalidAssemblyReference: Unable to resolve assembly reference A
             index.md(3,1): warning UidNotFound: Invalid cross reference "xref:A.C".
             error: No files are found.
@@ -129,13 +127,28 @@ public class ApiReferenceTests
         Assert.Equal(
             [
                 "index.md(4,1): warning InvalidFileLink: Invalid file link:(~/missing.md).",
-                "warning: Duplicate parameter 'options' found in comments, the latter one is ignored.",
-                "warning: Duplicate parameter 'values' found in comments, the latter one is ignored.",
                 "warning: InvalidAssemblyReference: Unable to resolve assembly reference A",
                 "index.md(3,1): warning UidNotFound: Invalid cross reference \"xref:A.C\".",
                 "error: No files are found.",
             ],
             ApiReference.FindProblems(Output));
+    }
+
+    [Fact]
+    public void ListsParametersThatAMemberDescribesTwice()
+    {
+        using var directory = new TemporaryDirectory();
+        var documentation = directory.Write("Library.xml", """
+            <doc><members>
+              <member name="M:A.B"><param name="x">1</param><param name="y">2</param><param name="x">3</param></member>
+              <member name="M:A.C"><param name="T">1</param><typeparam name="T">2</typeparam></member>
+              <member name="M:A.D"><typeparam name="T">1</typeparam><typeparam name="T">2</typeparam></member>
+            </members></doc>
+            """);
+
+        Assert.Equal(
+            ["M:A.B describes 'x' more than once.", "M:A.D describes 'T' more than once."],
+            ApiReference.FindRepeatedParameters(documentation));
     }
 
     private static string WriteDocumentation(TemporaryDirectory directory, params string[] ids)

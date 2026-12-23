@@ -27,6 +27,18 @@ internal static partial class NumericsNumberHelper
             : TResult.CreateChecked(value);
     }
 
+    /// <summary>Gets the NaN or NA of a type, for a result that has no value.</summary>
+    /// <param name="cause">What has no value, to start the message of the exception.</param>
+    /// <exception cref="OverflowException"><typeparamref name="T"/> has no NaN or NA.</exception>
+    internal static T GetMissing<T>(string cause)
+        where T : struct, INumberBase<T>
+    {
+        return MissingValue<T>.CanOccur
+            ? T.CreateChecked(double.NaN)
+            : throw new OverflowException(
+                $"{cause} has no value, and {typeof(T).Name} cannot represent a missing one. Use a type that can, such as double or NaInt<T>.");
+    }
+
     private static TResult ConvertMissingChecked<T, TResult>(T value)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>

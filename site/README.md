@@ -30,6 +30,7 @@ build fails when:
 
 - docfx reports a warning or an error, such as an unknown API name in a page
 - docfx leaves out a documented member of an F# library, or its summary
+- a comment in an F# library describes a parameter twice, so that docfx would drop the later text
 - a comment refers to a name in our libraries that does not exist
 - Quarto reports a warning or an error, such as an unknown citation key, equation or section
 - a work in `references.bib` has no DOI and no URL, or two works have the same DOI
@@ -42,11 +43,11 @@ The last check does not look at the part of a link after `#`, and nothing here c
 The C# compiler checks the names in comments, but the F# compiler does not. docfx shows an unknown name as plain text,
 without a warning. The check does not cover names from .NET or from other packages.
 
-A few exceptions are listed by name in the scripts:
+The script allows three things:
 
 - **Internal types.** Some comments on public types name internal ones, which have no page. `Build.cs` lists them.
-- **Inherited parameters.** `LevenbergMarquardt.Minimize` documents four parameters and also inherits their text with
-  `<inheritdoc>`, so docfx reports each as a duplicate. `ApiReference.cs` allows each of the four once.
+- **Inherited parameters.** docfx reports a duplicate when a method documents a parameter and also inherits its text with
+  `<inheritdoc>`. It keeps the method's own text. The C# compiler rejects a real duplicate.
 - **Links to method pages.** docfx does not know the pages that Quarto builds, so it reports each link to one. The check
   of the finished site covers these links.
 
