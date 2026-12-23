@@ -13,6 +13,9 @@ internal static partial class PackageChecks
     [GeneratedRegex(@"^package/services/metadata/core-properties/[^/]+\.psmdcp\z")]
     private static partial Regex CoreProperties { get; }
 
+    [GeneratedRegex(@"^(runtime\.[a-z0-9-]+\.)?Microsoft\.DotNet\.ILCompiler\z")]
+    private static partial Regex CompilerPackage { get; }
+
     /// <summary>Whether an entry belongs to the archive format and changes each time a package is packed.</summary>
     public static bool IsPackagingPart(ZipArchiveEntry entry)
     {
@@ -135,7 +138,7 @@ internal static partial class PackageChecks
 
             // The SDK supplies the trimmer when publishing self-contained applications. For Native AOT it also supplies the
             // compiler, and the compiler's package for the platform, such as runtime.linux-x64.Microsoft.DotNet.ILCompiler.
-            if (name == "Microsoft.NET.ILLink.Tasks" || name.EndsWith("Microsoft.DotNet.ILCompiler", StringComparison.Ordinal))
+            if (name is "Microsoft.NET.ILLink.Tasks" || CompilerPackage.IsMatch(name))
             {
                 continue;
             }

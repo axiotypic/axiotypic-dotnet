@@ -155,6 +155,12 @@ public class PackageChecksTests
         Rejected.With("Unexpected dependency graph for Sample.", () => CheckGraph(
             isStable: true, ("Product/1.0.0", "package"), ("Library/2.0.0", "package"), ("Other/3.0.0", "package")));
         Rejected.With("Unexpected dependency graph for Sample.", () => CheckGraph(isStable: true, ("Product/1.0.0", "package")));
+        foreach (var name in (string[])["Example.Microsoft.DotNet.ILCompiler", "runtime.linux-x64.Example.Microsoft.DotNet.ILCompiler", "runtime.linux-x64.Microsoft.DotNet.ILCompiler.Example"])
+        {
+            Rejected.With($"Sample resolved unexpected package {name}/11.0.1.", () => CheckGraph(
+                isStable: true, ("Product/1.0.0", "package"), ("Library/2.0.0", "package"), ($"{name}/11.0.1", "package")));
+        }
+
         Rejected.With("Sample has a non-package reference Library/2.0.0.", () => CheckGraph(
             isStable: true, ("Product/1.0.0", "package"), ("Library/2.0.0", "project")));
         Rejected.With("Sample resolved prerelease Library/2.0.0-preview.1.", () => CheckGraph(
