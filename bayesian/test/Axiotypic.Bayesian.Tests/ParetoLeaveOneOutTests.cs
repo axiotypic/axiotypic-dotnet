@@ -13,8 +13,14 @@ public sealed class ParetoLeaveOneOutTests
     {
         var reference = ParetoSmoothingReference.Find(draws, power, efficiency);
         var (elpd, k) = ParetoLeaveOneOut.Estimate(reference.Numbers("logLikelihood"), efficiency);
-        Assert.Equal(reference.Number("paretoK"), k, 10);
-        Assert.Equal(reference.Number("elpd"), elpd, 10);
+        Assert.Equal(reference.Number("paretoK"), k, 5e-11);
+        Assert.Equal(reference.Number("elpd"), elpd, 5e-11);
+    }
+
+    [Fact]
+    public void EveryArviZCaseIsInTheFile()
+    {
+        Assert.Equal(8, ArviZCases.Count);
     }
 
     [Fact]

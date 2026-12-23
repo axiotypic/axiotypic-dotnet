@@ -74,8 +74,8 @@ def differences(saved, computed):
     for path in saved.keys() | computed.keys():
         old, new = saved.get(path), computed.get(path)
         if isinstance(old, int | float) and isinstance(new, int | float):
-            # Written this way round, a NaN is a difference.
-            if not abs(new - old) <= ROUNDING * abs(old):
+            # An infinity or a NaN in the file is a difference, because the script never writes one.
+            if not math.isclose(new, old, rel_tol=ROUNDING):
                 size = abs(new - old) / abs(old) if old else math.inf
                 yield f"{path}: the file has {old!r}, this run gives {new!r}, relative difference {size:.1e}"
         elif old != new:

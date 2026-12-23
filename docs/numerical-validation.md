@@ -219,7 +219,7 @@ Python pattern instead:
 - Keep the .NET build and tests free of R and Python.
 
 The ArviZ values follow this pattern. The Bayesian guide says how to
-[check them](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#check-the-arviz-results).
+[check them](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#pareto-smoothing).
 
 Do this before part 5, which adds the most R output.
 

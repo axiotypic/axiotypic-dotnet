@@ -288,7 +288,7 @@ public sealed class PosteriorUpdateTests
         var weighted = prior.Reweight(Ratio, cancellationToken: token);
         var raw = prior.Reweight(Ratio, smooth: false, cancellationToken: token);
         Assert.True(weighted.UpdateDiagnostics.WeightCheck.Smoothed);
-        Assert.Equal(reference.Number("paretoK"), weighted.UpdateDiagnostics.WeightCheck.ParetoK, 10);
+        Assert.Equal(reference.Number("paretoK"), weighted.UpdateDiagnostics.WeightCheck.ParetoK, 5e-11);
         Assert.False(raw.UpdateDiagnostics.WeightCheck.Smoothed);
         Assert.NotEqual(raw.Weights()[0], weighted.Weights()[0]);
         Assert.Null(weighted.OriginalFit);
@@ -362,13 +362,13 @@ public sealed class PosteriorUpdateTests
         var check = weighted.UpdateDiagnostics.WeightCheck;
         Assert.True(check.Smoothed);
         Assert.True(weighted.UpdateDiagnostics.RefitRecommended);
-        Assert.Equal(reference.Number("paretoK"), check.ParetoK, 11);
-        Assert.Equal(reference.Number("effectiveSampleSize"), check.EffectiveSampleSize, 10);
+        Assert.Equal(reference.Number("paretoK"), check.ParetoK, 5e-12);
+        Assert.Equal(reference.Number("effectiveSampleSize"), check.EffectiveSampleSize, 5e-11);
         var expected = reference.Numbers("weights");
         Assert.Equal(expected.Length, weights.Length);
         for (var i = 0; i < expected.Length; i++)
         {
-            Assert.Equal(expected[i], weights[i], 12);
+            Assert.Equal(expected[i], weights[i], 5e-13);
         }
     }
 
