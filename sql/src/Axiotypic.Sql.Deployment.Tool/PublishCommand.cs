@@ -30,7 +30,8 @@ internal static class PublishCommand
         {
             var directory = Path.GetFullPath(
                 parsed.GetValue(output) ?? Path.Combine("artifacts", "sql-publish", $"{parsed.GetValue(database)}-{parsed.GetValue(environment)}"));
-            var deployer = new SqlDeployer(await server.SettingsAsync(parsed, cancellationToken).ConfigureAwait(false), Console.Out);
+            var deployer = new SqlDeployer(
+                await server.SettingsAsync(parsed, cancellationToken).ConfigureAwait(false), parsed.InvocationConfiguration.Output);
             var verdict = await deployer.PublishAsync(
                 new PublishRequest
                 {
@@ -45,7 +46,7 @@ internal static class PublishCommand
                     OutputDirectory = directory,
                 },
                 cancellationToken).ConfigureAwait(false);
-            return await Summary.WriteAsync(verdict, directory).ConfigureAwait(false);
+            return await Summary.WriteAsync(verdict, directory, parsed.InvocationConfiguration).ConfigureAwait(false);
         });
         return command;
     }

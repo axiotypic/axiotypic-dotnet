@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <!-- CA2007: xUnit limits how many tests run at once through the synchronization context, so a test keeps it. -->
+    <NoWarn>$(NoWarn);CA2007</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Axiotypic.CommandLine/Axiotypic.CommandLine.csproj" />
+    <ProjectReference Include="../Axiotypic.CommandLine.TestProgram/Axiotypic.CommandLine.TestProgram.csproj" />
+  </ItemGroup>
+
+</Project>

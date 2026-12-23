@@ -41,7 +41,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
 
     // A row of covariances below the normal range is evaluated times 2^512. It then keeps every
     // covariance above 2^-1534, and one below MinimumCrossMagnitude leaves room for the solve.
-    private const int DistantPower = 512;
+    private const int DistantPower = CompensatedSum.ScaledPower;
 
     private readonly record struct ProjectionCache(ExactProductSum[]?[]? Affine, KernelProjection?[]? General);
 
@@ -286,7 +286,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     {
         mean = 0;
         var training = new ReadOnlyTensorSpan<double>(_training, [_factor.Order, FeatureCount]);
-        if (!Kernel.TryCrossScaled(queries, index, training, DistantPower, row))
+        if (!Kernel.TryCrossScaled(queries, index, training, row))
         {
             return false;
         }

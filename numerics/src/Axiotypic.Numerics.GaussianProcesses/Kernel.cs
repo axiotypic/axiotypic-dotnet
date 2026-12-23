@@ -104,8 +104,8 @@ public abstract class Kernel
         ValidateProduct(x, y, weights, destination, product);
         using var left = new MatrixLanes<double>(x, reread: false);
         using var right = new MatrixLanes<double>(y, reread: true);
-        // Rounding an entry below the normal range costs up to about 2^-1073, for a sum of a few
-        // kernels. The weighted losses can change only a product smaller than this limit.
+        // Rounding an entry below the normal range costs up to about 2^-1074. The weighted
+        // losses can change only a product smaller than this limit.
         var weightPower = WeightPower(weights);
         var limit = Math.ScaleB(right.Count, weightPower - 1019);
         for (var i = 0; i < left.Count; i++)
@@ -117,7 +117,8 @@ public abstract class Kernel
                 throw CovarianceOverflow();
             }
 
-            if (!weights.TryDotFast(row, 1, out product[i]) || Math.Abs(product[i]) < limit)
+            if (!weights.TryDotFast(row, 1, out product[i]) ||
+                (Math.Abs(product[i]) < limit && !TensorPrimitives.IsNormalAll<double>(row)))
             {
                 product[i] = MultiplyExact(features, right, weights, weightPower, out _);
                 if (!double.IsFinite(product[i]))
@@ -183,18 +184,17 @@ public abstract class Kernel
     // normal or zero. Multiplying them by 2^512 and back is then exact.
     private static bool TryDotScaled(ScaledLinearSolution weights, Span<double> row, out double product)
     {
-        const int exponent = 512;
-        TensorPrimitives.Multiply(row, Math.ScaleB(1, exponent), row);
+        TensorPrimitives.Multiply(row, Math.ScaleB(1, CompensatedSum.ScaledPower), row);
         var succeeded = weights.TryDotFast(row, 1, out product);
-        TensorPrimitives.Multiply(row, Math.ScaleB(1, -exponent), row);
-        product = Math.ScaleB(product, -exponent);
+        TensorPrimitives.Multiply(row, Math.ScaleB(1, -CompensatedSum.ScaledPower), row);
+        product = Math.ScaleB(product, -CompensatedSum.ScaledPower);
         return succeeded;
     }
 
-    // Writes the covariances of one row of x with every row of y, times 2^exponent. This keeps
+    // Writes the covariances of one row of x with every row of y, in units of 2^-512. This keeps
     // covariances that are too small for a double. Stops at the first entry that is not finite.
     internal bool TryCrossScaled(in ReadOnlyTensorSpan<double> x, int i, in ReadOnlyTensorSpan<double> y,
-        int exponent, Span<double> row)
+        Span<double> row)
     {
         using var left = new MatrixLanes<double>(x, reread: false);
         using var right = new MatrixLanes<double>(y, reread: true);
@@ -204,8 +204,8 @@ public abstract class Kernel
             // Keep the digits of a normal covariance, so that a query gets the same mean from every method.
             var other = right.Get(j);
             var covariance = Evaluate(features, other);
-            row[j] = double.IsNormal(covariance) ? Math.ScaleB(covariance, exponent)
-                : EvaluateScaled(features, other, exponent);
+            row[j] = double.IsNormal(covariance) ? Math.ScaleB(covariance, CompensatedSum.ScaledPower)
+                : EvaluateScaled(features, other);
             if (!double.IsFinite(row[j]))
             {
                 return false;
@@ -245,12 +245,11 @@ public abstract class Kernel
         return false;
     }
 
-    // The least power p ≥ 0 with every weight below 2^(p + 1). One precision for a whole
-    // row keeps differently rounded copies of the same correlation from leaving a
-    // spurious residual after cancellation.
+    // The least power p ≥ -1100 with every weight below 2^(p + 1). Smaller weights cannot
+    // lift a lost part of a covariance into the range of a double.
     private static int WeightPower(ScaledLinearSolution weights)
     {
-        var power = 0;
+        var power = -1100;
         for (var j = 0; j < weights.Length; j++)
         {
             var (weight, exponent) = weights.GetComponent(j);
@@ -268,6 +267,9 @@ public abstract class Kernel
     {
         // Opposing terms can leave a mean smaller than the rounding error in
         // one covariance. Accumulate each expansion with its weight before rounding.
+        // One precision for a whole row keeps differently rounded copies of the same
+        // correlation from leaving a spurious residual after cancellation.
+        var precisionPower = Math.Max(0, weightPower);
         var sum = new ExactProductSum();
         var magnitude = new ExactProductSum();
         for (var j = 0; j < weights.Length; j++)
@@ -275,7 +277,7 @@ public abstract class Kernel
             var (weight, exponent) = weights.GetComponent(j);
             if (weight != 0)
             {
-                var term = ExactCovariance(x, y.Get(j), weightPower);
+                var term = ExactCovariance(x, y.Get(j), precisionPower);
                 term.Multiply(weight, exponent);
                 sum.Add(term);
                 magnitude.AddMagnitude(term);
@@ -351,11 +353,11 @@ public abstract class Kernel
     // Both rows have the same length and finite elements.
     internal abstract double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y);
 
-    // The covariance times 2^exponent, for one that may be too small for a double.
-    internal virtual double EvaluateScaled(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int exponent)
+    // Returns a covariance in units of 2^-512, for one below the normal range. It keeps the bits that Evaluate loses.
+    internal virtual double EvaluateScaled(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
         var covariance = ExactCovariance(x, y);
-        covariance.Multiply(1, exponent);
+        covariance.Multiply(1, CompensatedSum.ScaledPower);
         return covariance.GetSum();
     }
 

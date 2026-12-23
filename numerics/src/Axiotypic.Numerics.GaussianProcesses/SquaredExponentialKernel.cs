@@ -28,14 +28,12 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
         return variance * Math.Exp(-0.5 * squaredDistance);
     }
 
-    internal override double EvaluateScaled(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int exponent)
+    internal override double EvaluateScaled(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
-        // Scale the variance when it is small and the exponential otherwise. Range is then lost only
-        // when the result is subnormal, or below 2^(exponent - 2044) × variance.
+        // The square root of the correlation is still normal wherever the covariance matters. Range is
+        // lost only when the result is subnormal, or below 2^(512 - 2044) × variance.
         var half = Math.Exp(-0.25 * SquaredDistance(x, y));
-        return variance < 1
-            ? Math.ScaleB(variance, exponent) * half * half
-            : variance * half * Math.ScaleB(half, exponent);
+        return Math.ScaleB(half, CompensatedSum.ScaledPower) * variance * half;
     }
 
     // The test in ExactCovariance with a rounded distance. LiftPower leaves far more room than the rounding needs.

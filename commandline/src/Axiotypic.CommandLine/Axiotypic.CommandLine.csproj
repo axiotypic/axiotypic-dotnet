@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Runs a System.CommandLine tool with the tool's own exit codes. Reports errors in one place, tells Ctrl+C from other cancellations, and lets a test run a whole command line in memory.</Description>
+    <PackageTags>command-line;cli;system-commandline;exit-code;dotnet-tool</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" />
+  </ItemGroup>
+
+</Project>

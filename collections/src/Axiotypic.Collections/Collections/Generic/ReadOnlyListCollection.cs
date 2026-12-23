@@ -46,6 +46,8 @@ public static class ReadOnlyListCollection
     /// <returns>A <see cref="ReadOnlyListCollection{T}"/>.</returns>
     public static ReadOnlyListCollection<T> CreateRange<T>(IEnumerable<T> items)
     {
+        ArgumentNullException.ThrowIfNull(items);
+
         if (items is ReadOnlyListCollection<T> r)
         {
             // If the provided instance is a `ReadOnlyListCollection<T>`, then the underlying backing store can be shared.

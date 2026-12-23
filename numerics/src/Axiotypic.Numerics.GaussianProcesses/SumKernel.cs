@@ -21,27 +21,49 @@ internal sealed class SumKernel : Kernel
     {
         // Only the affine term can be negative. Where it does not cancel the others, the relative
         // error is about that of the least accurate term. For a squared exponential that grows
-        // with the squared distance. A term that rounds to zero loses at most 2^-1075.
+        // with the squared distance. Terms below the normal range keep the bits that they would
+        // lose alone, so the number of terms does not add to the error.
         var (affine, others) = _terms.Value;
-        var sum = new CompensatedSum(affine.Evaluate(x, y));
-        foreach (var term in others)
+        if (affine.TryAccumulate(x, y, out var sum, out var lost) && TryAdd(others, x, y, sum, lost, out var result))
         {
-            sum.Add(term.Evaluate(x, y));
+            return result;
         }
 
-        return sum.TryGetSum(out var result) ? result : RoundedCovariance(x, y);
+        // The affine term may cancel within itself. Its exact form costs far less than the others.
+        sum = affine.AccumulateExact(x, y, out lost);
+        return TryAdd(others, x, y, sum, lost, out result) ? result : RoundedCovariance(x, y);
     }
 
-    internal override double EvaluateScaled(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int exponent)
+    private static bool TryAdd(Kernel[] terms, ReadOnlySpan<double> x, ReadOnlySpan<double> y,
+        CompensatedSum sum, double lost, out double result)
     {
-        var (affine, others) = _terms.Value;
-        var sum = new CompensatedSum(affine.EvaluateScaled(x, y, exponent));
-        foreach (var term in others)
+        foreach (var term in terms)
         {
-            sum.Add(term.EvaluateScaled(x, y, exponent));
+            var covariance = term.Evaluate(x, y);
+            if (double.IsNormal(covariance))
+            {
+                sum.Add(covariance);
+            }
+            else
+            {
+                lost += sum.AddScaled(term.EvaluateScaled(x, y));
+            }
         }
 
-        return sum.TryGetSum(out var result) ? result : base.EvaluateScaled(x, y, exponent);
+        return sum.TryGetSum(lost, out result);
+    }
+
+    internal override double EvaluateScaled(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        var (affine, others) = _terms.Value;
+        var sum = new CompensatedSum();
+        sum.Add(affine.EvaluateScaled(x, y));
+        foreach (var term in others)
+        {
+            sum.Add(term.EvaluateScaled(x, y));
+        }
+
+        return sum.TryGetSum(0, out var result) ? result : base.EvaluateScaled(x, y);
     }
 
     internal override bool IsZero(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
