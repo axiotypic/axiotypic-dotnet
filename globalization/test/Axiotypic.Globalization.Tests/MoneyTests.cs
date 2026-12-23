@@ -524,6 +524,107 @@ public class MoneyTests
         Assert.Equal(expected, money.ToString(format, CultureInfo.InvariantCulture));
     }
 
+    [Theory]
+    [InlineData("C#,##0.00")]
+    [InlineData("C2x")]
+    [InlineData("Rs 0.00")]
+    [InlineData("P0.0")]
+    [InlineData("0.00;(0.00);zero")]
+    [InlineData("#,##0.00 'a literal much longer than any standard format'")]
+    public void ToString_WithCustomFormat_FormatsTheAmountAsDecimalDoes(string format)
+    {
+        foreach (var amount in new[] { 1234.5m, -1234.5m, 0m })
+        {
+            Assert.Equal(
+                $"GBP {amount.ToString(format, CultureInfo.InvariantCulture)}",
+                Money.BritishPound(amount).ToString(format, CultureInfo.InvariantCulture));
+        }
+    }
+
+    [Theory]
+    [InlineData("C300", "GBP £", "N300")]
+    [InlineData("N300", "GBP ", "N300")]
+    [InlineData("F5000", "GBP ", "F5000")]
+    [InlineData("n002", "GBP ", "N2")]
+    [InlineData("N3\0x", "GBP ", "N3")] // .NET reads no further than a NUL
+    [InlineData("C\0", "GBP £", "N2")]
+    public void ToString_WithPrecision_HasThatManyDecimals(string format, string prefix, string amountFormat)
+    {
+        const decimal amount = -1234.5m;
+
+        Assert.Equal(
+            prefix + amount.ToString(amountFormat, CultureInfo.InvariantCulture),
+            Money.BritishPound(amount).ToString(format, CultureInfo.InvariantCulture));
+        Assert.Equal(
+            amount.ToString(amountFormat, CultureInfo.InvariantCulture),
+            new Money(amount, default(CurrencyCode)).ToString(format, CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData("P")]
+    [InlineData("P\0")]
+    [InlineData("e3")]
+    [InlineData("Q2")]
+    [InlineData("N1000000000")]
+    [InlineData("G1000000000")]
+    [InlineData("C99999999999999999999")]
+    public void TryFormat_WithUnsupportedFormat_ThrowsForAnyBufferAndValue(string format)
+    {
+        foreach (var money in new[] { Money.BritishPound(1m), Money.Zero, default })
+        {
+            _ = Assert.Throws<FormatException>(() => money.TryFormat([], out _, format, CultureInfo.InvariantCulture));
+            _ = Assert.Throws<FormatException>(() => money.TryFormat(new char[128], out _, format, CultureInfo.InvariantCulture));
+            _ = Assert.Throws<FormatException>(() => money.ToString(format, CultureInfo.InvariantCulture));
+        }
+    }
+
+    [Theory]
+    [InlineData("C", 1234.5)]
+    [InlineData("N", 1234.5)]
+    [InlineData("G", 1234.5)]
+    [InlineData("0.0", 1234.5)]
+    [InlineData("#", 0)]
+    public void TryFormat_ReturnsFalseUntilTheBufferIsLongEnough(string format, decimal amount)
+    {
+        var money = Money.BritishPound(amount);
+        var expected = money.ToString(format, CultureInfo.InvariantCulture);
+
+        for (var length = 0; length < expected.Length; length++)
+        {
+            Assert.False(money.TryFormat(new char[length], out var none, format, CultureInfo.InvariantCulture));
+            Assert.Equal(0, none);
+        }
+
+        var buffer = new char[expected.Length];
+        Assert.True(money.TryFormat(buffer, out var written, format, CultureInfo.InvariantCulture));
+        Assert.Equal(expected, buffer.AsSpan(0, written));
+    }
+
+    [Fact]
+    public void MaxLengthAsString_HoldsEveryStandardFormatInEveryCulture()
+    {
+        // CLF has the most decimal digits, and GBP has a symbol.
+        CurrencyCode[] currencies = [CurrencyCode.ParseInvariant("CLF"), CurrencyCode.BritishPound];
+        decimal[] amounts = [decimal.MinValue, -0.0000000000000000000000000001m];
+        var buffer = new char[Money.MaxLengthAsString];
+
+        foreach (var culture in CultureInfo.GetCultures(CultureTypes.AllCultures))
+        {
+            foreach (var currency in currencies)
+            {
+                foreach (var amount in amounts)
+                {
+                    foreach (var format in new[] { "C", "N", "F", "G" })
+                    {
+                        Assert.True(
+                            new Money(amount, currency).TryFormat(buffer, out _, format, culture),
+                            $"{currency} {amount} in {format} for '{culture.Name}'");
+                    }
+                }
+            }
+        }
+    }
+
     public static TheoryData<decimal, string> TestValues => new()
     {
         { decimal.Zero, CurrencyCode.BritishPound.ToString() },

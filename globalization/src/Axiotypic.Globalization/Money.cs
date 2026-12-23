@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
@@ -35,8 +34,17 @@ public readonly struct Money
       ISpanFormattable,
       ISpanParsable<Money>
 {
-    /// <summary>The maximum number of characters required to format a <see cref="Money"/> value.</summary>
+    /// <summary>
+    /// A length that holds any value in a standard format with no precision, in any culture that .NET provides.
+    /// </summary>
+    /// <remarks>A format with a precision, or a custom format, can need more.</remarks>
     public const int MaxLengthAsString = 64;
+
+    /// <summary>The largest precision that .NET accepts in a standard numeric format.</summary>
+    private const int MaxPrecision = 999_999_999;
+
+    /// <summary>The length of a standard format with the largest precision.</summary>
+    private const int MaxStandardFormatLength = 10;
 
     private static readonly decimal[] s_subUnitFactors =
     [
@@ -486,214 +494,174 @@ public readonly struct Money
     }
 
     /// <summary>
-    /// Returns a string representation of the <see cref="Money"/> value. The format is based on the
-    /// default decimal digits for the currency. If the <see cref="Amount"/> is stored to a greater
-    /// precision, then that precision will be lost. The output of this method is therefore not suitable
-    /// for serialization/deserialization.
+    /// Returns the value in the <c>C</c> format and the current culture, such as <c>GBP £1,234.50</c>.
     /// </summary>
-    /// <returns>The formatted value.</returns>
+    /// <remarks>
+    /// This rounds the amount to the decimal digits of the currency. Use the <c>G</c> format to keep every digit.
+    /// </remarks>
     public override string ToString()
     {
         return ToString(null, null);
     }
 
     /// <summary>
-    /// Returns a string representation of the <see cref="Money"/> value. If <paramref name="format"/>
-    /// is <see langword="null"/>, then a default format is provided, based on the default decimal digits
-    /// for the currency. If the <see cref="Amount"/> is stored to a greater precision, then that
-    /// precision will be lost. The default output is therefore not suitable for
-    /// serialization/deserialization.
+    /// Returns the value in the given format.
     /// </summary>
-    /// <param name="format">The format specifier, or <see langword="null"/> for the default format.</param>
-    /// <param name="formatProvider">The format provider, or <see langword="null"/> for the current culture.</param>
-    /// <returns>The formatted value.</returns>
+    /// <param name="format">
+    /// A format that <see cref="TryFormat"/> accepts, or <see langword="null"/> for <c>C</c>.
+    /// </param>
+    /// <param name="formatProvider">The culture of the amount, or <see langword="null"/> for the current culture.</param>
+    /// <exception cref="FormatException"><paramref name="format"/> is not supported.</exception>
     public string ToString(string? format, IFormatProvider? formatProvider = null)
     {
         Span<char> buffer = stackalloc char[MaxLengthAsString];
 
-        if (!TryFormat(buffer, out var charsWritten, format, formatProvider))
+        if (TryFormat(buffer, out var charsWritten, format, formatProvider))
         {
-            var rented = ArrayPool<char>.Shared.Rent(256);
-            try
-            {
-                if (TryFormat(rented, out charsWritten, format, formatProvider))
-                {
-                    return new string(rented, 0, charsWritten);
-                }
-            }
-            finally
-            {
-                ArrayPool<char>.Shared.Return(rented);
-            }
-
-            ThrowHelper.ThrowInvalidOperationException("Could not format Money");
-            return null; // unreachable
+            return new string(buffer[..charsWritten]);
         }
 
-        return buffer[..charsWritten].ToString();
+        // Only a precision or a custom format gets here, and the text can have any length.
+        Span<char> formatBuffer = stackalloc char[MaxStandardFormatLength];
+        var amountFormat = GetAmountFormat(format, formatBuffer, out var symbol).ToString();
+        var code = CurrencyCode == default ? "" : $"{CurrencyCode} ";
+        return string.Concat(code, symbol, Amount.ToString(amountFormat, formatProvider));
     }
 
-    private const char Space = ' ';
-
     /// <summary>
-    /// Tries to format the value of this <see cref="Money"/> instance into the provided span.
+    /// Tries to write the currency code, a space and the amount. The default value has no text.
     /// </summary>
-    /// <param name="destination">The destination span to write to.</param>
-    /// <param name="charsWritten">When this method returns, contains the number of characters written.</param>
-    /// <param name="format">The format specifier; supports <c>C</c> (currency, default), <c>G</c> (general) and <c>N</c> (numeric) with optional precision.</param>
-    /// <param name="provider">An optional format provider used for the numeric portion.</param>
-    /// <returns><see langword="true"/> if formatting succeeded; otherwise <see langword="false"/>.</returns>
-    /// <exception cref="FormatException">Thrown when the format string is too long or unsupported.</exception>
+    /// <param name="destination">The span to write to.</param>
+    /// <param name="charsWritten">The number of characters written.</param>
+    /// <param name="format">One of the formats in the remarks. An empty format is <c>C</c>.</param>
+    /// <param name="provider">The culture of the amount, or <see langword="null"/> for the current culture.</param>
+    /// <returns>Whether <paramref name="destination"/> is long enough.</returns>
+    /// <exception cref="FormatException"><paramref name="format"/> is not supported.</exception>
+    /// <remarks>
+    /// <list type="table">
+    /// <listheader><term>Format</term><description>Text for 1234.5 pounds, in the invariant culture</description></listheader>
+    /// <item><term><c>C</c></term><description><c>GBP £1,234.50</c>, with the symbol if <see cref="CurrencyInfo"/> has one.</description></item>
+    /// <item><term><c>N</c></term><description><c>GBP 1,234.50</c></description></item>
+    /// <item><term><c>F</c></term><description><c>GBP 1234.50</c></description></item>
+    /// <item><term><c>G</c></term><description><c>GBP 1234.5</c>, with every digit that is stored.</description></item>
+    /// </list>
+    /// <para>
+    /// <c>C</c>, <c>N</c> and <c>F</c> round to the decimal digits of the currency, or to two if it has no minor unit. A
+    /// precision overrides that, as in <c>N4</c>. For <c>G</c>, a precision is the number of significant digits. Other
+    /// standard formats, such as <c>P</c> and <c>E</c>, are not supported. A custom format, such as <c>0.00</c>, applies to
+    /// the amount as it does to a <see cref="decimal"/>.
+    /// </para>
+    /// </remarks>
     public bool TryFormat(
         Span<char> destination,
         out int charsWritten,
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
-        // > For decimals with an absolute value greater than or equal to 1.0m, the value is exact to at least 28 digits.
-        if (format.Length > 30)
-        {
-            throw new FormatException("The format string is too long.");
-        }
+        charsWritten = 0;
+
+        // This checks the format before the buffer, so false always means that a longer buffer will do.
+        Span<char> formatBuffer = stackalloc char[MaxStandardFormatLength];
+        var amountFormat = GetAmountFormat(format, formatBuffer, out var symbol);
 
         if (IsDefault)
         {
-            charsWritten = 0;
             return true;
         }
 
-        var hasCurrencyCode = CurrencyCode != default;
+        var length = 0;
 
-        // 3-letter currency code + space + 1 digit is minimum when a currency code is present
-        if (hasCurrencyCode && destination.Length < 5)
+        if (CurrencyCode != default)
         {
-            charsWritten = 0;
-            return false;
-        }
-
-        if (hasCurrencyCode)
-        {
-            if (!CurrencyCode.TryFormat(destination, out charsWritten, default, provider))
+            if (destination.Length <= CurrencyCode.Length
+                || !CurrencyCode.TryFormat(destination, out length, default, provider))
             {
-                charsWritten = 0;
                 return false;
             }
 
-            destination[charsWritten] = Space;
-            charsWritten++;
+            destination[length++] = ' ';
         }
-        else
+
+        if (!symbol.TryCopyTo(destination[length..]))
         {
-            charsWritten = 0;
+            return false;
+        }
+
+        length += symbol.Length;
+
+        if (!Amount.TryFormat(destination[length..], out var amountLength, amountFormat, provider))
+        {
+            return false;
+        }
+
+        charsWritten = length + amountLength;
+        return true;
+    }
+
+    /// <summary>
+    /// Gets the format to give <see cref="Amount"/>, and the symbol to write before it.
+    /// </summary>
+    private ReadOnlySpan<char> GetAmountFormat(
+        ReadOnlySpan<char> format,
+        Span<char> buffer,
+        out ReadOnlySpan<char> symbol)
+    {
+        symbol = default;
+
+        // As in .NET, a NUL ends the format.
+        if (format.IndexOf('\0') is >= 0 and var end)
+        {
+            format = format[..end];
         }
 
         if (format.IsEmpty)
         {
-            format = ['C'];
+            format = "C";
         }
 
-        var formatSymbol = false;
-
-        switch (format[0] | 32)
+        // As in .NET, a standard format is one letter with an optional precision, and anything else is a custom format.
+        var digits = format[1..];
+        if (!char.IsAsciiLetter(format[0]) || digits.ContainsAnyExceptInRange('0', '9'))
         {
-            case 'p' or 'r' or 'x' or 'd' or 'b' or 'e':
-                throw new FormatException($"The format '{format}' is not supported.");
-            case 'g':
-            {
-                // Given "G" we want to format all the significant digits for round-trip formatting.
-                // Given "G{X}" we want "X" significant digits. In both cases, we do not need to know the `CurrencyInfo`,
-                // so special case this as a fast path.
-                if (!Amount.TryFormat(destination[charsWritten..], out var written, format, provider))
-                {
-                    charsWritten = 0;
-                    return false;
-                }
-
-                charsWritten += written;
-                return true;
-            }
-            case 'c':
-                formatSymbol = true;
-                break;
+            return format;
         }
 
-        CurrencyInfo? currencyInfo = null;
-        var hasNoCurrencyInfo = false;
-        Span<char> adjustedFormatBuffer = stackalloc char[30];
-        scoped ReadOnlySpan<char> effectiveFormat = format;
+        var specifier = char.ToUpperInvariant(format[0]);
+        var precision = 0;
 
-        if (formatSymbol)
+        if (specifier is not ('C' or 'F' or 'G' or 'N')
+            || (!digits.IsEmpty
+                && (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out precision)
+                    || precision > MaxPrecision)))
         {
-            currencyInfo = CurrencyCode.TryGetCurrencyInfo();
-            hasNoCurrencyInfo = currencyInfo is null;
+            throw new FormatException($"The format '{format}' is not supported.");
+        }
 
-            if (!hasNoCurrencyInfo && currencyInfo!.Symbol is not null)
+        // The case of G sets the case of an exponent, so keep it.
+        if (specifier == 'G')
+        {
+            return format;
+        }
+
+        if (specifier == 'C' || digits.IsEmpty)
+        {
+            var info = CurrencyCode.TryGetCurrencyInfo();
+
+            if (specifier == 'C')
             {
-                if (destination.Length < charsWritten + currencyInfo.Symbol!.Length)
-                {
-                    charsWritten = 0;
-                    return false;
-                }
-
-                currencyInfo.Symbol.AsSpan().CopyTo(destination[charsWritten..]);
-                charsWritten += currencyInfo.Symbol.Length;
+                specifier = 'N';
+                symbol = info?.Symbol;
             }
 
-            if (effectiveFormat.Length == 1)
+            if (digits.IsEmpty)
             {
-                effectiveFormat = "N";
-            }
-            else
-            {
-                adjustedFormatBuffer[0] = 'N';
-                effectiveFormat[1..].CopyTo(adjustedFormatBuffer[1..]);
-                effectiveFormat = adjustedFormatBuffer[..effectiveFormat.Length];
+                precision = info?.DecimalDigits ?? 2;
             }
         }
 
-        // Only append the currency's default decimal places when a single-letter standard C/F/N specifier
-        // is given without explicit precision; custom specifiers such as "0" or "#" must be passed verbatim.
-        if (effectiveFormat.Length != 1 || effectiveFormat[0] is not ('C' or 'c' or 'F' or 'f' or 'N' or 'n'))
-        {
-            if (!Amount.TryFormat(destination[charsWritten..], out var written, effectiveFormat, provider))
-            {
-                charsWritten = 0;
-                return false;
-            }
-
-            charsWritten += written;
-            return true;
-        }
-
-        if (!hasNoCurrencyInfo)
-        {
-            currencyInfo ??= CurrencyCode.TryGetCurrencyInfo();
-        }
-
-        var precision = currencyInfo?.DecimalDigits ?? 2;
-        Span<char> precisionFormat = stackalloc char[3];
-        var fmtWritten = WriteFormatString(precisionFormat, effectiveFormat, precision);
-
-        if (!Amount.TryFormat(destination[charsWritten..], out var writtenA, precisionFormat[..fmtWritten], provider))
-        {
-            charsWritten = 0;
-            return false;
-        }
-
-        charsWritten += writtenA;
-        return true;
-
-        static int WriteFormatString(Span<char> buffer, ReadOnlySpan<char> format, int precision)
-        {
-            buffer[0] = format[0];
-
-            _ = precision.TryFormat(buffer[1..],
-                out var writtenP,
-                "D",
-                NumberFormatInfo.InvariantInfo);
-
-            return writtenP + 1;
-        }
+        buffer[0] = specifier;
+        _ = precision.TryFormat(buffer[1..], out var precisionLength, default, CultureInfo.InvariantCulture);
+        return buffer[..(precisionLength + 1)];
     }
 
     /// <inheritdoc/>
