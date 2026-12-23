@@ -31,8 +31,8 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      # The first parent is the base of a pull request's merge commit. On main it is the commit before, because main
-      # takes only squash merges. If a comparison fails, everything builds.
+      # The first parent is the base of a pull request's merge commit. On main it is the tip before the merge, because
+      # main takes squash merges and merge commits, but no rebase merges. If a comparison fails, everything builds.
       - name: Compare with the first parent
         id: compare
         if: github.event_name != 'workflow_dispatch'
