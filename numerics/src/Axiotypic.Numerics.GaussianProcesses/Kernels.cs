@@ -291,29 +291,34 @@ public static class Kernels
 
         public override bool TryGetAffineParameters(out double linearVariance, out double constantVariance)
         {
-            var slopes = new ExactProductSum();
-            var intercept = new ExactProductSum();
-            foreach (var term in _terms.Value)
-            {
-                if (!term.TryGetAffineParameters(out var linear, out var constant))
-                {
-                    linearVariance = constantVariance = 0;
-                    return false;
-                }
-
-                slopes.AddProduct(linear, 1);
-                intercept.AddProduct(constant, 1);
-            }
-
-            linearVariance = slopes.GetSum();
-            constantVariance = intercept.GetSum();
-            if (double.IsFinite(linearVariance) && double.IsFinite(constantVariance))
+            var affine = TryGetExactAffineParameters(out var linear, out var constant);
+            linearVariance = linear.GetSum();
+            constantVariance = constant.GetSum();
+            if (affine && double.IsFinite(linearVariance) && double.IsFinite(constantVariance))
             {
                 return true;
             }
 
             linearVariance = constantVariance = 0;
             return false;
+        }
+
+        internal override bool TryGetExactAffineParameters(out ExactProductSum linearVariance,
+            out ExactProductSum constantVariance)
+        {
+            linearVariance = constantVariance = default;
+            foreach (var term in _terms.Value)
+            {
+                if (!term.TryGetExactAffineParameters(out var linear, out var constant))
+                {
+                    return false;
+                }
+
+                linearVariance.Add(linear);
+                constantVariance.Add(constant);
+            }
+
+            return true;
         }
 
         internal override double Evaluate(in ReadOnlyTensorSpan<double> x, int i,

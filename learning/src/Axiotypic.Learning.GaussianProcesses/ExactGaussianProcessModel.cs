@@ -29,7 +29,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     private readonly double _meanThreshold;
     private readonly bool _forceMeanRefinement;
     private readonly bool _constant;
-    private readonly (double Linear, double Constant)? _affine;
+    private readonly (ExactProductSum Linear, ExactProductSum Constant)? _affine;
 
     // An affine function is known everywhere after as many noiseless observations as it has coefficients.
     private readonly bool _determined;
@@ -59,14 +59,21 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         }
 
         LogMarginalLikelihood = logMarginalLikelihood;
-        if (Kernel.TryGetAffineParameters(out var linear, out var constant))
+        if (Kernel.TryGetExactAffineParameters(out var linear, out var constant))
         {
-            _constant = linear == 0;
+            _constant = linear.Sign == 0;
             if (!_constant)
             {
-                _affine = (linear, constant);
-                _determined = NoiseVariance == 0 && system.Order == featureCount + (constant == 0 ? 0 : 1);
+                _affine = (Shorten(linear), Shorten(constant));
+                _determined = NoiseVariance == 0 && system.Order == featureCount + constant.Sign;
             }
+        }
+
+        // Drops trailing zeros, which every product with the variance would otherwise carry.
+        static ExactProductSum Shorten(in ExactProductSum sum)
+        {
+            var (odd, exponent) = sum.GetOddPart();
+            return ExactProductSum.FromFixedPoint(odd, -exponent);
         }
     }
 

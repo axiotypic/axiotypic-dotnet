@@ -12,13 +12,13 @@ namespace Axiotypic.Learning.GaussianProcesses;
 // variances, so that no rounded square root of a variance enters a coordinate.
 internal sealed class AffineProjection : QueryProjection
 {
-    private readonly double _linearVariance;
-    private readonly double _constantVariance;
+    private readonly ExactProductSum _linearVariance;
+    private readonly ExactProductSum _constantVariance;
     private readonly int _width;
     private readonly ExactProductSum[] _coordinates;
 
-    internal AffineProjection(TrainingSystem system, double linearVariance, double constantVariance,
-        in ReadOnlyTensorSpan<double> queries, int row)
+    internal AffineProjection(TrainingSystem system, in ExactProductSum linearVariance,
+        in ExactProductSum constantVariance, in ReadOnlyTensorSpan<double> queries, int row)
         : base(system)
     {
         _linearVariance = linearVariance;
@@ -30,7 +30,7 @@ internal sealed class AffineProjection : QueryProjection
             _coordinates[j].AddProduct(queries[row, j], 1);
         }
 
-        if (constantVariance != 0)
+        if (constantVariance.Sign != 0)
         {
             _coordinates[_width].AddProduct(1, 1);
         }
@@ -40,12 +40,17 @@ internal sealed class AffineProjection : QueryProjection
     {
         ReadOnlySpan<ExactProductSum> a = _coordinates;
         ReadOnlySpan<ExactProductSum> b = ((AffineProjection)other)._coordinates;
-        var sum = Dot(a[.._width], b[.._width], _linearVariance);
-        sum.Add(Dot(a.Slice(_width, 1), b.Slice(_width, 1), _constantVariance));
-        sum.Add(Dot(a[(_width + 1)..], b[(_width + 1)..], System.NoiseVariance));
+        var sum = Dot(a[.._width], b[.._width]);
+        sum.Multiply(_linearVariance);
+        var intercept = Dot(a.Slice(_width, 1), b.Slice(_width, 1));
+        intercept.Multiply(_constantVariance);
+        sum.Add(intercept);
+        var noise = Dot(a[(_width + 1)..], b[(_width + 1)..]);
+        noise.Multiply(System.NoiseVariance);
+        sum.Add(noise);
         return sum;
 
-        static ExactProductSum Dot(ReadOnlySpan<ExactProductSum> a, ReadOnlySpan<ExactProductSum> b, double variance)
+        static ExactProductSum Dot(ReadOnlySpan<ExactProductSum> a, ReadOnlySpan<ExactProductSum> b)
         {
             var sum = new ExactProductSum();
             for (var j = 0; j < a.Length; j++)
@@ -55,7 +60,6 @@ internal sealed class AffineProjection : QueryProjection
                 sum.Add(term);
             }
 
-            sum.Multiply(variance);
             return sum;
         }
     }
@@ -105,7 +109,7 @@ internal sealed class AffineProjection : QueryProjection
                 _coordinates[j].AddProduct(-value, training[j], exponent);
             }
 
-            if (_constantVariance != 0)
+            if (_constantVariance.Sign != 0)
             {
                 _coordinates[_width].AddProduct(-value, 1, exponent);
             }
