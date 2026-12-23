@@ -72,8 +72,9 @@ internal sealed class RunningProgram : IDisposable
             var process = Process.Start(start)!;
             return new RunningProgram(process, job: null, isCaptured ? new UnixSession(process.Id) : null);
         }
-        catch (Win32Exception exception)
+        catch (Exception exception) when (exception is Win32Exception or IOException)
         {
+            // The pipes for the input and the output give an IOException when this program has too many files open.
             throw new ProcessStartException(command.Program, $"'{command.Program}' could not be started: {exception.Message}", exception);
         }
     }

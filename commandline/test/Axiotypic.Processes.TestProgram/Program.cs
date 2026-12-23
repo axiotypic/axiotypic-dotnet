@@ -96,6 +96,26 @@ for (var i = 0; i < args.Length; i++)
 
             WriteLine(output, $"{Directory.GetFileSystemEntries("/proc/self/fd").Length - before}");
             break;
+        // What a run throws when this program can open only three more files. The value is its limit, and Linux shows how
+        // many it has. The first run loads what the second needs.
+        case "run-with-few-files":
+            var start = new ProcessCommand("true");
+            await new ProcessRunner().RunAsync(start).ConfigureAwait(false);
+            var count = int.Parse(value, System.Globalization.CultureInfo.InvariantCulture) - Directory.GetFileSystemEntries("/proc/self/fd").Length - 3;
+            List<FileStream> files = [.. Enumerable.Range(0, count).Select(_ => File.OpenRead("/dev/null"))];
+            var thrown = "(none)";
+            try
+            {
+                await new ProcessRunner().RunAsync(start).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is ProcessStartException or IOException)
+            {
+                thrown = exception.GetType().Name;
+            }
+
+            files.ForEach(file => file.Dispose());
+            WriteLine(output, thrown);
+            break;
         case "run-in-terminal":
             return (await new ProcessRunner().RunInTerminalAsync(new ProcessCommand(Environment.ProcessPath!, rest)).ConfigureAwait(false)).ExitCode;
         case "exit":

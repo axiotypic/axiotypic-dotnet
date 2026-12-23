@@ -336,6 +336,16 @@ public sealed class ProcessOutputTests
     }
 
     [Fact]
+    public async Task A_program_that_cannot_start_because_too_many_files_are_open_is_named()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux lists the files that a program has open.");
+
+        var result = await RunAsync(new ProcessCommand("/bin/sh", ["-c", "ulimit -n 200; exec \"$0\" run-with-few-files:200", TestProgram.FullPath]));
+
+        Assert.Equal(nameof(ProcessStartException), result.StandardOutput);
+    }
+
+    [Fact]
     public async Task A_run_in_the_terminal_writes_where_this_program_writes()
     {
         // The outer program's output is read here. The inner one writes to it without its help.

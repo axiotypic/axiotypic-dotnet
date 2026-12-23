@@ -46,14 +46,14 @@ internal sealed partial class WindowsJob : IDisposable
     }
 
     /// <summary>Kills what is left in the job.</summary>
-    /// <returns>Whether there was anything.</returns>
+    /// <returns>Whether there was anything, or Windows did not say.</returns>
     public bool Kill()
     {
         _ = TerminateJobObject(_handle, KilledExitCode);
         unsafe
         {
             // The size is that of the structure. Windows writes no size back to a null pointer.
-            return QueryInformationJobObject(_handle, BasicAccountingInformation, out var information, (uint)sizeof(JobAccounting), 0) &&
+            return !QueryInformationJobObject(_handle, BasicAccountingInformation, out var information, (uint)sizeof(JobAccounting), 0) ||
                 information.ActiveProcesses > 0;
         }
     }
