@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using Meziantou.Framework;
 
 namespace Axiotypic.Typography.Internal.Unicode;
@@ -112,31 +113,132 @@ internal static class UnicodeLookup
 
     /// <summary>
     /// Splits a text where the script changes. Shared characters, such as spaces, join the run before them, or the first
-    /// run at the start of the text.
+    /// run at the start of the text. A closing bracket has the script of its opening bracket.
     /// </summary>
     public static List<ScriptRun> SplitScripts(ReadOnlySpan<char> text)
     {
         List<ScriptRun> runs = [];
+        List<UnicodeScript> found = []; // The script that the package gives each run
+        List<(int Closing, int Run)> open = []; // The brackets that are not closed yet
         foreach (var run in Meziantou.Framework.Unicode.EnumerateScriptRuns(text))
         {
-            // For shared characters alone, the package names the first script that uses them: Cherokee for an accent.
-            var script = Has(text.Slice(run.Index, run.Length), run.Script) ? run.Script : UnicodeScript.Common;
-            runs.Add(new(new(run.Index, run.Length), UnicodeScripts.GetIso15924Code(script)));
+            found.Add(run.Script);
+            var characters = text.Slice(run.Index, run.Length);
+            var partner = MatchBrackets(characters, open, found);
+
+            // Where several scripts share all the characters, the package names the first one: Cherokee for an accent.
+            var script = Has(characters, run.Script) ? UnicodeScripts.GetIso15924Code(run.Script)
+                : partner >= 0 ? runs[partner].Script
+                : UnicodeScripts.GetIso15924Code(IsOnlyScript(characters) ? run.Script : UnicodeScript.Common);
+            runs.Add(new(new(run.Index, run.Length), script));
         }
 
         return runs;
+    }
 
-        static bool Has(ReadOnlySpan<char> text, UnicodeScript script)
+    private static bool Has(ReadOnlySpan<char> text, UnicodeScript script)
+    {
+        foreach (var rune in text.EnumerateRunes())
         {
-            foreach (var rune in text.EnumerateRunes())
+            if (UnicodeScripts.GetScript(rune) == script)
             {
-                if (UnicodeScripts.GetScript(rune) == script)
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Reads the brackets of the last run. Returns the earlier run that gave this one its script, or -1.
+    private static int MatchBrackets(ReadOnlySpan<char> text, List<(int Closing, int Run)> open, List<UnicodeScript> found)
+    {
+        const int MaxOpen = 64; // Keeps the time linear. The package also forgets the outermost brackets.
+        var current = found.Count - 1;
+        var partner = -1;
+        for (var length = 0; !text.IsEmpty; text = text[length..])
+        {
+            length = GetGraphemeLength(text);
+            _ = Rune.DecodeFromUtf16(text, out var rune, out _);
+            var type = UnicodeProperties.GetBidiPairedBracketType(rune.Value);
+            if (type == UnicodeBidiPairedBracketType.None || !IsForEveryScript(text[..length]))
+            {
+                continue;
+            }
+
+            if (type == UnicodeBidiPairedBracketType.Close)
+            {
+                var match = open.FindLastIndex(bracket => bracket.Closing == rune.Value);
+                if (match >= 0)
                 {
-                    return true;
+                    var run = open[match].Run;
+                    if (partner < 0 && run < current && found[run] == found[current])
+                    {
+                        partner = run;
+                    }
+
+                    open.RemoveRange(match, open.Count - match);
+                }
+            }
+            else if (UnicodeProperties.TryGetBidiPairedBracket(rune.Value, out var closing))
+            {
+                if (open.Count == MaxOpen)
+                {
+                    open.RemoveAt(0);
+                }
+
+                open.Add((closing, current));
+            }
+        }
+
+        return partner;
+    }
+
+    // The package pairs only brackets that every script uses, and not '「' or a bracket with a Greek mark.
+    private static bool IsForEveryScript(ReadOnlySpan<char> text)
+    {
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var script = UnicodeScripts.GetScript(rune);
+            if (script is not (UnicodeScript.Common or UnicodeScript.Inherited) || !UnicodeScripts.HasScriptExtension(rune.Value, script))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Gets whether exactly one script uses all the characters. Characters that every script uses do not count.
+    private static bool IsOnlyScript(ReadOnlySpan<char> text)
+    {
+        Span<UnicodeScript> scripts = stackalloc UnicodeScript[UnicodeScripts.MaxScriptExtensionCount];
+        var count = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (count == 0)
+            {
+                count = UnicodeScripts.GetScriptExtensions(rune.Value, scripts);
+                if (scripts[0] is UnicodeScript.Common or UnicodeScript.Inherited)
+                {
+                    count = 0;
+                }
+
+                continue;
+            }
+
+            var kept = 0;
+            foreach (var script in scripts[..count])
+            {
+                if (UnicodeScripts.HasScriptExtension(rune.Value, script))
+                {
+                    scripts[kept++] = script;
                 }
             }
 
-            return false;
+            // A mark that has no script in common with its letter does not change the script of the letter.
+            count = kept > 0 ? kept : count;
         }
+
+        return count == 1;
     }
 }

@@ -11,8 +11,9 @@ namespace Axiotypic.Typography.Internal.Shaping;
 /// canonical form, so characters such as '²' stay as they are.
 /// </summary>
 /// <remarks>
-/// Graphemes can be normalized one at a time, because no pair of characters composes across two of them. An instance
-/// reuses its lists, so it is not safe to share between threads.
+/// Graphemes can be normalized one at a time, because no pair of characters composes across two of them. The same holds
+/// for the parts of a grapheme before and from an invisible character, such as a joiner. An instance reuses its lists,
+/// so it is not safe to share between threads.
 /// </remarks>
 internal sealed class GraphemeNormalizer(ShapingFont font)
 {
@@ -27,8 +28,8 @@ internal sealed class GraphemeNormalizer(ShapingFont font)
     private int _pendingClass;
 
     /// <summary>
-    /// Gets an equivalent form of one grapheme with its marks in canonical order. It composes what the face has composed,
-    /// and decomposes the rest. The result is valid until the next call. The input can change.
+    /// Gets an equivalent form of one grapheme, or of a part of one, with its marks in canonical order. It composes what
+    /// the face has composed, and decomposes the rest. The result is valid until the next call. The input can change.
     /// </summary>
     /// <remarks>
     /// It compares this form with the original one, and no others. As in HarfBuzz, a mark can therefore lack a glyph

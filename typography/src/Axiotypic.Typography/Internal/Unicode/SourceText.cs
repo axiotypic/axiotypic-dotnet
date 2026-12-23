@@ -14,6 +14,8 @@ namespace Axiotypic.Typography.Internal.Unicode;
 /// </summary>
 internal sealed class SourceText
 {
+    private const uint ZeroWidthNonJoiner = 0x200C;
+
     private SourceText(string text)
     {
         Text = text;
@@ -58,8 +60,8 @@ internal sealed class SourceText
     }
 
     /// <summary>
-    /// Splits the text where the script changes, and at the start of each style. A style that starts inside a character
-    /// with its marks applies from the next character, so the style of a run is the one in force where the run starts.
+    /// Splits the text where the script changes, and at the start of each style. A style that starts inside a cluster
+    /// applies from the next one, so the style of a run is the one in force where the run starts.
     /// </summary>
     /// <param name="styleStarts">Positions in the text, in order.</param>
     public ImmutableArray<ScriptRun> SplitRuns(params ReadOnlySpan<int> styleStarts)
@@ -76,7 +78,7 @@ internal sealed class SourceText
                     continue;
                 }
 
-                var split = FirstLetterBetween(styleStarts[nextStyle], run.Source.End);
+                var split = FirstClusterBetween(styleStarts[nextStyle], run.Source.End);
                 if (split == run.Source.End)
                 {
                     break;
@@ -92,16 +94,35 @@ internal sealed class SourceText
         return runs.ToImmutable();
     }
 
-    // Unicode starts a new grapheme at a few marks, but shaping needs a mark and the letter before it together.
-    private int FirstLetterBetween(int position, int end)
+    /// <summary>
+    /// Gets whether a character starts a cluster, which shaping keeps together: a letter and its marks. The first
+    /// character of a run always starts one.
+    /// </summary>
+    /// <remarks>
+    /// As in HarfBuzz, a mark belongs to the cluster before it, although Unicode starts a new grapheme at a few marks. A
+    /// non-joiner starts a cluster of its own inside a grapheme.
+    /// </remarks>
+    public static bool StartsCluster(uint scalar, bool startsGrapheme)
     {
-        for (var i = FirstGraphemeFrom(position); i < GraphemeStarts.Length && GraphemeStarts[i] < end; i++)
+        return scalar == ZeroWidthNonJoiner || (startsGrapheme && !UnicodeLookup.IsMark(scalar));
+    }
+
+    private int FirstClusterBetween(int position, int end)
+    {
+        var grapheme = FirstGraphemeFrom(position);
+        while (position < end)
         {
-            _ = Rune.DecodeFromUtf16(Text.AsSpan(GraphemeStarts[i]), out var rune, out _);
-            if (!UnicodeLookup.IsMark((uint)rune.Value))
+            var startsGrapheme = grapheme < GraphemeStarts.Length && GraphemeStarts[grapheme] == position;
+            grapheme += startsGrapheme ? 1 : 0;
+
+            // A position in the middle of a pair is not valid, and gives a replacement character that starts nothing.
+            _ = Rune.DecodeFromUtf16(Text.AsSpan(position), out var rune, out var length);
+            if (StartsCluster((uint)rune.Value, startsGrapheme))
             {
-                return GraphemeStarts[i];
+                return position;
             }
+
+            position += length;
         }
 
         return end;

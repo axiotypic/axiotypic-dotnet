@@ -72,6 +72,8 @@ public class MappedRunTests
     [InlineData("\uAC00\u11A8", "\uAC01", "\uAC00\u11A8")]
     [InlineData("\U0001109A", "\U00011099\U000110BA", "\U0001109A")] // Outside the basic plane
     [InlineData("e\u00E9\u0301", "e\u034F\u0301", "e\u034F\u0301")] // An invisible character keeps the mark apart
+    [InlineData("e\u0301\u200C\u0344", "\u00E9\u200C\u0344", "e\u0301\u200C\u0344")] // Each side has its own form
+    [InlineData("e\u0301\u034F\u0344", "\u00E9\u034F\u0344", "e\u0301\u034F\u0344")]
     [InlineData("2\u03BC", "\u00B2\u00B5", "\u00B2\u00B5")] // Similar characters are not the same
     [InlineData("fi", "\uFB01", "\uFB01")]
     public void TheFormDependsOnTheFace(string face, string text, string expected)
@@ -138,6 +140,21 @@ public class MappedRunTests
         Assert.Equal([new('a', 0, new(0, 1)), new(0xE9, 1, new(1, 2))], runs[0].Characters);
         Assert.Equal([new('b', 3, new(3, 1))], runs[1].Characters);
         Assert.Equal([new SourceRange(3, 1)], runs[1].GetGlyphSources(Shape(runs[1], font, ShapeDirection.LeftToRight)));
+    }
+
+    [Fact]
+    public void AStyleAtANonJoinerKeepsEveryCharacter()
+    {
+        Assert.True(SourceText.TryCreate("a\u200C\u0301b", out var source, out _));
+        var font = CoverageFont.Of("ab\u0301");
+
+        var runs = source.SplitRuns(1, 3).Select(run => MappedRun.Create(source, run, font)).ToArray();
+
+        Assert.Equal(3, runs.Length);
+        Assert.Equal([new('a', 0, new(0, 1))], runs[0].Characters);
+        Assert.Equal([new(0x200C, 1, new(1, 1)), new(0x301, 1, new(2, 1))], runs[1].Characters);
+        Assert.Equal([new('b', 3, new(3, 1))], runs[2].Characters);
+        Assert.Equal([new(1, 2), new(1, 2)], runs[1].GetGlyphSources(Shape(runs[1], font, ShapeDirection.LeftToRight)));
     }
 
     [Fact]
