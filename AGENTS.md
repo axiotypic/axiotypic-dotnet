@@ -25,9 +25,9 @@ identifier, and never commit a secret.
   `dotnet tool restore` and `dotnet fantomas .`. Without the source generators that the build makes, `dotnet format`
   adds methods that throw.
 - **Tasks:** the [tracking issue](https://github.com/axiotypic/axiotypic-dotnet/issues/32) holds tasks, order and
-  status. Do not record progress in `docs/`.
+  status. To take one, follow [the contributor guide](CONTRIBUTING.md). Do not record progress in `docs/`.
 - **Workflows:** pin each action to a full commit SHA, with its release in a comment:
   `owner/repo@<sha> # v1.2.3`. Give a workflow read-only permissions unless a job needs more.
 - **Commits and pull requests:** use Conventional Commits, `type(scope): description`, with the family as
-  the scope. Open pull requests as drafts.
+  the scope. Open pull requests as drafts, and fill in the [template](.github/pull_request_template.md).
 - **AI authorship:** disclose it in pull requests and issues, never in files.
