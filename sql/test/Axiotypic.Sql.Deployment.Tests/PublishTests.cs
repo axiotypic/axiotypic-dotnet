@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Processes;
 using Microsoft.Data.SqlClient;
 
 namespace Axiotypic.Sql.Deployment.Tests;
@@ -322,7 +323,7 @@ public sealed class PublishTests(SqlProjects projects)
         await using var log = new StringWriter();
         var operation = new PublishOperation(
             settings,
-            new SqlPackage(settings.SqlPackage, log),
+            new SqlPackage(settings.SqlPackage, log, new ProcessRunner()),
             new PublishRequest
             {
                 Database = "shop",
@@ -340,6 +341,94 @@ public sealed class PublishTests(SqlProjects projects)
         Assert.Contains(canceled ? "(TaskCanceledException)" : "(HttpRequestException)", failure, StringComparison.Ordinal);
         Assert.Contains($"insert into {settings.Journal.Steps}", failure, StringComparison.Ordinal);
         Assert.Contains(SqlProjects.PreStepId, failure, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Skipped_steps_are_not_recorded_while_sqlpackage_may_still_run(bool isCanceled)
+    {
+        using var directory = new TestDirectory();
+        var step = new SqlProjectFiles(new SqlDeploymentSettings()).CreateStep(SqlProjects.PreStepId, StepSide.Pre, "print 'filled';");
+        var dacpac = await Dacpac.OpenAsync(await DacpacFile.WriteAsync(directory.FullName, "", ("predeploy.sql", step)), TestContext.Current.CancellationToken);
+        var settings = new SqlDeploymentSettings();
+        var signIns = 0;
+        var signIn = SqlSignIn.FromAccessTokenProvider(_ =>
+        {
+            signIns++;
+            throw new HttpRequestException("The identity service is unavailable.");
+        });
+        var operation = new PublishOperation(
+            settings,
+            new SqlPackage(settings.SqlPackage, TextWriter.Null, new ProcessRunner()),
+            new PublishRequest
+            {
+                Database = "shop",
+                Environment = "test",
+                Target = new SqlServerTarget("nowhere.invalid", "shop", signIn),
+                Release = new ReleaseRequest { BundleDirectory = directory.FullName, Repository = Deployment.Repository, Tag = "v1.0.0", Commit = Deployment.Commit },
+                ReviewedDirectory = directory.FullName,
+                OutputDirectory = directory.FullName,
+            },
+            directory.FullName,
+            exception => Task.FromResult(exception.GetType().Name));
+        var result = new ProcessTextResult("sqlpackage", -1, []) { IsStopIncomplete = true };
+        Exception stop = isCanceled ? new ProcessCanceledException(result, CancellationToken.None) : new ProcessStopException(result, new IOException());
+        var skipped = SkippedSteps.OnEmptyDatabase(settings.Journal, dacpac);
+
+        var unrecorded = await operation.RecordAfterFailureAsync(skipped, stop);
+
+        Assert.Equal(0, signIns);
+        Assert.Contains("Once it has ended, and before anything writes to the database, run this on it: ", unrecorded, StringComparison.Ordinal);
+        Assert.EndsWith(skipped.InsertStatements(), unrecorded, StringComparison.Ordinal);
+        // One that was stopped can be recorded at once.
+        await operation.RecordAfterFailureAsync(skipped, new ProcessCanceledException(new ProcessTextResult("sqlpackage", -1, []), CancellationToken.None));
+        Assert.Equal(1, signIns);
+    }
+
+    [SqlServerFact]
+    public async Task A_pre_step_skipped_by_a_publish_that_could_not_be_stopped_is_recorded_once_it_has_ended()
+    {
+        await using var deployment = await Deployment.CreateAsync(projects);
+        using var directory = new TestDirectory();
+        var release = await deployment.BundleAsync("PreStep", "1.0.0");
+        (await deployment.ReportAsync(release)).AssertOutcome(DeploymentOutcome.Permitted);
+        var runner = new ProcessRunner();
+        ProcessCommand? publish = null;
+        deployment.Runner = new StandInRunner((command, token) =>
+        {
+            if (!command.Arguments.Contains("/Action:Publish"))
+            {
+                return runner.RunAsync(command, token);
+            }
+
+            // The files that it reads are deleted when the publish returns.
+            publish = new ProcessCommand(command.Program, command.Arguments.Select(argument => Keep(argument, "/SourceFile:", "/Profile:", "@")));
+            return Task.FromResult(new ProcessTextResult(command.Program, 0, []) { IsStopIncomplete = true });
+        });
+        string Keep(string argument, params string[] prefixes)
+        {
+            if (prefixes.FirstOrDefault(prefix => argument.StartsWith(prefix, StringComparison.Ordinal)) is not { } prefix)
+            {
+                return argument;
+            }
+
+            var copy = Path.Combine(directory.FullName, Path.GetFileName(argument[prefix.Length..]));
+            File.Copy(argument[prefix.Length..], copy);
+            return prefix + copy;
+        }
+
+        var verdict = await deployment.PublishAsync(release);
+        // It goes on, and creates the journal only now.
+        (await runner.RunAsync(publish!, TestContext.Current.CancellationToken)).EnsureSuccess();
+        var before = await deployment.StatusAsync();
+        var start = verdict.Failure!.IndexOf("if object_id(", StringComparison.Ordinal);
+        await deployment.Database.ExecuteAsync(verdict.Failure[start..verdict.Failure.IndexOf(" A publish is not one transaction", StringComparison.Ordinal)]);
+
+        verdict.AssertOutcome(DeploymentOutcome.Failed);
+        Assert.Contains("First check that it has ended.", verdict.Failure, StringComparison.Ordinal);
+        Assert.Empty(before.Steps);
+        Assert.Equal(SqlProjects.PreStepId, Assert.Single((await deployment.StatusAsync()).Steps).Id);
     }
 
     [SqlServerFact]

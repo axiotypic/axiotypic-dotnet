@@ -180,7 +180,8 @@ let value (element: JsonElement) (name: string) = element.GetProperty(name).GetS
 let array (element: JsonElement) (name: string) = element.GetProperty(name).EnumerateArray() |> Seq.toArray
 
 let compareShapes () =
-    use doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(__SOURCE_DIRECTORY__, "typography-shaping-cases.json")))
+    let cases = "../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shaping-cases.json"
+    use doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(__SOURCE_DIRECTORY__, cases)))
     let mutable total, matches = 0, 0
     for face in array doc.RootElement "fonts" do
         let name = value face "file"

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using Axiotypic.Processes;
 using Microsoft.Data.SqlClient;
 
 namespace Axiotypic.Sql.Deployment;
@@ -28,12 +29,17 @@ public sealed class SqlDeployer
     /// </param>
     /// <exception cref="SqlDeploymentException">The settings are not valid.</exception>
     public SqlDeployer(SqlDeploymentSettings settings, TextWriter? log = null)
+        : this(settings, log, new ProcessRunner())
+    {
+    }
+
+    internal SqlDeployer(SqlDeploymentSettings settings, TextWriter? log, IProcessRunner runner)
     {
         ArgumentNullException.ThrowIfNull(settings);
         settings.Validate();
         _settings = settings;
         _log = BestEffortWriter.Over(log);
-        _sqlPackage = new SqlPackage(settings.SqlPackage, _log);
+        _sqlPackage = new SqlPackage(settings.SqlPackage, _log, runner);
     }
 
     /// <summary>
@@ -102,6 +108,16 @@ public sealed class SqlDeployer
                 await operation.RunAsync(verdict, scratch, cancellationToken).ConfigureAwait(false);
                 return true;
             }).ConfigureAwait(false);
+        }
+        catch (ProcessCanceledException exception) when (exception.Result.IsStopIncomplete)
+        {
+            // The advice on how to recover follows this, and holds only once nothing changes the database.
+            failure = $"The publish was canceled. {exception.Message} First check that it has ended.";
+        }
+        catch (ProcessStopException exception)
+        {
+            var cause = await DescribeAsync(exception.InnerException!, request.Target.Redact).ConfigureAwait(false);
+            failure = $"{cause} {exception.Message} First check that it has ended.";
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
