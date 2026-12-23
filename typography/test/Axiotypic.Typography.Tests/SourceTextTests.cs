@@ -91,6 +91,43 @@ public class SourceTextTests
         Assert.Equal("Zyyy", Assert.Single(Read(text).SplitRuns()).Script);
     }
 
+    [Theory]
+    [InlineData("x(\u03B1)", "Latn", "Grek", "Latn")] // A bracket has the script of its partner
+    [InlineData("x(\u03B1)x", "Latn", "Grek", "Latn")]
+    [InlineData("\u0639(\u03B1)\u060C", "Arab", "Grek", "Arab")] // Also before a comma that several scripts share
+    [InlineData("(\u3001\u03B1)", "Zyyy", "Grek", "Zyyy")] // The first bracket has no script to give
+    [InlineData("(\u3001\u03B1)\u3002", "Zyyy", "Grek", "Zyyy")]
+    [InlineData("x([\u03B1)\u0436]", "Latn", "Grek", "Latn", "Cyrl")] // The square bracket was never closed
+    [InlineData("\u0639([\u03B1)\u0436\u060C]", "Arab", "Grek", "Arab", "Cyrl", "Zyyy")] // The round one ended it
+    [InlineData("\u0967\u2329\u1CD0(\u232A\u10D0)", "Deva", "Geor", "Deva")] // A bracket with an Indic mark pairs with none
+    [InlineData("\u3105\u300C\u0436\u300D", "Bopo", "Cyrl", "Zyyy")] // Nor does a bracket that only some scripts use
+    [InlineData("\u0966\u00B7\u0967", "Mahj")] // Only one script uses all three
+    [InlineData("\u0966\u0967", "Deva")] // They are Devanagari digits, although other scripts use them
+    [InlineData("\u1CF7", "Beng")] // Only one script uses it
+    public void SharedCharactersTakeAScriptFromTheirContext(string text, params string[] scripts)
+    {
+        Assert.Equal(scripts, Read(text).SplitRuns().Select(run => run.Script));
+    }
+
+    [Fact]
+    public void ManyBracketsTakeLinearTime()
+    {
+        const int Count = 100_000;
+        var runs = Read("x" + new string('(', Count) + "\u03B1" + new string(']', Count) + new string(')', Count)).SplitRuns();
+
+        Assert.Equal(["Latn", "Grek", "Latn"], runs.Select(run => run.Script));
+    }
+
+    [Fact]
+    public void AStyleCanStartAtANonJoiner()
+    {
+        // Shaping starts a cluster at the non-joiner, which takes the mark after it, although all three are one grapheme.
+        var source = Read("a\u200C\u0301b");
+
+        Assert.Equal([Run(0, 1, "Latn"), Run(1, 2, "Latn"), Run(3, 1, "Latn")], source.SplitRuns(1, 3));
+        Assert.Equal([Run(0, 3, "Latn"), Run(3, 1, "Latn")], source.SplitRuns(2));
+    }
+
     [Fact]
     public void AStyleThatStartsInsideAClusterAppliesFromTheNextOne()
     {

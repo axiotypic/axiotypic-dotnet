@@ -19,8 +19,6 @@ namespace Axiotypic.Typography.Internal.Shaping;
 /// </remarks>
 internal sealed class MappedRun
 {
-    private const uint ZeroWidthNonJoiner = 0x200C;
-
     private MappedRun(ScriptRun run, ImmutableArray<MappedCharacter> characters)
     {
         Run = run;
@@ -48,32 +46,33 @@ internal sealed class MappedRun
     {
         var characters = ImmutableArray.CreateBuilder<MappedCharacter>(run.Source.Length);
         var normalizer = new GraphemeNormalizer(font);
-        List<MappedCharacter> grapheme = [];
+        List<MappedCharacter> part = [];
         var cluster = run.Source.Start;
         var graphemes = source.GraphemesIn(run.Source);
-        for (var i = 0; i < graphemes.Length; i++)
+        for (var position = run.Source.Start; position < run.Source.End;)
         {
-            var start = graphemes[i];
-            var end = i + 1 < graphemes.Length ? graphemes[i + 1] : run.Source.End;
-            grapheme.Clear();
-            for (var position = start; position < end;)
+            _ = Rune.DecodeFromUtf16(source.Text.AsSpan(position), out var rune, out var length);
+            var scalar = (uint)rune.Value;
+            var startsGrapheme = !graphemes.IsEmpty && graphemes[0] == position;
+            graphemes = startsGrapheme ? graphemes[1..] : graphemes;
+
+            // No mark joins a letter across an invisible character, so each side can have the form that suits the face.
+            if (startsGrapheme || UnicodeLookup.IsDefaultIgnorable(scalar))
             {
-                _ = Rune.DecodeFromUtf16(source.Text.AsSpan(position), out var rune, out var length);
-                var scalar = (uint)rune.Value;
-
-                // As in HarfBuzz, a mark always belongs to the cluster before it, and a non-joiner starts its own.
-                if (scalar == ZeroWidthNonJoiner || (position == start && !UnicodeLookup.IsMark(scalar)))
-                {
-                    cluster = position;
-                }
-
-                grapheme.Add(new(scalar, cluster, new(position, length)));
-                position += length;
+                characters.AddRange(normalizer.Normalize(part));
+                part.Clear();
             }
 
-            characters.AddRange(normalizer.Normalize(grapheme));
+            if (SourceText.StartsCluster(scalar, startsGrapheme))
+            {
+                cluster = position;
+            }
+
+            part.Add(new(scalar, cluster, new(position, length)));
+            position += length;
         }
 
+        characters.AddRange(normalizer.Normalize(part));
         return new(run, characters.DrainToImmutable());
     }
 

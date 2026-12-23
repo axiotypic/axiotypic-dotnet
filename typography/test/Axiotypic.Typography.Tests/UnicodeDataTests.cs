@@ -100,6 +100,25 @@ public class UnicodeDataTests
     }
 
     [Fact]
+    public void NoCharacterCombinesAcrossAnInvisibleOne()
+    {
+        // This lets the two sides of an invisible character have forms that do not depend on each other.
+        var parts = UnicodeDataFile.ReadLines("NormalizationTest.txt")
+            .Where(fields => fields.Length > 4 && fields[0].Split(' ').Length == 1 && fields[0] != fields[2])
+            .SelectMany(fields => UnicodeDataFile.ParseText(fields[2]).EnumerateRunes())
+            .Select(part => (uint)part.Value)
+            .ToHashSet();
+        var invisible = UnicodeDataFile.Scalars.Where(UnicodeLookup.IsDefaultIgnorable).ToArray();
+
+        Assert.Contains(0x200Cu, invisible);
+        Assert.All(invisible, scalar =>
+        {
+            Assert.Equal(0, UnicodeLookup.GetCombiningClass(scalar));
+            Assert.DoesNotContain(scalar, parts);
+        });
+    }
+
+    [Fact]
     [Trait("Tier", "Slow")]
     public void ScriptMatchesUnicodeForEveryCharacter()
     {
@@ -107,10 +126,13 @@ public class UnicodeDataTests
             .Where(fields => fields[0] == "sc")
             .ToDictionary(fields => fields[2], fields => fields[1]);
         var expected = UnicodeDataFile.ReadProperty("Scripts.txt", "Unknown");
+        var extensions = UnicodeDataFile.ReadProperty("ScriptExtensions.txt", "");
 
-        // A character that inherits its script has none to inherit when it stands alone.
+        // A shared character that stands alone has a script only if no other script uses it.
         AssertEveryScalar(
-            scalar => codes[expected[scalar]] is var code && code == "Zinh" ? "Zyyy" : code,
+            scalar => expected[scalar] is not ("Common" or "Inherited") ? codes[expected[scalar]]
+                : extensions[scalar].Length > 0 && extensions[scalar].Split(' ').Length == 1 ? extensions[scalar]
+                : "Zyyy",
             scalar => Assert.Single(UnicodeLookup.SplitScripts(char.ConvertFromUtf32((int)scalar))).Script);
     }
 
