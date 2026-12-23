@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
-using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Notifications.Text.Json.Serialization;
 
@@ -12,7 +11,6 @@ namespace Axiotypic.Notifications;
 /// A short alphanumeric identifier for a diagnostic, consisting of 3 or 4 upper case ASCII
 /// letters followed by 6 to 8 ASCII digits (for example, <c>ABC123456</c>).
 /// </summary>
-[StructLayout(LayoutKind.Sequential)]
 [JsonConverter(typeof(JsonStringDiagnosticCodeConverter))]
 public readonly struct DiagnosticCode
     : IComparable<DiagnosticCode>,
@@ -124,13 +122,17 @@ public readonly struct DiagnosticCode
     /// </summary>
     public static bool IsValid(ReadOnlySpan<char> code)
     {
-        return !(code.IsEmpty || code.Length > MaxLength || code.Length < MinLength)
-            && char.IsAsciiLetterUpper(code[0])
-            && char.IsAsciiLetterUpper(code[1])
-            && char.IsAsciiLetterUpper(code[2])
-            && ((char.IsAsciiLetterUpper(code[3]) && code.Length >= MaxPrefixLength + MinDigitsLength)
-                || (char.IsAsciiDigit(code[3]) && code.Length <= MinPrefixLength + MaxDigitsLength))
-            && !code[4..].ContainsAnyExceptInRange('0', '9');
+        if (code.Length is < MinLength or > MaxLength)
+        {
+            return false;
+        }
+
+        // The character after the shortest prefix is either the last letter or the first digit.
+        var prefixLength = char.IsAsciiLetterUpper(code[MinPrefixLength]) ? MaxPrefixLength : MinPrefixLength;
+        var digits = code[prefixLength..];
+        return digits.Length is >= MinDigitsLength and <= MaxDigitsLength
+            && !code[..prefixLength].ContainsAnyExceptInRange('A', 'Z')
+            && !digits.ContainsAnyExceptInRange('0', '9');
     }
 
     private static void EnsureValidCode(ReadOnlySpan<char> code)
@@ -321,20 +323,9 @@ public readonly struct DiagnosticCode
     /// <inheritdoc/>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
     {
-        if (_code is null)
-        {
-            charsWritten = 0;
-            return true;
-        }
-
-        if (_code.TryCopyTo(destination))
-        {
-            charsWritten = _code.Length;
-            return true;
-        }
-
-        charsWritten = 0;
-        return false;
+        var copied = AsSpan().TryCopyTo(destination);
+        charsWritten = copied ? Length : 0;
+        return copied;
     }
 
     /// <summary>
