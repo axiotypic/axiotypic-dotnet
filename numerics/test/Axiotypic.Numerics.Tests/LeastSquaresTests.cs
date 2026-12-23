@@ -630,6 +630,57 @@ public sealed class LeastSquaresTests
     }
 
     [Fact]
+    public void FittedZeroIsPositive()
+    {
+        var line = new ReadOnlyTensorSpan<double>([0, 1, 2, 3], [4, 1]);
+        double[] response = [0, 2, 4, 6];
+        Assert.False(double.IsNegative(LeastSquares.Solve(line, response).FittedValues[0]));
+        Assert.False(double.IsNegative(LeastSquares.SolveMinimumNorm(line, response).FittedValues[0]));
+        foreach (var value in MultipleLinearRegression.Fit(line, new double[4]).FittedValues)
+        {
+            Assert.False(double.IsNegative(value));
+        }
+    }
+
+    [Fact]
+    public void ChecksTheResponseLengthBeforeTheRank()
+    {
+        double[] dependent = [1, 1, 1, 1, 1, 1];
+        double[] response = [1, 2];
+        AssertResponse(() => LeastSquares.Solve(new ReadOnlyTensorSpan<double>(dependent, [3, 2]), response));
+        AssertResponse(() => MultipleLinearRegression.Fit(new ReadOnlyTensorSpan<double>(dependent, [3, 2]), response));
+        AssertResponse(
+            () => MultipleLinearRegression.FitPredictor(new ReadOnlyTensorSpan<double>(dependent, [3, 2]), response));
+
+        static void AssertResponse(Func<object> fit)
+            => Assert.Equal("response", Assert.Throws<NumericsArgumentException>(fit).ParamName);
+    }
+
+    [Fact]
+    public void DesignOfAnyLayoutAndTypeGivesTheSameFit()
+    {
+        int[] byRow = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8];
+        int[] byColumn = [3, 1, 2, 3, 1, 5, 6, 5, 4, 9, 5, 8];
+        var padded = new double[4 * 5];
+        for (var i = 0; i < 12; i++)
+        {
+            padded[i / 3 * 5 + i % 3] = byRow[i];
+        }
+
+        double[] response = [1, 2, 2, 5];
+        var expected = LeastSquares.Solve(new ReadOnlyTensorSpan<int>(byRow, [4, 3]), response).Coefficients.ToArray();
+        var shortest = LeastSquares.SolveMinimumNorm(new ReadOnlyTensorSpan<int>(byRow, [4, 3]), response)
+            .Coefficients.ToArray();
+
+        var transposed = new ReadOnlyTensorSpan<int>(byColumn, [4, 3], [1, 4]);
+        var strided = new ReadOnlyTensorSpan<double>(padded, [4, 3], [5, 1]);
+        Assert.Equal(expected, LeastSquares.Solve(transposed, response).Coefficients.ToArray());
+        Assert.Equal(expected, LeastSquares.Solve(strided, response).Coefficients.ToArray());
+        Assert.Equal(shortest, LeastSquares.SolveMinimumNorm(transposed, response).Coefficients.ToArray());
+        Assert.Equal(shortest, LeastSquares.SolveMinimumNorm(strided, response).Coefficients.ToArray());
+    }
+
+    [Fact]
     public void RejectsInvalidDesignsUsingThePublicParameterName()
     {
         Assert.Throws<NumericsArgumentException>("design", () => LeastSquares.Create(

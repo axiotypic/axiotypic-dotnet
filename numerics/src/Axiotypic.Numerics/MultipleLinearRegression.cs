@@ -18,7 +18,7 @@ public static class MultipleLinearRegression
     public static MultipleLinearRegressionResult Fit<TX, TY>(in ReadOnlyTensorSpan<TX> predictors,
         ReadOnlySpan<TY> response, bool includeIntercept = true)
         where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
-        => LeastSquares.Create(predictors, includeIntercept).Fit(response);
+        => LeastSquares.CreateFor(predictors, response, includeIntercept).Fit(response);
 
     /// <summary>Fits a model with a rank-one response, including a strided view.</summary>
     public static MultipleLinearRegressionResult Fit<TX, TY>(in ReadOnlyTensorSpan<TX> predictors,
@@ -44,7 +44,7 @@ public static class MultipleLinearRegression
     public static MultipleLinearRegressionPredictor FitPredictor<TX, TY>(in ReadOnlyTensorSpan<TX> predictors,
         ReadOnlySpan<TY> response, bool includeIntercept)
         where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
-        => LeastSquares.Create(predictors, includeIntercept).FitPredictor(response);
+        => LeastSquares.CreateFor(predictors, response, includeIntercept).FitPredictor(response);
 
     /// <summary>Fits a predictor with an intercept from a rank-one response, including a strided view.</summary>
     public static MultipleLinearRegressionPredictor FitPredictor<TX, TY>(in ReadOnlyTensorSpan<TX> predictors,

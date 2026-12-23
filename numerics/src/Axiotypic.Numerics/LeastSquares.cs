@@ -16,6 +16,8 @@ namespace Axiotypic.Numerics;
 /// </remarks>
 public sealed class LeastSquares
 {
+    private const string ResponseLength = "Expected one response per row.";
+
     private readonly double[] _design;
     private readonly QrFactorization _qr;
     private readonly int _observations;
@@ -48,7 +50,7 @@ public sealed class LeastSquares
     /// <summary>Copies and factors a nonempty, finite design in double precision.</summary>
     /// <exception cref="InvalidOperationException">The design is wide or numerically rank deficient.</exception>
     public static LeastSquares Create<T>(in ReadOnlyTensorSpan<T> design) where T : struct, INumberBase<T>
-        => Create(design, includeIntercept: false);
+        => CreateCore(design, includeIntercept: false, [], nameof(design));
 
     // Only an unpenalized intercept permits an origin shift. The penalty rows
     // have zero response and one diagonal entry per penalized column.
@@ -56,10 +58,18 @@ public sealed class LeastSquares
         bool includeIntercept, ReadOnlySpan<double> penaltyRoots)
         => CreateCore(design, includeIntercept, penaltyRoots, nameof(design));
 
-    internal static LeastSquares Create<T>(in ReadOnlyTensorSpan<T> design, bool includeIntercept,
-        [CallerArgumentExpression(nameof(design))] string? name = null)
-        where T : struct, INumberBase<T>
-        => CreateCore(design, includeIntercept, [], name);
+    // Compare the lengths first, so that a response of the wrong length does not wait for a factorization.
+    internal static LeastSquares CreateFor<TX, TY>(in ReadOnlyTensorSpan<TX> design, ReadOnlySpan<TY> response,
+        bool includeIntercept, [CallerArgumentExpression(nameof(design))] string? name = null)
+        where TX : struct, INumberBase<TX>
+    {
+        if (TensorViews.Dimensions(design, name).Rows != response.Length)
+        {
+            throw new NumericsArgumentException(ResponseLength, nameof(response));
+        }
+
+        return CreateCore(design, includeIntercept, [], name);
+    }
 
     private static LeastSquares CreateCore<T>(in ReadOnlyTensorSpan<T> design, bool includeIntercept,
         ReadOnlySpan<double> penaltyRoots, string? name)
@@ -126,13 +136,17 @@ public sealed class LeastSquares
     /// <summary>Minimizes the Euclidean norm of response minus design times coefficients.</summary>
     public static LeastSquaresResult Solve<TX, TY>(in ReadOnlyTensorSpan<TX> design, ReadOnlySpan<TY> response)
         where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
-        => Create(design).Solve(response);
+        => CreateFor(design, response, includeIntercept: false).Solve(response);
 
     /// <summary>Solves with a rank-one response, including a strided view.</summary>
+    /// <inheritdoc cref="Solve{TX, TY}(in ReadOnlyTensorSpan{TX}, ReadOnlySpan{TY})"/>
     public static LeastSquaresResult Solve<TX, TY>(in ReadOnlyTensorSpan<TX> design,
         in ReadOnlyTensorSpan<TY> response)
         where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
-        => Create(design).Solve(response);
+    {
+        using var sample = new TensorSample<TY>(response);
+        return Solve(design, sample.Values);
+    }
 
     /// <summary>
     /// Computes a minimum-norm solution by SVD, including for wide or rank-deficient designs.
@@ -146,7 +160,7 @@ public sealed class LeastSquares
         var (m, n) = DenseMatrix.Shape(design);
         if (response.Length != m)
         {
-            throw new NumericsArgumentException("Expected one response per row.", nameof(response));
+            throw new NumericsArgumentException(ResponseLength, nameof(response));
         }
 
         var fitted = new double[m];
@@ -170,7 +184,8 @@ public sealed class LeastSquares
             }
 
             residuals[i] = SpectralProduct.Difference(fitted[i], row, coefficients);
-            fitted[i] = -SpectralProduct.Difference(0, row, coefficients);
+            // Subtract from zero, because a negated zero would be -0.
+            fitted[i] = 0.0 - SpectralProduct.Difference(0, row, coefficients);
             // Keep the norm scaled so successive subnormal terms can accumulate.
             norm.Add(new Scaled(residuals[i], 0).Normalize());
         }
@@ -295,7 +310,7 @@ public sealed class LeastSquares
     {
         if (response.Length != _observations)
         {
-            throw new NumericsArgumentException("Expected one response per row.", nameof(response));
+            throw new NumericsArgumentException(ResponseLength, nameof(response));
         }
 
         var fitted = new double[RowCount];
@@ -389,7 +404,8 @@ public sealed class LeastSquares
                 var residual = new Scaled(main.Residual, exponent).AddSmall(extra.Residual);
                 residualNorm.Add(residual);
                 residuals[i] = residual.Restore();
-                fitted[i] = new Scaled(main.Fitted, exponent).AddSmall(extra.Fitted).Restore();
+                // The fitted value is a negated sum. Adding zero turns -0 into 0.
+                fitted[i] = new Scaled(main.Fitted, exponent).AddSmall(extra.Fitted).Restore() + 0.0;
             }
 
             return new Solution(estimates, fitted, residuals,

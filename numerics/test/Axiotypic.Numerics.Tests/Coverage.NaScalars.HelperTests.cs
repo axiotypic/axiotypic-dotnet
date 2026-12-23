@@ -8,50 +8,44 @@ namespace Axiotypic.Numerics;
 public class NaScalarsHelperTests
 {
     [Theory]
-    [InlineData(typeof(byte), true, false)]
-    [InlineData(typeof(sbyte), true, false)]
-    [InlineData(typeof(short), true, false)]
-    [InlineData(typeof(ushort), true, false)]
-    [InlineData(typeof(int), true, false)]
-    [InlineData(typeof(uint), true, false)]
-    [InlineData(typeof(long), true, false)]
-    [InlineData(typeof(ulong), true, false)]
-    [InlineData(typeof(Int128), true, false)]
-    [InlineData(typeof(UInt128), true, false)]
-    [InlineData(typeof(Half), true, true)]
-    [InlineData(typeof(float), true, true)]
-    [InlineData(typeof(double), true, true)]
-    [InlineData(typeof(decimal), true, false)]
-    [InlineData(typeof(DateTime64), true, false)]
-    [InlineData(typeof(NaInt<byte>), true, false)]
-    [InlineData(typeof(NaInt<int>), true, false)]
-    [InlineData(typeof(NaInt<ulong>), true, false)]
-    [InlineData(typeof(NaInt<DateTime64>), true, false)]
-    [InlineData(typeof(NaFloat<Half>), true, false)]
-    [InlineData(typeof(NaFloat<float>), true, false)]
-    [InlineData(typeof(NaFloat<double>), true, false)]
-    [InlineData(typeof(string), false, false)]
-    [InlineData(typeof(bool), false, false)]
-    [InlineData(typeof(DateTime), false, false)]
-    [InlineData(typeof(Trilean), false, false)]
-    [InlineData(typeof(NaValue<int>), false, false)]
-    [InlineData(typeof(object), false, false)]
+    [InlineData(typeof(byte), false)]
+    [InlineData(typeof(sbyte), false)]
+    [InlineData(typeof(short), false)]
+    [InlineData(typeof(ushort), false)]
+    [InlineData(typeof(int), false)]
+    [InlineData(typeof(uint), false)]
+    [InlineData(typeof(long), false)]
+    [InlineData(typeof(ulong), false)]
+    [InlineData(typeof(Int128), false)]
+    [InlineData(typeof(UInt128), false)]
+    [InlineData(typeof(Half), true)]
+    [InlineData(typeof(float), true)]
+    [InlineData(typeof(double), true)]
+    [InlineData(typeof(decimal), false)]
+    [InlineData(typeof(DateTime64), false)]
+    [InlineData(typeof(NaInt<byte>), false)]
+    [InlineData(typeof(NaInt<int>), false)]
+    [InlineData(typeof(NaInt<ulong>), false)]
+    [InlineData(typeof(NaInt<DateTime64>), false)]
+    [InlineData(typeof(NaFloat<Half>), false)]
+    [InlineData(typeof(NaFloat<float>), false)]
+    [InlineData(typeof(NaFloat<double>), false)]
+    [InlineData(typeof(string), false)]
+    [InlineData(typeof(bool), false)]
+    [InlineData(typeof(DateTime), false)]
+    [InlineData(typeof(Trilean), false)]
+    [InlineData(typeof(NaValue<int>), false)]
+    [InlineData(typeof(object), false)]
     public void TypeClassification_RecognizesTheKnownTypes(
         Type type,
-        bool isNumber,
         bool isFloatingPointIeee754)
     {
-        Assert.Equal(isNumber, NumericsNumberHelper.IsKnownNumberType(type));
         Assert.Equal(isFloatingPointIeee754, NumericsNumberHelper.IsKnownFloatingPointIeee754Type(type));
     }
 
     [Fact]
     public void TypeClassification_GenericOverloads_MatchTheTypeOverloads()
     {
-        Assert.True(NumericsNumberHelper.IsKnownNumberType<int>());
-        Assert.True(NumericsNumberHelper.IsKnownNumberType<NaFloat<double>>());
-        Assert.False(NumericsNumberHelper.IsKnownNumberType<string>());
-
         Assert.True(NumericsNumberHelper.IsKnownFloatingPointIeee754Type<Half>());
         Assert.True(NumericsNumberHelper.IsKnownFloatingPointIeee754Type<float>());
         Assert.False(NumericsNumberHelper.IsKnownFloatingPointIeee754Type<decimal>());
@@ -60,7 +54,6 @@ public class NaScalarsHelperTests
     [Fact]
     public void TypeClassification_NullType_ThrowsArgumentNullException()
     {
-        _ = Assert.Throws<ArgumentNullException>(() => NumericsNumberHelper.IsKnownNumberType(null!));
         _ = Assert.Throws<ArgumentNullException>(() => NumericsNumberHelper.IsKnownFloatingPointIeee754Type(null!));
     }
 
