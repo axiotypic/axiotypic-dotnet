@@ -6,19 +6,37 @@ build and tests only read the files, so they do not need Python or the network.
 | Script | Writes | Contents |
 | --- | --- | --- |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
+| `pareto_smoothing.py` | `pareto_smoothing.json` | Pareto smoothed importance sampling from [ArviZ](https://python.arviz.org/): tail shapes, held-out log densities and, for one case, the weights and their effective sample size. The file also holds the log likelihoods that went in and the package versions. |
 
-To update the values, install [uv](https://docs.astral.sh/uv/) and run the script from this directory:
+To update the values, install [uv](https://docs.astral.sh/uv/) and run a script from this directory:
 
 ```shell
 uv run --locked published_posteriors.py
+uv run --locked --group arviz pareto_smoothing.py
 ```
 
-The script names the posteriordb commit that it reads and the day it was read. With nothing changed, it should leave its
-file as it was.
+`published_posteriors.py` names the posteriordb commit that it reads and the day it was read. With nothing changed, it
+should leave its file as it was. It needs no packages, so ArviZ has its own dependency group. uv installs that group
+only for a command that names it.
+
+## Check the ArviZ results
+
+```shell
+uv run --locked --group arviz pareto_smoothing.py --check
+```
+
+This compares the file with new results and writes nothing. It lists each difference and then fails. It allows a
+relative difference of 1e-13, because NumPy picks its code to suit the processor. For the same reason, writing the file
+on another processor can change the last digits.
+
+To move to newer packages, edit `pyproject.toml`, run `uv lock` and then run the check. Explain any value that moved
+before you write the file. Commit `uv.lock` and the JSON together.
 
 ## Sources and licenses
 
-posteriordb uses the BSD 3-Clause License. Its [notice](../THIRD-PARTY-NOTICES.txt) covers the values here.
+The inputs to ArviZ come from a formula in the script.
+
+posteriordb uses the BSD 3-Clause License. Its [notice](../THIRD-PARTY-NOTICES.txt) covers the values from it.
 Its [licensing rules](https://github.com/stan-dev/posteriordb/blob/91027f9cdd13b7e76283fec3f2898f59d4b83ec4/README.md#licensing)
 say that a dataset under another license names it in its own entry. The script stops if one does. The file holds only
 the data that the models use.

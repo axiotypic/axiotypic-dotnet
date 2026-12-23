@@ -295,6 +295,7 @@ words:
   - pseudoinverse
   - pseudoinverses
   - pshome
+  - psislw
   - psmdcp
   - ptgp
   - pvalue
@@ -308,6 +309,7 @@ words:
   - rasterizing
   - rcond
   - recentering
+  - reff
   - refreshable
   - relinks
   - rels

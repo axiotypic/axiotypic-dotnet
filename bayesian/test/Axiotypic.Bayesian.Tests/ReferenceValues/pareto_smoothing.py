@@ -1,0 +1,100 @@
+"""Write pareto_smoothing.json from ArviZ with uv run --locked --group arviz pareto_smoothing.py.
+
+With --check, compare the file with new results instead, and write nothing.
+"""
+
+import argparse
+import json
+import math
+import sys
+from importlib.metadata import version
+from pathlib import Path
+
+import arviz
+import numpy as np
+from published_posteriors import write
+
+FILENAME = "pareto_smoothing.json"
+
+# NumPy picks its code to suit the processor, which changes the last one or two digits. This limit allows for that.
+# Every tolerance in the .NET tests is more than ten times larger.
+ROUNDING = 1e-13
+
+# The number of draws, the power, the relative efficiency, and whether to record the weights. The tail that ArviZ
+# fits has 3√(draws / efficiency) draws or a fifth of all draws, whichever is fewer. ArviZ rounds a fraction up.
+CASES = [
+    (400, 0.33, 1, False),
+    # The shape is above 0.7, the limit for a reliable estimate.
+    (900, 0.82, 1, False),
+    # A fifth of the draws. The efficiency would otherwise give 100.
+    (400, 0.33, 0.36, False),
+    # Fractions: 64.8, 42.6 and 121.7 draws.
+    (467, 0.58, 1, False),
+    (213, 0.41, 0.3, False),
+    (1037, 0.45, 0.63, False),
+    # The ratios have an upper limit, so the shape is negative.
+    (400, -0.24, 1, False),
+    # A fifth of the draws, which is exactly 25.
+    (125, 0.82, 1, True),
+]
+
+
+def smoothing_case(draws, power, efficiency, keep_weights):
+    # Another math library can round a logarithm differently, so the tests read these values and do not calculate them.
+    log_likelihood = np.array([power * math.log((i + 0.5) / draws) for i in range(draws)])
+    # The importance ratio that leaves an observation out is the reciprocal of its likelihood.
+    log_weights, shape = arviz.psislw(-log_likelihood, reff=efficiency)
+    result = {
+        "draws": draws,
+        "power": power,
+        "relativeEfficiency": efficiency,
+        "logLikelihood": log_likelihood.tolist(),
+        "paretoK": float(shape),
+        "elpd": float(np.logaddexp.reduce(log_weights + log_likelihood)),
+    }
+    if keep_weights:
+        weights = np.exp(log_weights)
+        result["effectiveSampleSize"] = float(1 / np.sum(weights**2))
+        result["weights"] = weights.tolist()
+    return result
+
+
+def flatten(value, path=""):
+    """List each number or string in a document under its path."""
+    if isinstance(value, dict):
+        return {k: v for key, item in value.items() for k, v in flatten(item, f"{path}.{key}").items()}
+    if isinstance(value, list):
+        return {k: v for i, item in enumerate(value) for k, v in flatten(item, f"{path}[{i}]").items()}
+    return {path.removeprefix("."): value}
+
+
+def differences(saved, computed):
+    """Describe each value that differs by more than rounding."""
+    saved, computed = flatten(saved), flatten(computed)
+    for path in saved.keys() | computed.keys():
+        old, new = saved.get(path), computed.get(path)
+        if isinstance(old, int | float) and isinstance(new, int | float):
+            # Written this way round, a NaN is a difference.
+            if not abs(new - old) <= ROUNDING * abs(old):
+                size = abs(new - old) / abs(old) if old else math.inf
+                yield f"{path}: the file has {old!r}, this run gives {new!r}, relative difference {size:.1e}"
+        elif old != new:
+            yield f"{path}: the file has {old!r}, this run gives {new!r}"
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="compare without writing")
+    check = parser.parse_args().check
+
+    versions = {package: version(package) for package in ("arviz", "numpy", "scipy")}
+    versions["python"] = f"{sys.version_info.major}.{sys.version_info.minor}"
+    cases = [smoothing_case(*case) for case in CASES]
+    if check:
+        text = Path(__file__).with_name(FILENAME).read_text(encoding="utf-8")
+        found = sorted(differences(json.loads(text), {"versions": versions, "cases": cases}))
+        if found:
+            sys.exit("\n".join([f"{FILENAME} differs in {len(found)} places.", *found]))
+        print(f"{FILENAME} matches.")
+    else:
+        write(FILENAME, cases, versions=versions)
