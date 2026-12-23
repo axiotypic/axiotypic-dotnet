@@ -67,7 +67,7 @@ public sealed class ValueDictionary<TKey, TValue>
         get => _inner[key];
         set
         {
-            EnsureNotReadOnly();
+            ReadOnlyGuard.ThrowIf(_isReadOnly);
             _inner[key] = value;
         }
     }
@@ -89,31 +89,23 @@ public sealed class ValueDictionary<TKey, TValue>
     /// <inheritdoc/>
     public bool IsReadOnly => _isReadOnly;
 
-    private void EnsureNotReadOnly()
-    {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only dictionary.");
-        }
-    }
-
     /// <inheritdoc/>
     public void Add(TKey key, TValue value)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _inner.Add(key, value);
     }
 
     void ICollection<KeyValuePair<TKey, TValue>>.Add(KeyValuePair<TKey, TValue> item)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         ((IDictionary<TKey, TValue>)_inner).Add(item);
     }
 
     /// <inheritdoc/>
     public void Clear()
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _inner.Clear();
     }
 
@@ -182,13 +174,13 @@ public sealed class ValueDictionary<TKey, TValue>
     /// <inheritdoc/>
     public bool Remove(TKey key)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return _inner.Remove(key);
     }
 
     bool ICollection<KeyValuePair<TKey, TValue>>.Remove(KeyValuePair<TKey, TValue> item)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return ((ICollection<KeyValuePair<TKey, TValue>>)_inner).Remove(item);
     }
 

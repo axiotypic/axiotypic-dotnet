@@ -67,9 +67,9 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
         public IEnumerator<TKey> GetEnumerator() => dictionary.Keys.GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-        void ICollection<TKey>.Add(TKey item) => throw new NotSupportedException();
-        void ICollection<TKey>.Clear() => throw new NotSupportedException();
-        bool ICollection<TKey>.Remove(TKey item) => throw new NotSupportedException();
+        void ICollection<TKey>.Add(TKey item) => throw ReadOnlyGuard.Error();
+        void ICollection<TKey>.Clear() => throw ReadOnlyGuard.Error();
+        bool ICollection<TKey>.Remove(TKey item) => throw ReadOnlyGuard.Error();
     }
 
     /// <summary>
@@ -103,8 +103,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
 
     bool ICollection<TValue>.Remove(TValue item)
     {
-        ThrowHelper.ThrowNotSupportedException("Cannot remove items from a read-only collection.");
-        return false;
+        throw ReadOnlyGuard.Error();
     }
 
 #pragma warning restore CA1033 // Interface methods should be callable by child types

@@ -93,58 +93,48 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
 
     void ICollection<T>.Add(T item)
     {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only set.");
-        }
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
 
         _ = _set.Add(item); // JsonSerialization
     }
 
     void ICollection<T>.Clear()
     {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only set.");
-        }
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
 
         _set.Clear(); // JsonSerialization
     }
 
     bool ICollection<T>.Remove(T item)
     {
-        ThrowHelper.ThrowNotSupportedException("Cannot remove items from a read-only collection.");
-        return false;
+        throw ReadOnlyGuard.Error();
     }
 
     bool ISet<T>.Add(T item)
     {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only set.");
-        }
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
 
         return _set.Add(item); // JsonSerialization
     }
 
     void ISet<T>.ExceptWith(IEnumerable<T> other)
     {
-        ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only set.");
+        throw ReadOnlyGuard.Error();
     }
 
     void ISet<T>.IntersectWith(IEnumerable<T> other)
     {
-        ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only set.");
+        throw ReadOnlyGuard.Error();
     }
 
     void ISet<T>.SymmetricExceptWith(IEnumerable<T> other)
     {
-        ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only set.");
+        throw ReadOnlyGuard.Error();
     }
 
     void ISet<T>.UnionWith(IEnumerable<T> other)
     {
-        ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only set.");
+        throw ReadOnlyGuard.Error();
     }
 
 #pragma warning restore CA1033 // Interface methods should be callable by child types

@@ -122,38 +122,30 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>, ICollection<T>
     bool ICollection<T>.IsReadOnly => _isReadOnly;
 #pragma warning restore CA1033 // Interface methods should be callable by child types
 
-    private void EnsureNotReadOnly()
-    {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only set.");
-        }
-    }
-
     /// <inheritdoc/>
     public bool Add(T item)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return _set.Add(item);
     }
 
     void ICollection<T>.Add(T item)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _ = _set.Add(item);
     }
 
     /// <inheritdoc/>
     public void Clear()
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _set.Clear();
     }
 
     /// <inheritdoc/>
     public bool Remove(T item)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return _set.Remove(item);
     }
 
@@ -214,28 +206,28 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>, ICollection<T>
     /// <inheritdoc/>
     public void ExceptWith(IEnumerable<T> other)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _set.ExceptWith(other);
     }
 
     /// <inheritdoc/>
     public void IntersectWith(IEnumerable<T> other)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _set.IntersectWith(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public void SymmetricExceptWith(IEnumerable<T> other)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _set.SymmetricExceptWith(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public void UnionWith(IEnumerable<T> other)
     {
-        EnsureNotReadOnly();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _set.UnionWith(other);
     }
 

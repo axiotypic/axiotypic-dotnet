@@ -109,7 +109,11 @@ public class ReadOnlyValueCollection<T>
 
     object ICollection.SyncRoot => this;
 
-    object? IList.this[int index] { get => this[index]; set => throw new NotSupportedException("Cannot change a read-only collection."); }
+    object? IList.this[int index]
+    {
+        get => this[index];
+        set => throw ReadOnlyGuard.Error();
+    }
 
     /// <summary>
     /// Returns a <see cref="ReadOnlySpan{T}"/> over the underlying storage of the collection.
@@ -121,28 +125,21 @@ public class ReadOnlyValueCollection<T>
 
     void ICollection<T>.Add(T item)
     {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only collection.");
-        }
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
 
         _items.Add(item); // JsonSerialization
     }
 
     void ICollection<T>.Clear()
     {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only collection.");
-        }
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
 
         _items.Clear(); // JsonSerialization
     }
 
     bool ICollection<T>.Remove(T item)
     {
-        ThrowHelper.ThrowNotSupportedException("Cannot remove items from a read-only collection.");
-        return false;
+        throw ReadOnlyGuard.Error();
     }
 
 #pragma warning restore CA1033 // Interface methods should be callable by child types
@@ -231,12 +228,12 @@ public class ReadOnlyValueCollection<T>
 
     int IList.Add(object? value)
     {
-        throw new NotSupportedException("Cannot change a read-only collection.");
+        throw ReadOnlyGuard.Error();
     }
 
     void IList.Clear()
     {
-        throw new NotSupportedException("Cannot change a read-only collection.");
+        throw ReadOnlyGuard.Error();
     }
 
     bool IList.Contains(object? value) => ((IList)_items).Contains(value);
@@ -245,17 +242,17 @@ public class ReadOnlyValueCollection<T>
 
     void IList.Insert(int index, object? value)
     {
-        throw new NotSupportedException("Cannot change a read-only collection.");
+        throw ReadOnlyGuard.Error();
     }
 
     void IList.Remove(object? value)
     {
-        throw new NotSupportedException("Cannot change a read-only collection.");
+        throw ReadOnlyGuard.Error();
     }
 
     void IList.RemoveAt(int index)
     {
-        throw new NotSupportedException("Cannot change a read-only collection.");
+        throw ReadOnlyGuard.Error();
     }
 
     void ICollection.CopyTo(Array array, int index)

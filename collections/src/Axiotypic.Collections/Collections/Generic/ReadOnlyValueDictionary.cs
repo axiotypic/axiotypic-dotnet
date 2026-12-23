@@ -86,7 +86,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
         get => _inner[key];
         set
         {
-            EnsureMutable();
+            ReadOnlyGuard.ThrowIf(_isReadOnly);
             _inner[key] = value;
         }
     }
@@ -172,29 +172,21 @@ public class ReadOnlyValueDictionary<TKey, TValue>
         return _inner.TryGetValue(key, out value);
     }
 
-    private void EnsureMutable()
-    {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only dictionary.");
-        }
-    }
-
     void IDictionary<TKey, TValue>.Add(TKey key, TValue value)
     {
-        EnsureMutable();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _inner.Add(key, value);
     }
 
     void ICollection<KeyValuePair<TKey, TValue>>.Add(KeyValuePair<TKey, TValue> item)
     {
-        EnsureMutable();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         ((ICollection<KeyValuePair<TKey, TValue>>)_inner).Add(item);
     }
 
     void ICollection<KeyValuePair<TKey, TValue>>.Clear()
     {
-        EnsureMutable();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _inner.Clear();
     }
 
@@ -215,12 +207,12 @@ public class ReadOnlyValueDictionary<TKey, TValue>
 
     bool IDictionary<TKey, TValue>.Remove(TKey key)
     {
-        throw new NotSupportedException("Cannot remove entries from a read-only dictionary.");
+        throw ReadOnlyGuard.Error();
     }
 
     bool ICollection<KeyValuePair<TKey, TValue>>.Remove(KeyValuePair<TKey, TValue> item)
     {
-        throw new NotSupportedException("Cannot remove entries from a read-only dictionary.");
+        throw ReadOnlyGuard.Error();
     }
 
     private static ReadOnlyValueDictionary<TKey, TValue> Copy(IEnumerable<KeyValuePair<TKey, TValue>> value)

@@ -103,7 +103,7 @@ public class ReadOnlyListCollection<T>
     object? IList.this[int index]
     {
         get => this[index];
-        set => throw new NotSupportedException("Cannot change a read-only collection.");
+        set => throw ReadOnlyGuard.Error();
     }
 
     /// <summary>
@@ -285,12 +285,12 @@ public class ReadOnlyListCollection<T>
 
     int IList.Add(object? value)
     {
-        throw new NotSupportedException("Cannot change a read-only collection.");
+        throw ReadOnlyGuard.Error();
     }
 
     void IList.Clear()
     {
-        throw new NotSupportedException("Cannot change a read-only collection.");
+        throw ReadOnlyGuard.Error();
     }
 
     bool IList.Contains(object? value) => ((IList)_items).Contains(value);
@@ -299,17 +299,17 @@ public class ReadOnlyListCollection<T>
 
     void IList.Insert(int index, object? value)
     {
-        throw new NotSupportedException("Cannot change a read-only collection.");
+        throw ReadOnlyGuard.Error();
     }
 
     void IList.Remove(object? value)
     {
-        throw new NotSupportedException("Cannot change a read-only collection.");
+        throw ReadOnlyGuard.Error();
     }
 
     void IList.RemoveAt(int index)
     {
-        throw new NotSupportedException("Cannot change a read-only collection.");
+        throw ReadOnlyGuard.Error();
     }
 
     void ICollection.CopyTo(Array array, int index)
@@ -319,16 +319,16 @@ public class ReadOnlyListCollection<T>
 
     void ICollection<T>.Add(T item)
     {
-        throw new NotSupportedException("Cannot change a read-only collection.");
+        throw ReadOnlyGuard.Error();
     }
 
     void ICollection<T>.Clear()
     {
-        throw new NotSupportedException("Cannot change a read-only collection.");
+        throw ReadOnlyGuard.Error();
     }
 
     bool ICollection<T>.Remove(T item)
     {
-        throw new NotSupportedException("Cannot change a read-only collection.");
+        throw ReadOnlyGuard.Error();
     }
 }

@@ -28,19 +28,19 @@ public class ReadOnlyKeyedCollection<TKey, TItem> : IReadOnlyKeyedCollection<TKe
     public TItem this[int index]
     {
         get => _innerCollection[index];
-        set => throw new NotSupportedException();
+        set => throw ReadOnlyGuard.Error();
     }
 
     /// <inheritdoc/>
     public TItem this[TKey key]
     {
         get => _innerCollection[key];
-        set => throw new NotSupportedException();
+        set => throw ReadOnlyGuard.Error();
     }
 
     void ICollection<TItem>.Add(TItem item)
     {
-        throw new NotSupportedException();
+        throw ReadOnlyGuard.Error();
     }
 
     /// <inheritdoc/>
@@ -66,7 +66,7 @@ public class ReadOnlyKeyedCollection<TKey, TItem> : IReadOnlyKeyedCollection<TKe
 
     bool ICollection<TItem>.Remove(TItem item)
     {
-        throw new NotSupportedException();
+        throw ReadOnlyGuard.Error();
     }
 
     IEnumerator IEnumerable.GetEnumerator()
@@ -100,7 +100,7 @@ public class ReadOnlyKeyedCollection<TKey, TItem> : IReadOnlyKeyedCollection<TKe
     object? IList.this[int index]
     {
         get => this[index];
-        set => throw new NotSupportedException();
+        set => throw ReadOnlyGuard.Error();
     }
 
     /// <summary>
@@ -122,22 +122,22 @@ public class ReadOnlyKeyedCollection<TKey, TItem> : IReadOnlyKeyedCollection<TKe
     /// </summary>
     public void Clear()
     {
-        throw new NotSupportedException();
+        throw ReadOnlyGuard.Error();
     }
 
     void IList<TItem>.Insert(int index, TItem item)
     {
-        throw new NotSupportedException();
+        throw ReadOnlyGuard.Error();
     }
 
     void IList<TItem>.RemoveAt(int index)
     {
-        throw new NotSupportedException();
+        throw ReadOnlyGuard.Error();
     }
 
     int IList.Add(object? value)
     {
-        throw new NotSupportedException();
+        throw ReadOnlyGuard.Error();
     }
 
     bool IList.Contains(object? value) => ((IList)_innerCollection).Contains(value);
@@ -146,17 +146,17 @@ public class ReadOnlyKeyedCollection<TKey, TItem> : IReadOnlyKeyedCollection<TKe
 
     void IList.Insert(int index, object? value)
     {
-        throw new NotSupportedException();
+        throw ReadOnlyGuard.Error();
     }
 
     void IList.Remove(object? value)
     {
-        throw new NotSupportedException();
+        throw ReadOnlyGuard.Error();
     }
 
     void IList.RemoveAt(int index)
     {
-        throw new NotSupportedException();
+        throw ReadOnlyGuard.Error();
     }
 
     /// <summary>
