@@ -888,7 +888,7 @@ public sealed partial class MixedModelTests
         var serial = ParametricBootstrapTest.Compare(small, large, 8, 321, 1, token);
         var parallel = ParametricBootstrapTest.Compare(small, large, 8, 321, 2, token);
         Assert.Equal(2 * (large.LogLikelihood - small.LogLikelihood), serial.Statistic);
-        Assert.Equal<BootstrapReplicate>(serial.Replicates, parallel.Replicates);
+        Assert.Equal<ParametricBootstrapReplicate>(serial.Replicates, parallel.Replicates);
         Assert.Contains(serial.Replicates, x => x.Succeeded);
         Assert.Equal((1 + serial.Extreme) / 9.0, serial.LowerBound);
         Assert.Equal((1 + serial.Extreme + serial.Failed) / 9.0, serial.UpperBound);

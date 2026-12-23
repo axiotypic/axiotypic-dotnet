@@ -61,7 +61,7 @@ public sealed partial class ParametricBootstrapTest
 
         var design = new MixedDesign(small);
         design.Update(reduced.Factors);
-        var results = new BootstrapReplicate[replicates];
+        var results = new ParametricBootstrapReplicate[replicates];
         Parallel.For(0, replicates, options, i =>
         {
             var rng = new Philox(((UInt128)0x4D495842 << 96) | seed, (uint)i);
@@ -89,7 +89,7 @@ public sealed partial class ParametricBootstrapTest
         return statistic > 0 ? statistic : double.NaN;
     }
 
-    private static BootstrapReplicate RefitMixed(MixedModelFit reduced, MixedModelFit full,
+    private static ParametricBootstrapReplicate RefitMixed(MixedModelFit reduced, MixedModelFit full,
         MixedDesign design, IRandomSource rng)
     {
         FitStatus? small = null;
