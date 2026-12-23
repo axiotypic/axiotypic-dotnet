@@ -1,0 +1,105 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Numerics;
+
+/// <summary>The log gamma and digamma functions against closed forms, and the gamma draws against their moments.</summary>
+public sealed class LogGammaTests
+{
+    private const double EulerGamma = 0.57721566490153286;
+    private const double Unit = 16.0 / (1L << 52);
+
+    [Fact]
+    public void WholeAndHalfArgumentsMatchTheirProductsAndSums()
+    {
+        double logWhole = 0, whole = -EulerGamma;
+        double logHalf = 0.5 * Math.Log(Math.PI), half = -EulerGamma - (2 * Math.Log(2));
+        for (var n = 1; n <= 60; n++)
+        {
+            Check(n, logWhole, whole);
+            Check(n - 0.5, logHalf, half);
+            logWhole += Math.Log(n);
+            whole += 1.0 / n;
+            logHalf += Math.Log(n - 0.5);
+            half += 1 / (n - 0.5);
+        }
+
+        static void Check(double z, double logGamma, double digamma)
+        {
+            // The value can lose the rounding of z ln(z), and the sums lose one rounding per term.
+            var log = Math.Abs(Math.Log(z));
+            Assert.Equal(logGamma, GammaFunctions.LogGamma(z), Unit * (1 + ((1 + z) * log) + z));
+            Assert.Equal(digamma, GammaFunctions.Digamma(z), Unit * (1 + log + (1 / z)));
+        }
+    }
+
+    [Theory]
+    [InlineData(1e-300)]
+    [InlineData(1e-9)]
+    public void SmallArgumentsFollowTheirLimits(double z)
+    {
+        Assert.Equal(-Math.Log(z) - (EulerGamma * z), GammaFunctions.LogGamma(z), Unit * -Math.Log(z));
+        Assert.Equal(1, GammaFunctions.Digamma(z) * -z, 1e-8);
+    }
+
+    [Theory]
+    [InlineData(1e-307)]
+    [InlineData(1e-310)]
+    [InlineData(double.Epsilon)]
+    public void TheSmallestArgumentsHaveAFiniteLogGamma(double z)
+    {
+        Assert.Equal(-Math.Log(z), GammaFunctions.LogGamma(z), Unit * -Math.Log(z));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-0.5)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NaN)]
+    public void OtherArgumentsHaveNoValue(double z)
+    {
+        Assert.True(double.IsNaN(GammaFunctions.LogGamma(z)));
+        Assert.True(double.IsNaN(GammaFunctions.Digamma(z)));
+    }
+
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(0.4)]
+    [InlineData(1)]
+    [InlineData(3.7)]
+    [InlineData(5000)]
+    public void LogGammaDrawsHaveTheExpectedMeanAndVariance(double shape)
+    {
+        var rng = new Philox(71);
+        var draws = Enumerable.Range(0, 100_000).Select(_ => Next()).ToArray();
+        // The cumulants of the logarithm are the derivatives of the log gamma function.
+        var mean = GammaFunctions.Digamma(shape);
+        double variance = 0, fourthCumulant = 0;
+        const int terms = 20_000;
+        for (var k = terms - 1; k >= 0; k--)
+        {
+            var r = 1 / (shape + k);
+            variance += r * r;
+            fourthCumulant += 6 * r * r * r * r;
+        }
+
+        // The rest of each sum, from the Euler-Maclaurin formula.
+        var end = 1 / (shape + terms);
+        variance += end + (0.5 * end * end);
+        fourthCumulant += (2 * end * end * end) + (3 * end * end * end * end);
+
+        // Five standard errors on each side.
+        Assert.InRange(Math.Abs(draws.Average(x => x - mean)), 0, 5 * Math.Sqrt(variance / draws.Length));
+        Assert.InRange(
+            Math.Abs(draws.Average(x => (x - mean) * (x - mean)) - variance),
+            0,
+            5 * Math.Sqrt((fourthCumulant + (2 * variance * variance)) / draws.Length));
+
+        double Next()
+        {
+            var (center, deviation) = rng.NextLogGamma(shape);
+            return Math.Log(center) + deviation;
+        }
+    }
+}

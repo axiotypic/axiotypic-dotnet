@@ -29,17 +29,17 @@ public sealed class PosteriorVariable
     }
 
     internal PosteriorVariable EmptyCopy(int draws)
-        => new(Chains, draws, Name, Length, Dimension, Schema, IsDeterministic) { Origin = Origin };
+        => new(Chains, draws, Name, Length, Dimension, Schema, IsDeterministic) { Origin = Origin, KeepsLogOdds = KeepsLogOdds };
 
     internal void CopyRowFrom(PosteriorVariable source, int index, int chain, int draw)
     {
         var (c, d) = Math.DivRem(index, source.DrawsPerChain);
         source._values[c].AsSpan(d * Length, Length).CopyTo(_values[chain].AsSpan(draw * Length));
-        if (source._logPositions?[c] is { } logs)
+        if (source._positions?[c] is { } positions)
         {
-            _logPositions ??= new double[Chains][];
-            _logPositions[chain] ??= new double[_values[chain].Length];
-            logs.AsSpan(d * Length, Length).CopyTo(_logPositions[chain].AsSpan(draw * Length));
+            _positions ??= new double[Chains][];
+            _positions[chain] ??= new double[_values[chain].Length];
+            positions.AsSpan(d * Length, Length).CopyTo(_positions[chain].AsSpan(draw * Length));
         }
     }
 
@@ -63,8 +63,17 @@ public sealed class PosteriorVariable
         return expanded;
     }
 
-    // Keep the original log coordinate. Taking log(exp(z)) can lose information on replay.
-    private double[][]? _logPositions;
+    // Keep the original log or logit coordinate. Taking log(exp(z)) can lose information on replay.
+    private double[][]? _positions;
+
+    // Whether the kept coordinate is the log odds. Copies carry this before they receive any rows.
+    internal bool KeepsLogOdds { get; private set; }
+
+    internal static double Logistic(double logit)
+    {
+        var tail = Math.Exp(-Math.Abs(logit));
+        return (logit < 0 ? tail : 1) / (1 + tail);
+    }
 
     internal PosteriorVariable(int chains, int draws, string name, int length, Dimension? dimension, DesignSchema? schema, bool derived)
     {
@@ -83,17 +92,25 @@ public sealed class PosteriorVariable
 
     internal void Store(int chain, int draw, ReadOnlySpan<double> values, ParameterTransform transform)
     {
-        if (transform == ParameterTransform.Log)
+        if (transform != ParameterTransform.Identity)
         {
-            _logPositions ??= new double[Chains][];
-            _logPositions[chain] ??= new double[_values[chain].Length];
-            values.CopyTo(_logPositions[chain].AsSpan(draw * Length, Length));
+            _positions ??= new double[Chains][];
+            _positions[chain] ??= new double[_values[chain].Length];
+            values.CopyTo(_positions[chain].AsSpan(draw * Length, Length));
+            KeepsLogOdds = transform == ParameterTransform.Logit;
         }
 
         var destination = _values[chain].AsSpan(draw * Length, Length);
         for (var i = 0; i < Length; i++)
         {
-            var value = transform == ParameterTransform.Log ? Math.Exp(values[i]) : values[i];
+            var value = transform switch
+            {
+                ParameterTransform.Log => Math.Exp(values[i]),
+                // A value can round to 0 or 1. The logit still tells draws apart, so only a logit out of range fails.
+                ParameterTransform.Logit when double.IsFinite(values[i]) => Logistic(values[i]),
+                ParameterTransform.Logit => double.NaN,
+                _ => values[i],
+            };
             if (!double.IsFinite(value) || (transform == ParameterTransform.Log && value == 0))
             {
                 throw new ArithmeticException($"Invalid '{Name}' at chain {chain}, draw {draw}, element {i}.");
@@ -107,11 +124,12 @@ public sealed class PosteriorVariable
     internal void MarkExcluded(int chain, int draw)
         => _values[chain].AsSpan(draw * Length, Length).Fill(double.NaN);
 
-    internal void CopyValues(int chain, int draw, Span<double> destination)
-        => _values[chain].AsSpan(draw * Length, Length).CopyTo(destination);
+    // An update graph applies the inverse logit to the log odds itself, because the value can round to 0 or 1.
+    internal void CopyFittedInput(int chain, int draw, Span<double> destination)
+        => (KeepsLogOdds ? _positions! : _values)[chain].AsSpan(draw * Length, Length).CopyTo(destination);
 
     internal void RestorePosition(int chain, int draw, Span<double> destination)
-        => (_logPositions ?? _values)[chain].AsSpan(draw * Length, Length).CopyTo(destination);
+        => (_positions ?? _values)[chain].AsSpan(draw * Length, Length).CopyTo(destination);
 
     /// <summary>Gets the declared variable name.</summary>
     public string Name { get; }
