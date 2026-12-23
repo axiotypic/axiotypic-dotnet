@@ -1688,6 +1688,11 @@ public sealed class ExactGaussianProcessTests
         // From arithmetic with 80 digits.
         Check([1e135, -1e135 * (1 - Math.ScaleB(1, -20))], 86232.36106309245);
 
+        // The covariances are normal, but the mean is not. The model then scales the covariances first.
+        estimator = GaussianProcess.Exact(Kernels.SquaredExponential(1, 1) + Kernels.Linear(1.2654836527840454e-211), 1);
+        train = Tensor.Create([31.1, 0.1, 1, 0.1, 31.1, 1], [2, 3]);
+        Check([1e-87, -1e-87], 0);
+
         void Check(double[] targets, double expected)
         {
             var model = estimator.Fit(train, targets, cancellationToken: Token);
@@ -1695,6 +1700,32 @@ public sealed class ExactGaussianProcessTests
             Assert.Equal(expected, model.PredictLatent(query).Mean[0]);
             Assert.Equal(expected, model.PredictJointLatent(query).Mean[0]);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MeanDoesNotDependOnTheOrderOfManyFeatures(bool reverse)
+    {
+        // Each row has one large feature, first or last but one, and 1,024 small ones. Reversing the targets has the
+        // same effect as moving the large features.
+        const int count = 1026;
+        var train = new double[2 * count];
+        Array.Fill(train, 2.3e-7);
+        (train[0], train[count - 1], train[^2], train[^1]) = (23.1, 1, 23.1, 1);
+        var query = new double[count];
+        query[^1] = -1;
+        var linear = Math.Exp(-0.5 * (23.1 * 23.1 + 4)) * (1 - 1e-6);
+        double[] targets = reverse ? [-0.96 * 1e135, 1e135] : [1e135, -0.96 * 1e135];
+        var model = GaussianProcess.Exact(Kernels.SquaredExponential(1, 1) + Kernels.Linear(linear), 1)
+            .Fit(Tensor.Create(train, [2, count]), targets, cancellationToken: Token);
+        var point = Tensor.Create(query, [1, count]);
+
+        // From arithmetic with 80 digits. A mean that is accepted without refinement can have an error of 2^-14.
+        const double Expected = 36348794609.81128;
+        Assert.Equal(Expected, Assert.Single(model.Predict(point)), Expected * 1e-4);
+        Assert.Equal(Expected, model.PredictLatent(point).Mean[0], Expected * 1e-4);
+        Assert.Equal(Expected, model.PredictJointLatent(point).Mean[0], Expected * 1e-4);
     }
 
     [Fact]

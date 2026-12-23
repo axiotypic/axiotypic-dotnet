@@ -999,6 +999,51 @@ public sealed class KernelTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SmallDifferencesInManyFeaturesAreNotLostBesideALargeOne(bool largeFirst)
+    {
+        // Each small square is less than half the spacing of doubles at 32², but together they add 0.0058.
+        var x = new double[65537];
+        Array.Fill(x, Math.ScaleB(5, -24));
+        x[largeFirst ? 0 : ^1] = 32;
+        var result = new double[1];
+        Kernels.SquaredExponential(1, 1).Cross(new(x, [1, x.Length]), new(new double[x.Length], [1, x.Length]), result);
+
+        // From arithmetic with 80 digits.
+        const double Expected = 4.3774910243128756e-223;
+        Assert.Equal(Expected, result[0], Expected * 1e-12);
+
+        // An infinite distance is still a zero covariance.
+        x[0] = 1e200;
+        Kernels.SquaredExponential(1, 1).Cross(new(x, [1, x.Length]), new(new double[x.Length], [1, x.Length]), result);
+        Assert.Equal(0, result[0]);
+    }
+
+    [Fact]
+    public void CrossProductsDoNotDependOnTheOrderOfManyFeaturesWhereTermsCancel()
+    {
+        // The rows differ only in the order of their features, and the query treats those features alike.
+        const int count = 4098;
+        var small = Math.ScaleB(5, -24);
+        var y = new double[2 * count];
+        Array.Fill(y, small);
+        (y[0], y[count - 1], y[^2], y[^1]) = (32, 1, 32, 1);
+        var query = new double[count];
+        query[^1] = -1;
+        var kernel = Kernels.SquaredExponential(Math.Exp(514), 1) + Kernels.Linear(1 - Math.ScaleB(1, -10));
+        var weight = Math.ScaleB(1, 26);
+        var weights = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>([1, 0, 0, 1], [2, 2]))
+            .SolveScaled([weight, 2048 - weight]);
+        var cross = new double[2];
+        var product = new double[1];
+        kernel.CrossAndMultiply(new(query, [1, count]), new(y, [2, count]), weights, cross, product);
+
+        // From arithmetic with 80 digits. A product that is accepted without refinement can have an error of 2^-14.
+        Assert.Equal(1.9999996274710519, product[0], 1e-4);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(9)] // Every product is tiny, but only because the query is far away.
     public void CrossProductsOfAMixedKernelAllocateNothingWithoutCancellation(double distance)
@@ -1015,16 +1060,18 @@ public sealed class KernelTests
         var before = AllocationCounter.Start();
         kernel.CrossAndMultiply(x, y, weights, cross, product);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.Equal(cross[0] + 2 * cross[1], product[0], 1e-15);
+        var expected = cross[0] + 2 * cross[1];
+        Assert.True(expected > 0);
+        Assert.Equal(expected, product[0], expected * 1e-15);
     }
 
     [Theory]
-    [InlineData(1e308, 0.75)]
-    [InlineData(1, 7.5e307)]
-    public void CrossProductsOfAMixedKernelAllocateNothingNearTheLargestDouble(double variance, double target)
+    [InlineData(8, 1e308, 0.75)]
+    [InlineData(8, 1, 7.5e307)]
+    [InlineData(1, 6, 1e308)] // One term is enough.
+    public void CrossProductsOfAMixedKernelAllocateNothingNearTheLargestDouble(int count, double variance, double target)
     {
         // The terms of the product sum to more than the largest double, but the product does not.
-        const int count = 8;
         var identity = new double[count * count];
         var targets = new double[count];
         var rows = new double[count];
