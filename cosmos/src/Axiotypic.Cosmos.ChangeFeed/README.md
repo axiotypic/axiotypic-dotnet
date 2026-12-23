@@ -58,11 +58,18 @@ its own. If you registered the client with a key, set `CosmosClientKey`.
 The processor is a scoped service with a new scope for each batch, so it can use other scoped
 services. To run several processors, call `AddCosmosChangeFeedProcessor` again with other names.
 
+If a processor cannot start, for example because its lease container is missing, the host stops. That is
+the .NET default, which `HostOptions.BackgroundServiceExceptionBehavior` changes.
+
 ## Delivery
 
 - **At least once.** An item can arrive again after a failure, a restart or a change of lease owner.
   Make processing idempotent.
 - **In order for each partition key value.** Items from different partitions arrive in any order.
+- **Sometimes by two instances at once.** When a lease moves to another instance, the old one can take
+  up to about 17 seconds to find out. Until then both can process the same items, and the old one can
+  finish an earlier version of an item after the new one has processed a later version. If that matters,
+  compare versions before you write.
 - **Latest version only.** If an item changes twice before it is read, only the second version
   arrives. Deleted and expired items do not arrive at all.
 
@@ -70,7 +77,7 @@ services. To run several processors, call `AddCosmosChangeFeedProcessor` again w
 
 | Failure | What happens |
 | --- | --- |
-| Transient | The item is attempted up to `MaxAttempts` times (5). The delays between attempts are random, up to `RetryDelay` (1 second) at first and doubling to `MaxRetryDelay` (30 seconds). If the item still fails, the feed delivers the whole batch again. |
+| Transient | The item is attempted up to `MaxAttempts` times (5). The delays between attempts are random, up to `RetryDelay` (1 second) at first and doubling to `MaxRetryDelay` (30 seconds). If the item still fails, the feed delivers the whole batch again, usually within 15 seconds. |
 | Permanent | The item is stored in the quarantine container, then skipped. |
 | A document without a usable `id` | It is stored in the quarantine container without an attempt to process it. |
 | The quarantine record cannot be stored | The feed delivers the whole batch again. |
@@ -82,15 +89,16 @@ the type.
 For other exceptions, `ChangeFeedFailureClassifier` treats a `CosmosException` with status 400, 413 or
 415 as permanent, and everything else as transient. That includes a `JsonException`, which can come
 from the response of a system that you call. To change this, register an
-`IChangeFeedFailureClassifier`, either for every processor or as a keyed service whose key is the
-processor name.
+`IChangeFeedFailureClassifier` as a singleton, either for every processor or with the processor name as
+its key.
 
 A transient failure that lasts holds up the items after it. Alert on `batches.failed` and
 `estimated_pending_items`.
 
 ## Quarantine records
 
-A record holds the source document, where it came from, the reason and each failed attempt.
+A record holds the source document, where it came from, the reason and each failed attempt. This example
+leaves out the properties that Cosmos adds to every document, such as `_etag`, from `document`.
 
 ```json
 {
@@ -110,7 +118,7 @@ A record holds the source document, where it came from, the reason and each fail
     "document_version": null,
     "lease_token": "0"
   },
-  "reason": "The document is null.",
+  "reason": "The order has no total.",
   "first_failure": "2026-08-01T10:00:05+00:00",
   "last_failure": "2026-08-01T10:00:05+00:00",
   "quarantined": "2026-08-01T10:00:05+00:00",
@@ -120,7 +128,7 @@ A record holds the source document, where it came from, the reason and each fail
       "at": "2026-08-01T10:00:05+00:00",
       "kind": "permanent",
       "error_type": "Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemException",
-      "error": "The document is null."
+      "error": "The order has no total."
     }
   ],
   "document": { "id": "order-1", "partition": "customer-1" },
@@ -141,11 +149,12 @@ A record holds the source document, where it came from, the reason and each fail
 - `ttl` is `-1`, which keeps the record until you delete it, even if the container has a positive
   `DefaultTimeToLive`.
 
-Records contain the source data, so protect the container as you would the source. To expire them, set
+Records contain the source data and the messages of the exceptions that your code threw, so protect the
+container as you would the source. To expire them, set
 `QuarantineTimeToLive` and give the container a `DefaultTimeToLive`, where `-1` leaves other items in
 place.
 
-To store records elsewhere, register an `IChangeFeedQuarantineStore` as a keyed service whose key is
+To store records elsewhere, register an `IChangeFeedQuarantineStore` as a keyed singleton whose key is
 the processor name. The processor then needs no quarantine container.
 
 ## Leases, names and start positions
@@ -158,11 +167,12 @@ the processor name. The processor then needs no quarantine container.
   `InstanceName` of its own. The default is the machine name and process ID, such as `web-1/4711`.
   Set it yourself if two containers can have the same host name. If an instance stops without
   releasing its leases, others take them after about a minute.
-- **Start position.** A new lease starts at the beginning with `StartFromBeginning`, at `StartTime`,
-  or otherwise with changes made from now on. The setting has no effect once the lease exists.
-- **First batch.** Until a batch succeeds, there may be no saved position. If the first batch fails and
-  the process restarts, the processor uses its start position again. Without `StartFromBeginning` or
-  `StartTime`, that can miss the items in the batch.
+- **Start position.** A lease has no saved position until a batch succeeds. Until then, it starts at the
+  beginning with `StartFromBeginning`, at `StartTime`, or otherwise with changes made from now on. After
+  that, the setting has no effect.
+- **Restart before the first success.** Without `StartFromBeginning` or `StartTime`, "now" is when the
+  instance itself started. If it restarts before a batch has succeeded, it misses the changes made before
+  the restart, including the items of a batch that failed.
 - **Shared development containers.** With `IsolateProcessorNamePerMachine`, the processor name includes
   the machine name in the `Development` environment, so each developer receives the whole feed.
 
@@ -172,7 +182,8 @@ With Microsoft Entra ID, the client's identity needs the
 [permissions for the source and lease containers](https://learn.microsoft.com/azure/cosmos-db/change-feed-processor#role-based-access-requirements).
 It also needs `items/create` and `items/read` on the quarantine container. The health check reads the
 metadata of all three containers, checks their partition key paths and tries to read an item in the
-quarantine container. It does not check that the identity can write.
+quarantine container. It does not check that the identity can write. Cosmos limits how often an
+account's metadata can be read, so do not run the check every few seconds.
 
 ## Metrics
 
@@ -187,7 +198,7 @@ starts with `cosmos.change_feed.`:
 | `batches.processed` | Counter | Batches with every item processed or quarantined |
 | `batches.failed` | Counter | Batches that will be delivered again |
 | `last_processed_age` | Gauge, in seconds | Time since the newest processed item was written |
-| `estimated_pending_items` | Gauge | Items still to read, from the SDK's estimator |
+| `estimated_pending_items` | Gauge | Items still to read, from the SDK's estimator, which counts 1 for each lease with no saved position |
 
 `last_processed_age` also grows when nothing changes in the source container. Compare it with
 `estimated_pending_items` to tell a quiet feed from a stalled one.

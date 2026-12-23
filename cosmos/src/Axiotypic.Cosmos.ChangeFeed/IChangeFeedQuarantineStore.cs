@@ -4,12 +4,12 @@
 namespace Axiotypic.Cosmos.ChangeFeed;
 
 /// <summary>
-/// Stores an item that can never be processed, before the batch that delivered it is acknowledged.
+/// Stores an item that can never be processed, before the batch that delivered it is checkpointed.
 /// </summary>
 /// <remarks>
 /// The host uses a <see cref="CosmosChangeFeedQuarantineStore"/> over the container that
 /// <see cref="ChangeFeedHostOptions.QuarantineContainerName"/> names. To store records elsewhere, or to
-/// do more than store them, register an implementation as a keyed service whose key is the processor
+/// do more than store them, register an implementation as a keyed singleton whose key is the processor
 /// name.
 /// </remarks>
 public interface IChangeFeedQuarantineStore

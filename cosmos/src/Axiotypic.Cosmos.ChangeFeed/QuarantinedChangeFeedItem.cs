@@ -12,7 +12,7 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 
 /// <summary>
 /// The record of a change feed item that could not be processed. It is stored <b>before</b> the batch
-/// that delivered the item is acknowledged.
+/// that delivered the item is checkpointed.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -20,8 +20,9 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// delivered again maps to the record it already has.
 /// </para>
 /// <para>
-/// A record normally holds the whole source document. Protect the quarantine container as you would
-/// the source container. A record is kept until something deletes it, unless
+/// A record normally holds the whole source document, and it holds the messages of the exceptions that the
+/// item processor threw. Protect the quarantine container as you would the source container. A record is
+/// kept until something deletes it, unless
 /// <see cref="ChangeFeedHostOptions.QuarantineTimeToLive"/> is set.
 /// </para>
 /// </remarks>
@@ -83,19 +84,20 @@ public sealed class QuarantinedChangeFeedItem
     public required ChangeFeedItemProvenance Source { get; init; }
 
     /// <summary>
-    /// Gets why the item was quarantined.
+    /// Gets why the item was quarantined. After a failed attempt, it is the message of the last exception, up
+    /// to 1,024 characters.
     /// </summary>
     [JsonPropertyName("reason")]
     public required string Reason { get; init; }
 
     /// <summary>
-    /// Gets when the first attempt failed.
+    /// Gets when the first attempt failed, or when the item was quarantined if there was no attempt.
     /// </summary>
     [JsonPropertyName("first_failure")]
     public required DateTimeOffset FirstFailure { get; init; }
 
     /// <summary>
-    /// Gets when the last attempt failed.
+    /// Gets when the last attempt failed, or when the item was quarantined if there was no attempt.
     /// </summary>
     [JsonPropertyName("last_failure")]
     public required DateTimeOffset LastFailure { get; init; }
@@ -107,8 +109,8 @@ public sealed class QuarantinedChangeFeedItem
     public required DateTimeOffset Quarantined { get; init; }
 
     /// <summary>
-    /// Gets every attempt made to process the item. It is empty for an item with no usable id, which is
-    /// quarantined without an attempt.
+    /// Gets every attempt to process the item in the delivery that quarantined it. It is empty for an item
+    /// with no usable id, which is quarantined without an attempt.
     /// </summary>
     [JsonPropertyName("attempts")]
     public required IReadOnlyList<ChangeFeedProcessingAttempt> Attempts { get; init; }

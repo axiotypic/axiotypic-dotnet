@@ -28,6 +28,10 @@ public static class ChangeFeedHealthChecksBuilderExtensions
     /// It does not check that the client can write to the lease and quarantine containers. A processor that
     /// is not enabled is healthy.
     /// </para>
+    /// <para>
+    /// Each check reads the metadata of up to three containers. Cosmos limits how often an account's metadata
+    /// can be read, whatever its throughput, so do not run the check every few seconds.
+    /// </para>
     /// </remarks>
     /// <param name="builder">The health checks builder.</param>
     /// <param name="name">The health check's name.</param>

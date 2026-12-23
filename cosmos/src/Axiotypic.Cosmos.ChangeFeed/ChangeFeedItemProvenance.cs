@@ -50,7 +50,8 @@ public sealed record ChangeFeedItemProvenance
     public string? ETag { get; init; }
 
     /// <summary>
-    /// Gets when the server last wrote the document (<c>_ts</c>), if it says so.
+    /// Gets when the server last wrote the document, from its <c>_ts</c> property, or <see langword="null"/>
+    /// if that is missing or is not a time.
     /// </summary>
     [JsonPropertyName("ts")]
     public DateTimeOffset? Timestamp { get; init; }

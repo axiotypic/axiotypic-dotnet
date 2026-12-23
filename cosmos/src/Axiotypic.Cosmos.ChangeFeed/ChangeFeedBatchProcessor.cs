@@ -81,7 +81,8 @@ public sealed class ChangeFeedBatchProcessor
     /// abandoned, and is not counted as failed.</param>
     /// <returns>A task that completes when the batch can be checkpointed. If it fails, the batch must be
     /// delivered again.</returns>
-    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled. If that
+    /// interrupts the quarantine store, whatever the store throws is thrown instead.</exception>
     /// <exception cref="ChangeFeedBatchFailedException">An item still failed transiently after
     /// <see cref="ChangeFeedHostOptions.MaxAttempts"/> attempts.</exception>
     public async Task ProcessBatchAsync(

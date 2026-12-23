@@ -39,8 +39,8 @@ public sealed class ChangeFeedItem
     /// <remarks>
     /// JSON can escape half of a surrogate pair, such as <c>\uD800</c>, which is not text. A
     /// <see cref="JsonElement"/> throws an <see cref="InvalidOperationException"/> when it has to decode one, and
-    /// the default classifier retries that. To deserialize the document as a type of your own throws a permanent
-    /// failure instead.
+    /// the default classifier retries that. If you deserialize the document as a type of your own instead, it is a
+    /// permanent failure.
     /// </remarks>
     public JsonElement Document { get; }
 
