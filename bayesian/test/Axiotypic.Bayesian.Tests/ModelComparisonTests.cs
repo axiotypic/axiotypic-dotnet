@@ -96,6 +96,7 @@ public sealed class ModelComparisonTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void LeavingOutOneBinomialCountAgreesWithEachConjugateRefit()
     {
         var token = TestContext.Current.CancellationToken;
@@ -179,7 +180,8 @@ public sealed class ModelComparisonTests
     {
         var token = TestContext.Current.CancellationToken;
         var settings = s_settings with { Chains = 1, Draws = 21 };
-        var score = Gaussian([1d, -1, 2, 0], 0.6, token, settings).Loo(token);
+        // Whether a run this short has tails on both sides of the limit depends on its draws. A fixed start keeps them.
+        var score = Gaussian([1d, -1, 2, 0], 0.6, token, settings, [[0]]).Loo(token);
         var threshold = 1 - 1 / Math.Log10(settings.Draws);
         Assert.Contains(score.Pointwise, p => p.HasWarning && p.ParetoK < 0.7);
         Assert.Contains(score.Pointwise, p => !p.HasWarning && double.IsFinite(p.ParetoK!.Value));
@@ -266,11 +268,11 @@ public sealed class ModelComparisonTests
     }
 
     private static PointwiseLogLikelihood Gaussian(double[] y, double priorScale, CancellationToken token,
-        NutsOptions? settings = null)
+        NutsOptions? settings = null, double[][]? starts = null)
     {
         var model = new Model();
         var mu = model.Parameter("mean", new Normal(0, priorScale));
         model.Observe("value", new Normal(mu, 1), y);
-        return model.LogLikelihood(model.Sample(settings ?? s_settings, cancellationToken: token), "value", token);
+        return model.LogLikelihood(model.Sample(settings ?? s_settings, starts, token), "value", token);
     }
 }

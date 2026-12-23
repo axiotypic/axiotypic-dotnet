@@ -149,6 +149,60 @@ For an intercept alone use `new DesignMatrixBuilder(9).Intercept().Build()` and 
 on its schema. The tensor and row views borrow immutable storage. A writable destination must have the
 exact logical shape and separate storage for each entry.
 
+## Save and load a schema
+
+Save a schema to use the same columns in another program or on another day.
+
+```csharp
+using (var file = File.Create("model.schema"))
+{
+    schema.Save(file);
+}
+
+using var saved = File.OpenRead("model.schema");
+var loaded = DesignSchema.Load(saved);
+var later = loaded.Transform(frame); // The same bits as schema.Transform(frame)
+```
+
+F# uses the same methods.
+
+```fsharp
+let save (schema: DesignSchema) path =
+    use file = File.Create path
+    schema.Save file
+
+let load path =
+    use file = File.OpenRead path
+    DesignSchema.Load file
+```
+
+The file holds the input names and types, the centers and divisors, the category keys in order, the codings, the
+terms and the column names. The loaded schema is a new object. Bind coefficients to it again, because a coefficient
+vector belongs to the schema that made it. Unknown and missing keys behave as they did before.
+
+**Privacy.** The file has no training rows, and `schema.TrainingData` is `None`. That does not make it anonymous. Category
+keys can be names or student numbers, and a center can be the mean of the training values.
+
+**Types.** A numeric input can have any built-in integer type up to 64 bits, `Half`, `float`, `double` or `decimal`.
+Category keys can be text, `bool` or one of those integers. The types that allow missing values also work:
+`NaInt<T>`, `NaFloat<T>` for numeric inputs, and `NaValue<string>` and `NaValue<bool>` for keys. A schema with any
+other type cannot be saved.
+
+**Comparers.** `string` keys can use `StringComparer.Ordinal` or `StringComparer.OrdinalIgnoreCase`. Other keys,
+`NaValue<string>` included, use their default equality. A comparer that depends on a culture, or one of your own,
+cannot be saved. A `SortedSet<string>` with no stated comparer sorts by culture, so give it `StringComparer.Ordinal`.
+
+**Errors.** `Save` checks everything first. If it cannot save a schema it throws `NotSupportedException` and writes
+nothing. `Load` throws `FormatException` for a file that is damaged, cut short, from a newer version or too large.
+Each message starts with a fixed word, such as `UnsupportedComparer`, `UnknownVersion` or `Truncated`.
+
+**Limits.** Both methods take a `SavedFileLimits` from `Axiotypic.Numerics.Serialization`. By default a design can have
+100,000 columns and the readable part of a file can have 16 MiB. A program that loads files from other people can lower
+them. The checksum finds accidental damage. It does not show who wrote a file.
+
+[Rules for saved files](../../../docs/saved-files.md) describes the layout. The
+[saved schema tests](../../test/Axiotypic.Modeling.Tests/SavedSchemaTests.cs) show the exact text of version 1.
+
 ## Gaussian responses and offsets
 
 The nine training rows above can also carry real-valued observations. A fixed offset contributes to

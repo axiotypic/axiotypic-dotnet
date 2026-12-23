@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Modeling;
@@ -94,6 +95,11 @@ public abstract class GroupIndex
             : throw new ArgumentException($"Conflicting input types for '{Name}'.");
 
     internal abstract GroupIndex SelectRows(ReadOnlySpan<int> rows);
+
+    /// <summary>Keeps the name and the fitted lookup, and drops the group of every observation.</summary>
+    internal abstract GroupIndex WithoutRows();
+    internal abstract void CheckSaved();
+    internal abstract void Write(Utf8JsonWriter writer);
 }
 
 /// <summary>Typed keys and row membership on fitted group levels.</summary>
@@ -124,4 +130,8 @@ public sealed class GroupIndex<T> : GroupIndex where T : notnull, IEquatable<T>
 
     internal override GroupIndex SelectRows(ReadOnlySpan<int> rows) =>
         new GroupIndex<T>(Name, Levels, NumericInput.SelectRows(Codes, rows));
+
+    internal override GroupIndex WithoutRows() => new GroupIndex<T>(Name, Levels, []);
+    internal override void CheckSaved() => SavedKeyType.Check(Name, Levels);
+    internal override void Write(Utf8JsonWriter writer) => SavedKeyType.Of<T>(Name).Write(writer, this);
 }

@@ -18,6 +18,17 @@ on:
         required: false
         type: boolean
         default: true
+      analyzers:
+        description: Whether the build runs the code analyzers, which take about two thirds of its time. They give the
+          same result on every runner, so CI runs them on one.
+        required: false
+        type: boolean
+        default: true
+      fsharp-scripts:
+        description: Whether to run the F# scripts in docs against the build.
+        required: false
+        type: boolean
+        default: true
       skip:
         description: Whether to skip the job. Skip it here and not in the caller, so that the check keeps the name that
           the rules for main require.
@@ -51,8 +62,11 @@ jobs:
       - name: Restore
         run: dotnet restore "$SOLUTION"
 
+      # Source generators and compiler warnings do not depend on this.
       - name: Build
-        run: dotnet build "$SOLUTION" --no-restore --configuration Release
+        env:
+          RUN_ANALYZERS: ${{ inputs.analyzers }}
+        run: dotnet build "$SOLUTION" --no-restore --configuration Release -p:RunAnalyzers="$RUN_ANALYZERS"
 
       # Applies to every later step, so the tests and the F# checks all run without SIMD.
       - name: Turn off SIMD instructions
@@ -63,33 +77,39 @@ jobs:
         run: dotnet test --solution "$SOLUTION" --no-build --configuration Release
 
       - name: Exercise the design builder and graph from F#
-        if: inputs.solution == 'Axiotypic.slnx'
+        if: inputs.fsharp-scripts && inputs.solution == 'Axiotypic.slnx'
         run: dotnet fsi --warnaserror+ --exec docs/design-graph.fsx
 
       - name: Exercise Gaussian least squares from F#
-        if: inputs.solution == 'Axiotypic.slnx' || inputs.solution == 'numerics/numerics.slnf'
+        if: >-
+          inputs.fsharp-scripts &&
+          (inputs.solution == 'Axiotypic.slnx' || inputs.solution == 'numerics/numerics.slnf')
         run: dotnet fsi --warnaserror+ --exec docs/gaussian-regression.fsx
 
       - name: Exercise grouped logistic regression from F#
-        if: inputs.solution == 'Axiotypic.slnx' || inputs.solution == 'numerics/numerics.slnf'
+        if: >-
+          inputs.fsharp-scripts &&
+          (inputs.solution == 'Axiotypic.slnx' || inputs.solution == 'numerics/numerics.slnf')
         run: dotnet fsi --warnaserror+ --exec docs/logistic-regression.fsx
 
       - name: Exercise Poisson regression from F#
-        if: inputs.solution == 'Axiotypic.slnx' || inputs.solution == 'numerics/numerics.slnf'
+        if: >-
+          inputs.fsharp-scripts &&
+          (inputs.solution == 'Axiotypic.slnx' || inputs.solution == 'numerics/numerics.slnf')
         run: dotnet fsi --warnaserror+ --exec docs/poisson-regression.fsx
 
       - name: Check the F# correlated effects reference
-        if: inputs.solution == 'Axiotypic.slnx'
+        if: inputs.fsharp-scripts && inputs.solution == 'Axiotypic.slnx'
         run: dotnet fsi --warnaserror+ --exec docs/lkj-reference.fsx
 
       - name: Check the F# plotting reference
-        if: inputs.solution == 'Axiotypic.slnx'
+        if: inputs.fsharp-scripts && inputs.solution == 'Axiotypic.slnx'
         run: dotnet fsi --warnaserror+ --exec docs/plotting-reference.fsx
 
       - name: Check the F# drawing and typography reference
-        if: inputs.solution == 'Axiotypic.slnx'
+        if: inputs.fsharp-scripts && inputs.solution == 'Axiotypic.slnx'
         run: dotnet fsi --warnaserror+ --exec docs/drawing-typography-reference.fsx
 
       - name: Check the F# machine learning reference
-        if: inputs.solution == 'Axiotypic.slnx'
+        if: inputs.fsharp-scripts && inputs.solution == 'Axiotypic.slnx'
         run: dotnet fsi --warnaserror+ --exec docs/machine-learning-reference.fsx

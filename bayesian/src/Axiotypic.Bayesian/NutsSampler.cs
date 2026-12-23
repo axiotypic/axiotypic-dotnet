@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.Bayesian;
 
 /// <summary>Settings for independent NUTS chains. Counts are per chain.</summary>
@@ -30,10 +32,17 @@ public sealed record NutsOptions(ulong Seed)
 /// <summary>Runs NUTS with an independent random stream, warm-up and sampling state per chain.</summary>
 public static class NutsSampler
 {
+    private const int StartTries = 100;
+    private const double StartRadius = 2;
+
     /// <summary>Samples unconstrained positions, ordered by chain index and then by transition.</summary>
     /// <remarks>
     /// The target must support concurrent evaluation when using multiple workers. A compiled model does.
-    /// Provide one starting vector per chain or omit them to start at zero. No warm-up draws are saved.
+    /// Provide one starting vector per chain, which is used exactly as given, or omit them to start each chain at its
+    /// own random point. Every coordinate is then uniform between −2 and 2, and the seed and the chain index fix the
+    /// point. If the log density or its gradient is not finite there, the chain tries another. After 100 tries an
+    /// <see cref="ArgumentException"/> names the chain and says which of the two was not finite.
+    /// No warm-up draws are saved.
     /// Cancellation or failure stops every chain before its next leapfrog step, without returning partial
     /// chains. An invalid setting or starting position throws directly. A failure while a chain runs, such
     /// as an exception from the target, arrives inside an <see cref="AggregateException"/>, even with one chain.
@@ -66,11 +75,15 @@ public static class NutsSampler
         _ = new NutsTrajectory(integrator, options.InitialStepSize ?? 1, options.MaxDepth, options.MaxEnergyIncrease);
         var length = checked(options.Draws * integrator.CoordinateCount);
         var starts = new LeapfrogState[options.Chains];
+        var streams = new Philox[options.Chains];
         var zero = new double[integrator.CoordinateCount];
         for (var i = 0; i < starts.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            starts[i] = integrator.CreateState(initialPositions is null ? zero : initialPositions[i], zero);
+            streams[i] = InferenceStreams.Create(options.Seed, InferenceOperation.Fit, 0, i);
+            starts[i] = initialPositions is null
+                ? DrawStart(target, integrator, streams[i], i, cancellationToken)
+                : integrator.CreateState(initialPositions[i], zero);
         }
 
         var chains = new NutsChain[options.Chains];
@@ -97,7 +110,8 @@ public static class NutsSampler
 
         NutsChain SampleChain(int i, CancellationToken token)
         {
-            var rng = InferenceStreams.Create(options.Seed, InferenceOperation.Fit, 0, i);
+            // A random start has already taken the first values of this stream.
+            var rng = streams[i];
             var warm = options.AdaptMass
                 ? NutsWarmup.RunAdaptive(starts[i], rng, options.Warmup, options.TargetAcceptance,
                     options.InitialStepSize, options.MaxDepth, options.MaxEnergyIncrease, token)
@@ -118,5 +132,42 @@ public static class NutsSampler
 
             return new NutsChain(i, values, diagnostics, warm);
         }
+    }
+
+    private static LeapfrogState DrawStart(ILogDensity target, LeapfrogIntegrator integrator, Philox rng, int chain,
+        CancellationToken cancellationToken)
+    {
+        var state = new LeapfrogState(integrator);
+        var position = new double[integrator.CoordinateCount];
+        var momentum = new double[position.Length];
+        var badGradients = 0;
+        GaussianProcessNode? process = null;
+        for (var attempt = 0; attempt < StartTries; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            for (var j = 0; j < position.Length; j++)
+            {
+                position[j] = StartRadius * ((2 * rng.NextDouble()) - 1);
+            }
+
+            if (integrator.TryStart(state, position, momentum, out var rejection))
+            {
+                return state;
+            }
+
+            badGradients += rejection.FiniteDensity ? 1 : 0;
+            process = rejection.Process ?? process;
+        }
+
+        var cause = badGradients switch
+        {
+            0 => "The log density was not finite at any of them.",
+            StartTries => "The log density was finite at all of them, but its gradient was not.",
+            _ => $"The log density was not finite at {StartTries - badGradients} of them. " +
+                $"At the other {badGradients} it was finite, but its gradient was not.",
+        };
+        var detail = process is null ? "" : $" {process.FailureMessage}";
+        throw new ArgumentException($"Chain {chain} found no valid starting point in {StartTries} tries. {cause}{detail} " +
+            "Check the model, or supply initial positions.", nameof(target));
     }
 }

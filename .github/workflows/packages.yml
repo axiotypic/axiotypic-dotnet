@@ -28,7 +28,7 @@ concurrency:
 
 defaults:
   run:
-    shell: pwsh
+    shell: bash
 
 env:
   DOTNET_NOLOGO: true
@@ -46,13 +46,17 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
       # The first parent is the base of a pull request's merge commit, or the tip of main before the merge, as in
       # ci.yml. The other events compare with nothing and select every family.
       - name: Select the families whose packages this change can affect
         id: select
         env:
           SINCE: ${{ !inputs.every-family && github.event_name != 'workflow_dispatch' && 'HEAD^1' || '' }}
-        run: ./eng/packages/Select-PackageFamilies.ps1 -Since $env:SINCE
+        run: dotnet run --project eng/src/Axiotypic.Engineering -- select-families --since "$SINCE"
 
   rules:
     name: Test the package checks
@@ -68,10 +72,11 @@ jobs:
         with:
           global-json-file: global.json
 
+      # The variable turns on the tests that build and check sample packages. Fail if any test is skipped after all.
       - name: Test package validation and release rules
-        run: |
-          ./eng/packages/Test-PackageChecks.ps1
-          ./eng/packages/Test-PackageRelease.ps1
+        env:
+          AXIOTYPIC_PACKAGE_TESTS: true
+        run: dotnet test --project eng/test/Axiotypic.Engineering.Tests --fail-skips on
 
   validate:
     name: Validate ${{ matrix.family }}
@@ -96,4 +101,4 @@ jobs:
       - name: Check API compatibility, package contents and standalone consumers
         env:
           FAMILY: ${{ matrix.family }}
-        run: ./eng/packages/Validate-Packages.ps1 $env:FAMILY
+        run: dotnet run --project eng/src/Axiotypic.Engineering -- check-packages "$FAMILY"

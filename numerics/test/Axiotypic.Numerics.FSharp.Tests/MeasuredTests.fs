@@ -82,6 +82,7 @@ let ``a null array is rejected`` () =
     Assert.Throws<ArgumentNullException>(fun () -> Measured.meanDecimal decimals |> ignore) |> ignore
 
 [<Fact>]
+[<Trait("Tier", "Functional")>]
 let ``the compiler rejects a variance assigned the input unit`` () : Task =
     task {
         let start = ProcessStartInfo("dotnet", UseShellExecute = false, RedirectStandardError = true)

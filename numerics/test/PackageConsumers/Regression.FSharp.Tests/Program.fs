@@ -1,0 +1,66 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+open System
+open Axiotypic.Modeling
+open Axiotypic.Numerics
+open Axiotypic.Numerics.FSharp
+open Axiotypic.Numerics.Regression
+open type Axiotypic.Modeling.Formulas.SeriesFormula
+
+// Every expected value is an exact fraction near 1, so this absolute tolerance allows for rounding only.
+let tolerance = 1e-12
+
+// The comparison is false for NaN, so NaN fails too.
+let near label name expected actual =
+    if not (abs (actual - expected) <= tolerance) then
+        failwith $"%s{label}: expected the %s{name} to be %.17g{expected}, found %.17g{actual}."
+
+// The shared Gaussian test in docs/statistical-modelling-plan.md.
+let scores = [| 1.; 4.; 4. |]
+let x = Series.Create([| -1.; 0.; 1. |], name = "x")
+let y = Series.Create(scores, name = "y")
+let future = DataFrame()
+future.Add(Series.Create([| 2. |], name = "x"))
+
+let check label (spec: RegressionSpec) =
+    let near = near label
+    let schema = spec.Design.Schema
+    let rows = schema.Transform(future)
+    let known = schema.BindCoefficients(ReadOnlySpan<float>([| 1.; 2. |]))
+    near "prediction at 2 for the coefficients 1 and 2" 5. (spec.PredictMean(rows, known)[0])
+
+    let fit = spec |> GeneralizedLinearModel.FitGaussian
+    if fit.Status <> FitStatus.Success || fit.Coefficients.Length <> 2 || fit.DegreesOfFreedom <> 1 then
+        let found = $"{fit.Coefficients.Length} coefficients and {fit.DegreesOfFreedom} residual degrees of freedom"
+        failwith $"%s{label}: found the status {fit.Status}, %s{found}."
+
+    let covariance (row: int) (column: int) =
+        fit.Covariance[ReadOnlySpan<nativeint>([| nativeint row; nativeint column |])]
+
+    near "intercept" 3. fit.Coefficients[0]
+    near "slope" 1.5 fit.Coefficients[1]
+    near "residual sum of squares" 1.5 fit.ResidualSumOfSquares
+    near "intercept variance" 0.5 (covariance 0 0)
+    near "slope variance" 0.75 (covariance 1 1)
+    near "covariance of intercept and slope" 0. (covariance 0 1)
+    near "covariance of slope and intercept" 0. (covariance 1 0)
+    near "fitted mean at 2" 6. (fit.PredictMean(rows)[0])
+    // The predictor has mean zero, so the intercept is the mean response.
+    near "mean response" fit.Coefficients[0] (Measured.mean scores)
+
+let design = DesignMatrixBuilder().Intercept().Continuous(x).Build()
+RegressionSpec(design, Response.Gaussian(y), Link.Identity) |> check "builder"
+
+let spec = Gaussian(y).On(Intercept + Effect x, Link.Identity)
+spec |> check "series formula"
+
+let observations = DataFrame()
+observations.Add x
+observations.Add y
+Formula.Gaussian("y").On(Formula.Intercept + Formula.Continuous<float>("x"), Link.Identity).Bind(observations)
+|> check "frame formula"
+
+// Fit takes one argument, so it also works as a function value.
+let fits = [ spec ] |> List.map GeneralizedLinearModel.Fit
+near "Fit as a function" "slope" 1.5 fits.Head.Coefficients[1]

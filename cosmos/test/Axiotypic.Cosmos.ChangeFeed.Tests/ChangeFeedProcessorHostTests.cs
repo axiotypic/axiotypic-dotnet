@@ -71,8 +71,10 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
             host.Services.GetRequiredService<ItemRecorder>().Handle =
                 (_, _) => throw new TimeoutException("The database is down.");
 
-            // Both attempts of the first delivery fail.
-            _ = await RunUntilAsync(host, r => r.Items.Count == 2);
+            // Both attempts of the first delivery fail. The SDK then releases the lease, but stopping does not
+            // wait for that. Both hosts have the same instance name, so a late release would take the lease from
+            // the restarted host, which would then receive the item twice or fail to start.
+            _ = await RunUntilAsync(host, r => r.Items.Count == 2 && LeaseOwner() is null);
         }
 
         Assert.Empty(_gateway.Read("quarantine"));

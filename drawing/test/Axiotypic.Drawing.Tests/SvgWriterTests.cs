@@ -79,6 +79,7 @@ public class SvgWriterTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void RandomPicturesKeepEveryMarkInItsPlace()
     {
         var numbers = new GeneratedNumbers(20261225);
@@ -125,6 +126,7 @@ public class SvgWriterTests
     }
 
     [Theory]
+    [Trait("Tier", "Slow")]
     [InlineData(0, 0)]
     [InlineData(46_378.375, 0)]
     [InlineData(500_000.3, 4_649_776.3)]

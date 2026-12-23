@@ -8,6 +8,7 @@
     <!-- NuGet passes on this package's source generator but not, by default, the build settings that it needs.
          Without them, an application that references only Axiotypic.OpenApi does not compile (CS9137). -->
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" PrivateAssets="none" />
+    <PackageReference Include="Microsoft.OpenApi" />
     <ProjectReference Include="../../../globalization/src/Axiotypic.Globalization/Axiotypic.Globalization.csproj" />
     <ProjectReference Include="../../../outcomes/src/Axiotypic.Notifications/Axiotypic.Notifications.csproj" />
     <ProjectReference Include="../../../values/src/Axiotypic.Values/Axiotypic.Values.csproj" />

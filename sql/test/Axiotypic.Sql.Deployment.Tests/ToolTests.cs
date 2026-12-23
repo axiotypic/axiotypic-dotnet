@@ -7,6 +7,7 @@ using System.Text.Json;
 namespace Axiotypic.Sql.Deployment.Tests;
 
 /// <summary>The command-line tool, run as a process.</summary>
+[Trait("Tier", "Functional")]
 public sealed class ToolTests(SqlProjects projects)
 {
     private const string Variable = "AXIOTYPIC_SQL_TOOL_TEST";

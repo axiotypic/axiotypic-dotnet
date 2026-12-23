@@ -9,10 +9,10 @@ A member appears here only if an example or another family calls it. Each family
 
 ## Check the examples
 
-Use PowerShell 7.4 or later and the SDK that [global.json](../../global.json) names.
+Use the SDK that [global.json](../../global.json) names.
 
 ```shell
-pwsh docs/plotting-contracts/Check.ps1
+dotnet run --file docs/plotting-contracts/Check.cs
 ```
 
 This compiles every C# and F# example on the [typography](../typography.md), [drawing](../drawing.md) and
@@ -84,5 +84,5 @@ an array, because F# does not convert an array written inside a call to a span. 
 ## When a real type arrives
 
 A change that adds one of these types to a library deletes its stub here and references the library in its place. The
-same examples then compile against the real type. Delete this directory when no stub is left, and move the check to the
-Plot tests.
+same examples then compile against the real type. Delete this directory when no stub is left, and move the check and
+[its tests](../../eng/test/Axiotypic.Engineering.Tests/DesignPageTests.cs) to the Plot tests.

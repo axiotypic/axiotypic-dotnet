@@ -3,7 +3,11 @@
 # The build enforces every rule set to warning here (EnforceCodeStyleInBuild), together with the formatting
 # (IDE0055), file header (IDE0073) and unnecessary using (IDE0005) rules. To apply them, run:
 #
+#   dotnet build Axiotypic.slnx
 #   dotnet format Axiotypic.slnx
+#
+# Build in the default Debug configuration. Without the source generators that the build makes, dotnet format
+# adds methods that throw.
 #
 # Roslyn reads a trailing `:severity` only on code-style options. A formatting option, such as
 # csharp_preserve_single_line_blocks, takes a bare value.

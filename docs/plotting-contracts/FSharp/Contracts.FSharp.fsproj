@@ -6,7 +6,7 @@
   <ItemGroup>
     <Compile Include="Plot.fs" />
     <Compile Include="Context.fs" />
-    <!-- Check.ps1 writes these from the design pages. -->
+    <!-- Check.cs writes these from the design pages. -->
     <Compile Include="obj/examples/*.fs" />
   </ItemGroup>
   <ItemGroup>

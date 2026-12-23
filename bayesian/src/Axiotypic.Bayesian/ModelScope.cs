@@ -33,6 +33,10 @@ public sealed class ModelScope
     /// <summary>Declares a positive scalar in this scope.</summary>
     public Expr HalfNormal(string name, double scale) => _model.HalfNormal(Qualify(name), scale);
 
+    /// <summary>Declares positive values in this scope, with a half-normal scale that can depend on other parameters.</summary>
+    public Expr HalfNormal(string name, Expr scale, Dimension? dimension = null) =>
+        _model.HalfNormal(Qualify(name), scale, dimension);
+
     /// <summary>Declares population coefficients in this scope.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior) =>
         _model.Coefficients(Qualify(name), schema, prior);

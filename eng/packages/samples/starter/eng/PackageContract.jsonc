@@ -1,0 +1,7 @@
+// The least that a contract can hold. A library with no dependencies, no earlier release and one consumer.
+{
+  "baseline": "v1.0.0",
+  "releaseOrder": ["Axiotypic.Starter"],
+  "packages": { "Axiotypic.Starter": [] },
+  "consumers": { "Greeting.Tests": ["Axiotypic.Starter"] }
+}

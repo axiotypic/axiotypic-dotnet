@@ -9,5 +9,10 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <!-- Regression and Bayesian embed a saved schema in their own files. -->
+    <InternalsVisibleTo Include="Axiotypic.Bayesian" />
+    <InternalsVisibleTo Include="Axiotypic.Modeling.FSharp.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.Modeling.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.Numerics.Regression" />
   </ItemGroup>
 </Project>
