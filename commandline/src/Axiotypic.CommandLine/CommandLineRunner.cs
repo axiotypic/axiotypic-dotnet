@@ -1,0 +1,191 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.CommandLine;
+
+namespace Axiotypic.CommandLine;
+
+/// <summary>Runs the command lines of one tool, and ends each with an exit code that the tool chose.</summary>
+/// <remarks>
+/// <para>
+/// A command returns its own exit code. This type returns one only when the command cannot: for a command line that is
+/// wrong, a failure and a cancellation. It writes the reason to standard error.
+/// </para>
+/// <para>
+/// Ctrl+C and a termination signal cancel the token of a command that has one. They end the process at once if the
+/// command's action is synchronous, because such an action gets no token.
+/// </para>
+/// <para>
+/// A command writes to <see cref="InvocationConfiguration.Output"/> and <see cref="InvocationConfiguration.Error"/> of
+/// <see cref="ParseResult.InvocationConfiguration"/>, and not to <see cref="Console"/>. A test can then read what it wrote.
+/// </para>
+/// </remarks>
+public sealed class CommandLineRunner
+{
+    private readonly RootCommand _root;
+
+    /// <summary>Initializes a runner for a tool.</summary>
+    /// <param name="root">The tool's commands.</param>
+    public CommandLineRunner(RootCommand root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        _root = root;
+    }
+
+    /// <summary>The exit code for a command line that is wrong. No command runs then.</summary>
+    public required int ParseErrorExitCode { get; init; }
+
+    /// <summary>The exit code when a command throws an exception.</summary>
+    public required int FailureExitCode { get; init; }
+
+    /// <summary>The exit code when the user, or the caller's token, canceled a command that had not ended.</summary>
+    public required int CancellationExitCode { get; init; }
+
+    /// <summary>
+    /// Whether the message of an exception is all that a user needs. For any other exception, its type is shown too. The
+    /// default expects none.
+    /// </summary>
+    /// <remarks>
+    /// After a cancellation this gets the <see cref="OperationCanceledException"/> too. If it is expected, its message is
+    /// shown in place of "Canceled."
+    /// </remarks>
+    public Func<Exception, bool> IsExpected
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            field = value;
+        }
+    } = _ => false;
+
+    /// <summary>
+    /// Whether to show the whole of an exception that was not expected, with its stack trace. It can read an option of
+    /// the tool. The default never does.
+    /// </summary>
+    public Func<ParseResult, bool> ShowsStackTrace
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            field = value;
+        }
+    } = _ => false;
+
+    /// <summary>
+    /// How long a command has to end after Ctrl+C or a termination signal. After that the run ends without it. The default
+    /// is 15 seconds. <see cref="Timeout.InfiniteTimeSpan"/> sets no limit.
+    /// </summary>
+    /// <remarks>
+    /// If a command runs other programs, give it longer than they have to end. Otherwise it cannot say which of them is
+    /// still running.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative or longer than about 24 days.</exception>
+    public TimeSpan CancellationTimeout
+    {
+        get;
+        init
+        {
+            if (value != Timeout.InfiniteTimeSpan)
+            {
+                ArgumentOutOfRangeException.ThrowIfLessThan(value, TimeSpan.Zero);
+                ArgumentOutOfRangeException.ThrowIfGreaterThan(value, TimeSpan.FromMilliseconds(int.MaxValue));
+            }
+
+            field = value;
+        }
+    } = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// Whether an argument such as <c>@file</c> stands for the arguments in that file. The default is
+    /// <see langword="false"/>, so an argument that starts with <c>@</c> stays as it is.
+    /// </summary>
+    public bool AllowsResponseFiles { get; init; }
+
+    /// <summary>Runs a command line, and writes to the console.</summary>
+    /// <param name="args">The arguments, as <c>Main</c> gets them.</param>
+    /// <returns>The exit code.</returns>
+    public Task<int> RunAsync(IReadOnlyList<string> args) => RunAsync(args, Console.Out, Console.Error);
+
+    /// <summary>Runs a command line, and writes to the writers that it is given.</summary>
+    /// <param name="args">The arguments, as <c>Main</c> gets them.</param>
+    /// <param name="output">Gets what the command writes as its output.</param>
+    /// <param name="error">Gets the errors.</param>
+    /// <param name="cancellationToken">Cancels the command, as Ctrl+C does, but sets no limit on how long it has to end.</param>
+    /// <returns>The exit code.</returns>
+    public async Task<int> RunAsync(IReadOnlyList<string> args, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(error);
+        var run = new RunConfiguration
+        {
+            Output = output,
+            Error = error,
+            EnableDefaultExceptionHandler = false,
+            ProcessTerminationTimeout = CancellationTimeout,
+        };
+        ParseResult? parsed = null;
+        try
+        {
+            ObservedAction.Observe(_root);
+            var configuration = new ParserConfiguration();
+            if (!AllowsResponseFiles)
+            {
+                configuration.ResponseFileTokenReplacer = null;
+            }
+
+            var result = _root.Parse(args, configuration);
+            if (result.Errors.Count > 0)
+            {
+                await WriteErrorAsync(error, string.Join(Environment.NewLine, result.Errors.Select(problem => problem.Message))).ConfigureAwait(false);
+                return ParseErrorExitCode;
+            }
+
+            parsed = result;
+            var invocation = parsed.InvokeAsync(run, cancellationToken);
+            run.HasTask.SetResult();
+            var exitCode = await invocation.ConfigureAwait(false);
+            if (!run.Token.IsCancellationRequested || run.Command is not { } command)
+            {
+                return exitCode;
+            }
+
+            // When the time after a signal is up, System.CommandLine gives a code of its own and leaves the command running.
+            if (command.IsCompleted)
+            {
+                return await command.ConfigureAwait(false);
+            }
+
+            await WriteErrorAsync(error, "Canceled before the command had ended.").ConfigureAwait(false);
+            return CancellationExitCode;
+        }
+        catch (OperationCanceledException exception) when (run.Token.IsCancellationRequested || cancellationToken.IsCancellationRequested)
+        {
+            await WriteErrorAsync(error, IsExpected(exception) ? exception.Message : "Canceled.").ConfigureAwait(false);
+            return CancellationExitCode;
+        }
+#pragma warning disable CA1031 // The process boundary: whatever escaped, the run failed.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            var message = IsExpected(exception) ? exception.Message
+                : $"{_root.HelpName ?? _root.Name} failed: {(parsed is { } && ShowsStackTrace(parsed) ? exception : $"{exception.GetType().Name}: {exception.Message}")}";
+            await WriteErrorAsync(error, message).ConfigureAwait(false);
+            return FailureExitCode;
+        }
+    }
+
+    private static async Task WriteErrorAsync(TextWriter error, string message)
+    {
+        try
+        {
+            await error.WriteLineAsync(message).ConfigureAwait(false);
+        }
+        catch (IOException)
+        {
+            // There is nowhere left to say so, and the exit code still tells the caller.
+        }
+    }
+}

@@ -1,0 +1,353 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.CommandLine;
+using System.CommandLine.Invocation;
+
+namespace Axiotypic.CommandLine.Tests;
+
+/// <summary>Whole command lines in memory. The tool's codes are 64, 70 and 75.</summary>
+public sealed class CommandLineRunnerTests : IDisposable
+{
+    private readonly StringWriter _output = new();
+    private readonly StringWriter _error = new();
+
+    [Fact]
+    public async Task A_command_returns_its_own_code_and_writes_to_the_writers_of_the_run()
+    {
+        var name = new Argument<string>("name");
+        var greet = new Command("greet") { name };
+        greet.SetAction(parsed =>
+        {
+            parsed.InvocationConfiguration.Output.WriteLine($"Hello {parsed.GetValue(name)}");
+            parsed.InvocationConfiguration.Error.WriteLine("A warning");
+            return 3;
+        });
+
+        Assert.Equal(3, await RunAsync(Tool(greet), "greet", "Ada"));
+
+        AssertWrote("Hello Ada", "A warning");
+    }
+
+    [Fact]
+    public async Task A_bad_command_line_shows_each_error_and_runs_nothing()
+    {
+        var ran = false;
+        var count = new Option<int>("--count") { Required = true };
+        var add = new Command("add") { count };
+        add.SetAction(_ => ran = true);
+
+        Assert.Equal(64, await RunAsync(Tool(add), "add", "--coumt", "1"));
+
+        AssertWrote("", "Unrecognized command or argument '--coumt'.", "Unrecognized command or argument '1'.", "Option '--count' is required.");
+        Assert.False(ran);
+    }
+
+    [Fact]
+    public async Task A_command_line_without_a_command_is_bad()
+    {
+        Assert.Equal(64, await RunAsync(Tool(new Command("add"))));
+
+        AssertWrote("", "Required command was not provided.");
+    }
+
+    [Fact]
+    public async Task Help_goes_to_the_output()
+    {
+        Assert.Equal(0, await RunAsync(Tool(new Command("add", "Adds numbers.")), "--help"));
+
+        Assert.Contains("Adds numbers.", _output.ToString(), StringComparison.Ordinal);
+        Assert.Empty(_error.ToString());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_expected_exception_shows_only_its_message(bool isAsync)
+    {
+        Assert.Equal(70, await RunAsync(Tool(Throwing(new FormatException("The file has no rows."), isAsync)), "throw", "--trace"));
+
+        AssertWrote("", "The file has no rows.");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Any_other_exception_shows_its_type_too(bool isAsync)
+    {
+        Assert.Equal(70, await RunAsync(Tool(Throwing(new InvalidOperationException("No such row."), isAsync)), "throw"));
+
+        AssertWrote("", "test-tool failed: InvalidOperationException: No such row.");
+    }
+
+    [Fact]
+    public async Task The_stack_trace_shows_when_the_tool_asks_for_it()
+    {
+        Assert.Equal(70, await RunAsync(Tool(Throwing(new InvalidOperationException("No such row."))), "throw", "--trace"));
+
+        Assert.StartsWith("test-tool failed: System.InvalidOperationException: No such row.", _error.ToString(), StringComparison.Ordinal);
+        Assert.Contains($"   at {typeof(CommandLineRunnerTests).FullName}.", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_cancellation_has_a_code_of_its_own()
+    {
+        Assert.Equal(75, await CancelAsync(Tool(Waiting()), "wait"));
+
+        AssertWrote("", "Canceled.");
+    }
+
+    [Fact]
+    public async Task A_cancellation_that_is_expected_shows_its_message()
+    {
+        var copy = new Command("copy");
+        copy.SetAction(async (_, cancellationToken) =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            throw new CopyCanceledException("Canceled after 2 of 5 files.");
+        });
+
+        Assert.Equal(75, await CancelAsync(Tool(copy), "copy"));
+
+        AssertWrote("", "Canceled after 2 of 5 files.");
+    }
+
+    [Fact]
+    public async Task A_command_that_ends_in_its_own_way_after_a_cancellation_keeps_its_code()
+    {
+        var copy = new Command("copy");
+        copy.SetAction(async (_, cancellationToken) =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            return 3;
+        });
+
+        Assert.Equal(3, await CancelAsync(Tool(copy), "copy"));
+
+        AssertWrote("");
+    }
+
+    [Fact]
+    public async Task A_failure_after_a_cancellation_is_a_failure()
+    {
+        var copy = new Command("copy");
+        copy.SetAction(async (_, cancellationToken) =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            throw new FormatException("Could not delete the half of a file.");
+        });
+
+        Assert.Equal(70, await CancelAsync(Tool(copy), "copy"));
+
+        AssertWrote("", "Could not delete the half of a file.");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_cancellation_that_the_user_did_not_ask_for_is_a_failure(bool isAsync)
+    {
+        // What HttpClient throws when a request takes too long.
+        var timeout = new TaskCanceledException("The request took too long.");
+
+        Assert.Equal(70, await RunAsync(Tool(Throwing(timeout, isAsync)), "throw"));
+
+        AssertWrote("", "test-tool failed: TaskCanceledException: The request took too long.");
+    }
+
+    [Fact]
+    public async Task A_synchronous_command_can_end_early_when_the_caller_cancels()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var copy = new Command("copy");
+        copy.SetAction(_ =>
+        {
+            cancellation.Cancel();
+            cancellation.Token.ThrowIfCancellationRequested();
+        });
+
+        Assert.Equal(75, await Tool(copy).RunAsync(["copy"], _output, _error, cancellation.Token));
+
+        AssertWrote("", "Canceled.");
+    }
+
+    [Fact]
+    public async Task An_option_that_runs_before_the_command_leaves_the_code_to_the_command()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var copy = new Command("copy") { new Option<bool>("--log") { Action = new FirstAction() } };
+        copy.SetAction(_ =>
+        {
+            cancellation.Cancel();
+            return 3;
+        });
+
+        Assert.Equal(3, await Tool(copy).RunAsync(["copy", "--log"], _output, _error, cancellation.Token));
+
+        AssertWrote("Started the log.");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_response_file_is_read_only_if_the_tool_allows_it(bool isAllowed)
+    {
+        var directory = Directory.CreateTempSubdirectory("axiotypic-commandline-test-");
+        try
+        {
+            var file = Path.Combine(directory.FullName, "arguments.txt");
+            await File.WriteAllTextAsync(file, "one\ntwo\n", TestContext.Current.CancellationToken);
+            var words = new Argument<string[]>("words");
+            var say = new Command("say") { words };
+            say.SetAction(parsed => parsed.InvocationConfiguration.Output.WriteLine(string.Join(' ', parsed.GetValue(words)!)));
+
+            Assert.Equal(0, await RunAsync(Tool(isAllowed, say), "say", $"@{file}"));
+
+            AssertWrote(isAllowed ? "one two" : $"@{file}");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task An_error_that_cannot_be_shown_leaves_the_code()
+    {
+        await using var closed = new ClosedWriter();
+
+        Assert.Equal(64, await Tool(new Command("add")).RunAsync(["ad"], _output, closed, TestContext.Current.CancellationToken));
+        Assert.Equal(70, await Tool(Throwing(new InvalidOperationException())).RunAsync(["throw"], _output, closed, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task One_runner_can_run_many_command_lines_at_the_same_time()
+    {
+        var code = new Argument<int>("code");
+        var end = new Command("end") { code };
+        end.SetAction(async (parsed, cancellationToken) =>
+        {
+            await Task.Yield();
+            await parsed.InvocationConfiguration.Output.WriteAsync($"{parsed.GetValue(code)}", cancellationToken).ConfigureAwait(false);
+            return parsed.GetValue(code);
+        });
+        var runner = Tool(end, Waiting());
+        using var cancellation = new CancellationTokenSource();
+        var waiting = runner.RunAsync(["wait"], _output, _error, cancellation.Token);
+
+        await Parallel.ForAsync(0, 100, TestContext.Current.CancellationToken, async (i, cancellationToken) =>
+        {
+            await using var output = new StringWriter();
+            Assert.Equal(i, await runner.RunAsync(["end", $"{i}"], output, TextWriter.Null, cancellationToken));
+            Assert.Equal($"{i}", output.ToString());
+        });
+
+        await cancellation.CancelAsync();
+        Assert.Equal(75, await waiting);
+    }
+
+    [Theory]
+    [InlineData(-2)]
+    [InlineData(int.MaxValue + 1L)]
+    public void A_time_that_no_timer_takes_is_refused(long milliseconds) =>
+        Assert.Throws<ArgumentOutOfRangeException>("value", () => new CommandLineRunner(new RootCommand())
+        {
+            ParseErrorExitCode = 64,
+            FailureExitCode = 70,
+            CancellationExitCode = 75,
+            CancellationTimeout = TimeSpan.FromMilliseconds(milliseconds),
+        });
+
+    public void Dispose()
+    {
+        _output.Dispose();
+        _error.Dispose();
+    }
+
+    private static CommandLineRunner Tool(params Command[] commands) => Tool(allowsResponseFiles: false, commands);
+
+    private static CommandLineRunner Tool(bool allowsResponseFiles, params Command[] commands)
+    {
+        var trace = new Option<bool>("--trace") { Recursive = true };
+        var root = new RootCommand("A tool for these tests.") { trace };
+        root.HelpName = "test-tool";
+        foreach (var command in commands)
+        {
+            root.Add(command);
+        }
+
+        return new(root)
+        {
+            ParseErrorExitCode = 64,
+            FailureExitCode = 70,
+            CancellationExitCode = 75,
+            IsExpected = exception => exception is FormatException or CopyCanceledException,
+            ShowsStackTrace = parsed => parsed.GetValue(trace),
+            AllowsResponseFiles = allowsResponseFiles,
+        };
+    }
+
+    private static Command Throwing(Exception exception, bool isAsync = false)
+    {
+        var command = new Command("throw");
+        if (isAsync)
+        {
+            command.SetAction(async (_, _) =>
+            {
+                await Task.Yield();
+                throw exception;
+            });
+        }
+        else
+        {
+            command.SetAction(int (_) => throw exception);
+        }
+
+        return command;
+    }
+
+    private static Command Waiting()
+    {
+        var command = new Command("wait");
+        command.SetAction((_, cancellationToken) => Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken));
+        return command;
+    }
+
+    private Task<int> RunAsync(CommandLineRunner runner, params string[] args) =>
+        runner.RunAsync(args, _output, _error, TestContext.Current.CancellationToken);
+
+    /// <summary>Runs a command line, and cancels it when the command is waiting.</summary>
+    private async Task<int> CancelAsync(CommandLineRunner runner, params string[] args)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var run = runner.RunAsync(args, _output, _error, cancellation.Token);
+        Assert.False(run.IsCompleted);
+        await cancellation.CancelAsync();
+        return await run;
+    }
+
+    private void AssertWrote(string output, params string[] errors)
+    {
+        Assert.Equal(output, _output.ToString().TrimEnd());
+        Assert.Equal(errors, _error.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    private sealed class FirstAction : AsynchronousCommandLineAction
+    {
+        public override bool Terminating => false;
+
+        public override async Task<int> InvokeAsync(ParseResult parseResult, CancellationToken cancellationToken = default)
+        {
+            await parseResult.InvocationConfiguration.Output.WriteLineAsync("Started the log.", cancellationToken).ConfigureAwait(false);
+            return 0;
+        }
+    }
+
+    private sealed class CopyCanceledException(string message) : OperationCanceledException(message);
+
+    /// <summary>What is left to write to when whoever read it has gone.</summary>
+    private sealed class ClosedWriter : StringWriter
+    {
+        public override Task WriteLineAsync(string? value) => Task.FromException(new IOException("The pipe is closed."));
+    }
+}
