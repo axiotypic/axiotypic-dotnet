@@ -15,7 +15,8 @@ internal static class BackingSet
     /// without hashing its items again.
     /// </summary>
     /// <remarks>
-    /// Overlaps, UnionWith and ExceptWith gain nothing from this, because they enumerate their argument in any case.
+    /// Pass the result only to a method of the framework's own set types. Other code could keep it, and then change a
+    /// read-only set.
     /// </remarks>
     public static IEnumerable<T> Unwrap<T>(IEnumerable<T> items)
     {
@@ -26,12 +27,27 @@ internal static class BackingSet
         }
 
         // A subclass can enumerate different items from those it stores, which is what the framework's sets read.
-        return current switch
-        {
-            HashSet<T> set when set.GetType() == typeof(HashSet<T>) => set,
-            SortedSet<T> set when set.GetType() == typeof(SortedSet<T>) => set,
-            _ => items
-        };
+        return IsPlain<T>(current) ? current : items;
+    }
+
+    /// <summary>
+    /// Unwraps <paramref name="items"/> for a method of <paramref name="receiver"/>, if that is exactly a
+    /// <see cref="HashSet{T}"/> or a <see cref="SortedSet{T}"/>. Otherwise returns <paramref name="items"/>.
+    /// </summary>
+    /// <remarks>
+    /// A caller can supply any other receiver, and it could keep the inner set. A range from
+    /// <see cref="SortedSet{T}.GetViewBetween"/> fails when it is compared with a sorted set that goes outside the range.
+    /// Overlaps and UnionWith gain nothing from this, because they enumerate their argument in any case.
+    /// </remarks>
+    public static IEnumerable<T> UnwrapFor<T>(IEnumerable<T> receiver, IEnumerable<T> items)
+    {
+        return IsPlain<T>(receiver) ? Unwrap(items) : items;
+    }
+
+    private static bool IsPlain<T>(IEnumerable<T>? set)
+    {
+        var type = set?.GetType();
+        return type == typeof(HashSet<T>) || type == typeof(SortedSet<T>);
     }
 
     private static IEnumerable<T>? GetInner<T>(IEnumerable<T> items)

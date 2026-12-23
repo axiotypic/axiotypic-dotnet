@@ -114,25 +114,25 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
     /// <inheritdoc/>
     public bool IsProperSubsetOf(IEnumerable<T> other)
     {
-        return _inner.IsProperSubsetOf(BackingSet.Unwrap(other));
+        return _inner.IsProperSubsetOf(BackingSet.UnwrapFor(_inner, other));
     }
 
     /// <inheritdoc/>
     public bool IsProperSupersetOf(IEnumerable<T> other)
     {
-        return _inner.IsProperSupersetOf(BackingSet.Unwrap(other));
+        return _inner.IsProperSupersetOf(BackingSet.UnwrapFor(_inner, other));
     }
 
     /// <inheritdoc/>
     public bool IsSubsetOf(IEnumerable<T> other)
     {
-        return _inner.IsSubsetOf(BackingSet.Unwrap(other));
+        return _inner.IsSubsetOf(BackingSet.UnwrapFor(_inner, other));
     }
 
     /// <inheritdoc/>
     public bool IsSupersetOf(IEnumerable<T> other)
     {
-        return _inner.IsSupersetOf(BackingSet.Unwrap(other));
+        return _inner.IsSupersetOf(BackingSet.UnwrapFor(_inner, other));
     }
 
     /// <inheritdoc/>
@@ -144,7 +144,7 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
     /// <inheritdoc/>
     public bool SetEquals(IEnumerable<T> other)
     {
-        return _inner.SetEquals(BackingSet.Unwrap(other));
+        return _inner.SetEquals(BackingSet.UnwrapFor(_inner, other));
     }
 
     System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()

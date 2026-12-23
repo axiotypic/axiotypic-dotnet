@@ -1,6 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.ObjectModel;
+using System.Reflection;
+
 namespace Axiotypic.Collections.Generic;
 
 /// <summary>
@@ -184,6 +187,149 @@ public sealed class SetArgumentTests
         Assert.Equal(["hidden"], set);
     }
 
+    [Fact]
+    public void Queries_OnASortedRange_GiveTheResultForThePlainItems()
+    {
+        Func<int[], IEnumerable<int>>[] wrappers =
+        [
+            items => new Set<int>(new SortedSet<int>(items)),
+            items => new Set<int>(new SortedSet<int>(items).GetViewBetween(0, 3)),
+            items => new Set<int>(new SortedSet<int>(items)).AsReadOnly(),
+            items => new Set<int>(new HashSet<int>(items)),
+            items => new ReadOnlyValueSet<int>(items),
+        ];
+
+        ForEachSortedRange((source, low, high) =>
+        {
+            var range = source.GetViewBetween(low, high);
+            var expected = new HashSet<int>(range);
+            var set = new Set<int>(range);
+            var readOnlySet = set.AsReadOnly();
+
+            foreach (var items in Subsets())
+            {
+                var answers = Answers((ISet<int>)expected, items);
+                foreach (var wrap in wrappers)
+                {
+                    Assert.Equal(answers, Answers((ISet<int>)set, wrap(items)));
+                    Assert.Equal(answers, Answers((IReadOnlySet<int>)readOnlySet, wrap(items)));
+                }
+            }
+        });
+    }
+
+    [Fact]
+    public void Removals_CanReadFromTheStorageOfTheSetThatChanges()
+    {
+        Func<SortedSet<int>, IEnumerable<int>>[] views =
+        [
+            items => items,
+            items => new Set<int>(items),
+            items => new Set<int>(items).AsReadOnly(),
+            items => new ReadOnlySet<int>(items),
+            items => items.Where(item => item != 1),
+        ];
+
+        Action<ISet<int>, IEnumerable<int>>[] removals =
+        [
+            (set, other) => set.ExceptWith(other),
+            (set, other) => set.SymmetricExceptWith(other),
+            (set, other) => set.IntersectWith(other),
+        ];
+
+        ForEachSortedRange((source, low, high) =>
+        {
+            foreach (var view in views)
+            {
+                foreach (var remove in removals)
+                {
+                    // Remove a range from its source, and the items of a range from the range itself.
+                    Check(items => items, items => view(items.GetViewBetween(low, high)), remove);
+                    Check(items => items.GetViewBetween(low, high), items => view(items.GetViewBetween(low, high)), remove);
+
+                    // A range rejects an item outside it, so give it its source only when that adds nothing.
+                    if (source.All(item => item >= low && item <= high))
+                    {
+                        Check(items => items.GetViewBetween(low, high), view, remove);
+                    }
+                }
+            }
+
+            void Check(
+                Func<SortedSet<int>, SortedSet<int>> receiver,
+                Func<SortedSet<int>, IEnumerable<int>> argument,
+                Action<ISet<int>, IEnumerable<int>> remove)
+            {
+                var storage = new SortedSet<int>(source);
+                var set = new Set<int>(receiver(storage));
+                var expected = new HashSet<int>(set);
+                remove(expected, argument(storage).ToArray());
+
+                remove(set, argument(storage));
+                Assert.Equal(expected.Order(), set.Order());
+            }
+        });
+    }
+
+    [Fact]
+    public void Operations_KeepTheStorageOfAReadOnlySetFromAnyOtherSetType()
+    {
+        IEnumerable<int>[] arguments =
+        [
+            new ReadOnlyValueSet<int>([7]),
+            new Set<int>(new ReadOnlyValueSet<int>([7]).AsEnumerable()).AsReadOnly(),
+        ];
+
+        foreach (var argument in arguments)
+        {
+            var set = DispatchProxy.Create<ISet<int>, RecordingProxy>();
+            var wrapper = new Set<int>(set);
+            _ = Answers((ISet<int>)wrapper, argument);
+            wrapper.IntersectWith(argument);
+            wrapper.UnionWith(argument);
+            var recorded = ((RecordingProxy)set).Arguments;
+            Assert.Equal(8, recorded.Count);
+            Assert.All(recorded, other => Assert.Same(argument, other));
+
+            recorded.Clear();
+            wrapper.ExceptWith(argument);
+            wrapper.SymmetricExceptWith(argument);
+            Assert.Equal(2, recorded.Count);
+            Assert.All(recorded, other => Assert.IsType<List<int>>(other));
+
+            var readOnlySet = DispatchProxy.Create<IReadOnlySet<int>, RecordingProxy>();
+            _ = Answers((IReadOnlySet<int>)new ReadOnlyWrappedSet<int>(readOnlySet), argument);
+            recorded = ((RecordingProxy)readOnlySet).Arguments;
+            Assert.Equal(6, recorded.Count);
+            Assert.All(recorded, other => Assert.Same(argument, other));
+
+            var subclass = new RecordingHashSet();
+            _ = new Set<int>((ISet<int>)subclass).SetEquals(argument);
+            new Set<int>((ISet<int>)subclass).ExceptWith(argument);
+            Assert.Equal(2, subclass.Arguments.Count);
+            Assert.All(subclass.Arguments, other => Assert.Same(argument, other));
+        }
+    }
+
+    private static void ForEachSortedRange(Action<SortedSet<int>, int, int> action)
+    {
+        foreach (var items in Subsets())
+        {
+            for (var low = 0; low < 4; low++)
+            {
+                for (var high = low; high < 4; high++)
+                {
+                    action([.. items], low, high);
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<int[]> Subsets()
+    {
+        return Enumerable.Range(0, 16).Select(bits => Enumerable.Range(0, 4).Where(item => (bits & (1 << item)) != 0).ToArray());
+    }
+
     private static void ForEachPair(Action<HashSet<string>, HashSet<string>> action)
     {
         foreach (var leftComparer in s_comparers)
@@ -201,7 +347,7 @@ public sealed class SetArgumentTests
         }
     }
 
-    private static bool[] Answers(IReadOnlySet<string> set, IEnumerable<string> other)
+    private static bool[] Answers<T>(IReadOnlySet<T> set, IEnumerable<T> other)
     {
         return
         [
@@ -210,7 +356,7 @@ public sealed class SetArgumentTests
         ];
     }
 
-    private static bool[] Answers(ISet<string> set, IEnumerable<string> other)
+    private static bool[] Answers<T>(ISet<T> set, IEnumerable<T> other)
     {
         return
         [
@@ -260,6 +406,38 @@ public sealed class SetArgumentTests
         IEnumerator<string> IEnumerable<string>.GetEnumerator()
         {
             yield return "visible";
+        }
+    }
+
+    /// <summary>
+    /// Implements a set interface and records the sequences that its methods receive.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1852:Seal internal types",
+        Justification = "DispatchProxy derives from this class at run time.")]
+    private class RecordingProxy : DispatchProxy
+    {
+        public List<object?> Arguments { get; } = [];
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            Arguments.AddRange(args ?? []);
+            return targetMethod?.ReturnType == typeof(bool) ? false : null;
+        }
+    }
+
+    private sealed class RecordingHashSet : HashSet<int>, ISet<int>
+    {
+        public List<object> Arguments { get; } = [];
+
+        bool ISet<int>.SetEquals(IEnumerable<int> other)
+        {
+            Arguments.Add(other);
+            return false;
+        }
+
+        void ISet<int>.ExceptWith(IEnumerable<int> other)
+        {
+            Arguments.Add(other);
         }
     }
 }

@@ -138,28 +138,28 @@ public class Set<T> : ISet<T>
     public bool IsProperSubsetOf(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return _inner is null ? other.Any() : _inner.IsProperSubsetOf(BackingSet.Unwrap(other));
+        return _inner is null ? other.Any() : _inner.IsProperSubsetOf(BackingSet.UnwrapFor(_inner, other));
     }
 
     /// <inheritdoc/>
     public bool IsProperSupersetOf(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return _inner is not null && _inner.IsProperSupersetOf(BackingSet.Unwrap(other));
+        return _inner is not null && _inner.IsProperSupersetOf(BackingSet.UnwrapFor(_inner, other));
     }
 
     /// <inheritdoc/>
     public bool IsSubsetOf(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return _inner is null || _inner.IsSubsetOf(BackingSet.Unwrap(other));
+        return _inner is null || _inner.IsSubsetOf(BackingSet.UnwrapFor(_inner, other));
     }
 
     /// <inheritdoc/>
     public bool IsSupersetOf(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return _inner is null ? !other.Any() : _inner.IsSupersetOf(BackingSet.Unwrap(other));
+        return _inner is null ? !other.Any() : _inner.IsSupersetOf(BackingSet.UnwrapFor(_inner, other));
     }
 
     /// <inheritdoc/>
@@ -173,7 +173,7 @@ public class Set<T> : ISet<T>
     public bool SetEquals(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return _inner is null ? !other.Any() : _inner.SetEquals(BackingSet.Unwrap(other));
+        return _inner is null ? !other.Any() : _inner.SetEquals(BackingSet.UnwrapFor(_inner, other));
     }
 
     IEnumerator IEnumerable.GetEnumerator()
@@ -191,39 +191,43 @@ public class Set<T> : ISet<T>
     public void ExceptWith(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-
-        if (ReferenceEquals(other, this))
-        {
-            // SortedSet<T> can remove its own items, but not while this wrapper enumerates them.
-            other = Inner;
-        }
-        else if (other is Set<T> or ReadOnlyWrappedSet<T> && Inner is not HashSet<T>)
-        {
-            // The other set may read from this set's storage. Except in HashSet<T>, a removal makes that
-            // enumeration throw, so copy the items first. ToArray would call CopyTo, which can return different
-            // items from the enumerator of a subclass.
-            var items = new List<T>();
-            foreach (var item in other)
-            {
-                items.Add(item);
-            }
-
-            other = items;
-        }
-
-        Inner.ExceptWith(other);
+        Inner.ExceptWith(PrepareForRemoval(other));
     }
 
     /// <inheritdoc/>
     public void IntersectWith(IEnumerable<T> other)
     {
-        Inner.IntersectWith(BackingSet.Unwrap(other));
+        Inner.IntersectWith(BackingSet.UnwrapFor(Inner, other));
     }
 
     /// <inheritdoc/>
     public void SymmetricExceptWith(IEnumerable<T> other)
     {
-        Inner.SymmetricExceptWith(BackingSet.Unwrap(other));
+        ArgumentNullException.ThrowIfNull(other);
+        Inner.SymmetricExceptWith(PrepareForRemoval(other));
+    }
+
+    /// <summary>
+    /// Returns the items of <paramref name="other"/> in a form that the inner set can read while it removes items.
+    /// </summary>
+    private IEnumerable<T> PrepareForRemoval(IEnumerable<T> other)
+    {
+        // HashSet<T> allows a removal while something enumerates it.
+        if (Inner is HashSet<T>)
+        {
+            return BackingSet.UnwrapFor(Inner, other);
+        }
+
+        // Other sets do not, and the other sequence may read from this set's storage. Examples are another wrapper, a
+        // range from SortedSet<T>.GetViewBetween, and a query. So copy the items first. ToArray would call CopyTo,
+        // which can return different items from the enumerator of a subclass.
+        var items = new List<T>();
+        foreach (var item in other)
+        {
+            items.Add(item);
+        }
+
+        return items;
     }
 
     /// <inheritdoc/>
