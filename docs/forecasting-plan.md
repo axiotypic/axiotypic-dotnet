@@ -1,7 +1,7 @@
 # A plan for forecasting and financial planning
 
 **Proposal.** Nothing here is agreed or scheduled yet. It adds what someone needs to forecast income, spending or demand,
-put an honest range on a yearly total, and turn the result into a budget. The [workplan](workplan.md) keeps its order:
+put a tested range on a yearly total, and turn the result into a budget. The [workplan](workplan.md) keeps its order:
 this work follows the releases that are already in hand.
 
 Pricing of options, portfolio choice and market risk are [out of scope](#later-or-elsewhere).
@@ -46,8 +46,9 @@ by 0.3 of each month's surprise, fitted simple exponential smoothing and forecas
   together, because a wrong level today is wrong in every later month.
 - **Standard method.** This allows for that, but treats the estimated settings as if they were known. A few years of
   months cannot pin them down.
-- **Averaged over the settings.** This weights every value of the smoothing setting by how well it explains the data,
-  and allows for an unknown starting level and variance.
+- **Averaged over the settings.** This starts with equal weight on every smoothing setting from 0 to 1, then weights
+  each by how well it explains the data. It also allows for an unknown starting level and variance. Other starting
+  weights would give other figures, most of all with short histories.
 
 With settings of 0.1 and 0.6 as well, the third method held the total in 88% to 98% of cases and the second in 62% to 88%.
 The first two columns use 20,000 series for each row and the last uses 5,000, so chance moves each figure by about
@@ -56,9 +57,10 @@ one point at most. The data came from the model that was fitted. Real data will 
 ## Design choices
 
 1. **Use one engine, a Kalman filter.** It tracks a level, a trend and a season that change over time, and updates them
-   with each new value. For a single level it is the same calculation as exponential smoothing. With a trend or a season
-   the two families overlap but are not identical. The filter also copes with missing months and with known drivers,
-   such as working days, which smoothing does not.
+   with each new value. For a single level, the share of each surprise that it keeps soon settles, and it is then the
+   same calculation as exponential smoothing. With a trend or a season the two families overlap but are not identical.
+   The filter also copes with missing months and with known drivers, such as working days. The basic smoothing formulas
+   do not.
 2. **Average over the settings by default.** The table above is the reason. Report the best single setting too, because
    people will compare it with other software.
 3. **Return whole simulated futures.** A forecast holds many paths, each with one value for every future month. A yearly
