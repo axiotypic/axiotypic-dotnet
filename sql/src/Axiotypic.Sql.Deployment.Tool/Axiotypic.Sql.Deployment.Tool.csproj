@@ -12,6 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Axiotypic.Sql.Deployment.Tests" />
     <PackageReference Include="System.CommandLine" />
   </ItemGroup>
 

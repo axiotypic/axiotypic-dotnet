@@ -88,8 +88,12 @@ let specFor predictors =
     Binomial(successes, trials).On(predictors, Link.Logit)
 
 let spec = Intercept + Cross(age, group) |> specFor
-let fit = spec |> GeneralizedLinearModel.Fit
+let fit = GeneralizedLinearModel.Fit(spec).GetFitOrThrow()
 ```
+
+`Fit` returns either the fit or the reason why there is none. `GetFitOrThrow` returns the fit, or throws an exception
+that gives the reason. To handle a failure yourself,
+[match the result's `Value`](../numerics/src/Axiotypic.Numerics.Regression/README.md#handle-a-failed-fit).
 
 For algebraic composition, `Effect` wraps one series in a descriptor and infers its role using the
 same metadata rules. Keep these ordinary operators on the descriptor types.
@@ -163,7 +167,7 @@ let formula =
         .On(Formula.Intercept + ageTerm * groupTerm, Link.Logit)
 
 let fitFrame (frame: IReadOnlyDataFrame) =
-    frame |> formula.Bind |> GeneralizedLinearModel.Fit
+    GeneralizedLinearModel.Fit(formula.Bind(frame)).GetFitOrThrow()
 
 let observations = DataFrame()
 observations.Add(age)
@@ -215,7 +219,7 @@ let declared =
         link Link.Logit
     }
 
-let declaredFit = declared |> GeneralizedLinearModel.Fit
+let declaredFit = GeneralizedLinearModel.Fit(declared).GetFitOrThrow()
 ```
 
 The three lines read like a model description. They also repeat much of what

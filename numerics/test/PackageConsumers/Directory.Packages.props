@@ -10,5 +10,6 @@
     <PackageVersion Include="Axiotypic.Modeling" Version="$(AxiotypicVersion)" />
     <PackageVersion Include="Axiotypic.Numerics.Regression" Version="$(AxiotypicVersion)" />
     <PackageVersion Include="Axiotypic.Numerics.FSharp" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.Numerics.GaussianProcesses" Version="$(AxiotypicVersion)" />
   </ItemGroup>
 </Project>
