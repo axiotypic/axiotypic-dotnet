@@ -2,15 +2,35 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics;
 
-// The steps that the element-wise members share: check the arguments, allocate the result, run the kernel and
-// carry the name across. Map is inlined so that a series that does not outlive its caller, such as one in the
-// middle of an expression, need not be allocated.
+/// <summary>
+/// Operations over <see cref="IReadOnlySeries{T}"/>. An element-wise member allocates a new series for the result and
+/// calls the matching <see cref="TensorPrimitives"/> method, except where that method is inaccurate or overflows:
+/// <c>Sinh</c>, <c>Cosh</c>, <c>Tanh</c>, <c>SoftMax</c>, and <c>Sigmoid</c> for <see cref="Half"/>. The result has
+/// the name of the series, or of the left one of two. It has no categories or value labels, which need not fit the new
+/// values. The statistics call the <see cref="SpanPrimitives"/> kernels. To write into an existing buffer or to work in
+/// place, call <see cref="TensorPrimitives"/> with the spans of the series.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Two series must have the same length, or the member throws <see cref="NumericsArgumentException"/>.
+/// </para>
+/// <para>
+/// Element-wise arithmetic is unchecked, so an integer sum, difference, product or negation that overflows wraps. An
+/// integer division by zero throws. For the smallest signed integer, <c>Abs</c>, <c>CopySign</c> with a positive sign
+/// and, in 32 bits or more, division by -1 throw. For <see cref="NaInt{T}"/>, a division by zero gives NA, and a result
+/// that is the value that marks NA throws.
+/// </para>
+/// </remarks>
 public static partial class SeriesPrimitives
 {
+    // The element-wise members share these steps: check the arguments, allocate the result, run the kernel and carry
+    // the name across. Map is inlined so that a series that does not outlive its caller, such as one in the middle of
+    // an expression, need not be allocated.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Series<T> Map<T>(IReadOnlySeries<T> x, Action<ReadOnlySpan<T>, Span<T>> kernel)
         where T : IEquatable<T>

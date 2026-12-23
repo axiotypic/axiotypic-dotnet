@@ -26,6 +26,8 @@ public static class Resampler
     /// <param name="method">The method to use for resampling the series.</param>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is unsupported, the spans differ in length, or dates are out of order.</exception>
     /// <exception cref="NotSupportedException">The frequency or method is not a named one.</exception>
+    /// <exception cref="OverflowException">A sum of decimals or the sum for an integer mean overflows, or a sum reaches
+    /// the value that marks NA.</exception>
     /// <returns>A new <see cref="ReadOnlyDataFrame"/> containing the resampled series, with a <c>"period"</c> series of type <see cref="ReadOnlySeries{DateTimeOffset}"/> and a <c>"value"</c> series of type <see cref="ReadOnlySeries{T}"/> for the resampled values.</returns>
     /// <remarks>
     /// Converts each input to UTC before grouping. Period starts have zero offset.
@@ -49,6 +51,8 @@ public static class Resampler
     /// <param name="method">The method to use for resampling the series.</param>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is unsupported, the spans differ in length, or dates are out of order.</exception>
     /// <exception cref="NotSupportedException">The frequency or method is not a named one.</exception>
+    /// <exception cref="OverflowException">A sum of decimals or the sum for an integer mean overflows, or a sum reaches
+    /// the value that marks NA.</exception>
     /// <returns>A new <see cref="ReadOnlyDataFrame"/> containing the resampled series, with a <c>"period"</c> series of type <see cref="ReadOnlySeries{DateTime64}"/> and a <c>"value"</c> series of type <see cref="ReadOnlySeries{T}"/> for the resampled values.</returns>
     public static ReadOnlyDataFrame Resample<T>(
         ReadOnlySpan<DateTime64> dates,
@@ -62,7 +66,8 @@ public static class Resampler
     }
 
     /// <summary>
-    /// Aggregates each wall-clock period into one row, ignoring <see cref="DateTime.Kind"/>.
+    /// Aggregates each wall-clock period into one row, ignoring <see cref="DateTime.Kind"/>. The period starts have
+    /// <see cref="DateTimeKind.Unspecified"/>.
     /// </summary>
     /// <param name="dates">Dates in chronological order, one per value.</param>
     /// <param name="values">The values to resample, paired with dates by index.</param>
@@ -70,6 +75,8 @@ public static class Resampler
     /// <param name="method">The method to use for resampling the series.</param>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is unsupported, the spans differ in length, or dates are out of order.</exception>
     /// <exception cref="NotSupportedException">The frequency or method is not a named one.</exception>
+    /// <exception cref="OverflowException">A sum of decimals or the sum for an integer mean overflows, or a sum reaches
+    /// the value that marks NA.</exception>
     /// <returns>A new <see cref="ReadOnlyDataFrame"/> containing the resampled series, with a <c>"period"</c> series of type <see cref="ReadOnlySeries{DateTime}"/> and a <c>"value"</c> series of type <see cref="ReadOnlySeries{T}"/> for the resampled values.</returns>
     public static ReadOnlyDataFrame Resample<T>(
         ReadOnlySpan<DateTime> dates,

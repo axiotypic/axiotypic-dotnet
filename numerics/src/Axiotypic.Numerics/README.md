@@ -185,7 +185,9 @@ the cut height together and can return fewer than k clusters. For k ≥ n every 
 `TensorStatistics` reduces one dimension of a tensor of any positive rank. It provides
 `SumChecked`, `Mean` and sample and population forms of variance, standard deviation,
 skewness and excess kurtosis. Each result follows the corresponding span kernel's
-missing-value and sample-size rules.
+missing-value and sample-size rules. The
+[guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Tensor-reductions.md) describes output shapes,
+precision and errors.
 
 ```csharp
 using Axiotypic.Numerics;
@@ -196,10 +198,6 @@ var samples = new ReadOnlyTensorSpan<int>(data, [2, 3, 2]);
 Span<double> means = stackalloc double[4];
 TensorStatistics.Mean(samples, 1, means); // [2, 20, 5, 50]
 ```
-
-Remove the selected dimension to get the output shape. Results fill a separate span of
-doubles in row-major order. For a matrix, dimension 0 gives column statistics and dimension
-1 gives row statistics. Reducing a vector writes one value.
 
 ## Dense linear algebra
 
@@ -674,7 +672,8 @@ estimated quantities. Remove unwanted observations before calling either method,
 
 `Resampler.Resample` groups observations into calendar periods, with weeks starting on Sunday.
 Supply one timestamp per value in nondecreasing order. Equal times retain their input order.
-`DateTimeOffset` and `DateTime64` use UTC periods. `DateTime` uses the supplied wall-clock times.
+`DateTimeOffset` and `DateTime64` use UTC periods. `DateTime` uses the supplied wall-clock times. Local times repeat
+an hour when daylight saving time ends, and are then out of order, so use `DateTimeOffset` for them.
 The result has `period` and `value` columns and skips periods that contain no observations.
 Values keep their type, and the mean of a period is the one that `SpanPrimitives.Mean` gives. An integer mean
 drops its fraction, so resample `double` values to keep it. An integer sum wraps on overflow, so widen narrow

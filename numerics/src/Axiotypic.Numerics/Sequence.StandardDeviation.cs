@@ -8,6 +8,7 @@ namespace Axiotypic.Numerics;
 public static partial class Sequence
 {
     /// <summary>Returns the sample standard deviation of a sequence of at least two values.</summary>
+    /// <exception cref="NumericsArgumentException">There are fewer than two values.</exception>
     public static T StandardDeviation<T>(IEnumerable<T> sequence)
         where T : struct, IRootFunctions<T>
     {
@@ -15,6 +16,7 @@ public static partial class Sequence
     }
 
     /// <summary>Returns the square root of sample variance, using <typeparamref name="TResult"/>.</summary>
+    /// <exception cref="NumericsArgumentException">There are fewer than two values.</exception>
     public static TResult StandardDeviation<T, TResult>(IEnumerable<T> sequence)
         where T : struct, INumberBase<T>
         where TResult : struct, IRootFunctions<TResult>
