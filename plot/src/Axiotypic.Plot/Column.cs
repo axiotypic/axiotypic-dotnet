@@ -47,14 +47,17 @@ public static class Column
             : new(values);
     }
 
-    /// <summary>Copies the values of a series.</summary>
-    /// <remarks>This does not copy its name, categories or value labels.</remarks>
+    /// <summary>Copies the values of a series, with its categories, their order and its value labels.</summary>
+    /// <remarks>This does not copy the name.</remarks>
     /// <typeparam name="T">The type of the values.</typeparam>
     /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
     public static Column<T> FromSeries<T>(IReadOnlySeries<T> values)
         where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(values);
-        return Copy(values.AsReadOnlySpan());
+        return new(
+            [.. values.AsReadOnlySpan()],
+            values.IsCategorical ? ReadOnlyCategorySet.Create((IReadOnlyCategorySet<T>)values.Categories).Copy() : null,
+            values.HasValueLabels ? new ReadOnlyValueLabelCollection<T>(values.ValueLabels) : null);
     }
 }

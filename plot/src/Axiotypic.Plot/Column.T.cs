@@ -21,9 +21,12 @@ public sealed class Column<T>
     // Null when every value is present, which is the usual case.
     private readonly bool[]? _isMissing;
 
-    internal Column(ImmutableArray<T> values)
+    internal Column(
+        ImmutableArray<T> values, IReadOnlyCategorySet? categories = null, IReadOnlyValueLabelCollection? valueLabels = null)
     {
         Values = values;
+        Categories = categories;
+        ValueLabels = valueLabels;
         for (var row = 0; row < values.Length; row++)
         {
             if (CategorySet.IsMissing(values[row]))
@@ -36,6 +39,17 @@ public sealed class Column<T>
 
     /// <summary>Gets every value in source order. Check <see cref="IsValid"/> before using one.</summary>
     internal ImmutableArray<T> Values { get; }
+
+    /// <summary>Gets the column's own copy of the categories that its source declares, or null when there are none.</summary>
+    /// <remarks>
+    /// It is always an <c>IReadOnlyCategorySet&lt;T&gt;</c>. The property cannot say so, because that type needs an equatable
+    /// <typeparamref name="T"/> and a column does not.
+    /// </remarks>
+    internal IReadOnlyCategorySet? Categories { get; }
+
+    /// <summary>Gets the column's own copy of the text to show for some values, or null when there is none.</summary>
+    /// <remarks>It is always an <c>IReadOnlyValueLabelCollection&lt;T&gt;</c>. See <see cref="Categories"/>.</remarks>
+    internal IReadOnlyValueLabelCollection? ValueLabels { get; }
 
     /// <summary>Says whether a source row has a value.</summary>
     internal bool IsValid(int row)

@@ -79,6 +79,32 @@ public class ColumnTests
     }
 
     [Fact]
+    public void ASeriesKeepsItsCategoriesAndLabels()
+    {
+        // The order is not the order of the numbers, and no row has the category 70.
+        var series = new Series<int>([10, 40, 10])
+            .WithCategories(CategorySet.CreateOrdered(40, 10, 70))
+            .WithValueLabels([new(40, "Draft"), new(10, "Review")]);
+        var columns = new[] { Column.FromSeries(series), Column.FromSeries(series.AsReadOnly()) };
+
+        series.Categories.Add(90);
+        series.ValueLabels.Clear();
+
+        Assert.All(columns, column =>
+        {
+            var categories = Assert.IsAssignableFrom<IReadOnlyCategorySet<int>>(column.Categories);
+            Assert.True(categories.IsOrdered);
+            Assert.Equal([40, 10, 70], categories.ToArray());
+            var labels = Assert.IsAssignableFrom<IReadOnlyValueLabelCollection<int>>(column.ValueLabels);
+            Assert.Equal([new(40, "Draft"), new(10, "Review")], labels.ToArray());
+        });
+
+        var plain = Column.FromSeries(new Series<int>([10]));
+        Assert.Null(plain.Categories);
+        Assert.Null(plain.ValueLabels);
+    }
+
+    [Fact]
     public void AnEmptySourceGivesAnEmptyColumn()
     {
         Assert.Empty(Column.Copy(Array.Empty<string>()).Values);
