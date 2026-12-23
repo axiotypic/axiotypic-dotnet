@@ -53,8 +53,15 @@ let shared = Column.ofImmutableArray readings // no copy
 change it. To avoid copying a large array, wrap it with `ImmutableCollectionsMarshal.AsImmutableArray` and never write
 to it again.
 
+If the values are objects, such as inner arrays, the column holds the same objects as the source. Do not change them
+while the column is in use. This is true of `Copy` too.
+
 A null, a floating-point NaN and the NA of a type such as `NaInt<int>` are missing values. A column keeps them in place,
 so every value stays at its original row.
+
+A series can have categories in a set that hides its comparer, such as a wrapper around a set that ignores case.
+`FromSeries` rejects the series if a copy would merge two categories or lose the category of a row. Pass the comparer to
+`ReadOnlyCategorySet.Create` with the set to avoid this.
 
 ## Related libraries
 

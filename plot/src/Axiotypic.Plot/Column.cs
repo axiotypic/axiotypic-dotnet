@@ -9,7 +9,8 @@ namespace Axiotypic.Plot;
 /// <summary>Makes columns from the caller's data.</summary>
 /// <remarks>
 /// Every method copies the values except <see cref="Share"/>. A later change to a copied source does not change the
-/// column.
+/// column. If the values are objects, the column holds the same objects as the source, so do not change them while the
+/// column is in use.
 /// </remarks>
 public static class Column
 {
@@ -50,6 +51,10 @@ public static class Column
     /// <summary>Copies the values of a series, with its name, its categories, their order and its value labels.</summary>
     /// <typeparam name="T">The type of the values.</typeparam>
     /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// A copy of the categories would lose some of them, because their set hides the comparer that tells them apart. Give
+    /// the comparer to <see cref="ReadOnlyCategorySet.Create{T}(IReadOnlySet{T}, IEqualityComparer{T})"/>.
+    /// </exception>
     public static Column<T> FromSeries<T>(IReadOnlySeries<T> values)
         where T : IEquatable<T>
     {
@@ -57,7 +62,28 @@ public static class Column
         return new(
             [.. values.AsReadOnlySpan()],
             values.Name,
-            values.IsCategorical ? ReadOnlyCategorySet.Create((IReadOnlyCategorySet<T>)values.Categories).Copy() : null,
+            values.IsCategorical ? CopyCategories(values) : null,
             values.HasValueLabels ? new ReadOnlyValueLabelCollection<T>(values.ValueLabels) : null);
+    }
+
+    private static ReadOnlyCategorySet<T> CopyCategories<T>(IReadOnlySeries<T> values)
+        where T : IEquatable<T>
+    {
+        var source = (IReadOnlyCategorySet<T>)values.Categories;
+        var copy = ReadOnlyCategorySet.Create(source).Copy();
+
+        // Numerics cannot find the comparer of every set. It then copies with default equality, which can merge two
+        // categories or leave out the category of a row.
+        var isSame = copy.Count == source.Count;
+        foreach (var value in values.AsReadOnlySpan())
+        {
+            isSame = isSame && (CategorySet.IsMissing(value) || copy.Contains(value) == source.Contains(value));
+        }
+
+        return isSame
+            ? copy
+            : throw new ArgumentException(
+                "The categories use a comparer that the copy cannot see. Pass it to ReadOnlyCategorySet.Create with the set.",
+                nameof(values));
     }
 }

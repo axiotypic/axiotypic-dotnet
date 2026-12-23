@@ -2,6 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Collections.ObjectModel;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Axiotypic.Numerics;
 
@@ -57,6 +59,8 @@ public class ColumnTests
         AssertMissing([1, 3], Column.Copy([1, double.NaN, 3, double.NaN, double.PositiveInfinity]));
         AssertMissing([0], Column.Copy([float.NaN, 0]));
         AssertMissing([1], Column.Copy([Half.One, Half.NaN]));
+        AssertMissing([0], Column.Copy([BFloat16.NaN, BFloat16.One]));
+        AssertMissing([1], Column.Share([(NFloat)1, NFloat.NaN]));
         AssertMissing([2], Column.Copy(["a", "", null!]));
         AssertMissing([1], Column.Share([(NaInt<int>)7, NaInt<int>.Na]));
         AssertMissing([1], Column.FromSeries(new Series<NaInt<int>>([7, NaInt<int>.Na, 9])));
@@ -105,6 +109,44 @@ public class ColumnTests
         Assert.Null(plain.Name);
         Assert.Null(plain.Categories);
         Assert.Null(plain.ValueLabels);
+    }
+
+    [Fact]
+    public void ACopyThatWouldMergeCategoriesIsRejected()
+    {
+        // The set tells the two zeros apart, but the wrapper hides how. Default equality would leave two of three levels.
+        var comparer = new TotalOrderIeee754Comparer<double>();
+        var hidden = new ReadOnlySet<double>(new HashSet<double>([0.0, -0.0, 1.0], comparer));
+        double[] values = [0.0, -0.0, 1.0, double.NaN];
+
+        var error = Assert.Throws<ArgumentException>(
+            "values", () => Column.FromSeries(new ReadOnlySeries<double>(values, categories: ReadOnlyCategorySet.Create(hidden))));
+        Assert.Contains("ReadOnlyCategorySet.Create", error.Message, StringComparison.Ordinal);
+
+        // The way out that the message gives.
+        var column = Column.FromSeries(
+            new ReadOnlySeries<double>(values, categories: ReadOnlyCategorySet.Create(hidden, comparer)));
+        var categories = Assert.IsAssignableFrom<IReadOnlyCategorySet<double>>(column.Categories);
+        Assert.Equal(3, categories.Count);
+        Assert.All(column.Values[..3], value => Assert.Contains(value, categories));
+    }
+
+    [Fact]
+    public void ACopyThatWouldLoseACategoryOfARowIsRejected()
+    {
+        // The set accepts "LOW", but a copy with default equality would not.
+        var hidden = new ReadOnlySet<string>(new HashSet<string>(["low", "high"], StringComparer.OrdinalIgnoreCase));
+
+        Assert.Throws<ArgumentException>(
+            "values", () => Column.FromSeries(new ReadOnlySeries<string>(["LOW"], categories: ReadOnlyCategorySet.Create(hidden))));
+
+        // Without such a row, nothing is lost.
+        var same = Column.FromSeries(new ReadOnlySeries<string>(["low"], categories: ReadOnlyCategorySet.Create(hidden)));
+        Assert.Equal(2, Assert.IsAssignableFrom<IReadOnlyCategorySet<string>>(same.Categories).Count);
+
+        var column = Column.FromSeries(new ReadOnlySeries<string>(
+            ["LOW"], categories: ReadOnlyCategorySet.Create(hidden, StringComparer.OrdinalIgnoreCase)));
+        Assert.Contains("LOW", Assert.IsAssignableFrom<IReadOnlyCategorySet<string>>(column.Categories));
     }
 
     [Fact]
