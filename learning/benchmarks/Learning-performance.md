@@ -19,18 +19,18 @@ with a tensor dot product and a single scratch row reused across the batch.
 
 | Method | Training rows | Mean (µs) | Median (µs) | StdDev (µs) | Allocated (bytes) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| FitStandardizer | 32 | 1.6 | 1.6 | 0.2 | 248 |
-| FitRidge | 32 | 38.4 | 36.2 | 5.8 | 15552 |
-| FitPipeline | 32 | 46.7 | 39.5 | 12.5 | 18456 |
-| Predict | 32 | 2.9 | 2.7 | 0.6 | 280 |
-| PredictInto | 32 | 2.8 | 2.7 | 0.4 | 0 |
-| FitStandardizer | 1024 | 38.9 | 36.1 | 8.7 | 248 |
-| FitRidge | 1024 | 565.3 | 503.7 | 155.4 | 166672 |
-| FitPipeline | 1024 | 701.7 | 667.3 | 97.7 | 232856 |
-| Predict | 1024 | 78.8 | 79.0 | 8.0 | 8216 |
-| PredictInto | 1024 | 90.6 | 81.0 | 22.3 | 0 |
+| FitStandardizer | 32 | 1.5 | 1.5 | 0.2 | 248 |
+| FitRidge | 32 | 38.9 | 37.6 | 7.8 | 15552 |
+| FitPipeline | 32 | 38.8 | 39.2 | 4.6 | 18456 |
+| Predict | 32 | 3.4 | 3.3 | 0.9 | 280 |
+| PredictInto | 32 | 2.4 | 2.5 | 0.4 | 0 |
+| FitStandardizer | 1024 | 34.6 | 34.7 | 5.4 | 248 |
+| FitRidge | 1024 | 520.3 | 505.4 | 68.0 | 166672 |
+| FitPipeline | 1024 | 678.3 | 659.0 | 109.4 | 232856 |
+| Predict | 1024 | 77.8 | 79.0 | 12.5 | 8216 |
+| PredictInto | 1024 | 79.2 | 74.5 | 19.9 | 0 |
 
-At 1,024 rows, `PredictInto` took about 81 µs and allocated no managed memory
+At 1,024 rows, `PredictInto` took about 75 µs and allocated no managed memory
 after warmup. All eight columns here vary and are distinct, and the intercept is
 unpenalized. The fit writes the observation and penalty rows into the scaled
 QR design. It checks the provisional coefficients and fitted training rows for
@@ -62,12 +62,12 @@ also solves for the marginal variances.
 
 | Method | Training rows | Mean (µs) | Median (µs) | StdDev (µs) | Allocated (bytes) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Fit | 32 | 28.2 | 28.1 | 0.7 | 17816 |
-| PredictInto | 32 | 28.3 | 28.1 | 1.0 | 0 |
-| PredictLatent | 32 | 83.3 | 80.9 | 23.0 | 1112 |
-| Fit | 256 | 2,776.7 | 2,309.0 | 885.7 | 1056485 |
-| PredictInto | 256 | 166.5 | 166.4 | 5.3 | 0 |
-| PredictLatent | 256 | 1,151.2 | 1,179.0 | 84.7 | 1112 |
+| Fit | 32 | 35.7 | 37.3 | 10.1 | 20392 |
+| PredictInto | 32 | 34.4 | 32.0 | 9.0 | 0 |
+| PredictLatent | 32 | 81.3 | 73.9 | 21.1 | 1112 |
+| Fit | 256 | 2,068.5 | 2,041.0 | 375.1 | 1059061 |
+| PredictInto | 256 | 227.9 | 225.9 | 47.0 | 0 |
+| PredictLatent | 256 | 1,235.0 | 1,154.0 | 402.0 | 1112 |
 
 In both experiments, warmed-up `PredictInto` reused a caller-supplied output buffer and rented
 scratch storage. These measurements exclude the first rental. Extreme scales and severe
