@@ -200,20 +200,23 @@ public readonly struct Money
     }
 
     /// <summary>
-    /// Splits the amount into equal shares in whole minor units, such as cents, that add up to it. If there are cents left
-    /// over, the first shares have one more each, so 100 US dollars in three shares is 33.34, 33.33 and 33.33.
+    /// Splits the amount into equal shares in whole minor units, such as cents, that add up to it. If there are units
+    /// left over, the first shares have one more each, so 100 US dollars in three shares is 33.34, 33.33 and 33.33.
     /// </summary>
     /// <param name="count">The number of shares.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is less than one.</exception>
     /// <inheritdoc cref="ToMinorUnits()" path="/exception"/>
     public Money[] Split(int count)
     {
+        // Check the argument before the amount and its currency, as the other overload does.
+        Guard.IsGreaterThan(count, 0);
         return Split(count, GetMinorUnitDecimals(CurrencyCode));
     }
 
     /// <summary>
-    /// Splits the amount into equal shares that add up to it, in whole units of a given size. If there are units left over,
-    /// the first shares have one more each.
+    /// Splits the amount into equal shares that add up to it, in whole units of a given size. If there are units left
+    /// over, the first shares have one more each. To split in a ratio such as 3 to 1, use
+    /// <see cref="SplitByRatio(ReadOnlySpan{decimal})"/>.
     /// </summary>
     /// <param name="count">The number of shares.</param>
     /// <param name="decimals">The number of decimal digits in the unit, such as 2 for cents.</param>
@@ -238,28 +241,30 @@ public readonly struct Money
 
     /// <summary>
     /// Splits the amount in a ratio, into shares in whole minor units, such as cents, that add up to it. Each share is
-    /// less than one cent from its exact size.
+    /// less than one minor unit from its exact size.
     /// </summary>
     /// <param name="ratio">
     /// The size of each share compared with the others, so 70 and 30 give the same shares as 0.7 and 0.3. They can be
     /// amounts, such as the lines of an order that share a discount. A share of zero gets nothing.
     /// </param>
     /// <remarks>
-    /// Each exact share is cut to whole cents. The cents left over go one each to the shares that lost most, the earlier one
-    /// first if two lost the same. In the ratio 3 to 3 to 1, ten cents is 4, 4 and 2.
+    /// Each exact share is cut to whole units. The units left over go one each to the shares that lost most, the
+    /// earlier one first if two lost the same. In the ratio 3 to 3 to 1, ten cents is 4, 4 and 2.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// <paramref name="ratio"/> has a negative number, or none that is more than zero.
     /// </exception>
     /// <inheritdoc cref="ToMinorUnits()" path="/exception"/>
-    public Money[] SplitByRatio(params ReadOnlySpan<decimal> ratio)
+    public Money[] SplitByRatio(ReadOnlySpan<decimal> ratio)
     {
+        // This has no params, because SplitByRatio(70, 30, 2) would then be three shares, not two shares in cents.
+        LargestRemainder.CheckRatio(ratio);
         return SplitByRatio(ratio, GetMinorUnitDecimals(CurrencyCode));
     }
 
     /// <summary>
-    /// Splits the amount in a ratio, into shares that add up to it, in whole units of a given size. Each share is less than
-    /// one unit from its exact size.
+    /// Splits the amount in a ratio, into shares that add up to it, in whole units of a given size. Each share is less
+    /// than one unit from its exact size.
     /// </summary>
     /// <param name="ratio">The size of each share compared with the others.</param>
     /// <param name="decimals">The number of decimal digits in the unit, such as 2 for cents.</param>
@@ -270,6 +275,8 @@ public readonly struct Money
     /// <inheritdoc cref="ToMinorUnits(byte)" path="/exception"/>
     public Money[] SplitByRatio(ReadOnlySpan<decimal> ratio, byte decimals)
     {
+        LargestRemainder.CheckRatio(ratio);
+
         var units = LargestRemainder.Divide(ToMinorUnits(decimals), ratio);
         var shares = new Money[units.Length];
 

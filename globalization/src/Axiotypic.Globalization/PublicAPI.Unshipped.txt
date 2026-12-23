@@ -87,7 +87,7 @@ Axiotypic.Globalization.Money.RoundToCurrencyPrecision() -> Axiotypic.Globalizat
 Axiotypic.Globalization.Money.RoundToCurrencyPrecision(System.MidpointRounding mode) -> Axiotypic.Globalization.Money
 Axiotypic.Globalization.Money.Split(int count) -> Axiotypic.Globalization.Money[]!
 Axiotypic.Globalization.Money.Split(int count, byte decimals) -> Axiotypic.Globalization.Money[]!
-Axiotypic.Globalization.Money.SplitByRatio(params System.ReadOnlySpan<decimal> ratio) -> Axiotypic.Globalization.Money[]!
+Axiotypic.Globalization.Money.SplitByRatio(System.ReadOnlySpan<decimal> ratio) -> Axiotypic.Globalization.Money[]!
 Axiotypic.Globalization.Money.SplitByRatio(System.ReadOnlySpan<decimal> ratio, byte decimals) -> Axiotypic.Globalization.Money[]!
 Axiotypic.Globalization.Money.ToMinorUnits() -> long
 Axiotypic.Globalization.Money.ToMinorUnits(byte decimals) -> long

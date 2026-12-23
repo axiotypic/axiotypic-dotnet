@@ -509,16 +509,23 @@ public class MoneyTests
 
     private static void AssertShares(Money money, string expected, Money[] shares)
     {
-        Assert.Equal(expected, string.Join(' ', shares.Select(share => share.Amount.ToString(CultureInfo.InvariantCulture))));
+        var amounts = shares.Select(share => share.Amount.ToString(CultureInfo.InvariantCulture));
+
+        Assert.Equal(expected, string.Join(' ', amounts));
         Assert.Equal(money, Money.Sum(shares, money.CurrencyCode));
     }
 
-    [Fact]
-    public void SplitByRatio_OfEverySmallCase_AddsUpAndIsFair()
+    [Theory]
+    [InlineData("USD")]
+    [InlineData("JPY")] // no decimals
+    [InlineData("KWD")] // three decimals
+    public void SplitByRatio_OfEverySmallCase_AddsUpAndIsFair(string currency)
     {
+        var currencyCode = CurrencyCode.ParseInvariant(currency);
+
         for (var units = -20; units <= 20; units++)
         {
-            var money = Money.FromMinorUnits(units, CurrencyCode.UsDollar);
+            var money = Money.FromMinorUnits(units, currencyCode);
 
             // Three numbers from 0 to 6, except three zeros.
             for (var ratios = 1; ratios < 7 * 7 * 7; ratios++)
@@ -526,9 +533,9 @@ public class MoneyTests
                 decimal[] ratio = [ratios / 49, ratios / 7 % 7, ratios % 7];
                 var shares = money.SplitByRatio(ratio);
 
-                Assert.Equal(money, Money.Sum(shares, CurrencyCode.UsDollar));
+                Assert.Equal(money, Money.Sum(shares, currencyCode));
                 Assert.Equal(shares.Select(share => -share), (-money).SplitByRatio(ratio));
-                Assert.Equal(shares, money.SplitByRatio(ratio[0] * 0.3m, ratio[1] * 0.3m, ratio[2] * 0.3m));
+                Assert.Equal(shares, money.SplitByRatio([ratio[0] * 0.3m, ratio[1] * 0.3m, ratio[2] * 0.3m]));
 
                 for (var i = 0; i < ratio.Length; i++)
                 {
@@ -538,8 +545,22 @@ public class MoneyTests
                 }
             }
 
-            Assert.Equal(money.SplitByRatio(1, 1, 1), money.Split(3));
+            Assert.Equal(money.SplitByRatio([1, 1, 1]), money.Split(3));
         }
+    }
+
+    [Fact]
+    public void SplitByRatio_WithManySharesThatLoseTheSame_GivesTheUnitsLeftOverToTheFirst()
+    {
+        // Array.Sort can change the order of equal items when there are more than 16.
+        const int count = 100;
+        const int left = 37;
+        var money = Money.FromMinorUnits((2 * count) + left, CurrencyCode.UsDollar);
+        decimal[] ratio = [.. Enumerable.Repeat(1m, count)];
+        var expected = Enumerable.Range(0, count).Select(i => Money.UsDollar(i < left ? 0.03m : 0.02m));
+
+        Assert.Equal(expected, money.SplitByRatio(ratio));
+        Assert.Equal(expected, money.Split(count));
     }
 
     [Fact]
@@ -550,9 +571,9 @@ public class MoneyTests
             var money = Money.FromMinorUnits(units, CurrencyCode.UsDollar);
 
             Assert.Equal([money], money.Split(1));
-            Assert.Equal([money], money.SplitByRatio(1));
+            Assert.Equal([money], money.SplitByRatio([1]));
             Assert.Equal(money, Money.Sum(money.Split(7), CurrencyCode.UsDollar));
-            Assert.Equal(money, Money.Sum(money.SplitByRatio(0.1m, 7m, 13m), CurrencyCode.UsDollar));
+            Assert.Equal(money, Money.Sum(money.SplitByRatio([0.1m, 7m, 13m]), CurrencyCode.UsDollar));
         }
     }
 
@@ -565,7 +586,7 @@ public class MoneyTests
         AssertShares(gold, "0.667 0.333", gold.SplitByRatio([2, 1], 3));
         AssertShares(Money.UsDollar(1m), "0.3334 0.3333 0.3333", Money.UsDollar(1m).Split(3, 4));
         _ = Assert.Throws<InvalidOperationException>(() => gold.Split(3));
-        _ = Assert.Throws<InvalidOperationException>(() => gold.SplitByRatio(2, 1));
+        _ = Assert.Throws<InvalidOperationException>(() => gold.SplitByRatio([2, 1]));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => gold.Split(3, 29));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => gold.SplitByRatio([2, 1], 29));
     }
@@ -576,7 +597,7 @@ public class MoneyTests
         var money = Money.UsDollar(10.005m);
 
         _ = Assert.Throws<InvalidOperationException>(() => money.Split(2));
-        _ = Assert.Throws<InvalidOperationException>(() => money.SplitByRatio(1, 1));
+        _ = Assert.Throws<InvalidOperationException>(() => money.SplitByRatio([1, 1]));
         AssertShares(Money.UsDollar(10.01m), "5.01 5.00", money.RoundToCurrencyPrecision().Split(2));
     }
 
@@ -593,10 +614,24 @@ public class MoneyTests
     {
         var money = Money.UsDollar(1m);
 
-        _ = Assert.Throws<ArgumentException>("ratio", () => money.SplitByRatio());
-        _ = Assert.Throws<ArgumentException>("ratio", () => money.SplitByRatio(0, 0));
-        _ = Assert.Throws<ArgumentException>("ratio", () => money.SplitByRatio(2, -1));
-        _ = Assert.Throws<ArgumentException>("ratio", () => Money.UsDollar(0m).SplitByRatio(0));
+        _ = Assert.Throws<ArgumentException>("ratio", () => money.SplitByRatio([]));
+        _ = Assert.Throws<ArgumentException>("ratio", () => money.SplitByRatio([0, 0]));
+        _ = Assert.Throws<ArgumentException>("ratio", () => money.SplitByRatio([2, -1]));
+        _ = Assert.Throws<ArgumentException>("ratio", () => Money.UsDollar(0m).SplitByRatio([0]));
+    }
+
+    [Fact]
+    public void Split_WithABadArgument_ReportsItBeforeABadAmount()
+    {
+        Money[] unsplittable = [Money.UsDollar(10.005m), new(1m, CurrencyCode.ParseInvariant("XAU"))];
+
+        foreach (var money in unsplittable)
+        {
+            _ = Assert.Throws<ArgumentOutOfRangeException>("count", () => money.Split(0));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("count", () => money.Split(0, 2));
+            _ = Assert.Throws<ArgumentException>("ratio", () => money.SplitByRatio([-1]));
+            _ = Assert.Throws<ArgumentException>("ratio", () => money.SplitByRatio([0], 2));
+        }
     }
 
     [Fact]

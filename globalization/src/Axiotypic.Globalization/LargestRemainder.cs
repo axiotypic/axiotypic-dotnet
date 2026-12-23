@@ -10,13 +10,36 @@ namespace Axiotypic.Globalization;
 /// </summary>
 internal static class LargestRemainder
 {
+    /// <summary>Throws unless a ratio can be used to divide a number.</summary>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="ratio"/> has a negative number, or none that is more than zero.
+    /// </exception>
+    public static void CheckRatio(ReadOnlySpan<decimal> ratio)
+    {
+        var hasPositive = false;
+
+        foreach (var number in ratio)
+        {
+            if (number < 0)
+            {
+                throw new ArgumentException("A ratio cannot have a negative number.", nameof(ratio));
+            }
+
+            hasPositive |= number > 0;
+        }
+
+        if (!hasPositive)
+        {
+            throw new ArgumentException("A ratio needs a number that is more than zero.", nameof(ratio));
+        }
+    }
+
     /// <summary>
     /// Divides a number in a ratio. Each exact share is cut to a whole number, and the units left over go one each to
     /// the shares that lost most, the earlier one first if two lost the same.
     /// </summary>
-    /// <exception cref="ArgumentException">
-    /// <paramref name="ratio"/> has a negative number, or none that is more than zero.
-    /// </exception>
+    /// <param name="total">The number to divide.</param>
+    /// <param name="ratio">A ratio that <see cref="CheckRatio"/> accepts.</param>
     public static long[] Divide(long total, ReadOnlySpan<decimal> ratio)
     {
         var weights = ToWholeNumbers(ratio);
@@ -25,11 +48,6 @@ internal static class LargestRemainder
         foreach (var weight in weights)
         {
             totalWeight += weight;
-        }
-
-        if (totalWeight.IsZero)
-        {
-            throw new ArgumentException("A ratio needs a number that is more than zero.", nameof(ratio));
         }
 
         var shares = new long[weights.Length];
@@ -74,11 +92,6 @@ internal static class LargestRemainder
 
         foreach (var number in ratio)
         {
-            if (number < 0)
-            {
-                throw new ArgumentException("A ratio cannot have a negative number.", nameof(ratio));
-            }
-
             scale = Math.Max(scale, number.Scale);
         }
 
@@ -88,7 +101,8 @@ internal static class LargestRemainder
         for (var i = 0; i < result.Length; i++)
         {
             _ = decimal.GetBits(ratio[i], bits);
-            var digits = unchecked(((BigInteger)(uint)bits[2] << 64) | ((BigInteger)(uint)bits[1] << 32) | (uint)bits[0]);
+            var digits = unchecked(
+                ((BigInteger)(uint)bits[2] << 64) | ((BigInteger)(uint)bits[1] << 32) | (uint)bits[0]);
             result[i] = digits * BigInteger.Pow(10, scale - ratio[i].Scale);
         }
 
