@@ -100,6 +100,28 @@ public class SubstitutionTests
     }
 
     [Theory]
+    [InlineData(10, true)]
+    [InlineData(100, false)]
+    public void ManyLongRulesAreTooMuchWork(int rules, bool isAllowed)
+    {
+        // Each rule looks at up to 1,000 more glyphs, and only the last one differs. The limit is 16,384 for each letter.
+        // At each of 2,000 letters, ten rules look at 7,500 glyphs on average.
+        int[] rule = [0, 1, 1000, .. Enumerable.Repeat(1, 999), 2, 0];
+        var lookup = new Lookup(6, [1, 8, 1, 14, 1, 1, 1, rules, .. Enumerable.Repeat(2 + (2 * rules), rules), .. rule]);
+        var text = new string('A', 2000);
+
+        if (isAllowed)
+        {
+            Assert.Equal([1], Glyphs(text, lookup).Distinct());
+        }
+        else
+        {
+            var exception = Assert.Throws<TypographyException>(() => Glyphs(text, lookup));
+            Assert.Equal(TextDiagnosticCode.LimitExceeded, Assert.Single(exception.Diagnostics).Code);
+        }
+    }
+
+    [Theory]
     [InlineData(3, 0)]
     [InlineData(2, 500)]
     public void AJoinedGlyphHasTheClassThatTheFontGives(int glyphClass, int expected)

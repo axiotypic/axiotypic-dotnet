@@ -75,8 +75,10 @@ internal sealed class ShapeBuffer
     private const int MinLimit = 16_384;
     private const int MaxGlyphsPerCharacter = 64;
     private const int MaxNestedLookupsPerCharacter = 1024;
+    private const int MaxComparisonsPerCharacter = 16_384;
     private int _maxLength = int.MaxValue;
     private int _nestedLookupsLeft = int.MaxValue;
+    private int _comparisonsLeft = int.MaxValue;
 
     // Largest input codepoint added since Clear (AddText), and whether any GPOS mark/cursive
     // attachment was recorded — cheap signals that let the shaper skip the canonical-mark passes
@@ -142,6 +144,7 @@ internal sealed class ShapeBuffer
     {
         _maxLength = Limit(MaxGlyphsPerCharacter);
         _nestedLookupsLeft = Limit(MaxNestedLookupsPerCharacter);
+        _comparisonsLeft = Limit(MaxComparisonsPerCharacter);
     }
 
     /// <summary>
@@ -152,6 +155,19 @@ internal sealed class ShapeBuffer
         if (_nestedLookupsLeft-- == 0)
         {
             throw FontError.TooLarge("The font runs too many nested lookups for this text.");
+        }
+    }
+
+    /// <summary>
+    /// Count the glyphs that a lookup looks at beside its own. A rule can be as long as the text, and a font can have
+    /// many of them, so the work could otherwise grow with the square of the length.
+    /// </summary>
+    internal void CountComparisons(int count)
+    {
+        _comparisonsLeft -= count;
+        if (_comparisonsLeft < 0)
+        {
+            throw FontError.TooLarge("The font compares too many glyphs for this text.");
         }
     }
 
