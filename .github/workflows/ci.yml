@@ -56,9 +56,14 @@ jobs:
           - windows-2025-vs2026
           - windows-11-vs2026-arm
     uses: ./.github/workflows/build.yml
+    # The analyzers and the F# scripts each run once. They are on different runners to keep the slowest job short, and
+    # the analyzers take longer, so they are on the runner that finishes first. An extra matrix value would change the
+    # names of the checks that the rules for main require.
     with:
       runner: ${{ matrix.runner }}
       solution: Axiotypic.slnx
+      analyzers: ${{ matrix.runner == 'ubuntu-26.04-arm' }}
+      fsharp-scripts: ${{ matrix.runner == 'ubuntu-26.04' }}
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}
 
   # The vector kernels fall back to scalar code on hardware without SIMD. The Arm64 runners cover the
@@ -71,4 +76,6 @@ jobs:
       runner: ubuntu-26.04
       solution: Axiotypic.slnx
       hardware-intrinsics: false
+      analyzers: false
+      fsharp-scripts: false
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}
