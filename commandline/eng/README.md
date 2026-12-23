@@ -15,7 +15,7 @@ run `git`, which must be in `PATH`.
 | --- | --- |
 | Running.Tests | Lines, bytes, input, a missing program, a timeout and a cancellation, with Native AOT |
 | Running.FSharp.Tests | The same package from F# |
-| Tools.Tests | A tool's exit codes, errors, help and cancellation, with Native AOT |
+| Tools.Tests | A tool's exit codes, errors, help and cancellation, and its result as text, a table and JSON, with Native AOT |
 | Tools.FSharp.Tests | The same tool in F# |
 
 Native AOT needs the [C compiler and libraries](https://learn.microsoft.com/dotnet/core/deploying/native-aot/#prerequisites)

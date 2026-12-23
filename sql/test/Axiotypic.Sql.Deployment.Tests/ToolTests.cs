@@ -82,6 +82,7 @@ public sealed class ToolTests(SqlProjects projects)
         Assert.True(report.ExitCode is 0, report.Output + report.Error);
         Assert.True(publish.ExitCode is 0, publish.Output + publish.Error);
         Assert.Contains($"v1.2.0 of {Deployment.Repository}", status.Output, StringComparison.Ordinal);
+        Assert.Equal((await deployment.StatusAsync()).ToJson() + Environment.NewLine, json.Output);
         using var document = JsonDocument.Parse(json.Output);
         Assert.Equal("v1.2.0", document.RootElement.GetProperty("releases")[0].GetProperty("release").GetString());
         using var verdict = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(published, "verdict.json"), TestContext.Current.CancellationToken));
