@@ -9,6 +9,10 @@ namespace Axiotypic.Collections.Generic;
 /// Formats collections and key/value sequences for display. Values use the current culture,
 /// and quotes and control characters are not escaped. Use a JSON serializer for interchange.
 /// </summary>
+/// <remarks>
+/// Writing a collection that contains itself, or that is nested too deeply for the stack, throws
+/// <see cref="InsufficientExecutionStackException"/>.
+/// </remarks>
 public static class CollectionWriter
 {
     private const int StackBufferLength = 1024;
@@ -59,6 +63,9 @@ public static class CollectionWriter
         {
             return "[]";
         }
+
+        // Each nested collection takes another buffer from the stack, and an overflow would end the process.
+        RuntimeHelpers.EnsureSufficientExecutionStack();
 
         var output = initialCapacity > StackBufferLength
             ? new DefaultInterpolatedStringHandler(initialCapacity, 0)
