@@ -3,11 +3,11 @@
 Numerics uses the [shared package checks](../../eng/packages/README.md), which explain what each check does and when it
 runs. From the root of a Git checkout with the release tags, run:
 
-```powershell
-./eng/packages/Validate-Packages.ps1 numerics
+```shell
+dotnet run --project eng/src/Axiotypic.Engineering -- check-packages numerics
 ```
 
-The [package contract](PackageContract.psd1) lists the packages, their dependencies and the graph of each consumer. The
+The [package contract](PackageContract.jsonc) lists the packages, their dependencies and the graph of each consumer. The
 [consumer applications](../test/PackageConsumers) use only package references and run outside the solution.
 
 | Consumer | Checks |
