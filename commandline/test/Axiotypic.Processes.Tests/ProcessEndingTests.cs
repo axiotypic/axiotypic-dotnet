@@ -67,7 +67,7 @@ public sealed class ProcessEndingTests
         Assert.False(exception.Result.IsStopIncomplete);
         Assert.False(exception.Result.IsOutputIncomplete);
         Assert.True(exception.CancellationToken.IsCancellationRequested);
-        Assert.Equal($"{TestProgram.FullPath} was canceled, and was stopped.", exception.Message);
+        Assert.Equal($"The run of {TestProgram.FullPath} was canceled, and was stopped.", exception.Message);
     }
 
     [Fact]
@@ -357,7 +357,7 @@ public sealed class ProcessEndingTests
         Assert.True(exception.Result.IsStopIncomplete);
         Assert.True(exception.Result.IsOutputIncomplete);
         Assert.Equal(3, exception.Result.ExitCode);
-        Assert.Equal("/bin/sh was canceled. It, or something that it started, could not be stopped and may still be running.", exception.Message);
+        Assert.Equal("The run of /bin/sh was canceled. The program, or something that it started, could not be stopped and may still be running.", exception.Message);
     }
 
     // The reading then waits for the caller, so it does not show that something else holds the output open.
@@ -408,7 +408,7 @@ public sealed class ProcessEndingTests
         Assert.Equal(3, exception.Result.ExitCode);
         Assert.Single(Assert.IsType<ProcessTextResult>(exception.Result).Lines);
         Assert.Equal(
-            "/bin/sh had to be stopped, because an exception was thrown while its output was read. It, or something that it started, could not be stopped and may still be running.",
+            "The run of /bin/sh had to be stopped, because an exception was thrown while its output was read. The program, or something that it started, could not be stopped and may still be running.",
             exception.Message);
     }
 

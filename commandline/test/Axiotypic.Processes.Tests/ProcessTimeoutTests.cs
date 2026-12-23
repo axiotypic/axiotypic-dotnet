@@ -24,7 +24,7 @@ public sealed class ProcessTimeoutTests
         Assert.NotEqual(0, result.ExitCode);
         Assert.False(result.IsStopIncomplete);
         Assert.Equal(s_timeout, exception.Timeout);
-        Assert.Equal($"{TestProgram.FullPath} did not end within 00:00:05, and was stopped.", exception.Message);
+        Assert.Equal($"The run of {TestProgram.FullPath} did not end within 00:00:05, and was stopped.", exception.Message);
         await TestProgram.AssertEndedAsync(TestProgram.Ids(result));
     }
 
