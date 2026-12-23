@@ -285,19 +285,19 @@ results. The second option leaves the .NET tests without inputs, so this plan re
 
 ### Data behind the published posteriors
 
-posteriordb states no separate license for the data of these six. Two are safe to commit, because its own script
+posteriordb states no separate license for the data of these six. Two are in the repository, because its own script
 simulates one and the other is eight published estimates. The
 [reference values guide](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#sources-and-licenses) gives
 their sources. posteriordb cites Gelman and Hill (2007) for the other four, and links three of them to the
 [Stan example models](https://github.com/stan-dev/example-models). That repository puts its models under the BSD license
-and does not mention data.
+and does not mention data. Neither repository gives terms for these four datasets:
 
-| Dataset | Origin | Terms found |
-| --- | --- | --- |
-| `kidiq` | A [subsample](https://github.com/stan-dev/rstanarm/blob/master/R/doc-datasets.R) of the National Longitudinal Survey of Youth | The Bureau of Labor Statistics says that its [publications](https://www.bls.gov/opub/copyright-information.htm) are in the public domain. Nothing covers the subsample |
-| `radon_mn` | Home radon measurements in Minnesota, from [survey files](https://github.com/stan-dev/posteriordb/tree/91027f9cdd13b7e76283fec3f2898f59d4b83ec4/posterior_database/data/data-raw/radon) that posteriordb holds | None |
-| `wells_data` | A [survey](https://github.com/stan-dev/rstanarm/blob/master/R/doc-datasets.R) of households in Bangladesh | None |
-| `nes_logit_data` | The 1992 National Election Study | The study asks users to register and [accept terms](https://electionstudies.org/data-center/). We found no permission to redistribute |
+| Dataset | Origin |
+| --- | --- |
+| `kidiq` | A [subsample](https://github.com/stan-dev/rstanarm/blob/master/R/doc-datasets.R) of the National Longitudinal Survey of Youth |
+| `radon_mn` | Home radon measurements in Minnesota, from [survey files](https://github.com/stan-dev/posteriordb/tree/91027f9cdd13b7e76283fec3f2898f59d4b83ec4/posterior_database/data/data-raw/radon) that posteriordb holds |
+| `wells_data` | A [survey](https://github.com/stan-dev/rstanarm/blob/master/R/doc-datasets.R) of households in Bangladesh |
+| `nes_logit_data` | The 1992 National Election Study |
 
-**Decision needed.** For each of the four, either accept the terms above, ask the owners for permission, or have a
-scheduled run download the data and commit none of it.
+Commit the data of one only when its owner's terms allow it. Without such terms, a scheduled run can download the data
+and commit none of it.
