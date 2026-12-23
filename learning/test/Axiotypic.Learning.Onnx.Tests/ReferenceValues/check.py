@@ -47,9 +47,10 @@ for case in cases:
         (actual,) = evaluator.run(None, {"features": rows[:count]})
         expect(actual.shape == (count, 1) and actual.dtype == rows.dtype, f"the result of {name}")
         errors = np.abs(actual[:, 0].astype(np.float64) - expected[:count]) / (1 + np.abs(expected[:count]))
+        # Python's max can drop NaN, so check each batch before it.
+        expect(np.isfinite(errors).all(), f"{name} gives a result that is not finite")
         worst = max(worst, float(errors.max()))
 
-    # A comparison with NaN is false, so this also rejects NaN.
     expect(worst <= case["limit"], f"{name} has an error of {worst:.2e}, above {case['limit']:.0e}")
     operators = " ".join(node.op_type for node in model.graph.node)
     print(f"{name}: {operators}. Largest error {worst:.2e}, limit {case['limit']:.0e}")

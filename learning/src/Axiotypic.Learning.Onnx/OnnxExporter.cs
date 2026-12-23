@@ -67,7 +67,7 @@ public static class OnnxExporter
         if (multipliers is not null)
         {
             // Each multiplier is a power of two, so dividing by its reciprocal gives the same bits.
-            value = model.Apply("Div", value, "units", Array.ConvertAll(multipliers, m => 1 / m), shape, "rescaled");
+            value = model.Apply("Div", value, "units", Reciprocals(multipliers, precision), shape, "rescaled");
         }
 
         value = model.Apply("Sub", value, "means", means, shape, "shifted");
@@ -88,7 +88,26 @@ public static class OnnxExporter
         return model.Apply("Div", value, "scales", scales, shape, "standardized");
     }
 
-    // The pipeline holds finite doubles and normal scales. Only narrowing can break that.
+    // A saved file can hold a multiplier whose reciprocal overflows, or underflows in single precision.
+    private static double[] Reciprocals(double[] multipliers, OnnxPrecision precision)
+    {
+        var reciprocals = new double[multipliers.Length];
+        for (var j = 0; j < reciprocals.Length; j++)
+        {
+            var reciprocal = 1 / multipliers[j];
+            reciprocals[j] = precision == OnnxPrecision.Single ? (float)reciprocal : reciprocal;
+
+            // An infinity, a zero and a rounded subnormal number all fail this.
+            if (reciprocals[j] * multipliers[j] != 1)
+            {
+                throw Refused(nameof(FittedStandardizer), "multiplier", j, multipliers[j], precision);
+            }
+        }
+
+        return reciprocals;
+    }
+
+    // The pipeline holds finite doubles and normal scales. Only narrowing can break that, or lose a small constant.
     private static void Check(double[] values, string step, string kind, OnnxPrecision precision)
     {
         if (precision == OnnxPrecision.Double)
@@ -99,11 +118,15 @@ public static class OnnxExporter
         for (var j = 0; j < values.Length; j++)
         {
             var value = (float)values[j];
-            if (!float.IsFinite(value) || (kind == "scale" && !float.IsNormal(value)))
+            if (!float.IsFinite(value) || (value == 0 && values[j] != 0) || (kind == "scale" && !float.IsNormal(value)))
             {
-                throw new NotSupportedException($"The graph cannot express the step '{step}' in single precision, " +
-                    $"because its {kind} at position {j} is {values[j]:R}. Nothing was exported.");
+                throw Refused(step, kind, j, values[j], precision);
             }
         }
     }
+
+    private static NotSupportedException Refused(string step, string kind, int position, double value,
+        OnnxPrecision precision) =>
+        new($"The graph cannot express the step '{step}' in {(precision == OnnxPrecision.Single ? "single" : "double")} " +
+            $"precision, because its {kind} at position {position} is {value:R}. Nothing was exported.");
 }

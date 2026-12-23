@@ -314,13 +314,17 @@ These cases stay within the limits because the terms of each prediction do not c
 | Case | Pipeline | Graph |
 | --- | --- | --- |
 | Terms that cancel | Solves again with exact arithmetic | Can keep a rounding error in proportion to the terms, not the result. On x64, with terms near 2e6 and a result of 1, the error was 1.2e-10. With terms near 2.5e30, it was 1.4e14. On Arm64 the first error was 0, because the products rounded to values that cancel exactly. |
+| A slope that a double cannot hold in full, because it is subnormal or rounds to zero | Keeps the fraction | Uses the rounded slope. The error is at most 2⁻⁵¹ for each feature, which matters only if the targets are tiny. For the targets ±4.9e-324 and a row at 2¹⁰²³, the pipeline gave 1.5e-16 and the graph gave 0. |
 | A prediction that overflows | Throws | Gives an infinity |
 | A row so far from the mean that the subtraction overflows | Scales first and gives a finite result | Gives an infinity |
 | A NaN in the input | Throws | Gives NaN |
+| A mean with more digits than two numbers in single precision can hold | Keeps the digits | Loses them. With a mean of 1.4e-42, a scale of 4.7e-38 and a slope of 5e9, the prediction for a row near the mean was 0 instead of -37. |
 | Rows that differ by less than single precision can hold | Tells them apart | Gives them one prediction, because the caller rounded them |
 
-The exporter refuses ordinary least squares, the mean model, a nested pipeline and any other model. It also refuses single
-precision if a mean, scale or coefficient does not fit. Each message names the step, and nothing is exported.
+The exporter refuses ordinary least squares, the mean model, a nested pipeline and any other model. It also refuses
+single precision if a mean, scale or coefficient does not fit, or is not zero but would round to zero. In either
+precision, it refuses a saved unit multiplier whose reciprocal it cannot store. Each message names the step, and nothing
+is exported.
 
 #### Recommendation
 

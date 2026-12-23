@@ -177,6 +177,18 @@ public sealed class OnnxExporterTests
     }
 
     [Fact]
+    public void ASlopeTooSmallForADoubleIsZeroInTheGraph()
+    {
+        // The slope is a third of the smallest double. The pipeline keeps the fraction.
+        var pipeline = Example.Fit(Example.Matrix(1, -1, 1), [-double.Epsilon, double.Epsilon], penalty: 4);
+        var rows = Example.Matrix(1, Math.ScaleB(1, 1023));
+        Assert.Equal([0], pipeline.Model.Slopes.ToArray());
+        Assert.Equal(Math.ScaleB(1, -51) / 3, pipeline.Predict(rows)[0], 1e-30);
+        using var graph = new OnnxGraph(OnnxExporter.Export(pipeline));
+        Assert.Equal([0], graph.Run(rows, OnnxPrecision.Double));
+    }
+
+    [Fact]
     public void TheGraphGivesAnInfinityOrNaNWhereThePipelineThrowsOrAvoidsAnOverflow()
     {
         var steep = Example.Fit(Example.Matrix(1, -1, 1), [-10, 10], penalty: 0.1);
@@ -203,6 +215,19 @@ public sealed class OnnxExporterTests
         Assert.Equal([1.5, 2.5, 1.5, 2.5], pipeline.Predict(x));
         using var graph = new OnnxGraph(OnnxExporter.Export(pipeline, OnnxPrecision.Single));
         Example.CheckClose([1.5, 1.5, 1.5, 1.5], graph.Run(x, OnnxPrecision.Single), OnnxPrecision.Single);
+    }
+
+    [Fact]
+    public void ASinglePrecisionGraphCanLoseTheLastDigitsOfASmallMean()
+    {
+        // The mean is 2^-139 + 2^-151. The first part is a float, but the second rounds to zero.
+        var (mean, scale) = (Math.ScaleB(1, -139), Math.ScaleB(1, -124));
+        var x = Example.Matrix(1, mean - scale, mean + scale + Math.ScaleB(1, -150));
+        var pipeline = Example.Fit(x, [-1e10, 1e10], penalty: 2);
+        var rows = Example.Matrix(1, mean);
+        Assert.Equal(-37.25, pipeline.Predict(rows)[0], 0.01);
+        using var graph = new OnnxGraph(OnnxExporter.Export(pipeline, OnnxPrecision.Single));
+        Assert.Equal([0], graph.Run(rows, OnnxPrecision.Single));
     }
 
     [Fact]
@@ -256,6 +281,60 @@ public sealed class OnnxExporterTests
         var error = Assert.Throws<NotSupportedException>(() => OnnxExporter.Export(pipeline, OnnxPrecision.Single));
         Assert.Contains("'RidgeRegressionModel' in single precision, because its intercept", error.Message,
             StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("mean", "'FittedStandardizer' in single precision, because its mean at position 0")]
+    [InlineData("slope", "'RidgeRegressionModel' in single precision, because its slope at position 0")]
+    [InlineData("intercept", "'RidgeRegressionModel' in single precision, because its intercept at position 0")]
+    public void AConstantThatSinglePrecisionRoundsToZeroIsNamed(string constant, string message)
+    {
+        // The mean is 2^-151. For the slope the targets have a mean of zero, and for the intercept the slope is zero.
+        var a = Math.ScaleB(1, -124);
+        var pipeline = constant switch
+        {
+            "mean" => Example.Fit(Example.Matrix(1, -a, a + Math.ScaleB(1, -150)), [-1e10, 1e10], penalty: 2),
+            "slope" => Example.Fit(Example.Matrix(1, -1, 1), [-1e-50, 1e-50]),
+            _ => Example.Fit(Example.Matrix(1, -1, 1), [1e-50, 1e-50]),
+        };
+        var error = Assert.Throws<NotSupportedException>(() => OnnxExporter.Export(pipeline, OnnxPrecision.Single));
+        Assert.Contains(message, error.Message, StringComparison.Ordinal);
+        Assert.EndsWith("Nothing was exported.", error.Message, StringComparison.Ordinal);
+        Example.Check(pipeline, Example.Matrix(1, 0, a), OnnxPrecision.Double);
+    }
+
+    // The graph divides by the reciprocal of a multiplier. Fitting uses only 1 and 2^96, but a file can hold others.
+    [Theory]
+    [InlineData(OnnxPrecision.Double, 1, -1024, false)]
+    [InlineData(OnnxPrecision.Double, 1, -1023, true)]
+    [InlineData(OnnxPrecision.Double, 1, 1023, true)]
+    [InlineData(OnnxPrecision.Single, 1, -128, false)]
+    [InlineData(OnnxPrecision.Single, 1, -127, true)]
+    [InlineData(OnnxPrecision.Single, 1, 149, true)]
+    [InlineData(OnnxPrecision.Single, 1, 150, false)]
+    [InlineData(OnnxPrecision.Single, 1.5, 148, false)]
+    public void AMultiplierNeedsAReciprocalInTheGraph(OnnxPrecision precision, double significand, int exponent,
+        bool isAccepted)
+    {
+        var model = Example.Fit(Example.Matrix(2, -1, -1, 1, -1, -1, 1, 1, 1), [1, 2, 3, 5]).Model;
+        var multiplier = Math.ScaleB(significand, exponent);
+
+        // The second feature is 4 / multiplier or the largest power of two, and its standardized value is 1.
+        var feature = Math.ScaleB(1, Math.Min(2 - exponent, precision == OnnxPrecision.Double ? 1023 : 127));
+        var pipeline = Example.Reload(new FittedPipeline<RidgeRegressionModel>(
+            new FittedStandardizer([0, 0], [1, feature * multiplier], null, [1, multiplier]), model));
+        var rows = Example.Matrix(2, 0.5, feature);
+        Assert.Equal(model.Predict(Example.Matrix(2, 0.5, 1)), pipeline.Predict(rows));
+        if (isAccepted)
+        {
+            Example.Check(pipeline, rows, precision);
+            return;
+        }
+
+        var error = Assert.Throws<NotSupportedException>(() => OnnxExporter.Export(pipeline, precision));
+        Assert.Contains($"'FittedStandardizer' in {(precision == OnnxPrecision.Double ? "double" : "single")} precision, " +
+            "because its multiplier at position 1", error.Message, StringComparison.Ordinal);
+        Assert.EndsWith("Nothing was exported.", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
