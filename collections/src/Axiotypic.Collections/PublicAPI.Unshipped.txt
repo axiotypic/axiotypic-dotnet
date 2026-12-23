@@ -1,1 +1,2 @@
 #nullable enable
+Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.ReadOnlyKeyedValueCollection(bool isReadOnly) -> void

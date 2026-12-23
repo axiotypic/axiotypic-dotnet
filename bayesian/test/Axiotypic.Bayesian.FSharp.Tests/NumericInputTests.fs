@@ -1,0 +1,133 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+module Axiotypic.Bayesian.FSharp.Tests.NumericInputTests
+
+open System
+open Xunit
+open Axiotypic.Numerics.GaussianProcesses
+open Axiotypic.Bayesian
+open Axiotypic.Bayesian.FSharp
+
+let private density (model: Model) =
+    let target = model.Compile()
+    let gradient = Array.zeroCreate<float> target.CoordinateCount
+    let value = target.Evaluate(ReadOnlySpan<float>(Array.create target.CoordinateCount 0.3), Span<float>(gradient))
+    Array.append [| value |] gradient
+
+let private observed observe =
+    let model = Model()
+    observe model (Normal(model.Parameter("mean", Normal(0., 1.)), Expr.FromDouble 1.5))
+    density model
+
+let private floats = [| 0.5; 2.; -3. |]
+let private singles = [| 0.5f; 2.f; -3.f |]
+let private decimals = [| 0.5m; 2m; -3m |]
+
+[<Fact>]
+let ``each Observe accepts floats and other numbers`` () =
+    // An array of floats needs no span. For another type, F# needs the span.
+    let expected = observed (fun model prior -> model.Observe("y", prior, floats))
+    Assert.Equal<float>(expected, observed (fun model prior -> model.Observe("y", prior, [| 0.5; 2.; -3. |])))
+    Assert.Equal<float>(expected, observed (fun model prior -> model.Observe("y", prior, ReadOnlySpan singles)))
+    Assert.Equal<float>(expected, observed (fun model prior -> model.Observe("y", prior, ReadOnlySpan decimals)))
+    Assert.Equal<float>(expected, observed (fun model prior -> model.Root.Observe("y", prior, floats)))
+    Assert.Equal<float>(expected, observed (fun model prior -> model.Root.Observe("y", prior, ReadOnlySpan singles)))
+
+[<Fact>]
+let ``an update accepts floats and other numbers`` () =
+    let model = Model()
+    model.Observe("y", Normal(model.Parameter("mean", Normal(0., 1.)), Expr.FromDouble 1.), floats)
+    let fit = model.Sample(NutsOptions(3UL, Chains = 1, Warmup = 50, Draws = 50))
+    let weights observe =
+        let update = fit.BeginUpdate()
+        let mean = update.Retain "mean"
+        observe update (Normal(mean, Expr.FromDouble 1.))
+        update.Update().Weights()
+    let expected = weights (fun update prior -> update.Observe("next", prior, floats))
+    Assert.Equal<float>(expected, weights (fun update prior -> update.Observe("next", prior, ReadOnlySpan decimals)))
+
+[<Fact>]
+let ``observeNumeric matches observeValues and copies its array`` () =
+    let program step =
+        build (
+            bayes {
+                let! mean = parameter "mean" (Normal(0., 1.))
+                do! step (Normal(mean, Expr.FromDouble 1.5))
+            }
+        )
+    let expected = density (program (fun prior -> observeValues "y" prior floats))
+    Assert.Equal<float>(expected, density (program (fun prior -> observeNumeric "y" prior decimals)))
+    let changed = Array.copy singles
+    let step = observeNumeric "y" (Normal(0., 1.)) changed
+    Array.Clear changed
+    let values = observeValues "y" (Normal(0., 1.)) floats
+    let withStep step =
+        density (
+            build (
+                bayes {
+                    let! _ = parameter "mean" (Normal(0., 1.))
+                    do! step
+                }
+            )
+        )
+    Assert.Equal<float>(withStep values, withStep step)
+    Assert.Throws<ArgumentException>(
+        "observed",
+        fun () -> withStep (observeNumeric "y" (Normal(0., 1.)) [| nanf |]) |> ignore
+    )
+
+[<Fact>]
+let ``Constant accepts floats and other numbers`` () =
+    let expected = observed (fun model prior -> model.Observe("y", Normal(Expr.Constant floats, 1.), floats))
+    Assert.Equal<float>(
+        expected,
+        observed (fun model prior -> model.Observe("y", Normal(Expr.Constant(ReadOnlySpan singles), 1.), floats))
+    )
+    Assert.Equal(1, Expr.Constant(3.).Length)
+
+[<Fact>]
+let ``fixed conditioning accepts floats and other numbers`` () =
+    let x, y = [| 0.; 1.; 3. |], [| 1.; -1.; 2. |]
+    let xs, ys = [| 0; 1; 3 |], [| 1m; -1m; 2m |]
+    let expected = GaussianProcess.Condition(x, y, 1., 1., 0.5, kernel = GaussianProcessKernel.Matern32)
+    // F# does not see a static extension member from C#, so it names the class.
+    let actual =
+        GaussianProcessExtensions.Condition(
+            ReadOnlySpan xs,
+            ReadOnlySpan ys,
+            1.,
+            1.,
+            0.5,
+            kernel = GaussianProcessKernel.Matern32
+        )
+    Assert.Equal(expected.LogMarginalLikelihood, actual.LogMarginalLikelihood)
+    Assert.Equal<float>(expected.Predict(x), expected.Predict(ReadOnlySpan xs))
+    let check (a: GaussianProcessPrediction) (b: GaussianProcessPrediction) =
+        Assert.Equal<float>(a.Mean.ToArray(), b.Mean.ToArray())
+        Assert.Equal<float>(a.Variance.ToArray(), b.Variance.ToArray())
+    check (expected.PredictLatent(x)) (expected.PredictLatent(ReadOnlySpan xs))
+    check (expected.PredictObservations(x)) (expected.PredictObservations(ReadOnlySpan xs))
+    check (expected.PredictJointLatent(x)) (expected.PredictJointLatent(ReadOnlySpan xs))
+    check (expected.PredictJointObservations(x)) (expected.PredictJointObservations(ReadOnlySpan xs))
+
+[<Fact>]
+let ``process declarations accept floats and other numbers`` () =
+    let one = Expr.FromDouble 1.
+    let x, xs = [| 0.; 1.; 3. |], [| 0; 1; 3 |]
+    let model = Model()
+    let first = model.GaussianProcess("first", x, one, one, jitter = 1e-9)
+    let second = model.GaussianProcess("second", ReadOnlySpan xs, one, one, jitter = 1e-9)
+    model.Observe("a", Normal(first.At(x), one), floats)
+    model.Observe("b", Normal(second.At(ReadOnlySpan xs), one), floats)
+    model.ObserveGaussianProcess("c", x, floats, one, one, one, jitter = 1e-9)
+    model.ObserveGaussianProcess("d", ReadOnlySpan xs, ReadOnlySpan singles, one, one, one, jitter = 1e-9)
+    let draws = model.SamplePrior(4, 9UL)
+    let means = model.Predict(draws)
+    Assert.Equal<float>(means["c"].Draws(1), means["d"].Draws(1))
+    let expected = model.PredictGaussianProcess("c", draws, x)
+    let actual = model.PredictGaussianProcess("c", draws, ReadOnlySpan xs)
+    Assert.Equal<float>(expected["mean"].Draws(2), actual["mean"].Draws(2))
+    let gradient = density model
+    // Both curves have the same data and start at the same point, so their gradients match.
+    Assert.Equal<float>(gradient[1..3], gradient[4..6])

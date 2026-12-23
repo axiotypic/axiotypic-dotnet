@@ -110,8 +110,8 @@ public sealed class ProcessRunner : IProcessRunner
     internal static async Task<(bool IsStopped, bool HadLeftOther)> StopAsync(
         RunningProgram program, Task reading, Task readingEnd, TimeSpan timeout, TimeProvider clock)
     {
-        // .NET looks through every process on the system for each one that it kills in a tree. That can take seconds, so it
-        // does not count as time to end, and a caller that cancels does not wait for it.
+        // On macOS, .NET looks through every process on the system for each one that it kills in a tree. That can take
+        // seconds, so it does not count as time to end, and a caller that cancels does not wait for it.
         var (isInReach, hadLeftOther) = await Task.Run(program.Kill).ConfigureAwait(false);
         using var limit = new CancellationTokenSource(timeout, clock);
         var isStopped = await program.HasStoppedAsync(limit.Token).ConfigureAwait(false) && isInReach;

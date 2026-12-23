@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using Axiotypic.Numerics.GaussianProcesses;
 
 namespace Axiotypic.Bayesian;
@@ -31,6 +33,16 @@ public sealed class GaussianProcess
 
         return Functions.Gather(_unique, rows);
     }
+
+    /// <summary>Looks up latent values at points of any number type, after converting them to doubles.</summary>
+    /// <remarks>
+    /// The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.
+    /// The process converts its inputs in the same way, so the same number finds the same point.
+    /// </remarks>
+    /// <exception cref="ArgumentException">A value is missing, not finite or out of range for a double.</exception>
+    [OverloadResolutionPriority(-1)]
+    public Expr At<T>(ReadOnlySpan<T> inputs) where T : struct, INumberBase<T> =>
+        At(NumericValues.ToDoubles(inputs, nameof(inputs)));
 
     /// <summary>Conditions on a Gaussian response with fixed hyperparameters and a constant mean.</summary>
     public static ConditionedGaussianProcess Condition(ReadOnlySpan<double> inputs, ReadOnlySpan<double> observed,

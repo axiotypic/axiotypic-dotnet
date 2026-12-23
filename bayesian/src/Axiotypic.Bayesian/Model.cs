@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Bayesian;
@@ -215,6 +217,13 @@ public sealed partial class Model
         _observations.Add(new(name, "Normal", LikelihoodKind.Density, terms, data.Data!, null));
         AddFactor(Functions.Sum(terms));
     }
+
+    /// <summary>Converts observations of any number type to doubles and adds their independent Gaussian log likelihoods.</summary>
+    /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
+    /// <exception cref="ArgumentException">A value is missing, not finite or out of range for a double.</exception>
+    [OverloadResolutionPriority(-1)]
+    public void Observe<T>(string name, Normal likelihood, ReadOnlySpan<T> observed) where T : struct, INumberBase<T> =>
+        Observe(name, likelihood, NumericValues.ToDoubles(observed, nameof(observed)));
 
     /// <summary>Copies counts and adds their independent beta-binomial log likelihoods, with every constant.</summary>
     /// <remarks>

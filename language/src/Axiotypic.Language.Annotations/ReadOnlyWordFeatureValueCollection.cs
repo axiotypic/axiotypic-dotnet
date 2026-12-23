@@ -27,15 +27,19 @@ public sealed class ReadOnlyWordFeatureValueCollection
       ISpanFormattable
 {
     /// <summary>
-    /// A shared empty <see cref="ReadOnlyWordFeatureValueCollection"/>. Use <c>[]</c> for one to edit through
-    /// <see cref="ICollection{T}"/>.
+    /// A shared empty <see cref="ReadOnlyWordFeatureValueCollection"/> that rejects changes. Use <c>[]</c> for one to edit
+    /// through <see cref="ICollection{T}"/>.
     /// </summary>
-    public static readonly ReadOnlyWordFeatureValueCollection Empty = new();
+    public static readonly ReadOnlyWordFeatureValueCollection Empty = new(isReadOnly: true);
 
     /// <summary>
     /// Initializes a new empty <see cref="ReadOnlyWordFeatureValueCollection"/>.
     /// </summary>
     public ReadOnlyWordFeatureValueCollection()
+    {
+    }
+
+    private ReadOnlyWordFeatureValueCollection(bool isReadOnly) : base(isReadOnly)
     {
     }
 
