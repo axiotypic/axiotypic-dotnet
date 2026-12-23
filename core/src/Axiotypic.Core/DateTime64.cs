@@ -352,7 +352,11 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
     /// <param name="result">The instant, or the default value if the text cannot be parsed.</param>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out DateTime64 result)
     {
-        if (DateTimeOffset.TryParseExact(
+        // The fraction digits in the format are optional, so it also matches a decimal point with no digit after it.
+        var point = s.IndexOf('.');
+        var hasEmptyFraction = point >= 0 && (point + 1 == s.Length || !char.IsAsciiDigit(s[point + 1]));
+
+        if (!hasEmptyFraction && DateTimeOffset.TryParseExact(
             s,
             s_parseFormats,
             CultureInfo.InvariantCulture,

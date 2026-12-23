@@ -321,6 +321,9 @@ public class DateTime64Tests
     [InlineData("2 January 2026")]
     [InlineData("2026-02-30")]
     [InlineData("2026-01-02T25:00Z")]
+    [InlineData("2026-01-02T03:04:05.")]
+    [InlineData("2026-01-02T03:04:05.Z")]
+    [InlineData("2026-01-02T03:04:05.+01:00")]
     [InlineData("0001-01-01T00:00:00+01:00")]
     [InlineData("9999-12-31T23:59:59-01:00")]
     public void Parse_AnythingElse_IsRefused(string text)
