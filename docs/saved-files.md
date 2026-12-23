@@ -515,7 +515,6 @@ This small fit has one positive parameter:
     "targetAcceptance": 0.8,
     "maxDepth": 10,
     "maxEnergyIncrease": 1000,
-    "maxDegreeOfParallelism": -1,
     "logDensity": { "array": "sampler.logDensity" },
     "meanAcceptance": { "array": "sampler.meanAcceptance" },
     "maximumEnergyIncrease": { "array": "sampler.maximumEnergyIncrease" },
@@ -550,9 +549,10 @@ saved because the logarithm of a rounded value is not always the coordinate that
 | `resampling` | `seed`, `distinctAncestors`, and `ancestors`, the draw that each row came from | `resampled` |
 | `moves` | The settings and results of the moves after a selection | `resampled`, if the draws moved |
 
-The arrays in `sampler` have the shape chains, original draws. They describe the original run and never the new rows, so
-their size can differ from `draws`. The diagnostics of estimates, such as R-hat, are not saved. The library computes them
-again from the draws.
+The arrays in `sampler` have the shape chains, original draws. They describe the original run and never the new rows,
+so their size can differ from `draws`. The diagnostics of estimates, such as R-hat, are not saved. The library computes
+them again from the draws. The number of chains that could run at once is not saved either, because it does not change
+the draws. After a reload, `MaxDegreeOfParallelism` has its default value.
 
 **Weights and sources.** These parts let a later update continue in the same way:
 

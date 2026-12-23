@@ -129,7 +129,6 @@ public sealed class SavedPosteriorTests
                   "targetAcceptance": 0.8,
                   "maxDepth": 10,
                   "maxEnergyIncrease": 1000,
-                  "maxDegreeOfParallelism": -1,
                   "logDensity": { "array": "sampler.logDensity" },
                   "meanAcceptance": { "array": "sampler.meanAcceptance" },
                   "maximumEnergyIncrease": { "array": "sampler.maximumEnergyIncrease" },
@@ -188,6 +187,16 @@ public sealed class SavedPosteriorTests
         Assert.Equal(fit.Statistics(1).ToArray(), loaded.Sampler.Statistics(1).ToArray());
         Assert.Equal(fit.Divergences, loaded.Sampler.Divergences);
         Assert.Equal(fit.MaximumDepthHits, loaded.Sampler.MaximumDepthHits);
+    }
+
+    [Fact]
+    public void TheNumberOfWorkersIsNotSaved()
+    {
+        // It describes the machine that ran the sampler, and the draws do not depend on it.
+        var options = new NutsOptions(7) { Chains = 2, Warmup = 30, Draws = 20 };
+        var fit = Mixed().Sample(options with { MaxDegreeOfParallelism = 1 }, cancellationToken: Token);
+        Assert.Equal(Save(Fit(Mixed())), Save(fit));
+        Assert.Equal(options, Reload(fit).Options);
     }
 
     [Fact]
@@ -523,8 +532,6 @@ public sealed class SavedPosteriorTests
     [InlineData("posterior", "InvalidValue", "sampler", "maxDepth", "0")]
     [InlineData("posterior", "InvalidValue", "sampler", "initialStepSize", "0")]
     [InlineData("posterior", "InvalidValue", "sampler", "maxEnergyIncrease", "1e999")]
-    [InlineData("posterior", "InvalidValue", "sampler", "maxDegreeOfParallelism", "0")]
-    [InlineData("posterior", "InvalidValue", "sampler", "maxDegreeOfParallelism", "-2")]
     [InlineData("posterior", "InvalidValue", "sampler", "warmup", "0")]
     [InlineData("posterior", "UnknownType", "sampler", "terminations", "[\"other\"]")]
     [InlineData("posterior", "InvalidValue", "sampler", "terminations", "[\"turning\",\"turning\"]")]

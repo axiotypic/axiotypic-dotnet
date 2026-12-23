@@ -329,7 +329,6 @@ internal static partial class PosteriorFormat
 
             json.WriteNumber("maxDepth", options.MaxDepth);
             SavedJson.WriteFiniteNumber(json, "maxEnergyIncrease", options.MaxEnergyIncrease);
-            json.WriteNumber("maxDegreeOfParallelism", options.MaxDegreeOfParallelism);
             int[] shape = [options.Chains, options.Draws];
             WriteArray<double>("logDensity", "sampler.logDensity", logDensity, shape);
             WriteArray<double>("meanAcceptance", "sampler.meanAcceptance", acceptance, shape);

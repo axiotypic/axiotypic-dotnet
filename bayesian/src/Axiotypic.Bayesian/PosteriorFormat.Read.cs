@@ -230,7 +230,7 @@ internal static partial class PosteriorFormat
         private SamplerDiagnostics ReadSampler(SavedField field, ulong seed, int draws)
         {
             field.CheckObject("method", "warmup", "adaptMass", "targetAcceptance", "initialStepSize", "maxDepth", "maxEnergyIncrease",
-                "maxDegreeOfParallelism", "logDensity", "meanAcceptance", "maximumEnergyIncrease", "depth",
+                "logDensity", "meanAcceptance", "maximumEnergyIncrease", "depth",
                 "leapfrogSteps", "termination", "terminations");
             var method = field.Required("method");
             if (method.Text() != Nuts)
@@ -239,7 +239,6 @@ internal static partial class PosteriorFormat
             }
 
             var target = field.Required("targetAcceptance");
-            var workers = field.Required("maxDegreeOfParallelism");
             var options = new NutsOptions(seed)
             {
                 Chains = _chains,
@@ -251,8 +250,6 @@ internal static partial class PosteriorFormat
                 InitialStepSize = field.Optional("initialStepSize") is { } size ? Positive(size) : null,
                 MaxDepth = Whole(field.Required("maxDepth"), 1, 30),
                 MaxEnergyIncrease = Positive(field.Required("maxEnergyIncrease")),
-                MaxDegreeOfParallelism = Whole(workers, -1) is not 0 and var limit
-                    ? limit : throw workers.Invalid("-1 or a positive number"),
             };
 
             int[] shape = [_chains, draws];
