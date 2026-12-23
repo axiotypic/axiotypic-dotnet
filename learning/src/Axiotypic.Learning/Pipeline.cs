@@ -3,6 +3,7 @@
 
 using System.Buffers;
 using System.Numerics.Tensors;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Learning;
 
@@ -26,6 +27,16 @@ public sealed class Pipeline
         ArgumentNullException.ThrowIfNull(regressor);
         return new RegressionPipeline<TModel>(_standardizer, regressor);
     }
+
+    /// <summary>Reads one saved pipeline to the end of a stream, and leaves the stream open.</summary>
+    /// <remarks>The new pipeline gives exactly the predictions of the original. It cannot continue training.</remarks>
+    /// <typeparam name="TModel">The type of the final model, or <see cref="IRegressionModel"/> to accept any of them.</typeparam>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="FormatException">The file is damaged, has an unknown version or step, exceeds a limit, or
+    /// holds a model of another type.</exception>
+    public static FittedPipeline<TModel> Load<TModel>(Stream source, SavedFileLimits? limits = null)
+        where TModel : IRegressionModel => PipelineFormat.Load<TModel>(source, limits ?? SavedFileLimits.Default);
 }
 
 /// <summary>Fits standardization and a regressor together on the same training rows.</summary>
@@ -70,6 +81,21 @@ public sealed class FittedPipeline<TModel> : RegressionModel where TModel : IReg
 
     /// <summary>The fitted predictor. Its coefficients refer to standardized features.</summary>
     public TModel Model { get; }
+
+    /// <summary>Gets what a saved file of this pipeline keeps from the training rows.</summary>
+    /// <remarks>A ridge model normally gives <see cref="SavedTrainingData.Derived"/>, because it keeps sums made from
+    /// the rows, or exact results made from those sums. With few rows, these can reveal the rows.</remarks>
+    /// <exception cref="NotSupportedException">The final model has no saved form.</exception>
+    public SavedTrainingData TrainingData => PipelineFormat.TrainingDataOf(Model);
+
+    /// <summary>Writes this pipeline to a stream as one complete file for prediction, and leaves the stream open.</summary>
+    /// <remarks>Other threads can predict meanwhile.</remarks>
+    /// <param name="destination">Receives nothing if the pipeline cannot be saved.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="NotSupportedException">The final model is not from this library or has no saved form, or the
+    /// file exceeds a limit.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        PipelineFormat.Save(destination, Standardizer, Model, limits ?? SavedFileLimits.Default);
 
     /// <inheritdoc/>
     protected override void PredictCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)

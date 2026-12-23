@@ -22,6 +22,7 @@ internal static class SavedFileError
     public const string Truncated = nameof(Truncated);
     public const string UnknownField = nameof(UnknownField);
     public const string UnknownFormat = nameof(UnknownFormat);
+    public const string UnknownStep = nameof(UnknownStep);
     public const string UnknownType = nameof(UnknownType);
     public const string UnknownVersion = nameof(UnknownVersion);
     public const string UnsupportedComparer = nameof(UnsupportedComparer);
