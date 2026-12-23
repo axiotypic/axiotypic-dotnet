@@ -85,6 +85,11 @@ Console.WriteLine(JsonSerializer.Serialize(price));                // {"amount":
   dollars, and `ToMinorUnits` turns it back into 1250. ISO 4217 gives the size of the unit, and the yen has no smaller
   one, so 1250 units of yen are 1250 yen. If a service uses another size, pass the number of decimals. `ToMinorUnits`
   throws if the amount has more decimals than the unit, so round it first.
+- **Splitting.** `Split` and `SplitByRatio` give shares in whole minor units that add up to the amount. `Split(3)` turns
+  100 US dollars into 33.34, 33.33 and 33.33. `SplitByRatio(70, 30)` cuts each share to whole cents, then gives the cents
+  left over to the shares that lost most, the earlier one first if two lost the same. To share a discount between the
+  lines of an order, use their amounts as the ratio. Both throw if the amount has more decimals than the unit, so round
+  it first.
 - **Rounding.** An amount is a `decimal`, which holds 28 or 29 significant digits. `RoundToCurrencyPrecision` rounds it
   to the currency's minor unit. `Round` and the constructors that take a number of decimals round it to that number. All
   of them take midpoints away from zero, so 2.5 becomes 3, unless you name another mode. `Math.Round` gives 2.

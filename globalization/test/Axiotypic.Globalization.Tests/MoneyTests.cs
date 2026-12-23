@@ -425,6 +425,138 @@ public class MoneyTests
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => Money.UsDollar(1m).ToMinorUnits(decimals));
     }
 
+    [Theory]
+    [InlineData("USD 100", 3, "33.34 33.33 33.33")]
+    [InlineData("USD -100", 3, "-33.34 -33.33 -33.33")]
+    [InlineData("USD 0.05", 2, "0.03 0.02")]
+    [InlineData("USD 0.01", 3, "0.01 0.00 0.00")]
+    [InlineData("USD 0", 2, "0.00 0.00")]
+    [InlineData("USD 12.5", 1, "12.50")]
+    [InlineData("USD 100", 4, "25.00 25.00 25.00 25.00")]
+    [InlineData("JPY 100", 3, "34 33 33")]
+    [InlineData("KWD 1", 3, "0.334 0.333 0.333")]
+    public void Split_GivesTheFirstSharesTheUnitsLeftOver(string text, int count, string expected)
+    {
+        var money = Money.Parse(text, CultureInfo.InvariantCulture);
+
+        AssertShares(money, expected, money.Split(count));
+    }
+
+    [Theory]
+    [InlineData("USD 0.05", "70 30", "0.04 0.01")] // 3.5 and 1.5 cents, so the earlier share comes first
+    [InlineData("USD 0.05", "30 70", "0.02 0.03")]
+    [InlineData("USD 0.10", "3 3 1", "0.04 0.04 0.02")] // 4.29, 4.29 and 1.43 cents, so the last share lost most
+    [InlineData("USD -0.10", "3 3 1", "-0.04 -0.04 -0.02")]
+    [InlineData("USD 100", "0.7 0.30", "70.00 30.00")]
+    [InlineData("USD 100", "1 0 2", "33.33 0.00 66.67")]
+    [InlineData("USD 0.01", "0 0.5 0.5", "0.00 0.01 0.00")]
+    [InlineData("USD 7.31", "5", "7.31")]
+    [InlineData("USD 0", "1 2", "0.00 0.00")]
+    [InlineData("JPY 100", "1 1 1", "34 33 33")]
+    [InlineData("USD 1", "79228162514264337593543950335 0.0000000000000000000000000001", "1.00 0.00")]
+    [InlineData("USD 1", "0.0000000000000000000000000001 0.0000000000000000000000000003", "0.25 0.75")]
+    public void SplitByRatio_GivesTheUnitsLeftOverToTheSharesThatLostMost(string text, string ratio, string expected)
+    {
+        ArgumentNullException.ThrowIfNull(ratio);
+
+        var money = Money.Parse(text, CultureInfo.InvariantCulture);
+        decimal[] numbers = [.. ratio.Split(' ').Select(number => decimal.Parse(number, CultureInfo.InvariantCulture))];
+
+        AssertShares(money, expected, money.SplitByRatio(numbers));
+    }
+
+    private static void AssertShares(Money money, string expected, Money[] shares)
+    {
+        Assert.Equal(expected, string.Join(' ', shares.Select(share => share.Amount.ToString(CultureInfo.InvariantCulture))));
+        Assert.Equal(money, Money.Sum(shares, money.CurrencyCode));
+    }
+
+    [Fact]
+    public void SplitByRatio_OfEverySmallCase_AddsUpAndIsFair()
+    {
+        for (var units = -20; units <= 20; units++)
+        {
+            var money = Money.FromMinorUnits(units, CurrencyCode.UsDollar);
+
+            // Three numbers from 0 to 6, except three zeros.
+            for (var ratios = 1; ratios < 7 * 7 * 7; ratios++)
+            {
+                decimal[] ratio = [ratios / 49, ratios / 7 % 7, ratios % 7];
+                var shares = money.SplitByRatio(ratio);
+
+                Assert.Equal(money, Money.Sum(shares, CurrencyCode.UsDollar));
+                Assert.Equal(shares.Select(share => -share), (-money).SplitByRatio(ratio));
+                Assert.Equal(shares, money.SplitByRatio(ratio[0] * 0.3m, ratio[1] * 0.3m, ratio[2] * 0.3m));
+
+                for (var i = 0; i < ratio.Length; i++)
+                {
+                    // The exact share is units * ratio[i] / ratio.Sum().
+                    var difference = (shares[i].ToMinorUnits() * ratio.Sum()) - (units * ratio[i]);
+                    Assert.True(decimal.Abs(difference) < ratio.Sum(), $"{units} in {string.Join(':', ratio)}");
+                }
+            }
+
+            Assert.Equal(money.SplitByRatio(1, 1, 1), money.Split(3));
+        }
+    }
+
+    [Fact]
+    public void Split_AtTheLimitsOfALong_AddsUp()
+    {
+        foreach (var units in new[] { long.MaxValue, long.MinValue })
+        {
+            var money = Money.FromMinorUnits(units, CurrencyCode.UsDollar);
+
+            Assert.Equal([money], money.Split(1));
+            Assert.Equal([money], money.SplitByRatio(1));
+            Assert.Equal(money, Money.Sum(money.Split(7), CurrencyCode.UsDollar));
+            Assert.Equal(money, Money.Sum(money.SplitByRatio(0.1m, 7m, 13m), CurrencyCode.UsDollar));
+        }
+    }
+
+    [Fact]
+    public void Split_WithDecimals_UsesUnitsOfThatSize()
+    {
+        var gold = new Money(1m, CurrencyCode.ParseInvariant("XAU"));
+
+        AssertShares(gold, "0.334 0.333 0.333", gold.Split(3, 3));
+        AssertShares(gold, "0.667 0.333", gold.SplitByRatio([2, 1], 3));
+        AssertShares(Money.UsDollar(1m), "0.3334 0.3333 0.3333", Money.UsDollar(1m).Split(3, 4));
+        _ = Assert.Throws<InvalidOperationException>(() => gold.Split(3));
+        _ = Assert.Throws<InvalidOperationException>(() => gold.SplitByRatio(2, 1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => gold.Split(3, 29));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => gold.SplitByRatio([2, 1], 29));
+    }
+
+    [Fact]
+    public void Split_OfAnAmountThatIsNotInWholeUnits_Throws()
+    {
+        var money = Money.UsDollar(10.005m);
+
+        _ = Assert.Throws<InvalidOperationException>(() => money.Split(2));
+        _ = Assert.Throws<InvalidOperationException>(() => money.SplitByRatio(1, 1));
+        AssertShares(Money.UsDollar(10.01m), "5.01 5.00", money.RoundToCurrencyPrecision().Split(2));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Split_IntoNoShares_Throws(int count)
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>(nameof(count), () => Money.UsDollar(1m).Split(count));
+    }
+
+    [Fact]
+    public void SplitByRatio_WithNoUsableRatio_Throws()
+    {
+        var money = Money.UsDollar(1m);
+
+        _ = Assert.Throws<ArgumentException>("ratio", () => money.SplitByRatio());
+        _ = Assert.Throws<ArgumentException>("ratio", () => money.SplitByRatio(0, 0));
+        _ = Assert.Throws<ArgumentException>("ratio", () => money.SplitByRatio(2, -1));
+        _ = Assert.Throws<ArgumentException>("ratio", () => Money.UsDollar(0m).SplitByRatio(0));
+    }
+
     [Fact]
     public void Arithmetic_KeepsTheCurrency()
     {

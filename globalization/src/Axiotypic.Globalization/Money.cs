@@ -186,6 +186,88 @@ public readonly struct Money
                 $"The amount has more than {decimals} decimal places. Round it before converting it to minor units.");
     }
 
+    /// <summary>
+    /// Splits the amount into equal shares in whole minor units, such as cents, that add up to it. If there are cents left
+    /// over, the first shares have one more each, so 100 US dollars in three shares is 33.34, 33.33 and 33.33.
+    /// </summary>
+    /// <param name="count">The number of shares.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is less than one.</exception>
+    /// <inheritdoc cref="ToMinorUnits()" path="/exception"/>
+    public Money[] Split(int count)
+    {
+        return Split(count, GetMinorUnitDecimals(CurrencyCode));
+    }
+
+    /// <summary>
+    /// Splits the amount into equal shares that add up to it, in whole units of a given size. If there are units left over,
+    /// the first shares have one more each.
+    /// </summary>
+    /// <param name="count">The number of shares.</param>
+    /// <param name="decimals">The number of decimal digits in the unit, such as 2 for cents.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="count"/> is less than one, or <paramref name="decimals"/> is more than 28.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The amount is not a whole number of units.</exception>
+    /// <exception cref="OverflowException">The number of units is too large for a <see cref="long"/>.</exception>
+    public Money[] Split(int count, byte decimals)
+    {
+        Guard.IsGreaterThan(count, 0);
+
+        // The remainder has the sign of the amount.
+        var (units, left) = Math.DivRem(ToMinorUnits(decimals), count);
+        var shares = new Money[count];
+        var larger = shares.AsSpan(0, (int)Math.Abs(left));
+
+        larger.Fill(FromMinorUnits(units + Math.Sign(left), CurrencyCode, decimals));
+        shares.AsSpan(larger.Length).Fill(FromMinorUnits(units, CurrencyCode, decimals));
+        return shares;
+    }
+
+    /// <summary>
+    /// Splits the amount in a ratio, into shares in whole minor units, such as cents, that add up to it. Each share is
+    /// less than one cent from its exact size.
+    /// </summary>
+    /// <param name="ratio">
+    /// The size of each share compared with the others, so 70 and 30 give the same shares as 0.7 and 0.3. They can be
+    /// amounts, such as the lines of an order that share a discount. A share of zero gets nothing.
+    /// </param>
+    /// <remarks>
+    /// Each exact share is cut to whole cents. The cents left over go one each to the shares that lost most, the earlier one
+    /// first if two lost the same. In the ratio 3 to 3 to 1, ten cents is 4, 4 and 2.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="ratio"/> has a negative number, or none that is more than zero.
+    /// </exception>
+    /// <inheritdoc cref="ToMinorUnits()" path="/exception"/>
+    public Money[] SplitByRatio(params ReadOnlySpan<decimal> ratio)
+    {
+        return SplitByRatio(ratio, GetMinorUnitDecimals(CurrencyCode));
+    }
+
+    /// <summary>
+    /// Splits the amount in a ratio, into shares that add up to it, in whole units of a given size. Each share is less than
+    /// one unit from its exact size.
+    /// </summary>
+    /// <param name="ratio">The size of each share compared with the others.</param>
+    /// <param name="decimals">The number of decimal digits in the unit, such as 2 for cents.</param>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="ratio"/> has a negative number, or none that is more than zero.
+    /// </exception>
+    /// <inheritdoc cref="SplitByRatio(ReadOnlySpan{decimal})" path="/remarks"/>
+    /// <inheritdoc cref="ToMinorUnits(byte)" path="/exception"/>
+    public Money[] SplitByRatio(ReadOnlySpan<decimal> ratio, byte decimals)
+    {
+        var units = LargestRemainder.Divide(ToMinorUnits(decimals), ratio);
+        var shares = new Money[units.Length];
+
+        for (var i = 0; i < shares.Length; i++)
+        {
+            shares[i] = FromMinorUnits(units[i], CurrencyCode, decimals);
+        }
+
+        return shares;
+    }
+
     private static byte GetMinorUnitDecimals(CurrencyCode currencyCode)
     {
         return (byte)CurrencyInfo.GetInfo(currencyCode).DecimalDigits;
