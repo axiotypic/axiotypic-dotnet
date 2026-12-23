@@ -32,29 +32,92 @@ public class ApiReferenceTests
     }
 
     [Fact]
-    public void ListsDocumentedMembersThatDocfxLeftOut()
+    public void ListsMembersThatDocfxLeftOutOrGaveNoSummary()
     {
         using var directory = new TemporaryDirectory();
-        var documentation = WriteDocumentation(directory, "T:A.B", "M:A.B.mean``1(System.Double[])", "M:A.B.rate(System.Double)");
+        var documentation = WriteDocumentation(
+            directory, "T:A.B", "T:A.C", "M:A.B.mean``1(System.Double[])", "M:A.B.rate(System.Double)", "M:A.B.sum", "M:A.B.last");
         const string Page = """
+            ### YamlMime:ManagedReference
             items:
             - uid: A.B
               commentId: T:A.B
+              summary: Text.
             - uid: A.B.mean(System.Double[])
               commentId: M:A.B.mean(System.Double[])
+              summary: Text.
             - uid: A.B.rate(System.Double)
               commentId: M:A.B.rate(System.Double)
+              summary: >-
+                Text.
+            - uid: A.B.sum
+              commentId: M:A.B.sum
+              syntax:
+                return:
+                  description: Text.
+            - uid: A.B.last
+              commentId: M:A.B.last
+              summary: ""
+            references:
+            - uid: A.C
+              commentId: T:A.C
+              summary: Text.
             """;
 
-        Assert.Equal(["M:A.B.mean``1(System.Double[])"], ApiReference.FindLostMembers(documentation, [Page]));
+        Assert.Equal(
+            ["T:A.C", "M:A.B.mean``1(System.Double[])", "M:A.B.sum", "M:A.B.last"],
+            ApiReference.FindLostMembers(documentation, [Page]));
     }
 
     [Fact]
-    public void ListsWarningsAndErrorsButNotInheritedParameters()
+    public void AcceptsAMemberWhoseCommentHasNoSummary()
+    {
+        using var directory = new TemporaryDirectory();
+        var documentation = directory.Write("Library.xml", """<doc><members><member name="T:A.B" /></members></doc>""");
+
+        Assert.Empty(ApiReference.FindLostMembers(documentation, ["items:\n- uid: A.B\n  commentId: T:A.B\n"]));
+    }
+
+    [Fact]
+    public void ListsReferencesToNamesThatDoNotExist()
+    {
+        using var directory = new TemporaryDirectory();
+        var other = WriteDocumentation(directory, "T:Axiotypic.Other");
+        const string Page = """
+            items:
+            - uid: Axiotypic.A`1
+              commentId: T:Axiotypic.A`1
+              summary: >-
+                <xref href="Axiotypic.A%601" data-throw-if-not-resolved="false"></xref>
+                <xref href="Axiotypic.Other" data-throw-if-not-resolved="false"></xref>
+                <xref href="Axiotypic.Hidden" data-throw-if-not-resolved="false"></xref>
+                <xref href="System.Missing" data-throw-if-not-resolved="false"></xref>
+                <xref href="Axiotypic.MissingType" data-throw-if-not-resolved="false"></xref>
+            - uid: Axiotypic.B
+              commentId: T:Axiotypic.B
+              summary: "<xref href=\"Axiotypic.MissingInQuotes\" data-throw-if-not-resolved=\"false\"></xref>"
+              seealso:
+              - linkId: Axiotypic.MissingFromList
+                commentId: T:Axiotypic.MissingFromList
+            references:
+            - uid: Axiotypic.MissingType
+              commentId: T:Axiotypic.MissingType
+            """;
+
+        Assert.Equal(
+            ["Axiotypic.MissingType", "Axiotypic.MissingInQuotes", "Axiotypic.MissingFromList"],
+            ApiReference.FindUnknownReferences([Page], [other], ["Axiotypic.Hidden"]));
+    }
+
+    [Fact]
+    public void ListsWarningsAndErrorsButAllowsEachInheritedParameterOnce()
     {
         const string Output = """
             Processing Axiotypic.Numerics
             warning: Duplicate parameter 'options' found in comments, the latter one is ignored.
+            warning: Duplicate parameter 'function' found in comments, the latter one is ignored.
+            warning: Duplicate parameter 'options' found in comments, the latter one is ignored.
+            warning: Duplicate parameter 'values' found in comments, the latter one is ignored.
             warning: InvalidAssemblyReference: Unable to resolve assembly reference A
             index.md(3,1): warning UidNotFound: Invalid cross reference "xref:A.C".
             error: No files are found.
@@ -63,6 +126,8 @@ public class ApiReferenceTests
 
         Assert.Equal(
             [
+                "warning: Duplicate parameter 'options' found in comments, the latter one is ignored.",
+                "warning: Duplicate parameter 'values' found in comments, the latter one is ignored.",
                 "warning: InvalidAssemblyReference: Unable to resolve assembly reference A",
                 "index.md(3,1): warning UidNotFound: Invalid cross reference \"xref:A.C\".",
                 "error: No files are found.",

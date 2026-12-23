@@ -20,6 +20,14 @@ string[] projects =
 ];
 string[] fsharpLibraries = ["Axiotypic.Numerics.FSharp"];
 
+// Comments on public converters name these internal types, which have no page.
+string[] internalTypes =
+[
+    "Axiotypic.Numerics.Serialization.SeriesJsonReader",
+    "Axiotypic.Numerics.Serialization.SeriesJsonWriter",
+    "Axiotypic.Numerics.Serialization.ValueLabelCollectionJsonWriter",
+];
+
 // CI maps [CallerFilePath] to /_/, so ask the SDK where this file is.
 var site = (string)AppContext.GetData("EntryPointFileDirectoryPath")!;
 var repository = Path.GetFullPath(Path.Combine(site, ".."));
@@ -61,9 +69,16 @@ try
     foreach (var library in fsharpLibraries)
     {
         Check(
-            $"docfx left out the documentation of these members of {library}",
+            $"docfx left out the documentation, or the summary, of these members of {library}",
             ApiReference.FindLostMembers(Path.Combine(assemblies, $"{library}.xml"), written));
     }
+
+    var documented = projects.Select(static project => Path.GetFileName(project)).ToHashSet(StringComparer.Ordinal);
+    var otherLibraries = Directory.GetFiles(assemblies, "Axiotypic.*.xml")
+        .Where(path => !documented.Contains(Path.GetFileNameWithoutExtension(path)));
+    Check(
+        "comments refer to names that do not exist",
+        ApiReference.FindUnknownReferences(written, otherLibraries, internalTypes));
 
     Check("docfx build", ApiReference.FindProblems(Run("docfx", "build", configuration)));
 }
