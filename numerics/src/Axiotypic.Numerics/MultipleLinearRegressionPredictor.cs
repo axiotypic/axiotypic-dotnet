@@ -20,6 +20,13 @@ public sealed class MultipleLinearRegressionPredictor
         _exponents = exponents;
     }
 
+    // The state that Predict reads, for saving. Coefficients are only a rounded summary of it.
+    internal LeastSquares.Estimates Estimates => _estimates;
+
+    internal double[] Origins => _origins;
+
+    internal int[] Exponents => _exponents;
+
     /// <summary>Whether the model includes a fitted intercept.</summary>
     public bool HasIntercept { get; }
 

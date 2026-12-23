@@ -53,9 +53,9 @@ internal static class GlobalTypes
     // System.ComponentModel
     public const string TypeConverter = "global::System.ComponentModel.TypeConverter";
 
-    private const string PrimitivesNamespace = "global::Axiotypic.Values.Primitives";
-    public const string AsciiString = $"{PrimitivesNamespace}.AsciiString";
-    public const string IConvertibleTo = $"{PrimitivesNamespace}.IConvertibleTo";
-    public const string ISpanSerializable = $"{PrimitivesNamespace}.ISpanSerializable";
-    public const string MemoryThresholds = $"{PrimitivesNamespace}.Runtime.Helpers.MemoryThresholds";
+    private const string CoreNamespace = "global::Axiotypic";
+    public const string AsciiString = $"{CoreNamespace}.AsciiString";
+    public const string IConvertibleTo = $"{CoreNamespace}.IConvertibleTo";
+    public const string ISpanSerializable = $"{CoreNamespace}.ISpanSerializable";
+    public const string MemoryThresholds = $"{CoreNamespace}.Runtime.Helpers.MemoryThresholds";
 }

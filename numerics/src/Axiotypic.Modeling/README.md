@@ -149,6 +149,60 @@ For an intercept alone use `new DesignMatrixBuilder(9).Intercept().Build()` and 
 on its schema. The tensor and row views borrow immutable storage. A writable destination must have the
 exact logical shape and separate storage for each entry.
 
+## Save and load a schema
+
+Save a schema to use the same columns in another program or on another day.
+
+```csharp
+using (var file = File.Create("model.schema"))
+{
+    schema.Save(file);
+}
+
+using var saved = File.OpenRead("model.schema");
+var loaded = DesignSchema.Load(saved);
+var later = loaded.Transform(frame); // The same bits as schema.Transform(frame)
+```
+
+F# uses the same methods.
+
+```fsharp
+let save (schema: DesignSchema) path =
+    use file = File.Create path
+    schema.Save file
+
+let load path =
+    use file = File.OpenRead path
+    DesignSchema.Load file
+```
+
+The file holds the input names and types, the centers and divisors, the category keys in order, the codings, the
+terms and the column names. The loaded schema is a new object. Bind coefficients to it again, because a coefficient
+vector belongs to the schema that made it. Unknown and missing keys behave as they did before.
+
+**Privacy.** The file has no training rows, and `schema.TrainingData` is `None`. That does not make it anonymous. Category
+keys can be names or student numbers, and a center can be the mean of the training values.
+
+**Types.** A numeric input can have any built-in integer type up to 64 bits, `Half`, `float`, `double` or `decimal`.
+Category keys can be text, `bool` or one of those integers. The types that allow missing values also work:
+`NaInt<T>`, `NaFloat<T>` for numeric inputs, and `NaValue<string>` and `NaValue<bool>` for keys. A schema with any
+other type cannot be saved.
+
+**Comparers.** `string` keys can use `StringComparer.Ordinal` or `StringComparer.OrdinalIgnoreCase`. Other keys,
+`NaValue<string>` included, use their default equality. A comparer that depends on a culture, or one of your own,
+cannot be saved. A `SortedSet<string>` with no stated comparer sorts by culture, so give it `StringComparer.Ordinal`.
+
+**Errors.** `Save` checks everything first. If it cannot save a schema it throws `NotSupportedException` and writes
+nothing. `Load` throws `FormatException` for a file that is damaged, cut short, from a newer version or too large.
+Each message starts with a fixed word, such as `UnsupportedComparer`, `UnknownVersion` or `Truncated`.
+
+**Limits.** Both methods take a `SavedFileLimits` from `Axiotypic.Numerics.Serialization`. By default a design can have
+100,000 columns and the readable part of a file can have 16 MiB. A program that loads files from other people can lower
+them. The checksum finds accidental damage. It does not show who wrote a file.
+
+[Rules for saved files](../../../docs/saved-files.md) describes the layout. The
+[saved schema tests](../../test/Axiotypic.Modeling.Tests/SavedSchemaTests.cs) show the exact text of version 1.
+
 ## Gaussian responses and offsets
 
 The nine training rows above can also carry real-valued observations. A fixed offset contributes to
@@ -273,9 +327,15 @@ schema and the column indices of reduced models even when a category disappears.
   all levels. Use it for at most one factor, without an intercept or interactions involving that factor.
   Two full sets each sum to one, and interacting a full set with another main effect reproduces that
   effect when summed. A fit still needs to check rank for dependencies in the observed data.
-- Treatment and sum coding leave out a column even when the formula has no intercept. `Gaussian(y).On(group)`
-  then fits a mean of zero for the reference level, and sum coding makes the level effects add to zero. R gives
-  the first factor all its levels in this case. Add `Intercept` or use `Coding.Indicators()` to estimate every level.
+- A model with no intercept needs a chosen coding for each category. `Gaussian(y).On(group)` is an error, and so is a
+  builder with a category and no `Intercept()`. The message names each category and lists the changes that work.
+  Add `Intercept` or use `Coding.Indicators()` to estimate every level. If one category uses `Coding.Indicators()`,
+  the others need no choice. `Coding.Treatment("A")` holds level A at zero, and `Coding.Sum()` makes the level effects
+  add to zero. R has no such error. It gives the first factor all its levels. The rule applies when you build a model.
+  It does not apply to `spec.Without(intercept)` or to a schema that you load.
+- Do not compare R² from a model with no intercept with R² from a model with one. Without an intercept, R² measures
+  variation about zero and not about the mean. For the outcomes 10, 11 (A), 12, 13 (B) and 14, 15 (C), both models
+  give the fitted values 10.5, 12.5 and 14.5. R² is 0.998 without an intercept and 0.914 with one, as in R.
 - Missing input values retain their row and appear in `design.Missing`. Learning a center or scale requires
   complete training values and a finite result. With fixed transforms, a missing numeric observation
   affects only its own row. A missing category gives

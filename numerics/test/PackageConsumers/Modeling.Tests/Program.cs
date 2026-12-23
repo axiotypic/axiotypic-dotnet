@@ -1,0 +1,116 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System;
+using System.Linq;
+using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
+
+// The predictions may differ from the closed form by rounding only. The other checks are exact.
+const double Tolerance = 1e-12;
+
+int[] successCounts = [2, 3, 4, 3, 5, 7, 4, 6, 8];
+int[] trialCounts = [10, 10, 10, 10, 10, 10, 10, 10, 10];
+var age = Series.Create([8d, 10, 12, 8, 10, 12, 8, 10, 12], name: "age");
+var group = Series.Create(["A", "A", "A", "B", "B", "B", "C", "C", "C"], name: "group",
+    categories: new CategorySet<string>(["C", "A", "B"]));
+var successes = Series.Create(successCounts, name: "successes");
+var trials = Series.Create(trialCounts, name: "trials");
+
+// A is the reference group. Each row is the intercept, age, B, C, age in B and age in C.
+string[] names = ["Intercept", "age", "group[B]", "group[C]", "age:group[B]", "age:group[C]"];
+double[][] matrix =
+[
+    [1, 8, 0, 0, 0, 0], [1, 10, 0, 0, 0, 0], [1, 12, 0, 0, 0, 0],
+    [1, 8, 1, 0, 8, 0], [1, 10, 1, 0, 10, 0], [1, 12, 1, 0, 12, 0],
+    [1, 8, 0, 1, 0, 8], [1, 10, 0, 1, 0, 10], [1, 12, 0, 1, 0, 12],
+];
+
+// These coefficients give the log odds below, row by row, with no rounding.
+double[] crossedBeta = [-2.5, 0.25, -4, 2, 0.5, -0.25];
+double[] crossedLogOdds = [-0.5, 0, 0.5, -0.5, 1, 2.5, -0.5, -0.5, -0.5];
+double[] additiveBeta = [-2.5, 0.25, 1, -0.5];
+double[] additiveLogOdds = [-0.5, 0, 0.5, 0.5, 1, 1.5, -1, -0.5, 0];
+
+var ageTerm = Formula.Continuous<double>("age");
+var groupTerm = Formula.Categorical<string>("group");
+var counts = Formula.Binomial("successes", "trials");
+DataFrame observations = [age, group, successes, trials];
+
+var crossed = Binomial(successes, trials).On(Intercept + (age * group), Link.Logit);
+Check("series operators", crossed, 6, crossedBeta, crossedLogOdds);
+Check("series Cross", Binomial(successes, trials).On(Intercept + Cross(age, group), Link.Logit),
+    6, crossedBeta, crossedLogOdds);
+Check("series Effect", Binomial(successes, trials).On(Intercept + (Effect(age) * Effect(group)), Link.Logit),
+    6, crossedBeta, crossedLogOdds);
+Check("builder", Build(interaction: true), 6, crossedBeta, crossedLogOdds);
+Check("frame formula", counts.On(Formula.Intercept + (ageTerm * groupTerm), Link.Logit).Bind(observations),
+    6, crossedBeta, crossedLogOdds);
+
+// Arrays carry no names or categories, so the builder takes both.
+var arrays = new DesignMatrixBuilder().Intercept()
+    .Continuous("age", [8d, 10, 12, 8, 10, 12, 8, 10, 12])
+    .Categorical("group", ["A", "A", "A", "B", "B", "B", "C", "C", "C"], levels: ["A", "B", "C"])
+    .Interaction("age", "group").Build();
+Check("builder from arrays", new RegressionSpec(arrays, Response.Binomial(successCounts, trialCounts), Link.Logit),
+    6, crossedBeta, crossedLogOdds);
+
+var readAge = ReadOnlySeries.Create([8d, 10, 12, 8, 10, 12, 8, 10, 12], name: "age");
+var readGroup = ReadOnlySeries.Create(["A", "A", "A", "B", "B", "B", "C", "C", "C"], name: "group",
+    categories: ReadOnlyCategorySet.Create<string>(["C", "A", "B"]));
+Check("read-only series", Binomial(successes, trials).On(Intercept + (readAge * readGroup), Link.Logit),
+    6, crossedBeta, crossedLogOdds);
+
+Check("additive series", Binomial(successes, trials).On(Intercept + age + group, Link.Logit),
+    4, additiveBeta, additiveLogOdds);
+Check("additive builder", Build(interaction: false), 4, additiveBeta, additiveLogOdds);
+Check("additive frame formula", counts.On(Formula.Intercept + ageTerm + groupTerm, Link.Logit).Bind(observations),
+    4, additiveBeta, additiveLogOdds);
+Check("interaction removed", crossed.Without(crossed.Design.Schema.Interaction("age", "group")),
+    4, additiveBeta, additiveLogOdds);
+
+RegressionSpec Build(bool interaction)
+{
+    var builder = new DesignMatrixBuilder().Intercept().Continuous(age).Categorical(group);
+    if (interaction)
+    {
+        builder.Interaction(age, group);
+    }
+
+    return new RegressionSpec(builder.Build(), Response.Binomial(successes, trials), Link.Logit);
+}
+
+// The additive model has the first four columns of the crossed one.
+void Check(string label, RegressionSpec spec, int columns, double[] beta, double[] logOdds)
+{
+    var design = spec.Design;
+    var found = design.Schema.Columns.Select(column => column.DisplayName).ToArray();
+    Require(found.SequenceEqual(names[..columns]), $"{label}: found the columns {string.Join(", ", found)}.");
+    Require(design.RowCount == matrix.Length, $"{label}: found {design.RowCount} rows.");
+    for (var row = 0; row < matrix.Length; row++)
+    {
+        Require(design.RowSpan(row).SequenceEqual(matrix[row].AsSpan(0, columns)), $"{label}: row {row} differs.");
+    }
+
+    Require(spec.Link == Link.Logit && spec.Response is BinomialResponse response &&
+        response.Successes.SequenceEqual(successCounts) && response.Trials.SequenceEqual(trialCounts),
+        $"{label}: the link or the counts differ.");
+
+    var means = spec.PredictMean(design.Schema.BindCoefficients(beta));
+    Require(means.Length == logOdds.Length, $"{label}: found {means.Length} predictions.");
+    for (var row = 0; row < means.Length; row++)
+    {
+        var expected = 1 / (1 + Math.Exp(-logOdds[row]));
+        Require(Math.Abs(means[row] - expected) <= Tolerance,
+            $"{label}: expected the prediction {expected:R} in row {row}, found {means[row]:R}.");
+    }
+}
+
+static void Require(bool condition, string message)
+{
+    if (!condition)
+    {
+        throw new InvalidOperationException(message);
+    }
+}

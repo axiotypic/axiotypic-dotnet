@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Values.Primitives;
 
 namespace Axiotypic.Values;
 
@@ -24,7 +23,7 @@ public abstract class ValueAttribute : Attribute
 
     /// <summary>
     /// Defines whether to emit an <c>AsAsciiString()</c> method and an implicit conversion to
-    /// <c>Axiotypic.Values.Primitives.AsciiString</c> that return the inner value. The inner value type must convert to
+    /// <c>Axiotypic.AsciiString</c> that return the inner value. The inner value type must convert to
     /// <c>AsciiString</c>, as <c>Axiotypic.Values.Identifier</c> does. When the inner type is already
     /// <c>AsciiString</c>, <see cref="ImplicitDowncast"/> controls that conversion. Defaults to <see langword="false"/>.
     /// </summary>

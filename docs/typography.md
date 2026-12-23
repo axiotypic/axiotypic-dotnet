@@ -280,6 +280,7 @@ Use a small authored test font with known metrics plus redistributable real face
 provenance, licenses and checksums. Review rights for redistribution, embedding and outline export
 separately. Supply test data with the tests. No build-time download, installed font or external
 shaper should be required. Check or regenerate the recorded HarfBuzz runs with the
-[uv-locked script](typography-reference/shape.py), outside the build. Benchmark font load, first line,
+[uv-locked script](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shape.py),
+outside the build. Benchmark font load, first line,
 warm repeated labels, mixed runs, fallback and contour access separately. Test identical outcomes across both language consumers,
 concurrent reads and trimmed publication.

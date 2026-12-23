@@ -6,7 +6,6 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Axiotypic.Values.Primitives;
 using Axiotypic.Values.TestValues;
 using Axiotypic.Values.Text.Json.Serialization;
 using Axiotypic.Values.Units;

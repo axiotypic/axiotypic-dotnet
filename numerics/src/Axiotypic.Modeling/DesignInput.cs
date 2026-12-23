@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Text.Json;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Modeling;
@@ -29,7 +30,10 @@ public abstract class DesignInput
     internal abstract double Encode(double value, int column);
     internal virtual string Label(int column) => Name;
     internal virtual bool UsesIndicators => false;
+    internal virtual bool UsesDefaultCoding => false;
     internal virtual bool SameTransform(DesignInput other) => ReferenceEquals(this, other);
+    internal abstract void CheckSaved();
+    internal abstract void Write(Utf8JsonWriter writer);
 }
 
 /// <summary>A numeric input with the center and divisor fixed at training time.</summary>
@@ -68,6 +72,8 @@ public sealed class ContinuousInput<T> : DesignInput where T : struct, INumberBa
         other is ContinuousInput<T> numeric && Center == numeric.Center && Divisor == numeric.Divisor;
     internal override double[] Read(IReadOnlyDataFrame frame) =>
         NumericInput.Copy(Name, frame.RequireUniqueSeries<T>(Name));
+    internal override void CheckSaved() => _ = SavedNumberType.Of<T>(Name);
+    internal override void Write(Utf8JsonWriter writer) => SavedNumberType.Of<T>(Name).Write(writer, this);
 
     internal override double Encode(double value, int column)
     {
@@ -89,6 +95,7 @@ public sealed class CategoricalInput<T> : DesignInput where T : notnull, IEquata
 
         Levels = levels;
         Kind = coding.Kind;
+        UsesDefaultCoding = coding.IsDefault;
         if (Kind == CodingKind.Treatment)
         {
             ReferenceIndex = coding.Reference is null ? 0
@@ -109,6 +116,7 @@ public sealed class CategoricalInput<T> : DesignInput where T : notnull, IEquata
 
     internal override TermKind TermKind => TermKind.Categorical;
     internal override bool UsesIndicators => Kind == CodingKind.Indicators;
+    internal override bool UsesDefaultCoding { get; }
 
     internal override double[] Read(IReadOnlyDataFrame frame) =>
         Snapshot(frame.RequireUniqueSeries<T>(Name).AsReadOnlySpan());
@@ -118,6 +126,9 @@ public sealed class CategoricalInput<T> : DesignInput where T : notnull, IEquata
         var index = Levels.IndexOf(groups.KeyAt<T>(row));
         return index >= 0 ? index : throw new ArgumentException($"Unknown level of '{Name}' at row {row}.");
     }
+
+    internal override void CheckSaved() => SavedKeyType.Check(Name, Levels);
+    internal override void Write(Utf8JsonWriter writer) => SavedKeyType.Of<T>(Name).Write(writer, this);
 
     internal double[] Snapshot(ReadOnlySpan<T> values)
     {

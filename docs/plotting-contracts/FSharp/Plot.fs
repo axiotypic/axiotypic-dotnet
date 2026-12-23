@@ -7,20 +7,18 @@ namespace Axiotypic.Plot.FSharp
 open System
 open System.Collections.Immutable
 open System.Numerics.Tensors
+open Axiotypic
 open Axiotypic.Drawing
 open Axiotypic.Numerics
 open Axiotypic.Plot
 open Axiotypic.Typography
 
+/// The functions that the real module does not have yet. F# reads both modules as one.
 module Column =
-    let ofArray (values: 'T[]) : Column<'T> = Column.Copy(ReadOnlySpan<'T>(values))
-
-    let ofImmutableArray (values: ImmutableArray<'T>) : Column<'T> = Column.Share values
-
-    let ofTensor (values: inref<ReadOnlyTensorSpan<'T>>) : Column<'T> = Column.FromTensor &values
+    let ofTensor (values: inref<ReadOnlyTensorSpan<'T>>) : Column<'T> = ColumnStubs.FromTensor &values
 
     let ofValueOptions (values: 'T voption[]) : Column<'T> =
-        Column.FromNullable(ReadOnlySpan(Array.map ValueOption.toNullable values))
+        ColumnStubs.FromNullable(ReadOnlySpan(Array.map ValueOption.toNullable values))
 
 module Source =
     let ofFrame (frame: IReadOnlyDataFrame) : Source = Source.FromFrame frame

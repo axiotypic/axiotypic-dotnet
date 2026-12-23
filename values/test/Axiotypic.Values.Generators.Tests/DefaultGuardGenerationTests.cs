@@ -91,7 +91,7 @@ public sealed class DefaultGuardGenerationTests : ValueTypeGenerationTests
 
     // An identifier with the AsciiString conversion and UTF-8 formatting, which reach the field by other paths.
     private const string AsciiIdentifierSource = """
-        using Axiotypic.Values.Primitives;
+        using Axiotypic;
         using Axiotypic.Values;
 
         namespace Guards;

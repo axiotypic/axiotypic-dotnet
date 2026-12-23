@@ -43,10 +43,10 @@ static Axiotypic.Values.EntityFrameworkCore.AlphaCodeToStringConverter.FromStore
 static Axiotypic.Values.EntityFrameworkCore.AlphaCodeToStringConverter.ToStore(Axiotypic.Values.AlphaCode value) -> string!
 static Axiotypic.Values.EntityFrameworkCore.AlphaNumericCodeToStringConverter.FromStore(string! value) -> Axiotypic.Values.AlphaNumericCode
 static Axiotypic.Values.EntityFrameworkCore.AlphaNumericCodeToStringConverter.ToStore(Axiotypic.Values.AlphaNumericCode value) -> string!
-static Axiotypic.Values.EntityFrameworkCore.BinaryValueToBase64StringConverter.FromStore(string! value) -> Axiotypic.Values.Primitives.BinaryValue
-static Axiotypic.Values.EntityFrameworkCore.BinaryValueToBase64StringConverter.ToStore(Axiotypic.Values.Primitives.BinaryValue value) -> string!
-static Axiotypic.Values.EntityFrameworkCore.BinaryValueToByteArrayConverter.FromStore(byte[]! value) -> Axiotypic.Values.Primitives.BinaryValue
-static Axiotypic.Values.EntityFrameworkCore.BinaryValueToByteArrayConverter.ToStore(Axiotypic.Values.Primitives.BinaryValue value) -> byte[]!
+static Axiotypic.Values.EntityFrameworkCore.BinaryValueToBase64StringConverter.FromStore(string! value) -> Axiotypic.BinaryValue
+static Axiotypic.Values.EntityFrameworkCore.BinaryValueToBase64StringConverter.ToStore(Axiotypic.BinaryValue value) -> string!
+static Axiotypic.Values.EntityFrameworkCore.BinaryValueToByteArrayConverter.FromStore(byte[]! value) -> Axiotypic.BinaryValue
+static Axiotypic.Values.EntityFrameworkCore.BinaryValueToByteArrayConverter.ToStore(Axiotypic.BinaryValue value) -> byte[]!
 static Axiotypic.Values.EntityFrameworkCore.CodeToStringConverter.FromStore(string! value) -> Axiotypic.Values.Code
 static Axiotypic.Values.EntityFrameworkCore.CodeToStringConverter.ToStore(Axiotypic.Values.Code value) -> string!
 static Axiotypic.Values.EntityFrameworkCore.DateMonthOnlyToDateOnlyConverter.FromStore(System.DateOnly value) -> Axiotypic.Values.DateMonthOnly

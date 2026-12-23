@@ -41,9 +41,13 @@ public sealed class GaussianSeries
 
     /// <summary>Snapshots responses and predictors, including the training transformations.</summary>
     /// <remarks>
-    /// Without <see cref="SeriesFormula.Intercept"/>, a treatment-coded factor still has no coefficient for its
-    /// reference level, which fixes that level at zero. Use <see cref="Coding.Indicators"/> to estimate every level.
+    /// Without <see cref="SeriesFormula.Intercept"/>, each category needs a chosen <see cref="Coding"/>, unless one
+    /// category uses <see cref="Coding.Indicators"/> to estimate every level. Treatment coding then fixes the
+    /// reference level at zero, and sum coding makes the level effects add to zero.
     /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The terms are not valid together, or there is no intercept and a category has no chosen coding.
+    /// </exception>
     public RegressionSpec On(SeriesTerms terms, Link link = Link.Identity, Offset? offset = null)
     {
         ArgumentNullException.ThrowIfNull(terms);
@@ -52,10 +56,12 @@ public sealed class GaussianSeries
 
     /// <summary>Binds a single predictor without an intercept.</summary>
     /// <remarks>
-    /// The reference level of a categorical series is fixed at zero. To estimate every level, add
-    /// <see cref="SeriesFormula.Intercept"/> or use <see cref="Coding.Indicators"/>. To add an offset, wrap the
-    /// series in <see cref="SeriesFormula.Effect{T}"/>.
+    /// Use this for a numeric series. A categorical series is an error here, because it has no intercept and no chosen
+    /// coding. Add <see cref="SeriesFormula.Intercept"/>, or choose a coding with
+    /// <see cref="SeriesFormula.Categorical{T}"/>. To add an offset, wrap the series in
+    /// <see cref="SeriesFormula.Effect{T}"/>.
     /// </remarks>
+    /// <exception cref="ArgumentException">The series is categorical, or it is not numeric.</exception>
     public RegressionSpec On<T>(IReadOnlySeries<T> series) where T : notnull, IEquatable<T> =>
         On(SeriesFormula.Effect(series));
 }
@@ -69,9 +75,13 @@ public sealed class BinomialSeries
 
     /// <summary>Snapshots the counts, design and optional log-odds offsets.</summary>
     /// <remarks>
-    /// Without <see cref="SeriesFormula.Intercept"/>, a treatment-coded factor still has no coefficient for its
-    /// reference level, which fixes that level at zero. Use <see cref="Coding.Indicators"/> to estimate every level.
+    /// Without <see cref="SeriesFormula.Intercept"/>, each category needs a chosen <see cref="Coding"/>, unless one
+    /// category uses <see cref="Coding.Indicators"/> to estimate every level. Treatment coding then fixes the
+    /// reference level at zero, and sum coding makes the level effects add to zero.
     /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The terms are not valid together, or there is no intercept and a category has no chosen coding.
+    /// </exception>
     public RegressionSpec On(SeriesTerms terms, Link link = Link.Logit, Offset? offset = null)
     {
         ArgumentNullException.ThrowIfNull(terms);
@@ -80,10 +90,12 @@ public sealed class BinomialSeries
 
     /// <summary>Binds a single predictor without an intercept.</summary>
     /// <remarks>
-    /// The reference level of a categorical series is fixed at zero. To estimate every level, add
-    /// <see cref="SeriesFormula.Intercept"/> or use <see cref="Coding.Indicators"/>. To add an offset, wrap the
-    /// series in <see cref="SeriesFormula.Effect{T}"/>.
+    /// Use this for a numeric series. A categorical series is an error here, because it has no intercept and no chosen
+    /// coding. Add <see cref="SeriesFormula.Intercept"/>, or choose a coding with
+    /// <see cref="SeriesFormula.Categorical{T}"/>. To add an offset, wrap the series in
+    /// <see cref="SeriesFormula.Effect{T}"/>.
     /// </remarks>
+    /// <exception cref="ArgumentException">The series is categorical, or it is not numeric.</exception>
     public RegressionSpec On<T>(IReadOnlySeries<T> series) where T : notnull, IEquatable<T> =>
         On(SeriesFormula.Effect(series));
 }
@@ -97,9 +109,13 @@ public sealed class PoissonSeries
 
     /// <summary>Snapshots the counts, design and optional log offsets.</summary>
     /// <remarks>
-    /// Without <see cref="SeriesFormula.Intercept"/>, a treatment-coded factor still has no coefficient for its
-    /// reference level, which fixes that level at zero. Use <see cref="Coding.Indicators"/> to estimate every level.
+    /// Without <see cref="SeriesFormula.Intercept"/>, each category needs a chosen <see cref="Coding"/>, unless one
+    /// category uses <see cref="Coding.Indicators"/> to estimate every level. Treatment coding then fixes the
+    /// reference level at zero, and sum coding makes the level effects add to zero.
     /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The terms are not valid together, or there is no intercept and a category has no chosen coding.
+    /// </exception>
     public RegressionSpec On(SeriesTerms terms, Link link = Link.Log, Offset? offset = null)
     {
         ArgumentNullException.ThrowIfNull(terms);
@@ -108,10 +124,12 @@ public sealed class PoissonSeries
 
     /// <summary>Binds a single predictor without an intercept.</summary>
     /// <remarks>
-    /// The reference level of a categorical series is fixed at zero. To estimate every level, add
-    /// <see cref="SeriesFormula.Intercept"/> or use <see cref="Coding.Indicators"/>. To add an offset, wrap the
-    /// series in <see cref="SeriesFormula.Effect{T}"/>.
+    /// Use this for a numeric series. A categorical series is an error here, because it has no intercept and no chosen
+    /// coding. Add <see cref="SeriesFormula.Intercept"/>, or choose a coding with
+    /// <see cref="SeriesFormula.Categorical{T}"/>. To add an offset, wrap the series in
+    /// <see cref="SeriesFormula.Effect{T}"/>.
     /// </remarks>
+    /// <exception cref="ArgumentException">The series is categorical, or it is not numeric.</exception>
     public RegressionSpec On<T>(IReadOnlySeries<T> series) where T : notnull, IEquatable<T> =>
         On(SeriesFormula.Effect(series));
 }

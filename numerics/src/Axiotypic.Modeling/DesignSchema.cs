@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Modeling;
 
@@ -84,7 +85,8 @@ public sealed class DesignSchema
     private readonly int[] _starts;
     private readonly List<(int Index, int Left, int Right)> _products = [];
 
-    internal DesignSchema(DesignInput[] inputs, bool intercept, List<(int Left, int Right)> terms)
+    // Building a label from a key can depend on the culture, so a schema that is loaded or reduced supplies its names.
+    internal DesignSchema(DesignInput[] inputs, bool intercept, List<(int Left, int Right)> terms, string[]? names = null)
     {
         Inputs = Array.AsReadOnly(inputs);
         _starts = new int[inputs.Length];
@@ -92,7 +94,7 @@ public sealed class DesignSchema
         var assignments = new List<Term>();
         if (intercept)
         {
-            columns.Add(new(this, 0, 0, Array.Empty<ColumnComponent>(), "Intercept"));
+            columns.Add(new(this, 0, 0, Array.Empty<ColumnComponent>(), names?[0] ?? "Intercept"));
             assignments.Add(
                 new(this, 0, TermKind.Intercept, "Intercept", Array.Empty<DesignInput>(), Array.AsReadOnly<int>([0])));
         }
@@ -120,7 +122,7 @@ public sealed class DesignSchema
                 for (var j = 0; j < a.ColumnCount; j++)
                 {
                     var components = Array.AsReadOnly<ColumnComponent>([new(a, j)]);
-                    columns.Add(new(this, columns.Count, id, components, a.Label(j)));
+                    columns.Add(new(this, columns.Count, id, components, names?[columns.Count] ?? a.Label(j)));
                 }
 
                 assignments.Add(
@@ -136,7 +138,8 @@ public sealed class DesignSchema
                     {
                         var components = Array.AsReadOnly<ColumnComponent>([new(a, j), new(b, k)]);
                         _products.Add((columns.Count, _starts[left] + j, _starts[right] + k));
-                        columns.Add(new(this, columns.Count, id, components, $"{a.Label(j)}:{b.Label(k)}"));
+                        columns.Add(new(this, columns.Count, id, components,
+                            names?[columns.Count] ?? $"{a.Label(j)}:{b.Label(k)}"));
                     }
                 }
 
@@ -160,6 +163,30 @@ public sealed class DesignSchema
     public IReadOnlyList<DesignColumn> Columns { get; }
     /// <summary>Gets the number of coefficients.</summary>
     public int ColumnCount => Columns.Count;
+
+    /// <summary>Gets what a saved schema keeps from the training rows, which is always <see cref="SavedTrainingData.None"/>.</summary>
+    /// <remarks>The category keys and the learned centers and divisors come from those rows, and a key can name a person.</remarks>
+    public SavedTrainingData TrainingData { get; } = SavedTrainingData.None;
+
+    /// <summary>Writes this schema to a stream as one complete file, and leaves the stream open.</summary>
+    /// <param name="destination">Receives nothing if the schema cannot be saved.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="NotSupportedException">An input type or a comparer has no saved form, or the file exceeds a limit.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        SchemaFormat.Save(destination, new ModelSchema(this), limits ?? SavedFileLimits.Default);
+
+    /// <summary>Reads one saved schema to the end of a stream, and leaves the stream open.</summary>
+    /// <remarks>The new schema transforms rows exactly as the original did. It is a separate schema, so bind coefficients to it again.</remarks>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="FormatException">The file is damaged, has an unknown format or version, or exceeds a limit.</exception>
+    public static DesignSchema Load(Stream source, SavedFileLimits? limits = null)
+    {
+        var model = SchemaFormat.Load(source, limits ?? SavedFileLimits.Default);
+        return model.Population is { } schema && model.Groups.Count == 0
+            ? schema
+            : throw SavedFileError.Load(SavedFileError.UnsupportedContent, "The file has groups, or no population columns.");
+    }
 
     /// <summary>Copies a finite coefficient vector in the column order of this schema.</summary>
     public CoefficientVector BindCoefficients(ReadOnlySpan<double> values) => new(this, values);
@@ -205,7 +232,7 @@ public sealed class DesignSchema
         }
 
         retained = Columns.Where(column => column.TermId != term.Id).Select(column => column.Index).ToArray();
-        return new DesignSchema(inputs, intercept, terms);
+        return new DesignSchema(inputs, intercept, terms, Array.ConvertAll(retained, i => Columns[i].DisplayName));
     }
 
     /// <summary>Looks up a main effect by its literal input name.</summary>

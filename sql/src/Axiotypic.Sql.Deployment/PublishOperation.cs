@@ -113,9 +113,9 @@ internal sealed class PublishOperation(
         {
             result = await sqlPackage.PublishAsync(dacpac.Path, profile.Path, target, overrides, Path.Combine(output, PublishLogFile), cancellationToken).ConfigureAwait(false);
         }
-        catch
+        catch (Exception exception)
         {
-            _unrecorded = await TryRecordAsync(skipped).ConfigureAwait(false);
+            _unrecorded = await RecordAfterFailureAsync(skipped, exception).ConfigureAwait(false);
             throw;
         }
 
@@ -181,6 +181,14 @@ internal sealed class PublishOperation(
             return [.. steps.Select(step => step.Id).Where(id => !journaled.Rows.ContainsKey(id))];
         }
     }
+
+    // While sqlpackage may still be running, it can yet create the journal. The statement does nothing before that, and gives
+    // no error, so the steps would look recorded.
+    internal async Task<string> RecordAfterFailureAsync(SkippedSteps skipped, Exception failure) =>
+        !SqlPackage.MayStillRun(failure) ? await TryRecordAsync(skipped).ConfigureAwait(false)
+        : skipped.InsertStatements() is { Length: > 0 } statement
+            ? $" The pre-deployment steps that the publish skipped are not recorded yet. Once it has ended, and before anything writes to the database, run this on it: {statement}"
+        : "";
 
     // A publish that failed can have created the journal, and its other scripts can have written rows. So the steps that it
     // skipped are recorded all the same. Returns what to add to the failure when they could not be, whatever the reason:

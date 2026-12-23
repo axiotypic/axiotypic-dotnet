@@ -63,7 +63,7 @@ public sealed class FormulaTests
         var scores = Series.Create([1d, 2], name: "y");
         var groups = Series.Create(["A", "B"], name: "group");
         DataFrame frame = [scores, groups];
-        var formula = Formula.Gaussian("y").On(Formula.Categorical<string>("group"));
+        var formula = Formula.Gaussian("y").On(Formula.Categorical<string>("group", Coding.Treatment("A")));
         var named = Assert.Throws<ArgumentException>(() => formula.Bind(frame));
         var direct = Assert.Throws<ArgumentException>(() => Gaussian(scores).On(Categorical(groups)));
         Assert.Equal(named.Message, direct.Message);
@@ -144,7 +144,7 @@ public sealed class FormulaTests
     {
         var a = Formula.Continuous<double>("a");
         var b = Formula.Continuous<int>("b");
-        var g = Formula.Categorical<string>("g", levels: ["A", "B", "C"]);
+        var g = Formula.Categorical<string>("g", Coding.Treatment("A"), ["A", "B", "C"]);
         var terms = Formula.Interaction(g, b) + (a * g) + b + (b * g);
         ReadOnlyDataFrame frame =
         [
@@ -211,18 +211,18 @@ public sealed class FormulaTests
     {
         var response = Formula.Gaussian("y");
         string[] levels = ["B", "A"];
-        var x = Formula.Categorical("g", levels: levels);
-        var recipe = response.On(x + Formula.Categorical<string>("g", levels: ["B", "A"]));
+        var x = Formula.Categorical("g", Coding.Treatment("B"), levels);
+        var recipe = response.On(x + Formula.Categorical<string>("g", Coding.Treatment("B"), ["B", "A"]));
         levels[0] = "changed";
         ReadOnlyDataFrame data = [ReadOnlySeries.Create(["A"], name: "g"), ReadOnlySeries.Create([1d], name: "y")];
         Assert.Equal([1], recipe.Bind(data).Design.RowSpan(0).ToArray());
-        Assert.Throws<ArgumentException>(() => response.On(x + Formula.Categorical<string>("g", levels: ["A", "B"])));
+        Assert.Throws<ArgumentException>(() => response.On(x + Formula.Categorical<string>("g", Coding.Treatment("B"), ["A", "B"])));
         Assert.Throws<ArgumentException>(() => response.On(x + Formula.Categorical<string>("g", Coding.Sum())));
         var a = Formula.Continuous<double>("a");
         Assert.Throws<ArgumentException>(() => response.On(a + Formula.Continuous<double>("a", Center.Mean)));
         Assert.Throws<ArgumentException>(() => response.On(a + Formula.Continuous<double>("a", scale: Scale.By(2))));
         Assert.Throws<ArgumentException>(() => response.On(a + Formula.Continuous<int>("a")));
-        Assert.Throws<ArgumentException>(() => response.On(a + Formula.Categorical<double>("a")));
+        Assert.Throws<ArgumentException>(() => response.On(a + Formula.Categorical<double>("a", Coding.Sum())));
         Assert.Throws<ArgumentException>(() => response.On(a, (Link)99));
         Assert.Throws<ArgumentException>(() => response.On(a).Bind(data));
         Assert.Throws<ArgumentException>(() => response.On(Formula.Continuous<int>("g")).Bind(data));
@@ -256,7 +256,7 @@ public sealed class FormulaTests
         var codes = Series.Create([7, 3], name: "x", categories: CategorySet.CreateOrdered<int>(7, 5, 3));
         var spec = y.On(Intercept + codes);
         Assert.Equal([1, 0, 1], spec.Design.RowSpan(1).ToArray());
-        Assert.Throws<ArgumentException>(() => y.On(codes + Series.Create([7, 3], name: "x")));
+        Assert.Throws<ArgumentException>(() => y.On(Intercept + codes + Series.Create([7, 3], name: "x")));
         Assert.Throws<ArgumentException>(() => y.On(Series.Create([1], name: "age")));
         Assert.Throws<ArgumentException>(() => y.On(Series.Create([1, 2])));
         Assert.Throws<ArgumentException>(() => y.On(Series.Create(["A", "B"], name: "label")));

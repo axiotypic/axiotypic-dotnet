@@ -1,0 +1,56 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System;
+using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Regression;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
+
+// Every expected value is an exact fraction near 1, so this absolute tolerance allows for rounding only.
+const double Tolerance = 1e-12;
+
+// The shared Gaussian test in docs/statistical-modelling-plan.md.
+var x = Series.Create([-1d, 0, 1], name: "x");
+var y = Series.Create([1d, 4, 4], name: "y");
+DataFrame observations = [x, y];
+ReadOnlyDataFrame future = [ReadOnlySeries.Create([2d], name: "x")];
+
+var design = new DesignMatrixBuilder().Intercept().Continuous(x).Build();
+Check("builder", new RegressionSpec(design, Response.Gaussian(y), Link.Identity));
+Check("series formula", Gaussian(y).On(Intercept + x, Link.Identity));
+Check("frame formula", Formula.Gaussian("y")
+    .On(Formula.Intercept + Formula.Continuous<double>("x"), Link.Identity).Bind(observations));
+
+void Check(string label, RegressionSpec spec)
+{
+    var schema = spec.Design.Schema;
+    var rows = schema.Transform(future);
+    Near(label, "prediction at 2 for the coefficients 1 and 2", 5,
+        spec.PredictMean(rows, schema.BindCoefficients([1, 2]))[0]);
+
+    var fit = GeneralizedLinearModel.FitGaussian(spec);
+    if (fit.Status != FitStatus.Success || fit.Coefficients.Length != 2 || fit.DegreesOfFreedom != 1)
+    {
+        throw new InvalidOperationException($"{label}: found the status {fit.Status}, {fit.Coefficients.Length} " +
+            $"coefficients and {fit.DegreesOfFreedom} residual degrees of freedom.");
+    }
+
+    Near(label, "intercept", 3, fit.Coefficients[0]);
+    Near(label, "slope", 1.5, fit.Coefficients[1]);
+    Near(label, "residual sum of squares", 1.5, fit.ResidualSumOfSquares);
+    Near(label, "intercept variance", 0.5, fit.Covariance[0, 0]);
+    Near(label, "slope variance", 0.75, fit.Covariance[1, 1]);
+    Near(label, "covariance of intercept and slope", 0, fit.Covariance[0, 1]);
+    Near(label, "covariance of slope and intercept", 0, fit.Covariance[1, 0]);
+    Near(label, "fitted mean at 2", 6, fit.PredictMean(rows)[0]);
+}
+
+static void Near(string label, string name, double expected, double actual)
+{
+    // The comparison is false for NaN, so NaN fails too.
+    if (!(Math.Abs(actual - expected) <= Tolerance))
+    {
+        throw new InvalidOperationException($"{label}: expected the {name} to be {expected:R}, found {actual:R}.");
+    }
+}

@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.Json.Serialization;
 using Axiotypic.Collections.Generic;
 using Axiotypic.Globalization;
-using Axiotypic.Values.Primitives.Hashing;
+using Axiotypic.Hashing;
 
 namespace Axiotypic.Language.Annotations;
 

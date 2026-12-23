@@ -226,7 +226,7 @@ public sealed class VaryingTests
             (Formula.Intercept | Formula.Group<int>("y"))));
         var groups = GroupIndex.Create(g);
         Assert.Throws<ArgumentException>(() => spec.WithVarying(groups, new DesignMatrixBuilder(1).Intercept().Build()));
-        Assert.Throws<ArgumentException>(() => spec.WithVarying(groups, new DesignMatrixBuilder().Categorical(g).Build()));
+        Assert.Throws<ArgumentException>(() => spec.WithVarying(groups, new DesignMatrixBuilder().Categorical(g, Coding.Treatment("A")).Build()));
         Assert.Throws<ArgumentException>(() => spec.WithVarying(groups, spec.Varying[0].Design));
     }
 }

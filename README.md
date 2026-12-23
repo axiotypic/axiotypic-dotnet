@@ -8,6 +8,8 @@ General-purpose .NET libraries.
 | --- | --- |
 | `bayesian/` | [Bayesian inference](bayesian/src/Axiotypic.Bayesian/README.md) (in development, no package yet) |
 | `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
+| `commandline/` | [Finding, running and stopping other programs](commandline/src/Axiotypic.Processes/README.md) |
+| `core/` | [Instants, three-valued logic, missing values, ranges, ASCII and binary values, and repeatable hashes](core/src/Axiotypic.Core/README.md) |
 | `cosmos/` | [Azure Cosmos DB change feed processor with retries and quarantine](cosmos/src/Axiotypic.Cosmos.ChangeFeed/README.md) |
 | `drawing/` | [2D pictures and SVG](drawing/src/Axiotypic.Drawing/README.md) (in development, no package yet) |
 | `globalization/` | [Language tags, ISO language, country and currency codes, and money](globalization/src/Axiotypic.Globalization/README.md) |
@@ -17,13 +19,13 @@ General-purpose .NET libraries.
 | `learning/` | [Dense regression, standardization and cross-validation](learning/src/Axiotypic.Learning/README.md) and [exact Gaussian processes](docs/gaussian-processes.md) (in development, no package yet) |
 | `localization/` | [Typed methods for .restext files](localization/src/Axiotypic.Localization.Generators/README.md) and [resource lookup by culture](localization/src/Axiotypic.Localization.Resources/README.md) |
 | [`measurements/`](measurements/README.md) | [Variable definitions, measurement scales, domains and catalogs](measurements/src/Axiotypic.Measurements/README.md), [observations, missing results and batches](measurements/src/Axiotypic.Observations/README.md) and [projections to Numerics](measurements/src/Axiotypic.Measurements.Numerics/README.md) |
-| `numerics/` | [Ranges](numerics/src/Axiotypic.Numerics.Ranges/README.md), [labeled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md), [F# measured reductions](numerics/src/Axiotypic.Numerics.FSharp/README.md), [tensor reductions](numerics/Tensor-reductions.md), [dense linear algebra](numerics/Linear-algebra.md), [least squares](numerics/Least-squares.md), [interpolation](numerics/Interpolation.md), [integration](numerics/Integration.md), [differential equations](numerics/Differential-equations.md), [Fourier transforms and signal processing](numerics/Signal-processing.md), [resampling](numerics/Statistical-resampling.md) and [optimization](numerics/Optimization.md). [Reverse-mode differentiation](numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md), [design matrices and formulas](numerics/src/Axiotypic.Modeling/README.md) and [regression models](numerics/src/Axiotypic.Numerics.Regression/README.md) (in development, no packages yet) |
+| `numerics/` | [Labeled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md), [F# measured reductions](numerics/src/Axiotypic.Numerics.FSharp/README.md), [tensor reductions](numerics/Tensor-reductions.md), [dense linear algebra](numerics/Linear-algebra.md), [least squares](numerics/Least-squares.md), [interpolation](numerics/Interpolation.md), [integration](numerics/Integration.md), [differential equations](numerics/Differential-equations.md), [Fourier transforms and signal processing](numerics/Signal-processing.md), [resampling](numerics/Statistical-resampling.md) and [optimization](numerics/Optimization.md). [Reverse-mode differentiation](numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md), [design matrices and formulas](numerics/src/Axiotypic.Modeling/README.md) and [regression models](numerics/src/Axiotypic.Numerics.Regression/README.md) (in development, no packages yet) |
 | `openapi/` | [OpenAPI schemas for value types in ASP.NET Core](openapi/src/Axiotypic.OpenApi/README.md) |
 | `outcomes/` | [Operation outcomes as C# unions](outcomes/src/Axiotypic.Outcomes/README.md), [notifications and diagnostic codes](outcomes/src/Axiotypic.Notifications/README.md) |
 | `plot/` | [Statistical figures](plot/src/Axiotypic.Plot/README.md) and [F# functions for composing them](plot/src/Axiotypic.Plot.FSharp/README.md) (in development, no package yet) |
 | `sql/` | [Reviewed SQL Server DACPAC deployment](sql/src/Axiotypic.Sql.Deployment/README.md), [a command-line tool for it](sql/src/Axiotypic.Sql.Deployment.Tool/README.md) and [tests that an EF Core model matches a SQL project](sql/src/Axiotypic.Sql.EntityFrameworkCore.Testing/README.md) |
 | `typography/` | [Font reading, text shaping and line layout](typography/src/Axiotypic.Typography/README.md) (in development, no package yet) |
-| `values/` | [Primitives](values/src/Axiotypic.Values.Primitives/README.md), [value types and quantities](values/src/Axiotypic.Values/README.md), [F# units of measure](values/src/Axiotypic.Values.FSharp/README.md), [abstractions](values/src/Axiotypic.Values.Abstractions/README.md) and [source generators](values/src/Axiotypic.Values.Generators/README.md) |
+| `values/` | [Value types and quantities](values/src/Axiotypic.Values/README.md), [F# units of measure](values/src/Axiotypic.Values.FSharp/README.md), [abstractions](values/src/Axiotypic.Values.Abstractions/README.md) and [source generators](values/src/Axiotypic.Values.Generators/README.md) |
 | `values-efcore/` | [EF Core value converters for value types and quantities](values-efcore/src/Axiotypic.Values.EntityFrameworkCore/README.md) |
 
 ### Layout of a family
@@ -173,14 +175,23 @@ documentation, comments and names. Put a correct word that the dictionaries lack
 
 ### Write a script
 
-Write a new script in C#, as a
-[file-based app](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps), and not in PowerShell. The SDK that
-`global.json` names builds the file and runs it. The [check of the plotting examples](docs/plotting-contracts/Check.cs)
-is one to copy.
+Write a new script in C#, and not in PowerShell. Choose between two places:
+
+- **A task on packages or releases** is a command of
+  [`eng/src/Axiotypic.Engineering`](eng/src/Axiotypic.Engineering/Program.cs), an ordinary console project. Its commands
+  share code and tests. To list them, run `dotnet run --project eng/src/Axiotypic.Engineering`. The command that
+  publishes holds a secret, so the project references no packages.
+- **A script that shares no code with those commands** is a
+  [file-based app](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps). The SDK that `global.json` names builds
+  the file and runs it. The [check of the plotting examples](docs/plotting-contracts/Check.cs) is one to copy.
+
+Run a file-based app with this command:
 
 ```shell
 dotnet run --file path/to/Script.cs -- <arguments>
 ```
+
+When you write one, follow these rules:
 
 - **Logic in a second file.** Keep the script short. Put the rest in a file that it names with `#:include`, and compile
   that file into `eng/test/Axiotypic.Engineering.Tests` to test it. The SDK then keeps the built script and rebuilds it
@@ -192,22 +203,19 @@ dotnet run --file path/to/Script.cs -- <arguments>
 - **Secrets.** Build the script in an earlier step that has no secret. Then give the secret to
   `dotnet run --no-build --file`, so that no build can read it.
 
-The SDK builds a script with the same rules as the rest of the C#, but only when the script runs. The solution holds the
-files that the tests compile, and not the script itself. To format the script, run `dotnet format path/to/Script.cs`.
+The SDK builds a file-based app with the same rules as the rest of the C#, but only when it runs. The solution holds the
+files that the tests compile, and not the app itself. To format the app, run `dotnet format path/to/Script.cs`.
 
 ### Validate packages
 
-Use PowerShell 7.2 or later, the .NET SDK and a checkout with release tags. The first two scripts test the package and
-release rules. The third checks one family's packages: it compares their public APIs with a baseline release, checks
-their contents, and restores them from a local NuGet feed into standalone programs that it then runs. None of them needs
-package credentials. [Measurements](measurements/eng/README.md) has these checks so far. To add another family, follow
-the [guide](eng/packages/README.md#add-a-family).
+Use the .NET SDK and a checkout with release tags. The command checks one family's packages: it compares their public
+APIs with a baseline release, checks their contents, and restores them from a local NuGet feed into standalone programs
+that it then runs. It needs no package credentials. [Measurements](measurements/eng/README.md) is one family that has
+these checks. To add another family, follow the [guide](eng/packages/README.md#add-a-family).
 
-```powershell
+```shell
 git fetch origin --tags
-./eng/packages/Test-PackageChecks.ps1
-./eng/packages/Test-PackageRelease.ps1
-./eng/packages/Validate-Packages.ps1 measurements
+dotnet run --project eng/src/Axiotypic.Engineering -- check-packages measurements
 ```
 
 ### Update the Python reference values
@@ -263,8 +271,8 @@ All packages share one version. Reference every Axiotypic package at the same ve
 The [versioning policy](docs/versioning.md) sets out how the shared version changes and how pre-releases work.
 To release, follow [publish a release](docs/versioning.md#publish-a-release):
 
-1. Set `AxiotypicVersion` in [`eng/Version.props`](eng/Version.props). Run `./eng/api/Set-ShippedApi.ps1` in
-   PowerShell 7.4 or later to move every published library's API changes to its
+1. Set `AxiotypicVersion` in [`eng/Version.props`](eng/Version.props). Run
+   `dotnet run --project eng/src/Axiotypic.Engineering -- ship-api` to move every published library's API changes to its
    [shipped list](#public-api-baselines). Merge both changes to `main`.
 2. Tag the merge commit `v<version>` and push the tag.
 

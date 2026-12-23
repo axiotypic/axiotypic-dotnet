@@ -7,6 +7,11 @@
     <RequireDocumentation>true</RequireDocumentation>
   </PropertyGroup>
   <ItemGroup>
+    <!-- What a column holds is not public. The tests check it. -->
+    <InternalsVisibleTo Include="Axiotypic.Plot.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.Plot.FSharp.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
     <ProjectReference Include="../../../drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj" />

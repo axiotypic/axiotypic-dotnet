@@ -22,7 +22,7 @@ concurrency:
 
 defaults:
   run:
-    shell: pwsh
+    shell: bash
 
 env:
   DOTNET_NOLOGO: true
@@ -48,13 +48,13 @@ jobs:
           global-json-file: global.json
 
       - name: Test the release rules
-        run: ./eng/packages/Test-PackageRelease.ps1
+        run: dotnet test --project eng/test/Axiotypic.Engineering.Tests
 
       - name: Check the tag, the version and the commit
         id: version
         env:
           TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
-        run: ./eng/packages/Read-ReleaseVersion.ps1 -Tag $env:TAG
+        run: dotnet run --project eng/src/Axiotypic.Engineering -- check-version --tag "$TAG"
 
   # The solution on every platform, the tests that need a SQL Server and the packages of each family with a contract.
   full:
@@ -89,7 +89,7 @@ jobs:
       - name: Check the packages and compare them with the feed
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: ./eng/packages/Publish-Packages.ps1 -Mode Check -Directory artifacts/packages -Version $env:VERSION
+        run: dotnet run --project eng/src/Axiotypic.Engineering -- check-release artifacts/packages "$VERSION"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
@@ -121,11 +121,15 @@ jobs:
           merge-multiple: true
           digest-mismatch: error
 
+      # Built here so that no build runs in the step that holds the token.
+      - name: Build the release commands
+        run: dotnet build eng/src/Axiotypic.Engineering --configuration Release --output artifacts/engineering
+
       # The tag could have moved while the other jobs ran.
       - name: Check the tag again
         env:
           TAG: ${{ github.ref_name }}
-        run: ./eng/packages/Read-ReleaseVersion.ps1 -Tag $env:TAG
+        run: dotnet artifacts/engineering/Axiotypic.Engineering.dll check-version --tag "$TAG"
 
       # A version already on the feed must have the same contents. A rerun of failed jobs reuses the packed
       # archives and pushes only what an earlier attempt did not.
@@ -133,7 +137,7 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
           FEEDZ_PUBLISH_TOKEN: ${{ secrets.FEEDZ_PUBLISH_TOKEN }}
-        run: ./eng/packages/Publish-Packages.ps1 -Mode Publish -Directory artifacts/packages -Version $env:VERSION
+        run: dotnet artifacts/engineering/Axiotypic.Engineering.dll publish-release artifacts/packages "$VERSION"
 
   release:
     name: Create the GitHub release
@@ -149,12 +153,12 @@ jobs:
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          gh release view $env:TAG *> $null
-          if (!$LASTEXITCODE) {
-            Write-Output "The release $env:TAG exists."
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "The release $TAG exists."
             exit 0
-          }
-          $options = @('--verify-tag', '--generate-notes', '--title', $env:VERSION)
-          if ($env:VERSION -match '-') { $options += '--prerelease' }
-          gh release create $env:TAG @options
-          exit $LASTEXITCODE
+          fi
+          options=(--verify-tag --generate-notes --title "$VERSION")
+          if [[ "$VERSION" == *-* ]]; then
+            options+=(--prerelease)
+          fi
+          gh release create "$TAG" "${options[@]}"

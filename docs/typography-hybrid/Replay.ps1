@@ -85,7 +85,7 @@ $version = if ($Unicode18) { '18' } else { '17' }
 [IO.File]::WriteAllText($path, $project.Replace('__SOURCES__', $files).Replace('__UCD__', $version))
 if ($Unicode18) { Copy-Item -LiteralPath $provider -Destination (Join-Path $work 'Meziantou.Framework.Unicode.dll') }
 Copy-Item -LiteralPath $reader -Destination (Join-Path $work 'OpenFontSharp.dll')
-dotnet run -c Release --project $path -- (Join-Path $Inputs 'data') $PSScriptRoot
+dotnet run -c Release --project $path -- (Join-Path $Inputs 'data') (Join-Path $PSScriptRoot '../../typography/test/Axiotypic.Typography.Tests/ReferenceValues')
 if ($LASTEXITCODE) { throw 'The C# experiment failed.' }
 $out = Join-Path $work 'bin/Release/net11.0'
 $manifest = Get-Content -LiteralPath (Join-Path $out 'Trial.deps.json') -Raw | ConvertFrom-Json
