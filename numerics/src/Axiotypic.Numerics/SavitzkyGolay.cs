@@ -45,6 +45,8 @@ public sealed class SavitzkyGolay
     // of a normal number, so none loses bits below the normal range.
     private readonly double _pairedMinimum;
     private readonly double _pairedMaximum;
+    // Samples below this magnitude are scaled up first, because their products with the weights can underflow.
+    private readonly double _unscaledMinimum;
 
     private SavitzkyGolay(int windowLength, int polynomialOrder, int derivative, double delta)
     {
@@ -111,6 +113,7 @@ public sealed class SavitzkyGolay
         var (smallest, largest) = MagnitudeRange(_weights);
         _pairedMinimum = 1e-270 / smallest;
         _pairedMaximum = Math.Min(1e300, 1e290 / (largest * windowLength));
+        _unscaledMinimum = Math.Max(1e-250, _pairedMinimum);
         _coefficients = derivative == 0 || delta == 1 ? _weights : ScaleCoefficients((double[])_weights.Clone());
     }
 
@@ -640,8 +643,8 @@ public sealed class SavitzkyGolay
 
     // Whether some window drawn from samples with this magnitude range might need a scaled sum, or one without
     // an origin. Otherwise every window has the unscaled sums, as does every window of a subset of the samples.
-    private static bool MayRescale(double minimum, double maximum) =>
-        maximum > 1e250 || minimum < 1e-250 || WideRange(minimum, maximum);
+    private bool MayRescale(double minimum, double maximum) =>
+        maximum > 1e250 || minimum < _unscaledMinimum || WideRange(minimum, maximum);
 
     // Allow at most half a significand of precision loss in the offsets.
     // Exact zeros never lose precision when subtracted from the origin.
@@ -706,9 +709,10 @@ public sealed class SavitzkyGolay
         return (minimum, maximum);
     }
 
-    private static bool NeedsScaling(double magnitude) => magnitude is > 1e250 or (> 0 and < 1e-250);
+    private bool NeedsScaling(double magnitude) =>
+        magnitude > 1e250 || (magnitude > 0 && magnitude < _unscaledMinimum);
 
-    private static int WindowExponent(ReadOnlySpan<double> window)
+    private int WindowExponent(ReadOnlySpan<double> window)
     {
         var maximum = Math.Abs(TensorPrimitives.MaxMagnitude(window));
         return NeedsScaling(maximum) ? Math.ILogB(maximum) : 0;

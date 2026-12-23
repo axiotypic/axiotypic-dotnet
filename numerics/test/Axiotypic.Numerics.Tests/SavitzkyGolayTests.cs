@@ -248,6 +248,29 @@ public sealed class SavitzkyGolayTests
         Assert.Equal(1, filter.Filter(samples)[filter.WindowLength / 2] / expected, 1e-13);
     }
 
+    // The samples have similar magnitudes, so the filter measures them from a local origin.
+    [Theory]
+    [InlineData(1e-249, 30)]
+    [InlineData(1e-240, 30)]
+    [InlineData(1e-245, 29)]
+    public void TinySamplesOfSimilarSizeKeepTheirDigitsWithTinyWeights(double magnitude, int derivative)
+    {
+        var filter = SavitzkyGolay.Create(20_001, 30, derivative, delta: Math.ScaleB(1, -20));
+        var random = new Pcg64Dxsm(31);
+        var samples = new double[filter.WindowLength];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            samples[i] = magnitude * (1 + random.NextDouble());
+        }
+
+        // Multiplying every sample by a power of two scales each result by the same factor.
+        var scaled = filter.Filter(samples.Select(value => Math.ScaleB(value, 700)).ToArray());
+        var actual = filter.Filter(samples);
+        Assert.NotEqual(0, scaled[0]);
+        Assert.Equal(1, actual[0] / Math.ScaleB(scaled[0], -700), 1e-12);
+        Assert.Equal(1, actual[filter.WindowLength / 2] / Math.ScaleB(scaled[filter.WindowLength / 2], -700), 1e-12);
+    }
+
     [Fact]
     public void DegreeZeroPreservesTheMeanAfterCancellation()
     {
