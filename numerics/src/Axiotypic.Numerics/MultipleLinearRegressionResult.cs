@@ -14,16 +14,12 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     private readonly double[] _covariance;
     private readonly double[]? _factor;
     private readonly Scaled _sigma;
-    private readonly double[] _origins;
-    private readonly int[] _exponents;
     private readonly MultipleLinearRegressionPredictor _predictor;
 
     internal MultipleLinearRegressionResult(LeastSquares.Solution fit, bool intercept,
         double[] origins, int[] exponents, QrFactorization qr) : base(fit)
     {
         _predictor = new MultipleLinearRegressionPredictor(fit.Estimates, intercept, origins, exponents);
-        _origins = origins;
-        _exponents = exponents;
         _standardErrors = new double[Rank];
         _statistics = new double[Rank];
         _covariance = new double[checked(Rank * Rank)];
@@ -162,11 +158,11 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
 
             // Combine the predictor and residual exponents before restoring units. For example,
             // an inverse predictor scale of 2^1074 can cancel a subnormal residual scale.
-            var term = new Scaled(weights[i], -_exponents[i]).Normalize();
-            if (intercept != 0 && _origins[i] != 0)
+            var term = new Scaled(weights[i], -_predictor.Exponents[i]).Normalize();
+            if (intercept != 0 && _predictor.Origins[i] != 0)
             {
                 var constant = new Scaled(intercept, 0).Normalize();
-                var origin = new Scaled(_origins[i], 0).Normalize();
+                var origin = new Scaled(_predictor.Origins[i], 0).Normalize();
                 var shift = constant.Exponent + origin.Exponent;
                 var common = term.Value == 0 ? shift : Math.Max(term.Exponent, shift);
                 term = new Scaled(Math.FusedMultiplyAdd(-constant.Value, Math.ScaleB(origin.Value, shift - common),
@@ -210,7 +206,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
                     column[k] = factor[k * Rank + j];
                 }
 
-                intercept[j] = LeastSquares.Difference(column[0], _origins, column);
+                intercept[j] = LeastSquares.Difference(column[0], _predictor.Origins, column);
             }
         }
 
@@ -221,7 +217,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
         {
             var row = i == 0 && intercept is not null ? intercept.AsSpan() : factor.AsSpan(i * Rank, Rank);
             var error = new Scaled(sigma * Math.Sqrt(TensorPrimitives.Dot<double>(row, row)), sigmaExponent);
-            _standardErrors[i] = error.Restore(-_exponents[i]);
+            _standardErrors[i] = error.Restore(-_predictor.Exponents[i]);
             var estimate = HasIntercept && i == 0 ? new Scaled(Intercept, 0)
                 : new Scaled(estimates.Weights[i], estimates.ResponseExponent)
                     .AddSmall(estimates.SmallWeights?[i] ?? 0);
@@ -230,7 +226,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
             {
                 var other = j == 0 && intercept is not null ? intercept.AsSpan() : factor.AsSpan(j * Rank, Rank);
                 var product = TensorPrimitives.Dot<double>(row, other);
-                var covariance = Math.ScaleB(product * sigma * sigma, 2 * sigmaExponent - _exponents[i] - _exponents[j]);
+                var covariance = Math.ScaleB(product * sigma * sigma, 2 * sigmaExponent - _predictor.Exponents[i] - _predictor.Exponents[j]);
                 _covariance[i * Rank + j] = _covariance[j * Rank + i] = covariance;
             }
         }

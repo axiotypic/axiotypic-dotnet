@@ -73,11 +73,13 @@ internal struct FloatingPointSummation<T> where T : struct, IFloatingPointIeee75
             _correction = T.Zero;
             return;
         }
-        _correction += T.Abs(_sum) >= T.Abs(value)
-            ? (_sum - nextSum) + value
-            : (value - nextSum) + _sum;
+        _correction += RoundingError(_sum, value, nextSum);
         _sum = nextSum;
     }
+
+    /// <summary>Gets a + b less its rounded value, exactly, when nothing overflows.</summary>
+    public static T RoundingError(T a, T b, T sum)
+        => T.Abs(a) >= T.Abs(b) ? (a - sum) + b : (b - sum) + a;
 
     public readonly T GetSum()
     {
