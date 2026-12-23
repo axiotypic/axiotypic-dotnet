@@ -11,7 +11,7 @@ namespace Axiotypic.Typography.Tests;
 /// A face with a few glyphs and hand-written layout tables, for tests that need no font file.
 /// </summary>
 internal sealed class MadeUpFont(
-    IReadOnlyDictionary<char, ushort> glyphs,
+    IReadOnlyDictionary<uint, ushort> glyphs,
     ushort[] advanceWidths,
     byte[]? substitutions = null,
     byte[]? positions = null)
@@ -24,7 +24,7 @@ internal sealed class MadeUpFont(
 
     public override uint GetGlyphId(uint scalar)
     {
-        return glyphs.GetValueOrDefault((char)scalar);
+        return glyphs.GetValueOrDefault(scalar);
     }
 
     /// <summary>

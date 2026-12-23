@@ -33,7 +33,7 @@ public class ShaperTests
         ]));
 
         var font = new MadeUpFont(
-            new Dictionary<char, ushort> { ['f'] = 1, ['i'] = 2, ['t'] = 3 },
+            new Dictionary<uint, ushort> { ['f'] = 1, ['i'] = 2, ['t'] = 3 },
             [500, 300, 250, 350, 560],
             substitutions,
             positions);
@@ -52,7 +52,7 @@ public class ShaperTests
     public void LookupsOutsideThePlanDoNotRun()
     {
         var font = new MadeUpFont(
-            new Dictionary<char, ushort> { ['a'] = 1 },
+            new Dictionary<uint, ushort> { ['a'] = 1 },
             [500, 300, 250],
             MadeUpFont.LayoutTableOf(ReplaceOneWith(2)));
         var plan = new ShapePlan(s_latin, [], [], []);
@@ -67,7 +67,7 @@ public class ShaperTests
     {
         // One letter, with a lookup for each form. The plan gives each form its own mask bit.
         var font = new MadeUpFont(
-            new Dictionary<char, ushort> { ['\u0628'] = 1 },
+            new Dictionary<uint, ushort> { ['\u0628'] = 1 },
             [500, 300, 300, 300, 300, 300],
             MadeUpFont.LayoutTableOf(ReplaceOneWith(2), ReplaceOneWith(3), ReplaceOneWith(4), ReplaceOneWith(5)));
         var plan = new ShapePlan(
@@ -89,7 +89,7 @@ public class ShaperTests
     [Fact]
     public void RightToLeftTextMirrorsBrackets()
     {
-        var font = new MadeUpFont(new Dictionary<char, ushort> { ['('] = 1, [')'] = 2, ['a'] = 3 }, [500]);
+        var font = new MadeUpFont(new Dictionary<uint, ushort> { ['('] = 1, [')'] = 2, ['a'] = 3 }, [500]);
         var plan = new ShapePlan(Tag.Parse("hebr"), [], [], []);
 
         var buffer = Shape(font, plan, "(a", ShapeDirection.RightToLeft);
@@ -101,7 +101,7 @@ public class ShaperTests
     [Fact]
     public void AMarkTakesNoWidthAndJoinsTheClusterOfItsLetter()
     {
-        var font = new MadeUpFont(new Dictionary<char, ushort> { ['e'] = 1, ['\u0301'] = 2 }, [500, 450, 120]);
+        var font = new MadeUpFont(new Dictionary<uint, ushort> { ['e'] = 1, ['\u0301'] = 2 }, [500, 450, 120]);
         var plan = new ShapePlan(s_latin, [], [], []);
 
         var buffer = Shape(font, plan, "ee\u0301", ShapeDirection.LeftToRight);
@@ -116,7 +116,7 @@ public class ShaperTests
     {
         // Acute and grave have class 230, and the dot below has class 220.
         var font = new MadeUpFont(
-            new Dictionary<char, ushort> { ['a'] = 1, ['\u0301'] = 2, ['\u0300'] = 3, ['\u0323'] = 4 }, [500]);
+            new Dictionary<uint, ushort> { ['a'] = 1, ['\u0301'] = 2, ['\u0300'] = 3, ['\u0323'] = 4 }, [500]);
         var plan = new ShapePlan(s_latin, [], [], []);
 
         foreach (var count in new[] { 1, 50 })
@@ -136,7 +136,7 @@ public class ShaperTests
     {
         // U+05C8 has class 10, so it sorts before the acute. Both the order and the cluster must see it as a mark.
         var font = new MadeUpFont(
-            new Dictionary<char, ushort> { ['a'] = 1, ['\u0301'] = 2, ['\u05C8'] = 3 }, [500, 450, 120, 130]);
+            new Dictionary<uint, ushort> { ['a'] = 1, ['\u0301'] = 2, ['\u05C8'] = 3 }, [500, 450, 120, 130]);
         var plan = new ShapePlan(s_latin, [], [], []);
 
         var buffer = Shape(font, plan, "a\u0301\u05C8", ShapeDirection.LeftToRight);
@@ -159,7 +159,7 @@ public class ShaperTests
         positions[21] = 1; // The RIGHT_TO_LEFT flag, which makes each letter follow the one after it
 
         const int Count = 100_000; // A call for each letter would overflow the stack.
-        var font = new MadeUpFont(new Dictionary<char, ushort> { ['a'] = 1 }, [500], positions: positions);
+        var font = new MadeUpFont(new Dictionary<uint, ushort> { ['a'] = 1 }, [500], positions: positions);
         var plan = new ShapePlan(s_latin, [], [new PlannedLookup(0, 1)], []);
 
         var buffer = Shape(font, plan, new string('a', Count), ShapeDirection.LeftToRight);
@@ -181,7 +181,7 @@ public class ShaperTests
             1, 4, 1, 100, 200, // Letter array: one letter, its anchor offset and its anchor
         ]));
         var font = new MadeUpFont(
-            new Dictionary<char, ushort> { ['a'] = 1, ['\u0301'] = 2 }, [500, 500, 120], positions: positions);
+            new Dictionary<uint, ushort> { ['a'] = 1, ['\u0301'] = 2 }, [500, 500, 120], positions: positions);
         var plan = new ShapePlan(s_latin, [], [new PlannedLookup(0, 1)], []);
 
         // Forward, the pen has passed the letter. Backward, it has not reached it.
@@ -203,7 +203,7 @@ public class ShaperTests
             (2, [1, 8, 1, 14, 1, 1, 3, 3, 5, 6, 7]),
             (2, [1, 8, 1, 14, 1, 1, 8, 0]));
         var font = new MadeUpFont(
-            new Dictionary<char, ushort> { ['f'] = 1, ['i'] = 2, ['x'] = 3, ['-'] = 8, ['a'] = 9, ['\u0301'] = 10 },
+            new Dictionary<uint, ushort> { ['f'] = 1, ['i'] = 2, ['x'] = 3, ['-'] = 8, ['a'] = 9, ['\u0301'] = 10 },
             [500],
             substitutions);
         var plan = new ShapePlan(s_latin, [new(0, 1), new(1, 1), new(2, 1)], [], []);
@@ -227,7 +227,7 @@ public class ShaperTests
         // Each lookup turns glyph 1 into 16 of itself, so the fourth would make 65,536 from one letter.
         ushort[] sixteen = [1, 8, 1, 14, 1, 1, 1, 16, .. Enumerable.Repeat<ushort>(1, 16)];
         var font = new MadeUpFont(
-            new Dictionary<char, ushort> { ['a'] = 1 },
+            new Dictionary<uint, ushort> { ['a'] = 1 },
             [500],
             MadeUpFont.LayoutTableOf((2, sixteen), (2, sixteen), (2, sixteen), (2, sixteen)));
 
@@ -249,7 +249,7 @@ public class ShaperTests
                 (5, [3, 1, (ushort)times, coverageOffset, .. new ushort[2 * times], 1, 1, 1]));
         }
 
-        var glyphs = new Dictionary<char, ushort> { ['a'] = 1 };
+        var glyphs = new Dictionary<uint, ushort> { ['a'] = 1 };
         var plan = new ShapePlan(s_latin, [new PlannedLookup(0, 1)], [], []);
 
         // Two records make 126 nested lookups in six levels, and 18 make 36 million.
@@ -258,6 +258,19 @@ public class ShaperTests
 
         var tooMany = new MadeUpFont(glyphs, [500], RunsItself(18));
         Assert.Throws<InvalidDataException>(() => Shape(tooMany, plan, "a", ShapeDirection.LeftToRight));
+    }
+
+    [Fact]
+    public void ACharacterOutsideTheBasicPlaneIsNotConfusedWithAnother()
+    {
+        // U+1041A ends in the same 16 bits as the letter A.
+        var font = new MadeUpFont(new Dictionary<uint, ushort> { ['A'] = 1, [0x1041B] = 2 }, [500]);
+        var plan = new ShapePlan(s_latin, [], [], []);
+
+        var buffer = Shape(font, plan, "\U0001041AA\U0001041B", ShapeDirection.LeftToRight);
+
+        Assert.Equal([0u, 1u, 2u], buffer.GlyphIds);
+        Assert.Equal([0, 2, 3], buffer.Clusters);
     }
 
     [Fact]
