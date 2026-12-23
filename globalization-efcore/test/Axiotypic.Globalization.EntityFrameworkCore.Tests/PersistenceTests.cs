@@ -27,12 +27,43 @@ public sealed class PersistenceTests
         Assert.Equal(["EUR", "GBP"], context.Database.SqlQuery<string>($"SELECT Currency AS Value FROM Price ORDER BY Currency"));
     }
 
+    [Fact]
+    public void Money_that_has_no_currency_code_cannot_be_saved()
+    {
+        using var context = new PriceContext();
+        context.Database.OpenConnection();
+        context.Database.EnsureCreated();
+
+        context.Add(new Price { Country = CountryCode.Ireland, Language = LanguageTag.EnglishUk, Amount = default });
+
+        var exception = Assert.Throws<DbUpdateException>(() => context.SaveChanges());
+        _ = Assert.IsType<InvalidOperationException>(exception.InnerException);
+    }
+
+    [Fact]
+    public void Zero_and_missing_money_round_trip()
+    {
+        using var context = new PriceContext();
+        context.Database.OpenConnection();
+        context.Database.EnsureCreated();
+
+        context.Add(new Price { Country = CountryCode.Ireland, Language = LanguageTag.EnglishUk, Amount = Money.Zero });
+        context.SaveChanges();
+        context.ChangeTracker.Clear();
+
+        var read = context.Set<Price>().Single(price => price.Discount == null);
+
+        Assert.Equal(Money.Zero, read.Amount);
+        Assert.Null(read.Discount);
+    }
+
     private sealed class Price
     {
         public int Id { get; init; }
         public CountryCode Country { get; init; }
         public LanguageTag Language { get; init; }
         public Money Amount { get; init; }
+        public Money? Discount { get; init; }
     }
 
     private sealed class PriceContext : DbContext
@@ -55,6 +86,11 @@ public sealed class PersistenceTests
             {
                 money.Property(m => m.Amount).HasColumnName("Amount").HasPrecision(19, 4);
                 money.Property(m => m.CurrencyCode).HasColumnName("Currency");
+            });
+            modelBuilder.Entity<Price>().ComplexProperty<Money>(price => price.Discount, money =>
+            {
+                money.Property(m => m.Amount).HasPrecision(19, 4);
+                money.Property(m => m.CurrencyCode);
             });
         }
     }
