@@ -14,9 +14,8 @@ namespace Axiotypic.Learning.GaussianProcesses;
 // therefore share their projections and correct each one only as often as some pair needs.
 internal abstract class QueryProjection(TrainingSystem system)
 {
-    // Bits of the result that the error must not reach. 53 of them are kept, and the rest make it very unlikely that
-    // the error changes the rounding.
-    private const int Precision = 72;
+    // No product of a variance and two features is smaller than 2^(3 × -1074), other than zero.
+    private const int SmallestPower = 3 * -1074;
 
     private Correction? _next;
     private int _steps;
@@ -26,23 +25,46 @@ internal abstract class QueryProjection(TrainingSystem system)
     // Solved from the present remainder, but not yet applied.
     private Correction Next => _next ??= Correction.Solve(System.Factor, Remainder());
 
-    // Returns the posterior covariance of two queries plus the noise of a new observation, rounded once.
+    // Returns the posterior covariance of two queries plus the noise of a new observation, rounded once. It corrects
+    // the projections until every value that the error allows rounds to the same double.
     internal static double Covariance(QueryProjection first, QueryProjection second, double noise = 0)
     {
         while (true)
         {
             var sum = first.InnerProduct(second);
             sum.AddProduct(noise, 1);
-
-            // Below half of double.Epsilon a result rounds to zero, however small it is.
-            var power = Math.Max(-1075, sum.MagnitudeExponent);
-            if (first.Next.NormPower + second.Next.NormPower <= 2 * (power - Precision))
+            if (first.Next.IsZero || second.Next.IsZero)
             {
                 return sum.GetSum();
             }
 
-            // The sum can get smaller as its error goes, so check again after each correction.
-            (first.Next.NormPower >= second.Next.NormPower ? first : second).Correct();
+            // The error is below 2^power. One bit rounds the mean of the two exponents up. Another allows for the
+            // rounded factor that measured the norms. The error of a variance is never negative.
+            var power = Math.Max(SmallestPower, ((first.Next.NormPower + second.Next.NormPower + 1) >> 1) + 1);
+            var (lower, upper) = (sum, sum);
+            lower.AddProduct(-1, 1, power);
+            if (first != second)
+            {
+                upper.AddProduct(1, 1, power);
+            }
+
+            var low = lower.GetSum();
+            var high = upper.GetSum();
+            if (low == high)
+            {
+                return high;
+            }
+
+            // A result halfway between two doubles stays unsettled, because its error only approaches zero. Once the
+            // error is too small to come from the data, round such a result to the even double. Do the same if the
+            // corrections run out with one rounding step left between the bounds.
+            var next = first.Next.NormPower >= second.Next.NormPower ? first : second;
+            if (power == SmallestPower || (next._steps == Correction.MaxSteps && Math.BitIncrement(low) == high))
+            {
+                return (BitConverter.DoubleToInt64Bits(low) & 1) == 0 ? low : high;
+            }
+
+            next.Correct();
         }
     }
 

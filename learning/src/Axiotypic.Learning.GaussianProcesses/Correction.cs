@@ -27,6 +27,9 @@ internal sealed class Correction
     // The squared norm rᵀA⁻¹r is below 2^NormPower.
     internal int NormPower { get; }
 
+    // The remainder is zero, so the solution of A w = b is exact.
+    internal bool IsZero => _solution is null;
+
     // Returns component i of δ as Value × 2^Exponent.
     internal (double Value, int Exponent) this[int i]
     {
