@@ -24,7 +24,7 @@ General-purpose .NET libraries.
 | `outcomes/` | [Operation outcomes as C# unions](outcomes/src/Axiotypic.Outcomes/README.md), [notifications and diagnostic codes](outcomes/src/Axiotypic.Notifications/README.md) |
 | `plot/` | [Statistical figures](plot/src/Axiotypic.Plot/README.md) and [F# functions for composing them](plot/src/Axiotypic.Plot.FSharp/README.md) (in development, no package yet) |
 | `sql/` | [Reviewed SQL Server DACPAC deployment](sql/src/Axiotypic.Sql.Deployment/README.md), [a command-line tool for it](sql/src/Axiotypic.Sql.Deployment.Tool/README.md) and [tests that an EF Core model matches a SQL project](sql/src/Axiotypic.Sql.EntityFrameworkCore.Testing/README.md) |
-| `typography/` | [Font reading, text shaping and line layout](typography/src/Axiotypic.Typography/README.md) (in development, no package yet) |
+| `typography/` | [Font reading, text shaping and line layout](typography/src/Axiotypic.Typography/README.md) and [the DejaVu Sans font](typography/src/Axiotypic.Typography.Fonts.DejaVuSans/README.md) (in development, no package yet) |
 | `values/` | [Value types and quantities](values/src/Axiotypic.Values/README.md), [F# units of measure](values/src/Axiotypic.Values.FSharp/README.md), [abstractions](values/src/Axiotypic.Values.Abstractions/README.md) and [source generators](values/src/Axiotypic.Values.Generators/README.md) |
 | `values-efcore/` | [EF Core value converters for value types and quantities](values-efcore/src/Axiotypic.Values.EntityFrameworkCore/README.md) |
 

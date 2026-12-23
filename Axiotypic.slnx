@@ -119,6 +119,7 @@
   </Folder>
   <Folder Name="/Typography/">
     <Project Path="typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
+    <Project Path="typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
     <Project Path="typography/test/Axiotypic.Typography.Tests/Axiotypic.Typography.Tests.csproj" />
     <Project Path="typography/test/Axiotypic.Typography.FSharp.Tests/Axiotypic.Typography.FSharp.Tests.fsproj" />
   </Folder>
