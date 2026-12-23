@@ -2,9 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
-using System.Globalization;
 using System.Runtime.InteropServices;
-using Microsoft.Win32.SafeHandles;
 
 namespace Axiotypic.Processes;
 
@@ -14,16 +12,6 @@ namespace Axiotypic.Processes;
 /// </summary>
 internal sealed partial class UnixSession
 {
-    private const int NoSuchProcess = 3;
-    private const int KillSignal = 9;
-
-    // Sends nothing, and says whether the process is there.
-    private const int NoSignal = 0;
-
-    // pidfd_open and pidfd_send_signal, which have the same numbers on every processor that .NET runs on.
-    private const int OpenProcess = 434;
-    private const int SignalProcess = 424;
-
     private readonly int _id;
 
     public UnixSession(int id)
@@ -49,7 +37,7 @@ internal sealed partial class UnixSession
         }
 
         // The program leads both the session and its first process group. A negative number means the whole group.
-        var isGroupLeft = IsThere(-_id, KillSignal);
+        var isGroupLeft = UnixSignal.IsThere(-_id, UnixSignal.Kill);
 
         // A shell gives each of its jobs a group of its own, so look for the rest of the session too.
         if (!CanList)
@@ -82,7 +70,7 @@ internal sealed partial class UnixSession
         if (!CanList)
         {
             // This counts the program too, until it has ended.
-            return IsThere(-_id, NoSignal);
+            return UnixSignal.IsThere(-_id, UnixSignal.None);
         }
 
         try
@@ -111,29 +99,11 @@ internal sealed partial class UnixSession
         return hasAny;
     }
 
-    /// <summary>Whether the text of a /proc/[id]/stat is of a process that is in a session and still running.</summary>
-    internal static bool IsRunningIn(int session, string status)
-    {
-        // The name, in parentheses, can hold any character. The state, the parent, the group and the session follow, and
-        // the number of threads is the eighteenth.
-        var fields = status[(status.LastIndexOf(')', StringComparison.Ordinal) + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (fields.Length < 18 || fields[3] != session.ToString(CultureInfo.InvariantCulture))
-        {
-            return false;
-        }
-
-        // Linux also lists a process that has ended until its parent collects it, and in a container nothing may. A process
-        // whose first thread has ended while others go on looks the same, but for the number of threads.
-        return fields[0] is not ("Z" or "X" or "x") || fields[17] is not ("0" or "1");
-    }
-
     private static List<int> ProcessIds(bool isLinux)
     {
         if (isLinux)
         {
-            return [.. Directory.EnumerateDirectories("/proc")
-                .Select(directory => int.TryParse(Path.GetFileName(directory), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0)
-                .Where(id => id > 0)];
+            return [.. LinuxProcess.Ids()];
         }
 
         List<int> ids = [];
@@ -161,7 +131,7 @@ internal sealed partial class UnixSession
 
         // The process can end now, and its number can go to another one. The handle stays with the process that it was
         // opened for, so look at the session again once there is a handle, and signal through that.
-        using var handle = new SafeFileHandle(SystemCall(OpenProcess, id, 0, 0, 0), ownsHandle: true);
+        using var handle = LinuxProcess.Open(id);
         if (!IsMember(id, isLinux: true) || (hasProgramEnded && IsNumberInUse()))
         {
             return false;
@@ -170,7 +140,7 @@ internal sealed partial class UnixSession
         // Linux before 5.3 has no such handle. The process is then left alone, and the run says that it may be running.
         if (!handle.IsInvalid)
         {
-            _ = SystemCall(SignalProcess, handle.DangerousGetHandle(), KillSignal, 0, 0);
+            _ = LinuxProcess.Signal(handle, UnixSignal.Kill);
         }
 
         return true;
@@ -184,14 +154,11 @@ internal sealed partial class UnixSession
             return false;
         }
 
-        _ = Kill(id, KillSignal);
+        _ = UnixSignal.Send(id, UnixSignal.Kill);
         return true;
     }
 
-    private bool IsNumberInUse() => IsThere(_id, NoSignal);
-
-    /// <summary>Sends a signal, and says whether there is such a process or, for a negative number, such a group.</summary>
-    private static bool IsThere(int id, int signal) => Kill(id, signal) is 0 || Marshal.GetLastPInvokeError() is not NoSuchProcess;
+    private bool IsNumberInUse() => UnixSignal.IsThere(_id, UnixSignal.None);
 
     /// <summary>Whether a process is running and in the session.</summary>
     private bool IsMember(int id, bool isLinux)
@@ -202,28 +169,10 @@ internal sealed partial class UnixSession
             return GetSession(id) == _id;
         }
 
-        try
-        {
-            return IsRunningIn(_id, File.ReadAllText($"/proc/{id}/stat"));
-        }
-        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException || exception.HResult is NoSuchProcess)
-        {
-            // It has ended since, or it is not for this program to see. The last is the system's own number, which .NET
-            // passes on when the process ends between the opening and the reading.
-            return false;
-        }
+        return LinuxProcess.Find(id) is { IsRunning: true } process && process.Session == _id;
     }
-
-    [LibraryImport("libc", EntryPoint = "kill", SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static safe partial int Kill(int id, int signal);
 
     [LibraryImport("libc", EntryPoint = "getsid", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static safe partial int GetSession(int id);
-
-    // Not every C library has functions for these two calls.
-    [LibraryImport("libc", EntryPoint = "syscall", SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static safe partial nint SystemCall(nint number, nint first, nint second, nint third, nint fourth);
 }

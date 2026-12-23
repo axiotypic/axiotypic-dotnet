@@ -274,7 +274,8 @@ public sealed class ProcessEndingTests
     // Its first thread has ended, and another goes on.
     [InlineData("41 (server) Z 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 2 0 5", true)]
     [InlineData("", false)]
-    public void Only_a_running_process_in_the_session_belongs_to_it(string status, bool expected) => Assert.Equal(expected, UnixSession.IsRunningIn(40, status));
+    public void Only_a_running_process_in_the_session_belongs_to_it(string status, bool expected) =>
+        Assert.Equal(expected, LinuxProcess.Parse(41, status) is { Parent: 1, Session: 40, IsRunning: true });
 
     // No tests run on macOS, but Linux has the same calls.
     [Fact]
