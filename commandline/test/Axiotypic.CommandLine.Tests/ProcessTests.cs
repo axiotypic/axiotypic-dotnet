@@ -3,6 +3,8 @@
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
 
 namespace Axiotypic.CommandLine.Tests;
 
@@ -87,6 +89,63 @@ public sealed class ProcessTests
         Assert.Equal((3, "wrote every line"), await EndAsync(tool));
     }
 
+    [Fact]
+    public async Task A_table_for_another_program_keeps_each_row_on_one_line()
+    {
+        var (exitCode, output, error) = await RunAsync("list");
+
+        Assert.Equal((0, "", 3), (exitCode, error, output.Split('\n').Length));
+    }
+
+    // The value is 449 columns wide. In lines of at most 39 columns it takes 13, and the heading and the dashes come first.
+    [Theory]
+    [InlineData("", 15)]
+    [InlineData(" | cat", 3)]
+    public async Task A_table_wraps_on_a_terminal_but_not_in_a_pipe_from_one(string pipe, int lines)
+    {
+        const string Script = "/usr/bin/script";
+        Assert.SkipUnless(OperatingSystem.IsLinux() && File.Exists(Script), "This needs the script command of Linux, which gives a program a terminal.");
+        using var terminal = Process.Start(new ProcessStartInfo(Script, ["-qec", $"stty cols 40; '{Path.Combine(AppContext.BaseDirectory, Name)}' list{pipe}", "/dev/null"])
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        })!;
+        var output = terminal.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((0, ""), await EndAsync(terminal));
+        Assert.Equal(lines, (await output).TrimEnd().Split('\n').Length);
+    }
+
+    [Fact]
+    public async Task JSON_for_another_program_is_UTF_8_whatever_the_encoding_of_the_console()
+    {
+        using var document = JsonDocument.Parse(await ListInAnOldEncodingAsync("--output", "json"));
+
+        Assert.StartsWith("Åbo 東京 Åbo", document.RootElement[0].GetString(), StringComparison.Ordinal);
+    }
+
+    // In the code page of the console on Windows, the arrow is the escape character and the note is a carriage return.
+    [Fact]
+    public async Task A_value_cannot_become_a_control_character_in_the_encoding_of_the_console()
+    {
+        var shown = OperatingSystem.IsWindows() ? @"a\u2190[31mred\u266Aover" : "a?[31mred?over";
+
+        Assert.Equal(
+            $"Name{Environment.NewLine}{new string('-', shown.Length)}{Environment.NewLine}{shown}{Environment.NewLine}",
+            Encoding.Latin1.GetString(await ListInAnOldEncodingAsync("a←[31mred♪over")));
+    }
+
+    /// <summary>Runs <c>list</c> with a console that is not Unicode. On Windows the tool sets that itself.</summary>
+    private static async Task<byte[]> ListInAnOldEncodingAsync(params string[] args)
+    {
+        using var tool = Start(new Dictionary<string, string?> { ["LC_ALL"] = "en_US.ISO-8859-1" }, ["list", .. args]);
+        using var bytes = new MemoryStream();
+        await tool.StandardOutput.BaseStream.CopyToAsync(bytes, TestContext.Current.CancellationToken);
+        Assert.Equal((0, ""), await EndAsync(tool));
+        return bytes.ToArray();
+    }
+
     private static Task<(int ExitCode, string Output, string Error)> RunAsync(string command, PosixSignal signal)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows() && signal == PosixSignal.SIGTERM, "Windows sends this only when it shuts down.");
@@ -101,14 +160,24 @@ public sealed class ProcessTests
         return (exitCode, (await output).TrimEnd(), error);
     }
 
-    private static Process Start(params string[] args) => Process.Start(
-        new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? $"{Name}.exe" : Name), args)
+    private static Process Start(params string[] args) => Start([], args);
+
+    private static Process Start(Dictionary<string, string?> environment, params string[] args)
+    {
+        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? $"{Name}.exe" : Name), args)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             // On Windows this gives it a console of its own.
             CreateNoWindow = true,
-        })!;
+        };
+        foreach (var (name, value) in environment)
+        {
+            start.Environment[name] = value;
+        }
+
+        return Process.Start(start)!;
+    }
 
     private static async Task<(int ExitCode, string Error)> EndAsync(Process tool)
     {
