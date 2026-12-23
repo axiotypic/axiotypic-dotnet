@@ -32,6 +32,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `dense_operations.py` | `dense_operations.json` | NumPy and SciPy BLAS and LAPACK references for [matrix products, symmetric updates and batched solves](../../../Linear-algebra.md#matrix-products), including scaled systems and log determinants. |
 | `spectral.py` | `svd.json`, `symmetric_eigen.json` | [Singular values](../../../Linear-algebra.md#singular-value-decomposition) and [symmetric eigenproblems](../../../Linear-algebra.md#symmetric-eigenproblems) from NumPy, checked against SciPy, with rank, pseudoinverses and minimum-norm solutions. |
 | `least_squares.py` | `least_squares.json`, `nist_least_squares.json` | NumPy and SciPy [regression fits](../../../Least-squares.md), and NIST's certified results for its 11 linear datasets. |
+| `nist_univariate.py` | `nist_univariate.json` | The observations of NIST's nine univariate datasets, with the certified mean, standard deviation and lag-1 autocorrelation, and the [digits to require](#digits-to-require) of each. |
 | `interpolation.py` | `interpolation.json` | [Linear, cubic and PCHIP interpolation and moving averages](../../../Interpolation.md) from NumPy and SciPy. |
 | `savitzky_golay.py` | `savitzky_golay.json` | SciPy's [Savitzky–Golay](../../../Interpolation.md) coefficients and filtered signals, checked against NumPy polynomial fits. |
 | `integration.py` | `integration.json` | [Sampled and adaptive integrals](../../../Integration.md) and Gauss–Legendre rules from SciPy, checked against NumPy and exact results. With `--print-rule` it writes no file and derives the Gauss–Kronrod constants. |
@@ -50,15 +51,32 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 
 ## NIST data
 
-`least_squares.py` and `nist_nonlinear.py` download the original `.dat` files of NIST's
-[linear](https://www.itl.nist.gov/div898/strd/lls/lls.shtml) and
-[nonlinear](https://www.itl.nist.gov/div898/strd/nls/nls_main.shtml) regression datasets. To read local copies
-instead, pass `--nist-directory PATH`.
+`least_squares.py`, `nist_nonlinear.py` and `nist_univariate.py` download the original `.dat` files of NIST's
+[linear regression](https://www.itl.nist.gov/div898/strd/lls/lls.shtml),
+[nonlinear regression](https://www.itl.nist.gov/div898/strd/nls/nls_main.shtml) and
+[univariate](https://www.itl.nist.gov/div898/strd/univ/homepage.html) datasets. To read local copies instead, pass
+`--nist-directory PATH`.
+
+The univariate files have no version number, so `nist_univariate.json` records the day they were downloaded. The files
+and the pages that describe them state no terms of use.
 
 `nist.json` is recorded by hand. It holds the observations, published results and source URLs of the linear datasets
 Norris, NoInt1 and NoInt2, and of the
 [Dataplot Shapiro–Wilk example](https://www.itl.nist.gov/div898/software/dataplot/refman1/auxillar/wilkshap.htm).
 `generate.py` also runs SciPy on the Dataplot observations.
+
+### Digits to require
+
+`nist_univariate.py` sets the number of correct digits that a test requires. It uses mpmath and never our results, and
+it adds two relative errors:
+
+- **`dataError`** is the distance from the certified value to the exact result for the data in `double`. It includes
+  the digits that NIST does not print.
+- **`arithmeticError`** allows for rounding the mean once, rounding each deviation from it by half a unit in the last
+  place, and adding n terms. The last part is the square root of n half units.
+
+The digits are −log10 of the sum, rounded down, and at most the 15 that NIST prints. The script stops if a certified
+value is not the exact result for NIST's decimal data, to the digits printed.
 
 ## Distribution coefficients
 
