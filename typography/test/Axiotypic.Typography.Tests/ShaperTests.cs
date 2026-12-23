@@ -238,26 +238,60 @@ public class ShaperTests
         Assert.Throws<InvalidDataException>(() => Shape(font, tooMany, "a", ShapeDirection.LeftToRight));
     }
 
-    [Fact]
-    public void AContextLookupThatRunsItselfWithoutEndIsRejected()
+    [Theory]
+    [InlineData(6)]
+    [InlineData(7)]
+    public void AChainOfLookupsWorksOrIsRejected(int nested)
     {
-        // Substitution type 5, format 3, for glyph 1. Every record runs this lookup again at the same glyph.
-        static byte[] RunsItself(int times)
-        {
-            ushort coverageOffset = (ushort)(8 + (4 * times));
-            return MadeUpFont.LayoutTableOf(
-                (5, [3, 1, (ushort)times, coverageOffset, .. new ushort[2 * times], 1, 1, 1]));
-        }
-
-        var glyphs = new Dictionary<uint, ushort> { ['a'] = 1 };
+        // Each lookup runs the next one at the same glyph, and the last one replaces the glyph.
+        var font = new MadeUpFont(
+            new Dictionary<uint, ushort> { ['a'] = 1 },
+            [500],
+            MadeUpFont.LayoutTableOf(
+                [.. Enumerable.Range(1, nested).Select(next => RunAtOne((ushort)next)), ReplaceOneWith(2)]));
         var plan = new ShapePlan(s_latin, [new PlannedLookup(0, 1)], [], []);
 
-        // Two records make 126 nested lookups in six levels, and 18 make 36 million.
-        var allowed = new MadeUpFont(glyphs, [500], RunsItself(2));
-        Assert.Equal([1u], Shape(allowed, plan, "a", ShapeDirection.LeftToRight).GlyphIds);
+        // Stopping without an error would leave the wrong glyph in the text.
+        if (nested <= 6)
+        {
+            Assert.Equal([2u], Shape(font, plan, "a", ShapeDirection.LeftToRight).GlyphIds);
+        }
+        else
+        {
+            Assert.Throws<InvalidDataException>(() => Shape(font, plan, "a", ShapeDirection.LeftToRight));
+        }
+    }
 
-        var tooMany = new MadeUpFont(glyphs, [500], RunsItself(18));
-        Assert.Throws<InvalidDataException>(() => Shape(tooMany, plan, "a", ShapeDirection.LeftToRight));
+    [Fact]
+    public void AContextLookupThatRunsItselfIsRejected()
+    {
+        var font = new MadeUpFont(
+            new Dictionary<uint, ushort> { ['a'] = 1 }, [500], MadeUpFont.LayoutTableOf(RunAtOne(0)));
+        var plan = new ShapePlan(s_latin, [new PlannedLookup(0, 1)], [], []);
+
+        Assert.Throws<InvalidDataException>(() => Shape(font, plan, "a", ShapeDirection.LeftToRight));
+    }
+
+    [Fact]
+    public void AFontThatRunsTooManyLookupsIsRejected()
+    {
+        // Two levels of 128 calls run 128 + 16,384 lookups from one letter, and the limit is 16,384. With 127 calls
+        // they run 16,256.
+        var plan = new ShapePlan(s_latin, [new PlannedLookup(0, 1)], [], []);
+
+        Assert.Equal([1u], Shape(Wide(127), plan, "a", ShapeDirection.LeftToRight).GlyphIds);
+        Assert.Throws<InvalidDataException>(() => Shape(Wide(128), plan, "a", ShapeDirection.LeftToRight));
+
+        static MadeUpFont Wide(int calls)
+        {
+            return new(
+                new Dictionary<uint, ushort> { ['a'] = 1 },
+                [500],
+                MadeUpFont.LayoutTableOf(
+                    RunAtOne([.. Enumerable.Repeat<ushort>(1, calls)]),
+                    RunAtOne([.. Enumerable.Repeat<ushort>(2, calls)]),
+                    ReplaceOneWith(1)));
+        }
     }
 
     [Fact]
@@ -288,6 +322,14 @@ public class ShaperTests
     private static (ushort Type, ushort[] Subtable) ReplaceOneWith(ushort glyph)
     {
         return (1, [2, 8, 1, glyph, 1, 1, 1]);
+    }
+
+    // Substitution type 5, format 3, for glyph 1. It runs each of the given lookups at that glyph.
+    private static (ushort Type, ushort[] Subtable) RunAtOne(params ushort[] lookups)
+    {
+        var coverageOffset = (ushort)(8 + (4 * lookups.Length));
+        return (5, [
+            3, 1, (ushort)lookups.Length, coverageOffset, .. lookups.SelectMany<ushort, ushort>(lookup => [0, lookup]), 1, 1, 1]);
     }
 
     private static ShapeBuffer Shape(ShapingFont font, ShapePlan plan, string text, ShapeDirection direction)

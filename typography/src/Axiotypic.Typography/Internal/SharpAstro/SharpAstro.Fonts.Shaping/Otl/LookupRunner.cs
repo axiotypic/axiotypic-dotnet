@@ -19,8 +19,7 @@ namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
 /// </summary>
 internal sealed class LookupRunner
 {
-    // HarfBuzz caps nested lookup recursion at 6; deeper is treated as a no-op (a malformed
-    // or pathological font) rather than risking unbounded recursion.
+    // HarfBuzz stops at 6 levels too, but it goes on without an error and leaves the wrong glyphs.
     private const int MaxNestingDepth = 6;
 
     // GSUB type 8 is Reverse Chaining Contextual Single Substitution — applied back-to-front.
@@ -141,9 +140,10 @@ internal sealed class LookupRunner
     /// or shrink. The feature mask isn't re-checked (the enclosing context already decided to
     /// run), but lookupFlag skipping inside the nested lookup still applies.
     /// </summary>
+    /// <exception cref="InvalidDataException">The font nests or runs more lookups than the limits allow.</exception>
     public bool ApplyNested(int lookupIndex, ShapeBuffer buffer, int position, int depth)
     {
-        if (depth >= MaxNestingDepth || (uint)lookupIndex >= (uint)_table.Lookups.Length)
+        if ((uint)lookupIndex >= (uint)_table.Lookups.Length)
         {
             return false;
         }
@@ -152,6 +152,11 @@ internal sealed class LookupRunner
         if (lookup.Subtables.Length == 0 || (uint)position >= (uint)buffer.Length)
         {
             return false;
+        }
+
+        if (depth >= MaxNestingDepth)
+        {
+            throw new InvalidDataException($"The font nests lookups more than {MaxNestingDepth} deep.");
         }
 
         buffer.CountNestedLookup();
