@@ -38,7 +38,9 @@ FREQUENCIES = {
     "Weekly": {"rule": "W-SUN", "closed": "left", "label": "left"},
     "Monthly": {"rule": "MS"},
     "Yearly": {"rule": "YS"},
+    "Quarterly": {"rule": "QS"},
 }
+MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 METHODS_OF_RESAMPLING = ["Mean", "Sum", "First", "Last", "Min", "Max"]
 
 
@@ -150,6 +152,24 @@ def resampled(series, frequency, method):
     return groups.agg(method.lower())[groups.count() > 0]
 
 
+def complete_calendars(series):
+    """Every period from the first observation to the last, for each frequency and several starts of the year."""
+    rules = [(f, 1, rule) for f, rule in FREQUENCIES.items() if f not in ("Yearly", "Quarterly")]
+    for frequency, prefix in ("Yearly", "YS"), ("Quarterly", "QS"):
+        rules += [(frequency, m, {"rule": f"{prefix}-{MONTHS[m - 1]}"}) for m in (1, 2, 4, 9, 12)]
+    for frequency, month, rule in rules:
+        groups = series.resample(**rule)
+        counts = groups.count()
+        yield {
+            "frequency": frequency,
+            "firstMonthOfYear": month,
+            "period": [t.strftime("%Y-%m-%d") for t in counts.index],
+            "count": [int(c) for c in counts],
+            # The largest value is exact. A period without observations has none.
+            "max": [None if np.isnan(v) else float(v) for v in groups.max()],
+        }
+
+
 def observation_entry(name, times, values):
     series = pd.Series(np.asarray(values, dtype=float), index=pd.DatetimeIndex(times.astype("datetime64[ms]")))
     results = {}
@@ -166,6 +186,7 @@ def observation_entry(name, times, values):
         "unixMilliseconds": [int(t) for t in times],
         "values": round_trip(values),
         "results": results,
+        "completeCalendars": list(complete_calendars(series)),
     }
 
 
