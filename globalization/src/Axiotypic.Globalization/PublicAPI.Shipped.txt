@@ -120,6 +120,10 @@ Axiotypic.Globalization.Money.Money(decimal amount, Axiotypic.Globalization.Curr
 Axiotypic.Globalization.Money.Money(decimal amount, Axiotypic.Globalization.CurrencyCode currencyCode, byte decimals, System.MidpointRounding mode) -> void
 Axiotypic.Globalization.Money.RoundToCurrencyPrecision() -> Axiotypic.Globalization.Money
 Axiotypic.Globalization.Money.RoundToCurrencyPrecision(System.MidpointRounding mode) -> Axiotypic.Globalization.Money
+Axiotypic.Globalization.Money.Split(int count) -> Axiotypic.Globalization.Money[]!
+Axiotypic.Globalization.Money.Split(int count, byte decimals) -> Axiotypic.Globalization.Money[]!
+Axiotypic.Globalization.Money.SplitByRatio(System.ReadOnlySpan<decimal> ratio) -> Axiotypic.Globalization.Money[]!
+Axiotypic.Globalization.Money.SplitByRatio(System.ReadOnlySpan<decimal> ratio, byte decimals) -> Axiotypic.Globalization.Money[]!
 Axiotypic.Globalization.Money.ToMinorUnits() -> long
 Axiotypic.Globalization.Money.ToMinorUnits(byte decimals) -> long
 Axiotypic.Globalization.Money.ToString(string? format, System.IFormatProvider? formatProvider = null) -> string!
