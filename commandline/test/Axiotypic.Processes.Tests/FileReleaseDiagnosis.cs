@@ -30,6 +30,10 @@ public sealed class FileReleaseDiagnosis
             while (watch.Elapsed < s_duration)
             {
                 samples.Add(await VisibleAsync());
+                samples.Add(await EndAsync(isInTerminal: false, holdsFile: false));
+                samples.Add(await EndAsync(isInTerminal: false, holdsFile: true));
+                samples.Add(await EndAsync(isInTerminal: true, holdsFile: false));
+                samples.Add(await EndAsync(isInTerminal: true, holdsFile: true));
                 foreach (var step in (string[])["id-in", "hold-in"])
                 {
                     samples.Add(await KillAsync(step, isAsync: true));
@@ -127,6 +131,47 @@ public sealed class FileReleaseDiagnosis
 
         directory.Delete(recursive: true);
         return samples;
+    }
+
+    /// <summary>What a caller sees that deletes the working directory, or a file, of a program that has ended by itself.</summary>
+    private static async Task<Sample> EndAsync(bool isInTerminal, bool holdsFile)
+    {
+        var directory = Directory.CreateTempSubdirectory("axiotypic-diagnosis-");
+        var steps = holdsFile ? TestProgram.Command($"hold-in:{directory.FullName}", "exit:0") : TestProgram.Command("exit:0");
+        var command = new ProcessCommand(steps.Program, steps.Arguments) { WorkingDirectory = holdsFile ? null : directory.FullName };
+        if (isInTerminal)
+        {
+            await s_runner.RunInTerminalAsync(command, TestContext.Current.CancellationToken).InTime();
+        }
+        else
+        {
+            await s_runner.RunAsync(command, TestContext.Current.CancellationToken).InTime();
+        }
+
+        // The error of a directory that is a program's working directory comes from the directory, not from a file in it.
+        var first = TryDelete(directory);
+        var watch = Stopwatch.StartNew();
+        while (directory.Exists)
+        {
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), first);
+            _ = TryDelete(directory);
+            directory.Refresh();
+        }
+
+        return new Sample($"4 {(holdsFile ? "hold-in" : "working directory")}, ended by itself, {(isInTerminal ? "RunInTerminalAsync" : "RunAsync")}", WasSignaled: false, first, null, watch.Elapsed.TotalMilliseconds);
+    }
+
+    private static string? TryDelete(DirectoryInfo directory)
+    {
+        try
+        {
+            directory.Delete(recursive: true);
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return Describe(exception);
+        }
     }
 
     private static async Task<(string File, Process Left)> LeaveBehindAsync(DirectoryInfo directory, string step)
