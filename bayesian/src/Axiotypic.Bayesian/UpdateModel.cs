@@ -67,6 +67,9 @@ public sealed partial class UpdateModel
     /// <summary>Draws a new positive scalar from a half-normal prior.</summary>
     public Expr HalfNormal(string name, double scale) => _graph.HalfNormal(name, scale);
 
+    /// <summary>Draws new positive values from a half-normal prior, conditional on its scale.</summary>
+    public Expr HalfNormal(string name, Expr scale, Dimension? dimension = null) => _graph.HalfNormal(name, scale, dimension);
+
     /// <summary>Draws a new coefficient vector in design order.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior) =>
         _graph.Coefficients(name, schema, prior);
