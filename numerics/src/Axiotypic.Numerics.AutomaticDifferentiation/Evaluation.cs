@@ -137,7 +137,7 @@ public readonly ref struct Evaluation<T> where T : struct, IFloatingPointIeee754
                 break;
             case Operation.Add:
             case Operation.Multiply:
-                Elementwise(node, destination, reverse: false);
+                BroadcastKernels.Evaluate(node, x, Value(node.Right!), destination);
                 break;
             case Operation.Relu:
                 TensorPrimitives.Max(x, T.Zero, destination);
@@ -158,7 +158,7 @@ public readonly ref struct Evaluation<T> where T : struct, IFloatingPointIeee754
         }
     }
 
-    private void Reverse(Variable node, Span<T> derivative)
+    private void Reverse(Variable node, ReadOnlySpan<T> derivative)
     {
         var left = node.Left!;
         var dx = Gradient(left);
@@ -174,19 +174,17 @@ public readonly ref struct Evaluation<T> where T : struct, IFloatingPointIeee754
                     T.One, T.One, transposeLeft: true);
                 break;
             case Operation.Add:
+                ReadOnlySpan<T> one = [T.One];
+                BroadcastKernels.Accumulate(node, derivative, left, dx, other: null, one);
+                BroadcastKernels.Accumulate(node, derivative, node.Right!, Gradient(node.Right!), other: null, one);
+                break;
             case Operation.Multiply:
-                Elementwise(node, derivative, reverse: true);
+                right = node.Right!;
+                BroadcastKernels.Accumulate(node, derivative, left, dx, right, Value(right));
+                BroadcastKernels.Accumulate(node, derivative, right, Gradient(right), left, Value(left));
                 break;
             case Operation.Relu:
-                var activation = Value(node);
-                for (var i = 0; i < dx.Length; i++)
-                {
-                    if (activation[i] > T.Zero)
-                    {
-                        dx[i] += derivative[i];
-                    }
-                }
-
+                AddWherePositive(Value(node), derivative, dx);
                 break;
             case Operation.Sum:
                 TensorPrimitives.Add(dx, derivative[0], dx);
@@ -204,34 +202,21 @@ public readonly ref struct Evaluation<T> where T : struct, IFloatingPointIeee754
         }
     }
 
-    private void Elementwise(Variable node, Span<T> result, bool reverse)
+    private static void AddWherePositive(ReadOnlySpan<T> activation, ReadOnlySpan<T> derivative, Span<T> gradient)
     {
-        var left = node.Left!;
-        var right = node.Right!;
-        var multiply = node.Kind == Operation.Multiply;
-        var x = !reverse || multiply ? Value(left) : default;
-        var y = !reverse || multiply ? Value(right) : default;
-        var dx = reverse ? Gradient(left) : default;
-        var dy = reverse ? Gradient(right) : default;
-        var k = 0;
-        for (var i = 0; i < node.Rows; i++)
+        var i = 0;
+        for (; i <= gradient.Length - Vector<T>.Count; i += Vector<T>.Count)
         {
-            var a = left.Rows == 1 ? 0 : i * left.Columns;
-            var b = right.Rows == 1 ? 0 : i * right.Columns;
-            for (var j = 0; j < node.Columns; j++, k++)
-            {
-                if (reverse)
-                {
-                    dx[a] += multiply ? result[k] * y[b] : result[k];
-                    dy[b] += multiply ? result[k] * x[a] : result[k];
-                }
-                else
-                {
-                    result[k] = multiply ? x[a] * y[b] : x[a] + y[b];
-                }
+            var target = gradient[i..];
+            var positive = Vector.GreaterThan(new Vector<T>(activation[i..]), Vector<T>.Zero);
+            (new Vector<T>(target) + (new Vector<T>(derivative[i..]) & positive)).CopyTo(target);
+        }
 
-                a += left.Columns == 1 ? 0 : 1;
-                b += right.Columns == 1 ? 0 : 1;
+        for (; i < gradient.Length; i++)
+        {
+            if (activation[i] > T.Zero)
+            {
+                gradient[i] += derivative[i];
             }
         }
     }
