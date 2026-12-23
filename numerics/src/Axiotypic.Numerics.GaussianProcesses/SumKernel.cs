@@ -9,12 +9,35 @@ internal sealed class SumKernel : Kernel
     private readonly Kernel _left;
     private readonly Kernel _right;
     private readonly Lazy<(AffineKernel Affine, Kernel[] Others)> _terms;
+    private readonly Lazy<double> _maximumCancelable;
 
     internal SumKernel(Kernel left, Kernel right)
     {
         _left = left;
         _right = right;
         _terms = new(Flatten);
+        _maximumCancelable = new(BoundCancelable);
+    }
+
+    internal override double MaximumCancelable => _maximumCancelable.Value;
+
+    // Only the affine term can be negative, and it keeps its digits. The rounding errors are in the others.
+    internal override double Cancelable(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        double sum = 0;
+        foreach (var term in _terms.Value.Others)
+        {
+            sum += term.Evaluate(x, y);
+        }
+
+        return sum;
+    }
+
+    private double BoundCancelable()
+    {
+        var (affine, others) = _terms.Value;
+        affine.TryGetExactAffineParameters(out var linear, out _);
+        return linear.Sign == 0 ? 0 : others.Sum(term => term.Maximum);
     }
 
     internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
@@ -51,6 +74,64 @@ internal sealed class SumKernel : Kernel
         }
 
         return sum.TryGetSum(lost, out result);
+    }
+
+    internal override double EvaluateScaled(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        var (affine, others) = _terms.Value;
+        var sum = new CompensatedSum();
+        sum.Add(affine.EvaluateScaled(x, y));
+        foreach (var term in others)
+        {
+            sum.Add(term.EvaluateScaled(x, y));
+        }
+
+        return sum.TryGetSum(0, out var result) ? result : base.EvaluateScaled(x, y);
+    }
+
+    internal override bool TryGetVariance(out ExactProductSum variance)
+    {
+        var (affine, others) = _terms.Value;
+        if (!affine.TryGetVariance(out variance))
+        {
+            return false;
+        }
+
+        foreach (var term in others)
+        {
+            if (!term.TryGetVariance(out var addend))
+            {
+                return false;
+            }
+
+            variance.Add(addend);
+        }
+
+        return true;
+    }
+
+    internal override bool Cancels(ReadOnlySpan<double> x, ReadOnlySpan<double> y, double scaledCovariance)
+    {
+        // Only the affine term can be negative. Subtracting it leaves the total of the others, which are positive.
+        var affine = _terms.Value.Affine;
+        var covariance = affine.Evaluate(x, y);
+        var scaled = double.IsNormal(covariance) ? Math.ScaleB(covariance, CompensatedSum.ScaledPower)
+            : affine.EvaluateScaled(x, y);
+        return scaledCovariance - scaled > 2 * Math.Abs(scaledCovariance);
+    }
+
+    internal override bool IsZero(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        var (affine, others) = _terms.Value;
+        foreach (var term in others)
+        {
+            if (!term.IsZero(x, y))
+            {
+                return false;
+            }
+        }
+
+        return affine.IsZero(x, y);
     }
 
     internal override ExactProductSum ExactCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
