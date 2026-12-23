@@ -104,7 +104,7 @@ public sealed class HilbertSpaceBasis
 
         CheckParameters(lengthScale, variance);
 
-        // √S stays in the normal range wherever S does not round to zero.
+        // Riutort-Mayol et al., spectral density of the squared exponential kernel, in one dimension. √S stays in the normal range wherever S does not round to zero.
         var root = Damp(RootPeriod * Math.Sqrt(variance), Math.Sqrt(lengthScale), Decay(lengthScale * angularFrequency));
         return CheckResult(root * root);
     }
@@ -135,9 +135,9 @@ public sealed class HilbertSpaceBasis
 
         for (var i = 0; i < inputs.Length; i++)
         {
-            // The eigenfunctions of −d²/dx² that are zero at both ends of the interval. Work in units of the
-            // half-width, and let SinPi reduce the angle, so that each function is exactly zero at the ends. An end can
-            // round to a value just outside, so clamp.
+            // Riutort-Mayol et al., eigenvalue problem of the Laplacian: −φ″ = λφ with φ zero at both ends has
+            // λⱼ = ωⱼ² and the eigenfunctions φⱼ. Work in units of the half-width, and let SinPi reduce the angle,
+            // so that each function is exactly zero at the ends. An end can round to a value just outside, so clamp.
             var position = Math.Clamp((inputs[i] - Center) / HalfWidth, -1, 1) + 1;
             for (var j = 0; j < Count; j++)
             {
@@ -197,7 +197,8 @@ public sealed class HilbertSpaceBasis
         }
     }
 
-    // ℓωⱼ. The ratio of the length scale to the half-width stays in range when ωⱼ itself does not.
+    // Riutort-Mayol et al., approximate covariance and linear model: k(x, y) ≈ Σⱼ S(ωⱼ) φⱼ(x) φⱼ(y), so the
+    // coefficient of φⱼ has standard deviation √S(ωⱼ). This is ℓωⱼ. The ratio of the length scale to the half-width stays in range when ωⱼ itself does not.
     private double ScaledFrequency(int index, double lengthScale) => (index + 1.0) * HalfPi * (lengthScale / HalfWidth);
 
     // The square root of exp(−t²/4). It rounds to zero only for a result far below the double range.
