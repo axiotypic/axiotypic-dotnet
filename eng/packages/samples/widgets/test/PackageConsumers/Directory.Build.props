@@ -1,0 +1,7 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)../../../eng/packages/PackageConsumer.props" />
+  <!-- The package checks set this. The default is for a build by hand. -->
+  <PropertyGroup>
+    <FixtureDirectory Condition="'$(FixtureDirectory)' == ''">$(MSBuildThisFileDirectory)../Fixtures</FixtureDirectory>
+  </PropertyGroup>
+</Project>

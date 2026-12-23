@@ -1,14 +1,7 @@
 <Project>
-  <!-- Standalone applications. Do not inherit the libraries' build settings or test runner. -->
+  <Import Project="$(MSBuildThisFileDirectory)../../../eng/packages/PackageConsumer.props" />
+  <!-- The package checks set this. The default is for a build by hand. -->
   <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
-    <OutputType>Exe</OutputType>
-    <IsPackable>false</IsPackable>
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <!-- Keep audit advisories visible without failing restore, as in the root build. -->
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
-    <Nullable>enable</Nullable>
-    <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
     <FixtureDirectory Condition="'$(FixtureDirectory)' == ''">$(MSBuildThisFileDirectory)../Fixtures</FixtureDirectory>
   </PropertyGroup>
 </Project>

@@ -3,8 +3,8 @@ name: Publish
 # Publishes every package to the Axiotypic feed on feedz.io when a release tag, v<version>, is pushed. The tag
 # must be on main and match eng/Version.props, as docs/versioning.md describes. Only the publish job can push,
 # and only the release job can write to the repository. A manual run from main rehearses the release: it checks
-# the version, builds, tests, packs and validates every package, and compares the packages with the feed, but
-# pushes nothing.
+# the version, builds, tests and packs every package, validates those of each family with a package contract, and
+# compares the packages with the feed, but pushes nothing.
 
 on:
   push:
@@ -95,30 +95,17 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  measurements:
-    name: Validate the Measurements packages
+  packages:
+    name: Packages
     needs: version
-    runs-on: ubuntu-26.04
-    steps:
-      # The whole history, for the baseline release tag.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
-      - name: Check API compatibility, package contents and standalone consumers
-        run: |
-          ./eng/packages/Test-PackageChecks.ps1
-          ./measurements/eng/Validate-Packages.ps1
+    uses: ./.github/workflows/packages.yml
+    with:
+      every-family: true
 
   publish:
     name: Push to feedz.io
     if: github.event_name == 'push'
-    needs: [version, build, pack, measurements]
+    needs: [version, build, pack, packages]
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

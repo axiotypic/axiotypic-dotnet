@@ -1,0 +1,16 @@
+<Project>
+  <!-- Settings for the standalone applications that restore a family's packages. The Directory.Build.props beside a
+       family's consumers imports this file. The applications take neither the libraries' build settings nor their test
+       runner, so ImportDirectoryBuildTargets keeps out the root Directory.Build.targets. -->
+  <PropertyGroup>
+    <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Keep audit advisories visible without failing restore, as in the root build. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+    <Nullable>enable</Nullable>
+    <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
+  </PropertyGroup>
+</Project>
