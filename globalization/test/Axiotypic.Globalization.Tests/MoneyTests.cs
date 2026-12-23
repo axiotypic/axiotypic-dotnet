@@ -495,6 +495,9 @@ public class MoneyTests
     [InlineData("USD 7.31", "5", "7.31")]
     [InlineData("USD 0", "1 2", "0.00 0.00")]
     [InlineData("JPY 100", "1 1 1", "34 33 33")]
+    [InlineData("USD 100", "30000000.00 10000000.00", "75.00 25.00")] // too large for an int without the decimal point
+    [InlineData("USD 100", "100000000000000000.00 300000000000000000.00", "25.00 75.00")] // more than 64 bits
+    [InlineData("USD 0.01", "0.1111111111111111111 0.1111111111111111112", "0.00 0.01")] // the same as a double
     [InlineData("USD 1", "79228162514264337593543950335 0.0000000000000000000000000001", "1.00 0.00")]
     [InlineData("USD 1", "0.0000000000000000000000000001 0.0000000000000000000000000003", "0.25 0.75")]
     public void SplitByRatio_GivesTheUnitsLeftOverToTheSharesThatLostMost(string text, string ratio, string expected)

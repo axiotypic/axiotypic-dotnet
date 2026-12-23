@@ -202,6 +202,7 @@ public readonly struct Money
     /// <summary>
     /// Splits the amount into equal shares in whole minor units, such as cents, that add up to it. If there are units
     /// left over, the first shares have one more each, so 100 US dollars in three shares is 33.34, 33.33 and 33.33.
+    /// A negative amount gives the same shares with the sign changed.
     /// </summary>
     /// <param name="count">The number of shares.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is less than one.</exception>
@@ -215,8 +216,8 @@ public readonly struct Money
 
     /// <summary>
     /// Splits the amount into equal shares that add up to it, in whole units of a given size. If there are units left
-    /// over, the first shares have one more each. To split in a ratio such as 3 to 1, use
-    /// <see cref="SplitByRatio(ReadOnlySpan{decimal})"/>.
+    /// over, the first shares have one more each. A negative amount gives the same shares with the sign changed. To
+    /// split in a ratio such as 3 to 1, use <see cref="SplitByRatio(ReadOnlySpan{decimal})"/>.
     /// </summary>
     /// <param name="count">The number of shares.</param>
     /// <param name="decimals">The number of decimal digits in the unit, such as 2 for cents.</param>
@@ -249,7 +250,8 @@ public readonly struct Money
     /// </param>
     /// <remarks>
     /// Each exact share is cut to whole units. The units left over go one each to the shares that lost most, the
-    /// earlier one first if two lost the same. In the ratio 3 to 3 to 1, ten cents is 4, 4 and 2.
+    /// earlier one first if two lost the same. In the ratio 3 to 3 to 1, ten cents is 4, 4 and 2. A negative amount
+    /// gives the same shares with the sign changed.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// <paramref name="ratio"/> has a negative number, or none that is more than zero.
