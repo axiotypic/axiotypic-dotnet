@@ -369,6 +369,33 @@ public sealed class SavedPosteriorTests
     }
 
     [Fact]
+    public void AFirstUpdateHasNoEarlierStep()
+    {
+        // The first update reads the 20 original draws of each chain, and here it makes 80.
+        var first = Save(Expand(Fit(Mixed())).Updated);
+        AssertWord("DimensionMismatch", Change(first, Set("inputDraws", 40)));
+
+        // Only a selection gives sources or carries a failed check forward, and a selection follows an update.
+        var selected = Expand(Fit(Mixed())).Updated.Resample(5, Token);
+        AssertWord("InvalidValue", Change(Save(selected), Set("earlierWeightFailure", true)));
+        AssertWord("InvalidValue", Change(Save(Weighted(selected)), Set("number", 1)));
+
+        // The count holds only the moves that followed this update.
+        var moved = Move(Expand(Fit(Mixed())));
+        AssertSame(moved, Reload(moved));
+        AssertWord("InvalidValue", Change(Save(moved), (manifest, _) =>
+            manifest["content"]!["moveCount"] = moved.MoveCount + 1));
+
+        // A later update can start from more draws than the original run made.
+        var second = Expand(Expand(Fit(Mixed())).Updated, "second").Updated;
+        Assert.Equal((20, 80, 320), (second.UpdateDiagnostics.OriginalDraws, second.UpdateDiagnostics.InputDraws, second.Draws));
+        AssertSame(second, Reload(second));
+
+        static Action<JsonObject, Dictionary<string, FileArray>> Set(string field, JsonNode value) => (manifest, _) =>
+            manifest["content"]!["update"]![field] = value;
+    }
+
+    [Fact]
     public void ATiedMaximumSurvives()
     {
         // Half of the draws share the largest weight.

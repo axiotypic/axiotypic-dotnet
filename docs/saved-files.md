@@ -567,8 +567,9 @@ the draws. After a reload, `MaxDegreeOfParallelism` has its default value.
 **Checks.** The reader compares every size, position, name and range. It rejects a part that the kind does not use and
 a label that nothing uses. It also rejects a history that contradicts itself. Draws that moved, or that carry an
 earlier failed check, need `sources`. Updated draws with several chains need `sampler`, because draws from the prior
-have one chain. `paretoK` is NaN exactly when `tiedMaximum` is true. A draw with a raw log weight of minus infinity can
-hold NaN, because a later parameter has no value there. Any other draw must be finite. The reader does not check that
+have one chain. The first update starts from the original draws, so nothing before it can add rows, select them or fail
+a check. `paretoK` is NaN exactly when `tiedMaximum` is true. A draw with a raw log weight of minus infinity can hold
+NaN, because a later parameter has no value there. Any other draw must be finite. The reader does not check that
 `values` agree with `coordinates`.
 
 **What the file leaves out:**

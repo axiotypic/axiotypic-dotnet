@@ -71,7 +71,7 @@ internal static partial class PosteriorFormat
             CheckUsed("schemas", schemas);
             CheckUsed("dimensions", dimensions);
             var moves = _content.Optional("moves") is { } sweeps ? ReadMoves(sweeps) : null;
-            var saved = new SavedDraws(seed, variables, parameters, ReadMoveCount(update is not null, moves), sampler,
+            var saved = new SavedDraws(seed, variables, parameters, ReadMoveCount(update, moves), sampler,
                 importance, ReadSources(original), ReadRowIds());
             return kind switch
             {
@@ -157,10 +157,32 @@ internal static partial class PosteriorFormat
                 throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The numbers of draws at {field.Path} do not agree.");
             }
 
+            // The first update starts from the original draws, so nothing before it can add rows, select them or fail a check.
+            var failure = field.Required("earlierWeightFailure");
+            var earlier = failure.Boolean();
+            if (number == 1)
+            {
+                if (input != original)
+                {
+                    throw SavedFileError.Load(SavedFileError.DimensionMismatch,
+                        $"The first update must start from the original draws, at {field.Path}.");
+                }
+
+                if (earlier)
+                {
+                    throw failure.Invalid("false for the first update");
+                }
+
+                if (kind == UpdatedKind && _content.Optional("sources") is { } sources)
+                {
+                    throw sources.Invalid("no such part for the first update");
+                }
+            }
+
             return new UpdateDiagnostics(number, original, input, output, field.Required("seed").Integer<ulong>(),
                 ReadWeightCheck(_content.Required("weightCheck"), (double)_chains * original))
             {
-                EarlierWeightFailure = field.Required("earlierWeightFailure").Boolean(),
+                EarlierWeightFailure = earlier,
             };
         }
 
@@ -452,10 +474,11 @@ internal static partial class PosteriorFormat
             }
         }
 
-        private int ReadMoveCount(bool updated, MoveDiagnostics? moves)
+        private int ReadMoveCount(UpdateDiagnostics? update, MoveDiagnostics? moves)
         {
             var field = _content.Required("moveCount");
-            return Whole(field, moves?.MovesPerParticle ?? 0, updated ? int.MaxValue : 0);
+            var latest = moves?.MovesPerParticle ?? 0;
+            return Whole(field, latest, update?.Update > 1 ? int.MaxValue : latest);
         }
 
         private MoveDiagnostics ReadMoves(SavedField field)
