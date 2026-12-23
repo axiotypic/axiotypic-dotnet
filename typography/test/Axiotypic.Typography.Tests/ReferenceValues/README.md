@@ -1,0 +1,45 @@
+# Reference values
+
+The Typography tests compare their results with the JSON files in this directory. HarfBuzz 15.0.0 supplied every
+result, from the [test fonts](../Fonts/README.md). The .NET build and tests only read the files, so they do not need
+Python or HarfBuzz.
+
+| File | Contents |
+| --- | --- |
+| `shaping-cases.json` | 64 short texts in five fonts, with the glyphs that each one gives. Most are difficult inputs, such as combining marks and joiners. |
+| `feature-cases.json` | 50 texts in four fonts, with chosen languages and font features. |
+| `glyphs.json` | The advance and a digest of the outline of all 15,690 glyphs in the six fonts. |
+| `outlines.json` | Ten outlines in full, to help find out why a digest differs. |
+
+A glyph in the two case files is a row of glyph ID, start in the UTF-16 text, x advance, x offset and y offset. All
+lengths in the case files and all advances are in design units of the font.
+
+## Check or update the values
+
+Install [uv](https://docs.astral.sh/uv/) and run the script from this directory.
+
+```shell
+uv run --locked shape.py
+uv run --locked shape.py --write
+```
+
+The first form compares and changes nothing. It exits with an error if a value differs. The second form writes the
+values that differ. It never changes the text, language or features of a case. Run the first form before the second,
+and explain every difference in the pull request.
+
+To add a case, write its line with any glyph row, such as `"glyphs":[[0,0,0,0,0]]`, and use `--write`. To move to
+another HarfBuzz version, edit `pyproject.toml` and the versions in `shape.py`, then run `uv lock`.
+
+## How an outline becomes a digest
+
+Two correct readers can start a contour at different points, so the text that is hashed does not depend on the start.
+
+1. Double every coordinate. Some points are on half a unit.
+2. Write each contour as the steps around it: `Lx,y` for a line to a point, or `Qcx,cy,x,y` for a curve with one
+   control point. Include the line that closes the contour. Leave out lines with no length.
+3. Of all the steps that a contour could start from, choose the one that gives the smallest list of numbers. Compare
+   step by step, and compare two steps number by number. If one step begins with the whole of the other, the shorter
+   is smaller.
+4. Join the steps with spaces, and the contours with line feeds in font order. A glyph with no outline gives an empty
+   text.
+5. Take the first 16 hexadecimal digits of the SHA-256 of that text.

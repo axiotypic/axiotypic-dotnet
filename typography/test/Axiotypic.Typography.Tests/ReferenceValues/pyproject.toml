@@ -1,7 +1,7 @@
 [project]
 name = "axiotypic-typography-reference-values"
 version = "0"
-description = "Checks and regenerates the HarfBuzz glyph runs that the typography plans compare with."
+description = "Checks and regenerates the HarfBuzz results that the Typography tests compare with."
 # One minor version, so that everyone regenerates the same values.
 requires-python = "==3.14.*"
 dependencies = [

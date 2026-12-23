@@ -99,15 +99,15 @@ typography/
   inputs with provenance and expected results. No source checkout, font download, installed
   font, native shaper, PowerShell, JavaScript or Python is needed for normal builds or tests.
   Separate the optional experiment from the ordinary build.
-* Move the [reference generator](typography-reference/shape.py) into `ReferenceValues` with its
-  `pyproject.toml` and `uv.lock`. It follows the repository's
+* Move the [reference generator](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shape.py)
+  into `ReferenceValues` with its `pyproject.toml` and `uv.lock`. It follows the repository's
   [recorded reference workflow](../README.md#update-the-python-reference-values). It checks or
   rewrites the HarfBuzz glyph runs and runs only when a maintainer asks.
 
 ## Contracts to freeze first
 
 Agree on small testable values before assigning implementation files. Use the synthetic
-[coordinate fixture](drawing-typography-reference.fsx) and [recorded vectors](typography-hybrid/cases.json)
+[coordinate fixture](drawing-typography-reference.fsx) and [recorded vectors](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/feature-cases.json)
 to develop across these boundaries.
 
 | Boundary | Contract between teams | Invariant |

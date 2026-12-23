@@ -249,7 +249,7 @@ adoption. Keep external types behind internal adapters.
 | Drawing model | Record an icon and transformed groups. Define geometry, ownership, clipping and paint order. | Render a frozen subpicture twice after its builder has changed. |
 | Text reading | Wrap one static face, enforce input budgets and validate curve flags and composite placement. | Reuse a composite glyph and verify ink bounds and metrics. |
 | Unicode | Reproduce the [Unicode 18 results](typography-evaluation.md#unicode-evidence). Preserve logical ranges through normalization and itemization. | Resolve a mixed-direction line and recover original ranges after composition. |
-| Shaping | Replay the [recorded runs](typography-shaping-cases.json). Qualify the reader and shaper together and expose supported capabilities. | Measure, place and inspect a line with combining marks and a fallback face. |
+| Shaping | Replay the [recorded runs](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shaping-cases.json). Qualify the reader and shaper together and expose supported capabilities. | Measure, place and inspect a line with combining marks and a fallback face. |
 | SVG | Use a fixed path and symbol list. Verify escaping, document units, clipping and IDs. | Emit one report label as exact outlines with its text as the title, then as a text element. |
 | Pixels, as a prototype until the bitmap increment | Compare scalar coverage and source-over against tiny reference images. | Render the same picture at 1× and 2× without moving labels. |
 | PNG, in the bitmap increment | Supply synthetic rows to the framework zlib stream under each row filter and to an independent decoder. | Decode the raster output byte for byte, including alpha and row padding cases. |
