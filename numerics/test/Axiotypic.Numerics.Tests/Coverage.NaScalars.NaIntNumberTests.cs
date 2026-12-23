@@ -333,6 +333,19 @@ public class NaScalarsNaIntNumberTests
     }
 
     [Fact]
+    public void NaInt_OverDateTime64_ReadsAndWritesIso8601()
+    {
+        const string Text = "2026-01-02T03:04:05.678Z";
+        NaInt<DateTime64> value = new DateTime64(1767323045678);
+
+        Assert.Equal(Text, value.ToString());
+        Assert.Equal(value, NaInt<DateTime64>.Parse(Text, null));
+        Assert.Equal(NaValue.NaValueLabel, NaInt<DateTime64>.Na.ToString());
+        Assert.True(NaInt<DateTime64>.Parse(NaValue.NaValueLabel, null).IsNa);
+        Assert.False(NaInt<DateTime64>.TryParse(DateTime64.MaxValue.ToString(), null, out _));
+    }
+
+    [Fact]
     public void NaInt_OverDateTime64_ReservesTheMaximumDateAsNa()
     {
         NaInt<DateTime64> five = new DateTime64(5);

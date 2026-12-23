@@ -10,17 +10,35 @@ namespace Axiotypic.Numerics;
 /// <summary>
 /// Represents an instant as the whole number of milliseconds since the Unix epoch (1970-01-01T00:00:00Z).
 /// </summary>
+/// <remarks>
+/// The public members treat a value as an instant: a <see cref="TimeSpan"/> can be added, two values are a
+/// <see cref="TimeSpan"/> apart, and text is ISO 8601 in UTC. The type also implements <see cref="IBinaryInteger{TSelf}"/>
+/// over the millisecond count, so that generic numeric code can store and convert it. Those members are reached only
+/// through the interface, because the sum or product of two instants is not an instant.
+/// </remarks>
 [JsonConverter(typeof(JsonDateTime64NumberConverter))]
 public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxValue<DateTime64>
 {
     internal const long MinMilliseconds = -62135596800000L;
     internal const long MaxMilliseconds = 253402300799999L;
 
+    private const string TextFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
+
+    private static readonly string[] s_parseFormats =
+    [
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK",
+        "yyyy-MM-dd'T'HH:mmK",
+        "yyyy-MM-dd",
+    ];
+
     /// <summary>Gets the minimum representable <see cref="DateTime64"/> value (year 0001 UTC).</summary>
     public static DateTime64 MinValue { get; } = new(MinMilliseconds);
 
     /// <summary>Gets the maximum representable <see cref="DateTime64"/> value (year 9999 UTC).</summary>
     public static DateTime64 MaxValue { get; } = new(MaxMilliseconds);
+
+    /// <summary>Gets the Unix epoch, 1970-01-01T00:00:00Z.</summary>
+    public static DateTime64 UnixEpoch { get; } = new(0L);
 
     /// <summary>
     /// Initializes a new <see cref="DateTime64"/> from the specified number of milliseconds since the Unix epoch.
@@ -63,10 +81,10 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
     }
 
     /// <summary>Gets a <see cref="DateTime64"/> representing the current instant. This is the same as <see cref="UtcNow"/>.</summary>
-    public static DateTime64 Now => DateTimeOffset.Now;
+    public static DateTime64 Now => UtcNow;
 
     /// <summary>Gets a <see cref="DateTime64"/> representing the current instant.</summary>
-    public static DateTime64 UtcNow => DateTimeOffset.UtcNow;
+    public static DateTime64 UtcNow => new(DateTimeOffset.UtcNow);
 
     /// <summary>Creates a <see cref="DateTime64"/> from the specified number of milliseconds since the Unix epoch.</summary>
     public static DateTime64 FromUnixTimeMilliseconds(long milliseconds)
@@ -82,17 +100,15 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
         return new(checked(seconds * 1000));
     }
 
-    /// <summary>Gets the value 1 (1 millisecond after the Unix epoch).</summary>
-    public static DateTime64 One { get; } = new(1L);
+    static DateTime64 INumberBase<DateTime64>.One { get; } = new(1L);
 
     static int INumberBase<DateTime64>.Radix { get; } = 2;
 
-    /// <summary>Gets the value 0 (the Unix epoch).</summary>
-    public static DateTime64 Zero { get; } = new(0L);
+    static DateTime64 INumberBase<DateTime64>.Zero => UnixEpoch;
 
-    static DateTime64 IAdditiveIdentity<DateTime64, DateTime64>.AdditiveIdentity => Zero;
+    static DateTime64 IAdditiveIdentity<DateTime64, DateTime64>.AdditiveIdentity => UnixEpoch;
 
-    static DateTime64 IMultiplicativeIdentity<DateTime64, DateTime64>.MultiplicativeIdentity => One;
+    static DateTime64 IMultiplicativeIdentity<DateTime64, DateTime64>.MultiplicativeIdentity => new(1L);
 
     static DateTime64 INumberBase<DateTime64>.Abs(DateTime64 value)
     {
@@ -218,16 +234,28 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
         return FromResult(long.Parse(s, style, provider));
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Parses an ISO 8601 date, or date and time, such as <c>2026-01-02T03:04:05.678Z</c>. Text without an offset is
+    /// read as UTC, and the instant is rounded down to a whole millisecond.
+    /// </summary>
+    /// <param name="s">The text to parse.</param>
+    /// <param name="provider">Not used, because ISO 8601 is the same in every culture.</param>
+    /// <exception cref="FormatException">
+    /// The text is not an ISO 8601 date or time, or the instant is outside the supported range. To read a millisecond
+    /// count, use <see cref="Parse(ReadOnlySpan{char}, NumberStyles, IFormatProvider?)"/>.
+    /// </exception>
     public static DateTime64 Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {
-        return FromResult(long.Parse(s, provider));
+        return TryParse(s, provider, out var result)
+            ? result
+            : ThrowHelper.ThrowFormatException<DateTime64>($"The text is not an ISO 8601 date or time that {nameof(DateTime64)} can hold.");
     }
 
-    /// <inheritdoc/>
+    /// <inheritdoc cref="Parse(ReadOnlySpan{char}, IFormatProvider?)"/>
     public static DateTime64 Parse(string s, IFormatProvider? provider)
     {
-        return FromResult(long.Parse(s, provider));
+        ArgumentNullException.ThrowIfNull(s);
+        return Parse(s.AsSpan(), provider);
     }
 
     static bool INumberBase<DateTime64>.TryConvertFromChecked<TOther>(TOther value, out DateTime64 result)
@@ -315,12 +343,23 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
         return false;
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Attempts to parse an ISO 8601 date, or date and time, such as <c>2026-01-02T03:04:05.678Z</c>. Text without an
+    /// offset is read as UTC, and the instant is rounded down to a whole millisecond.
+    /// </summary>
+    /// <param name="s">The text to parse.</param>
+    /// <param name="provider">Not used, because ISO 8601 is the same in every culture.</param>
+    /// <param name="result">The instant, or the default value if the text cannot be parsed.</param>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out DateTime64 result)
     {
-        if (long.TryParse(s, NumberStyles.Integer, provider, out var ms) && ms is >= MinMilliseconds and <= MaxMilliseconds)
+        if (DateTimeOffset.TryParseExact(
+            s,
+            s_parseFormats,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AllowLeadingWhite | DateTimeStyles.AllowTrailingWhite,
+            out var instant))
         {
-            result = new DateTime64(ms);
+            result = new DateTime64(instant);
             return true;
         }
 
@@ -328,17 +367,10 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
         return false;
     }
 
-    /// <inheritdoc/>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out DateTime64)"/>
     public static bool TryParse(string? s, IFormatProvider? provider, out DateTime64 result)
     {
-        if (long.TryParse(s, NumberStyles.Integer, provider, out var ms) && ms is >= MinMilliseconds and <= MaxMilliseconds)
-        {
-            result = new DateTime64(ms);
-            return true;
-        }
-
-        result = default;
-        return false;
+        return TryParse(s.AsSpan(), provider, out result);
     }
 
     /// <inheritdoc/>
@@ -353,29 +385,41 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
         return HashCode.Combine(TotalMilliseconds);
     }
 
-    /// <summary>
-    /// Returns the millisecond count as text for the current culture. Without this the record's own
-    /// text is used, which lists every property and formats the dates for the current culture.
-    /// </summary>
+    /// <summary>Returns the instant as ISO 8601 text in UTC, such as <c>2026-01-02T03:04:05.678Z</c>.</summary>
     public override string ToString()
     {
         return ToString(null, null);
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Returns the UTC date and time as text. Without a format, it is ISO 8601 text that does not depend on the culture.
+    /// </summary>
+    /// <param name="format">A <see cref="System.DateTime"/> format, or <see langword="null"/> for ISO 8601.</param>
+    /// <param name="formatProvider">The culture for <paramref name="format"/>.</param>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        return TotalMilliseconds.ToString(format, formatProvider);
+        return string.IsNullOrEmpty(format)
+            ? UtcDateTime.ToString(TextFormat, CultureInfo.InvariantCulture)
+            : UtcDateTime.ToString(format, formatProvider);
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Attempts to write the UTC date and time as text. Without a format, it is ISO 8601 text that does not depend on
+    /// the culture.
+    /// </summary>
+    /// <param name="destination">The span to write to.</param>
+    /// <param name="charsWritten">The number of characters written.</param>
+    /// <param name="format">A <see cref="System.DateTime"/> format, or an empty span for ISO 8601.</param>
+    /// <param name="provider">The culture for <paramref name="format"/>.</param>
     public bool TryFormat(
         Span<char> destination,
         out int charsWritten,
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
-        return TotalMilliseconds.TryFormat(destination, out charsWritten, format, provider);
+        return format.IsEmpty
+            ? UtcDateTime.TryFormat(destination, out charsWritten, TextFormat, CultureInfo.InvariantCulture)
+            : UtcDateTime.TryFormat(destination, out charsWritten, format, provider);
     }
 
     /// <inheritdoc/>
@@ -397,8 +441,8 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
         return TotalMilliseconds.CompareTo(other.TotalMilliseconds);
     }
 
-    // Parsing and arithmetic overflow as they do for other number types. The constructor reports a bad argument
-    // instead, which would name a parameter that the caller did not pass.
+    // Integer arithmetic and parsing overflow as they do for other number types. The constructor reports a bad
+    // argument instead, which would name a parameter that the caller did not pass.
     private static DateTime64 FromResult(long milliseconds)
     {
         return milliseconds is < MinMilliseconds or > MaxMilliseconds
@@ -406,26 +450,55 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
             : new DateTime64(milliseconds);
     }
 
-    /// <summary>Returns a new value that is the sum of this value and <paramref name="value"/>.</summary>
-    /// <exception cref="OverflowException">The sum is outside the supported range.</exception>
-    public DateTime64 Add(DateTime64 value)
+    /// <summary>Returns the instant that is <paramref name="value"/> later, rounded down to a whole millisecond.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The result is outside the supported range.</exception>
+    public DateTime64 Add(TimeSpan value)
     {
-        return FromResult(TotalMilliseconds + value.TotalMilliseconds);
+        var (milliseconds, ticks) = Math.DivRem(value.Ticks, TimeSpan.TicksPerMillisecond);
+        return Offset(ticks < 0 ? milliseconds - 1 : milliseconds, nameof(value));
     }
 
-    private DateTime64 Divide(DateTime64 value)
+    /// <summary>Returns the instant that is <paramref name="value"/> earlier, rounded down to a whole millisecond.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The result is outside the supported range.</exception>
+    public DateTime64 Subtract(TimeSpan value)
     {
-        return FromResult(TotalMilliseconds / value.TotalMilliseconds);
+        var (milliseconds, ticks) = Math.DivRem(value.Ticks, TimeSpan.TicksPerMillisecond);
+        return Offset(-(ticks > 0 ? milliseconds + 1 : milliseconds), nameof(value));
     }
 
-    private DateTime64 Multiply(DateTime64 value)
+    /// <summary>Returns the time from <paramref name="value"/> to this instant, which is negative if this is earlier.</summary>
+    public TimeSpan Subtract(DateTime64 value)
     {
-        return FromResult(checked(TotalMilliseconds * value.TotalMilliseconds));
+        return new((TotalMilliseconds - value.TotalMilliseconds) * TimeSpan.TicksPerMillisecond);
     }
 
-    private DateTime64 Subtract(DateTime64 value)
+    private DateTime64 Offset(long milliseconds, string parameterName)
     {
-        return FromResult(TotalMilliseconds - value.TotalMilliseconds);
+        var result = TotalMilliseconds + milliseconds;
+
+        return result is < MinMilliseconds or > MaxMilliseconds
+            ? throw new ArgumentOutOfRangeException(parameterName, $"The result is outside the range of {nameof(DateTime64)}.")
+            : new DateTime64(result);
+    }
+
+    /// <summary>Returns the instant that is <paramref name="right"/> later, rounded down to a whole millisecond.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The result is outside the supported range.</exception>
+    public static DateTime64 operator +(DateTime64 left, TimeSpan right)
+    {
+        return left.Add(right);
+    }
+
+    /// <summary>Returns the instant that is <paramref name="right"/> earlier, rounded down to a whole millisecond.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The result is outside the supported range.</exception>
+    public static DateTime64 operator -(DateTime64 left, TimeSpan right)
+    {
+        return left.Subtract(right);
+    }
+
+    /// <summary>Returns the time from <paramref name="right"/> to <paramref name="left"/>.</summary>
+    public static TimeSpan operator -(DateTime64 left, DateTime64 right)
+    {
+        return left.Subtract(right);
     }
 
     static DateTime64 IUnaryPlusOperators<DateTime64, DateTime64>.operator +(DateTime64 value)
@@ -435,7 +508,7 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
 
     static DateTime64 IAdditionOperators<DateTime64, DateTime64, DateTime64>.operator +(DateTime64 left, DateTime64 right)
     {
-        return left.Add(right);
+        return FromResult(left.TotalMilliseconds + right.TotalMilliseconds);
     }
 
     static DateTime64 IUnaryNegationOperators<DateTime64, DateTime64>.operator -(DateTime64 value)
@@ -445,27 +518,27 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
 
     static DateTime64 ISubtractionOperators<DateTime64, DateTime64, DateTime64>.operator -(DateTime64 left, DateTime64 right)
     {
-        return left.Subtract(right);
+        return FromResult(left.TotalMilliseconds - right.TotalMilliseconds);
     }
 
     static DateTime64 IIncrementOperators<DateTime64>.operator ++(DateTime64 value)
     {
-        return value.Add(One);
+        return FromResult(value.TotalMilliseconds + 1);
     }
 
     static DateTime64 IDecrementOperators<DateTime64>.operator --(DateTime64 value)
     {
-        return value.Subtract(One);
+        return FromResult(value.TotalMilliseconds - 1);
     }
 
     static DateTime64 IMultiplyOperators<DateTime64, DateTime64, DateTime64>.operator *(DateTime64 left, DateTime64 right)
     {
-        return left.Multiply(right);
+        return FromResult(checked(left.TotalMilliseconds * right.TotalMilliseconds));
     }
 
     static DateTime64 IDivisionOperators<DateTime64, DateTime64, DateTime64>.operator /(DateTime64 left, DateTime64 right)
     {
-        return left.Divide(right);
+        return FromResult(left.TotalMilliseconds / right.TotalMilliseconds);
     }
 
     static bool IEqualityOperators<DateTime64, DateTime64, bool>.operator ==(DateTime64 left, DateTime64 right)
@@ -502,14 +575,7 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
         return left.TotalMilliseconds <= right.TotalMilliseconds;
     }
 
-    /// <summary>Returns the remainder when dividing one <see cref="DateTime64"/>'s milliseconds by another's.</summary>
-    public static DateTime64 operator %(DateTime64 left, DateTime64 right)
-    {
-        return Remainder(left, right);
-    }
-
-    /// <summary>Returns the remainder when dividing one <see cref="DateTime64"/>'s milliseconds by another's.</summary>
-    public static DateTime64 Remainder(DateTime64 left, DateTime64 right)
+    static DateTime64 IModulusOperators<DateTime64, DateTime64, DateTime64>.operator %(DateTime64 left, DateTime64 right)
     {
         return new DateTime64(left.TotalMilliseconds % right.TotalMilliseconds);
     }
@@ -524,7 +590,7 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
     /// Converts a <see cref="DateTimeOffset"/> to a <see cref="DateTime64"/>, rounded down to a whole millisecond.
     /// The offset is not kept.
     /// </summary>
-    public static implicit operator DateTime64(DateTimeOffset value)
+    public static explicit operator DateTime64(DateTimeOffset value)
     {
         return FromDateTimeOffset(value);
     }

@@ -220,7 +220,7 @@ public readonly record struct Range<T> : ISpanFormattable, ISpanParsable<Range<T
             return true;
         }
 
-        var colonIndex = s.IndexOf(':');
+        var colonIndex = IndexOfSeparator(s);
 
         if (colonIndex == -1)
         {
@@ -240,6 +240,27 @@ public readonly record struct Range<T> : ISpanFormattable, ISpanParsable<Range<T
 
         result = new(start, end);
         return true;
+    }
+
+    // An endpoint can hold colons of its own, as the time in an ISO 8601 date does. Both endpoints then hold the same
+    // number, so the separator is the middle colon.
+    private static int IndexOfSeparator(ReadOnlySpan<char> s)
+    {
+        var colons = s.Count(':');
+
+        if (colons % 2 == 0)
+        {
+            return -1;
+        }
+
+        var index = s.IndexOf(':');
+
+        for (var i = 0; i < colons / 2; i++)
+        {
+            index += 1 + s[(index + 1)..].IndexOf(':');
+        }
+
+        return index;
     }
 
     /// <inheritdoc/>

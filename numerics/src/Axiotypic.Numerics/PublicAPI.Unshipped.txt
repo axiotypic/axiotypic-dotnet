@@ -1,4 +1,13 @@
 #nullable enable
+*REMOVED*Axiotypic.Numerics.DateTime64.Add(Axiotypic.Numerics.DateTime64 value) -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.implicit operator Axiotypic.Numerics.DateTime64(System.DateTimeOffset value) -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.One.get -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.operator %(Axiotypic.Numerics.DateTime64 left, Axiotypic.Numerics.DateTime64 right) -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.Remainder(Axiotypic.Numerics.DateTime64 left, Axiotypic.Numerics.DateTime64 right) -> Axiotypic.Numerics.DateTime64
+*REMOVED*static Axiotypic.Numerics.DateTime64.Zero.get -> Axiotypic.Numerics.DateTime64
+Axiotypic.Numerics.DateTime64.Add(System.TimeSpan value) -> Axiotypic.Numerics.DateTime64
+Axiotypic.Numerics.DateTime64.Subtract(Axiotypic.Numerics.DateTime64 value) -> System.TimeSpan
+Axiotypic.Numerics.DateTime64.Subtract(System.TimeSpan value) -> Axiotypic.Numerics.DateTime64
 Axiotypic.Numerics.Serialization.SavedFileLimits
 Axiotypic.Numerics.Serialization.SavedFileLimits.MaxArrays.get -> int
 Axiotypic.Numerics.Serialization.SavedFileLimits.MaxArrays.init -> void
@@ -17,4 +26,9 @@ Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Numerics.Serialization.SavedTrainingData.Derived = 1 -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Numerics.Serialization.SavedTrainingData.None = 0 -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Numerics.Serialization.SavedTrainingData.Rows = 2 -> Axiotypic.Numerics.Serialization.SavedTrainingData
+static Axiotypic.Numerics.DateTime64.explicit operator Axiotypic.Numerics.DateTime64(System.DateTimeOffset value) -> Axiotypic.Numerics.DateTime64
+static Axiotypic.Numerics.DateTime64.operator +(Axiotypic.Numerics.DateTime64 left, System.TimeSpan right) -> Axiotypic.Numerics.DateTime64
+static Axiotypic.Numerics.DateTime64.operator -(Axiotypic.Numerics.DateTime64 left, Axiotypic.Numerics.DateTime64 right) -> System.TimeSpan
+static Axiotypic.Numerics.DateTime64.operator -(Axiotypic.Numerics.DateTime64 left, System.TimeSpan right) -> Axiotypic.Numerics.DateTime64
+static Axiotypic.Numerics.DateTime64.UnixEpoch.get -> Axiotypic.Numerics.DateTime64
 static Axiotypic.Numerics.Serialization.SavedFileLimits.Default.get -> Axiotypic.Numerics.Serialization.SavedFileLimits!

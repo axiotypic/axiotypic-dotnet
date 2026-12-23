@@ -1073,7 +1073,7 @@ public readonly struct SeriesValue
             SeriesDataType.NaDateTime => ToNaDateTime().IsNa
                 ? NaValue.NaValueLabel
                 : ToNaDateTime().Value.ToString(CultureInfo.InvariantCulture),
-            SeriesDataType.NaDateTime64 => ToNaDateTime64().ToString("G", CultureInfo.InvariantCulture),
+            SeriesDataType.NaDateTime64 => ToNaDateTime64().ToString(null, CultureInfo.InvariantCulture),
             SeriesDataType.NaDateTimeOffset => ToNaDateTimeOffset().IsNa
                 ? NaValue.NaValueLabel
                 : ToNaDateTimeOffset().Value.ToString(CultureInfo.InvariantCulture),

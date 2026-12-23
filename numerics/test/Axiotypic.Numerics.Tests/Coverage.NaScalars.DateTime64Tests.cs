@@ -21,12 +21,10 @@ public class NaScalarsDateTime64Tests
         return op switch
         {
             "+" => NaScalarsMath.Add(x, y),
-            "Add" => x.Add(y),
             "-" => NaScalarsMath.Subtract(x, y),
             "*" => NaScalarsMath.Multiply(x, y),
             "/" => NaScalarsMath.Divide(x, y),
-            "%" => x % y,
-            "Remainder" => DateTime64.Remainder(x, y),
+            "%" => NaScalarsMath.Modulus(x, y),
             "&" => NaScalarsMath.BitwiseAnd(x, y),
             "|" => NaScalarsMath.BitwiseOr(x, y),
             "^" => NaScalarsMath.BitwiseXor(x, y),
@@ -109,11 +107,11 @@ public class NaScalarsDateTime64Tests
     }
 
     [Fact]
-    public void ImplicitConversions_RoundTripThroughDateTimeOffset()
+    public void Conversions_RoundTripThroughDateTimeOffset()
     {
         var offset = new DateTimeOffset(2021, 5, 1, 12, 30, 15, 250, TimeSpan.FromHours(-4));
 
-        DateTime64 value = offset;
+        var value = (DateTime64)offset;
         DateTimeOffset roundTripped = value;
 
         Assert.Equal(offset.ToUnixTimeMilliseconds(), value.TotalMilliseconds);
@@ -124,8 +122,7 @@ public class NaScalarsDateTime64Tests
     [Fact]
     public void Identities_AreZeroAndOneMillisecond()
     {
-        Assert.Equal(0L, DateTime64.Zero.TotalMilliseconds);
-        Assert.Equal(1L, DateTime64.One.TotalMilliseconds);
+        Assert.Equal(DateTimeOffset.UnixEpoch, DateTime64.UnixEpoch);
         Assert.Equal(0L, NaScalarsMath.Zero<DateTime64>().TotalMilliseconds);
         Assert.Equal(1L, NaScalarsMath.One<DateTime64>().TotalMilliseconds);
         Assert.Equal(0L, NaScalarsMath.AdditiveIdentity<DateTime64>().TotalMilliseconds);
@@ -173,14 +170,13 @@ public class NaScalarsDateTime64Tests
 
     [Theory]
     [InlineData("+", 3L, 4L, 7L)]
-    [InlineData("Add", 3L, 4L, 7L)]
-    [InlineData("Add", Sample, -Sample, 0L)]
+    [InlineData("+", Sample, -Sample, 0L)]
     [InlineData("-", 3L, 4L, -1L)]
     [InlineData("*", 3L, -4L, -12L)]
     [InlineData("/", 12L, 4L, 3L)]
     [InlineData("/", -7L, 2L, -3L)]
     [InlineData("%", 7L, 4L, 3L)]
-    [InlineData("Remainder", -7L, 4L, -3L)]
+    [InlineData("%", -7L, 4L, -3L)]
     [InlineData("&", 6L, 3L, 2L)]
     [InlineData("|", 6L, 3L, 7L)]
     [InlineData("^", 6L, 3L, 5L)]
@@ -205,7 +201,6 @@ public class NaScalarsDateTime64Tests
 
     [Theory]
     [InlineData("+", MaxMilliseconds, 1L)]
-    [InlineData("Add", MaxMilliseconds, 1L)]
     [InlineData("-", MinMilliseconds, 1L)]
     [InlineData("*", MaxMilliseconds, 2L)]
     [InlineData("/", MaxMilliseconds, -1L)]
@@ -232,7 +227,7 @@ public class NaScalarsDateTime64Tests
     public void ArithmeticThroughOtherTypes_OutsideTheSupportedRange_ThrowsOverflowException()
     {
         _ = Assert.Throws<OverflowException>(() => NaInt<DateTime64>.MaxValue + new DateTime64(2));
-        _ = Assert.Throws<OverflowException>(() => Series.Create([DateTime64.MaxValue, DateTime64.One]).Sum());
+        _ = Assert.Throws<OverflowException>(() => Series.Create([DateTime64.MaxValue, new DateTime64(1)]).Sum());
     }
 
     [Fact]
@@ -240,9 +235,8 @@ public class NaScalarsDateTime64Tests
     {
         var five = new DateTime64(5);
 
-        _ = Assert.Throws<DivideByZeroException>(() => NaScalarsMath.Divide(five, DateTime64.Zero));
-        _ = Assert.Throws<DivideByZeroException>(() => five % DateTime64.Zero);
-        _ = Assert.Throws<DivideByZeroException>(() => DateTime64.Remainder(five, DateTime64.Zero));
+        _ = Assert.Throws<DivideByZeroException>(() => NaScalarsMath.Divide(five, DateTime64.UnixEpoch));
+        _ = Assert.Throws<DivideByZeroException>(() => NaScalarsMath.Modulus(five, DateTime64.UnixEpoch));
     }
 
     [Theory]
@@ -347,7 +341,7 @@ public class NaScalarsDateTime64Tests
     [Fact]
     public void Sort_OrdersChronologically()
     {
-        DateTime64[] values = [new(Sample), DateTime64.MaxValue, new(-1), DateTime64.MinValue, DateTime64.Zero];
+        DateTime64[] values = [new(Sample), DateTime64.MaxValue, new(-1), DateTime64.MinValue, DateTime64.UnixEpoch];
 
         Array.Sort(values);
 
@@ -362,21 +356,14 @@ public class NaScalarsDateTime64Tests
     [InlineData("0", 0L)]
     [InlineData("253402300799999", MaxMilliseconds)]
     [InlineData("-62135596800000", MinMilliseconds)]
-    public void ParseAndTryParse_MillisecondCount_ReturnValueFromEveryOverload(string text, long expected)
+    public void ParseAndTryParse_MillisecondCountWithANumberStyle_ReturnValueFromEveryOverload(string text, long expected)
     {
-        Assert.Equal(expected, DateTime64.Parse(text, s_invariant).TotalMilliseconds);
-        Assert.Equal(expected, DateTime64.Parse(text.AsSpan(), s_invariant).TotalMilliseconds);
         Assert.Equal(expected, DateTime64.Parse(text, NumberStyles.Integer, s_invariant).TotalMilliseconds);
         Assert.Equal(expected, DateTime64.Parse(text.AsSpan(), NumberStyles.Integer, s_invariant).TotalMilliseconds);
-
-        Assert.True(DateTime64.TryParse(text, s_invariant, out var fromString));
+        Assert.True(DateTime64.TryParse(text, NumberStyles.Integer, s_invariant, out var fromString));
         Assert.Equal(expected, fromString.TotalMilliseconds);
-        Assert.True(DateTime64.TryParse(text.AsSpan(), s_invariant, out var fromSpan));
+        Assert.True(DateTime64.TryParse(text.AsSpan(), NumberStyles.Integer, s_invariant, out var fromSpan));
         Assert.Equal(expected, fromSpan.TotalMilliseconds);
-        Assert.True(DateTime64.TryParse(text, NumberStyles.Integer, s_invariant, out var fromStyledString));
-        Assert.Equal(expected, fromStyledString.TotalMilliseconds);
-        Assert.True(DateTime64.TryParse(text.AsSpan(), NumberStyles.Integer, s_invariant, out var fromStyledSpan));
-        Assert.Equal(expected, fromStyledSpan.TotalMilliseconds);
     }
 
     [Theory]
@@ -405,36 +392,30 @@ public class NaScalarsDateTime64Tests
     [InlineData("")]
     [InlineData("1.5")]
     [InlineData("2021-05-01")]
-    public void ParseAndTryParse_InvalidText_ThrowFormatExceptionOrReturnFalse(string text)
+    public void ParseAndTryParse_WithANumberStyleAndNoNumber_ThrowFormatExceptionOrReturnFalse(string text)
     {
-        _ = Assert.Throws<FormatException>(() => DateTime64.Parse(text, s_invariant));
-        _ = Assert.Throws<FormatException>(() => DateTime64.Parse(text.AsSpan(), s_invariant));
         _ = Assert.Throws<FormatException>(() => DateTime64.Parse(text, NumberStyles.Integer, s_invariant));
         _ = Assert.Throws<FormatException>(() => DateTime64.Parse(text.AsSpan(), NumberStyles.Integer, s_invariant));
-
-        AssertTryParseFails(text);
+        AssertStyledTryParseFails(text);
     }
 
     [Theory]
     [InlineData("253402300800000")]
     [InlineData("-62135596800001")]
-    [InlineData("9223372036854775807")]
     [InlineData("99999999999999999999")]
-    public void TryParse_NumberOutsideTheSupportedRange_ReturnsFalseWithDefault(string text)
+    public void ParseAndTryParse_NumberOutsideTheSupportedRange_ThrowOverflowExceptionOrReturnFalse(string text)
     {
-        AssertTryParseFails(text);
+        _ = Assert.Throws<OverflowException>(() => DateTime64.Parse(text, NumberStyles.Integer, s_invariant));
+        _ = Assert.Throws<OverflowException>(() => DateTime64.Parse(text.AsSpan(), NumberStyles.Integer, s_invariant));
+        AssertStyledTryParseFails(text);
     }
 
-    private static void AssertTryParseFails(string text)
+    private static void AssertStyledTryParseFails(string text)
     {
-        Assert.False(DateTime64.TryParse(text, s_invariant, out var fromString));
+        Assert.False(DateTime64.TryParse(text, NumberStyles.Integer, s_invariant, out var fromString));
         Assert.Equal(default, fromString);
-        Assert.False(DateTime64.TryParse(text.AsSpan(), s_invariant, out var fromSpan));
+        Assert.False(DateTime64.TryParse(text.AsSpan(), NumberStyles.Integer, s_invariant, out var fromSpan));
         Assert.Equal(default, fromSpan);
-        Assert.False(DateTime64.TryParse(text, NumberStyles.Integer, s_invariant, out var fromStyledString));
-        Assert.Equal(default, fromStyledString);
-        Assert.False(DateTime64.TryParse(text.AsSpan(), NumberStyles.Integer, s_invariant, out var fromStyledSpan));
-        Assert.Equal(default, fromStyledSpan);
     }
 
     [Fact]
@@ -447,63 +428,6 @@ public class NaScalarsDateTime64Tests
         Assert.Equal(default, fromString);
         Assert.False(DateTime64.TryParse((string?)null, NumberStyles.Integer, s_invariant, out var fromStyledString));
         Assert.Equal(default, fromStyledString);
-    }
-
-    [Fact]
-    public void Parse_NumberOutsideInt64_ThrowsOverflowException()
-    {
-        _ = Assert.Throws<OverflowException>(() => DateTime64.Parse("99999999999999999999", s_invariant));
-        _ = Assert.Throws<OverflowException>(
-            () => DateTime64.Parse("99999999999999999999".AsSpan(), NumberStyles.Integer, s_invariant));
-    }
-
-    [Theory]
-    [InlineData("253402300800000")]
-    [InlineData("-62135596800001")]
-    public void Parse_NumberOutsideTheSupportedRange_ThrowsOverflowException(string text)
-    {
-        _ = Assert.Throws<OverflowException>(() => DateTime64.Parse(text, s_invariant));
-        _ = Assert.Throws<OverflowException>(() => DateTime64.Parse(text.AsSpan(), s_invariant));
-        _ = Assert.Throws<OverflowException>(() => DateTime64.Parse(text, NumberStyles.Integer, s_invariant));
-        _ = Assert.Throws<OverflowException>(() => DateTime64.Parse(text.AsSpan(), NumberStyles.Integer, s_invariant));
-    }
-
-    [Theory]
-    [InlineData(Sample, "", "", "1619827200000")]
-    [InlineData(Sample, "N0", "", "1,619,827,200,000")]
-    [InlineData(Sample, "N0", "de-DE", "1.619.827.200.000")]
-    [InlineData(-42L, "D5", "", "-00042")]
-    [InlineData(255L, "X", "", "FF")]
-    [InlineData(0L, "", "", "0")]
-    public void TryFormatAndToString_UseTheFormatAndCulture(
-        long milliseconds,
-        string format,
-        string cultureName,
-        string expected)
-    {
-        var value = new DateTime64(milliseconds);
-        var culture = CultureInfo.GetCultureInfo(cultureName);
-        ArgumentNullException.ThrowIfNull(expected);
-        Span<char> exact = stackalloc char[expected.Length];
-        Span<char> tooSmall = stackalloc char[expected.Length - 1];
-
-        Assert.Equal(expected, value.ToString(format, culture));
-
-        Assert.True(value.TryFormat(exact, out var written, format, culture));
-        Assert.Equal(expected.Length, written);
-        Assert.Equal(expected, exact.ToString());
-
-        Assert.False(value.TryFormat(tooSmall, out written, format, culture));
-        Assert.Equal(0, written);
-    }
-
-    [Fact]
-    public void InterpolatedString_WritesTheMillisecondCount()
-    {
-        var value = new DateTime64(Sample);
-
-        Assert.Equal("1619827200000", string.Create(s_invariant, $"{value}"));
-        Assert.Equal("1.619.827.200.000", string.Create(CultureInfo.GetCultureInfo("de-DE"), $"{value:N0}"));
     }
 
     [Theory]
@@ -572,7 +496,7 @@ public class NaScalarsDateTime64Tests
         Assert.Equal(DateTime64.MaxValue, NaScalarsMath.CreateSaturating<DateTime64, ulong>(ulong.MaxValue));
         Assert.Equal(DateTime64.MaxValue, NaScalarsMath.CreateSaturating<DateTime64, double>(double.PositiveInfinity));
         Assert.Equal(DateTime64.MinValue, NaScalarsMath.CreateSaturating<DateTime64, double>(double.NegativeInfinity));
-        Assert.Equal(DateTime64.Zero, NaScalarsMath.CreateSaturating<DateTime64, double>(double.NaN));
+        Assert.Equal(DateTime64.UnixEpoch, NaScalarsMath.CreateSaturating<DateTime64, double>(double.NaN));
     }
 
     [Fact]
@@ -582,7 +506,7 @@ public class NaScalarsDateTime64Tests
         Assert.Equal(DateTime64.MinValue, NaScalarsMath.CreateTruncating<DateTime64, long>(long.MinValue));
         Assert.Equal(DateTime64.MaxValue, NaScalarsMath.CreateTruncating<DateTime64, double>(1e30));
         Assert.Equal(DateTime64.MinValue, NaScalarsMath.CreateTruncating<DateTime64, double>(-1e30));
-        Assert.Equal(DateTime64.Zero, NaScalarsMath.CreateTruncating<DateTime64, double>(double.NaN));
+        Assert.Equal(DateTime64.UnixEpoch, NaScalarsMath.CreateTruncating<DateTime64, double>(double.NaN));
     }
 
     [Fact]
