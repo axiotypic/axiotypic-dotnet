@@ -22,28 +22,9 @@ internal static class SeriesJsonReader
         var seenCategories = false;
         var seenLabels = false;
         var seenValues = false;
-        var completed = false;
 
-        while (reader.Read())
+        while (SeriesValuesJsonReader.TryReadPropertyName(ref reader, out var property))
         {
-            if (reader.TokenType == JsonTokenType.EndObject)
-            {
-                completed = true;
-                break;
-            }
-
-            if (reader.TokenType == JsonTokenType.Comment)
-            {
-                continue;
-            }
-
-            if (reader.TokenType != JsonTokenType.PropertyName)
-            {
-                throw new JsonException("Expected property name");
-            }
-
-            var property = reader.GetSchemaName();
-
             if (property == NumericsPropertyNames.Name)
             {
                 if (seenName)
@@ -112,11 +93,6 @@ internal static class SeriesJsonReader
             {
                 throw new JsonException($"Unexpected property name: {property}");
             }
-        }
-
-        if (!completed)
-        {
-            throw new JsonException("Expected end of object");
         }
 
         if (values is null)

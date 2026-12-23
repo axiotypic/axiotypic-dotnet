@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Text.Json;
 using Axiotypic.Collections.Memory;
@@ -32,28 +33,9 @@ public static class SeriesValuesJsonReader
         var seenDataType = false;
         var seenLength = false;
         var seenValues = false;
-        var completed = false;
 
-        while (reader.Read())
+        while (TryReadPropertyName(ref reader, out var property))
         {
-            if (reader.TokenType == JsonTokenType.EndObject)
-            {
-                completed = true;
-                break;
-            }
-
-            if (reader.TokenType == JsonTokenType.Comment)
-            {
-                continue;
-            }
-
-            if (reader.TokenType != JsonTokenType.PropertyName)
-            {
-                throw new JsonException("Expected property name");
-            }
-
-            var property = reader.GetSchemaName();
-
             if (property == NumericsPropertyNames.DataType)
             {
                 if (seenDataType)
@@ -110,11 +92,6 @@ public static class SeriesValuesJsonReader
             }
         }
 
-        if (!completed)
-        {
-            throw new JsonException("Expected end of object");
-        }
-
         if (series is null)
         {
             throw new JsonException("Series values must be specified");
@@ -147,6 +124,31 @@ public static class SeriesValuesJsonReader
                 $"Length must be less than or equal to {SeriesJsonConstants.MaximumSerializedLength}"),
             _ => length,
         };
+    }
+
+    /// <summary>Moves to the next property name, or returns <see langword="false"/> at the end of the object.</summary>
+    /// <exception cref="JsonException">The JSON ends first, or the next token is not a short, printable property name.</exception>
+    internal static bool TryReadPropertyName(ref Utf8JsonReader reader, [NotNullWhen(true)] out string? name)
+    {
+        name = null;
+
+        if (!ReadSkippingComments(ref reader))
+        {
+            throw new JsonException("Expected end of object");
+        }
+
+        if (reader.TokenType == JsonTokenType.EndObject)
+        {
+            return false;
+        }
+
+        if (reader.TokenType != JsonTokenType.PropertyName)
+        {
+            throw new JsonException("Expected property name");
+        }
+
+        name = reader.GetSchemaName();
+        return true;
     }
 
     internal static bool ReadSkippingComments(ref Utf8JsonReader reader)

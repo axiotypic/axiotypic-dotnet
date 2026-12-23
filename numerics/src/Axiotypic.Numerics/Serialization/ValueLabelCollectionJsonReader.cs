@@ -18,28 +18,9 @@ internal static class ValueLabelCollectionJsonReader
         var length = -1;
         ValueLabelCollection? labels = null;
         var seenValues = false;
-        var completed = false;
 
-        while (reader.Read())
+        while (SeriesValuesJsonReader.TryReadPropertyName(ref reader, out var property))
         {
-            if (reader.TokenType == JsonTokenType.EndObject)
-            {
-                completed = true;
-                break;
-            }
-
-            if (reader.TokenType == JsonTokenType.Comment)
-            {
-                continue;
-            }
-
-            if (reader.TokenType != JsonTokenType.PropertyName)
-            {
-                throw new JsonException("Expected property name");
-            }
-
-            var property = reader.GetSchemaName();
-
             if (property == NumericsPropertyNames.Length)
             {
                 if (length >= 0)
@@ -78,11 +59,6 @@ internal static class ValueLabelCollectionJsonReader
             {
                 throw new JsonException($"Unexpected property: {property}");
             }
-        }
-
-        if (!completed)
-        {
-            throw new JsonException("Expected end of object");
         }
 
         if (labels is null)
