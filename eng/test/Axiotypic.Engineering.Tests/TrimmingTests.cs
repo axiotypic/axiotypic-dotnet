@@ -42,6 +42,12 @@ public sealed class TrimmingTests : IDisposable
             "Labels checked: 2",
             "### Published sizes: widgets, ");
 
+        // The command adds the same table to the job summary.
+        Assert.StartsWith(
+            "### Published sizes: widgets, ",
+            await File.ReadAllTextAsync(PackageValidationTests.SummaryOf(_checkout), TestContext.Current.CancellationToken),
+            StringComparison.Ordinal);
+
         // Only Native AOT leaves no assembly for the runtime to load.
         var run = Assert.Single(_checkout.Match("artifacts", "widgets", "*", "forms"));
         Assert.Equal(
@@ -104,29 +110,7 @@ public sealed class TrimmingTests : IDisposable
         SkipUnless = nameof(PackageValidationTests.IsEnabled))]
     public async Task StopsAtATrimWarningInFSharp()
     {
-        var consumer = _checkout.PathTo("starter", "test", "PackageConsumers", "Greeting.Tests");
-        File.Delete(Path.Combine(consumer, "Program.cs"));
-        File.Delete(Path.Combine(consumer, "Greeting.Tests.csproj"));
-        await File.WriteAllTextAsync(
-            Path.Combine(consumer, "Greeting.Tests.fsproj"),
-            """
-            <Project Sdk="Microsoft.NET.Sdk">
-              <ItemGroup>
-                <Compile Include="Program.fs" />
-                <PackageReference Include="FSharp.Core" />
-                <PackageReference Include="Axiotypic.Starter" />
-              </ItemGroup>
-            </Project>
-            """,
-            TestContext.Current.CancellationToken);
-        await File.WriteAllTextAsync(
-            Path.Combine(consumer, "Program.fs"),
-            """printfn "%s" (Axiotypic.Starter.Greeting.For "Ada")""",
-            TestContext.Current.CancellationToken);
-        SampleRepository.Replace(
-            _checkout.PathTo("starter", "eng", PackageContract.FileName),
-            """{ "Greeting.Tests": ["Axiotypic.Starter"] }""",
-            """{ "Greeting.Tests": ["Axiotypic.Starter", "FSharp.Core"] }, "trimmedConsumers": ["Greeting.Tests"]""");
+        await ReplaceGreetingAsync("fsproj", """printfn "%s" (Axiotypic.Starter.Greeting.For "Ada")""");
 
         // IL2040 also appears, but only as a warning.
         await PackageValidationTests.CheckAsync(
@@ -137,6 +121,107 @@ public sealed class TrimmingTests : IDisposable
             "Passed Greeting.Tests (Ordinary, ",
             "warning IL2040",
             "error IL2060: Microsoft.FSharp.Core.PrintfImpl");
+    }
+
+    /// <summary>
+    /// The trimmed program works, so only the Native AOT compiler can object. The program is in F#, because the C# compiler
+    /// has an analyzer that gives the same warning first.
+    /// </summary>
+    [Fact(
+        Skip = PackageValidationTests.Reason,
+        SkipType = typeof(PackageValidationTests),
+        SkipUnless = nameof(PackageValidationTests.IsEnabled))]
+    public async Task StopsAtANativeAotWarning()
+    {
+        await ReplaceGreetingAsync(
+            "fsproj",
+            """
+            open System.Diagnostics.CodeAnalysis
+            open System.Runtime.CompilerServices
+
+            type Greeter =
+                [<RequiresDynamicCode("test"); MethodImpl(MethodImplOptions.NoInlining)>]
+                static member Greet() =
+                    System.Console.WriteLine(Axiotypic.Starter.Greeting.For "Ada")
+
+            Greeter.Greet()
+            """);
+
+        await PackageValidationTests.CheckAsync(
+            _checkout, Command, "starter", exitCode: 1, "Passed Greeting.Tests (Trimmed, ", "error IL3050");
+    }
+
+    [Fact(
+        Skip = PackageValidationTests.Reason,
+        SkipType = typeof(PackageValidationTests),
+        SkipUnless = nameof(PackageValidationTests.IsEnabled))]
+    public async Task PassesForACSharpProgramThatUsesFSharpCore()
+    {
+        await ReplaceGreetingAsync(
+            "csproj",
+            """
+            using System;
+            using Microsoft.FSharp.Core;
+
+            Console.WriteLine(FSharpOption<string>.Some(Axiotypic.Starter.Greeting.For("Ada")).Value);
+            """);
+
+        await PackageValidationTests.CheckAsync(
+            _checkout, Command, "starter", exitCode: 0, "warning IL2040", "Passed Greeting.Tests (Native AOT, ");
+    }
+
+    /// <summary>The program asks the trimmer to remove a resource that it does not have.</summary>
+    [Fact(
+        Skip = PackageValidationTests.Reason,
+        SkipType = typeof(PackageValidationTests),
+        SkipUnless = nameof(PackageValidationTests.IsEnabled))]
+    public async Task StopsAtAnyOtherMissingResource()
+    {
+        await ReplaceGreetingAsync(
+            "csproj",
+            """System.Console.WriteLine(Axiotypic.Starter.Greeting.For("Ada"));""",
+            """<EmbeddedResource Include="ILLink.Substitutions.xml" LogicalName="ILLink.Substitutions.xml" />""");
+        await File.WriteAllTextAsync(
+            Path.Combine(Greeting, "ILLink.Substitutions.xml"),
+            """
+            <linker>
+              <assembly fullname="Greeting.Tests">
+                <resource name="Absent.txt" action="remove" />
+              </assembly>
+            </linker>
+            """,
+            TestContext.Current.CancellationToken);
+
+        await PackageValidationTests.CheckAsync(
+            _checkout, Command, "starter", exitCode: 1, "Greeting.Tests (Trimmed) gave a trim warning: ", "'Absent.txt'");
+    }
+
+    private string Greeting => _checkout.PathTo("starter", "test", "PackageConsumers", "Greeting.Tests");
+
+    /// <summary>Writes the starter's consumer again, with a reference to FSharp.Core, and lists it for trimming.</summary>
+    private async Task ReplaceGreetingAsync(string projectType, string code, string item = "")
+    {
+        File.Delete(Path.Combine(Greeting, "Program.cs"));
+        File.Delete(Path.Combine(Greeting, "Greeting.Tests.csproj"));
+        var program = projectType == "fsproj" ? "Program.fs" : "Program.cs";
+        await File.WriteAllTextAsync(
+            Path.Combine(Greeting, $"Greeting.Tests.{projectType}"),
+            $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                {(projectType == "fsproj" ? $"""<Compile Include="{program}" />""" : "")}
+                {item}
+                <PackageReference Include="FSharp.Core" />
+                <PackageReference Include="Axiotypic.Starter" />
+              </ItemGroup>
+            </Project>
+            """,
+            TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(Greeting, program), code, TestContext.Current.CancellationToken);
+        SampleRepository.Replace(
+            _checkout.PathTo("starter", "eng", PackageContract.FileName),
+            """{ "Greeting.Tests": ["Axiotypic.Starter"] }""",
+            """{ "Greeting.Tests": ["Axiotypic.Starter", "FSharp.Core"] }, "trimmedConsumers": ["Greeting.Tests"]""");
     }
 
     private void AddToLabels(string code)

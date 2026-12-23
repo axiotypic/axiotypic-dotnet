@@ -236,6 +236,7 @@ words:
   - monic
   - Moré
   - msbuild
+  - msbuilddisablenodereuse
   - multiclass
   - multilabel
   - multinomial

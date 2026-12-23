@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Axiotypic.Engineering;
 
@@ -20,7 +21,7 @@ internal sealed record PublishedConsumer(string Name, IReadOnlyList<long> Sizes)
 /// <param name="contract">The family's contract.</param>
 /// <param name="work">The directory that holds the feed and NuGet.config for this run.</param>
 /// <param name="fixtures">The directory of exchange files for the consumers to read, if the family has any.</param>
-internal sealed class PublishedForms(Checkout checkout, PackageContract contract, string work, string? fixtures)
+internal sealed partial class PublishedForms(Checkout checkout, PackageContract contract, string work, string? fixtures)
 {
     /// <summary>
     /// A property on the command line wins over the same one in a project. For an F# project the SDK leaves the warning
@@ -79,6 +80,22 @@ internal sealed class PublishedForms(Checkout checkout, PackageContract contract
         }
     }
 
+    /// <summary>Checks that the trimmer missed no embedded resource except F# metadata.</summary>
+    /// <remarks>PackageConsumer.props says why that metadata can be absent.</remarks>
+    /// <param name="consumer">The consumer.</param>
+    /// <param name="form">The form that gave the warnings.</param>
+    /// <param name="warnings">The warnings of its build, one on each line.</param>
+    public static void CheckWarnings(string consumer, string form, IEnumerable<string> warnings)
+    {
+        foreach (var warning in warnings)
+        {
+            if (warning.Contains("IL2040", StringComparison.Ordinal) && !FSharpMetadata().IsMatch(warning))
+            {
+                throw new CheckFailedException($"{consumer} ({form}) gave a trim warning: {warning.Trim()}");
+            }
+        }
+    }
+
     /// <summary>Writes the sizes as a Markdown table.</summary>
     public static string Summarize(string family, IEnumerable<PublishedConsumer> consumers)
     {
@@ -101,7 +118,12 @@ internal sealed class PublishedForms(Checkout checkout, PackageContract contract
         string? expected = null;
         foreach (var (form, options) in s_forms)
         {
-            var output = _consumers.Publish(consumer, Path.Combine(work, form), [.. s_options, .. options]);
+            // The log keeps the warnings that do not stop the build. The console shows them too.
+            var directory = Directory.CreateDirectory(Path.Combine(work, form)).FullName;
+            var log = Path.Combine(directory, $"{consumer}.warnings.log");
+            var output = _consumers.Publish(
+                consumer, directory, [.. s_options, .. options, "-fl", $"-flp:LogFile={log};WarningsOnly;Encoding=UTF-8"]);
+            CheckWarnings(consumer, form, File.ReadLines(log));
             var result = Command.Capture(checkout.Root, PackageConsumers.FindProgram(output, consumer));
             if (result.ExitStatus.ExitCode != 0)
             {
@@ -120,6 +142,10 @@ internal sealed class PublishedForms(Checkout checkout, PackageContract contract
         Console.WriteLine(expected);
         return new(consumer, sizes);
     }
+
+    // Such as 'FSharpSignatureInfo.FSharp.Core' to remove in assembly 'FSharp.Core'.
+    [GeneratedRegex(@"'FSharp(Signature|Optimization)(Compressed)?(DataB?|Info)\.(?<name>[^']+)' to remove in assembly '\k<name>'")]
+    private static partial Regex FSharpMetadata();
 
     private static string Format(long size)
     {

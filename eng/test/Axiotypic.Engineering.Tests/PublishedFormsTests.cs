@@ -22,6 +22,32 @@ public sealed class PublishedFormsTests
     }
 
     [Fact]
+    public void AcceptsMissingFSharpMetadata()
+    {
+        PublishedForms.CheckWarnings(
+            "Labels.Tests",
+            "Trimmed",
+            [
+                Missing("FSharpSignatureInfo.FSharp.Core", "FSharp.Core"),
+                Missing("FSharpOptimizationDataB.FSharp.Core", "FSharp.Core"),
+                Missing("FSharpSignatureCompressedData.Labels.Tests", "Labels.Tests"),
+                "warning NU1901: Another check decides about this one.",
+            ]);
+    }
+
+    [Theory]
+    [InlineData("Labels.txt", "Labels")]
+    [InlineData("FSharpSignatureInfo.txt", "Labels")]
+    [InlineData("FSharpLabels.FSharp.Core", "FSharp.Core")]
+    public void RejectsAnyOtherMissingResource(string resource, string assembly)
+    {
+        Rejected.With(
+            $"Labels.Tests (Trimmed) gave a trim warning: {Missing(resource, assembly)}",
+            () => PublishedForms.CheckWarnings(
+                "Labels.Tests", "Trimmed", [Missing("FSharpSignatureInfo.FSharp.Core", "FSharp.Core"), Missing(resource, assembly)]));
+    }
+
+    [Fact]
     public void ListsTheSizeOfEachForm()
     {
         var summary = PublishedForms.Summarize("widgets", [new("Labels.Tests", [84_930_000, 20_000_000, 1_260_000])]);
@@ -33,5 +59,11 @@ public sealed class PublishedFormsTests
             "| Labels.Tests | 84.9 MB | 20.0 MB | 1.3 MB |\n",
             summary,
             StringComparison.Ordinal);
+    }
+
+    private static string Missing(string resource, string assembly)
+    {
+        return $"ILLink.Substitutions.xml in {assembly}(4,6): warning IL2040: {assembly}: " +
+            $"Could not find embedded resource '{resource}' to remove in assembly '{assembly}'.";
     }
 }

@@ -102,19 +102,30 @@ public sealed class PackageValidationTests : IDisposable
             "Drafts.Tests failed with exit code");
     }
 
+    /// <summary>The file that stands in for the job summary, so that a sample never reaches the real one.</summary>
+    internal static string SummaryOf(Checkout checkout)
+    {
+        return checkout.PathTo("artifacts", "step-summary.md");
+    }
+
     /// <summary>Runs a command on a family and asserts its exit code and some of its output.</summary>
     internal static async Task CheckAsync(
         Checkout checkout, string command, string family, int exitCode, params string[] expected)
     {
         var program = Path.Combine(AppContext.BaseDirectory, "Axiotypic.Engineering.dll");
-        var result = await Process.RunAndCaptureTextAsync(
-            new ProcessStartInfo("dotnet", [program, command, family])
-            {
-                WorkingDirectory = checkout.Root,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            },
-            TestContext.Current.CancellationToken);
+        Directory.CreateDirectory(Path.GetDirectoryName(SummaryOf(checkout))!);
+        var start = new ProcessStartInfo("dotnet", [program, command, family])
+        {
+            WorkingDirectory = checkout.Root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        start.Environment["GITHUB_STEP_SUMMARY"] = SummaryOf(checkout);
+
+        // A build process that stays alive keeps files of the temporary package cache open, and Windows cannot delete those.
+        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        start.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
+        var result = await Process.RunAndCaptureTextAsync(start, TestContext.Current.CancellationToken);
         var log = result.StandardOutput + result.StandardError;
         Assert.True(result.ExitStatus.ExitCode == exitCode, $"{family} exited with {result.ExitStatus.ExitCode}. {log}");
         Assert.All(expected, line => Assert.Contains(line, log, StringComparison.Ordinal));

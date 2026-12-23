@@ -137,8 +137,9 @@ are not:
 - a union, unless it overrides `ToString` and has a `DebuggerDisplay` attribute. Without the attribute, F# adds a method
   for the debugger that also calls `sprintf`.
 
-One warning, IL2040, does not fail an F# consumer. FSharp.Core and the F# SDK ask the trimmer to remove some F# metadata
-that is not there, so every trimmed F# program gets it.
+One warning, IL2040, can appear without a failure. FSharp.Core and the F# SDK ask the trimmer to remove some F# metadata
+that is not there, so every trimmed program that uses FSharp.Core gets it, also in C#. The check still fails if IL2040
+names any other resource.
 
 ## Maintain a contract
 
