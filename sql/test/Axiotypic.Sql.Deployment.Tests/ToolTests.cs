@@ -45,6 +45,19 @@ public sealed class ToolTests(SqlProjects projects)
         Assert.All(["report", "publish", "upgrade-check", "status"], command => Assert.Contains($"  {command} ", output, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task A_response_file_stands_for_its_arguments()
+    {
+        using var directory = new TestDirectory();
+        var file = Path.Combine(directory.FullName, "arguments.txt");
+        await File.WriteAllTextAsync(file, "status\n--help\n", TestContext.Current.CancellationToken);
+
+        var (exitCode, output, _) = await RunAsync($"@{file}");
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("--database-name", output, StringComparison.Ordinal);
+    }
+
     [SqlServerFact]
     public async Task A_release_is_reported_published_and_listed()
     {
