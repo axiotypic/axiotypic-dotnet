@@ -1,13 +1,11 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 using Axiotypic.Collections.Generic;
 using Axiotypic.Hashing;
 using Axiotypic.Language.Annotations.Serialization;
-using Axiotypic.Runtime.Helpers;
 using Axiotypic.Values;
 
 namespace Axiotypic.Language.Annotations;
@@ -134,77 +132,25 @@ public sealed record WordFeature
     /// <inheritdoc/>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        var charCount = GetCharCount();
-        char[]? rented = null;
-
-        Span<char> buffer = MemoryThresholds.CanStackalloc<char>(charCount)
-            ? stackalloc char[charCount]
-            : (rented = ArrayPool<char>.Shared.Rent(charCount));
-
-        try
-        {
-            if (TryFormat(buffer, out var charsWritten, format, formatProvider))
-            {
-                return buffer[..charsWritten].ToString();
-            }
-
-            return ThrowHelper.ThrowFormatException<string>(
-                $"Could not format {nameof(WordFeature)} to string.");
-        }
-        finally
-        {
-            if (rented is not null)
-            {
-                ArrayPool<char>.Shared.Return(rented);
-            }
-        }
+        return ConlluText.Format(this, format);
     }
 
     /// <inheritdoc/>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
     {
-        var charCount = GetCharCount();
+        charsWritten = 0;
+        var writer = new ConlluWriter(destination);
 
-        if (destination.Length >= charCount
-            && Name.TryFormat(destination, out charsWritten, format, provider))
+        if (!(writer.TryWrite(Name, format)
+            && (Layer is not { } layer || (writer.TryWrite('[') && writer.TryWrite(layer, format) && writer.TryWrite(']')))
+            && writer.TryWrite('=')
+            && writer.TryWriteItems(_values, ',', format)))
         {
-            if (Layer is { } layer)
-            {
-                destination[charsWritten++] = '[';
-
-                if (!layer.TryFormat(destination[charsWritten..], out var layerCharsWritten, format, provider))
-                {
-                    charsWritten = 0;
-                    return false;
-                }
-
-                charsWritten += layerCharsWritten;
-                destination[charsWritten++] = ']';
-            }
-
-            destination[charsWritten++] = '=';
-
-            foreach (var value in _values)
-            {
-                if (!value.TryFormat(destination[charsWritten..], out var valueCharsWritten, format, provider))
-                {
-                    charsWritten = 0;
-                    return false;
-                }
-
-                charsWritten += valueCharsWritten;
-
-                if (charsWritten < charCount)
-                {
-                    destination[charsWritten++] = ',';
-                }
-            }
-
-            return true;
+            return false;
         }
 
-        charsWritten = 0;
-        return false;
+        charsWritten = writer.Length;
+        return true;
     }
 
     /// <summary>

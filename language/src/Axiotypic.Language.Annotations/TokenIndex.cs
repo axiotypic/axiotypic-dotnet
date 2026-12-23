@@ -29,7 +29,7 @@ public readonly struct TokenIndex
     public const int MaxSerializedCharLength = 21;
 
     private const char RangeSeparator = '-';
-    private const char SpanSeparator = '.';
+    private const char EmptyNodeSeparator = '.';
 
     /// <summary>
     /// Initializes a new <see cref="TokenIndex"/>.
@@ -198,69 +198,18 @@ public readonly struct TokenIndex
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
-        if (Start.TryFormat(destination, out charsWritten, default, CultureInfo.InvariantCulture))
-        {
-            if (IsMultiwordIndex || IsEmptyNode)
-            {
-                if (IsMultiwordIndex)
-                {
-                    if (destination.Length > charsWritten)
-                    {
-                        destination[charsWritten++] = RangeSeparator;
-
-                        if (End.TryFormat(destination[charsWritten..],
-                            out var cwSpanId, default, CultureInfo.InvariantCulture))
-                        {
-                            charsWritten += cwSpanId;
-                            return true;
-                        }
-
-                        charsWritten = 0;
-                        return false;
-                    }
-                }
-                else if (IsEmptyNode)
-                {
-                    if (destination.Length > charsWritten)
-                    {
-                        destination[charsWritten++] = SpanSeparator;
-
-                        if (EmptyId!.Value.TryFormat(destination[charsWritten..],
-                            out var cwSubId, default, CultureInfo.InvariantCulture))
-                        {
-                            charsWritten += cwSubId;
-                            return true;
-                        }
-
-                        charsWritten = 0;
-                        return false;
-                    }
-                }
-            }
-            else
-            {
-                return true;
-            }
-        }
-
         charsWritten = 0;
-        return false;
-    }
+        var writer = new ConlluWriter(destination);
 
-    internal int GetCharCount()
-    {
-        var count = ConlluText.GetCharCount(Start);
-
-        if (IsMultiwordIndex)
+        if (!(writer.TryWrite(Start)
+            && (!IsMultiwordIndex || (writer.TryWrite(RangeSeparator) && writer.TryWrite(End)))
+            && (EmptyId is not { } emptyId || (writer.TryWrite(EmptyNodeSeparator) && writer.TryWrite(emptyId)))))
         {
-            count += 1 + ConlluText.GetCharCount(End);
-        }
-        else if (IsEmptyNode)
-        {
-            count += 1 + ConlluText.GetCharCount(EmptyId!.Value);
+            return false;
         }
 
-        return count;
+        charsWritten = writer.Length;
+        return true;
     }
 
     /// <inheritdoc/>
@@ -272,15 +221,7 @@ public readonly struct TokenIndex
     /// <inheritdoc/>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        Span<char> buffer = stackalloc char[MaxSerializedCharLength];
-
-        if (TryFormat(buffer, out var charsWritten, default, default))
-        {
-            return buffer[..charsWritten].ToString();
-        }
-
-        return ThrowHelper.ThrowFormatException<string>(
-            "Could not format token identifier to string.");
+        return ConlluText.Format(this);
     }
 
     /// <summary>
@@ -309,11 +250,11 @@ public readonly struct TokenIndex
         IFormatProvider? provider,
         out TokenIndex result)
     {
-        if (s.Contains(SpanSeparator))
+        if (s.Contains(EmptyNodeSeparator))
         {
             Span<Range> ranges = stackalloc Range[3];
 
-            var r = s.Split(ranges, SpanSeparator);
+            var r = s.Split(ranges, EmptyNodeSeparator);
 
             if (r != 2)
             {

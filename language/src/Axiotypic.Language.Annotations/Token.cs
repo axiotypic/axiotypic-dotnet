@@ -1,13 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 using Axiotypic.Collections.Generic;
 using Axiotypic.Hashing;
-using Axiotypic.Runtime.Helpers;
-using Axiotypic.Values;
 
 namespace Axiotypic.Language.Annotations;
 
@@ -360,53 +357,10 @@ public record Token
         }
     }
 
-    internal int GetCharCount()
-    {
-        ThrowIfNotRepresentable();
-
-        if (Words.Count == 1)
-        {
-            return GetSingleWordRow().GetCharCount();
-        }
-
-        return Index.GetCharCount()
-            + 1                         // tab after ID
-            + Text.Length
-            + EmptyFields.Length
-            + Word.GetFieldCharCount(Attributes)
-            + 1                         // newline after multiword row
-            + Words.Sum(w => w.GetCharCount())
-            + Math.Max(0, Words.Count - 1);
-    }
-
     /// <inheritdoc/>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        var charCount = GetCharCount();
-
-        char[]? rented = null;
-
-        Span<char> buffer = MemoryThresholds.CanStackalloc<char>(charCount)
-            ? stackalloc char[charCount]
-            : (rented = ArrayPool<char>.Shared.Rent(charCount));
-
-        try
-        {
-            if (TryFormat(buffer, out var charsWritten, format, formatProvider))
-            {
-                return buffer[..charsWritten].ToString();
-            }
-        }
-        finally
-        {
-            if (rented is not null)
-            {
-                ArrayPool<char>.Shared.Return(rented);
-            }
-        }
-
-        ThrowHelper.ThrowFormatException($"Failed to format {nameof(Token)} to string.");
-        return null; // unreachable
+        return ConlluText.Format(this);
     }
 
     /// <summary>

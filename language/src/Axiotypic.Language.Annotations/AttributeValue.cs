@@ -1,13 +1,11 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 using Axiotypic.Collections.Generic;
 using Axiotypic.Hashing;
 using Axiotypic.Language.Annotations.Serialization;
-using Axiotypic.Runtime.Helpers;
 
 namespace Axiotypic.Language.Annotations;
 
@@ -106,68 +104,23 @@ public sealed record AttributeValue
     /// <inheritdoc/>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        var charCount = GetCharCount();
-        char[]? rented = null;
-
-        Span<char> buffer = MemoryThresholds.CanStackalloc<char>(charCount)
-            ? stackalloc char[charCount]
-            : (rented = ArrayPool<char>.Shared.Rent(charCount));
-
-        try
-        {
-            if (TryFormat(buffer, out var charsWritten, format, formatProvider))
-            {
-                return buffer[..charsWritten].ToString();
-            }
-
-            return ThrowHelper.ThrowFormatException<string>(
-                $"Could not format {nameof(AttributeValue)} to string.");
-        }
-        finally
-        {
-            if (rented is not null)
-            {
-                ArrayPool<char>.Shared.Return(rented);
-            }
-        }
+        return ConlluText.Format(this);
     }
 
     /// <inheritdoc/>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
     {
-        var charCount = GetCharCount();
+        charsWritten = 0;
+        var writer = new ConlluWriter(destination);
 
-        if (destination.Length >= charCount
-            && Name.TryFormat(destination, out charsWritten, format, provider))
+        if (!(writer.TryWrite(Name)
+            && (_values.Count == 0 || (writer.TryWrite('=') && writer.TryWriteItems(_values, ',')))))
         {
-            if (_values.Count == 0)
-            {
-                return true;
-            }
-
-            destination[charsWritten++] = '=';
-
-            foreach (var value in _values)
-            {
-                if (!value.TryFormat(destination[charsWritten..], out var valueCharsWritten, format, provider))
-                {
-                    charsWritten = 0;
-                    return false;
-                }
-
-                charsWritten += valueCharsWritten;
-
-                if (charsWritten < charCount)
-                {
-                    destination[charsWritten++] = ',';
-                }
-            }
-
-            return true;
+            return false;
         }
 
-        charsWritten = 0;
-        return false;
+        charsWritten = writer.Length;
+        return true;
     }
 
     /// <summary>

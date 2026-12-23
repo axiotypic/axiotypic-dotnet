@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Text;
 using System.Text.Json.Serialization;
 using Axiotypic.Collections.Generic;
@@ -138,51 +137,9 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     /// <inheritdoc/>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        var buffer = ArrayPool<char>.Shared.Rent(GetCharCount());
-
-        try
-        {
-            if (TryFormat(buffer, out var charsWritten, default, default))
-            {
-                return new(buffer, 0, charsWritten);
-            }
-            else
-            {
-                ThrowHelper.ThrowFormatException("Failed to format sentence.");
-                return string.Empty;
-            }
-        }
-        finally
-        {
-            ArrayPool<char>.Shared.Return(buffer);
-        }
-    }
-
-    internal int GetCharCount()
-    {
-        var count = SentIdPrefix.Length
-            + (Id?.Length ?? ConlluText.GetCharCount(Index))
-            + 1
-            + TextPrefix.Length
-            + Text.Length
-            + 1
-            + 1;
-
-        if (Language is not null)
-        {
-            count += LangPrefix.Length
-                + Language.Value.Length
-                + 1;
-        }
-
-        count += OtherComments.Sum(c => c.Length + 1);
-
-        foreach (var token in Tokens)
-        {
-            count += token.GetCharCount() + 1;
-        }
-
-        return count;
+        const int estimatedRowCharCount = 80;
+        var charCount = Text.Length + Comments.Sum(c => c.Length + 1) + (Tokens.Count * estimatedRowCharCount);
+        return ConlluText.Format(this, charCount: charCount);
     }
 
     private IEnumerable<string> OtherComments => Comments.Where(c =>

@@ -22,7 +22,11 @@ public static class AttributeValueSerializer
         out int charsWritten)
     {
         ArgumentNullException.ThrowIfNull(features);
-        return TrySerialize(destination, [.. features], out charsWritten);
+
+        var writer = new ConlluWriter(destination);
+        var isWritten = writer.TryWriteItems(features, '|');
+        charsWritten = isWritten ? writer.Length : 0;
+        return isWritten;
     }
 
     /// <summary>
@@ -36,8 +40,7 @@ public static class AttributeValueSerializer
         IReadOnlyList<AttributeValue> features,
         out int charsWritten)
     {
-        ArgumentNullException.ThrowIfNull(features);
-        return ConlluText.TryWriteItems(destination, features, out charsWritten);
+        return TrySerialize(destination, (IEnumerable<AttributeValue>)features, out charsWritten);
     }
 
     /// <summary>

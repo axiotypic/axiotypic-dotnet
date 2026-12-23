@@ -1,11 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 using Axiotypic.Hashing;
-using Axiotypic.Runtime.Helpers;
 
 namespace Axiotypic.Language.Annotations;
 
@@ -85,37 +83,6 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
     /// </summary>
     [JsonPropertyName("misc")]
     public ReadOnlyAttributeValueCollection Attributes { get; init => field = value ?? []; } = [];
-
-    internal int GetCharCount()
-    {
-        var count = 9 // tabs
-            + ConlluText.GetCharCount(Index)
-            + Form.Length
-            + (Lemma?.Length ?? 1)
-            + Pos.Length
-            + (AltPos?.Length ?? 1)
-            + GetFieldCharCount(Features)
-            + (HeadIndex is null ? 1 : ConlluText.GetCharCount(HeadIndex.Value))
-            + (Relation?.Length ?? 1)
-            + 1 // DEPS
-            + GetFieldCharCount(Attributes);
-
-        return count;
-    }
-
-    private static int GetFieldCharCount(ReadOnlyWordFeatureValueCollection values)
-    {
-        return values.Count == 0
-            ? 1
-            : values.Sum(v => v.GetCharCount()) + values.Count - 1;
-    }
-
-    internal static int GetFieldCharCount(ReadOnlyAttributeValueCollection values)
-    {
-        return values.Count == 0
-            ? 1
-            : values.Sum(v => v.GetCharCount()) + values.Count - 1;
-    }
 
     /// <summary>
     /// Parses a <see cref="Word"/> from the specified character span.
@@ -393,31 +360,7 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
     /// <inheritdoc/>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        var charCount = GetCharCount();
-
-        char[]? rented = null;
-
-        Span<char> buffer = MemoryThresholds.CanStackalloc<char>(charCount)
-            ? stackalloc char[charCount]
-            : (rented = ArrayPool<char>.Shared.Rent(charCount));
-
-        try
-        {
-            if (TryFormat(buffer, out var charsWritten, format, formatProvider))
-            {
-                return buffer[..charsWritten].ToString();
-            }
-        }
-        finally
-        {
-            if (rented is not null)
-            {
-                ArrayPool<char>.Shared.Return(rented);
-            }
-        }
-
-        ThrowHelper.ThrowFormatException($"Failed to format {nameof(Word)} to string.");
-        return null; // unreachable
+        return ConlluText.Format(this);
     }
 
     /// <inheritdoc/>

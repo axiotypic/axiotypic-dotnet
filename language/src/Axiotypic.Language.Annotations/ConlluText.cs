@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Language.Annotations;
 
 internal static class ConlluText
@@ -43,24 +45,18 @@ internal static class ConlluText
     }
 
     /// <summary>
-    /// Writes <paramref name="items"/> separated by <c>|</c>.
+    /// Returns what <paramref name="value"/> writes in <see cref="ISpanFormattable.TryFormat"/>. The buffer grows until
+    /// the text fits.
     /// </summary>
-    public static bool TryWriteItems<T>(Span<char> destination, IReadOnlyList<T> items, out int charsWritten)
+    /// <param name="value">The value to format.</param>
+    /// <param name="format">The format for the value.</param>
+    /// <param name="charCount">The expected number of characters. A low number costs another attempt in a larger buffer.</param>
+    public static string Format<T>(T value, string? format = null, int charCount = 0)
         where T : ISpanFormattable
     {
-        charsWritten = 0;
-        var writer = new ConlluWriter(destination);
-
-        for (var i = 0; i < items.Count; i++)
-        {
-            if ((i > 0 && !writer.TryWrite('|')) || !writer.TryWrite(items[i]))
-            {
-                return false;
-            }
-        }
-
-        charsWritten = writer.Length;
-        return true;
+        var text = new DefaultInterpolatedStringHandler(charCount, 1, CultureInfo.InvariantCulture);
+        text.AppendFormatted(value, format);
+        return text.ToStringAndClear();
     }
 
     /// <summary>
@@ -92,15 +88,5 @@ internal static class ConlluText
 
         items = results;
         return true;
-    }
-
-    /// <summary>
-    /// Gets the number of characters in <paramref name="value"/> when it is written as CoNLL-U.
-    /// </summary>
-    public static int GetCharCount(int value)
-    {
-        Span<char> buffer = stackalloc char[11];
-        _ = value.TryFormat(buffer, out var charsWritten, default, CultureInfo.InvariantCulture);
-        return charsWritten;
     }
 }
