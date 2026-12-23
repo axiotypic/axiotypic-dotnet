@@ -183,6 +183,58 @@ public sealed class PositiveAndUnitPriorTests
     }
 
     [Fact]
+    public void AnUpdateReadsTheLogOddsOfABetaValueThatRoundsToOne()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var p = model.Beta("rate", 0.05, 0.05);
+        model.Deterministic("logP", Functions.Log(p));
+        model.Deterministic("logQ", Functions.Log(1 - p));
+        var source = model.SamplePrior(2000, 5, token);
+        Assert.Contains(1, source["rate"].Draws());
+
+        var batch = source.BeginUpdate();
+        var rate = batch.Retain("rate");
+        batch.Retain("logQ");
+        // With no failures, a rounded rate would give 0 times minus infinity.
+        batch.AddLogLikelihood((3 * Functions.Log(rate)) + (0 * Functions.Log(1 - rate)));
+        batch.Deterministic("again", Functions.Log(1 - rate));
+        var updated = batch.Update(smooth: false, cancellationToken: token);
+        var weights = source["logP"].Draws().Select(x => Math.Exp(3 * x)).ToArray();
+        var expected = source["rate"].Draws().Zip(weights, (x, w) => x * w).Sum() / weights.Sum();
+        Assert.Equal(expected, updated["rate"].Summary().Mean, 11);
+        Assert.Equal(source["logQ"].Draws(), updated["again"].Draws());
+        Assert.Equal(source["logQ"].Draws(), batch.Predict(updated, token)["again"].Draws());
+
+        // Copies of the rows keep the log odds, through a resample, repeated rows and moves.
+        var next = updated.Resample(3, token).BeginUpdate();
+        next.Retain("logQ");
+        var chosen = next.Retain("rate");
+        next.Observe("y", new Normal(next.Parameter("shift", new Normal(0, 1)), 1), [0.5]);
+        next.Deterministic("copied", Functions.Log(1 - chosen));
+        var repeated = next.Update(2, 7, cancellationToken: token);
+        Assert.Contains(1, repeated["rate"].Draws());
+        Assert.Equal(repeated["logQ"].Draws(), repeated["copied"].Draws());
+        var moved = next.ResampleAndMove(repeated, 1, 0.5, maxDepth: 3, seed: 9, cancellationToken: token);
+        Assert.Contains(1, moved["rate"].Draws());
+        Assert.Equal(moved["logQ"].Draws(), moved["copied"].Draws());
+    }
+
+    [Fact]
+    public void ALogarithmTakenBeforeTheLookupKeepsTheLogOdds()
+    {
+        var groups = GroupIndex.Create(Series.Create(["a", "b", "a"], name: "school"), ["a", "b"]);
+        var model = new Model();
+        var rate = model.Beta("rate", 2, 2, Dimension.ForGroups(groups));
+        var before = new Model();
+        before.Beta("rate", 2, 2, Dimension.ForGroups(groups));
+        model.AddLogDensity(Functions.Sum(Functions.ByRow(groups, Functions.Log(1 - rate))));
+        double[] point = [50, 0.3];
+        var expected = before.Compile().Evaluate(point, new double[2]) - (2 * 50) - Math.Log(1 + Math.Exp(0.3));
+        Assert.Equal(expected, model.Compile().Evaluate(point, new double[2]), 11);
+    }
+
+    [Fact]
     public void AFailedDeclarationLeavesTheModelUnchanged()
     {
         var groups = GroupIndex.Create(Series.Create(["a", "b", "a"], name: "school"), ["a", "b"]);

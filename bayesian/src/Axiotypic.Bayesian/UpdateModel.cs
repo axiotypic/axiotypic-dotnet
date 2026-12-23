@@ -15,7 +15,7 @@ public sealed partial class UpdateModel
 {
     private readonly ParameterDraws _source;
     private readonly Model _graph = new();
-    private readonly Dictionary<string, Expr> _inputs = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (Expr Value, int Offset)> _inputs = new(StringComparer.Ordinal);
     private readonly HashSet<string> _retained = new(StringComparer.Ordinal);
     private readonly List<Expr> _increments = [];
 
@@ -28,13 +28,16 @@ public sealed partial class UpdateModel
     /// <summary>Reads an existing variable on its declared scale in the current joint draw.</summary>
     public Expr Fitted(string name)
     {
-        if (!_inputs.TryGetValue(name, out var node))
+        if (!_inputs.TryGetValue(name, out var input))
         {
-            node = _graph.UpdateInput(_source[name].Length, _source[name].Dimension);
-            _inputs.Add(name, node);
+            var variable = _source[name];
+            var node = _graph.UpdateInput(variable.Length, variable.Dimension);
+            // A beta value can round to 0 or 1. Start from its log odds, so that both logarithms stay finite.
+            input = (variable.KeepsLogOdds ? Functions.Logistic(node) : node, node.Offset);
+            _inputs.Add(name, input);
         }
 
-        return node;
+        return input.Value;
     }
 
     /// <summary>Reads and retains an existing variable, preserving its dimension and coefficient schema.</summary>
@@ -247,7 +250,7 @@ public sealed partial class CompiledModel
 
                 foreach (var (variable, offset) in plan.Inputs)
                 {
-                    variable.CopyValues(c, parent, position.AsSpan(offset, variable.Length));
+                    variable.CopyFittedInput(c, parent, position.AsSpan(offset, variable.Length));
                 }
 
                 for (var i = 0; i < laws.Length; i++)

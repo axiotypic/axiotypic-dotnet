@@ -359,8 +359,14 @@ var rates = clinics.Beta("rate", mean * concentration, (1 - mean) * concentratio
   name is reserved. If an expression gives a value that is not positive, the density rejects that position. A prior
   draw or an update throws `ArithmeticException`.
 - A beta value very close to 0 or 1 can round to 0 or 1 in the draws. The model keeps the log odds, so
-  `Functions.Log(p)` and `Functions.Log(1 - p)` stay finite. A log-normal value that rounds to 0 or overflows throws
-  `ArithmeticException`.
+  `Functions.Log(p)` and `Functions.Log(1 - p)` stay finite if `p` is the beta value itself. An update keeps them too,
+  so `p` can be `batch.Fitted("rate")`. To use one value per group, take the logarithm before you look up the rows, as
+  in `Functions.ByRow(groups, Functions.Log(1 - p))`. The logarithm of a value that was already looked up can be
+  infinite.
+- `1 - p` rounds to 0 where the log odds of p are above about 36.7. The density then rejects a shape such as
+  `(1 - p) * k`, so the fit leaves out those values of p. If your data or prior favor values that close to 1, write
+  `Functions.Exp(Functions.Log(1 - p))` in place of `1 - p`. This works for log odds up to about 745.
+- A log-normal value that rounds to 0 or overflows throws `ArithmeticException`.
 - `Functions.LogGamma` gives ln Γ(z) for your own densities. Its derivative is the digamma function. A z that is not
   positive makes the density reject the position.
 
@@ -392,6 +398,8 @@ row the two models are the same, so the data cannot tell you α + β.
 - To use a design matrix, pass its probabilities: `spec.PredictMean(beta) * size` and
   `(1 - spec.PredictMean(beta)) * size`. A probability that rounds to 0 or 1 gives a shape of 0, which the density
   rejects.
+- If the rate can be very close to 1, replace `1 - rate` with `Functions.Exp(Functions.Log(1 - rate))`, as
+  [explained above](#use-log-normal-and-beta-priors). The same form works for `spec.PredictMean(beta)`.
 - Use [leave-one-out scores](#compare-predictive-accuracy) to compare this model with a binomial model.
 
 ## Take a leapfrog step

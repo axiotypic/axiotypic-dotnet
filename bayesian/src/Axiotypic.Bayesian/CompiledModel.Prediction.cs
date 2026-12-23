@@ -167,7 +167,7 @@ public sealed partial class CompiledModel
                         var destination = position.AsSpan(offset, variable.Length);
                         if (fitted)
                         {
-                            variable.CopyValues(chain, draw, destination);
+                            variable.CopyFittedInput(chain, draw, destination);
                         }
                         else
                         {

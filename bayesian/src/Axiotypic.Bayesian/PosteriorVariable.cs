@@ -29,7 +29,7 @@ public sealed class PosteriorVariable
     }
 
     internal PosteriorVariable EmptyCopy(int draws)
-        => new(Chains, draws, Name, Length, Dimension, Schema, IsDeterministic) { Origin = Origin };
+        => new(Chains, draws, Name, Length, Dimension, Schema, IsDeterministic) { Origin = Origin, KeepsLogOdds = KeepsLogOdds };
 
     internal void CopyRowFrom(PosteriorVariable source, int index, int chain, int draw)
     {
@@ -66,6 +66,9 @@ public sealed class PosteriorVariable
     // Keep the original log or logit coordinate. Taking log(exp(z)) can lose information on replay.
     private double[][]? _positions;
 
+    // Whether the kept coordinate is the log odds. Copies carry this before they receive any rows.
+    internal bool KeepsLogOdds { get; private set; }
+
     internal static double Logistic(double logit)
     {
         var tail = Math.Exp(-Math.Abs(logit));
@@ -94,6 +97,7 @@ public sealed class PosteriorVariable
             _positions ??= new double[Chains][];
             _positions[chain] ??= new double[_values[chain].Length];
             values.CopyTo(_positions[chain].AsSpan(draw * Length, Length));
+            KeepsLogOdds = transform == ParameterTransform.Logit;
         }
 
         var destination = _values[chain].AsSpan(draw * Length, Length);
@@ -120,8 +124,9 @@ public sealed class PosteriorVariable
     internal void MarkExcluded(int chain, int draw)
         => _values[chain].AsSpan(draw * Length, Length).Fill(double.NaN);
 
-    internal void CopyValues(int chain, int draw, Span<double> destination)
-        => _values[chain].AsSpan(draw * Length, Length).CopyTo(destination);
+    // An update graph applies the inverse logit to the log odds itself, because the value can round to 0 or 1.
+    internal void CopyFittedInput(int chain, int draw, Span<double> destination)
+        => (KeepsLogOdds ? _positions! : _values)[chain].AsSpan(draw * Length, Length).CopyTo(destination);
 
     internal void RestorePosition(int chain, int draw, Span<double> destination)
         => (_positions ?? _values)[chain].AsSpan(draw * Length, Length).CopyTo(destination);

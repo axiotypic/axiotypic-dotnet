@@ -184,6 +184,32 @@ public sealed class BetaBinomialTests
         Assert.Throws<ArithmeticException>(() => batch.Update(cancellationToken: token));
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(37)]
+    [InlineData(200)]
+    public void TheDocumentedFormKeepsAShapeWhoseRateIsCloseToOne(double logit)
+    {
+        var expected = LogProbability(9, 10, 3 / (1 + Math.Exp(-logit)), 3 / (1 + Math.Exp(logit)));
+        var model = new Model();
+        var rate = model.Beta("rate", 1, 1);
+        var other = Functions.Exp(Functions.Log(1 - rate));
+        model.Observe("hits", new BetaBinomial(rate * 3, other * 3), Response.Binomial([9], 10));
+        // Beta(1, 1) has a density of one, so its log odds have the density p (1 - p).
+        var prior = -logit - (2 * Math.Log(1 + Math.Exp(-logit)));
+        Assert.Equal(prior + expected, model.Compile().Evaluate([logit], new double[1]), 11);
+        GraphTests.CheckGradient(model.Compile(), [logit]);
+
+        var design = new DesignMatrixBuilder(1).Intercept().Build();
+        var spec = new RegressionSpec(design, Response.Binomial([9], 10), Link.Logit);
+        var regression = new Model();
+        var mean = spec.PredictMean(regression.Coefficients("beta", design.Schema, new Normal(0, 1)));
+        regression.Observe("hits", new BetaBinomial(mean * 3, Functions.Exp(Functions.Log(1 - mean)) * 3),
+            Response.Binomial([9], 10));
+        prior = (-0.5 * logit * logit) - (0.5 * Math.Log(2 * Math.PI));
+        Assert.Equal(prior + expected, regression.Compile().Evaluate([logit], new double[1]), 9);
+    }
+
     [Fact]
     public void RowsAddUpWithCommonAndSeparateShapes()
     {
