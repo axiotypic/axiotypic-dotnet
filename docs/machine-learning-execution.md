@@ -249,7 +249,7 @@ Treat [graph interchange](https://onnx.ai/onnx/repo-docs/IR.html) and
 | Score external files | Optional ONNX Runtime adapter with a reusable session, explicit input and output names and owned [`OrtValue` lifetimes](https://onnxruntime.ai/docs/tutorials/csharp/basic_csharp.html) | Take an independently produced model, validate names, types and dimensions, dispose outputs and compare with recorded scores. This path adds native binaries. |
 | Import for managed scoring | Later recognize the documented subset of graphs and lower it to the existing kernels | Test an independently authored graph and a round trip. Reject unsupported domains, opsets, external data, control flow and dynamic features before execution. |
 
-Start interoperability tests with IR 8 and default-domain opset 13 as a candidate profile.
+Start interoperability tests with IR 8 and default-domain opset 13. The [export trial](#export-trial) uses both.
 Confirm [version compatibility](https://onnxruntime.ai/docs/reference/compatibility.html) for the
 selected packages and record the actual tested versions, CPU architectures and operators.
 Use input `[N,P]`, center and scale `[P]`, weights `[P,1]`, bias `[1]` and output `[N,1]`.
@@ -263,3 +263,75 @@ Runtime. Check individual intermediates before folding transforms into weights. 
 uncertainty query, custom operator or preprocessing step is unsupported, identify it and stop export.
 An explicitly requested numeric-only submodel must describe the encoded input it requires.
 Keep training graphs, posterior draws and arbitrary ONNX execution outside this interchange subset.
+
+### Export trial
+
+[`Axiotypic.Learning.Onnx`](../learning/src/Axiotypic.Learning.Onnx/OnnxExporter.cs) exports a standardizer and a ridge
+model as one graph, in double or single precision. It has no package. The
+[tests](../learning/test/Axiotypic.Learning.Onnx.Tests/OnnxExporterTests.cs) compare the pipeline, a copy that was saved
+and loaded, and the graph in ONNX Runtime.
+
+| Tried | Version or platform |
+| --- | --- |
+| Format | IR version 8, opset 13 of the standard domain. Operators `Sub`, `Div`, `MatMul` and `Add` |
+| Runtime | `Microsoft.ML.OnnxRuntime` 1.32.0 on the CPU, with all graph optimizations and with none |
+| Independent check | `onnx` 1.24.0 for Python, with its full checker and its reference evaluator. See the [script](../learning/test/Axiotypic.Learning.Onnx.Tests/ReferenceValues/README.md). |
+| Platform of the results below | Linux x64 |
+| Other platforms | The runtime package has native files for Windows and Linux on x64 and Arm64, and for macOS on Arm64. It has none for macOS on x64 or for Linux with musl, so the tests skip there. |
+
+**Shape of the graph.** The input is `features`, `[N,P]`, and the output is `predictions`, `[N,1]`. The graph repeats the
+operations of the standardizer in the same order. It has a second `Sub` if one number cannot hold the mean, and a `Div`
+before the first `Sub` if a scale is subnormal. A single precision graph nearly always has the second `Sub`, because
+rounding a large mean would otherwise move every standardized value.
+
+**Protobuf.** The exporter writes the bytes itself, with an encoder of about 50 lines. An ONNX file needs only two of
+the encodings in protobuf. `Google.Protobuf` would add a dependency and a large generated file for the same bytes.
+
+#### What agreed
+
+The error is `|graph - pipeline| / (1 + |pipeline|)`. For a single precision graph, the pipeline gets the same rounded
+rows. The loaded copy gave the same bits as the original.
+
+| Cases | Largest error, double | Largest error, single |
+| --- | --- | --- |
+| Limit | 1e-12 | 1e-5 |
+| 1, 5 and 10,000 rows of four features | 1.4e-16 | 7.4e-8 |
+| Some or all columns constant | 0 | 6.2e-8 |
+| Extreme values | 1.9e-16 | 9.1e-8 |
+
+A case is extreme if a value lies close to a limit of the number format:
+
+* a mean of 2⁵³ with a scale near 2, or 2²⁴ in single precision
+* scales from subnormal numbers up to about 1e307, or from about 1e-36 to 1e37 in single precision
+* targets of 1e-300 and 1e300, or 1e-36 and 1e36 in single precision. For small targets, the 1 in the error becomes the
+  size of the targets.
+* rows 1e150 scales from the mean, or 1e18 in single precision
+
+These cases stay within the limits because the terms of each prediction do not cancel.
+
+#### What did not agree
+
+| Case | Pipeline | Graph |
+| --- | --- | --- |
+| Terms that cancel | Solves again with exact arithmetic | Keeps a rounding error in proportion to the terms, not the result. With terms near 2e6 and a result of 1, the error was 1.2e-10. With terms near 2.5e30, it was 1.4e14. |
+| A prediction that overflows | Throws | Gives an infinity |
+| A row so far from the mean that the subtraction overflows | Scales first and gives a finite result | Gives an infinity |
+| A NaN in the input | Throws | Gives NaN |
+| Rows that differ by less than single precision can hold | Tells them apart | Gives them one prediction, because the caller rounded them |
+
+The exporter refuses ordinary least squares, the mean model, a nested pipeline and any other model. It also refuses single
+precision if a mean, scale or coefficient does not fit. Each message names the step, and nothing is exported.
+
+#### Recommendation
+
+Do not publish the exporter yet. The approach works, and a small package without native files is possible. These points
+come first:
+
+1. **A user who needs it.** The trial covers one kind of model. The native file already covers other .NET programs.
+2. **A public way to read the standardizer.** The exporter reads internal state, because the public means and scales are
+   rounded. Two packages must not share internal members, since their versions could differ. Put the exporter in
+   `Axiotypic.Learning`, or make that state public.
+3. **A documented difference.** A user must know that the graph has no exact solve and no checks. A graph cannot report
+   an error, so a caller must check the input and the output.
+
+When someone needs it, publish double precision first. Offer single precision only to a caller that asks for it.
