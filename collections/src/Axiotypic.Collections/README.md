@@ -54,8 +54,9 @@ extension method adds to a dictionary without a cast. `Remove` throws.
 System.Text.Json cannot deserialize `ReadOnlyListCollection<T>`, `ReadOnlyWrappedSet<T>` or
 `ReadOnlyKeyedCollection<TKey, TItem>`.
 
-Each `Empty` field holds a shared instance that rejects every change, even on a type that can change. Use a
-constructor or `[]` to start a new collection.
+Each `Empty` field holds a shared instance that rejects every change, even on a type that can change. For a read-only
+type, `[]` returns that same instance. Use `new()` if you need an empty one to fill through an interface. For a type
+that can change, `[]` and `new()` both give a new collection.
 
 ## Sorted dictionaries
 
