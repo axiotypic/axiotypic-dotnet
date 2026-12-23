@@ -42,8 +42,8 @@ internal static class MatrixOutput
 
         var x = new Cursor(input.Lengths, input.Strides);
         var y = new Cursor(destination.Lengths, destination.Strides);
-        if (Before(in input[x.LastRow, x.LastColumn], in destination[y.Row, y.Column])
-            || Before(in destination[y.LastRow, y.LastColumn], in input[x.Row, x.Column]))
+        if (Before(in input[x.LastRow, x.LastColumn], in destination[0, 0])
+            || Before(in destination[y.LastRow, y.LastColumn], in input[0, 0]))
         {
             return;
         }
@@ -91,10 +91,6 @@ internal static class MatrixOutput
     private struct Cursor
     {
         private readonly bool _rowsFirst;
-        private readonly int _rowStep;
-        private readonly int _columnStep;
-        private readonly int _startRow;
-        private readonly int _startColumn;
         internal readonly int LastRow;
         internal readonly int LastColumn;
         internal int Row;
@@ -102,35 +98,30 @@ internal static class MatrixOutput
 
         internal Cursor(ReadOnlySpan<nint> lengths, ReadOnlySpan<nint> strides)
         {
-            var r = strides[0] == 0 ? 0 : checked((int)lengths[0]) - 1;
-            var c = strides[1] == 0 ? 0 : checked((int)lengths[1]) - 1;
-            _rowsFirst = Math.Abs(strides[0]) < Math.Abs(strides[1]);
-            _rowStep = strides[0] < 0 ? -1 : 1;
-            _columnStep = strides[1] < 0 ? -1 : 1;
-            Row = _startRow = _rowStep < 0 ? r : 0;
-            Column = _startColumn = _columnStep < 0 ? c : 0;
-            LastRow = r - Row;
-            LastColumn = c - Column;
+            // A dimension with stride zero repeats the same addresses. A tensor span has no negative strides.
+            LastRow = strides[0] == 0 ? 0 : checked((int)lengths[0]) - 1;
+            LastColumn = strides[1] == 0 ? 0 : checked((int)lengths[1]) - 1;
+            _rowsFirst = strides[0] < strides[1];
         }
 
         internal bool Advance()
         {
             if (_rowsFirst && Row != LastRow)
             {
-                Row += _rowStep;
+                Row++;
             }
             else if (Column != LastColumn)
             {
-                Column += _columnStep;
+                Column++;
                 if (_rowsFirst)
                 {
-                    Row = _startRow;
+                    Row = 0;
                 }
             }
             else if (Row != LastRow)
             {
-                Row += _rowStep;
-                Column = _startColumn;
+                Row++;
+                Column = 0;
             }
             else
             {
