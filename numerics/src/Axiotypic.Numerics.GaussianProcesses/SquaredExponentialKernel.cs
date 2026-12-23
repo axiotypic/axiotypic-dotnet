@@ -54,11 +54,7 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
         double squaredDistance = 0;
         for (var k = 0; k < x.Length; k++)
         {
-            var a = x[k];
-            var b = y[k];
-            // A finite scaled distance is possible even when subtracting opposite extremes overflows.
-            var difference = a - b;
-            var scaled = double.IsFinite(difference) ? difference / lengthScale : a / lengthScale - b / lengthScale;
+            var scaled = LengthScaling.Difference(x[k], y[k], lengthScale);
             squaredDistance = Math.FusedMultiplyAdd(scaled, scaled, squaredDistance);
         }
 

@@ -30,11 +30,7 @@ public static class Kernels
     public static Kernel SquaredExponential(double variance, double lengthScale)
     {
         ValidateVariance(variance);
-        if (!double.IsFinite(lengthScale) || lengthScale <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(lengthScale), "Length scale must be finite and positive.");
-        }
-
+        LengthScaling.Validate(lengthScale);
         return variance == 0 ? new AffineKernel(0, 0) : new SquaredExponentialKernel(variance, lengthScale);
     }
 
@@ -55,7 +51,8 @@ public static class Kernels
     {
         if (!double.IsFinite(variance) || variance < 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(variance), "Variance must be finite and nonnegative.");
+            throw new ArgumentOutOfRangeException(nameof(variance), variance,
+                "Variance must be finite and nonnegative.");
         }
     }
 }
