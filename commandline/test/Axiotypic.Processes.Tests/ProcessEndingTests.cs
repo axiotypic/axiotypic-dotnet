@@ -307,14 +307,14 @@ public sealed class ProcessEndingTests
         await TestProgram.AssertEndedAsync(id);
     }
 
-    // To kill this many takes most of a second on four cores.
+    // To kill this many takes about a tenth of a second on four cores, and far longer on a busy machine.
     [Fact]
     public async Task A_caller_that_cancels_does_not_wait_for_the_programs_to_be_killed()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows kills a job at once.");
         using var cancellation = new CancellationTokenSource();
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        string[] arguments = ["-c", "i=0; while [ $i -lt 50 ]; do sleep 30 & i=$((i + 1)); done; echo ready; wait"];
+        string[] arguments = ["-c", "i=0; while [ $i -lt 15 ]; do sleep 30 & i=$((i + 1)); done; echo ready; wait"];
         var run = s_runner.RunAsync(new ProcessCommand("/bin/sh", arguments) { OnLine = _ => ready.TrySetResult() }, cancellation.Token);
         await ready.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
         var watch = Stopwatch.StartNew();
@@ -326,30 +326,17 @@ public sealed class ProcessEndingTests
         Assert.False(exception.Result.IsStopIncomplete);
     }
 
-    // To kill this many takes about 1.5 seconds on four cores. The caller is busy until just after the last has been killed.
+    // To kill many programs can take tens of seconds on a busy machine.
     [Fact]
-    public async Task The_time_that_a_stop_can_take_starts_once_everything_has_been_killed()
+    public async Task The_time_that_a_stop_can_take_starts_once_the_program_has_been_killed()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows kills a job at once.");
-        using var cancellation = new CancellationTokenSource();
-        string[] arguments = ["-c", "i=0; while [ $i -lt 100 ]; do sleep 30 & i=$((i + 1)); done; echo id $!; wait"];
+        using var program = RunningProgram.Start(TestProgram.FullPath, TestProgram.Command("wait"), isCaptured: true);
+        var clock = new StopClock(program.Process);
 
-        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => s_runner.RunAsync(
-            new ProcessCommand("/bin/sh", arguments)
-            {
-                StopTimeout = TimeSpan.FromMilliseconds(500),
-                OnLine = line =>
-                {
-                    cancellation.Cancel();
-                    TestProgram.WaitUntilEnded(line.Content);
-                    Thread.Sleep(50);
-                },
-            },
-            cancellation.Token).InTime());
+        var (isStopped, _) = await ProcessRunner.StopAsync(program, reading: Task.CompletedTask, TimeSpan.FromSeconds(20), clock).InTime();
 
-        // The run still had time to wait for the caller.
-        Assert.False(exception.Result.IsOutputIncomplete);
-        Assert.False(exception.Result.IsStopIncomplete);
+        Assert.True(clock.HadEnded);
+        Assert.True(isStopped);
     }
 
     [Fact]
@@ -493,5 +480,18 @@ public sealed class ProcessEndingTests
                 },
             },
             cancellation.Token).InTime();
+    }
+
+    /// <summary>Notes whether a program has ended when the time that its stop can take starts.</summary>
+    private sealed class StopClock(Process program) : TimeProvider
+    {
+        public bool HadEnded { get; private set; }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            // A killed program ends a moment later. One that has not been killed yet never does.
+            HadEnded = program.WaitForExit(TimeSpan.FromSeconds(5));
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
     }
 }

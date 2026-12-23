@@ -74,7 +74,7 @@ public sealed class ProcessRunner : IProcessRunner
         var isCanceled = cancellationToken.IsCancellationRequested;
         // The program can end between the limit and the lines above. What it started must be stopped all the same.
         var (isStopped, hadLeftOther) = isEnded && !limit.IsCancellationRequested ? (true, false)
-            : await StopAsync(program, reading, command.StopTimeout).ConfigureAwait(false);
+            : await StopAsync(program, reading, command.StopTimeout, TimeProvider.System).ConfigureAwait(false);
 
         // The reading is canceled only below, so an exception is from a stream, the encoding or the caller's function.
         var isFailed = reading.IsFaulted || reading.IsCanceled;
@@ -107,12 +107,12 @@ public sealed class ProcessRunner : IProcessRunner
 
     /// <summary>Stops everything.</summary>
     /// <returns>Whether all of it has ended, and whether a program that had ended by itself had left something running.</returns>
-    private static async Task<(bool IsStopped, bool HadLeftOther)> StopAsync(RunningProgram program, Task reading, TimeSpan timeout)
+    internal static async Task<(bool IsStopped, bool HadLeftOther)> StopAsync(RunningProgram program, Task reading, TimeSpan timeout, TimeProvider clock)
     {
         // .NET looks through every process on the system for each one that it kills in a tree. That can take seconds, so it
         // does not count as time to end, and a caller that cancels does not wait for it.
         var (isInReach, hadLeftOther) = await Task.Run(program.Kill).ConfigureAwait(false);
-        using var limit = new CancellationTokenSource(timeout);
+        using var limit = new CancellationTokenSource(timeout, clock);
         var isStopped = await program.HasStoppedAsync(limit.Token).ConfigureAwait(false) && isInReach;
         await reading.WaitAsync(limit.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
