@@ -4,6 +4,8 @@
     <RootNamespace>Axiotypic.Numerics.GaussianProcesses</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Using Include="Axiotypic.Testing" />
     <ProjectReference Include="../../src/Axiotypic.Numerics.GaussianProcesses/Axiotypic.Numerics.GaussianProcesses.csproj" />
   </ItemGroup>
 </Project>

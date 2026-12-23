@@ -4,6 +4,8 @@
     <RootNamespace>Axiotypic.Numerics.AutomaticDifferentiation</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Using Include="Axiotypic.Testing" />
     <ProjectReference Include="../../src/Axiotypic.Numerics.AutomaticDifferentiation/Axiotypic.Numerics.AutomaticDifferentiation.csproj" />
     <Compile Include="../Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
     <Content Include="../Axiotypic.Numerics.Tests/ReferenceValues/reverse_mode.json"
