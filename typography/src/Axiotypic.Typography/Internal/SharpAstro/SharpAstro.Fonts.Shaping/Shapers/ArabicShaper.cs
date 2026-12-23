@@ -34,7 +34,7 @@ internal sealed class ArabicShaper : ShaperBase
     // Application order is by lookup index regardless of this list; the order only fixes which
     // features exist and their mask-bit numbering. Matches the plan's Arabic feature set.
     internal override Tag[] GsubFeatures { get; } =
-        [new("ccmp"), Isol, Fina, Medi, Init, new("rlig"), new("calt"), new("liga")];
+        [new("locl"), new("ccmp"), Isol, Fina, Medi, Init, new("rlig"), new("calt"), new("liga")];
 
     internal override Tag[] GposFeatures { get; } =
         [new("curs"), new("kern"), new("mark"), new("mkmk")];

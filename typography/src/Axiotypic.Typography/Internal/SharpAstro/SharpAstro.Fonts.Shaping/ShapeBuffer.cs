@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Typography.Internal.Fonts;
 using Axiotypic.Typography.Internal.SharpAstro.Otl;
 
 namespace Axiotypic.Typography.Internal.SharpAstro;
@@ -150,7 +151,7 @@ internal sealed class ShapeBuffer
     {
         if (_nestedLookupsLeft-- == 0)
         {
-            throw new InvalidDataException("The font runs too many nested lookups for this text.");
+            throw FontError.TooLarge("The font runs too many nested lookups for this text.");
         }
     }
 
@@ -287,7 +288,7 @@ internal sealed class ShapeBuffer
         var delta = n - 1;
         if (delta > _maxLength - _length)
         {
-            throw new InvalidDataException("The font makes too many glyphs from this text.");
+            throw FontError.TooLarge("The font makes too many glyphs from this text.");
         }
 
         // With the gap right after the slot, the sequence can grow into it.

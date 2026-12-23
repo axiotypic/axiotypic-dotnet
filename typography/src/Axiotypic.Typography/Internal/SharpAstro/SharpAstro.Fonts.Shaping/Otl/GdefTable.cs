@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Typography.Internal.Fonts;
 using Axiotypic.Typography.Internal.SharpAstro.IO;
 
 namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
@@ -63,24 +64,35 @@ internal sealed class GdefTable
     public int GetMarkAttachClass(uint glyphId) => _markAttachClasses.GetClass(glyphId);
 
     /// <summary>Whether <paramref name="glyphId"/> is in mark-filtering set <paramref name="setIndex"/>.
-    /// An out-of-range set index matches nothing (the lookup then skips every mark).</summary>
+    /// </summary>
+    /// <exception cref="LayoutException">The font has no set with this index.</exception>
     public bool IsInMarkGlyphSet(int setIndex, uint glyphId)
-        => (uint)setIndex < (uint)_markGlyphSets.Length && _markGlyphSets[setIndex].Contains(glyphId);
+        => (uint)setIndex < (uint)_markGlyphSets.Length
+            ? _markGlyphSets[setIndex].Contains(glyphId)
+            : throw LayoutException.Damaged($"selects set {setIndex} of {_markGlyphSets.Length} sets of marks");
 
-    /// <summary>Parse GDEF. Returns <see cref="Empty"/> on malformed/unsupported data (non-fatal).</summary>
+    /// <summary>Parse GDEF.</summary>
+    /// <exception cref="TypographyException">The table is damaged or of an unsupported version.</exception>
     public static GdefTable Parse(ReadOnlySpan<byte> data)
     {
-        if (data.Length < 12)
+        try
         {
-            return Empty;
+            return ParseSets(data);
         }
+        catch (LayoutException problem)
+        {
+            throw problem.In("Table 'GDEF'");
+        }
+    }
 
+    private static GdefTable ParseSets(ReadOnlySpan<byte> data)
+    {
         var r = new BigEndianReader(data);
         var major = r.ReadUInt16();
         var minor = r.ReadUInt16();
         if (major != 1)
         {
-            return Empty;
+            throw LayoutException.Unsupported($"has version {major}");
         }
 
         var glyphClassDefOffset = r.ReadUInt16();
@@ -90,7 +102,7 @@ internal sealed class GdefTable
 
         // Version 1.2 adds markGlyphSetsDefOffset; 1.3 adds itemVarStoreOffset (unused here).
         ushort markGlyphSetsDefOffset = 0;
-        if (minor >= 2 && r.Remaining >= 2)
+        if (minor >= 2)
         {
             markGlyphSetsDefOffset = r.ReadUInt16();
         }
@@ -99,24 +111,21 @@ internal sealed class GdefTable
         var markAttachClasses = ClassDef.Parse(data, markAttachClassDefOffset);
 
         var markSets = Array.Empty<Coverage>();
-        if (markGlyphSetsDefOffset > 0 && markGlyphSetsDefOffset + 4 <= data.Length)
+        if (markGlyphSetsDefOffset > 0)
         {
-            var ms = new BigEndianReader(data[markGlyphSetsDefOffset..]);
+            var setsBase = BigEndianReader.From(data, markGlyphSetsDefOffset);
+            var ms = new BigEndianReader(setsBase);
             var format = ms.ReadUInt16();
-            if (format == 1)
+            if (format != 1)
             {
-                var count = ms.ReadUInt16();
-                if (ms.Remaining >= count * 4)
-                {
-                    markSets = new Coverage[count];
-                    var setsBase = data[markGlyphSetsDefOffset..];
-                    for (var i = 0; i < count; i++)
-                    {
-                        // MarkGlyphSets uses 32-bit offsets (unlike most OTL offsets).
-                        var covOffset = (int)ms.ReadUInt32();
-                        markSets[i] = Coverage.Parse(setsBase, covOffset);
-                    }
-                }
+                throw LayoutException.Unsupported($"has sets of marks in format {format}");
+            }
+
+            markSets = new Coverage[ms.ReadUInt16()];
+            for (var i = 0; i < markSets.Length; i++)
+            {
+                // MarkGlyphSets uses 32-bit offsets (unlike most OTL offsets).
+                markSets[i] = Coverage.Parse(setsBase, (int)Math.Min(ms.ReadUInt32(), int.MaxValue));
             }
         }
 
