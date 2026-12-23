@@ -39,6 +39,24 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
     /// <exception cref="IOException">This program has too many files open.</exception>
     public static LinuxProcess? Find(int id) => Read(id, $"/proc/{id}/stat");
 
+    /// <summary>
+    /// Whether each thread of a process has stopped or ended. A process that gets the signal to stop while it starts another
+    /// one finishes that first.
+    /// </summary>
+    /// <exception cref="IOException">This program has too many files open.</exception>
+    public static bool IsAtRest(int id)
+    {
+        try
+        {
+            return Directory.EnumerateDirectories($"/proc/{id}/task")
+                .All(thread => Read(id, $"{thread}/stat") is not { State: var state } || state is 'T' or 't' || HasEnded(state));
+        }
+        catch (Exception exception) when (IsOutOfSight(exception))
+        {
+            return true;
+        }
+    }
+
     private static bool HasEnded(char state) => state is 'Z' or 'X' or 'x';
 
     /// <summary>

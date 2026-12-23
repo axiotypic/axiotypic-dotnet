@@ -308,26 +308,57 @@ public sealed class ProcessEndingTests
         await TestProgram.AssertEndedAsync(id);
     }
 
-    // To kill this many takes about a tenth of a second on four cores, and far longer on a busy machine.
+    // Each program has a session of its own, so only its starter links it to the run. If one were left, it would hold the
+    // output.
     [Fact]
-    public async Task A_caller_that_cancels_does_not_wait_for_the_programs_to_be_killed()
+    public async Task A_cancellation_stops_what_is_started_during_the_stop()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows kills a job at once.");
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
         using var cancellation = new CancellationTokenSource();
-        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        string[] arguments = ["-c", "i=0; while [ $i -lt 15 ]; do sleep 30 & i=$((i + 1)); done; echo ready; wait"];
-        var run = s_runner.RunAsync(new ProcessCommand("/bin/sh", arguments) { OnLine = _ => ready.TrySetResult() }, cancellation.Token);
-        await ready.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
-        var watch = Stopwatch.StartNew();
+        const string Starter = "i=0; while [ $i -lt 500 ]; do setsid sleep 30 & i=$((i + 1)); done; wait";
+        string[] arguments = ["-c", "for i in 1 2 3 4; do sh -c \"$0\" & done; sleep 0.02; echo ready; wait", Starter];
 
-        var canceled = TimeToCancel(cancellation);
-        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => run.InTime());
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => s_runner.RunAsync(
+            new ProcessCommand("/bin/sh", arguments) { StopTimeout = TimeSpan.FromSeconds(20), OnLine = _ => cancellation.Cancel() }, cancellation.Token).InTime());
 
-        Assert.True(canceled < watch.Elapsed / 2, $"The caller waited for {canceled} of the {watch.Elapsed} that the stop took.");
         Assert.False(exception.Result.IsStopIncomplete);
     }
 
-    // To kill many programs can take tens of seconds on a busy machine.
+    [Fact]
+    public void A_process_is_at_rest_once_all_of_its_threads_have_stopped()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows processes as files.");
+        const int StopSignal = 19;
+        using var process = Process.Start(new ProcessStartInfo(TestProgram.FullPath, ["wait"]))!;
+
+        var wasAtRest = LinuxProcess.IsAtRest(process.Id);
+        Assert.True(UnixSignal.Send(process.Id, StopSignal));
+        var isAtRest = SpinWait.SpinUntil(() => LinuxProcess.IsAtRest(process.Id), TimeSpan.FromSeconds(20));
+        process.Kill();
+        process.WaitForExit();
+
+        Assert.False(wasAtRest);
+        Assert.True(isAtRest);
+        Assert.True(LinuxProcess.IsAtRest(process.Id));
+    }
+
+    [Fact]
+    public async Task A_caller_that_cancels_does_not_wait_for_the_programs_to_be_killed()
+    {
+        using var program = RunningProgram.Start(TestProgram.FullPath, TestProgram.Command("wait"), isCaptured: true);
+        var clock = new StopClock(program.Process);
+
+        // The caller has a thread of its own, so what runs on a thread of the pool does not hold it up.
+        _ = await Task.Factory.StartNew(
+            () => ProcessRunner.StopAsync(program, reading: Task.CompletedTask, s_longStop, clock),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default).Unwrap().InTime();
+
+        Assert.True(clock.IsOnPoolThread);
+    }
+
+    // On macOS, to kill many programs can take tens of seconds on a busy machine.
     [Fact]
     public async Task The_time_that_a_stop_can_take_starts_once_the_program_has_been_killed()
     {
@@ -458,13 +489,6 @@ public sealed class ProcessEndingTests
 
     private static Task<ProcessTextResult> RunAsync(ProcessCommand command) => s_runner.RunAsync(command, TestContext.Current.CancellationToken).InTime();
 
-    private static TimeSpan TimeToCancel(CancellationTokenSource cancellation)
-    {
-        var watch = Stopwatch.StartNew();
-        cancellation.Cancel();
-        return watch.Elapsed;
-    }
-
     /// <summary>Runs a program, and cancels the run when a line says that the program is ready.</summary>
     private static async Task<ProcessTextResult> RunUntilReadyAsync(params string[] steps)
     {
@@ -483,13 +507,16 @@ public sealed class ProcessEndingTests
             cancellation.Token).InTime();
     }
 
-    /// <summary>Notes whether a program has ended when the time that its stop can take starts.</summary>
+    /// <summary>Notes what was so when the time that a stop can take started.</summary>
     private sealed class StopClock(Process program) : TimeProvider
     {
+        public bool IsOnPoolThread { get; private set; }
+
         public bool HadEnded { get; private set; }
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
+            IsOnPoolThread = Thread.CurrentThread.IsThreadPoolThread;
             // A killed program ends a moment later. One that has not been killed yet never does.
             HadEnded = program.WaitForExit(TimeSpan.FromSeconds(5));
             return base.CreateTimer(callback, state, dueTime, period);

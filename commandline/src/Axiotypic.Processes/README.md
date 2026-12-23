@@ -169,6 +169,9 @@ Check it before you rely on the output of a run that has a timeout or that you c
 The run kills the program and everything that it started. It then waits up to `StopTimeout` for them to end. If something
 is still running after that, `IsStopIncomplete` is `true` and the message says so.
 
+`StopTimeout` does not limit the time that the kill itself takes. On macOS that can be seconds if there are many programs,
+because .NET looks through every process on the system for each one that it kills.
+
 What the run can reach depends on the system:
 
 - **Windows.** The program joins a job before it runs, and so does everything that it starts. Windows can refuse this if
