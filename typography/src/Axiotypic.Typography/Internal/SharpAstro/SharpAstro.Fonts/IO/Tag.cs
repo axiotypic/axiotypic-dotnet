@@ -1,11 +1,17 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
 using System.Text;
 
-namespace SharpAstro.Fonts.IO;
+namespace Axiotypic.Typography.Internal.SharpAstro.IO;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts/IO/Tag.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
 /// 4-byte ASCII tag (e.g. "cmap", "head") stored as a big-endian uint.
 /// </summary>
-public readonly record struct Tag(uint Value)
+internal readonly record struct Tag(uint Value)
 {
     public Tag(ReadOnlySpan<char> ascii) : this(FromAscii(ascii)) { }
 
@@ -18,7 +24,7 @@ public readonly record struct Tag(uint Value)
         return ((uint)(byte)ascii[0] << 24)
              | ((uint)(byte)ascii[1] << 16)
              | ((uint)(byte)ascii[2] << 8)
-             |  (byte)ascii[3];
+             | (byte)ascii[3];
     }
 
     public override string ToString()
@@ -41,11 +47,11 @@ internal static class Tags
     public static readonly Tag Hmtx = Tag.Parse("hmtx");
     public static readonly Tag Maxp = Tag.Parse("maxp");
     public static readonly Tag Name = Tag.Parse("name");
-    public static readonly Tag OS2  = Tag.Parse("OS/2");
+    public static readonly Tag OS2 = Tag.Parse("OS/2");
     public static readonly Tag Post = Tag.Parse("post");
     public static readonly Tag Glyf = Tag.Parse("glyf");
     public static readonly Tag Loca = Tag.Parse("loca");
-    public static readonly Tag Cff  = Tag.Parse("CFF ");
+    public static readonly Tag Cff = Tag.Parse("CFF ");
     public static readonly Tag Cff2 = Tag.Parse("CFF2");
     public static readonly Tag Colr = Tag.Parse("COLR");
     public static readonly Tag Cpal = Tag.Parse("CPAL");

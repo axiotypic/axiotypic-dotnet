@@ -1,11 +1,16 @@
-using System.Text;
-using SharpAstro.Fonts.Shaping.Otl;
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
 
-namespace SharpAstro.Fonts.Shaping;
+using Axiotypic.Typography.Internal.SharpAstro.Otl;
+
+namespace Axiotypic.Typography.Internal.SharpAstro;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/ShapeBuffer.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>Direction a run is laid out in. The engine does not do bidi (UAX #9) —
 /// callers pass pre-segmented single-direction runs, exactly like HarfBuzz.</summary>
-public enum ShapeDirection
+internal enum ShapeDirection
 {
     LeftToRight,
     RightToLeft,
@@ -42,7 +47,7 @@ internal enum AttachType : byte
 ///
 /// <para>Not thread-safe; use one buffer per shaping thread.</para>
 /// </summary>
-public sealed class ShapeBuffer
+internal sealed class ShapeBuffer
 {
     private uint[] _glyphs = new uint[64];
     private int[] _clusters = new int[64];

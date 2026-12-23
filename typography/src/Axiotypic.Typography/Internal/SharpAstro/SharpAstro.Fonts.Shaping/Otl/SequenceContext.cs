@@ -1,4 +1,12 @@
-namespace SharpAstro.Fonts.Shaping.Otl;
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Typography.Internal.Shaping;
+
+namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/Otl/SequenceContext.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
 /// Contextual lookups: GSUB 5 / GPOS 7 (context) and GSUB 6 / GPOS 8 (chained context).

@@ -1,0 +1,138 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Typography.Internal.Planning;
+using Axiotypic.Typography.Internal.Shaping;
+using Axiotypic.Typography.Internal.SharpAstro;
+using Axiotypic.Typography.Internal.SharpAstro.IO;
+using static Axiotypic.Typography.Internal.Planning.ShapePlan;
+
+namespace Axiotypic.Typography.Tests;
+
+public class ShaperTests
+{
+    private static readonly Tag s_latin = Tag.Parse("latn");
+    private static readonly Tag s_arabic = Tag.Parse("arab");
+
+    [Fact]
+    public void SubstitutionAndPositionLookupsRunOnAMadeUpFace()
+    {
+        // Substitution type 4 replaces glyphs 1 and 2 with the ligature 4.
+        var substitutions = MadeUpFont.LayoutTableOf((4, [
+            1, 8, 1, 14, // Format, coverage offset, one ligature set and its offset
+            1, 1, 1, // Coverage: a list of one glyph, 1
+            1, 4, // Ligature set: one ligature and its offset
+            4, 2, 2, // Ligature glyph, two components, second component
+        ]));
+
+        // Position type 2 moves glyph 3 closer to the ligature before it by 80 units.
+        var positions = MadeUpFont.LayoutTableOf((2, [
+            1, 12, 4, 0, 1, 18, // Format, coverage offset, advance on the first glyph only, one pair set and its offset
+            1, 1, 4, // Coverage: a list of one glyph, 4
+            1, 3, unchecked((ushort)-80), // Pair set: one pair, its second glyph and the change in advance
+        ]));
+
+        var font = new MadeUpFont(
+            new Dictionary<char, ushort> { ['f'] = 1, ['i'] = 2, ['t'] = 3 },
+            [500, 300, 250, 350, 560],
+            substitutions,
+            positions);
+        var plan = new ShapePlan(s_latin, [new PlannedLookup(0, 1)], [new PlannedLookup(0, 1)], []);
+
+        var buffer = Shape(font, plan, "fit", ShapeDirection.LeftToRight);
+
+        Assert.Equal([4u, 3u], buffer.GlyphIds);
+        Assert.Equal([0, 2], buffer.Clusters);
+        Assert.Equal([-80, 0], buffer.XAdvanceDeltas);
+        Assert.Equal([0, 0], buffer.XOffsets);
+        Assert.Equal([0, 0], buffer.YOffsets);
+    }
+
+    [Fact]
+    public void LookupsOutsideThePlanDoNotRun()
+    {
+        var font = new MadeUpFont(
+            new Dictionary<char, ushort> { ['a'] = 1 },
+            [500, 300, 250],
+            MadeUpFont.LayoutTableOf(ReplaceOneWith(2)));
+        var plan = new ShapePlan(s_latin, [], [], []);
+
+        var buffer = Shape(font, plan, "a", ShapeDirection.LeftToRight);
+
+        Assert.Equal([1u], buffer.GlyphIds);
+    }
+
+    [Fact]
+    public void ArabicLettersTakeTheFormForTheirPlaceInTheWord()
+    {
+        // One letter, with a lookup for each form. The plan gives each form its own mask bit.
+        var font = new MadeUpFont(
+            new Dictionary<char, ushort> { ['\u0628'] = 1 },
+            [500, 300, 300, 300, 300, 300],
+            MadeUpFont.LayoutTableOf(ReplaceOneWith(2), ReplaceOneWith(3), ReplaceOneWith(4), ReplaceOneWith(5)));
+        var plan = new ShapePlan(
+            s_arabic,
+            [new PlannedLookup(0, 2), new PlannedLookup(1, 4), new PlannedLookup(2, 8), new PlannedLookup(3, 16)],
+            [],
+            [
+                new(Tag.Parse("isol"), 2),
+                new(Tag.Parse("fina"), 4),
+                new(Tag.Parse("medi"), 8),
+                new(Tag.Parse("init"), 16),
+            ]);
+
+        // The result is in visual order, so the last letter comes first.
+        Assert.Equal([2u], Shape(font, plan, "\u0628", ShapeDirection.RightToLeft).GlyphIds);
+        Assert.Equal([3u, 4u, 5u], Shape(font, plan, "\u0628\u0628\u0628", ShapeDirection.RightToLeft).GlyphIds);
+    }
+
+    [Fact]
+    public void RightToLeftTextMirrorsBrackets()
+    {
+        var font = new MadeUpFont(new Dictionary<char, ushort> { ['('] = 1, [')'] = 2, ['a'] = 3 }, [500]);
+        var plan = new ShapePlan(Tag.Parse("hebr"), [], [], []);
+
+        var buffer = Shape(font, plan, "(a", ShapeDirection.RightToLeft);
+
+        Assert.Equal([3u, 2u], buffer.GlyphIds);
+        Assert.Equal([1, 0], buffer.Clusters);
+    }
+
+    [Fact]
+    public void AMarkTakesNoWidthAndJoinsTheClusterOfItsLetter()
+    {
+        var font = new MadeUpFont(new Dictionary<char, ushort> { ['e'] = 1, ['\u0301'] = 2 }, [500, 450, 120]);
+        var plan = new ShapePlan(s_latin, [], [], []);
+
+        var buffer = Shape(font, plan, "ee\u0301", ShapeDirection.LeftToRight);
+
+        Assert.Equal([1u, 1u, 2u], buffer.GlyphIds);
+        Assert.Equal([0, 1, 1], buffer.Clusters);
+        Assert.Equal([0, 0, -120], buffer.XAdvanceDeltas);
+    }
+
+    [Fact]
+    public void AGlyphPastTheEndOfTheMetricsHasTheLastWidth()
+    {
+        var metrics = new HorizontalMetrics([500, 300]);
+
+        Assert.Equal(500, metrics.GetAdvanceWidth(0));
+        Assert.Equal(300, metrics.GetAdvanceWidth(1));
+        Assert.Equal(300, metrics.GetAdvanceWidth(uint.MaxValue));
+        Assert.Throws<ArgumentException>(() => new HorizontalMetrics([]));
+    }
+
+    // Substitution type 1, format 2, for glyph 1.
+    private static (ushort Type, ushort[] Subtable) ReplaceOneWith(ushort glyph)
+    {
+        return (1, [2, 8, 1, glyph, 1, 1, 1]);
+    }
+
+    private static ShapeBuffer Shape(ShapingFont font, ShapePlan plan, string text, ShapeDirection direction)
+    {
+        var buffer = new ShapeBuffer { Direction = direction };
+        buffer.AddText(text);
+        Shaper.Shape(font, plan, buffer);
+        return buffer;
+    }
+}

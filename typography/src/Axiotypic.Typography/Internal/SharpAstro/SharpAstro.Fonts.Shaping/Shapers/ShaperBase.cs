@@ -1,10 +1,18 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
 using System.Globalization;
 using System.Text;
-using SharpAstro.Fonts.IO;
-using SharpAstro.Fonts.Shaping.Otl;
-using SharpAstro.Fonts.Shaping.Ucd;
+using Axiotypic.Typography.Internal.Planning;
+using Axiotypic.Typography.Internal.Shaping;
+using Axiotypic.Typography.Internal.SharpAstro.IO;
+using Axiotypic.Typography.Internal.SharpAstro.Otl;
+using Axiotypic.Typography.Internal.Unicode;
 
-namespace SharpAstro.Fonts.Shaping;
+namespace Axiotypic.Typography.Internal.SharpAstro;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/Shapers/ShaperBase.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
 /// Base for the per-script shapers. Owns the shared pipeline — bracket mirroring and reversal
@@ -30,10 +38,8 @@ internal abstract class ShaperBase
     internal virtual Tag[] PerGlyphFeatures => [];
 
     /// <summary>Shape one single-script, single-direction run in place (see <see cref="Shaper.Shape"/>).</summary>
-    public void Shape(ShapingFont font, ShapeBuffer buffer, Tag script)
+    public void Shape(ShapingFont font, ShapePlan plan, ShapeBuffer buffer)
     {
-        var plan = font.GetPlan(script, buffer.Direction);
-
         // Bracket mirroring is a codepoint remap on RTL runs, before cmap (HarfBuzz's mirror pass).
         if (buffer.Direction == ShapeDirection.RightToLeft)
             MirrorCodepoints(buffer);
@@ -75,7 +81,7 @@ internal abstract class ShaperBase
     {
         var cps = buffer.GlyphsMutable; // codepoints at this point
         for (var i = 0; i < cps.Length; i++)
-            cps[i] = BidiMirroring.Get(cps[i]);
+            cps[i] = UnicodeLookup.GetMirror(cps[i]);
     }
 
     /// <summary>
@@ -92,11 +98,11 @@ internal abstract class ShaperBase
         var i = 0;
         while (i < n)
         {
-            if (CanonicalCombiningClass.Get(cps[i]) == 0) { i++; continue; }
+            if (UnicodeLookup.GetCombiningClass(cps[i]) == 0) { i++; continue; }
             var runEnd = i + 1;
-            while (runEnd < n && CanonicalCombiningClass.Get(cps[runEnd]) != 0) runEnd++;
+            while (runEnd < n && UnicodeLookup.GetCombiningClass(cps[runEnd]) != 0) runEnd++;
             for (var a = i + 1; a < runEnd; a++)
-                for (var b = a; b > i && CanonicalCombiningClass.Get(cps[b - 1]) > CanonicalCombiningClass.Get(cps[b]); b--)
+                for (var b = a; b > i && UnicodeLookup.GetCombiningClass(cps[b - 1]) > UnicodeLookup.GetCombiningClass(cps[b]); b--)
                     buffer.SwapSlots(b - 1, b);
             i = runEnd;
         }
@@ -113,7 +119,7 @@ internal abstract class ShaperBase
         for (var i = 0; i < glyphs.Length; i++)
         {
             var codepoint = glyphs[i];
-            var gid = font.Font.GetGlyphId(codepoint);
+            var gid = font.GetGlyphId(codepoint);
             glyphs[i] = gid;
             var cls = synthesize
                 ? (IsUnicodeMark(codepoint) ? GlyphClass.Mark : GlyphClass.Base)

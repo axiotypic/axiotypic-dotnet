@@ -1,7 +1,15 @@
-using SharpAstro.Fonts.IO;
-using SharpAstro.Fonts.Shaping.Ucd;
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
 
-namespace SharpAstro.Fonts.Shaping;
+using Axiotypic.Typography.Internal.Planning;
+using Axiotypic.Typography.Internal.Shaping;
+using Axiotypic.Typography.Internal.SharpAstro.IO;
+using Axiotypic.Typography.Internal.Unicode;
+
+namespace Axiotypic.Typography.Internal.SharpAstro;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/Shapers/ArabicShaper.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
 /// The shaper for cursive-joining Arabic. It analyses each letter's <see cref="JoiningType"/>
@@ -53,7 +61,7 @@ internal sealed class ArabicShaper : ShaperBase
         for (var i = 0; i < cps.Length; i++)
         {
             masks[i] = (ushort)(masks[i] & ~formMask); // clear form bits; transparent slots stay cleared
-            var joiningType = Joining.Get(cps[i]);
+            var joiningType = UnicodeLookup.GetJoiningType(cps[i]);
             if (joiningType == JoiningType.Transparent)
                 continue;
 

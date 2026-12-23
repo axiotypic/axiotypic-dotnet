@@ -1,7 +1,13 @@
-using SharpAstro.Fonts.IO;
-using SharpAstro.Fonts.Tables.Hmtx;
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
 
-namespace SharpAstro.Fonts.Shaping.Otl;
+using Axiotypic.Typography.Internal.Shaping;
+using Axiotypic.Typography.Internal.SharpAstro.IO;
+
+namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/Otl/GposApplier.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
 /// GPOS positioning appliers. H1 built type 1 (single) and 2 (pair); H2 added the
@@ -212,7 +218,7 @@ internal static class GposApplier
         ShapingFont font, ShapeBuffer buffer, ref int i)
     {
         if (subtable.Length < 6 || ReadU16(subtable, 0) != 1) return false;
-        var hmtx = font.Font.Hmtx;
+        var hmtx = font.Metrics;
         if (hmtx is null) return false;
         var entryExitCount = ReadU16(subtable, 4);
         var covOffset = ReadU16(subtable, 2);
@@ -451,7 +457,7 @@ internal static class GposApplier
     /// </summary>
     public static void Finish(ShapingFont font, ShapeBuffer buffer)
     {
-        var hmtx = font.Font.Hmtx;
+        var hmtx = font.Metrics;
         var glyphs = buffer.GlyphsMutable;
         var classes = buffer.ClassesMutable;
         var advDeltas = buffer.AdvDeltasMutable;
@@ -480,7 +486,7 @@ internal static class GposApplier
         }
     }
 
-    private static void ResolveChain(int i, HmtxTable? hmtx, ReadOnlySpan<uint> glyphs,
+    private static void ResolveChain(int i, HorizontalMetrics? hmtx, ReadOnlySpan<uint> glyphs,
         ReadOnlySpan<int> advDeltas, Span<int> xOffsets, Span<int> yOffsets,
         Span<int> chains, ReadOnlySpan<byte> attachTypes, bool backward)
     {

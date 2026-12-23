@@ -1,4 +1,14 @@
-namespace SharpAstro.Fonts.Shaping.Otl;
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections.Immutable;
+using Axiotypic.Typography.Internal.Planning;
+using Axiotypic.Typography.Internal.Shaping;
+
+namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/Otl/LookupRunner.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
 /// Drives lookup application for one layout table (GSUB or GPOS): the spec's outer walk
@@ -32,7 +42,7 @@ internal sealed class LookupRunner
     public ShapingFont Font => _font;
 
     /// <summary>Run the planned lookups over the whole buffer, in lookup-index order.</summary>
-    public void Run(ShapePlan.PlannedLookup[] planned, ShapeBuffer buffer)
+    public void Run(ImmutableArray<ShapePlan.PlannedLookup> planned, ShapeBuffer buffer)
     {
         foreach (var p in planned)
         {
