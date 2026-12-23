@@ -470,12 +470,14 @@ starts with `TrainingDataRequired`. Fit the model again to use one.
 - **Mixed-effects fits** cannot be saved yet.
 - **Privacy.** `fit.TrainingData` is `None`, but that does not make the file anonymous. Category keys can be names. The
   file of a Gaussian fit can also hold one training response and one value of each predictor exactly. See
-  [the fields of a fit](../../../docs/saved-files.md#the-fields-of-a-regression-fit).
+  [the fields of a fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-regression-fit).
 - **Errors.** `Save` throws `NotSupportedException` and writes nothing if the schema has no saved form. `Load` throws
   `FormatException` for a file that is damaged, inconsistent, from a newer version or too large. The types,
-  comparers and limits are those of a [saved schema](../Axiotypic.Modeling/README.md#save-and-load-a-schema).
+  comparers and limits are those of a [saved schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#save-and-load-a-schema).
 
-The [saved fit tests](../../test/Axiotypic.Numerics.Regression.Tests/SavedFitTests.cs) show the exact text of version 1.
+The
+[saved fit tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/SavedFitTests.cs)
+show the exact text of version 1.
 
 ## Fit a mixed-effects model
 
