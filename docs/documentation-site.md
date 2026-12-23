@@ -1,11 +1,11 @@
 # A documentation site for Axiotypic
 
-**Proposal.** Publish one public site for every library. Write the guides and method pages in
+**Accepted on 23 December 2026.** Publish one public site for every library. Write the guides and method pages in
 [Quarto](https://quarto.org/), generate the API reference with [docfx](https://dotnet.github.io/docfx/), and host
 both on Azure Static Web Apps with a preview for each documentation pull request. Cite the original source of every
 numerical, statistical and modeling method from one checked bibliography.
 
-Nothing described here is built yet.
+The [website issue](https://github.com/axiotypic/axiotypic-dotnet/issues/42) shows what is built.
 
 ## What the site must do
 
@@ -282,11 +282,16 @@ The prototype succeeds when:
 
 If docfx cannot document the assemblies well enough, reconsider the API reference and keep Quarto for the rest.
 
-## Decisions needed
+## Decisions
+
+Two choices were accepted with this plan:
+
+- **Citation style.** Use author and date, Quarto's default. Readers can then recognize a source in the text.
+- **Unpublished libraries.** Include them, with a notice.
+
+Two are [still open](https://github.com/axiotypic/axiotypic-dotnet/issues/47):
 
 | Decision | Recommendation |
 | --- | --- |
 | Custom domain | Choose it before the first public release, so that links do not change |
-| Citation style | Author and date, Quarto's default. Readers can then recognize a source in the text |
 | One app or two | One, unless the shared deployment token is unacceptable |
-| Unpublished libraries | Include them, with a notice |

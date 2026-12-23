@@ -51,8 +51,9 @@ General-purpose .NET libraries.
 
 ## Design proposals
 
-The [workplan](docs/workplan.md) gives the state of each plan, puts the work into one order and divides it into tasks
-to assign.
+The [tracking issue](https://github.com/axiotypic/axiotypic-dotnet/issues/32) divides the work into streams and tasks,
+and shows what is ready, blocked or finished. The [workplan](docs/workplan.md) gives the reasons for the order and the
+rules that the streams share.
 
 | Area | Start with | Then |
 | --- | --- | --- |
@@ -62,7 +63,7 @@ to assign.
 | Drawing and typography | [Plan for both families](docs/drawing-typography-plan.md) | [Drawing](docs/drawing.md), [typography](docs/typography.md), [typography production plan](docs/typography-production-plan.md), [shaping work](docs/typography-shaping-work.md) and [owning the forked source](docs/typography-upstream.md) |
 | Typography experiments | [Managed readers, Unicode and shapers](docs/typography-evaluation.md) | [Shaping and reader comparison](docs/typography-shaping-comparison.md), [hybrid prototype](docs/typography-hybrid/README.md) and [Skia and HarfBuzz review](docs/typography-skia-review.md) |
 | Plotting | [Plan](docs/plotting-plan.md) | [C# and F# API](docs/plotting-api.md), [rendering and WinUI](docs/plotting-rendering.md), [contract signatures](docs/plotting-contracts/README.md) and [the pull requests for all three families](docs/plotting-implementation-plan.md) |
-| Documentation site | [Proposal](docs/documentation-site.md) | |
+| Documentation site | [Plan](docs/documentation-site.md) | |
 
 ## Build and test
 

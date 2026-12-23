@@ -2,21 +2,18 @@
 
 This page turns the accepted [plotting plan](plotting-plan.md) and
 [drawing and typography plan](drawing-typography-plan.md) into an ordered list of pull requests. Those pages
-say what to build and why. This page says what to merge, in what order, and what each change must show before
-it merges. Where the two disagree on design, the plans win.
+say what to build and why. This page says how the work divides into changes, what each one must show before it
+merges, and what the trials found. Where the two disagree on design, the plans win.
+
+Each change that is not merged has an issue, under [text](https://github.com/axiotypic/axiotypic-dotnet/issues/38),
+[drawing](https://github.com/axiotypic/axiotypic-dotnet/issues/39),
+[plot](https://github.com/axiotypic/axiotypic-dotnet/issues/40) or
+[release](https://github.com/axiotypic/axiotypic-dotnet/issues/41). The issues hold the status, the blockers and the
+agreed checks. Follow the issue where it differs from the tables below, and do not record progress here.
 
 The first release has six packages: `Axiotypic.Typography`, `Axiotypic.Typography.Fonts.DejaVuSans`,
 `Axiotypic.Drawing`, `Axiotypic.Drawing.Text`, `Axiotypic.Plot` and `Axiotypic.Plot.FSharp`. It writes SVG.
 Bitmaps and PNG follow in the next increment.
-
-## What to do first
-
-1. Name the C# and F# reviewers for the Plot contracts. Every row in [decisions and owners](#decisions-and-owners)
-   has an owner.
-2. Start three pieces of work side by side: the test fonts (T2), the unchanged shaping source (T3) and the typed
-   columns (P1). None waits for another.
-
-The empty families (C1), the contract review (C2), the reader trial (T1) and the geometry types (D1) are merged.
 
 ## What the trials showed
 
@@ -46,7 +43,7 @@ code is not in the repository. The changes named below make each check repeatabl
 | No outline is recorded anywhere. | The case files hold glyph runs only, so an outline test would have nothing to compare with. | T2 extends the reference generator. HarfBuzz read all 15,690 outlines in under a second. A table of advances and digests is about 400 KB, against 6.7 MB for full outlines. |
 | An unpublished library is not checked for XML documentation. | `IsPackable` set to `false` also turns off CS1591. An undocumented public class built cleanly, and became an error when `IsPackable` was `true`. | C1 adds a `RequireDocumentation` property. A one-line condition in `Directory.Build.targets` was enough. |
 | An unpublished library could not have API lists. | The release check read every `PublicAPI.Unshipped.txt` under `src`, packable or not, and `Set-ShippedApi.ps1` would have recorded the API as shipped. Both now skip a library with `IsPackable` set to `false`. | R4 adds the lists, when the packages become packable. A library can [draft them](../README.md#public-api-baselines) sooner with `TrackPublicApi`. |
-| Main takes squash merges. | Each of the twelve commits before the plan merged has one parent. | The [fork](typography-upstream.md#the-fork) needs its unchanged files in main's history, so its two commits become two pull requests, T3 and T4. |
+| Main can take squash merges. | Each of the twelve commits before the plan merged has one parent. Main now also takes [merge commits](../README.md#rules). | The [fork](typography-upstream.md#the-fork) needs its unchanged files in main's history. Its two commits become two pull requests, T3 and T4, so that this holds whichever way they merge. |
 | The release script accepts only the license expression `MIT`. | `Assert-ReleasePackage` rejects anything else. The default face package holds a font under the [DejaVu license](https://dejavu-fonts.github.io/License.html). | B1 settles how that package states its license, and changes the script if needed. |
 | `Math.Log10`, `Sin`, `Cos` and `Exp` are not the same on every platform. | On Windows 132 of 2,000 `Log10` results differed from Linux in the last binary digit. So did 112 of 2,000 pairs of sine and cosine. None differed at three decimals. `Pow` differed once, on Windows Arm64. | P4 must not choose a tick step or a label's digits by rounding a logarithm. Compare with exact powers of ten. D3 rounds every written number. |
 | F# cannot pass loose arguments to a C# `params ReadOnlySpan<T>`. | `Panel.Create layer` failed to compile from F#. Wrapping the layer in a span worked. | P2 wraps such calls in the F# modules and tests each one from F#. |
@@ -151,8 +148,8 @@ from P6, which supplies the stage chart. It lives outside this repository's publ
 
 | ID | Change | Needs | Done when |
 | --- | --- | --- | --- |
-| R1 | `build: check the new packages from standalone consumers`. Follow the [Measurements package checks](../measurements/eng/README.md). Add clients that use only text, only drawing, and both. | B2, P5 | The text client restores no Drawing package. The drawing client restores no Typography package. No package adds a native file. A client that also references SharpAstro has no type conflict. |
-| R2 | `build: publish trimmed, Native AOT and browser clients`. Cover C# and F# for the first two. CI has no such job today. | R1 | Each client writes the same SVG as an ordinary build, with invariant globalization. The browser client builds without the `wasm-tools` workload. A client that passes its own style does not carry the default font. |
+| R1 | `build: check the new packages from standalone consumers`. Follow the [Measurements package checks](../measurements/eng/README.md), which F3 makes work for any family. Add clients that use only text, only drawing, and both. | B2, P5, F3 | The text client restores no Drawing package. The drawing client restores no Typography package. No package adds a native file. A client that also references SharpAstro has no type conflict. |
+| R2 | `build: publish trimmed, Native AOT and browser clients`. Cover C# and F# for the first two. F5 adds the CI job. | R1, F5 | Each client writes the same SVG as an ordinary build, with invariant globalization. The browser client builds without the `wasm-tools` workload. A client that passes its own style does not carry the default font. |
 | R3 | `perf: measure text, layout and SVG`. Add benchmark projects and record the results. | T12, P11 | A results page states the hardware, inputs, time and allocations. No target is claimed before then. |
 | R4 | `feat: publish Typography, Drawing and Plot`. Set `IsPackable` to `true` on all six libraries together, add the API lists for the five C# libraries and complete the READMEs and notices. | T12, P11, R1, R2, R3 | The publish rehearsal packs all six in dependency order. Each README lists what is supported and declined, and says to load only trusted fonts. A second maintainer has built and changed the forked code. |
 
@@ -244,10 +241,9 @@ remain open. The rows do not name the invisible characters in T10, although the 
 change. They also exclude untrusted fonts and testing beyond one platform, so any platform-specific fix is extra. The
 trials found none in the text code. They did not measure how long production work takes, so the range stands.
 
-Estimate again after P4 and after T8, using the weeks actually spent. Record the result here.
+Estimate again after P4 and after T8, using the weeks actually spent. Record the result in the issue for that stream.
 
-Keep this page current. A pull request that finishes a change adds its number to that row. One that changes the
-order, the scope or a check edits this page in the same pull request and says why.
+A pull request that changes the scope or the design of a change edits this page and says why.
 
 ## Contract points to settle in C2
 
@@ -283,8 +279,9 @@ The rows on displacements, bounds with no ink, corners, unset transforms and cir
 ## Decisions and owners
 
 An owner answers for the row and reviews changes to it. The owners were
-[confirmed](https://github.com/axiotypic/axiotypic-dotnet/issues/4) on 22 December 2026. The C# and F# reviewers for the
-Plot contracts are not named yet. Dates follow once the staffing is known.
+[confirmed](https://github.com/axiotypic/axiotypic-dotnet/issues/4) on 22 December 2026. The C# and F# reviewers for
+the Plot contracts are [not named yet](https://github.com/axiotypic/axiotypic-dotnet/issues/44). Dates follow once the
+staffing is known.
 
 | Item | Decide by | Owner |
 | --- | --- | --- |

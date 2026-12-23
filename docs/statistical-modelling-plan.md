@@ -116,13 +116,13 @@ which now accompany the original-scale diagnostics.
 
 1. **Persistence and updates.** Import the baseline files and save draws. Verify
    [updates](../bayesian/src/Axiotypic.Bayesian/README.md#update-a-posterior-with-new-evidence) on imported draws
-   before migrating saved analyses. Report sampler, update and estimate diagnostics separately. Never attach
-   original trajectories to new rows. When the weights fail and the update adds parameters, NetMC resamples and
-   moves by itself. It tunes the step size, learns the scale of each new parameter and keeps the chains apart, so
-   its moved draws still have R-hat. `ResampleAndMove` is a separate call with a fixed step size and unit mass, and
-   R-hat is undefined for its draws. [Decide](workplan.md#decisions-needed) which behavior to keep before importing
-   the moved files. Whatever is decided for new draws, the importer must keep the chains of those files apart and
-   report R-hat, to preserve the warning in the ten-move file.
+   before migrating saved analyses. Report sampler, update and estimate diagnostics separately. Never attach original
+   trajectories to new rows. When the weights fail and the update adds parameters, NetMC resamples and moves by
+   itself. It tunes the step size, learns the scale of each new parameter and keeps the chains apart, so its moved
+   draws still have R-hat. `ResampleAndMove` is a separate call with a fixed step size and unit mass, and R-hat is
+   undefined for its draws. [Decide](https://github.com/axiotypic/axiotypic-dotnet/issues/51) which behavior to keep
+   before importing the moved files. Whatever is decided for new draws, the importer must keep the chains of those
+   files apart and report R-hat, to preserve the warning in the ten-move file.
 2. **Application examples.** Cover the existing normal, half-normal, log-normal, beta, binomial and
    beta-binomial models, custom densities and the Hilbert space Gaussian process approximation. Convert
    QuickStart and GrowthCurve. Include a [new group](../bayesian/src/Axiotypic.Bayesian/README.md#add-a-new-group),
@@ -141,9 +141,11 @@ which now accompany the original-scale diagnostics.
    as the original.
 
    LOO needs a response family. `Family` in Modeling has only Gaussian, binomial and Poisson, and
-   `PointwiseLogLikelihood.Family` always returns one of them. Settle how to describe beta-binomial data and a
-   caller's distribution before Bayesian is published. If the answer changes `Family`, make that change before
-   Modeling is published, which comes first.
+   `PointwiseLogLikelihood.Family` always returns one of them. `Family` stays as it is, as
+   [decided](https://github.com/axiotypic/axiotypic-dotnet/issues/49) on 23 December 2026, so that Modeling can be
+   published. Bayesian describes beta-binomial data and a caller's distribution itself. Change what
+   `PointwiseLogLikelihood` returns before Bayesian is published. `ModelComparison` refuses models whose families
+   differ, but a binomial and a beta-binomial model of the same counts can be compared.
 4. **Starting points.** Every chain starts at zero unless the caller passes `initialPositions`, and sampling stops
    if the density or its gradient is not finite there. R-hat can say more when the chains start apart. NetMC draws
    each coordinate between −2 and 2, and tries up to 100 points. A new default changes the draws for every seed, so
@@ -265,7 +267,7 @@ bayesian/
 - Keep reference generators and their versions with the fixtures. Run the .NET tests without Python or R.
   Compare scalar regression against `LinearRegression.Fit`. Use certified results, analytic examples and
   external reference cases alongside cross-package checks. Set numerical tolerances before observing results.
-  The [validation proposal](numerical-validation.md) lists the datasets and reference software to add.
+  The [validation plan](numerical-validation.md) lists the datasets and reference software to add.
 - Run the [build and tests](../README.md#build-and-test) in Release for the solution and affected family filters.
   Validate the public examples against the packed libraries. Keep tests and benchmarks out of the packages.
 - Measure time and allocations before and after each numerical change with the
