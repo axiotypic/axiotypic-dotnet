@@ -1004,6 +1004,37 @@ public sealed class KernelTests
     }
 
     [Fact]
+    public void CrossProductsAllocateNothingWhenOnlyTheWeightsAreSmall()
+    {
+        // Every covariance is exp(-512) and every product is normal, so nothing is lost.
+        const int count = 32;
+        var identity = new double[count * count];
+        var targets = new double[count];
+        var far = new double[count];
+        Array.Fill(targets, Math.ScaleB(1, -281));
+        Array.Fill(far, 32);
+        for (var i = 0; i < count; i++)
+        {
+            identity[i * count + i] = 1;
+        }
+
+        var weights = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(identity, [count, count]))
+            .SolveScaled(targets);
+        var kernel = Kernels.SquaredExponential(1, 1);
+        var x = new ReadOnlyTensorSpan<double>(new double[count], [count, 1]);
+        var y = new ReadOnlyTensorSpan<double>(far, [count, 1]);
+        var cross = new double[count * count];
+        var product = new double[count];
+        kernel.CrossAndMultiply(x, y, weights, cross, product);
+
+        var before = AllocationCounter.Start();
+        kernel.CrossAndMultiply(x, y, weights, cross, product);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        var expected = Math.ScaleB(Math.Exp(-512), 5 - 281);
+        Assert.All(product, value => Assert.Equal(expected, value));
+    }
+
+    [Fact]
     public void CrossProductKeepsTheSumOfManyTermsBelowTheNormalRange()
     {
         // The 1,024 small terms add up to 621 × 2^-1074. A weight of 2^1023 makes that

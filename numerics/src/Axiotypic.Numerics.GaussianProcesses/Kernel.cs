@@ -100,8 +100,8 @@ public abstract class Kernel
         ValidateProduct(x, y, weights, destination, product);
         using var left = new MatrixLanes<double>(x, reread: false);
         using var right = new MatrixLanes<double>(y, reread: true);
-        // Rounding an entry below the normal range costs up to about 2^-1073, for a sum of a few
-        // kernels. The weighted losses can change only a product smaller than this limit.
+        // Rounding an entry below the normal range costs up to about 2^-1074. The weighted
+        // losses can change only a product smaller than this limit.
         var weightPower = WeightPower(weights);
         var limit = Math.ScaleB(right.Count, weightPower - 1019);
         for (var i = 0; i < left.Count; i++)
@@ -113,7 +113,8 @@ public abstract class Kernel
                 throw CovarianceOverflow();
             }
 
-            if (!weights.TryDotFast(row, 1, out product[i]) || Math.Abs(product[i]) < limit)
+            if (!weights.TryDotFast(row, 1, out product[i]) ||
+                (Math.Abs(product[i]) < limit && !TensorPrimitives.IsNormalAll<double>(row)))
             {
                 product[i] = MultiplyExact(features, right, weights, weightPower, out _);
                 if (!double.IsFinite(product[i]))
@@ -197,12 +198,11 @@ public abstract class Kernel
         return false;
     }
 
-    // The least power p ≥ 0 with every weight below 2^(p + 1). One precision for a whole
-    // row keeps differently rounded copies of the same correlation from leaving a
-    // spurious residual after cancellation.
+    // The least power p ≥ -1100 with every weight below 2^(p + 1). Smaller weights cannot
+    // lift a lost part of a covariance into the range of a double.
     private static int WeightPower(ScaledLinearSolution weights)
     {
-        var power = 0;
+        var power = -1100;
         for (var j = 0; j < weights.Length; j++)
         {
             var (weight, exponent) = weights.GetComponent(j);
@@ -220,6 +220,9 @@ public abstract class Kernel
     {
         // Opposing terms can leave a mean smaller than the rounding error in
         // one covariance. Accumulate each expansion with its weight before rounding.
+        // One precision for a whole row keeps differently rounded copies of the same
+        // correlation from leaving a spurious residual after cancellation.
+        var precisionPower = Math.Max(0, weightPower);
         var sum = new ExactProductSum();
         var magnitude = new ExactProductSum();
         for (var j = 0; j < weights.Length; j++)
@@ -227,7 +230,7 @@ public abstract class Kernel
             var (weight, exponent) = weights.GetComponent(j);
             if (weight != 0)
             {
-                var term = ExactCovariance(x, y.Get(j), weightPower);
+                var term = ExactCovariance(x, y.Get(j), precisionPower);
                 term.Multiply(weight, exponent);
                 sum.Add(term);
                 magnitude.AddMagnitude(term);
