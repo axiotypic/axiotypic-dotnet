@@ -71,7 +71,8 @@ def load_fonts():
     """Open every test font after checking its recorded hash and number of glyphs."""
     fonts = {}
     for entry in json.loads((FONTS / "fonts.json").read_text(encoding="utf-8"))["fonts"]:
-        data = (FONTS / entry["file"]).read_bytes()
+        # The library that ships a font holds the only copy, so its entry has a path.
+        data = (FONTS / entry.get("path", entry["file"])).read_bytes()
         digest = hashlib.sha256(data).hexdigest().upper()
         if digest != entry["sha256"]:
             sys.exit(f"{entry['file']} has SHA-256 {digest}, expected {entry['sha256']}.")

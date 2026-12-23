@@ -4,7 +4,16 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="Fonts/*.json;Fonts/*.ttf;Fonts/*.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The repository's only copy of this font is the one that ships. -->
+    <Content Include="../../src/Axiotypic.Typography.Fonts.DejaVuSans/DejaVuSans.ttf"
+             Link="Fonts/DejaVuSans.ttf"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../src/Axiotypic.Typography.Fonts.DejaVuSans/LICENSE.txt"
+             Link="Licenses/DejaVuSans.txt"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../../LICENSE" Link="Licenses/MIT.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
   </ItemGroup>
 </Project>
