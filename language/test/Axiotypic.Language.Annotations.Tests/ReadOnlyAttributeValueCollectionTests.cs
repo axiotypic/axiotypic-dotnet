@@ -34,6 +34,10 @@ public class ReadOnlyAttributeValueCollectionTests
             Assert.False(items.IsReadOnly);
             items.Add(AttributeValue.ParseInvariant("SpaceAfter=No"));
             Assert.Equal("SpaceAfter=No", collection.ToString());
+
+            // Check before Clear, which would hide storage that a copy shares with Empty.
+            Assert.Empty(ReadOnlyAttributeValueCollection.Empty);
+
             items.Clear();
             Assert.Empty(collection);
         }

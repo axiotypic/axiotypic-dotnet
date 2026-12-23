@@ -102,6 +102,10 @@ public class ReadOnlyWordFeatureValueCollectionTests
             Assert.False(items.IsReadOnly);
             items.Add(WordFeature.ParseInvariant("Number=Sing"));
             Assert.Equal("Number=Sing", collection.ToString());
+
+            // Check before Clear, which would hide storage that a copy shares with Empty.
+            Assert.Empty(ReadOnlyWordFeatureValueCollection.Empty);
+
             items.Clear();
             Assert.Empty(collection);
         }
