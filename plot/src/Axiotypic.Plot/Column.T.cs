@@ -3,6 +3,7 @@
 
 using System.Collections;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Axiotypic.Numerics;
@@ -83,7 +84,8 @@ public sealed class Column<T>
     /// <remarks>
     /// The description is the name, the categories, their order and the value labels. Values are compared with their own
     /// <c>Equals</c>. If there are categories, equal values must also belong to the same one, because a category set can
-    /// tell equal values apart, such as 0.0 and -0.0. Two missing values are equal.
+    /// tell equal values apart, such as 0.0 and -0.0. For the same reason, equal categories must also have the same text.
+    /// Two missing values are equal.
     /// </remarks>
     public override bool Equals(object? obj)
     {
@@ -115,20 +117,16 @@ public sealed class Column<T>
         return hash.ToHashCode();
     }
 
+    // Two equal values can be different categories, such as 0.0 and -0.0. The comparer that tells them apart belongs to one
+    // set, and another set can have another comparer. So compare the text that a figure shows, which needs no comparer.
     private bool HasSameCategories(Column<T> other)
     {
-        return HasSameItems(Categories, other.Categories) && HasSamePositions(this, other) && HasSamePositions(other, this);
+        return HasSameItems(Categories, other.Categories)
+            && (Categories is null || Texts(Categories).SequenceEqual(Texts(other.Categories!)));
 
-        // Says whether the rule of the first column finds each category of the second in its own place.
-        static bool HasSamePositions(Column<T> first, Column<T> second)
+        static IEnumerable<string?> Texts(IReadOnlyCategorySet categories)
         {
-            if (first._categoryOf is null)
-            {
-                return true;
-            }
-
-            var present = ((IEnumerable)second.Categories!).Cast<T>().Where(category => !IsMissing(category));
-            return present.Index().All(category => first._categoryOf(category.Item) == category.Index);
+            return ((IEnumerable)categories).Cast<object?>().Select(category => Convert.ToString(category, CultureInfo.InvariantCulture));
         }
     }
 
