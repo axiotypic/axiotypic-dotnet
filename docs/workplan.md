@@ -70,15 +70,8 @@ have an exact check, and their issues say so. Keep people closest to the work th
 ### Rules for saved files
 
 Design schemas, regression fits, posterior draws and Learning pipelines each need a saved format. All but the last
-also describe the same design schema. [One task](https://github.com/axiotypic/axiotypic-dotnet/issues/57) settles
-these points for all four. It starts from the [Measurements catalog
-format](../measurements/src/Axiotypic.Measurements/README.md):
-
-- a format name and version in every file, and an error for an unknown version;
-- a readable manifest, with large arrays stored beside it by name;
-- limits on size and nesting, and rejection of unknown fields, truncated files and mismatched dimensions;
-- how category keys and their comparers are saved, and an error for a comparer that cannot be saved;
-- no training data unless the model needs it, and a clear statement where it does.
+also describe the same design schema. [Rules for saved files](saved-files.md) settles the layout, versions, limits,
+category keys and training data for all four. It also shows how each format follows the rules.
 
 Modeling owns the schema format. Regression, Bayesian and the later Learning adapter embed it and do not define their
 own.
@@ -104,4 +97,5 @@ Keep changes to them small and merge them quickly.
 | Typography, Drawing and Plot | [Implementation plan](plotting-implementation-plan.md), [plotting](plotting-plan.md) and [drawing and typography](drawing-typography-plan.md) |
 | Reference data and calibration | [Validation](numerical-validation.md) |
 | Public documentation | [Documentation site](documentation-site.md) |
+| Saved files | [Rules for saved files](saved-files.md) |
 | Releases | [Versioning and releases](versioning.md) |
