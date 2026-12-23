@@ -31,6 +31,10 @@ several outputs at once with SIMD. Batch interpolation, both moving
 averages and the reused filters reported zero managed allocation after warmup
 on these signals.
 
+The times of `SmoothMirror` are older than the current code, which filters the
+padded ends with SIMD. On a shared x64 Linux machine, a mirrored signal of 1,000
+samples with a 101-sample window took 18 µs instead of 46 µs.
+
 | Method | Length | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: |
 | FitLinear | 128 | 418.2 ns | 3.89 ns | 2176 B |

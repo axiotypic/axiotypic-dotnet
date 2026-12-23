@@ -25,6 +25,11 @@ The 1,009-sample prime case uses Bluestein convolution with a workspace of lengt
 Its real transform runs a complex transform of length 512. Use the original
 signal length when the frequency grid matters.
 
+The times of transforms, and of the FFT method below, are older than the current
+code, which computes two butterflies at a time with SIMD. On a shared x64 Linux
+machine, a complex transform of 1,024 values took about half as long as before. The
+FFT therefore overtakes direct products a little earlier than the tables show.
+
 ## Linear products
 
 [SignalBenchmarks](Axiotypic.Numerics.Benchmarks/SignalBenchmarks.cs) measures
