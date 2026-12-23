@@ -18,4 +18,12 @@
     <Nullable>enable</Nullable>
     <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
   </PropertyGroup>
+
+  <!-- check-browser sets this property to publish a consumer for the browser without a second project. It adds the browser
+       SDK to the one that the project names, in the same order as a project that names the browser SDK itself. The
+       RuntimeIdentifier cannot stand in for the property, because that SDK removes it when it reads the project again. -->
+  <PropertyGroup Condition=" '$(IsBrowserConsumer)' == 'true' ">
+    <CustomAfterMicrosoftCommonProps>$(MSBuildSDKsPath)/Microsoft.NET.Sdk.WebAssembly/Sdk/Sdk.props</CustomAfterMicrosoftCommonProps>
+    <AfterMicrosoftNETSdkTargets>$(MSBuildSDKsPath)/Microsoft.NET.Sdk.WebAssembly/Sdk/Sdk.targets</AfterMicrosoftNETSdkTargets>
+  </PropertyGroup>
 </Project>

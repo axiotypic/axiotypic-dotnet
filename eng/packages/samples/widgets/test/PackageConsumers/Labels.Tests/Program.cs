@@ -6,7 +6,10 @@ using System.Globalization;
 using System.IO;
 using Axiotypic.Widgets;
 
-var rows = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "labels-v1.txt"));
+using var source = typeof(Program).Assembly.GetManifestResourceStream("labels-v1.txt")
+    ?? throw new InvalidOperationException("The program does not hold the labels.");
+using var reader = new StreamReader(source);
+var rows = reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 foreach (var row in rows)
 {
     var fields = row.Split('|');

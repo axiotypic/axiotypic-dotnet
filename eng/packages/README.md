@@ -14,12 +14,12 @@ dotnet run --project eng/src/Axiotypic.Engineering -- check-packages measurement
 
 Each run prints a fresh directory under `artifacts/<family>`. The checks need no credentials and never push a package.
 
-To check that the packages also work in a trimmed program and with Native AOT, run the
-[second command](#trimmed-and-native-aot-programs).
+Two more commands check that the packages also work in [trimmed and Native AOT
+programs](#trimmed-and-native-aot-programs) and in [programs for the browser](#programs-for-the-browser).
 
 Add `--offline` to take third-party packages from your NuGet cache. The cache must already hold them. For a trimmed
-consumer that includes the runtime and trimming packages for your platform, and for Native AOT the compiler. With or
-without `--offline`, every `Axiotypic.*` package comes from a local feed.
+consumer that includes the runtime and trimming packages for your platform, for Native AOT the compiler, and for the
+browser its runtime and build tasks. With or without `--offline`, every `Axiotypic.*` package comes from a local feed.
 
 ## What the checks cover
 
@@ -81,6 +81,7 @@ The workflows find the new contract by themselves.
 | `fixtures` | No | A directory of exchange files, relative to the family. |
 | `failingBuilds` | No | Builds that must fail, each with its `consumer`, `property` and `error`. |
 | `trimmedConsumers` | No | The consumers to publish trimmed and with Native AOT too. |
+| `browserConsumers` | No | The consumers to publish for the browser too. |
 
 A misspelled or repeated setting is an error, so it cannot turn a check off.
 
@@ -143,6 +144,40 @@ One warning, IL2040, can appear without a failure. FSharp.Core and the F# SDK as
 that is not there, so every trimmed program that uses FSharp.Core gets it, also in C#. The check still fails if IL2040
 names any other resource.
 
+### Programs for the browser
+
+A .NET program can run in a browser as WebAssembly. List a consumer in `browserConsumers` to check that the packages it
+uses work there. Then run:
+
+```shell
+dotnet run --project eng/src/Axiotypic.Engineering -- check-browser measurements
+```
+
+The command builds the packages. It publishes each listed consumer as an ordinary program for your platform and as a
+trimmed program for the browser, and runs both. The second one runs in [Node.js](https://nodejs.org), so the check needs
+no browser. It needs a Node.js version that [package.json](../../package.json) allows, and no .NET workload. The check
+fails for the same reasons as the one above.
+
+The program for the browser uses the CoreCLR runtime. An application must choose it too, with this property in its
+project:
+
+```xml
+<UseMonoRuntime>false</UseMonoRuntime>
+```
+
+Without the property, the .NET 11 SDK chooses the Mono runtime, which these checks do not cover. .NET 12 removes Mono
+for the browser.
+
+A consumer for the browser needs some care:
+
+- It has no files beside it. Embed an exchange file in the program, as the
+  [widgets consumer](samples/widgets/test/PackageConsumers/Labels.Tests/Labels.Tests.csproj) does.
+- It has one thread. Code that starts a thread, or blocks to wait for one, throws `PlatformNotSupportedException`.
+- If its project sets `RuntimeIdentifier`, it must do so only when the property is empty. The browser SDK sets its own.
+
+The check has two limits. Node.js has no web page, so it cannot test code that uses one. And in .NET 11, CoreCLR reports
+no vector hardware in the browser, so a package that chooses between vector and scalar code runs only the scalar code.
+
 ## Maintain a contract
 
 - After each release, set `baseline` to its tag in a follow-up change.
@@ -161,9 +196,10 @@ before it can join.
 
 The checks are commands of [`Axiotypic.Engineering`](../src/Axiotypic.Engineering). Its
 [tests](../test/Axiotypic.Engineering.Tests) cover the rules, the contract and the release. The ordinary solution tests
-include them, except the ones in `PackageValidationTests` and `TrimmingTests`. Those build small Git repositories from the
-samples and run the checks on them, some with a deliberate fault. They restore packages from nuget.org, so they run only
-when `AXIOTYPIC_PACKAGE_TESTS` is `true`. The Packages workflow sets it. Run them after any change here, in Bash:
+include them, except the ones in `PackageValidationTests`, `TrimmingTests` and `BrowserTests`. Those build small Git
+repositories from the samples and run the checks on them, some with a deliberate fault. They need nuget.org, a C compiler
+and Node.js, so they run only when `AXIOTYPIC_PACKAGE_TESTS` is `true`. The Packages workflow sets it. Run them after any
+change here, in Bash:
 
 ```shell
 AXIOTYPIC_PACKAGE_TESTS=true dotnet test --project eng/test/Axiotypic.Engineering.Tests

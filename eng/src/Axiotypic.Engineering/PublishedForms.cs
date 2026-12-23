@@ -10,18 +10,20 @@ namespace Axiotypic.Engineering;
 
 /// <summary>A consumer that passed in every form.</summary>
 /// <param name="Name">The consumer.</param>
-/// <param name="Sizes">The size of its published files in bytes, in the order of <see cref="PublishedForms.Names"/>.</param>
+/// <param name="Sizes">The size of its published files in bytes, in the order of <see cref="FormCheck.Forms"/>.</param>
 internal sealed record PublishedConsumer(string Name, IReadOnlyList<long> Sizes);
 
 /// <summary>
-/// Publishes consumers as ordinary, trimmed and Native AOT programs, runs each one and compares what they print. All three
-/// forms include the same runtime, so that only the trimmer and the compiler can make a difference.
+/// Publishes consumers in each form of a check, runs each one and compares what they print. Every form includes the .NET
+/// runtime.
 /// </summary>
 /// <param name="checkout">The checkout that holds the family.</param>
 /// <param name="contract">The family's contract.</param>
+/// <param name="check">The forms to publish, and which consumers to publish in them.</param>
 /// <param name="work">The directory that holds the feed and NuGet.config for this run.</param>
 /// <param name="fixtures">The directory of exchange files for the consumers to read, if the family has any.</param>
-internal sealed partial class PublishedForms(Checkout checkout, PackageContract contract, string work, string? fixtures)
+internal sealed partial class PublishedForms(
+    Checkout checkout, PackageContract contract, FormCheck check, string work, string? fixtures)
 {
     /// <summary>
     /// A property on the command line wins over the same one in a project. For an F# project the SDK leaves the warning
@@ -29,7 +31,6 @@ internal sealed partial class PublishedForms(Checkout checkout, PackageContract 
     /// </summary>
     private static readonly string[] s_options =
     [
-        $"-p:RuntimeIdentifier={RuntimeInformation.RuntimeIdentifier}",
         "-p:SelfContained=true",
         "-p:TrimMode=full",
         "-p:ILLinkWarningLevel=9999",
@@ -42,22 +43,12 @@ internal sealed partial class PublishedForms(Checkout checkout, PackageContract 
         "-p:CopyOutputSymbolsToPublishDirectory=false",
     ];
 
-    private static readonly (string Name, string[] Options)[] s_forms =
-    [
-        ("Ordinary", ["-p:PublishTrimmed=false", "-p:PublishAot=false"]),
-        ("Trimmed", ["-p:PublishTrimmed=true", "-p:PublishAot=false"]),
-        ("Native AOT", ["-p:PublishTrimmed=true", "-p:PublishAot=true"]),
-    ];
-
     private readonly PackageConsumers _consumers = new(checkout, contract, work, fixtures);
 
-    /// <summary>The forms, in the order to publish them. The first one prints what the others must print.</summary>
-    public static IReadOnlyList<string> Names { get; } = [.. s_forms.Select(form => form.Name)];
-
-    /// <summary>Publishes and compares each of the family's trimmedConsumers.</summary>
+    /// <summary>Publishes and compares each consumer that the family lists for the check.</summary>
     public IReadOnlyList<PublishedConsumer> Run()
     {
-        return [.. contract.Settings.TrimmedConsumers.Order(StringComparer.Ordinal).Select(Run)];
+        return [.. check.Consumers(contract.Settings).Order(StringComparer.Ordinal).Select(Run)];
     }
 
     /// <summary>Checks what one form of a consumer printed.</summary>
@@ -76,7 +67,7 @@ internal sealed partial class PublishedForms(Checkout checkout, PackageContract 
         if (output != expected)
         {
             throw new CheckFailedException(
-                $"{consumer} ({form}) printed:\n{output}\n{Names[0]} printed:\n{expected}");
+                $"{consumer} ({form}) printed:\n{output}\n{FormCheck.Ordinary} printed:\n{expected}");
         }
     }
 
@@ -97,13 +88,13 @@ internal sealed partial class PublishedForms(Checkout checkout, PackageContract 
     }
 
     /// <summary>Writes the sizes as a Markdown table.</summary>
-    public static string Summarize(string family, IEnumerable<PublishedConsumer> consumers)
+    public static string Summarize(string family, FormCheck check, IEnumerable<PublishedConsumer> consumers)
     {
         var text = new StringBuilder()
             .Append(CultureInfo.InvariantCulture, $"### Published sizes: {family}, {RuntimeInformation.RuntimeIdentifier}\n\n")
-            .Append("Each size includes the .NET runtime and leaves out debug symbols.\n\n")
-            .Append(CultureInfo.InvariantCulture, $"| Consumer | {string.Join(" | ", Names)} |\n")
-            .Append(CultureInfo.InvariantCulture, $"| --- |{string.Concat(Names.Select(_ => " ---: |"))}\n");
+            .Append("Each size includes the .NET runtime and leaves out debug symbols. No file is compressed.\n\n")
+            .Append(CultureInfo.InvariantCulture, $"| Consumer | {string.Join(" | ", check.Forms.Select(form => form.Name))} |\n")
+            .Append(CultureInfo.InvariantCulture, $"| --- |{string.Concat(check.Forms.Select(_ => " ---: |"))}\n");
         foreach (var consumer in consumers)
         {
             text.Append(CultureInfo.InvariantCulture, $"| {consumer.Name} | {string.Join(" | ", consumer.Sizes.Select(Format))} |\n");
@@ -116,7 +107,7 @@ internal sealed partial class PublishedForms(Checkout checkout, PackageContract 
     {
         List<long> sizes = [];
         string? expected = null;
-        foreach (var (form, options) in s_forms)
+        foreach (var (form, options, run) in check.Forms)
         {
             // The log keeps the warnings that do not stop the build. The console shows them too.
             var directory = Directory.CreateDirectory(Path.Combine(work, form)).FullName;
@@ -124,7 +115,7 @@ internal sealed partial class PublishedForms(Checkout checkout, PackageContract 
             var output = _consumers.Publish(
                 consumer, directory, [.. s_options, .. options, "-fl", $"-flp:LogFile={log};WarningsOnly;Encoding=UTF-8"]);
             CheckWarnings(consumer, form, File.ReadLines(log));
-            var result = Command.Capture(checkout.Root, PackageConsumers.FindProgram(output, consumer));
+            var result = run(checkout, output, consumer);
             if (result.ExitStatus.ExitCode != 0)
             {
                 throw new CheckFailedException(

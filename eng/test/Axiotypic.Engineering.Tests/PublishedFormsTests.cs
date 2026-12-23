@@ -50,7 +50,8 @@ public sealed class PublishedFormsTests
     [Fact]
     public void ListsTheSizeOfEachForm()
     {
-        var summary = PublishedForms.Summarize("widgets", [new("Labels.Tests", [84_930_000, 20_000_000, 1_260_000])]);
+        var summary = PublishedForms.Summarize(
+            "widgets", FormCheck.Trimming, [new("Labels.Tests", [84_930_000, 20_000_000, 1_260_000])]);
 
         Assert.StartsWith("### Published sizes: widgets, ", summary, StringComparison.Ordinal);
         Assert.EndsWith(
