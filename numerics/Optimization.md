@@ -473,14 +473,12 @@ The raw file lists nine.
 | --- | --- |
 | Levenberg–Marquardt, analytic Jacobian, start 2 | All 27 models |
 | Levenberg–Marquardt, numerical Jacobian, start 2 | All 27 models |
-| Levenberg–Marquardt, analytic Jacobian, start 1 | 26 models, with a separate progress check for MGH10 |
+| Levenberg–Marquardt, analytic Jacobian, start 1 | All 27 models |
+| Levenberg–Marquardt, analytic Jacobian, start 1, with an unused parameter | Coefficients of all 27 models |
 | L-BFGS-B, start 2 | 17 positive-parameter models with bounds that contain the certified fit |
 
 The Levenberg–Marquardt tests use tighter tolerances than the defaults and allow 3,000
-accepted steps. On MGH10 the first starting vector is 100 times the second and the fit
-reaches the iteration limit. The test requires at least a thousandfold reduction in
-residual norm there and verifies the returned residuals at the reported point. A restart
-from the second published vector recovers the certified fit.
+accepted steps. The unused parameter adds a zero column to the Jacobian.
 Lanczos1 has a residual sum of squares near `1.43e-25`, so its comparison includes a small
 absolute tolerance for rounding in the residuals.
 
