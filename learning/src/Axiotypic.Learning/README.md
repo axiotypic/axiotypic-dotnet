@@ -165,8 +165,8 @@ another model type. Each message starts with a fixed word, such as `UnknownStep`
 **Files from other people.** Both methods take a `SavedFileLimits` from `Axiotypic.Numerics.Serialization`. Lower the
 limits if you load files from people you do not know. `Load` checks the sums of a ridge model in pairs. Only a solve
 can show that all of them fit together, so a query can still throw `FormatException`, and a wide model can take long
-to solve. Exact results can also hold very long numbers that take little space in the file, so a query can use much more
-memory than the size of the file suggests. The checksum finds accidental damage. It does not show who wrote a file.
+to solve. Exact results can hold very long numbers that take little space in the file, so a query can also use more memory
+and time than the size of the file suggests. The checksum finds accidental damage. It does not show who wrote a file.
 
 [Rules for saved files](../../../docs/saved-files.md) describes the layout. The
 [saved pipeline tests](../../test/Axiotypic.Learning.Tests/SavedPipelineTests.cs) show the exact text of version 1.
