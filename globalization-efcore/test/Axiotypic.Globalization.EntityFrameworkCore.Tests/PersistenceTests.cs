@@ -47,13 +47,13 @@ public sealed class PersistenceTests
         context.Database.OpenConnection();
         context.Database.EnsureCreated();
 
-        context.Add(new Price { Country = CountryCode.Ireland, Language = LanguageTag.EnglishUk, Amount = Money.Zero });
+        context.Add(new Price { Country = CountryCode.Ireland, Language = LanguageTag.EnglishUk, Amount = Money.Zero(CurrencyCode.Euro) });
         context.SaveChanges();
         context.ChangeTracker.Clear();
 
         var read = context.Set<Price>().Single(price => price.Discount == null);
 
-        Assert.Equal(Money.Zero, read.Amount);
+        Assert.Equal(Money.Zero(CurrencyCode.Euro), read.Amount);
         Assert.Null(read.Discount);
     }
 

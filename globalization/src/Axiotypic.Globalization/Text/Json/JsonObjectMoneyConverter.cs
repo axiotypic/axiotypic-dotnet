@@ -191,11 +191,6 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
             return;
         }
 
-        if (value.CurrencyCode == default)
-        {
-            throw new JsonException("Cannot serialize a non-zero Money value with an uninitialized CurrencyCode.");
-        }
-
         writer.WriteStartObject();
 
         Span<char> amountBuffer = stackalloc char[Money.MaxLengthAsString];
