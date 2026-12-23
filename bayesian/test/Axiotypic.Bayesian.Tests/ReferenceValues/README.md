@@ -110,4 +110,4 @@ the data that the models use.
 | `nes_logit_data` | The 1992 National Election Study. |
 
 For the last four, posteriordb cites Gelman and Hill, *Data Analysis Using Regression and Multilevel/Hierarchical
-Models* (2007).
+Models*.

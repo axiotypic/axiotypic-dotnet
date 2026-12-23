@@ -188,6 +188,9 @@ posteriors in every test run.
 - **Power.** With 8,000 effective draws, the threshold is 0.06 posterior standard deviations. A second fit gives the
   scale of Eight Schools a half-Cauchy prior of 2.5 instead of 5 and must fail. In trials, the check also caught an
   omitted Jacobian for the residual scale of `sblrc-blr`.
+- **Limits.** Only Eight Schools tests the priors closely, and its half-Cauchy scale of 5.5 instead of 5 still passed. In
+  the other five the data outweigh the priors. The check misses a prior scale that is wrong by 10%, and an omitted
+  Jacobian in `kidiq-kidscore_momiq` and `radon_mn-radon_pooled`.
 
 ### 3. The remaining NIST datasets
 
@@ -272,7 +275,7 @@ This repository uses the MIT License, so settle the terms of each dataset before
 
 | Source | Terms found | What we do |
 | --- | --- | --- |
-| posteriordb | BSD 3-Clause for the repository. A dataset under another license names it in its own entry. The entries above name none | Commit summaries and data with the [notice](../bayesian/test/Axiotypic.Bayesian.Tests/THIRD-PARTY-NOTICES.txt), after [checking each source](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#sources-and-licenses) |
+| posteriordb | BSD 3-Clause for the repository. A dataset under another license names it in its own entry. The entries above name none | Commit summaries and data with the [notice](../bayesian/test/Axiotypic.Bayesian.Tests/THIRD-PARTY-NOTICES.txt), after [checking each source](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#published-posteriors) |
 | SuiteSparse matrices | CC BY 4.0 | Commit with attribution |
 | Random123 | BSD-style, three clauses | Commit the vectors with the notice |
 | NIST | No reuse statement on the pages checked | Continue the current practice of recording source URLs |

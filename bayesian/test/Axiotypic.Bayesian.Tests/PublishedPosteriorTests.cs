@@ -11,8 +11,9 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Bayesian;
 
 // Compares our draws with reference draws that Stan produced and posteriordb published. The seed, the chain lengths,
-// the target acceptance and the limits below were fixed before the first comparison. If a check fails, look for the
-// cause. Another seed would hide it.
+// the target acceptance, the false alarm rate and the limits on mixing were fixed before the first comparison. The
+// threshold follows from the rate and the number of comparisons. If a check fails, look for the cause. Another seed
+// would hide it.
 public sealed class PublishedPosteriorTests
 {
     private const ulong Seed = 20261223;
