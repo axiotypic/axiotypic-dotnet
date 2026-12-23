@@ -24,6 +24,9 @@ internal sealed record SamplePackage(string Id, string Version = SamplePackage.R
     /// <summary>The text of LICENSE.txt, if the package holds that file.</summary>
     public string? LicenseText { get; init; }
 
+    /// <summary>Files that come before LICENSE.txt. An archive can hold one name twice.</summary>
+    public IReadOnlyList<(string Name, string Content)> OtherFiles { get; init; } = [];
+
     public string Content { get; init; } = "Assembly";
 
     public bool HasSymbols { get; init; }
@@ -55,6 +58,7 @@ internal sealed record SamplePackage(string Id, string Version = SamplePackage.R
             ($"package/services/metadata/core-properties/{Guid.NewGuid():N}.psmdcp", $"{Guid.NewGuid()}"),
             ("[Content_Types].xml", "<Types />"),
             ("_rels/.rels", $"{Guid.NewGuid()}"),
+            .. OtherFiles,
         ];
         if (LicenseText is not null)
         {

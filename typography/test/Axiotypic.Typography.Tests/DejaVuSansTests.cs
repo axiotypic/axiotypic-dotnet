@@ -53,24 +53,30 @@ public class DejaVuSansTests
     public async Task ThreadsThatAskAtOnceGetTheSameInstance()
     {
         const int threads = 8;
+        var type = LoadAgain();
+        using var barrier = new Barrier(threads);
+        var faces = await Task.WhenAll(Enumerable.Range(0, threads).Select(_ => Task.Factory.StartNew(
+            () =>
+            {
+                barrier.SignalAndWait(TestContext.Current.CancellationToken);
+                return Regular(type);
+            },
+            TestContext.Current.CancellationToken,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default)));
 
-        // One try can miss a race, so repeat the first use.
+        Assert.All(faces, face => Assert.Same(faces[0], face));
+        Assert.Same(faces[0], Regular(type));
+    }
+
+    /// <summary>One try can miss a race.</summary>
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public async Task ThreadsThatAskAtOnceGetTheSameInstanceEveryTime()
+    {
         for (var i = 0; i < 20; i++)
         {
-            var type = LoadAgain();
-            using var barrier = new Barrier(threads);
-            var faces = await Task.WhenAll(Enumerable.Range(0, threads).Select(_ => Task.Factory.StartNew(
-                () =>
-                {
-                    barrier.SignalAndWait(TestContext.Current.CancellationToken);
-                    return Regular(type);
-                },
-                TestContext.Current.CancellationToken,
-                TaskCreationOptions.LongRunning,
-                TaskScheduler.Default)));
-
-            Assert.All(faces, face => Assert.Same(faces[0], face));
-            Assert.Same(faces[0], Regular(type));
+            await ThreadsThatAskAtOnceGetTheSameInstance();
         }
     }
 

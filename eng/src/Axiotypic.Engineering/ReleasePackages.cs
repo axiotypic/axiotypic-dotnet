@@ -80,7 +80,7 @@ internal static class ReleasePackages
             throw new CheckFailedException($"{manifest.Id} was not built from {commit} in {repository}.");
         }
 
-        if (manifest.Id == FontPackage)
+        if (manifest.Id.Equals(FontPackage, StringComparison.OrdinalIgnoreCase))
         {
             CheckFontLicense(manifest);
         }
@@ -110,7 +110,7 @@ internal static class ReleasePackages
         if (Convert.ToHexString(SHA256.HashData(text)) != FontLicenseHash)
         {
             throw new CheckFailedException(
-                $"{manifest.Id} must state its license as a file with the text that ReleasePackages.cs records.");
+                $"{manifest.Id} must state its license as one file with the text that ReleasePackages.cs records.");
         }
     }
 

@@ -93,7 +93,7 @@ public sealed class ReleasePackagesTests : IDisposable
     [Fact]
     public void RejectsAnyOtherLicenseOfTheFontPackage()
     {
-        const string reason = "Axiotypic.Typography.Fonts.DejaVuSans must state its license as a file";
+        const string reason = "Axiotypic.Typography.Fonts.DejaVuSans must state its license as one file";
         const string expression = """<license type="expression">MIT</license>""";
 
         Rejected.With(reason, () => Read(s_font with { LicenseText = null }));
@@ -103,6 +103,40 @@ public sealed class ReleasePackagesTests : IDisposable
         Rejected.With(reason, () => Read(s_font with { License = expression }));
         Rejected.With(reason, () => Read(s_font with { License = """<license type="file">README.md</license>""" }));
         Rejected.With(reason, () => Read(s_font with { License = """<license type="expression">LICENSE.txt</license>""" }));
+    }
+
+    /// <summary>NuGet can restore either file, whatever the check reads.</summary>
+    [Theory]
+    [InlineData("license.txt")]
+    [InlineData("LICENSE.txt")]
+    public void RejectsASecondLicenseFileInTheFontPackage(string name)
+    {
+        Rejected.With(
+            "Axiotypic.Typography.Fonts.DejaVuSans must state its license as one file",
+            () => Read(s_font with { OtherFiles = [(name, "Wrong")] }));
+        Rejected.With(
+            "Axiotypic.Typography.Fonts.DejaVuSans must state its license as one file",
+            () => Read(s_font with { LicenseText = "Wrong", OtherFiles = [(name, s_fontLicense)] }));
+    }
+
+    [Fact]
+    public void RejectsALicenseFileWhoseNameHasAnotherCase()
+    {
+        Rejected.With(
+            "Axiotypic.Typography.Fonts.DejaVuSans must state its license as one file",
+            () => Read(s_font with { LicenseText = null, OtherFiles = [("license.txt", s_fontLicense)] }));
+    }
+
+    /// <summary>NuGet ignores the case of an id, so this is the same package.</summary>
+    [Fact]
+    public void ChecksTheFontPackageWhateverTheCaseOfItsId()
+    {
+        var font = s_font with { Id = "Axiotypic.Typography.fonts.DejaVuSans" };
+
+        Assert.Single(Read(font));
+        Rejected.With(
+            "Axiotypic.Typography.fonts.DejaVuSans must state its license as one file",
+            () => Read(font with { License = """<license type="expression">MIT</license>""", LicenseText = null }));
     }
 
     [Fact]

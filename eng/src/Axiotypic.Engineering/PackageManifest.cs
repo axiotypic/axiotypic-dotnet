@@ -29,7 +29,7 @@ internal sealed record PackageManifest
 
     public string License { get; init; } = "";
 
-    /// <summary>The text of the license file. Empty if the package names no file or does not hold it.</summary>
+    /// <summary>The text of the license file. Empty if the package names no file or does not hold it exactly once.</summary>
     public string LicenseText { get; init; } = "";
 
     public string ProjectUrl { get; init; } = "";
@@ -64,8 +64,16 @@ internal sealed record PackageManifest
 
         using var stream = entries[0].Open();
         var manifest = Parse(XDocument.Load(stream));
-        return manifest.LicenseType == "file" && archive.GetEntry(manifest.License) is { } license
-            ? manifest with { LicenseText = ReadText(license) }
+        if (manifest.LicenseType != "file")
+        {
+            return manifest;
+        }
+
+        // A file system that ignores case keeps only one of two such files, and it can be the other one.
+        var licenses = archive.Entries
+            .Where(entry => entry.FullName.Equals(manifest.License, StringComparison.OrdinalIgnoreCase)).ToList();
+        return licenses.Count == 1 && licenses[0].FullName == manifest.License
+            ? manifest with { LicenseText = ReadText(licenses[0]) }
             : manifest;
     }
 
