@@ -10,6 +10,10 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Keep audit advisories visible without failing restore, as in the root build. -->
     <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+    <!-- FSharp.Core and each F# program tell the trimmer to remove F# metadata under every name that a compiler has used,
+         so it always warns that it cannot find some of them (IL2040). That says nothing about the code. Keep the warning
+         visible without failing the trimmed form of every F# consumer. -->
+    <WarningsNotAsErrors Condition="'$(MSBuildProjectExtension)' == '.fsproj'">$(WarningsNotAsErrors);IL2040</WarningsNotAsErrors>
     <Nullable>enable</Nullable>
     <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
   </PropertyGroup>

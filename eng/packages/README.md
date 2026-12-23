@@ -14,9 +14,12 @@ dotnet run --project eng/src/Axiotypic.Engineering -- check-packages measurement
 
 Each run prints a fresh directory under `artifacts/<family>`. The checks need no credentials and never push a package.
 
+To check that the packages also work in a trimmed program and with Native AOT, run the
+[second command](#trimmed-and-native-aot-programs).
+
 Add `--offline` to take third-party packages from your NuGet cache. The cache must already hold them. For a trimmed
-consumer that includes the runtime and trimming packages for your platform. With or without `--offline`, every
-`Axiotypic.*` package comes from a local feed.
+consumer that includes the runtime and trimming packages for your platform, and for Native AOT the compiler. With or
+without `--offline`, every `Axiotypic.*` package comes from a local feed.
 
 ## What the checks cover
 
@@ -75,6 +78,7 @@ The workflows find the new contract by themselves.
 | `files` | No | Extra files in a package, such as `THIRD-PARTY-NOTICES.txt`. |
 | `fixtures` | No | A directory of exchange files, relative to the family. |
 | `failingBuilds` | No | Builds that must fail, each with its `consumer`, `property` and `error`. |
+| `trimmedConsumers` | No | The consumers to publish trimmed and with Native AOT too. |
 
 A misspelled or repeated setting is an error, so it cannot turn a check off.
 
@@ -103,6 +107,39 @@ build the consumer without the property, which must succeed. They then set the p
 with output that matches `error`, a case-sensitive regular expression. Include the error code and the types involved, so
 that no other error can match.
 
+### Trimmed and Native AOT programs
+
+Trimming removes code that a program does not seem to use, and Native AOT compiles the rest before it runs. Both can break
+code that finds types or members by name. List a consumer in `trimmedConsumers` to check that the packages it uses still
+work. It needs no settings in its project. Then run:
+
+```shell
+dotnet run --project eng/src/Axiotypic.Engineering -- check-trimming measurements
+```
+
+The command builds the packages. It publishes each listed consumer as an ordinary, a trimmed and a Native AOT program for
+your platform, and runs all three. Native AOT needs a
+[C compiler and linker](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/#prerequisites). The check
+fails if:
+
+- the trimmer or the Native AOT compiler gives a warning
+- a program exits with another code than 0
+- a program prints something else than the ordinary one, or the ordinary one prints nothing
+
+So a listed consumer must print its results, and nothing that changes from run to run, such as a time or a process number.
+The Packages workflow adds the size of each published program to the job summary. There is no limit on the size.
+
+F# needs some care, because `printf` and `sprintf` use reflection that gives warnings. A plain string is safe, but these
+are not:
+
+- a call to one of those functions, in the consumer or in a package that it uses
+- a record, unless it overrides `ToString`. The one that F# writes calls `sprintf`.
+- a union, unless it overrides `ToString` and has a `DebuggerDisplay` attribute. Without the attribute, F# adds a method
+  for the debugger that also calls `sprintf`.
+
+One warning, IL2040, does not fail an F# consumer. FSharp.Core and the F# SDK ask the trimmer to remove some F# metadata
+that is not there, so every trimmed F# program gets it.
+
 ## Maintain a contract
 
 - After each release, set `baseline` to its tag in a follow-up change.
@@ -121,9 +158,9 @@ before it can join.
 
 The checks are commands of [`Axiotypic.Engineering`](../src/Axiotypic.Engineering). Its
 [tests](../test/Axiotypic.Engineering.Tests) cover the rules, the contract and the release. The ordinary solution tests
-include them, except the ones in `PackageValidationTests`. Those build small Git repositories from the samples and run the
-checks on them, two of them with a deliberate fault. They restore packages from nuget.org, so they run only when
-`AXIOTYPIC_PACKAGE_TESTS` is `true`. The Packages workflow sets it. Run them after any change here, in Bash:
+include them, except the ones in `PackageValidationTests` and `TrimmingTests`. Those build small Git repositories from the
+samples and run the checks on them, some with a deliberate fault. They restore packages from nuget.org, so they run only
+when `AXIOTYPIC_PACKAGE_TESTS` is `true`. The Packages workflow sets it. Run them after any change here, in Bash:
 
 ```shell
 AXIOTYPIC_PACKAGE_TESTS=true dotnet test --project eng/test/Axiotypic.Engineering.Tests

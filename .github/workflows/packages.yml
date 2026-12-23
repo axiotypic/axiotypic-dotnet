@@ -2,7 +2,8 @@ name: Packages
 
 # Checks the packages of each family that has a package contract: builds them with the packages they depend on, all from
 # the checkout at the shared version, then restores them into standalone consumers and runs those. A family joins by
-# adding data, as eng/packages/README.md describes, and needs no change here.
+# adding data, as eng/packages/README.md describes, and needs no change here. The consumers that a contract lists for it
+# are also published trimmed and with Native AOT.
 
 on:
   pull_request:
@@ -40,6 +41,7 @@ jobs:
     runs-on: ubuntu-26.04
     outputs:
       families: ${{ steps.select.outputs.families }}
+      trimmed-families: ${{ steps.select.outputs.trimmed-families }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,3 +104,27 @@ jobs:
         env:
           FAMILY: ${{ matrix.family }}
         run: dotnet run --project eng/src/Axiotypic.Engineering -- check-packages "$FAMILY"
+
+  # Native AOT compiles for the platform that it runs on, so this covers only the runner's.
+  trimming:
+    name: Trim ${{ matrix.family }}
+    needs: select
+    if: needs.select.outputs.trimmed-families != '[]'
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        family: ${{ fromJson(needs.select.outputs.trimmed-families) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Compare ordinary, trimmed and Native AOT consumers
+        env:
+          FAMILY: ${{ matrix.family }}
+        run: dotnet run --project eng/src/Axiotypic.Engineering -- check-trimming "$FAMILY"

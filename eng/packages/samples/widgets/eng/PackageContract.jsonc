@@ -14,6 +14,7 @@
     "Drafts.Tests": ["Axiotypic.Widgets.Drafts"]
   },
   "fixtures": "test/Fixtures",
+  "trimmedConsumers": ["Labels.Tests"],
 
   // A count in words must not compile.
   "failingBuilds": [
