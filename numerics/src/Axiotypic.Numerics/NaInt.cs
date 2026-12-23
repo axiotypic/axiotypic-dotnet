@@ -164,7 +164,7 @@ public readonly struct NaInt<T>
     /// <summary>Returns <see langword="true"/> when both values are NA, or both are non-NA and equal.</summary>
     public bool EqualOrBothNa(NaInt<T> other)
     {
-        return (IsNa && other.IsNa) || _value == other._value;
+        return _value == other._value;
     }
 
     /// <summary>Returns <see langword="true"/> when either value is NA, or both are equal.</summary>
@@ -635,14 +635,14 @@ public readonly struct NaInt<T>
     /// <summary>Parses a value from <paramref name="s"/> using the given styles and provider.</summary>
     public static NaInt<T> Parse(ReadOnlySpan<char> s, NumberStyles style, IFormatProvider? provider)
     {
-        return s.Trim().Equals(NaValue.NaValueLabel, StringComparison.OrdinalIgnoreCase) ? Na : T.Parse(s, style, provider);
+        return NaText.IsNa(s) ? Na : T.Parse(s, style, provider);
     }
 
     /// <summary>Parses a value from <paramref name="s"/> using the given styles and provider.</summary>
     public static NaInt<T> Parse(string s, NumberStyles style, IFormatProvider? provider)
     {
         ArgumentNullException.ThrowIfNull(s);
-        return s.Trim().Equals(NaValue.NaValueLabel, StringComparison.OrdinalIgnoreCase) ? Na : T.Parse(s, style, provider);
+        return Parse(s.AsSpan(), style, provider);
     }
 
     /// <summary>Tries to convert <paramref name="value"/> with overflow checking.</summary>
@@ -691,8 +691,7 @@ public readonly struct NaInt<T>
 
         if (typeof(TOther) == typeof(T))
         {
-            var sameTypeValue = (T)(object)value!;
-            result = new(sameTypeValue == Sentinel ? Sentinel - T.One : sameTypeValue, true);
+            result = AvoidSentinel((T)(object)value!);
             return true;
         }
 
@@ -704,12 +703,7 @@ public readonly struct NaInt<T>
 
         if (T.TryConvertFromSaturating(value, out var val) || TOther.TryConvertToSaturating(value, out val))
         {
-            if (val == Sentinel)
-            {
-                val = Sentinel - T.One;
-            }
-
-            result = new(val, true);
+            result = AvoidSentinel(val);
             return true;
         }
 
@@ -731,8 +725,7 @@ public readonly struct NaInt<T>
 
         if (typeof(TOther) == typeof(T))
         {
-            var sameTypeValue = (T)(object)value!;
-            result = new(sameTypeValue == Sentinel ? Sentinel - T.One : sameTypeValue, true);
+            result = AvoidSentinel((T)(object)value!);
             return true;
         }
 
@@ -744,18 +737,16 @@ public readonly struct NaInt<T>
 
         if (T.TryConvertFromTruncating(value, out var val) || TOther.TryConvertToTruncating(value, out val))
         {
-            if (val == Sentinel)
-            {
-                val = Sentinel - T.One;
-            }
-
-            result = new(val, true);
+            result = AvoidSentinel(val);
             return true;
         }
 
         result = default;
         return false;
     }
+
+    // A conversion that cannot throw gives the largest value in place of the one reserved for NA.
+    private static NaInt<T> AvoidSentinel(T value) => value == Sentinel ? MaxValue : new(value, true);
 
     /// <summary>Tries to convert this value to <typeparamref name="TOther"/> with overflow checking.</summary>
     public static bool TryConvertToChecked<TOther>(
@@ -815,7 +806,7 @@ public readonly struct NaInt<T>
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out NaInt<T> result)
     {
-        if (s.Trim().Equals(NaValue.NaValueLabel, StringComparison.OrdinalIgnoreCase))
+        if (NaText.IsNa(s))
         {
             result = Na;
             return true;
@@ -860,15 +851,7 @@ public readonly struct NaInt<T>
     {
         if (IsNa)
         {
-            if (destination.Length < NaValue.NaValueLabel.Length)
-            {
-                charsWritten = 0;
-                return false;
-            }
-
-            NaValue.NaValueLabel.AsSpan().CopyTo(destination);
-            charsWritten = NaValue.NaValueLabel.Length;
-            return true;
+            return NaText.TryFormat(destination, out charsWritten);
         }
 
         return _value.TryFormat(destination, out charsWritten, format, provider);
@@ -886,7 +869,7 @@ public readonly struct NaInt<T>
     /// <summary>Parses a value from <paramref name="s"/> using the given provider.</summary>
     public static NaInt<T> Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {
-        return s.Trim().Equals(NaValue.NaValueLabel, StringComparison.OrdinalIgnoreCase) ? Na : T.Parse(s, provider);
+        return NaText.IsNa(s) ? Na : T.Parse(s, provider);
     }
 
     /// <summary>Attempts to parse a value from <paramref name="s"/>.</summary>
@@ -895,7 +878,7 @@ public readonly struct NaInt<T>
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out NaInt<T> result)
     {
-        if (s.Trim().Equals(NaValue.NaValueLabel, StringComparison.OrdinalIgnoreCase))
+        if (NaText.IsNa(s))
         {
             result = Na;
             return true;
@@ -915,7 +898,7 @@ public readonly struct NaInt<T>
     public static NaInt<T> Parse(string s, IFormatProvider? provider)
     {
         ArgumentNullException.ThrowIfNull(s);
-        return s.Trim().Equals(NaValue.NaValueLabel, StringComparison.OrdinalIgnoreCase) ? Na : T.Parse(s, provider);
+        return Parse(s.AsSpan(), provider);
     }
 
     /// <summary>Attempts to parse a value from <paramref name="s"/>.</summary>
