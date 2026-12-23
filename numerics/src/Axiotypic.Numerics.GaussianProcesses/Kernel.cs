@@ -291,13 +291,13 @@ public abstract class Kernel
         }
 
         // Weights with exponents always use exact arithmetic, so their values alone are enough.
-        double sum = 0;
+        double limit = 0;
         for (var j = 0; j < weights.Length; j++)
         {
-            sum += Math.Abs(weights.GetComponent(j).Value);
+            limit += CancellationThreshold(weights.GetComponent(j).Value, maximum);
         }
 
-        return Math.ScaleB(maximum * sum, -26);
+        return limit;
     }
 
     // TryDotFast compares the product with the rounded covariances. If the terms of those already
@@ -310,14 +310,23 @@ public abstract class Kernel
             return false;
         }
 
-        double magnitude = 0;
+        double threshold = 0;
         for (var j = 0; j < weights.Length; j++)
         {
-            magnitude = Math.FusedMultiplyAdd(Math.Abs(weights.GetComponent(j).Value), Cancelable(x, y.Get(j)), magnitude);
+            threshold += CancellationThreshold(weights.GetComponent(j).Value, Cancelable(x, y.Get(j)));
         }
 
-        // If the magnitude is not a number, use exact arithmetic.
-        return !(Math.Abs(product) >= Math.ScaleB(magnitude, -26));
+        // If the threshold is not a number, use exact arithmetic.
+        return !(Math.Abs(product) >= threshold);
+    }
+
+    // Returns |weight| × covariance × 2^-26. Scaling the sum instead could overflow first. Scaling the larger
+    // factor keeps the digits of the smaller one.
+    private static double CancellationThreshold(double weight, double covariance)
+    {
+        const double Scale = 1.0 / (1 << 26);
+        weight = Math.Abs(weight);
+        return weight > covariance ? weight * Scale * covariance : weight * (covariance * Scale);
     }
 
     // The least power p ≥ -1100 with every weight below 2^(p + 1). Smaller weights cannot

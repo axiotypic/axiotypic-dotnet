@@ -1018,6 +1018,38 @@ public sealed class KernelTests
         Assert.Equal(cross[0] + 2 * cross[1], product[0], 1e-15);
     }
 
+    [Theory]
+    [InlineData(1e308, 0.75)]
+    [InlineData(1, 7.5e307)]
+    public void CrossProductsOfAMixedKernelAllocateNothingNearTheLargestDouble(double variance, double target)
+    {
+        // The terms of the product sum to more than the largest double, but the product does not.
+        const int count = 8;
+        var identity = new double[count * count];
+        var targets = new double[count];
+        var rows = new double[count];
+        Array.Fill(rows, 0.7);
+        Array.Fill(targets, target);
+        for (var i = 0; i < count; i++)
+        {
+            identity[i * count + i] = 1;
+        }
+
+        var weights = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(identity, [count, count]))
+            .SolveScaled(targets);
+        var kernel = Kernels.SquaredExponential(variance, 1) + Kernels.Linear(variance);
+        var x = new ReadOnlyTensorSpan<double>([-0.7], [1, 1]);
+        var y = new ReadOnlyTensorSpan<double>(rows, [count, 1]);
+        var cross = new double[count];
+        var product = new double[1];
+        kernel.CrossAndMultiply(x, y, weights, cross, product);
+
+        var before = AllocationCounter.Start();
+        kernel.CrossAndMultiply(x, y, weights, cross, product);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(1, product[0] / target / (count * cross[0]), 1e-15);
+    }
+
     [Fact]
     public void CrossProductsAllocateNothingWhenDistantTermsRoundToZero()
     {
