@@ -94,6 +94,7 @@ Keep changes to them small and merge them quickly.
 | --- | --- |
 | Modeling, Regression, Bayesian and NetMC | [Statistical models](statistical-modelling-plan.md) |
 | Learning and Gaussian processes | [Machine learning](machine-learning-plan.md), [execution](machine-learning-execution.md) and [Gaussian processes](gaussian-processes.md) |
+| Forecasting and financial planning | [Proposal](forecasting-plan.md) |
 | Typography, Drawing and Plot | [Implementation plan](plotting-implementation-plan.md), [plotting](plotting-plan.md) and [drawing and typography](drawing-typography-plan.md) |
 | Reference data and calibration | [Validation](numerical-validation.md) |
 | Public documentation | [Documentation site](documentation-site.md) |
