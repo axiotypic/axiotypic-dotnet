@@ -35,7 +35,6 @@ public enum SavitzkyGolayMode
 public sealed class SavitzkyGolay
 {
     private readonly QrFactorization _qr;
-    private readonly double[] _multipliers;
     private readonly double[] _weights;
     private readonly double[] _coefficients;
     private readonly double _radius;
@@ -60,29 +59,12 @@ public sealed class SavitzkyGolay
         var design = new double[checked(windowLength * columns)];
         for (var i = 0; i < windowLength; i++)
         {
-            var t = (i - Center) / _radius;
-            var power = 1.0;
-            for (var j = 0; j < columns; j++)
-            {
-                design[i * columns + j] = power;
-                power *= t;
-            }
+            Basis(i, 0, design.AsSpan(i * columns, columns));
         }
 
         _qr = QrFactorization.Create(new ReadOnlyTensorSpan<double>(design, [windowLength, columns]),
             pivotColumns: true);
         _qr.EnsureSolvable();
-        _multipliers = new double[columns];
-        for (var j = derivative; j < columns; j++)
-        {
-            var factor = 1.0;
-            for (var k = 0; k < derivative; k++)
-            {
-                factor *= (j - k) / _radius;
-            }
-
-            _multipliers[j] = factor;
-        }
 
         // Separate delta^(-derivative) from the weights so very large or
         // small sampling intervals never enter the polynomial design.
@@ -184,19 +166,42 @@ public sealed class SavitzkyGolay
 
         // For A P = Q R and derivative functional f, the dot weights are
         // Q R⁻ᵀ Pᵀ f. Apply the stored reflectors to the zero-padded solution.
-        var t = (position - Center) / _radius;
-        for (var j = 0; j <= PolynomialOrder; j++)
+        var functional = new double[PolynomialOrder + 1];
+        Basis(position, Derivative, functional);
+        for (var j = 0; j < functional.Length; j++)
         {
-            var degree = _qr.ColumnPermutation[j];
-            if (degree >= Derivative)
-            {
-                weights[j] = _multipliers[degree] * Math.Pow(t, degree - Derivative);
-            }
+            weights[j] = functional[_qr.ColumnPermutation[j]];
         }
 
-        _qr.SolveR(weights.AsSpan(0, PolynomialOrder + 1), transpose: true);
+        _qr.SolveR(weights.AsSpan(0, functional.Length), transpose: true);
         _qr.ApplyQ(weights, weights);
         return weights;
+    }
+
+    // Writes a derivative, per sample, of each Chebyshev polynomial T_0, T_1, ... at a position in the window.
+    // Unlike the columns of powers, these stay far from parallel, so a fit of high degree keeps its accuracy.
+    private void Basis(double position, int derivative, Span<double> values)
+    {
+        var t = (position - Center) / _radius;
+        values[0] = 1;
+        for (var j = 1; j < values.Length; j++)
+        {
+            values[j] = j == 1 ? t : 2 * t * values[j - 1] - values[j - 2];
+        }
+
+        // Each pass differentiates the recurrence T_j = 2 t T_(j-1) - T_(j-2) once more.
+        for (var k = 1; k <= derivative; k++)
+        {
+            var step = k / _radius;
+            var lower = values[0];
+            values[0] = 0;
+            for (var j = 1; j < values.Length; j++)
+            {
+                var next = values[j];
+                values[j] = j == 1 ? step * lower : 2 * (t * values[j - 1] + step * lower) - values[j - 2];
+                lower = next;
+            }
+        }
     }
 
     private double[] ScaleCoefficients(double[] weights)
@@ -712,8 +717,9 @@ public sealed class SavitzkyGolay
             return;
         }
 
-        using var buffer = new PooledBuffer<double>(WindowLength);
-        var window = buffer.Values;
+        using var buffer = new PooledBuffer<double>(checked(WindowLength + PolynomialOrder + 1));
+        var window = buffer.Values[..WindowLength];
+        var basis = buffer.Values[WindowLength..];
         var exponent = WindowExponent(samples);
         var origin = Math.ScaleB(samples[start], -exponent);
         for (var i = 0; i < samples.Length; i++)
@@ -721,17 +727,17 @@ public sealed class SavitzkyGolay
             window[i] = Math.ScaleB(samples[i], -exponent) - origin;
         }
 
-        // Fit once per end. Evaluate the differentiated polynomial with
-        // Horner's rule instead of storing a window of weights per sample.
+        // Fit once per end. Evaluate the derivative of the fit at each sample
+        // instead of storing a window of weights per sample.
         var polynomial = window[..(PolynomialOrder + 1)];
         _qr.Solve(window, polynomial);
         for (var i = 0; i < destination.Length; i++)
         {
-            var t = (i + start - Center) / _radius;
+            Basis(i + start, Derivative, basis);
             var y = 0.0;
-            for (var j = PolynomialOrder; j >= Derivative; j--)
+            for (var j = Derivative; j < basis.Length; j++)
             {
-                y = Math.FusedMultiplyAdd(y, t, polynomial[j] * _multipliers[j]);
+                y = Math.FusedMultiplyAdd(basis[j], polynomial[j], y);
             }
 
             destination[i] = Derivative == 0 ? Math.ScaleB(origin + y, exponent) : ScaleDerivative(y, exponent);

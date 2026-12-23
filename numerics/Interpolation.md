@@ -146,14 +146,20 @@ appropriate to the application.
 
 ### Computation and reuse
 
-The filter factors a polynomial design on a centered grid within [−1, 1] with
+The filter evaluates Chebyshev polynomials on a centered grid within [−1, 1] and
+factors the result with
 [pivoted Householder QR](Linear-algebra.md#householder-qr). A transposed
 triangular solve followed by the stored reflectors yields the weights. The
 two endpoint fits reuse that factorization. When the derivative order equals the
 degree, each window has a constant result and the end samples reuse the nearest
-complete window's result. High polynomial degrees can make
-the design numerically rank deficient, in which case creation throws
-`InvalidOperationException`. Derivative coefficients outside the finite
+complete window's result.
+
+The weights keep about 13 digits up to degree 60 when the window is at least
+three times as long as the degree. They lose digits as the degree gets closer to
+the window length. Creation throws `InvalidOperationException` when the design is
+numerically rank deficient.
+
+Derivative coefficients outside the finite
 double range cause `OverflowException`. A local origin protects small
 derivatives when the observations have a large common offset. When nonzero
 samples in a window span more than 26 powers of two, the centered filter
