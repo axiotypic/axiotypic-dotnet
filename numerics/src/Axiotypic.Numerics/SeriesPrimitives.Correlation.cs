@@ -56,4 +56,120 @@ public static partial class SeriesPrimitives
         ArgumentNullException.ThrowIfNull(y);
         return SpanPrimitives.SpearmanCorrelation<TX, TY, TResult>(x.AsReadOnlySpan(), y.AsReadOnlySpan());
     }
+
+    /// <summary>
+    /// Gets Kendall's rank correlation, tau-b, of two series of the same length, with at least two pairs.
+    /// </summary>
+    /// <inheritdoc cref="SpanPrimitives.KendallCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    public static T KendallCorrelation<T>(this IReadOnlySeries<T> x, IReadOnlySeries<T> y)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        return KendallCorrelation<T, T, T>(x, y);
+    }
+
+    /// <summary>
+    /// Gets Kendall's rank correlation, tau-b, of two series of the same length, with at least two pairs, as a
+    /// <typeparamref name="TResult"/>.
+    /// </summary>
+    /// <inheritdoc cref="SpanPrimitives.KendallCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    public static TResult KendallCorrelation<TX, TY, TResult>(this IReadOnlySeries<TX> x, IReadOnlySeries<TY> y)
+        where TX : struct, INumber<TX>
+        where TY : struct, INumber<TY>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        ArgumentNullException.ThrowIfNull(x);
+        ArgumentNullException.ThrowIfNull(y);
+        return SpanPrimitives.KendallCorrelation<TX, TY, TResult>(x.AsReadOnlySpan(), y.AsReadOnlySpan());
+    }
+
+    /// <summary>
+    /// Gets the distance correlation of two series of the same length, with at least two pairs.
+    /// </summary>
+    /// <inheritdoc cref="SpanPrimitives.DistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    public static T DistanceCorrelation<T>(this IReadOnlySeries<T> x, IReadOnlySeries<T> y)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        return DistanceCorrelation<T, T, T>(x, y);
+    }
+
+    /// <summary>
+    /// Gets the distance correlation of two series of the same length, with at least two pairs, as a
+    /// <typeparamref name="TResult"/>.
+    /// </summary>
+    /// <inheritdoc cref="SpanPrimitives.DistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    public static TResult DistanceCorrelation<TX, TY, TResult>(this IReadOnlySeries<TX> x, IReadOnlySeries<TY> y)
+        where TX : struct, INumber<TX>
+        where TY : struct, INumber<TY>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        ArgumentNullException.ThrowIfNull(x);
+        ArgumentNullException.ThrowIfNull(y);
+        return SpanPrimitives.DistanceCorrelation<TX, TY, TResult>(x.AsReadOnlySpan(), y.AsReadOnlySpan());
+    }
+
+    /// <summary>
+    /// Gets the bias-corrected square of the distance correlation of two series of the same length, with at least
+    /// four pairs.
+    /// </summary>
+    /// <inheritdoc cref="SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    public static T BiasCorrectedSquaredDistanceCorrelation<T>(this IReadOnlySeries<T> x, IReadOnlySeries<T> y)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        return BiasCorrectedSquaredDistanceCorrelation<T, T, T>(x, y);
+    }
+
+    /// <summary>
+    /// Gets the bias-corrected square of the distance correlation of two series of the same length, with at least
+    /// four pairs, as a <typeparamref name="TResult"/>.
+    /// </summary>
+    /// <inheritdoc cref="SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    public static TResult BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(
+        this IReadOnlySeries<TX> x, IReadOnlySeries<TY> y)
+        where TX : struct, INumber<TX>
+        where TY : struct, INumber<TY>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        ArgumentNullException.ThrowIfNull(x);
+        ArgumentNullException.ThrowIfNull(y);
+        return SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(
+            x.AsReadOnlySpan(), y.AsReadOnlySpan());
+    }
+
+    /// <summary>
+    /// Gets the correlation ratio, η, of a series of numbers and the series of groups they belong to, with at least
+    /// two observations.
+    /// </summary>
+    /// <inheritdoc cref="CorrelationRatio{TGroup, T, TResult}(IReadOnlySeries{TGroup}, IReadOnlySeries{T})"/>
+    public static T CorrelationRatio<TGroup, T>(this IReadOnlySeries<TGroup> groups, IReadOnlySeries<T> values)
+        where TGroup : IEquatable<TGroup>
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        return CorrelationRatio<TGroup, T, T>(groups, values);
+    }
+
+    /// <summary>
+    /// Gets the correlation ratio, η, of a series of numbers and the series of groups they belong to, with at least
+    /// two observations, as a <typeparamref name="TResult"/>.
+    /// </summary>
+    /// <param name="groups">The group of each observation. If the series has categories, their set decides which
+    /// labels are the same, so a set that ignores case makes one group of "A" and "a".</param>
+    /// <param name="values">The number for each observation.</param>
+    /// <inheritdoc cref="SpanPrimitives.CorrelationRatio{TGroup, T, TResult}(ReadOnlySpan{TGroup}, ReadOnlySpan{T})"/>
+    public static TResult CorrelationRatio<TGroup, T, TResult>(
+        this IReadOnlySeries<TGroup> groups, IReadOnlySeries<T> values)
+        where TGroup : IEquatable<TGroup>
+        where T : struct, INumberBase<T>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        ArgumentNullException.ThrowIfNull(groups);
+        ArgumentNullException.ThrowIfNull(values);
+
+        var labels = groups.AsReadOnlySpan();
+        var numbers = values.AsReadOnlySpan();
+
+        return groups.IsCategorical
+            ? SpanPrimitives.CorrelationRatio<TGroup, T, TResult>(
+                labels, numbers, CategorySet.GetComparers(GetCategories(groups)))
+            : SpanPrimitives.CorrelationRatio<TGroup, T, TResult>(labels, numbers);
+    }
 }

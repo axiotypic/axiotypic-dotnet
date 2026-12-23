@@ -24,6 +24,7 @@ public sealed class ExactStatisticsTests
     private const double ConvertedSpreadLimit = 4_096;
     private const double ShapeLimit = 256;
     private const double CorrelationLimit = 16;
+    private const double AssociationLimit = 64;
     private const double QuantileLimit = 32;
 
     private const double Step = 1.0 / (1L << 53);
@@ -115,6 +116,61 @@ public sealed class ExactStatisticsTests
             }
 
             AssertClose(ExactSample.Correlation(x, y), actual, 1L, CorrelationLimit * Step, $"{name} with {otherKind}");
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void KendallCorrelation_MatchesTheExactAnswer(SampleKind kind)
+    {
+        ForEachPair(kind, (x, y, name) => AssertAssociation(
+            ExactAssociation.KendallCorrelation(x, y),
+            SpanPrimitives.KendallCorrelation<double>(x, y),
+            CorrelationLimit,
+            name));
+    }
+
+    [Theory]
+    [Trait("Tier", "Slow")]
+    [MemberData(nameof(Kinds))]
+    public void DistanceCorrelations_MatchTheExactAnswer(SampleKind kind)
+    {
+        ForEachPair(kind, (x, y, name) =>
+        {
+            // The root of a square near zero magnifies its rounding, so compare the squares.
+            var root = SpanPrimitives.DistanceCorrelation<double>(x, y);
+
+            AssertAssociation(
+                ExactAssociation.SquaredDistanceCorrelation(x, y, isCorrected: false),
+                root * root,
+                AssociationLimit,
+                name);
+
+            AssertAssociation(
+                ExactAssociation.SquaredDistanceCorrelation(x, y, isCorrected: true),
+                SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<double>(x, y),
+                AssociationLimit,
+                $"{name}, corrected");
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void CorrelationRatio_MatchesTheExactAnswer(SampleKind kind)
+    {
+        var seed = 0;
+
+        ForEachSample(kind, (values, _, name) =>
+        {
+            // From one group to nearly one for each value.
+            var groups = GeneratedSamples.CreateChoices(seed, values.Length, 1 + (seed++ % values.Length));
+            var square = ExactAssociation.SquaredCorrelationRatio(groups, values);
+
+            AssertAssociation(
+                square is null ? null : ExactFraction.Sqrt(square.Value),
+                SpanPrimitives.CorrelationRatio(groups, values),
+                AssociationLimit,
+                name);
         });
     }
 
@@ -281,6 +337,18 @@ public sealed class ExactStatisticsTests
         }
     }
 
+    /// <summary>Checks a measure from -1 to 1 that is NaN where it is undefined.</summary>
+    private static void AssertAssociation(ExactFraction? expected, double actual, double limit, string name)
+    {
+        if (expected is null)
+        {
+            Assert.True(double.IsNaN(actual), $"{name}: expected NaN, got {actual:R}.");
+            return;
+        }
+
+        AssertClose(expected.Value, actual, 1L, limit * Step, name);
+    }
+
     private static void AssertShape(ExactFraction expected, double actual, string name)
     {
         AssertClose(expected, actual, Scale(expected), ShapeLimit * Step, name);
@@ -311,6 +379,19 @@ public sealed class ExactStatisticsTests
 
         Assert.False(
             error > allowed, $"{name}: expected {nearest:R}, got {actual:R}. Off by {error}, limit {allowed}.");
+    }
+
+    /// <summary>Pairs samples of one kind with samples of each kind in turn.</summary>
+    private static void ForEachPair(SampleKind kind, Action<double[], double[], string> check)
+    {
+        for (var seed = 0; seed < Samples; seed++)
+        {
+            var otherKind = (SampleKind)(seed % Enum.GetValues<SampleKind>().Length);
+            var x = GeneratedSamples.Create(kind, seed);
+            var y = GeneratedSamples.Create(otherKind, Samples + seed);
+            var length = Math.Min(x.Length, y.Length);
+            check(x[..length], y[..length], $"{kind} {seed} with {otherKind}");
+        }
     }
 
     private static void ForEachSample(SampleKind kind, Action<double[], ExactSample, string> check)
