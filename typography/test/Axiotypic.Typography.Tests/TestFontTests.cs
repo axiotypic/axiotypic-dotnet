@@ -84,6 +84,9 @@ public class TestFontTests
             Assert.Equal(Text(font, "sha256"), Text(table.Value, "sha256"));
             Assert.Equal(count, table.Value.GetProperty("advances").GetArrayLength());
             Assert.Equal(count, table.Value.GetProperty("outlines").GetArrayLength());
+            Assert.All(
+                table.Value.GetProperty("outlines").EnumerateArray(),
+                digest => Assert.Matches("^[0-9a-f]{16}\\z", digest.GetString()));
             Assert.All(table.Value.GetProperty("advances").EnumerateArray(), advance => Assert.True(advance.GetInt32() >= 0));
         });
         Assert.Equal(15_690, tables.Values.Sum(table => table.GetProperty("outlines").GetArrayLength()));

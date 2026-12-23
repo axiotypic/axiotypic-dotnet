@@ -17,6 +17,7 @@ import hashlib
 import json
 import re
 import sys
+from itertools import zip_longest
 from pathlib import Path
 
 import uharfbuzz as hb
@@ -198,7 +199,8 @@ def process_glyphs(fonts, write):
     recorded = {}
     if table_path.is_file():
         for entry in json.loads(table_path.read_text(encoding="utf-8"))["fonts"]:
-            recorded[entry["file"]] = list(zip(entry["advances"], entry["outlines"], strict=True))
+            # If one list is shorter, the glyphs it lacks count as different. --write can then repair the table.
+            recorded[entry["file"]] = list(zip_longest(entry["advances"], entry["outlines"]))
     for file, values in glyphs.items():
         old = recorded.get(file, [])
         changed = [glyph for glyph, value in enumerate(values) if glyph >= len(old) or old[glyph] != value]
