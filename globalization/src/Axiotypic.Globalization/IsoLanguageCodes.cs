@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Frozen;
-using Axiotypic.Values.Primitives;
 
 namespace Axiotypic.Globalization;
 

@@ -3,8 +3,8 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
+using Axiotypic.Hashing;
 using Axiotypic.Language.Annotations.Serialization;
-using Axiotypic.Values.Primitives.Hashing;
 
 namespace Axiotypic.Language.Annotations;
 

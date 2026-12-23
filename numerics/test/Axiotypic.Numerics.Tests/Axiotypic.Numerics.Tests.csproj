@@ -8,6 +8,7 @@
   <ItemGroup>
     <Content Include="Serialization/Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../../core/test/Axiotypic.Core.Tests/NaScalarsMath.cs" Link="NaScalarsMath.cs" />
     <ProjectReference Include="../../src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <Using Include="System.Globalization" />
   </ItemGroup>

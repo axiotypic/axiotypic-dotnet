@@ -40,8 +40,8 @@ later change to the types that leave it.
 | Drawing | Plot | The types in the row above, with `VectorD`, `SizeD`, `Affine2D`, `Colors`, `Pen`, `Picture`, `SvgWriter`, `SvgOptions` and the bridge's `DrawText` and `ToRectD` |
 | Plot | Applications, in C# and F# | `Figure`, `PreparedFigure`, `PlotLayout`, `PlotDiagnostic`, `PlotDiagnosticCode`, `PlotException`, `PlotSvg` and the factories that the examples call |
 
-Plot also takes `Range<T>`, `LinearRegressionResult`, `DataPoint<T>`, `IReadOnlySeries<T>` and `IReadOnlyDataFrame` from
-Numerics. The check uses the real library for those.
+Plot also takes `Range<T>` from Core, and `LinearRegressionResult`, `DataPoint<T>`, `IReadOnlySeries<T>` and
+`IReadOnlyDataFrame` from Numerics. The check uses the real libraries for those.
 
 ## Choices made while writing the signatures
 

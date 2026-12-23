@@ -45,7 +45,7 @@ and declare the matching interface. The struct cannot be a record, generic or fi
 
 ```csharp
 using Axiotypic.Values;
-using Axiotypic.Values.Primitives;
+using Axiotypic;
 
 [ComparableValue(Json = ValueJson.String)]
 public readonly partial struct ShortCode

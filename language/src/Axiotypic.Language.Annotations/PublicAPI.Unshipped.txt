@@ -1,19 +1,101 @@
 #nullable enable
+*REMOVED*Axiotypic.Language.Annotations.AttributeValue.AttributeValue(Axiotypic.Values.Primitives.CharSequence name, Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Values.Primitives.CharSequence>! values) -> void
+*REMOVED*Axiotypic.Language.Annotations.AttributeValue.AttributeValue(Axiotypic.Values.Primitives.CharSequence name, System.Collections.Generic.IEnumerable<Axiotypic.Values.Primitives.CharSequence>! values) -> void
+*REMOVED*Axiotypic.Language.Annotations.AttributeValue.Name.get -> Axiotypic.Values.Primitives.CharSequence
+*REMOVED*Axiotypic.Language.Annotations.AttributeValue.Value.get -> Axiotypic.Values.Primitives.CharSequence
+*REMOVED*Axiotypic.Language.Annotations.AttributeValue.Values.get -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Values.Primitives.CharSequence>!
 *REMOVED*Axiotypic.Language.Annotations.PosTag.PosTag(Axiotypic.Values.Primitives.AsciiString value) -> void
 *REMOVED*Axiotypic.Language.Annotations.PosTag.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
 *REMOVED*Axiotypic.Language.Annotations.PosTag.Value.get -> Axiotypic.Values.Primitives.AsciiString
+*REMOVED*Axiotypic.Language.Annotations.TokenText.Equals(Axiotypic.Values.Primitives.CharSequence other) -> bool
+*REMOVED*Axiotypic.Language.Annotations.TokenText.Equals(Axiotypic.Values.Primitives.CharSequence other, System.StringComparison stringComparison) -> bool
+*REMOVED*Axiotypic.Language.Annotations.TokenText.Value.get -> Axiotypic.Values.Primitives.CharSequence
+*REMOVED*Axiotypic.Language.Annotations.TreebankPosTag.TreebankPosTag(Axiotypic.Values.Primitives.AsciiString value) -> void
+*REMOVED*Axiotypic.Language.Annotations.TreebankPosTag.Value.get -> Axiotypic.Values.Primitives.AsciiString
+*REMOVED*Axiotypic.Language.Annotations.UniversalFeatureName.Value.get -> Axiotypic.Values.Primitives.AsciiString
+*REMOVED*Axiotypic.Language.Annotations.UniversalPosTag.UniversalPosTag(Axiotypic.Values.Primitives.AsciiString value) -> void
+*REMOVED*Axiotypic.Language.Annotations.UniversalPosTag.Value.get -> Axiotypic.Values.Primitives.AsciiString
+*REMOVED*Axiotypic.Language.Annotations.UniversalRelationTag.Value.get -> Axiotypic.Values.Primitives.AsciiString
+*REMOVED*static Axiotypic.Language.Annotations.PosTag.explicit operator Axiotypic.Language.Annotations.PosTag(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.PosTag
 *REMOVED*static Axiotypic.Language.Annotations.PosTag.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.PosTag
+*REMOVED*static Axiotypic.Language.Annotations.PosTag.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Language.Annotations.PosTag value) -> Axiotypic.Values.Primitives.AsciiString
 *REMOVED*static Axiotypic.Language.Annotations.PosTag.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
 *REMOVED*static Axiotypic.Language.Annotations.PosTag.MaxSerializedByteLength.get -> int
 *REMOVED*static Axiotypic.Language.Annotations.PosTag.Parse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.PosTag
 *REMOVED*static Axiotypic.Language.Annotations.PosTag.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Language.Annotations.PosTag result) -> bool
 *REMOVED*static Axiotypic.Language.Annotations.PosTag.TryParse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.PosTag result) -> bool
-*REMOVED*static Axiotypic.Language.Annotations.PosTag.explicit operator Axiotypic.Language.Annotations.PosTag(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.PosTag
-*REMOVED*static Axiotypic.Language.Annotations.PosTag.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Language.Annotations.PosTag value) -> Axiotypic.Values.Primitives.AsciiString
-Axiotypic.Language.Annotations.PosTag.PosTag(Axiotypic.Values.Primitives.CharSequence value) -> void
-Axiotypic.Language.Annotations.PosTag.Value.get -> Axiotypic.Values.Primitives.CharSequence
-static Axiotypic.Language.Annotations.PosTag.FromValue(Axiotypic.Values.Primitives.CharSequence value) -> Axiotypic.Language.Annotations.PosTag
-static Axiotypic.Language.Annotations.PosTag.IsValidValue(Axiotypic.Values.Primitives.CharSequence value) -> bool
-static Axiotypic.Language.Annotations.PosTag.TryFromValue(Axiotypic.Values.Primitives.CharSequence value, out Axiotypic.Language.Annotations.PosTag result) -> bool
-static Axiotypic.Language.Annotations.PosTag.explicit operator Axiotypic.Language.Annotations.PosTag(Axiotypic.Values.Primitives.CharSequence value) -> Axiotypic.Language.Annotations.PosTag
-static Axiotypic.Language.Annotations.PosTag.implicit operator Axiotypic.Values.Primitives.CharSequence(Axiotypic.Language.Annotations.PosTag value) -> Axiotypic.Values.Primitives.CharSequence
+*REMOVED*static Axiotypic.Language.Annotations.TokenText.explicit operator Axiotypic.Language.Annotations.TokenText(Axiotypic.Values.Primitives.CharSequence value) -> Axiotypic.Language.Annotations.TokenText
+*REMOVED*static Axiotypic.Language.Annotations.TokenText.FromValue(Axiotypic.Values.Primitives.CharSequence value) -> Axiotypic.Language.Annotations.TokenText
+*REMOVED*static Axiotypic.Language.Annotations.TokenText.implicit operator Axiotypic.Values.Primitives.CharSequence(Axiotypic.Language.Annotations.TokenText value) -> Axiotypic.Values.Primitives.CharSequence
+*REMOVED*static Axiotypic.Language.Annotations.TokenText.IsValidValue(Axiotypic.Values.Primitives.CharSequence value) -> bool
+*REMOVED*static Axiotypic.Language.Annotations.TokenText.operator !=(Axiotypic.Language.Annotations.TokenText left, Axiotypic.Values.Primitives.CharSequence right) -> bool
+*REMOVED*static Axiotypic.Language.Annotations.TokenText.operator ==(Axiotypic.Language.Annotations.TokenText left, Axiotypic.Values.Primitives.CharSequence right) -> bool
+*REMOVED*static Axiotypic.Language.Annotations.TokenText.TryFromValue(Axiotypic.Values.Primitives.CharSequence value, out Axiotypic.Language.Annotations.TokenText result) -> bool
+*REMOVED*static Axiotypic.Language.Annotations.TreebankPosTag.explicit operator Axiotypic.Language.Annotations.TreebankPosTag(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.TreebankPosTag
+*REMOVED*static Axiotypic.Language.Annotations.TreebankPosTag.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.TreebankPosTag
+*REMOVED*static Axiotypic.Language.Annotations.TreebankPosTag.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Language.Annotations.TreebankPosTag value) -> Axiotypic.Values.Primitives.AsciiString
+*REMOVED*static Axiotypic.Language.Annotations.TreebankPosTag.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+*REMOVED*static Axiotypic.Language.Annotations.TreebankPosTag.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Language.Annotations.TreebankPosTag result) -> bool
+*REMOVED*static Axiotypic.Language.Annotations.UniversalFeatureName.explicit operator Axiotypic.Language.Annotations.UniversalFeatureName(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.UniversalFeatureName
+*REMOVED*static Axiotypic.Language.Annotations.UniversalFeatureName.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.UniversalFeatureName
+*REMOVED*static Axiotypic.Language.Annotations.UniversalFeatureName.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Language.Annotations.UniversalFeatureName value) -> Axiotypic.Values.Primitives.AsciiString
+*REMOVED*static Axiotypic.Language.Annotations.UniversalFeatureName.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+*REMOVED*static Axiotypic.Language.Annotations.UniversalFeatureName.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Language.Annotations.UniversalFeatureName result) -> bool
+*REMOVED*static Axiotypic.Language.Annotations.UniversalPosTag.explicit operator Axiotypic.Language.Annotations.UniversalPosTag(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.UniversalPosTag
+*REMOVED*static Axiotypic.Language.Annotations.UniversalPosTag.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.UniversalPosTag
+*REMOVED*static Axiotypic.Language.Annotations.UniversalPosTag.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Language.Annotations.UniversalPosTag value) -> Axiotypic.Values.Primitives.AsciiString
+*REMOVED*static Axiotypic.Language.Annotations.UniversalPosTag.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+*REMOVED*static Axiotypic.Language.Annotations.UniversalPosTag.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Language.Annotations.UniversalPosTag result) -> bool
+*REMOVED*static Axiotypic.Language.Annotations.UniversalRelationTag.explicit operator Axiotypic.Language.Annotations.UniversalRelationTag(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.UniversalRelationTag
+*REMOVED*static Axiotypic.Language.Annotations.UniversalRelationTag.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.UniversalRelationTag
+*REMOVED*static Axiotypic.Language.Annotations.UniversalRelationTag.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Language.Annotations.UniversalRelationTag value) -> Axiotypic.Values.Primitives.AsciiString
+*REMOVED*static Axiotypic.Language.Annotations.UniversalRelationTag.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+*REMOVED*static Axiotypic.Language.Annotations.UniversalRelationTag.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Language.Annotations.UniversalRelationTag result) -> bool
+Axiotypic.Language.Annotations.AttributeValue.AttributeValue(Axiotypic.CharSequence name, Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.CharSequence>! values) -> void
+Axiotypic.Language.Annotations.AttributeValue.AttributeValue(Axiotypic.CharSequence name, System.Collections.Generic.IEnumerable<Axiotypic.CharSequence>! values) -> void
+Axiotypic.Language.Annotations.AttributeValue.Name.get -> Axiotypic.CharSequence
+Axiotypic.Language.Annotations.AttributeValue.Value.get -> Axiotypic.CharSequence
+Axiotypic.Language.Annotations.AttributeValue.Values.get -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.CharSequence>!
+Axiotypic.Language.Annotations.PosTag.PosTag(Axiotypic.CharSequence value) -> void
+Axiotypic.Language.Annotations.PosTag.Value.get -> Axiotypic.CharSequence
+Axiotypic.Language.Annotations.TokenText.Equals(Axiotypic.CharSequence other) -> bool
+Axiotypic.Language.Annotations.TokenText.Equals(Axiotypic.CharSequence other, System.StringComparison stringComparison) -> bool
+Axiotypic.Language.Annotations.TokenText.Value.get -> Axiotypic.CharSequence
+Axiotypic.Language.Annotations.TreebankPosTag.TreebankPosTag(Axiotypic.AsciiString value) -> void
+Axiotypic.Language.Annotations.TreebankPosTag.Value.get -> Axiotypic.AsciiString
+Axiotypic.Language.Annotations.UniversalFeatureName.Value.get -> Axiotypic.AsciiString
+Axiotypic.Language.Annotations.UniversalPosTag.UniversalPosTag(Axiotypic.AsciiString value) -> void
+Axiotypic.Language.Annotations.UniversalPosTag.Value.get -> Axiotypic.AsciiString
+Axiotypic.Language.Annotations.UniversalRelationTag.Value.get -> Axiotypic.AsciiString
+static Axiotypic.Language.Annotations.PosTag.explicit operator Axiotypic.Language.Annotations.PosTag(Axiotypic.CharSequence value) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.PosTag.FromValue(Axiotypic.CharSequence value) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.PosTag.implicit operator Axiotypic.CharSequence(Axiotypic.Language.Annotations.PosTag value) -> Axiotypic.CharSequence
+static Axiotypic.Language.Annotations.PosTag.IsValidValue(Axiotypic.CharSequence value) -> bool
+static Axiotypic.Language.Annotations.PosTag.TryFromValue(Axiotypic.CharSequence value, out Axiotypic.Language.Annotations.PosTag result) -> bool
+static Axiotypic.Language.Annotations.TokenText.explicit operator Axiotypic.Language.Annotations.TokenText(Axiotypic.CharSequence value) -> Axiotypic.Language.Annotations.TokenText
+static Axiotypic.Language.Annotations.TokenText.FromValue(Axiotypic.CharSequence value) -> Axiotypic.Language.Annotations.TokenText
+static Axiotypic.Language.Annotations.TokenText.implicit operator Axiotypic.CharSequence(Axiotypic.Language.Annotations.TokenText value) -> Axiotypic.CharSequence
+static Axiotypic.Language.Annotations.TokenText.IsValidValue(Axiotypic.CharSequence value) -> bool
+static Axiotypic.Language.Annotations.TokenText.operator !=(Axiotypic.Language.Annotations.TokenText left, Axiotypic.CharSequence right) -> bool
+static Axiotypic.Language.Annotations.TokenText.operator ==(Axiotypic.Language.Annotations.TokenText left, Axiotypic.CharSequence right) -> bool
+static Axiotypic.Language.Annotations.TokenText.TryFromValue(Axiotypic.CharSequence value, out Axiotypic.Language.Annotations.TokenText result) -> bool
+static Axiotypic.Language.Annotations.TreebankPosTag.explicit operator Axiotypic.Language.Annotations.TreebankPosTag(Axiotypic.AsciiString value) -> Axiotypic.Language.Annotations.TreebankPosTag
+static Axiotypic.Language.Annotations.TreebankPosTag.FromValue(Axiotypic.AsciiString value) -> Axiotypic.Language.Annotations.TreebankPosTag
+static Axiotypic.Language.Annotations.TreebankPosTag.implicit operator Axiotypic.AsciiString(Axiotypic.Language.Annotations.TreebankPosTag value) -> Axiotypic.AsciiString
+static Axiotypic.Language.Annotations.TreebankPosTag.IsValidValue(Axiotypic.AsciiString value) -> bool
+static Axiotypic.Language.Annotations.TreebankPosTag.TryFromValue(Axiotypic.AsciiString value, out Axiotypic.Language.Annotations.TreebankPosTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalFeatureName.explicit operator Axiotypic.Language.Annotations.UniversalFeatureName(Axiotypic.AsciiString value) -> Axiotypic.Language.Annotations.UniversalFeatureName
+static Axiotypic.Language.Annotations.UniversalFeatureName.FromValue(Axiotypic.AsciiString value) -> Axiotypic.Language.Annotations.UniversalFeatureName
+static Axiotypic.Language.Annotations.UniversalFeatureName.implicit operator Axiotypic.AsciiString(Axiotypic.Language.Annotations.UniversalFeatureName value) -> Axiotypic.AsciiString
+static Axiotypic.Language.Annotations.UniversalFeatureName.IsValidValue(Axiotypic.AsciiString value) -> bool
+static Axiotypic.Language.Annotations.UniversalFeatureName.TryFromValue(Axiotypic.AsciiString value, out Axiotypic.Language.Annotations.UniversalFeatureName result) -> bool
+static Axiotypic.Language.Annotations.UniversalPosTag.explicit operator Axiotypic.Language.Annotations.UniversalPosTag(Axiotypic.AsciiString value) -> Axiotypic.Language.Annotations.UniversalPosTag
+static Axiotypic.Language.Annotations.UniversalPosTag.FromValue(Axiotypic.AsciiString value) -> Axiotypic.Language.Annotations.UniversalPosTag
+static Axiotypic.Language.Annotations.UniversalPosTag.implicit operator Axiotypic.AsciiString(Axiotypic.Language.Annotations.UniversalPosTag value) -> Axiotypic.AsciiString
+static Axiotypic.Language.Annotations.UniversalPosTag.IsValidValue(Axiotypic.AsciiString value) -> bool
+static Axiotypic.Language.Annotations.UniversalPosTag.TryFromValue(Axiotypic.AsciiString value, out Axiotypic.Language.Annotations.UniversalPosTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalRelationTag.explicit operator Axiotypic.Language.Annotations.UniversalRelationTag(Axiotypic.AsciiString value) -> Axiotypic.Language.Annotations.UniversalRelationTag
+static Axiotypic.Language.Annotations.UniversalRelationTag.FromValue(Axiotypic.AsciiString value) -> Axiotypic.Language.Annotations.UniversalRelationTag
+static Axiotypic.Language.Annotations.UniversalRelationTag.implicit operator Axiotypic.AsciiString(Axiotypic.Language.Annotations.UniversalRelationTag value) -> Axiotypic.AsciiString
+static Axiotypic.Language.Annotations.UniversalRelationTag.IsValidValue(Axiotypic.AsciiString value) -> bool
+static Axiotypic.Language.Annotations.UniversalRelationTag.TryFromValue(Axiotypic.AsciiString value, out Axiotypic.Language.Annotations.UniversalRelationTag result) -> bool

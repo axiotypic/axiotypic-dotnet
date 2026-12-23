@@ -4,8 +4,8 @@
 using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
-using Axiotypic.Values.Primitives.Hashing;
-using Axiotypic.Values.Primitives.Runtime.Helpers;
+using Axiotypic.Hashing;
+using Axiotypic.Runtime.Helpers;
 
 namespace Axiotypic.Language.Annotations;
 

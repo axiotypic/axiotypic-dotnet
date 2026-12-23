@@ -73,7 +73,7 @@ public sealed class PackageFamiliesTests : IDisposable
     public void FindsTheFamiliesThatMeasurementsBuildsFrom()
     {
         Assert.Equal(
-            ["collections", "numerics", "values"],
+            ["collections", "core", "numerics", "values"],
             PackageFamilies.FindDependencies(TemporaryDirectory.Source, "measurements"));
     }
 

@@ -17,7 +17,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../../collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
-    <ProjectReference Include="../Axiotypic.Numerics.Ranges/Axiotypic.Numerics.Ranges.csproj" />
+    <ProjectReference Include="../../../core/src/Axiotypic.Core/Axiotypic.Core.csproj" />
     <!-- Learning, Modeling, Regression and Bayesian share the reader and writer of saved files. -->
     <InternalsVisibleTo Include="Axiotypic.Bayesian" />
     <InternalsVisibleTo Include="Axiotypic.Learning" />
@@ -27,6 +27,11 @@
     <InternalsVisibleTo Include="Axiotypic.Numerics.GaussianProcesses" />
     <InternalsVisibleTo Include="Axiotypic.Numerics.Regression" />
     <InternalsVisibleTo Include="Axiotypic.Numerics.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Internal helpers that Core also compiles for DateTime64. -->
+    <Compile Include="../../../core/src/Axiotypic.Core/INumberConversion.cs" Link="INumberConversion.cs" />
+    <Compile Include="../../../core/src/Axiotypic.Core/Text/Json/Utf8JsonNumberReader.cs" Link="Serialization/Utf8JsonNumberReader.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Update="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />

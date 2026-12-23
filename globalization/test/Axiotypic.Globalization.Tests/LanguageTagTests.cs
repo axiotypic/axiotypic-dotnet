@@ -3,8 +3,7 @@
 
 using System.Text;
 using System.Text.Json;
-using Axiotypic.Values.Primitives;
-using Axiotypic.Values.Primitives.Hashing;
+using Axiotypic.Hashing;
 
 namespace Axiotypic.Globalization.Tests;
 

@@ -31,7 +31,7 @@ public class NaScalarsNaIntNumberTests
         Assert.Equal(T.MaxValue - T.One, (T)NaScalarsMath.MaxValue<NaInt<T>>());
         Assert.Equal(T.MinValue, (T)NaScalarsMath.MinValue<NaInt<T>>());
         Assert.True(NaScalarsMath.Na<NaInt<T>, T>().IsNa);
-        Assert.Equal(one, (T)NaScalarsMath.FromValue<NaInt<T>, T>(one));
+        Assert.Equal(one, (T)NaScalarsConvert.FromValue<NaInt<T>, T>(one));
         Assert.Equal(one, NaScalarsMath.ValueOf<NaInt<T>, T>(one));
         Assert.Equal(NaScalarsMath.GetByteCount(one), NaScalarsMath.GetByteCount<NaInt<T>>(one));
         Assert.Equal(NaScalarsMath.GetByteCount(one), NaScalarsMath.GetByteCount(NaInt<T>.Na));
