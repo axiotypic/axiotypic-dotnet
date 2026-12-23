@@ -7,8 +7,13 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// Aggregates chronologically ordered observations into calendar periods.
-/// Weekly periods start on Sunday. Periods without observations are omitted.
+/// Weekly periods start on Sunday. Periods without observations are omitted, unless
+/// <see cref="ResamplingOptions.EmptyPeriods"/> says otherwise.
 /// </summary>
+/// <remarks>
+/// When periods are omitted, the row before another can be from more than one period earlier. With values in January,
+/// February and April, a lag of one row compares April with February. Ask for every period before you compare rows.
+/// </remarks>
 public static class Resampler
 {
     /// <summary>The series name assigned to the period column of the resampled data frame ("period").</summary>
@@ -16,6 +21,14 @@ public static class Resampler
 
     /// <summary>The series name assigned to the value column of the resampled data frame ("value").</summary>
     public const string ValueSeriesName = "value";
+
+    /// <summary>
+    /// The series name assigned to the completeness column of the resampled data frame ("complete"). The frame has this
+    /// column only when <see cref="ResamplingOptions.DataThrough"/> has a value.
+    /// </summary>
+    public const string CompleteSeriesName = "complete";
+
+    private static readonly ResamplingOptions s_defaults = new();
 
     /// <summary>
     /// Aggregates each UTC period of paired dates and values into one data frame row.
@@ -39,7 +52,36 @@ public static class Resampler
         ResamplingMethod method)
         where T : struct, INumber<T>
     {
-        return Resample(dates, values, static dto => dto.UtcTicks, static dto => dto, frequency, method);
+        return Resample(dates, values, frequency, method, s_defaults);
+    }
+
+    /// <summary>
+    /// Aggregates each UTC period of paired dates and values into one data frame row, with a choice of calendar.
+    /// </summary>
+    /// <param name="dates">Dates in chronological order, one per value.</param>
+    /// <param name="values">The values to resample, paired with dates by index.</param>
+    /// <param name="frequency">The frequency to resample the series to.</param>
+    /// <param name="method">The method to use for resampling the series.</param>
+    /// <param name="options">The start of the year, what to do with empty periods, and how far the data runs.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The first month of the year is outside 1 to 12.</exception>
+    /// <exception cref="NotSupportedException">The frequency, method or choice for empty periods is not a named one.</exception>
+    /// <exception cref="OverflowException">A period has no observations, its value should be missing, and
+    /// <typeparamref name="T"/> has no NaN or NA. Or a sum of decimals or the sum for an integer mean overflows, or a sum
+    /// reaches the value that marks NA.</exception>
+    /// <returns>The frame that the overload without options gives, with a <see cref="CompleteSeriesName"/> series of type
+    /// <see cref="ReadOnlySeries{Boolean}"/> as well if <see cref="ResamplingOptions.DataThrough"/> has a value.</returns>
+    /// <inheritdoc cref="Resample{T}(ReadOnlySpan{DateTimeOffset}, ReadOnlySpan{T}, ResamplingFrequency, ResamplingMethod)"/>
+    public static ReadOnlyDataFrame Resample<T>(
+        ReadOnlySpan<DateTimeOffset> dates,
+        ReadOnlySpan<T> values,
+        ResamplingFrequency frequency,
+        ResamplingMethod method,
+        ResamplingOptions options)
+        where T : struct, INumber<T>
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        return Resample(dates, values, static dto => dto.UtcTicks, static dto => dto, frequency, method, options);
     }
 
     /// <summary>
@@ -61,8 +103,43 @@ public static class Resampler
         ResamplingMethod method)
         where T : struct, INumber<T>
     {
+        return Resample(dates, values, frequency, method, s_defaults);
+    }
+
+    /// <summary>
+    /// Aggregates each UTC period of paired dates and values into one data frame row, with a choice of calendar.
+    /// </summary>
+    /// <param name="dates">Dates in chronological order, one per value.</param>
+    /// <param name="values">The values to resample, paired with dates by index.</param>
+    /// <param name="frequency">The frequency to resample the series to.</param>
+    /// <param name="method">The method to use for resampling the series.</param>
+    /// <param name="options">The start of the year, what to do with empty periods, and how far the data runs.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The first month of the year is outside 1 to 12.</exception>
+    /// <exception cref="NotSupportedException">The frequency, method or choice for empty periods is not a named one.</exception>
+    /// <exception cref="OverflowException">A period has no observations, its value should be missing, and
+    /// <typeparamref name="T"/> has no NaN or NA. Or a sum of decimals or the sum for an integer mean overflows, or a sum
+    /// reaches the value that marks NA.</exception>
+    /// <returns>The frame that the overload without options gives, with a <see cref="CompleteSeriesName"/> series of type
+    /// <see cref="ReadOnlySeries{Boolean}"/> as well if <see cref="ResamplingOptions.DataThrough"/> has a value.</returns>
+    /// <inheritdoc cref="Resample{T}(ReadOnlySpan{DateTime64}, ReadOnlySpan{T}, ResamplingFrequency, ResamplingMethod)"/>
+    public static ReadOnlyDataFrame Resample<T>(
+        ReadOnlySpan<DateTime64> dates,
+        ReadOnlySpan<T> values,
+        ResamplingFrequency frequency,
+        ResamplingMethod method,
+        ResamplingOptions options)
+        where T : struct, INumber<T>
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
         return Resample(
-            dates, values, static date => date.ToDateTimeOffset().UtcTicks, DateTime64.FromDateTimeOffset, frequency, method);
+            dates,
+            values,
+            static date => date.ToDateTimeOffset().UtcTicks,
+            DateTime64.FromDateTimeOffset,
+            frequency,
+            method,
+            options);
     }
 
     /// <summary>
@@ -85,7 +162,36 @@ public static class Resampler
         ResamplingMethod method)
         where T : struct, INumber<T>
     {
-        return Resample(dates, values, static dt => dt.Ticks, static dto => dto.Date, frequency, method);
+        return Resample(dates, values, frequency, method, s_defaults);
+    }
+
+    /// <summary>
+    /// Aggregates each wall-clock period of paired dates and values into one data frame row, with a choice of calendar.
+    /// </summary>
+    /// <param name="dates">Dates in chronological order, one per value.</param>
+    /// <param name="values">The values to resample, paired with dates by index.</param>
+    /// <param name="frequency">The frequency to resample the series to.</param>
+    /// <param name="method">The method to use for resampling the series.</param>
+    /// <param name="options">The start of the year, what to do with empty periods, and how far the data runs.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The first month of the year is outside 1 to 12.</exception>
+    /// <exception cref="NotSupportedException">The frequency, method or choice for empty periods is not a named one.</exception>
+    /// <exception cref="OverflowException">A period has no observations, its value should be missing, and
+    /// <typeparamref name="T"/> has no NaN or NA. Or a sum of decimals or the sum for an integer mean overflows, or a sum
+    /// reaches the value that marks NA.</exception>
+    /// <returns>The frame that the overload without options gives, with a <see cref="CompleteSeriesName"/> series of type
+    /// <see cref="ReadOnlySeries{Boolean}"/> as well if <see cref="ResamplingOptions.DataThrough"/> has a value.</returns>
+    /// <inheritdoc cref="Resample{T}(ReadOnlySpan{DateTime}, ReadOnlySpan{T}, ResamplingFrequency, ResamplingMethod)"/>
+    public static ReadOnlyDataFrame Resample<T>(
+        ReadOnlySpan<DateTime> dates,
+        ReadOnlySpan<T> values,
+        ResamplingFrequency frequency,
+        ResamplingMethod method,
+        ResamplingOptions options)
+        where T : struct, INumber<T>
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        return Resample(dates, values, static dt => dt.Ticks, static dto => dto.Date, frequency, method, options);
     }
 
     private static ReadOnlyDataFrame Resample<TDate, TValue>(
@@ -94,7 +200,8 @@ public static class Resampler
         Func<TDate, long> toTicks,
         Func<DateTimeOffset, TDate> fromDto,
         ResamplingFrequency frequency,
-        ResamplingMethod method)
+        ResamplingMethod method,
+        ResamplingOptions options)
         where TValue : struct, INumber<TValue>
         where TDate : IEquatable<TDate>
     {
@@ -116,15 +223,24 @@ public static class Resampler
             throw new NotSupportedException($"Unsupported method: {method}");
         }
 
+        ResamplingOptions.Validate(options);
+
         List<TDate> periods = [];
         List<TValue> resampledValues = [];
+        List<bool> complete = [];
 
+        // The tick after the last day that the data covers. A period is complete if it ends by then.
+        var dataEnd = options.DataThrough is { } day ? (day.DayNumber + 1) * TimeSpan.TicksPerDay : 0;
         var next = 0;
         var ticks = dates.IsEmpty ? 0 : toTicks(dates[0]);
+        var nextPeriod = ticks;
+
         while (next < dates.Length)
         {
             var start = next;
-            var (periodStart, periodEnd) = GetPeriod(ticks, frequency);
+            var period = GetPeriod(ticks, frequency, options.FirstMonthOfYear);
+            AddEmptyPeriods(period.Start);
+
             while (++next < dates.Length)
             {
                 var previous = ticks;
@@ -134,7 +250,7 @@ public static class Resampler
                     throw new ArgumentException("Dates must be in chronological order.", nameof(dates));
                 }
 
-                if (ticks >= periodEnd)
+                if (ticks >= period.End)
                 {
                     break;
                 }
@@ -142,7 +258,7 @@ public static class Resampler
 
             var span = values[start..next];
 
-            var result = method switch
+            Add(period, method switch
             {
                 ResamplingMethod.Mean => SpanPrimitives.Mean(span),
                 ResamplingMethod.Min => ElementwiseKernels.Min(span),
@@ -151,35 +267,89 @@ public static class Resampler
                 ResamplingMethod.Last => span[^1],
                 ResamplingMethod.Sum => ElementwiseKernels.Sum(span),
                 _ => throw new NotSupportedException($"Unsupported method: {method}"),
-            };
+            });
+        }
 
-            periods.Add(fromDto(periodStart));
-            resampledValues.Add(result);
+        if (!dates.IsEmpty)
+        {
+            AddEmptyPeriods(dataEnd);
         }
 
         var dateSeries = Series.Create(periods.ToArray(), PeriodSeriesName);
         var valueSeries = Series.Create(resampledValues.ToArray(), ValueSeriesName);
 
-        return ReadOnlyDataFrame.Create([dateSeries, valueSeries]);
+        return options.DataThrough is null
+            ? ReadOnlyDataFrame.Create([dateSeries, valueSeries])
+            : ReadOnlyDataFrame.Create([dateSeries, valueSeries, Series.Create(complete.ToArray(), CompleteSeriesName)]);
+
+        // Adds the periods that start before a time and after the last period added.
+        void AddEmptyPeriods(long end)
+        {
+            while (options.EmptyPeriods != EmptyPeriods.Omit && nextPeriod < end)
+            {
+                var period = GetPeriod(nextPeriod, frequency, options.FirstMonthOfYear);
+                Add(period, options.EmptyPeriods == EmptyPeriods.Zero
+                    ? TValue.Zero
+                    : NumericsNumberHelper.GetMissing<TValue>($"The period that starts on {DateOnly.FromDateTime(new DateTime(period.Start)):O}"));
+            }
+        }
+
+        void Add((long Start, long End) period, TValue value)
+        {
+            periods.Add(fromDto(new DateTimeOffset(period.Start, TimeSpan.Zero)));
+            resampledValues.Add(value);
+            complete.Add(period.End <= dataEnd);
+            nextPeriod = period.End;
+        }
     }
 
-    /// <summary>Gets the start of the period that holds a time, and the ticks at which the next period starts.</summary>
-    /// <remarks>The end is in ticks because the last period ends after the last date that can be represented.</remarks>
-    private static (DateTimeOffset Start, long End) GetPeriod(long ticks, ResamplingFrequency frequency)
+    /// <summary>Gets the ticks at which the period that holds a time starts, and at which the next one starts.</summary>
+    /// <remarks>The last period can end after the last date that can be represented.</remarks>
+    private static (long Start, long End) GetPeriod(long ticks, ResamplingFrequency frequency, int firstMonthOfYear)
     {
         var day = new DateTime(ticks).Date;
-        var (start, days) = frequency switch
+
+        return frequency switch
         {
-            ResamplingFrequency.Daily => (day.Ticks, 1),
-            ResamplingFrequency.Weekly => (day.Ticks - ((int)day.DayOfWeek * TimeSpan.TicksPerDay), 7),
-            ResamplingFrequency.Monthly =>
-                (new DateTime(day.Year, day.Month, 1).Ticks, DateTime.DaysInMonth(day.Year, day.Month)),
-            ResamplingFrequency.Yearly =>
-                (new DateTime(day.Year, 1, 1).Ticks, DateTime.IsLeapYear(day.Year) ? 366 : 365),
+            ResamplingFrequency.Daily => (day.Ticks, day.Ticks + TimeSpan.TicksPerDay),
+            ResamplingFrequency.Weekly => GetWeek(day),
+            ResamplingFrequency.Monthly => GetMonths(day, 1, firstMonthOfYear),
+            ResamplingFrequency.Quarterly => GetMonths(day, 3, firstMonthOfYear),
+            ResamplingFrequency.Yearly => GetMonths(day, 12, firstMonthOfYear),
             _ => throw new NotSupportedException($"Unsupported frequency: {frequency}"),
         };
+    }
+
+    private static (long Start, long End) GetWeek(DateTime day)
+    {
+        var start = day.Ticks - ((int)day.DayOfWeek * TimeSpan.TicksPerDay);
 
         // The first week starts before the first date that can be represented.
-        return (new DateTimeOffset(Math.Max(start, 0), TimeSpan.Zero), start + (days * TimeSpan.TicksPerDay));
+        return (Math.Max(start, 0), start + (7 * TimeSpan.TicksPerDay));
+    }
+
+    private static (long Start, long End) GetMonths(DateTime day, int count, int firstMonthOfYear)
+    {
+        // Months are counted from January of the year 0. Adding a year keeps the remainder positive.
+        var month = (day.Year * 12) + day.Month - 1;
+        var start = month - ((month - (firstMonthOfYear - 1) + 12) % count);
+
+        return (GetMonthTicks(start), GetMonthTicks(start + count));
+    }
+
+    /// <summary>Gets the ticks at which a month starts, or zero for a month in the year 0.</summary>
+    private static long GetMonthTicks(int month)
+    {
+        const int MonthsInCycle = 400 * 12;
+        const long TicksInCycle = 146_097 * TimeSpan.TicksPerDay;
+
+        return month switch
+        {
+            < 12 => 0,
+
+            // The last year or quarter can end after the last date. The calendar repeats every 400 years.
+            >= 10_000 * 12 => GetMonthTicks(month - MonthsInCycle) + TicksInCycle,
+            _ => new DateTime(month / 12, (month % 12) + 1, 1).Ticks,
+        };
     }
 }
