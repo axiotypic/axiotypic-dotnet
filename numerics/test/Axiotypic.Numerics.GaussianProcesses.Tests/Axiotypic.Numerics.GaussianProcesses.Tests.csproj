@@ -5,5 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.Numerics.GaussianProcesses/Axiotypic.Numerics.GaussianProcesses.csproj" />
+    <Compile Include="../Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
+    <Content Include="../Axiotypic.Numerics.Tests/ReferenceValues/hilbert_basis.json"
+             Link="ReferenceValues/hilbert_basis.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
