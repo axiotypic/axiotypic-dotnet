@@ -148,6 +148,53 @@ public class PixelImageTests
             new(30, 30));
     }
 
+    [Theory]
+    [InlineData(LineJoin.Miter)]
+    [InlineData(LineJoin.Bevel)]
+    [InlineData(LineJoin.Round)]
+    public void ACornerThatDoesNotTurnChangesNothing(LineJoin join)
+    {
+        var pen = new Pen(Colors.Black, 2) { Join = join };
+        foreach (var scale in s_scales)
+        {
+            // Put the extra corner on a column of the points that the renderer tests. The page is much taller than the line.
+            var middle = 20 + (0.5 / PixelImage.PointsAcross / scale);
+            AssertSame([new(10, 10), new(middle, 10), new(40, 10), new(40, 50)], [new(10, 10), new(40, 10), new(40, 50)]);
+            AssertSame([new(10, 10), new(middle, middle), new(40, 40)], [new(10, 10), new(40, 40)]);
+
+            void AssertSame(PointD[] withCorner, PointD[] without)
+            {
+                var first = PixelImage.Render(Build(builder => builder.DrawPolyline(withCorner, pen)), scale);
+                var second = PixelImage.Render(Build(builder => builder.DrawPolyline(without, pen)), scale);
+                for (var i = 0; i < first.Width * first.Height; i++)
+                {
+                    var (y, x) = Math.DivRem(i, first.Width);
+                    Assert.True(first[x, y] == second[x, y], $"{first[x, y]} and {second[x, y]} at {x}, {y}");
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(LineJoin.Miter)]
+    [InlineData(LineJoin.Bevel)]
+    public void PointsThatDifferOnlyByRoundingAreOneCorner(LineJoin join)
+    {
+        // The last point misses the first by about 1e-15.
+        var points = Enumerable.Range(0, 4).Select(i =>
+        {
+            var (sin, cos) = Math.SinCos(i * 2 * Math.PI / 3);
+            return new PointD(15 * cos, 15 * sin);
+        }).ToArray();
+        var pen = new Pen(Colors.Black, 8) { Join = join };
+        Assert.NotEqual(points[0], points[3]);
+
+        // Every sample point of the two shapes agrees, so the areas are the same number.
+        Assert.Equal(
+            Measure(builder => builder.DrawSymbols(Closed(points[..3]), [new(40, 30)], default, pen)),
+            Measure(builder => builder.DrawSymbols(Closed(points), [new(40, 30)], default, pen)));
+    }
+
     [Fact]
     public void DashesFollowTheirPattern()
     {
@@ -189,6 +236,50 @@ public class PixelImageTests
             builder.DrawLine(
                 new(5, 30), new(45, 30), new(Colors.Black, 4) { Dashes = [.. dashes], DashPhase = phase });
         }
+    }
+
+    [Fact]
+    public void APatternStopsAtTheEndOfItsLine()
+    {
+        var pen = new Pen(Colors.Black, 4) { Cap = LineCap.Round, Dashes = [6, 4] };
+        var cap = Math.PI * 4;
+
+        // The line ends with a gap. At some angles, rounding puts the end of the gap just before the end of the line.
+        for (var i = 1; i <= 12; i++)
+        {
+            var (sin, cos) = Math.SinCos(i * 0.13);
+            AssertArea(builder => builder.DrawLine(new(10, 10), new(10 + (30 * cos), 10 + (30 * sin)), pen), 3 * (24 + cap));
+        }
+
+        // The fourth dot would start where the line ends, so it is not part of the line.
+        AssertArea(
+            builder => builder.DrawLine(
+                new(10, 30), new(40, 30), new(Colors.Black, 4) { Cap = LineCap.Round, Dashes = [0, 10] }),
+            3 * cap);
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(3, true)]
+    [InlineData(4, false)]
+    [InlineData(5, false)]
+    [InlineData(-1, false)]
+    [InlineData(-5, true)]
+    public void ALineWithNoLengthShowsOnlyInADash(double phase, bool isShown)
+    {
+        var pen = new Pen(Colors.Black, 4) { Cap = LineCap.Round, Dashes = [4, 4], DashPhase = phase };
+
+        AssertArea(builder => builder.DrawLine(new(20, 20), new(20, 20), pen), isShown ? Math.PI * 4 : 0);
+    }
+
+    [Fact]
+    public void APatternTooSmallToFollowIsRejected()
+    {
+        // Adding 1e-17 to 10 changes nothing, so stepping through this pattern would never end.
+        var pen = new Pen(Colors.Black, 4) { Dashes = [1e-17, 1e-17] };
+        var picture = Build(builder => builder.DrawLine(new(10, 30), new(40, 30), pen));
+
+        Assert.Throws<InvalidOperationException>(() => PixelImage.Render(picture, 1));
     }
 
     [Fact]

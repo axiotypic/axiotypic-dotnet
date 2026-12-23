@@ -25,7 +25,9 @@ internal abstract class PixelShape
     internal abstract bool Covers(PointD point);
 
     /// <summary>Turns every contour into straight lines.</summary>
-    private static List<Contour> Flatten(Path2D path)
+    /// <param name="path">The path.</param>
+    /// <param name="sliver">The distance up to which two neighboring points count as one.</param>
+    private static List<Contour> Flatten(Path2D path, double sliver)
     {
         var contours = new List<Contour>();
         var points = path.Points;
@@ -34,7 +36,7 @@ internal abstract class PixelShape
             switch (command)
             {
                 case PathCommand.Move:
-                    contours.Add(new(points[0]));
+                    contours.Add(new(points[0], sliver));
                     points = points[1..];
                     break;
                 case PathCommand.Line:
@@ -76,6 +78,29 @@ internal abstract class PixelShape
         }
     }
 
+    /// <summary>Counts the edges of a polygon that cross a line from a point to the right.</summary>
+    /// <returns>The number that cross it, and the number that go down minus the number that go up.</returns>
+    private static (int Crossings, int Turns) CountCrossings(PointD[] polygon, PointD point)
+    {
+        var (crossings, turns) = (0, 0);
+        var from = polygon[^1];
+        foreach (var to in polygon)
+        {
+            // Read every edge from its smaller Y, so that two polygons with a common edge leave no gap there.
+            var (upper, lower) = from.Y < to.Y ? (from, to) : (to, from);
+            if (upper.Y <= point.Y && point.Y < lower.Y
+                && upper.X + ((point.Y - upper.Y) / (lower.Y - upper.Y) * (lower.X - upper.X)) > point.X)
+            {
+                crossings++;
+                turns += from.Y < to.Y ? 1 : -1;
+            }
+
+            from = to;
+        }
+
+        return (crossings, turns);
+    }
+
     private static RectD? Around(IEnumerable<PointD> points)
     {
         var all = points.ToArray();
@@ -86,8 +111,8 @@ internal abstract class PixelShape
                 new(all.Max(point => point.X), all.Max(point => point.Y)));
     }
 
-    /// <summary>One contour as straight lines. No two neighboring points are the same.</summary>
-    private sealed class Contour(PointD start)
+    /// <summary>One contour as straight lines. No two neighboring points are within a sliver of each other.</summary>
+    private sealed class Contour(PointD start, double sliver)
     {
         internal List<PointD> Points { get; } = [start];
 
@@ -100,7 +125,7 @@ internal abstract class PixelShape
 
         internal void Add(PointD point, bool isCorner)
         {
-            if (point == End)
+            if ((point - End).Length <= sliver)
             {
                 Corners[^1] |= isCorner;
                 return;
@@ -113,7 +138,7 @@ internal abstract class PixelShape
         internal void Close()
         {
             IsClosed = true;
-            if (Points.Count > 1 && End == Points[0])
+            while (Points.Count > 1 && (End - Points[0]).Length <= sliver)
             {
                 Points.RemoveAt(Points.Count - 1);
                 Corners.RemoveAt(Corners.Count - 1);
@@ -123,66 +148,63 @@ internal abstract class PixelShape
 
     private sealed class FillShape : PixelShape
     {
-        private readonly List<Contour> _contours;
+        private readonly PointD[][] _contours;
         private readonly FillRule _rule;
 
         internal FillShape(Path2D path)
         {
-            _contours = Flatten(path);
+            _contours = [.. Flatten(path, sliver: 0).Select(contour => contour.Points.ToArray())];
             _rule = path.FillRule;
-            Bounds = Around(_contours.SelectMany(contour => contour.Points));
+            Bounds = Around(_contours.SelectMany(points => points));
         }
 
         internal override RectD? Bounds { get; }
 
         internal override bool Covers(PointD point)
         {
-            // Count the edges that cross a line from the point to the right. The two rules differ only in the end.
-            var (total, crossings) = (0, 0);
+            var (crossings, turns) = (0, 0);
             foreach (var contour in _contours)
             {
-                var from = contour.End;
-                foreach (var to in contour.Points)
-                {
-                    if (from.Y <= point.Y != to.Y <= point.Y
-                        && from.X + ((point.Y - from.Y) / (to.Y - from.Y) * (to.X - from.X)) > point.X)
-                    {
-                        total += to.Y > from.Y ? 1 : -1;
-                        crossings++;
-                    }
-
-                    from = to;
-                }
+                var one = CountCrossings(contour, point);
+                crossings += one.Crossings;
+                turns += one.Turns;
             }
 
-            return _rule == FillRule.EvenOdd ? crossings % 2 == 1 : total != 0;
+            return _rule == FillRule.EvenOdd ? crossings % 2 == 1 : turns != 0;
         }
     }
 
     /// <summary>A stroke as a set of convex polygons, which can overlap.</summary>
     private sealed class StrokeShape : PixelShape
     {
+        // A pattern that repeats more often than this in one contour takes too long to draw, or never ends.
+        private const int MostRepeats = 10_000;
+
         private readonly List<PointD[]> _polygons = [];
         private readonly Pen _pen;
         private readonly double _half;
+
+        // Lengths up to this are rounding errors. It is far too small to see.
+        private readonly double _sliver;
 
         internal StrokeShape(Path2D path, Pen pen)
         {
             _pen = pen;
             _half = pen.Width / 2;
-            foreach (var contour in Flatten(path))
+            _sliver = pen.Width * 1e-6;
+            foreach (var contour in Flatten(path, _sliver))
             {
-                if (contour.Points.Count == 1)
+                if (!pen.Dashes.IsEmpty)
+                {
+                    AddDashes(contour);
+                }
+                else if (contour.Points.Count == 1)
                 {
                     AddDot(contour.Points[0], new(1, 0));
                 }
-                else if (pen.Dashes.IsEmpty)
-                {
-                    AddLine(contour.Points, contour.Corners, contour.IsClosed);
-                }
                 else
                 {
-                    AddDashes(contour);
+                    AddLine(contour.Points, contour.Corners, contour.IsClosed);
                 }
             }
 
@@ -193,25 +215,8 @@ internal abstract class PixelShape
 
         internal override bool Covers(PointD point)
         {
-            return _polygons.Exists(polygon => IsInside(polygon, point));
-        }
-
-        /// <summary>Finds whether a point is on the same side of every edge of a convex polygon.</summary>
-        private static bool IsInside(PointD[] polygon, PointD point)
-        {
-            var (left, right) = (false, false);
-            for (var i = 0; i < polygon.Length; i++)
-            {
-                var side = Cross(polygon[(i + 1) % polygon.Length] - polygon[i], point - polygon[i]);
-                left |= side < 0;
-                right |= side > 0;
-                if (left && right)
-                {
-                    return false;
-                }
-            }
-
-            return true;
+            // A polygon with no area covers nothing, such as the join of two lines that go straight on.
+            return _polygons.Exists(polygon => CountCrossings(polygon, point).Turns != 0);
         }
 
         private static double Cross(VectorD a, VectorD b)
@@ -254,7 +259,9 @@ internal abstract class PixelShape
         private void AddBar(PointD start, PointD end, VectorD direction)
         {
             var across = Across(direction);
-            _polygons.Add([start + across, end + across, end - across, start - across]);
+
+            // The joins and caps have corners at the start and end, so the bar has them too. See CountCrossings.
+            _polygons.Add([start + across, end + across, end, end - across, start - across, start]);
         }
 
         private void AddJoin(PointD corner, VectorD before, VectorD after, bool isCorner)
@@ -312,36 +319,58 @@ internal abstract class PixelShape
         {
             // An odd pattern repeats after two rounds, because dashes and gaps change places.
             var pattern = _pen.Dashes.Length % 2 == 0 ? _pen.Dashes : [.. _pen.Dashes, .. _pen.Dashes];
-            var left = _pen.DashPhase % pattern.Sum();
-            left += left < 0 ? pattern.Sum() : 0;
+            var total = pattern.Sum();
+            var left = _pen.DashPhase % total;
+            left += left < 0 ? total : 0;
             var index = 0;
-            while (left > 0 && left >= pattern[index])
+            while (left > _sliver && left >= pattern[index] - _sliver)
             {
                 left -= pattern[index];
                 index = (index + 1) % pattern.Length;
             }
 
-            left = pattern[index] - left;
+            left = pattern[index] - Math.Max(left, 0);
             var startsWithDash = index % 2 == 0;
+            var count = contour.Points.Count;
+            if (count == 1)
+            {
+                if (startsWithDash)
+                {
+                    AddDot(contour.Points[0], new(1, 0));
+                }
+
+                return;
+            }
+
+            var sides = contour.IsClosed ? count : count - 1;
+            var around = Enumerable.Range(0, sides).Sum(i => (contour.Points[(i + 1) % count] - contour.Points[i]).Length);
+            if (around / total > MostRepeats)
+            {
+                throw new InvalidOperationException($"The dashes repeat more than {MostRepeats} times in one contour.");
+            }
+
             var dashes = new List<(List<PointD> Points, List<bool> Corners, VectorD End)>();
             var dash = new List<PointD> { contour.Points[0] };
             var corners = new List<bool> { true };
-            var count = contour.Points.Count;
             var direction = new VectorD(1, 0);
-            for (var i = 0; i < (contour.IsClosed ? count : count - 1); i++)
+            for (var i = 0; i < sides; i++)
             {
-                var (at, end) = (contour.Points[i], contour.Points[(i + 1) % count]);
-                direction = Direction(at, end);
-                while ((end - at).Length is var rest && left <= rest)
+                var (start, end) = (contour.Points[i], contour.Points[(i + 1) % count]);
+                var length = (end - start).Length;
+                var done = 0.0;
+                direction = Direction(start, end);
+                while (done < length && left <= length - done + _sliver)
                 {
-                    at += direction * left;
+                    // Rounding can put the end of a dash or gap just before or after the end of the line.
+                    done = left < length - done - _sliver ? done + left : length;
+                    var at = done < length ? start + (direction * done) : end;
                     EndDash(at);
                     index = (index + 1) % pattern.Length;
                     left = pattern[index];
                     (dash, corners) = ([at], [true]);
                 }
 
-                left -= (end - at).Length;
+                left -= length - done;
                 Extend(end, contour.Corners[(i + 1) % count]);
             }
 
