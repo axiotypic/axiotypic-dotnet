@@ -141,9 +141,11 @@ which now accompany the original-scale diagnostics.
    as the original.
 
    LOO needs a response family. `Family` in Modeling has only Gaussian, binomial and Poisson, and
-   `PointwiseLogLikelihood.Family` always returns one of them. Settle how to describe beta-binomial data and a
-   caller's distribution before Bayesian is published. If the answer changes `Family`, make that change before
-   Modeling is published, which comes first.
+   `PointwiseLogLikelihood.Family` always returns one of them. `Family` stays as it is, as
+   [decided](https://github.com/axiotypic/axiotypic-dotnet/issues/49) on 23 December 2026, so that Modeling can be
+   published. Bayesian describes beta-binomial data and a caller's distribution itself. Change what
+   `PointwiseLogLikelihood` returns before Bayesian is published. `ModelComparison` refuses models whose families
+   differ, but a binomial and a beta-binomial model of the same counts can be compared.
 4. **Starting points.** Every chain starts at zero unless the caller passes `initialPositions`, and sampling stops
    if the density or its gradient is not finite there. R-hat can say more when the chains start apart. NetMC draws
    each coordinate between −2 and 2, and tries up to 100 points. A new default changes the draws for every seed, so
@@ -265,7 +267,7 @@ bayesian/
 - Keep reference generators and their versions with the fixtures. Run the .NET tests without Python or R.
   Compare scalar regression against `LinearRegression.Fit`. Use certified results, analytic examples and
   external reference cases alongside cross-package checks. Set numerical tolerances before observing results.
-  The [validation proposal](numerical-validation.md) lists the datasets and reference software to add.
+  The [validation plan](numerical-validation.md) lists the datasets and reference software to add.
 - Run the [build and tests](../README.md#build-and-test) in Release for the solution and affected family filters.
   Validate the public examples against the packed libraries. Keep tests and benchmarks out of the packages.
 - Measure time and allocations before and after each numerical change with the

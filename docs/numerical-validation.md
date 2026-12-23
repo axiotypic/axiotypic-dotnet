@@ -1,8 +1,8 @@
 # Validating numerics and statistical models
 
-This proposal adds independent evidence that Numerics, Regression and Bayesian give correct results.
-It names the datasets and reference software to use, puts them in order and says when each part is done.
-[Part 1](#1-simulation-based-calibration) is implemented. The other parts are not.
+**Accepted on 23 December 2026.** This plan adds independent evidence that Numerics, Regression and Bayesian give
+correct results. It names the datasets and reference software to use, puts them in order and says when each part is
+done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issues/37) shows which parts are done.
 
 ## What the tests cover today
 
@@ -182,8 +182,8 @@ The harder sets share up to 14 leading digits, so rounding the data to `double` 
 recover. Report the number of correct digits and set the threshold for each dataset from that limit.
 Start the chains for the MCMC datasets at the sample mean,
 [not at the default of zero](#the-mean-loses-digits-at-large-offsets).
-Confirm the certified quantities on each dataset's own page. This proposal checked one page in each of the last
-two groups.
+Confirm the certified quantities on each dataset's own page. We checked one page in each of the last two
+groups.
 
 **Done when** `least_squares.py` or a sibling script writes the certified values, and all 26 datasets have a test.
 
@@ -248,7 +248,7 @@ More distribution tables and comparisons with Math.NET Numerics would add little
 
 This repository uses the MIT License, so settle the terms of each dataset before committing it.
 
-| Source | Terms found | Proposal |
+| Source | Terms found | What we do |
 | --- | --- | --- |
 | posteriordb | BSD 3-Clause for the repository. Some datasets can have other licenses. The entries above state none | Commit summaries and data with the notice, after checking each source |
 | SuiteSparse matrices | CC BY 4.0 | Commit with attribution |
@@ -258,4 +258,5 @@ This repository uses the MIT License, so settle the terms of each dataset before
 
 **Decision needed.** For classic regression and mixed-model data, either transcribe the values from the original
 publications and cite them, or have the scripts load the data from an installed R package and commit only the fitted
-results. The second option leaves the .NET tests without inputs, so this proposal recommends the first.
+results. The second option leaves the .NET tests without inputs, so this plan recommends the first. The
+[data issue](https://github.com/axiotypic/axiotypic-dotnet/issues/54) will record the answer.
