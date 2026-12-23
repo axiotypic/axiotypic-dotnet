@@ -89,6 +89,23 @@ public class MoneyTests
     }
 
     [Fact]
+    public void Sum_OfAListThatEnumeratesOtherValues_AddsThoseValues()
+    {
+        IEnumerable<Money> values = new ListOfPositives { Money.UsDollar(1m), Money.UsDollar(-3m) };
+
+        Assert.Equal(Money.UsDollar(1m), Money.Sum(values));
+        Assert.Equal(Money.UsDollar(1m), values.Sum(value => value));
+    }
+
+    private sealed class ListOfPositives : List<Money>, IEnumerable<Money>
+    {
+        IEnumerator<Money> IEnumerable<Money>.GetEnumerator()
+        {
+            return FindAll(value => value.Amount > 0).GetEnumerator();
+        }
+    }
+
+    [Fact]
     public void Sum_OfNull_Throws()
     {
         _ = Assert.Throws<ArgumentNullException>("values", () => Money.Sum(null!));

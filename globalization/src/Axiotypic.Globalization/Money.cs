@@ -355,10 +355,11 @@ public readonly struct Money
         ArgumentNullException.ThrowIfNull(values);
 
         // An enumerator can take three times as long, once a process has added up more than one type of collection.
+        // A type that derives from List<Money> can enumerate other values than it stores.
         return values switch
         {
             Money[] array => Sum(array.AsSpan()),
-            List<Money> list => Sum(CollectionsMarshal.AsSpan(list)),
+            List<Money> list when list.GetType() == typeof(List<Money>) => Sum(CollectionsMarshal.AsSpan(list)),
             _ => values.Sum(static value => value),
         };
     }
