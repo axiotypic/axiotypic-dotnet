@@ -5,7 +5,8 @@ and prediction on CPUs. The first implementation covers standardization, mean, o
 squares and ridge regression, K-fold validation and fixed-parameter exact Gaussian process (GP)
 regression. The [C#](../learning/test/Axiotypic.Learning.Tests) and
 [F#](../learning/test/Axiotypic.Learning.FSharp.Tests/LearningTests.fs) tests exercise the APIs.
-No Learning project is packable yet. Native scoring persistence, adapters and trainable GP parameters
+A fitted pipeline can be [saved and loaded](../learning/src/Axiotypic.Learning/README.md#save-and-load-a-pipeline).
+No Learning project is packable yet. Adapters and trainable GP parameters
 are future work. Publish ridge first, then GP regression in a [later release](#shipping-a-family).
 
 Build neural training on the [shared derivative checks](machine-learning-execution.md#sharing-derivatives).
@@ -142,10 +143,8 @@ stream IDs and test vectors in [the API review](machine-learning-api.md) before 
 
 ### Merge and release order
 
-1. **Before the first core release.** B + C + I need a versioned [native scoring format](machine-learning-execution.md#persistence).
-   Save a fitted standardized ridge pipeline in C# and reload it in a fresh F# process, then reverse
-   the languages. Check predictions, feature order and rejection of malformed files. Verify clean
-   package restores and refresh the CPU measurements in A.
+1. **Before the first core release.** B + C + I keep the [saved pipeline format](saved-files.md) and its
+   exchange tests between C# and F# working. Verify clean package restores and refresh the CPU measurements in A.
 2. **Parallel follow-ups.** D + I can check fixed GP means, latent and observation variances,
    joint covariances and log marginal likelihoods against independent fixtures before enabling
    the GP packages. H can test [ML.NET](machine-learning-execution.md#mlnet) cursor scoring and

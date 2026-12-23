@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
 
@@ -17,20 +18,19 @@ internal static class DenseData
         }
 
         buffer ??= new double[checked((int)features.Lengths[1])];
-        CopyStridedRow(features, row, buffer);
-        return buffer;
+        return ReadRow(features, row, buffer);
     }
 
-    internal static void CopyRow(in ReadOnlyTensorSpan<double> features, int row, Span<double> destination)
-    {
-        if (TryGetContiguousRow(features, row, out var values))
-        {
-            values.CopyTo(destination);
-            return;
-        }
+    // Copies only a strided row. Otherwise returns the row itself.
+    internal static ReadOnlySpan<double> ReadRow(in ReadOnlyTensorSpan<double> features, int row, Span<double> scratch) =>
+        TensorViews.ReadLane(features, [row, 0], 1, scratch);
 
-        CopyStridedRow(features, row, destination);
-    }
+    internal static void CopyRow(in ReadOnlyTensorSpan<double> features, int row, Span<double> destination) =>
+        ReadRow(features, row, destination).CopyTo(destination);
+
+    // Copies only a strided column. Otherwise returns the column itself.
+    internal static ReadOnlySpan<double> ReadColumn(in ReadOnlyTensorSpan<double> features, int column,
+        Span<double> scratch) => TensorViews.ReadLane(features, [0, column], 0, scratch);
 
     private static bool TryGetContiguousRow(in ReadOnlyTensorSpan<double> features, int row,
         out ReadOnlySpan<double> values)
@@ -40,38 +40,38 @@ internal static class DenseData
         return (width == 1 || features.Strides[1] == 1) && features.TryGetSpan([row, 0], width, out values);
     }
 
-    private static void CopyStridedRow(in ReadOnlyTensorSpan<double> features, int row, Span<double> destination)
+    // Checks a matrix to transform or predict from, and returns its row count. It can have no rows.
+    internal static int CheckWidth(in ReadOnlyTensorSpan<double> features, int width)
     {
-        for (var j = 0; j < destination.Length; j++)
-        {
-            destination[j] = features[row, j];
-        }
+        var (rows, columns) = Shape(features.Lengths, nameof(features));
+        return columns == width
+            ? rows : throw new ArgumentException($"Expected {width} features per row.", nameof(features));
     }
 
-    internal static (int Rows, int Columns) Shape(in ReadOnlyTensorSpan<double> features)
+    // Checks the lengths of a training matrix, which can have any element type.
+    internal static (int Rows, int Columns) TrainingShape(ReadOnlySpan<nint> features)
     {
-        if (features.Rank != 2 || features.Lengths[1] == 0)
-        {
-            throw new ArgumentException("Expected a matrix with at least one feature.", nameof(features));
-        }
-
-        return (checked((int)features.Lengths[0]), checked((int)features.Lengths[1]));
+        var shape = Shape(features, nameof(features));
+        return shape.Rows > 0
+            ? shape : throw new ArgumentException("Training requires at least one observation.", nameof(features));
     }
+
+    internal static (int Rows, int Columns) TrainingShape(ReadOnlySpan<nint> features, int targets)
+    {
+        var shape = TrainingShape(features);
+        return shape.Rows == targets
+            ? shape : throw new ArgumentException("Supply one target per observation.", nameof(targets));
+    }
+
+    private static (int Rows, int Columns) Shape(ReadOnlySpan<nint> lengths, string name) =>
+        lengths.Length == 2 && lengths[1] != 0
+            ? (checked((int)lengths[0]), checked((int)lengths[1]))
+            : throw new ArgumentException("Expected a matrix with at least one feature.", name);
 
     internal static (int Rows, int Columns) ValidateTraining(in ReadOnlyTensorSpan<double> features,
         ReadOnlySpan<double> targets)
     {
-        var shape = Shape(features);
-        if (shape.Rows == 0)
-        {
-            throw new ArgumentException("Training requires at least one observation.", nameof(features));
-        }
-
-        if (targets.Length != shape.Rows)
-        {
-            throw new ArgumentException("Supply one target per observation.", nameof(targets));
-        }
-
+        var shape = TrainingShape(features.Lengths, targets.Length);
         CheckFeatures(features);
         for (var i = 0; i < targets.Length; i++)
         {

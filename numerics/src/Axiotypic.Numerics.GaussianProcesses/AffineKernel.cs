@@ -49,6 +49,13 @@ internal sealed class AffineKernel : Kernel
         return representable;
     }
 
+    internal override bool TryGetExactAffineParameters(out ExactProductSum linearVariance,
+        out ExactProductSum constantVariance)
+    {
+        (linearVariance, constantVariance) = (_exactLinear, _exactConstant);
+        return true;
+    }
+
     internal override ExactProductSum ExactCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
         int weightPower = 0)
     {
@@ -57,7 +64,7 @@ internal sealed class AffineKernel : Kernel
             return _exactConstant;
         }
 
-        var sum = ExactDotProduct.Compute(x, y, CancellationToken.None);
+        var sum = ExactDotProduct.Compute(x, y);
         sum.Multiply(_exactLinear);
         sum.Add(_exactConstant);
         return sum;

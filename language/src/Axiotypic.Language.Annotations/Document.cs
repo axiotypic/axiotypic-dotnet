@@ -18,8 +18,9 @@ public record Document : IRepeatableHash64
     /// <summary>
     /// The optional identifier of the document.
     /// </summary>
+    /// <exception cref="ArgumentException">The identifier contains half of a surrogate pair.</exception>
     [JsonPropertyName("doc_id")]
-    public string? Id { get; init; }
+    public string? Id { get; init => field = SurrogatePairs.ThrowIfIncomplete(value); }
 
     /// <summary>
     /// The optional language of the document.

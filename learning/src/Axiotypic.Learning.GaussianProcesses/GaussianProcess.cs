@@ -92,59 +92,10 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
         var matrix = new double[checked(n * n)];
         Kernel.Symmetric(features, matrix);
         cancellationToken.ThrowIfCancellationRequested();
-        var pivotTolerance = 0.0;
-        for (var i = 0; i < n; i++)
-        {
-            var index = i * n + i;
-            matrix[index] += NoiseVariance;
-            if (NoiseVariance > 0 && matrix[index] >= double.MaxValue / 2)
-            {
-                // The prior can round to either side of the last finite noisy diagonal.
-                var diagonal = Kernel.ExactCovariance(features, i, features, i);
-                diagonal.AddProduct(NoiseVariance, 1);
-                matrix[index] = diagonal.GetSum();
-            }
-
-            if (!double.IsFinite(matrix[index]))
-            {
-                throw new OverflowException("The training covariance exceeded the range of double precision.");
-            }
-
-            // Every pivot can depend on the least precise entry in the training diagonal.
-            var tolerance = GaussianProcess.RelativeTolerance(n, matrix[index]);
-            if (tolerance >= 1)
-            {
-                throw new InvalidOperationException(
-                    $"The training variance at row {i} is too small to resolve. Rescale the covariance.");
-            }
-
-            pivotTolerance = Math.Max(pivotTolerance, tolerance);
-            // A distinct diagonal is insufficient. For example, 2^52 + 1 is exact but its
-            // square root rounds to 2^26, erasing the noise in the posterior variance.
-            if (NoiseVariance > 0 && NoiseVariance / matrix[index] <= tolerance)
-            {
-                throw new InvalidOperationException(
-                    $"The positive noise variance is too small relative to the training diagonal at row {i}. " +
-                    "Double precision cannot reliably resolve it during factorization.");
-            }
-        }
-
-        CholeskyFactorization factor;
-        int[] permutation;
-        GaussianProcessCondition condition;
-        try
-        {
-            (factor, permutation) = CholeskyFactorization.CreatePivoted<double>(new(matrix, [n, n]), pivotTolerance);
-            condition = GaussianProcessCondition.Check(matrix, factor, permutation, NoiseVariance,
-                pivotTolerance, cancellationToken);
-        }
-        catch (NumericsArgumentException error)
-        {
-            throw new InvalidOperationException(
-                "The training covariance including observation noise must be numerically positive definite.", error);
-        }
-
+        var tolerance = AddNoise(features, matrix, n);
+        var (factor, permutation, condition) = Factorize(matrix, n, tolerance, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
+
         // Keep the training rows and solved weights in factor order so future cross-covariances
         // need no permutation. The caller's feature and target buffers stay in their original order.
         var training = new double[checked(n * width)];
@@ -161,40 +112,107 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
             }
         }
 
-        var covariances = new TrainingCovariances(Kernel, training, n, width);
+        var system = new TrainingSystem(Kernel, NoiseVariance, training, width, factor);
         var weights = factor.SolveScaled(orderedTargets);
+        var (likelihood, halfQuadratic) = LogLikelihood(system, weights, orderedTargets, condition, matrix, permutation,
+            cancellationToken);
+        return new ExactGaussianProcessModel(width, system, weights, likelihood, condition, orderedTargets,
+            halfQuadratic);
+    }
+
+    // Adds the noise to the diagonal and returns the tolerance for the pivots.
+    private double AddNoise(in ReadOnlyTensorSpan<double> features, Span<double> matrix, int n)
+    {
+        var pivotTolerance = 0.0;
+        for (var i = 0; i < n; i++)
+        {
+            ref var variance = ref matrix[i * n + i];
+            variance += NoiseVariance;
+            if (NoiseVariance > 0 && variance >= double.MaxValue / 2)
+            {
+                // The prior can round to either side of the last finite noisy diagonal.
+                var diagonal = Kernel.ExactCovariance(features, i, features, i);
+                diagonal.AddProduct(NoiseVariance, 1);
+                variance = diagonal.GetSum();
+            }
+
+            if (!double.IsFinite(variance))
+            {
+                throw new OverflowException("The training covariance exceeded the range of double precision.");
+            }
+
+            // Every pivot can depend on the least precise entry in the training diagonal.
+            var tolerance = GaussianProcess.RelativeTolerance(n, variance);
+            if (tolerance >= 1)
+            {
+                throw new InvalidOperationException(
+                    $"The training variance at row {i} is too small to resolve. Rescale the covariance.");
+            }
+
+            pivotTolerance = Math.Max(pivotTolerance, tolerance);
+            // A distinct diagonal is insufficient. For example, 2^52 + 1 is exact but its
+            // square root rounds to 2^26, erasing the noise in the posterior variance.
+            if (NoiseVariance > 0 && NoiseVariance / variance <= tolerance)
+            {
+                throw new InvalidOperationException(
+                    $"The positive noise variance is too small relative to the training diagonal at row {i}. " +
+                    "Double precision cannot reliably resolve it during factorization.");
+            }
+        }
+
+        return pivotTolerance;
+    }
+
+    // Leaves the matrix as scratch.
+    private (CholeskyFactorization Factor, int[] Permutation, GaussianProcessCondition Condition) Factorize(
+        double[] matrix, int n, double tolerance, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var (factor, permutation) = CholeskyFactorization.CreatePivoted<double>(new(matrix, [n, n]), tolerance,
+                cancellationToken);
+            return (factor, permutation, GaussianProcessCondition.Check(matrix, factor, permutation, NoiseVariance,
+                tolerance, cancellationToken));
+        }
+        catch (NumericsArgumentException error)
+        {
+            throw new InvalidOperationException(
+                "The training covariance including observation noise must be numerically positive definite.", error);
+        }
+    }
+
+    // Returns the log likelihood and yᵀA⁻¹y / 2. Uses the matrix and the permutation as scratch.
+    private (double Likelihood, double HalfQuadratic) LogLikelihood(TrainingSystem system, ScaledLinearSolution weights,
+        double[] targets, GaussianProcessCondition condition, double[] matrix, int[] permutation,
+        CancellationToken cancellationToken)
+    {
         // The unhalved quadratic can overflow even for a finite log density.
-        var halfQuadratic = weights.DotOrInfinity(orderedTargets, 0.5);
-        var logDeterminant = factor.LogDeterminant();
+        var halfQuadratic = weights.DotOrInfinity(targets, 0.5);
+        var logDeterminant = system.Factor.LogDeterminant();
         // If even a quarter of the quadratic overflows, the likelihood cannot fit.
         var withinRetryRange = double.IsFinite(halfQuadratic)
-            || double.IsFinite(weights.DotOrInfinity(orderedTargets, 0.25));
+            || double.IsFinite(weights.DotOrInfinity(targets, 0.25));
         if (withinRetryRange && condition.RequiresRefinement)
         {
             // Recover the precision lost at subnormal or poorly resolved pivots.
-            (halfQuadratic, logDeterminant) = ScaledLikelihoodTerms(new(training, [n, width]),
-                orderedTargets, matrix, permutation, cancellationToken);
+            (halfQuadratic, logDeterminant) = ScaledLikelihoodTerms(system.Rows, targets, matrix, permutation,
+                cancellationToken);
         }
 
-        var logNormalization = -0.5 * (logDeterminant + n * Math.Log(2 * Math.PI));
+        var logNormalization = -0.5 * (logDeterminant + targets.Length * Math.Log(2 * Math.PI));
         var likelihood = logNormalization - halfQuadratic;
         if (withinRetryRange && halfQuadratic >= double.MaxValue / 2)
         {
             // Rounded weights can put the quadratic on either side of overflow.
             // At the midpoint even the much smaller normalization decides the tie.
-            likelihood = KernelProjection.RefineLogLikelihood(Kernel, new(training, [n, width]), covariances,
-                factor, NoiseVariance, orderedTargets, logNormalization, cancellationToken);
+            likelihood = system.RefineLogLikelihood(targets, logNormalization, cancellationToken);
             // Prediction only needs a finite estimate of the target norm.
             halfQuadratic = logNormalization - likelihood;
         }
 
-        if (!double.IsFinite(likelihood))
-        {
-            throw new OverflowException("The log marginal likelihood exceeded the range of double precision.");
-        }
-
-        return new ExactGaussianProcessModel(this, width, training, covariances, factor, weights, likelihood,
-            condition, orderedTargets, halfQuadratic);
+        return double.IsFinite(likelihood)
+            ? (likelihood, halfQuadratic)
+            : throw new OverflowException("The log marginal likelihood exceeded the range of double precision.");
     }
 
     // Rounding can perturb a small pivot or eigenvalue substantially before

@@ -16,10 +16,7 @@ public class JsonByteValueConverter<TValue> : JsonConverter<TValue>
     /// <inheritdoc/>
     public override TValue Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        var val = reader.GetByte();
-        return TValue.TryFromValue(val, out var result)
-            ? result
-            : throw new JsonException($"Invalid {typeof(TValue).Name} value.");
+        return JsonNumberValue.Create<TValue, byte>(reader.GetByte());
     }
 
     /// <inheritdoc/>

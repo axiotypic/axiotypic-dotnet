@@ -1030,8 +1030,10 @@ public sealed class KernelTests
         var before = AllocationCounter.Start();
         kernel.CrossAndMultiply(x, y, weights, cross, product);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        // Without SIMD the 32 terms are added one at a time, and each addition rounds.
         var expected = Math.ScaleB(Math.Exp(-512), 5 - 281);
-        Assert.All(product, value => Assert.Equal(expected, value));
+        var tolerance = expected * count * Math.ScaleB(1, -53);
+        Assert.All(product, value => Assert.Equal(expected, value, tolerance));
     }
 
     [Fact]

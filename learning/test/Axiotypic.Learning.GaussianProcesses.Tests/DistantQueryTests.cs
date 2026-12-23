@@ -143,6 +143,20 @@ public sealed class DistantQueryTests
     }
 
     [Fact]
+    public void ALinearFunctionThatTheDataDeterminesKeepsZeroVarianceWhereACovarianceLosesRange()
+    {
+        // Two noiseless rows fix both slopes, so the whole prior variance is explained however small the query is.
+        var x = Tensor.Create(new double[] { 1, 0, 0, 1 }, [2, 2]);
+        double[] point = [1e-310, 1e-130];
+        var query = Tensor.Create(point, [1, 2]);
+        var model = GaussianProcess.Exact(Kernels.Linear(1), 0).Fit(x, [2, 3], cancellationToken: Token);
+        var latent = model.PredictLatent(query);
+        Assert.Equal(0, latent.Variance[0]);
+        Assert.Equal(1, latent.Mean[0] / 3e-130, 1e-14);
+        Assert.Equal(latent.Mean[0], Assert.Single(model.Predict(query)));
+    }
+
+    [Fact]
     public void JointPredictionsOfDistantQueriesMatchTheExactCalculation()
     {
         var (x, y) = Curve(count: 8, range: 16);
@@ -198,11 +212,9 @@ public sealed class DistantQueryTests
         var training = Array.ConvertAll(permutation, i => x[i]);
         var targets = Array.ConvertAll(permutation, i => y[i]);
         var halfQuadratic = 0.5 * TensorPrimitives.Dot<double>(targets, factor.Solve(targets));
-        var covariances = new TrainingCovariances(kernel, training, n, 1);
-        var rows = new ReadOnlyTensorSpan<double>(training, [n, 1]);
-        return (KernelProjection.RefineMean(kernel, rows, covariances, factor, noise, query, first, targets,
-                Math.ILogB(halfQuadratic) + 1),
-            KernelProjection.RefineCovariance(kernel, rows, covariances, factor, noise, query, first, second));
+        var system = new TrainingSystem(kernel, noise, training, 1, factor);
+        return (system.RefineMean(query, first, targets, Math.ILogB(halfQuadratic) + 1),
+            QueryProjection.Covariance(new KernelProjection(system, query, first), new KernelProjection(system, query, second)));
     }
 
     // The result of one query, from a training row close enough to need no exact arithmetic.
