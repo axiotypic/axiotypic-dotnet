@@ -34,13 +34,15 @@ Differences to fix, or to record as known:
 To build the DACPAC with the tests, reference the SQL project from the test project and copy its output:
 
 ```xml
-<ProjectReference Include="../Shop.Database/Shop.Database.sqlproj" ReferenceOutputAssembly="false" />
+<ProjectReference Include="../Shop.Database/Shop.Database.sqlproj" ReferenceOutputAssembly="false"
+                  OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" />
 ```
 
 ## What is compared
 
 For each table that the model maps: that it and its columns exist, each column's type, length, precision, nullability
-and identity, the primary key, and the foreign keys with the columns that they reference. A
+and identity, the primary key, and the foreign keys with the columns that they reference. A column that the project
+computes must be one that EF Core never writes, and the reverse. An alias type counts as the type it stands for. A
 `check ([column] is not null)` constraint counts as nullability.
 For a view, only that it and its columns exist.
 
@@ -51,7 +53,9 @@ Four rules are reported and do not fail the test by default:
 - `FixedLength`: one side is fixed-length and the other is not.
 - `UnmappedRequiredColumn`: a required column without a default is not mapped, so an insert would fail.
 
-Indexes, unique constraints, default values, sequences, stored procedures and the text of views are not compared.
+Indexes, unique constraints, default values, sequences, stored procedures and the text of views are not compared. Nor are
+collations: an `nvarchar` property over a `varchar` column is accepted, although the column loses characters that its
+collation cannot hold, unless that is a UTF-8 one.
 
 ## Accept a difference
 
@@ -67,6 +71,8 @@ var comparison = SqlProjectComparison.Create(context, "Shop.Database.dacpac", ne
 });
 comparison.ThrowIfDifferent();
 ```
+
+A foreign key is named by its table, its columns and the table it references: `shop.order(customer_id) -> shop.customer`.
 
 A known difference that no longer occurs also fails, so the list cannot go stale. `ReportedRules` replaces the
 list of rules that are only reported. An empty list makes every rule fail the test.

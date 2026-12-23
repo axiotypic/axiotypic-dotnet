@@ -45,6 +45,12 @@ public enum ModelDifferenceRule
     Identity,
 
     /// <summary>
+    /// Only one side computes the column. SQL Server refuses a value that the model writes to a computed column, and
+    /// the model writes none to a column that it takes for computed.
+    /// </summary>
+    Computed,
+
+    /// <summary>
     /// The model maps a collection of primitive values as one JSON string, so a query over its elements does not
     /// translate. EF Core 11 does this for a collection configured with <c>Property()</c>, and not for one configured
     /// with <c>PrimitiveCollection()</c>.

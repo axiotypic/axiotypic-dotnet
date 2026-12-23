@@ -20,8 +20,9 @@ Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifference.Rule.get -> Axiotypic.
 Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifference.Rule.init -> void
 Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
 Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.ColumnType = 2 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
-Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.DeleteBehavior = 10 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
-Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.FixedLength = 12 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
+Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.Computed = 9 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
+Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.DeleteBehavior = 11 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
+Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.FixedLength = 13 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
 Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.ForeignKey = 7 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
 Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.Identity = 8 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
 Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.Length = 3 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
@@ -30,9 +31,9 @@ Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.MissingTable = 0 -
 Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.Nullability = 5 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
 Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.Precision = 4 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
 Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.PrimaryKey = 6 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
-Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.ScalarCollection = 9 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
-Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.UnmappedRequiredColumn = 13 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
-Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.UnmodeledForeignKey = 11 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
+Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.ScalarCollection = 10 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
+Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.UnmappedRequiredColumn = 14 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
+Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.UnmodeledForeignKey = 12 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
 Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison
 Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison.Duplicates.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.EntityFrameworkCore.Testing.KnownDifference!>!
 Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison.Matches.get -> bool

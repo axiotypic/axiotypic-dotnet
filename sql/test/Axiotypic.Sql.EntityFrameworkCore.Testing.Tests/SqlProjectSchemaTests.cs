@@ -128,6 +128,11 @@ public class SqlProjectSchemaTests
     [InlineData("((rank is not null and rank > 0) or other is null) and other > 0", false)]
     [InlineData("(rank is not null and rank > 0) or other > 0", false)]
     [InlineData("other = 'x and rank is not null'", false)]
+    // Another branch of a CASE lets NULL through.
+    [InlineData("case when other = 1 and rank is not null and rank > 0 then 1 when other = 0 then 1 else 0 end = 1", false)]
+    [InlineData("rank is not null and case when other = 1 and rank > 0 then 1 else 0 end = 1", true)]
+    [InlineData("[a and b] = 1 and [rank] is not null", true)]
+    [InlineData("\"rank\" is not null and other > 0", true)]
     public void A_not_null_test_makes_a_column_required_as_a_top_level_conjunct(string expression, bool required)
     {
         var rank = new ModelXmlBuilder()
@@ -140,13 +145,38 @@ public class SqlProjectSchemaTests
         Assert.Equal(!required, rank.AcceptsNull);
     }
 
+    [Theory]
+    [InlineData("[first name] is not null", "first name")]
+    [InlineData("([first name] is not null)", "first name")]
+    [InlineData("[first name]is not null and [other] = 1", "first name")]
+    [InlineData("[a]](b] is not null", "a](b")]
+    [InlineData("\"a\"\"b\" is not null", "a\"b")]
+    public void A_not_null_test_of_a_quoted_name_is_read(string expression, string column) =>
+        Assert.Equal([column], SqlProjectSchema.NotNullCheckColumns(expression));
+
+    [Fact]
+    public void A_column_of_an_alias_type_has_the_type_that_the_alias_stands_for()
+    {
+        var contact = new ModelXmlBuilder()
+            .AliasType("dbo.email", new TestColumn("", "varchar") { Length = 320 })
+            .AliasType("dbo.body", new TestColumn("", "nvarchar") { IsMax = true })
+            // The model writes no scale of 0.
+            .AliasType("shop.at", new TestColumn("", "datetime2"))
+            .Table("dbo.contact", new TestColumn("mail", "dbo.email"), new TestColumn("text", "dbo.body") { IsNullable = true }, new TestColumn("sent", "shop.at"))
+            .Read()
+            .Tables["dbo.contact"];
+
+        Assert.Equal(["varchar(320)", "nvarchar(max)", "datetime2(0)"], contact.Columns.Values.Select(column => $"{column.Type}"));
+        Assert.Equal([false, true, false], contact.Columns.Values.Select(column => column.AcceptsNull));
+    }
+
     [Fact]
     public void Views_read_with_their_columns()
     {
         var view = new ModelXmlBuilder()
-            .View("catalog.published_asset", "id", "title")
+            .View("sales.order_summary", "id", "title")
             .Read()
-            .Tables["catalog.published_asset"];
+            .Tables["sales.order_summary"];
 
         Assert.True(view.IsView);
         Assert.Equal(["id", "title"], view.Columns.Keys);

@@ -4,6 +4,8 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <!-- It builds a context's model at run time, which EF Core does not support in a trimmed or native application. -->
     <IsAotCompatible>false</IsAotCompatible>
+    <!-- Pinning would write this repository's version of SqlClient into the package. A test must run with the version that EF Core brings to the application. -->
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
     <Description>Tests that an Entity Framework Core model matches the DACPAC of a SQL Server database project, without a database.</Description>
     <PackageTags>entity-framework-core;sql-server;dacpac;sqlproj;schema;testing</PackageTags>
   </PropertyGroup>

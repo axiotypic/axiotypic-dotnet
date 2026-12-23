@@ -41,6 +41,14 @@ internal sealed class ModelXmlBuilder
         return this;
     }
 
+    /// <summary>Adds an alias type, whose facets are those of <paramref name="type"/>.</summary>
+    public ModelXmlBuilder AliasType(string name, TestColumn type)
+    {
+        _elements.Add(Element("SqlUserDefinedDataType", name, [.. Facets(type), Relationship("Type", BuiltIn(type.Type))]));
+
+        return this;
+    }
+
     public ModelXmlBuilder PrimaryKey(string table, params string[] columns)
     {
         _elements.Add(Element("SqlPrimaryKeyConstraint", $"{table}_pk",
@@ -153,11 +161,7 @@ internal sealed class ModelXmlBuilder
                 Property("Dimension", dimension.ToString(CultureInfo.InvariantCulture)),
                 Relationship("Type", BuiltIn("vector")))
             : Element("SqlTypeSpecifier", name: null,
-                column.Length is { } length ? Property("Length", length.ToString(CultureInfo.InvariantCulture)) : null,
-                column.Scale is { } scale ? Property("Scale", scale.ToString(CultureInfo.InvariantCulture)) : null,
-                column.Precision is { } precision ? Property("Precision", precision.ToString(CultureInfo.InvariantCulture)) : null,
-                column.IsMax ? Property("IsMax", "True") : null,
-                Relationship("Type", BuiltIn(column.Type)));
+                [.. Facets(column), Relationship("Type", column.Type.Contains('.', StringComparison.Ordinal) && !column.Type.StartsWith("sys.", StringComparison.Ordinal) ? Reference(column.Type) : BuiltIn(column.Type))]);
 
         return Element("SqlSimpleColumn", name,
             column.IsNullable ? null : Property("IsNullable", "False"),
@@ -165,6 +169,14 @@ internal sealed class ModelXmlBuilder
             column.IsGeneratedAlways ? Property("GeneratedAlwaysType", "1") : null,
             Relationship("TypeSpecifier", specifier));
     }
+
+    private static IEnumerable<XElement?> Facets(TestColumn column) =>
+    [
+        column.Length is { } length ? Property("Length", length.ToString(CultureInfo.InvariantCulture)) : null,
+        column.Scale is { } scale ? Property("Scale", scale.ToString(CultureInfo.InvariantCulture)) : null,
+        column.Precision is { } precision ? Property("Precision", precision.ToString(CultureInfo.InvariantCulture)) : null,
+        column.IsMax ? Property("IsMax", "True") : null,
+    ];
 
     private static XElement Property(string name, string value)
     {

@@ -13,7 +13,7 @@ public sealed record KnownDifference
     /// <param name="rule">The rule it falls under.</param>
     /// <param name="objectName">
     /// The object that differs, as the comparison names it: <c>schema.table</c>, <c>schema.table.column</c>, or
-    /// <c>schema.table(column, ...)</c> for a foreign key.
+    /// <c>schema.table(column, ...) -> schema.table</c> for a foreign key.
     /// </param>
     /// <param name="reason">Why it is accepted.</param>
     /// <param name="tracking">Where the fix is tracked, such as an issue's number or URL.</param>

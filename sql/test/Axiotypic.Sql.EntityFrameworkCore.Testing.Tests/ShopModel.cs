@@ -219,3 +219,20 @@ internal sealed class RefundValue
 {
     public string Currency { get; set; } = string.Empty;
 }
+
+internal abstract class Parcel
+{
+    public int Id { get; set; }
+
+    public ParcelLabel? Label { get; set; }
+}
+
+internal sealed class StandardParcel : Parcel
+{
+    public string Service { get; set; } = string.Empty;
+}
+
+internal sealed class ParcelLabel
+{
+    public string? Text { get; set; }
+}

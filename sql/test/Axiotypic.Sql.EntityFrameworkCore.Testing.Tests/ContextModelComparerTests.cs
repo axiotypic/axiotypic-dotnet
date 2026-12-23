@@ -3,6 +3,7 @@
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Axiotypic.Sql.EntityFrameworkCore.Testing.Tests;
 
@@ -22,7 +23,7 @@ public class ContextModelComparerTests
         Assert.Equal(
             [
                 (ModelDifferenceRule.MissingTable, "shop.client"),
-                (ModelDifferenceRule.ForeignKey, "shop.order(customer_id)"),
+                (ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.client"),
             ],
             Keys(differences));
         Assert.Equal("EF references shop.client, SQL references shop.customer", differences[1].Detail);
@@ -203,9 +204,84 @@ public class ContextModelComparerTests
     }
 
     [Fact]
+    public void A_subtype_column_is_compared_apart_from_an_owned_type_in_the_same_table()
+    {
+        static void MapParcels(ModelBuilder ef)
+        {
+            MapParcel(ef, label => label.Property(l => l.Text).HasColumnName("label_text"));
+            _ = ef.Entity<StandardParcel>().Property(p => p.Service).HasColumnName("service").HasMaxLength(10).IsUnicode(false);
+        }
+
+        // Every parcel is a standard one, and needs a service. The label's row is that parcel's.
+        Assert.Empty(Compare(
+            ParcelSql(new TestColumn("label_text", "nvarchar") { IsMax = true, IsNullable = true }, new TestColumn("service", "varchar") { Length = 10 }),
+            MapParcels));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_optional_object_stored_as_JSON_needs_a_column_that_accepts_NULL(bool sqlAcceptsNull)
+    {
+        static void MapParcels(ModelBuilder ef)
+        {
+            MapParcel(ef, label => label.ToJson("label"));
+            _ = ef.Entity<StandardParcel>().Ignore(p => p.Service);
+        }
+
+        // A default does not help, because EF Core writes NULL for a parcel without a label.
+        var sql = ParcelSql(new TestColumn("label", "nvarchar") { IsMax = true, IsNullable = sqlAcceptsNull }).Default("shop.parcel", "label");
+
+        Assert.Equal(sqlAcceptsNull ? [] : [(ModelDifferenceRule.Nullability, "shop.parcel.label")], Keys(Compare(sql, MapParcels)));
+    }
+
+    private static void MapParcel(ModelBuilder ef, Action<OwnedNavigationBuilder<Parcel, ParcelLabel>> label)
+    {
+        var parcel = ef.Entity<Parcel>();
+        _ = parcel.ToTable("parcel", "shop");
+        _ = parcel.Property(p => p.Id).HasColumnName("id");
+        _ = parcel.HasDiscriminator<byte>("kind").HasValue<StandardParcel>(1);
+        _ = parcel.OwnsOne(p => p.Label, label);
+    }
+
+    private static ModelXmlBuilder ParcelSql(params TestColumn[] columns) => ShopModel.Sql()
+        .Table("shop.parcel", [new TestColumn("id") { IsIdentity = true }, new TestColumn("kind", "tinyint"), .. columns])
+        .PrimaryKey("shop.parcel", "id");
+
+    [Fact]
     public void A_computed_SQL_column_is_not_compared_by_type_or_nullability()
     {
-        Assert.Empty(Compare(ShopModel.Sql(total: new TestColumn("total") { IsComputed = true })));
+        Assert.Empty(Compare(
+            ShopModel.Sql(total: new TestColumn("total") { IsComputed = true }),
+            ef => ef.Entity<Order>().Property(o => o.Total).HasComputedColumnSql("[id] * 2")));
+    }
+
+    [Fact]
+    public void A_column_that_only_one_side_computes_is_reported()
+    {
+        static void Compute(ModelBuilder ef) => ef.Entity<Order>().Property(o => o.Total).HasComputedColumnSql("[id] * 2");
+        static void OnlyRead(ModelBuilder ef) => ef.Entity<Order>().Property(o => o.Total).ValueGeneratedOnAddOrUpdate();
+        var computed = ShopModel.Sql(total: new TestColumn("total") { IsComputed = true });
+
+        // SQL Server would refuse each insert, and nothing would fill the other.
+        Assert.Equal([new ModelDifference(ModelDifferenceRule.Computed, "shop.order.total", "EF writes it, SQL computed")], Compare(computed));
+        Assert.Equal([new ModelDifference(ModelDifferenceRule.Computed, "shop.order.total", "EF computed, SQL not computed")], Compare(ShopModel.Sql(), Compute));
+        Assert.Empty(Compare(computed, OnlyRead));
+        Assert.Empty(Compare(computed, ef => ef.Entity<Order>().Property(o => o.Total).HasComputedColumnSql("[id] * 2")));
+    }
+
+    [Fact]
+    public void A_computed_column_of_a_type_that_is_only_read_is_not_reported()
+    {
+        static void MapSummary(ModelBuilder ef) => ef.Entity<OrderSummary>(summary =>
+        {
+            _ = summary.HasNoKey().ToTable("order_summary", "shop");
+            _ = summary.Property(s => s.OrderId).HasColumnName("order_id");
+            _ = summary.Property(s => s.Reference).HasColumnName("reference");
+        });
+
+        Assert.Empty(Compare(
+            ShopModel.Sql().Table("shop.order_summary", new TestColumn("order_id"), new TestColumn("reference") { IsComputed = true }), MapSummary));
     }
 
     [Fact]
@@ -233,7 +309,7 @@ public class ContextModelComparerTests
     {
         var difference = Assert.Single(Compare(ShopModel.Sql(customerForeignKey: false)));
 
-        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id)"), (difference.Rule, difference.ObjectName));
+        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.customer"), (difference.Rule, difference.ObjectName));
         Assert.Equal("EF references shop.customer, no SQL constraint", difference.Detail);
     }
 
@@ -248,7 +324,7 @@ public class ContextModelComparerTests
     {
         var difference = Assert.Single(Compare(ShopModel.Sql(), ExcludeCustomerForeignKey));
 
-        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id)"), (difference.Rule, difference.ObjectName));
+        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.customer"), (difference.Rule, difference.ObjectName));
         Assert.Equal(
             "EF excludes the constraint to shop.customer from migrations, SQL references shop.customer",
             difference.Detail);
@@ -295,7 +371,7 @@ public class ContextModelComparerTests
     {
         var difference = Assert.Single(Compare(ShopModel.Sql(customerDeleteAction: null)));
 
-        Assert.Equal((ModelDifferenceRule.DeleteBehavior, "shop.order(customer_id)"), (difference.Rule, difference.ObjectName));
+        Assert.Equal((ModelDifferenceRule.DeleteBehavior, "shop.order(customer_id) -> shop.customer"), (difference.Rule, difference.ObjectName));
         Assert.Equal("EF Cascade, SQL NoAction", difference.Detail);
     }
 
@@ -304,7 +380,7 @@ public class ContextModelComparerTests
     {
         var difference = Assert.Single(Compare(ShopModel.Sql(), ef => ef.Entity<Order>().Ignore(o => o.Customer)));
 
-        Assert.Equal((ModelDifferenceRule.UnmodeledForeignKey, "shop.order(customer_id)"), (difference.Rule, difference.ObjectName));
+        Assert.Equal((ModelDifferenceRule.UnmodeledForeignKey, "shop.order(customer_id) -> shop.customer"), (difference.Rule, difference.ObjectName));
     }
 
     [Theory]
@@ -320,7 +396,7 @@ public class ContextModelComparerTests
     {
         var difference = Assert.Single(Compare(WithAccount(accountFirst: true, "shop.customer", "shop.account"), MapAccount));
 
-        Assert.Equal((ModelDifferenceRule.UnmodeledForeignKey, "shop.order(customer_id)"), (difference.Rule, difference.ObjectName));
+        Assert.Equal((ModelDifferenceRule.UnmodeledForeignKey, "shop.order(customer_id) -> shop.account"), (difference.Rule, difference.ObjectName));
         Assert.Contains("shop.account", difference.Detail, StringComparison.Ordinal);
     }
 
@@ -329,7 +405,7 @@ public class ContextModelComparerTests
     {
         var difference = Assert.Single(Compare(WithAccount(accountFirst: true, "shop.customer", "shop.region"), ReferenceAccount));
 
-        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id)"), (difference.Rule, difference.ObjectName));
+        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.account"), (difference.Rule, difference.ObjectName));
         Assert.Equal("EF references shop.account, SQL references shop.region", difference.Detail);
     }
 
@@ -338,7 +414,7 @@ public class ContextModelComparerTests
     {
         var difference = Assert.Single(Compare(WithAccount(accountFirst: false, "shop.customer"), ReferenceAccount));
 
-        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id)"), (difference.Rule, difference.ObjectName));
+        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.account"), (difference.Rule, difference.ObjectName));
         Assert.Equal("EF references shop.account, no SQL constraint", difference.Detail);
     }
 
@@ -347,7 +423,7 @@ public class ContextModelComparerTests
     {
         var difference = Assert.Single(Compare(ShopModel.Sql(customerForeignKey: false).ForeignKey("shop.order", ["customer_id"], "shop.customer", ["legacy_id"], onDeleteAction: 1)));
 
-        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id)"), (difference.Rule, difference.ObjectName));
+        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.customer"), (difference.Rule, difference.ObjectName));
         Assert.Equal("EF references shop.customer(id), SQL references shop.customer(legacy_id)", difference.Detail);
     }
 

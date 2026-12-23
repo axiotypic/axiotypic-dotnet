@@ -51,6 +51,7 @@ internal sealed partial class SqlProjectSchema
         // A project's collation is case-insensitive unless the model says otherwise.
         var names = model.Root.Attribute("CollationCaseSensitive")?.Value is "True" ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
         var tables = new Dictionary<string, TableBuilder>(names);
+        var aliasTypes = elements.Where(element => ElementType(element) is "SqlUserDefinedDataType").ToDictionary(element => ObjectKey(Name(element)), names);
 
         foreach (var element in elements)
         {
@@ -59,7 +60,7 @@ internal sealed partial class SqlProjectSchema
             // A file table's columns are fixed, and a context can map them as any others.
             if (type is "SqlTable" or "SqlFileTable" or "SqlView")
             {
-                var table = ReadTable(element, isView: type == "SqlView", names);
+                var table = ReadTable(element, isView: type == "SqlView", names, aliasTypes);
                 tables.Add(table.Name, table);
             }
         }
@@ -160,7 +161,7 @@ internal sealed partial class SqlProjectSchema
         return parts;
     }
 
-    private static TableBuilder ReadTable(XElement element, bool isView, StringComparer names)
+    private static TableBuilder ReadTable(XElement element, bool isView, StringComparer names, Dictionary<string, XElement> aliasTypes)
     {
         var table = new TableBuilder(ObjectKey(Name(element)), isView, names);
 
@@ -172,13 +173,13 @@ internal sealed partial class SqlProjectSchema
             {
                 "SqlSimpleColumn" => new SqlColumnSchema(
                     name,
-                    ReadType(column),
+                    ReadType(column, aliasTypes),
                     IsNullable: Property(column, "IsNullable") != "False",
                     IsIdentity: Property(column, "IsIdentity") == "True",
                     IsGeneratedAlways: Property(column, "GeneratedAlwaysType") is not (null or "0")),
                 "SqlComputedColumn" => new SqlColumnSchema(name, Type: null, IsNullable: true),
                 // The xml column that stands for a table's sparse columns.
-                "SqlColumnSet" => new SqlColumnSchema(name, ReadType(column), IsNullable: true),
+                "SqlColumnSet" => new SqlColumnSchema(name, ReadType(column, aliasTypes), IsNullable: true),
                 var other => throw new InvalidDataException(
                     $"The column {Name(column)} is a {other}, which this does not read."),
             });
@@ -187,17 +188,20 @@ internal sealed partial class SqlProjectSchema
         return table;
     }
 
-    private static SqlStoreType ReadType(XElement column)
+    private static SqlStoreType ReadType(XElement column, Dictionary<string, XElement> aliasTypes)
     {
         var specifier = RelatedElements(column, "TypeSpecifier").SingleOrDefault()
             ?? throw new InvalidDataException($"The column {Name(column)} has no type.");
 
-        var reference = specifier.Elements(s_dac + "Relationship")
-            .Where(relationship => relationship.Attribute("Name")?.Value == "Type")
-            .Elements(s_dac + "Entry")
-            .Elements(s_dac + "References")
-            .SingleOrDefault()
+        XElement TypeOf(XElement element) => Relationship(element, "Type").Elements(s_dac + "References").SingleOrDefault()
             ?? throw new InvalidDataException($"The column {Name(column)} has no type reference.");
+        var reference = TypeOf(specifier);
+
+        // An alias type has the facets, and the model gives the column the alias's nullability where it declares none.
+        if (reference.Attribute("ExternalSource") is null && aliasTypes.TryGetValue(ObjectKey(Name(reference)), out var alias))
+        {
+            (specifier, reference) = (alias, TypeOf(alias));
+        }
 
         var parts = ParseName(Name(reference));
 
@@ -277,7 +281,8 @@ internal sealed partial class SqlProjectSchema
     /// <remarks>
     /// In <c>status is not null and status between 0 and 5</c>, the first test is false for NULL, so the whole check
     /// is. An OR could let NULL through, so what it joins requires nothing. A test within parentheses counts as one
-    /// outside them does. The AND of a BETWEEN also splits the text, but leaves parts that are not tests.
+    /// outside them does, and one within a CASE requires nothing. The AND of a BETWEEN also splits the text, but leaves
+    /// parts that are not tests.
     /// </remarks>
     internal static IEnumerable<string> NotNullCheckColumns(string expression)
     {
@@ -285,39 +290,28 @@ internal sealed partial class SqlProjectSchema
 
         var conjuncts = new List<string>();
         var depth = 0;
-        var quoted = false;
         var start = 0;
 
-        for (var i = 0; i < expression.Length; i++)
+        foreach (var token in Token().EnumerateMatches(expression))
         {
-            var c = expression[i];
+            var text = expression.AsSpan(token.Index, token.Length);
 
-            if (c == '\'')
-            {
-                quoted = !quoted;
-            }
-            else if (quoted)
-            {
-                continue;
-            }
-            else if (c is '(' or '[')
+            if (text is "(" || IsKeyword(text, "case"))
             {
                 depth++;
             }
-            else if (c is ')' or ']')
+            else if (text is ")" || IsKeyword(text, "end"))
             {
                 depth--;
             }
-            else if (depth == 0 && TopLevelKeyword(expression, i) is { } keyword)
+            else if (depth == 0 && IsKeyword(text, "or"))
             {
-                if (keyword == "or")
-                {
-                    return [];
-                }
-
-                conjuncts.Add(expression[start..i]);
-                start = i + keyword.Length;
-                i = start - 1;
+                return [];
+            }
+            else if (depth == 0 && IsKeyword(text, "and"))
+            {
+                conjuncts.Add(expression[start..token.Index]);
+                start = token.Index + token.Length;
             }
         }
 
@@ -325,28 +319,17 @@ internal sealed partial class SqlProjectSchema
 
         return conjuncts.Count > 1
             ? conjuncts.SelectMany(NotNullCheckColumns)
-            : NotNullCheck().Match(expression) is { Success: true } match ? [match.Groups["column"].Value] : [];
+            : NotNullCheck().Match(expression) is { Success: true } match ? [Unquote(match.Groups["column"].Value)] : [];
     }
 
-    private static string? TopLevelKeyword(string expression, int index)
+    private static string Unquote(string name) => name[0] switch
     {
-        foreach (var keyword in (string[])["and", "or"])
-        {
-            var end = index + keyword.Length;
+        '[' => name[1..^1].Replace("]]", "]", StringComparison.Ordinal),
+        '"' => name[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal),
+        _ => name,
+    };
 
-            if (end <= expression.Length
-                && string.Compare(expression, index, keyword, 0, keyword.Length, StringComparison.OrdinalIgnoreCase) == 0
-                && (index == 0 || !IsWordCharacter(expression[index - 1]))
-                && (end == expression.Length || !IsWordCharacter(expression[end])))
-            {
-                return keyword;
-            }
-        }
-
-        return null;
-
-        static bool IsWordCharacter(char c) => char.IsLetterOrDigit(c) || c is '_' or '@' or '#' or '$';
-    }
+    private static bool IsKeyword(ReadOnlySpan<char> text, string keyword) => text.Equals(keyword, StringComparison.OrdinalIgnoreCase);
 
     private static string StripEnclosingParentheses(string expression)
     {
@@ -360,25 +343,14 @@ internal sealed partial class SqlProjectSchema
         static int ClosingParenthesis(string expression)
         {
             var depth = 0;
-            var quoted = false;
 
-            for (var i = 0; i < expression.Length; i++)
+            foreach (var token in Token().EnumerateMatches(expression))
             {
-                if (expression[i] == '\'')
+                depth += expression[token.Index] switch { '(' => 1, ')' => -1, _ => 0 };
+
+                if (depth == 0)
                 {
-                    quoted = !quoted;
-                }
-                else if (quoted)
-                {
-                    continue;
-                }
-                else if (expression[i] == '(')
-                {
-                    depth++;
-                }
-                else if (expression[i] == ')' && --depth == 0)
-                {
-                    return i;
+                    return token.Index;
                 }
             }
 
@@ -386,8 +358,12 @@ internal sealed partial class SqlProjectSchema
         }
     }
 
+    // A literal, a quoted name, a word or a parenthesis, so that nothing in a literal or a name is taken for another.
+    [GeneratedRegex(@"'(?:[^']|'')*'|\[(?:[^\]]|\]\])*\]|""(?:[^""]|"""")*""|[\p{L}_@#$][\p{L}\p{N}_@#$]*|[()]", RegexOptions.CultureInvariant)]
+    private static partial Regex Token();
+
     // The conjunct is the test, as `[col] IS NOT NULL` or `(col is not null)`.
-    [GeneratedRegex(@"^\(*\s*\[?(?<column>[^\[\]\s()]+)\]?\s+is\s+not\s+null\s*\)*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\(*\s*(?:(?<column>\[(?:[^\]]|\]\])+\]|""(?:[^""]|"""")+"")\s*|(?<column>[^\[\]""'\s()]+)\s+)is\s+not\s+null\s*\)*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NotNullCheck();
 
     private sealed class TableBuilder(string name, bool isView, StringComparer names)

@@ -56,9 +56,16 @@ internal static class ContextModelComparer
                 continue;
             }
 
+            // SQL Server refuses a value for a computed column, and nothing fills a column that only EF Core takes for one.
+            if (sqlColumn.Type is null ? column.PropertyMappings.Any(mapping => IsWritten(mapping.Property)) : column.ComputedColumnSql is not null)
+            {
+                differences.Add(new(ModelDifferenceRule.Computed, columnName,
+                    sqlColumn.Type is null ? "EF writes it, SQL computed" : "EF computed, SQL not computed"));
+            }
+
             if (sqlColumn.Type is not { } sqlType)
             {
-                // Computed in SQL: EF Core reads it and the database writes it.
+                // The model does not say what type SQL Server gives the expression.
                 continue;
             }
 
@@ -114,6 +121,11 @@ internal static class ContextModelComparer
         }
     }
 
+    // EF Core never saves a type without a key.
+    private static bool IsWritten(IProperty property) =>
+        property.DeclaringType.ContainingEntityType.FindPrimaryKey() is not null
+        && (property.GetBeforeSaveBehavior() is PropertySaveBehavior.Save || property.GetAfterSaveBehavior() is PropertySaveBehavior.Save);
+
     // EF Core leaves a column nullable when only some of the types in a table-per-hierarchy mapping have
     // it, even if each of them requires a value. It never writes the column for the other types' rows, so a
     // SQL default fills them, and a NOT NULL column with a default holds both. Without a default, the column
@@ -127,16 +139,20 @@ internal static class ContextModelComparer
 
         var owners = column.PropertyMappings.Select(mapping => RequiringEntityType(mapping.Property)).ToList();
 
-        if (!owners.All(owner => owner is { BaseType: not null }
+        // A column that holds a whole object as JSON has no property. EF Core writes NULL to it when there is no object.
+        if (owners.Count is 0 || !owners.All(owner => owner is { BaseType: not null }
             && owner.GetMappingStrategy() is null or RelationalAnnotationNames.TphMappingStrategy))
         {
             return false;
         }
 
+        // An owned type can share the table, and its values are in the rows of these types.
+        var root = owners[0]!.GetRootType();
         return sqlColumn.HasDefault
             || column.Table.EntityTypeMappings
                 .Select(mapping => mapping.TypeBase)
-                .Where(type => !type.IsAbstract())
+                .OfType<IEntityType>()
+                .Where(type => type.GetRootType() == root && !type.IsAbstract())
                 .All(type => owners.Any(owner => owner!.IsAssignableFrom(type)));
     }
 
@@ -175,8 +191,8 @@ internal static class ContextModelComparer
         foreach (var foreignKey in table.ForeignKeyConstraints)
         {
             var columns = foreignKey.Columns.Select(column => column.Name).ToList();
-            var keyName = $"{name}({Join(columns)})";
             var principal = Name(foreignKey.PrincipalTable);
+            var keyName = ForeignKeyName(name, columns, principal);
 
             // A column can reference two tables. So a constraint to the relationship's own table comes first, and
             // otherwise one that no other relationship is for.
@@ -242,11 +258,14 @@ internal static class ContextModelComparer
                 && !compared.Contains(sqlKey)
                 && !table.ForeignKeyConstraints.Any(key => IsFor(sqlKey, key, names)))
             {
-                differences.Add(new(ModelDifferenceRule.UnmodeledForeignKey, $"{name}({Join(sqlKey.Columns)})",
+                differences.Add(new(ModelDifferenceRule.UnmodeledForeignKey, ForeignKeyName(name, sqlKey.Columns, sqlKey.PrincipalTable),
                     $"SQL references {sqlKey.PrincipalTable}, EF has no relationship"));
             }
         }
     }
+
+    // Two foreign keys on one column need two names, or accepting a difference of one would accept the other's.
+    private static string ForeignKeyName(string table, IEnumerable<string> columns, string principal) => $"{table}({Join(columns)}) -> {principal}";
 
     private static bool IsFor(SqlForeignKeySchema sqlKey, IForeignKeyConstraint foreignKey, StringComparer names) =>
         names.Equals(sqlKey.PrincipalTable, Name(foreignKey.PrincipalTable)) && SamePairs(sqlKey, foreignKey, names);
