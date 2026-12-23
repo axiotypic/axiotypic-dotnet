@@ -33,4 +33,31 @@ public sealed class ColumnRetirementTests
 
         Assert.Equal(retires ? ["[dbo].[widget].[note]"] : [], columns);
     }
+
+    [Theory]
+    [InlineData("[dbo].[widget].[unit price]", true)]
+    [InlineData("[dbo].[widget].[größe]", true)]
+    [InlineData("[dbo].[order-line].[a]]b.c]", true)]
+    [InlineData("[dbo].[widget]", false)]
+    [InlineData("[dbo].[widget].[a]b]", false)]
+    [InlineData("dbo.widget.note", false)]
+    public async Task A_retirement_can_name_any_column_in_brackets(string column, bool valid)
+    {
+        using var directory = new TestDirectory();
+        var path = await DacpacFile.WriteAsync(
+            directory.FullName,
+            "",
+            ("predeploy.sql", $$"""-- column-retirement: {"column":"{{column}}","step":"20270106_retire"}"""),
+            ("postdeploy.sql", "declare @step_id varchar(128) = '20270106_retire';\n"));
+        var dacpac = await Dacpac.OpenAsync(path, TestContext.Current.CancellationToken);
+
+        if (valid)
+        {
+            Assert.Equal([column], ColumnRetirements.Read(dacpac, "-- column-retirement: "));
+        }
+        else
+        {
+            Assert.Throws<SqlDeploymentException>(() => ColumnRetirements.Read(dacpac, "-- column-retirement: "));
+        }
+    }
 }

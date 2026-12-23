@@ -64,13 +64,20 @@ public sealed record SqlDeploymentSettings
         }
 
         var directory = Path.GetDirectoryName(full)!;
+        // A null member is refused as the file is read, but a null value in a dictionary is not.
+        settings.RequireEnvironments();
         settings = settings with
         {
             Environments = settings.Environments.ToDictionary(
                 pair => pair.Key,
                 pair => pair.Value with { PublishProfile = Rooted(pair.Value.PublishProfile), ReportProfile = Rooted(pair.Value.ReportProfile) },
                 StringComparer.Ordinal),
-            SqlPackage = settings.SqlPackage with { WorkingDirectory = Rooted(settings.SqlPackage.WorkingDirectory) },
+            SqlPackage = settings.SqlPackage with
+            {
+                // A name alone is looked up on the path.
+                FileName = Path.GetFileName(settings.SqlPackage.FileName) == settings.SqlPackage.FileName ? settings.SqlPackage.FileName : Rooted(settings.SqlPackage.FileName)!,
+                WorkingDirectory = Rooted(settings.SqlPackage.WorkingDirectory),
+            },
         };
         settings.Validate();
         return settings;
@@ -85,9 +92,15 @@ public sealed record SqlDeploymentSettings
         Steps.Validate();
         SqlPackage.Validate();
         UpgradeCheck.Validate();
-        foreach (var name in Environments.Keys)
+        RequireEnvironments();
+    }
+
+    private void RequireEnvironments()
+    {
+        foreach (var (name, environment) in Environments)
         {
-            Require(!string.IsNullOrWhiteSpace(name), "An environment has no name.");
+            Require(!string.IsNullOrWhiteSpace(name), "an environment has no name.");
+            Require(environment is { }, $"the environment '{name}' is null. Write {{}} for one that keeps every default.");
         }
     }
 
@@ -245,8 +258,8 @@ public sealed record StepSettings
         """
         --
         -- The body must do nothing to an empty database. It and its journal row commit together, so a step
-        -- without a row has not happened. Delete a step only when every database has journaled it, and add
-        -- its id to retired.txt.
+        -- without a row has not happened. The body must not return, or end the transaction that it runs in.
+        -- Delete a step only when every database has journaled it, and add its id to retired.txt.
         """;
 
     /// <summary>Comment lines added to the rules of a step that runs before the schema changes.</summary>
@@ -285,8 +298,9 @@ public sealed record StepSettings
 public sealed record SqlPackageSettings
 {
     /// <summary>
-    /// The program to start. The default finds sqlpackage on the path. To use the version in a .NET tool manifest,
-    /// set it to <c>dotnet</c> and <see cref="Arguments"/> to <c>tool</c>, <c>run</c>, <c>sqlpackage</c>, <c>--</c>.
+    /// The program to start: a name to find on the path, or a full path. In a settings file, a relative path starts at
+    /// the file's directory. The default finds sqlpackage on the path. To use the version in a .NET tool manifest, set it
+    /// to <c>dotnet</c> and <see cref="Arguments"/> to <c>tool</c>, <c>run</c>, <c>sqlpackage</c>, <c>--</c>.
     /// </summary>
     public string FileName { get; init; } = "sqlpackage";
 
@@ -305,6 +319,10 @@ public sealed record SqlPackageSettings
     internal void Validate()
     {
         SqlDeploymentSettings.Require(!string.IsNullOrWhiteSpace(FileName), "no sqlpackage program is named.");
+        // It is given the database's credentials, so the current directory must not decide what it is.
+        SqlDeploymentSettings.Require(
+            Path.GetFileName(FileName) == FileName || Path.IsPathFullyQualified(FileName),
+            $"the sqlpackage program '{FileName}' is a relative path, which would start at the current directory. Give its full path, or a name to find on the path.");
         foreach (var property in Properties)
         {
             SqlDeploymentSettings.Require(
@@ -313,6 +331,9 @@ public sealed record SqlPackageSettings
             SqlDeploymentSettings.Require(
                 !property.StartsWith("/p:CreateNewDatabase=", StringComparison.OrdinalIgnoreCase),
                 "CreateNewDatabase would drop the database it publishes to.");
+            SqlDeploymentSettings.Require(
+                !property.StartsWith("/p:BlockOnPossibleDataLoss=", StringComparison.OrdinalIgnoreCase),
+                "BlockOnPossibleDataLoss follows from each request's data-loss allowance, and sqlpackage refuses a property given twice.");
         }
     }
 }

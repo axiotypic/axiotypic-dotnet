@@ -112,28 +112,7 @@ internal sealed class ReleaseJournal(JournalSettings settings)
     /// Why a publish of a DACPAC could not record itself, or <see langword="null"/>. It is asked before anything is
     /// written, because a publish that lands and cannot write its row needs a person.
     /// </summary>
-    public string? Problem(Dacpac dacpac)
-    {
-        if (dacpac.Columns(settings.Releases) is not { } columns)
-        {
-            return $"{dacpac.FileName} declares no table {settings.Releases}, so a publish of it could not be recorded. Add the journal's tables to the SQL project.";
-        }
-
-        var missing = s_columns.Append("id").Except(columns.Select(column => column.Name), StringComparer.Ordinal).ToList();
-        if (missing.Count > 0)
-        {
-            return $"{dacpac.FileName} declares {settings.Releases} without the column(s) {string.Join(", ", missing)}, so a publish of it could not be recorded.";
-        }
-
-        var required = columns
-            .Where(column => !s_columns.Contains(column.Name, StringComparer.Ordinal) && !column.Nullable && !column.Identity && !column.Computed &&
-                !dacpac.HasDefault($"{settings.Releases}.{SqlModelName.Bracket(column.Name)}"))
-            .Select(column => column.Name)
-            .ToList();
-        return required.Count > 0
-            ? $"{dacpac.FileName} declares {settings.Releases} with NOT NULL column(s) that a publish does not write and that have no default: {string.Join(", ", required)}. Give each a default."
-            : null;
-    }
+    public string? Problem(Dacpac dacpac) => JournalTable.Problem(dacpac, settings.Releases, s_columns, ["id"], "a publish of it");
 
     /// <summary>An instant as the journal's statements and messages write it: ISO 8601 in UTC.</summary>
     public static string Instant(DateTimeOffset value) => value.UtcDateTime.ToString("o", CultureInfo.InvariantCulture);

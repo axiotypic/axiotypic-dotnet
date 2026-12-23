@@ -41,6 +41,9 @@ internal static partial class OnceOnlySteps
     public const string BodyBegin = "-- step-body-begin";
     public const string BodyEnd = "-- step-body-end";
 
+    // What a step's wrapper writes. The journal gives the time and the login itself.
+    private static readonly string[] s_writtenColumns = ["step_id", "side", "dacpac_version", "script_hash"];
+
     private const string SeedSuffix = ".seed.sql";
     private const string AssertSuffix = ".assert.sql";
 
@@ -71,6 +74,50 @@ internal static partial class OnceOnlySteps
         }
 
         return steps;
+    }
+
+    /// <summary>
+    /// Why the steps that a DACPAC carries could not each run once and be recorded, or <see langword="null"/>. It is asked
+    /// before a publish, because the schema has changed by the time a post-deployment step fails.
+    /// </summary>
+    /// <exception cref="SqlDeploymentException">A step breaks the rules of <see cref="InDacpac"/>.</exception>
+    public static string? Problem(Dacpac dacpac, JournalSettings journal)
+    {
+        var steps = InDacpac(dacpac);
+        if (steps.Count is 0)
+        {
+            return null;
+        }
+
+        var recorded = $"the once-only step(s) {string.Join(", ", steps.Select(step => step.Id))}";
+        return JournalTable.Problem(dacpac, journal.Steps, s_writtenColumns, ["applied_at", "applied_by"], recorded) ??
+            new[] { (dacpac.PreDeployment, "predeploy.sql"), (dacpac.PostDeployment, "postdeploy.sql") }
+                .Select(part => EarlyReturn(part.Item1, $"{dacpac.FileName}'s {part.Item2}"))
+                .FirstOrDefault(problem => problem is { });
+    }
+
+    /// <summary>
+    /// Where a step's batch returns before its end, and why that is wrong, or <see langword="null"/>. A return in a batch
+    /// that is no step's is left alone.
+    /// </summary>
+    /// <exception cref="SqlDeploymentException">The script does not parse.</exception>
+    public static string? EarlyReturn(string script, string description)
+    {
+        foreach (var (startLine, fragment) in SqlCmdScript.Parse(script, description))
+        {
+            // A wrapper is one batch.
+            var step = new StepIdVisitor(description) { StartLine = startLine };
+            fragment.Accept(step);
+            var returns = new ReturnVisitor();
+            fragment.Accept(returns);
+            if (step.Ids.Count > 0 && returns.Line is { } line)
+            {
+                return $"line {startLine + line - 1} of {description} returns from the step {string.Join(", ", step.Ids)}. A return leaves the step's transaction open, " +
+                    "so the step and everything after it is rolled back without an error when the publish disconnects. Put what must not run in an if block.";
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The pre-deployment steps a DACPAC carries, each with the hash that its wrapper would journal.</summary>
@@ -179,6 +226,14 @@ internal static partial class OnceOnlySteps
 
     [GeneratedRegex(@"\A[0-9]{8}_[a-z0-9_]+\z", RegexOptions.CultureInvariant)]
     private static partial Regex IdPattern();
+
+    private sealed class ReturnVisitor : TSqlFragmentVisitor
+    {
+        /// <summary>The first line of the batch with a <c>return</c>.</summary>
+        public int? Line { get; private set; }
+
+        public override void Visit(ReturnStatement node) => Line ??= node.StartLine;
+    }
 
     private sealed class StepIdVisitor(string entry) : TSqlFragmentVisitor
     {

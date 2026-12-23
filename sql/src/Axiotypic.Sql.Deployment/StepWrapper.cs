@@ -38,6 +38,17 @@ internal sealed class StepWrapper(StepSettings settings, JournalSettings journal
         end;
         """;
 
+    // Without the transaction, the journal row would commit although the change was rolled back, and the step would never
+    // run again.
+    private static string TransactionCheck(string id) => $"""
+                if @@trancount <> 1
+                begin;
+                    throw 50000, 'Step {id} ended the transaction that it runs in, or began one and left it open.', 1;
+                end;
+
+
+        """;
+
     private string PreJournal => $"""
                 exec sp_executesql
                     N'insert into {journal.Steps} (step_id, side, dacpac_version, script_hash)
@@ -101,6 +112,7 @@ internal sealed class StepWrapper(StepSettings settings, JournalSettings journal
             .Append(BodyIndent).Append(OnceOnlySteps.BodyBegin).Append('\n')
             .Append(indentedBody).Append('\n')
             .Append(BodyIndent).Append(OnceOnlySteps.BodyEnd).Append("\n\n")
+            .Append(TransactionCheck(id))
             .Append(pre ? PreJournal : PostJournal)
             .Append(Tail);
         return Lf(text.ToString());

@@ -106,6 +106,40 @@ public sealed class ProcessTests
 
         Assert.Equal(["journal-row.sql"], Directory.EnumerateFiles(directory.FullName).Select(Path.GetFileName));
     }
+
+    [Theory]
+    [InlineData("""{ "publish": { "phase": "journaling" } }""", true)]
+    [InlineData("""{ "publish": null }""", true)]
+    [InlineData("{", true)]
+    [InlineData(null, true)]
+    [InlineData("""{ "publish": { "phase": "recorded" } }""", false)]
+    public async Task A_publish_keeps_the_statement_of_an_earlier_one_that_was_not_recorded(string? verdict, bool kept)
+    {
+        using var directory = new TestDirectory();
+        await directory.WriteAsync("journal-row.sql", "print 'record';");
+        if (verdict is { })
+        {
+            await directory.WriteAsync("verdict.json", verdict);
+        }
+
+        var deployer = new SqlDeployer(new SqlDeploymentSettings { SqlPackage = new SqlPackageSettings { FileName = "axiotypic-no-such-program" } });
+        var request = new PublishRequest
+        {
+            Database = "shop",
+            Environment = "test",
+            Target = new SqlServerTarget("nowhere.invalid", "shop", SqlSignIn.FromAccessToken("token")),
+            Release = new ReleaseRequest { BundleDirectory = directory.FullName, Repository = Deployment.Repository, Tag = "v1.0.0", Commit = Deployment.Commit },
+            ReviewedDirectory = Path.Combine(directory.FullName, "review"),
+            OutputDirectory = directory.FullName,
+        };
+
+        (await deployer.PublishAsync(request, TestContext.Current.CancellationToken)).AssertOutcome(DeploymentOutcome.Failed);
+        (await deployer.PublishAsync(request, TestContext.Current.CancellationToken)).AssertOutcome(DeploymentOutcome.Failed);
+
+        var statement = Directory.EnumerateFiles(directory.FullName, "journal-row*.sql").ToList();
+        Assert.Equal(kept ? ["print 'record';"] : [], await Task.WhenAll(statement.Select(file => File.ReadAllTextAsync(file, TestContext.Current.CancellationToken))));
+        Assert.DoesNotContain("journal-row.sql", statement.Select(Path.GetFileName));
+    }
 }
 
 /// <summary>A writer that throws from the first line that holds a text, as one on a full disk or a closed stream does.</summary>

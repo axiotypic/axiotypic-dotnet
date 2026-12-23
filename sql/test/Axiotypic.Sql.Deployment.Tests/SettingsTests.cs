@@ -30,12 +30,37 @@ public sealed class SettingsTests
         Assert.Equal(["fingerprint"], settings.Bundle.Formats[0].AdditionalDatabaseMembers);
         Assert.Equal(directory.FullName, settings.SqlPackage.WorkingDirectory);
         Assert.Equal(["a@example.com"], settings.UpgradeCheck.ValidationFunctions["is_email"]);
+        Assert.Equal("dotnet", settings.SqlPackage.FileName);
         // What the file leaves out keeps its default.
         Assert.Equal(new StepSettings().Rules, settings.Steps.Rules);
     }
 
     [Theory]
+    [InlineData("tools/sqlpackage")]
+    [InlineData("../tools/sqlpackage")]
+    [InlineData("./sqlpackage")]
+    public async Task A_relative_path_to_sqlpackage_starts_at_the_settings_file(string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        using var directory = new TestDirectory();
+        var path = await directory.WriteAsync("deploy/settings.json", $$"""{ "sqlPackage": { "fileName": "{{fileName}}" } }""");
+
+        var settings = await SqlDeploymentSettings.LoadAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(Path.GetFullPath(fileName, Path.Combine(directory.FullName, "deploy")), settings.SqlPackage.FileName);
+    }
+
+    [Fact]
+    public void A_relative_path_to_sqlpackage_that_no_file_gives_is_refused()
+    {
+        var settings = new SqlDeploymentSettings { SqlPackage = new SqlPackageSettings { FileName = "tools/sqlpackage" } };
+
+        Assert.Contains("current directory", Assert.Throws<SqlDeploymentException>(() => new SqlDeployer(settings)).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("""{ "jurnal": {} }""", "jurnal")]
+    [InlineData("""{ "environments": { "live": null } }""", "'live' is null")]
     [InlineData("""{ "journal": { "schema": "a.b" } }""", "a.b")]
     [InlineData("""{ "journal": { "releaseTable": "rows", "stepTable": "ROWS" } }""", "different tables")]
     [InlineData("""{ "bundle": { "formats": [] } }""", "no bundle format")]
@@ -43,6 +68,7 @@ public sealed class SettingsTests
     [InlineData("""{ "steps": { "directory": "../steps" } }""", "not beneath the project")]
     [InlineData("""{ "steps": { "rules": "drop table dbo.widget;" } }""", "comment")]
     [InlineData("""{ "sqlPackage": { "properties": ["/p:CreateNewDatabase=True"] } }""", "CreateNewDatabase")]
+    [InlineData("""{ "sqlPackage": { "properties": ["/p:blockOnPossibleDataLoss=True"] } }""", "BlockOnPossibleDataLoss")]
     [InlineData("""{ "sqlPackage": { "properties": ["/TargetDatabaseName:other"] } }""", "TargetDatabaseName")]
     [InlineData("""{ "upgradeCheck": { "databaseSuffix": "" } }""", "suffix")]
     [InlineData("""{ "upgradeCheck": { "serverLock": "Local\\install" } }""", "slash")]

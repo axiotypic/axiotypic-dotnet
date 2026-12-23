@@ -32,22 +32,44 @@ public sealed class SqlSignIn
 
     /// <summary>
     /// Signs in with a connection string's credentials and options, such as
-    /// <c>Integrated Security=true;TrustServerCertificate=true</c>. Its server and database are not used.
+    /// <c>Integrated Security=true;TrustServerCertificate=true</c>. Its server, failover partner and database are not used.
     /// </summary>
-    /// <param name="connectionString">The connection string.</param>
-    /// <exception cref="SqlDeploymentException">The connection string cannot be read.</exception>
+    /// <param name="connectionString">
+    /// The connection string. An <c>Authentication</c> of Microsoft Entra's needs the package
+    /// <c>Microsoft.Data.SqlClient.Extensions.Azure</c> in the application, or a provider of its own.
+    /// </param>
+    /// <exception cref="SqlDeploymentException">
+    /// The connection string cannot be read, or it signs in with Microsoft Entra and nothing provides that.
+    /// </exception>
     public static SqlSignIn FromConnectionString(string connectionString)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        SqlConnectionStringBuilder credentials;
         try
         {
-            return new SqlSignIn(null, new SqlConnectionStringBuilder(connectionString));
+            credentials = new SqlConnectionStringBuilder(connectionString);
         }
         catch (Exception exception) when (exception is ArgumentException or FormatException or KeyNotFoundException)
         {
             // The parser's message can quote the string, so it is neither repeated nor kept as the cause.
             throw new SqlDeploymentException("The connection string could not be read.");
         }
+
+        // SqlClient has these sign-ins in a package of their own, and says so only once it connects.
+        if (credentials.Authentication is not (SqlAuthenticationMethod.NotSpecified or SqlAuthenticationMethod.SqlPassword) &&
+            SqlAuthenticationProvider.GetProvider(credentials.Authentication) is null)
+        {
+            throw new SqlDeploymentException(
+                $"The connection string signs in with {credentials.Authentication}, for which there is no provider here. Sign in with the Azure CLI's account or an access token instead.");
+        }
+
+        // Each would lead to another database than the target.
+        foreach (var keyword in (string[])["Failover Partner", "Failover Partner SPN", "AttachDbFilename"])
+        {
+            _ = credentials.Remove(keyword);
+        }
+
+        return new SqlSignIn(null, credentials);
     }
 
     /// <summary>Signs in with an access token.</summary>

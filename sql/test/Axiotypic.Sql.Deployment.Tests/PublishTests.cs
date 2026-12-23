@@ -251,6 +251,98 @@ public sealed class PublishTests(SqlProjects projects)
     }
 
     [SqlServerFact]
+    public async Task A_publish_that_lands_is_recorded_and_returned_when_its_verdict_cannot_be_written()
+    {
+        await using var deployment = await InstalledAsync();
+        var release = await deployment.BundleAsync("Additive", "1.2.0");
+        await deployment.ReportAsync(release);
+        // The log says that sqlpackage publishes, and a directory then takes the file's name.
+        await using var log = new ReactingWriter("/Action:Publish", () => Directory.CreateDirectory(Path.Combine(deployment.Output, DeploymentVerdict.FileName)));
+        deployment.LogTo = log;
+
+        var verdict = await deployment.PublishAsync(release);
+
+        Assert.True(log.Reacted);
+        verdict.AssertOutcome(DeploymentOutcome.Permitted);
+        Assert.Equal(PublishPhase.Recorded, verdict.Publish!.Phase);
+        Assert.Equal("v1.2.0", Assert.Single((await deployment.StatusAsync()).Releases).Release);
+    }
+
+    [SqlServerFact]
+    public async Task A_step_that_returns_is_refused_before_anything_is_written()
+    {
+        await using var deployment = await InstalledAsync("insert into dbo.widget (id, name) values (1, 'a');");
+        using var directory = new TestDirectory();
+        var script = await File.ReadAllTextAsync(Path.Combine(projects.StepDirectory("PostStep"), "post", SqlProjects.PostStepId + ".sql"), TestContext.Current.CancellationToken);
+        var dacpac = await DacpacFile.CopyWithAsync(
+            projects["PostStep"], directory.FullName, "postdeploy.sql", script.Replace("where note is null;", "where note is null;\n        return;", StringComparison.Ordinal));
+
+        var report = await deployment.ReportAsync(await deployment.BundleFileAsync(dacpac, "1.2.0"));
+
+        report.AssertOutcome(DeploymentOutcome.Failed);
+        Assert.Contains($"returns from the step {SqlProjects.PostStepId}", report.Failure, StringComparison.Ordinal);
+    }
+
+    [SqlServerFact]
+    public async Task A_step_that_a_publish_does_not_journal_fails_it()
+    {
+        await using var deployment = await InstalledAsync("insert into dbo.widget (id, name) values (1, 'a');");
+
+        var verdict = await deployment.ReportAndPublishAsync(await deployment.BundleAsync("PostStepDoesNotJournal", "1.2.0"));
+
+        verdict.AssertOutcome(DeploymentOutcome.Failed);
+        Assert.Equal(PublishPhase.Mismatched, verdict.Publish!.Phase);
+        Assert.Contains($"has no row for {SqlProjects.PostStepId}", verdict.Failure, StringComparison.Ordinal);
+        Assert.Empty((await deployment.StatusAsync()).Releases);
+    }
+
+    [SqlServerFact]
+    public async Task A_step_that_rolls_its_transaction_back_is_not_journaled()
+    {
+        await using var deployment = await InstalledAsync("insert into dbo.widget (id, name) values (1, 'a');");
+
+        var verdict = await deployment.ReportAndPublishAsync(await deployment.BundleAsync("PostStepRollsBack", "1.2.0"));
+
+        verdict.AssertOutcome(DeploymentOutcome.Failed);
+        Assert.Contains("ended the transaction that it runs in", verdict.Failure, StringComparison.Ordinal);
+        Assert.Empty((await deployment.StatusAsync()).Steps);
+        Assert.Equal(DBNull.Value, await deployment.Database.ScalarAsync("select note from dbo.widget where id = 1"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_sign_in_that_fails_while_skipped_steps_are_recorded_leaves_their_statement(bool canceled)
+    {
+        using var directory = new TestDirectory();
+        var step = new SqlProjectFiles(new SqlDeploymentSettings()).CreateStep(SqlProjects.PreStepId, StepSide.Pre, "print 'filled';");
+        var dacpac = await Dacpac.OpenAsync(await DacpacFile.WriteAsync(directory.FullName, "", ("predeploy.sql", step)), TestContext.Current.CancellationToken);
+        var settings = new SqlDeploymentSettings();
+        var signIn = SqlSignIn.FromAccessTokenProvider(_ => throw (canceled ? new TaskCanceledException() : new HttpRequestException("The identity service is unavailable.")));
+        await using var log = new StringWriter();
+        var operation = new PublishOperation(
+            settings,
+            new SqlPackage(settings.SqlPackage, log),
+            new PublishRequest
+            {
+                Database = "shop",
+                Environment = "test",
+                Target = new SqlServerTarget("nowhere.invalid", "shop", signIn),
+                Release = new ReleaseRequest { BundleDirectory = directory.FullName, Repository = Deployment.Repository, Tag = "v1.0.0", Commit = Deployment.Commit },
+                ReviewedDirectory = directory.FullName,
+                OutputDirectory = directory.FullName,
+            },
+            directory.FullName,
+            exception => Task.FromResult(exception.GetType().Name));
+
+        var failure = await operation.TryRecordAsync(SkippedSteps.OnEmptyDatabase(settings.Journal, dacpac));
+
+        Assert.Contains(canceled ? "(TaskCanceledException)" : "(HttpRequestException)", failure, StringComparison.Ordinal);
+        Assert.Contains($"insert into {settings.Journal.Steps}", failure, StringComparison.Ordinal);
+        Assert.Contains(SqlProjects.PreStepId, failure, StringComparison.Ordinal);
+    }
+
+    [SqlServerFact]
     public async Task A_once_only_step_runs_once_across_two_releases()
     {
         await using var deployment = await InstalledAsync("insert into dbo.widget (id, name) values (1, 'a');");

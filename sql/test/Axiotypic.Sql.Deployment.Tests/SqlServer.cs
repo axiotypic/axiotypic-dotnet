@@ -8,8 +8,8 @@ using Microsoft.Data.SqlClient;
 namespace Axiotypic.Sql.Deployment.Tests;
 
 /// <summary>
-/// The SQL Server that the live tests use. They run when <see cref="Variable"/> holds a connection string whose login
-/// can create databases, and when sqlpackage is on the path. Otherwise they are skipped. Each test creates its own
+/// The SQL Server that the live tests use. They run when <see cref="Variable"/> holds a connection string, whose login must
+/// be able to create databases, and they need sqlpackage on the path. Otherwise they are skipped. Each test creates its own
 /// databases and drops only those.
 /// </summary>
 internal static class SqlServer

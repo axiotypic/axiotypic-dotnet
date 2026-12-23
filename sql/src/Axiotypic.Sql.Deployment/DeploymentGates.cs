@@ -69,20 +69,23 @@ internal static class DeploymentGates
         IReadOnlyList<DataLossIssue> madeRequired = collation.Error is null
             ? await NullabilityChanges.ReadAsync(target, scriptPath, cancellationToken).ConfigureAwait(false)
             : [];
-        IReadOnlyList<DataLossIssue> dataLoss =
-        [
-            .. alerted,
-            .. recollated.Where(change => !alerted.Any(issue =>
-                issue.Classification is DataLossKind.NonUtf8TypeChange && issue.Table == change.Table &&
-                (issue.Column == change.Column || issue.Column == $"[{change.Column}]"))),
-            .. madeRequired,
-        ];
+        IReadOnlyList<DataLossIssue> retyped = collation.Error is null
+            ? await TypeChanges.ReadAsync(target, dacpac, scriptPath, cancellationToken).ConfigureAwait(false)
+            : [];
+        List<DataLossIssue> dataLoss = [.. alerted];
+        dataLoss.AddRange(recollated.Where(change => !IsReported(change, DataLossKind.NonUtf8TypeChange)));
+        // One change is one issue, by the reason that most limits it.
+        dataLoss.AddRange(retyped.Where(change =>
+            !IsReported(change, DataLossKind.TypeChange) && !IsReported(change, DataLossKind.NonUtf8TypeChange) && !IsReported(change, DataLossKind.NonUtf8CollationChange)).ToList());
+        dataLoss.AddRange(madeRequired);
+        bool IsReported(DataLossIssue change, DataLossKind kind) => dataLoss.Any(issue =>
+            issue.Classification == kind && issue.Table == change.Table && (issue.Column == change.Column || issue.Column == SqlModelName.Bracket(change.Column!)));
         IReadOnlyList<GateResult> gates =
         [
             Collation.Gate(collation),
             report.DestructiveGate(allowDestructive),
             DataLoss.Gate(dataLoss, allowDataLoss),
-            await RefactorLogs.GateAsync(dacpac, target, cancellationToken).ConfigureAwait(false),
+            await RefactorLogs.GateAsync(dacpac, target, report.Operations, cancellationToken).ConfigureAwait(false),
             await SkippedSteps.GateAsync(settings.Journal, dacpac, target, cancellationToken).ConfigureAwait(false),
         ];
         var section = new ReportSection

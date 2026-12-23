@@ -3,10 +3,27 @@
 
 namespace Axiotypic.Sql.Deployment.Tool;
 
-/// <summary>Writes a verdict for a person to read.</summary>
+/// <summary>
+/// Writes a verdict for a person to read. The exit code is the verdict's even when nobody reads it: a pipeline must not
+/// take a publish that landed for one that failed because its log was closed.
+/// </summary>
 internal static class Summary
 {
     public static async Task<int> WriteAsync(DeploymentVerdict verdict, string output)
+    {
+        try
+        {
+            await WriteTextAsync(verdict, output).ConfigureAwait(false);
+        }
+        catch (IOException)
+        {
+            // There is nowhere left to say so.
+        }
+
+        return ExitCodes.For(verdict.Outcome);
+    }
+
+    private static async Task WriteTextAsync(DeploymentVerdict verdict, string output)
     {
         await Console.Out.WriteLineAsync($"{verdict.Database} ({verdict.Environment}): {verdict.Command} {Name(verdict.Outcome)}").ConfigureAwait(false);
         foreach (var gate in verdict.Gates)
@@ -30,7 +47,6 @@ internal static class Summary
         }
 
         await Console.Out.WriteLineAsync($"Verdict: {Path.Combine(output, "verdict.json")}").ConfigureAwait(false);
-        return ExitCodes.For(verdict.Outcome);
     }
 
     private static Task WriteLineAsync(string name, string outcome, string message) =>

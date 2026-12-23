@@ -12,21 +12,22 @@ var root = new RootCommand("Reviews and publishes SQL Server DACPACs.")
     UpgradeCheckCommand.Create(),
     StatusCommand.Create(),
 };
-var parsed = root.Parse(args);
-
-// The default exit code for a bad command line is 1, which here means that a gate refused.
-if (parsed.Errors.Count > 0)
-{
-    foreach (var error in parsed.Errors)
-    {
-        await Console.Error.WriteLineAsync(error.Message).ConfigureAwait(false);
-    }
-
-    return ExitCodes.Failed;
-}
 
 try
 {
+    var parsed = root.Parse(args);
+
+    // The default exit code for a bad command line is 1, which here means that a gate refused.
+    if (parsed.Errors.Count > 0)
+    {
+        foreach (var error in parsed.Errors)
+        {
+            await Console.Error.WriteLineAsync(error.Message).ConfigureAwait(false);
+        }
+
+        return ExitCodes.Failed;
+    }
+
     // A termination signal cancels the command. A publish that has landed must still be confirmed and recorded, which
     // takes longer than the two seconds that a command has by default.
     return await parsed.InvokeAsync(new InvocationConfiguration

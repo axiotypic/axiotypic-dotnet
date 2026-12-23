@@ -33,13 +33,15 @@ internal static partial class MinimalSeed
     /// <summary>
     /// Seeds each of <paramref name="tables"/>, named as <c>[schema].[table]</c>, that the database has. Any other name
     /// is left out of the result. The new model's CHECK expressions only order the values tried. Each withheld table is
-    /// left empty, and its reason completes a sentence that starts with the table's name.
+    /// left empty, and its reason completes a sentence that starts with the table's name. A column made NOT NULL is
+    /// given NULL while it can be, so that a missing backfill shows.
     /// </summary>
     public static async Task<SeedResult> SeedAsync(
         SqlServerTarget target,
         IEnumerable<string> tables,
         ILookup<string, string> candidateChecks,
         IReadOnlyDictionary<string, string> withheld,
+        IReadOnlySet<(string Table, string Column)> madeRequired,
         IReadOnlyDictionary<string, IReadOnlyList<string>> validationFunctions,
         CancellationToken cancellationToken)
     {
@@ -47,7 +49,7 @@ internal static partial class MinimalSeed
         await using (connection.ConfigureAwait(false))
         {
             var catalog = await Catalog.ReadAsync(connection, cancellationToken).ConfigureAwait(false);
-            var seeder = new Seeder(connection, catalog, candidateChecks, withheld, validationFunctions);
+            var seeder = new Seeder(connection, catalog, candidateChecks, withheld, madeRequired, validationFunctions);
             var results = new List<SeededTable>();
             foreach (var name in tables.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
             {
@@ -209,6 +211,7 @@ internal static partial class MinimalSeed
         Catalog catalog,
         ILookup<string, string> candidateChecks,
         IReadOnlyDictionary<string, string> withheld,
+        IReadOnlySet<(string Table, string Column)> madeRequired,
         IReadOnlyDictionary<string, IReadOnlyList<string>> validationFunctions)
     {
         /// <summary>Every table the seed wrote a row to, as a changed table or as a parent.</summary>
@@ -309,7 +312,7 @@ internal static partial class MinimalSeed
             var columns = table.Columns.Where(column => !column.Generated).ToList();
             var expressions = table.Checks.Select(check => check.Definition).Concat(candidateChecks[table.Name]).ToList();
             var candidates = columns
-                .Select(column => fixedValues.TryGetValue(column.Name, out var value) ? [value] : (IReadOnlyList<Value>)Candidates(column, Hints.For(column.Name, expressions, validationFunctions)))
+                .Select(column => fixedValues.TryGetValue(column.Name, out var value) ? [value] : (IReadOnlyList<Value>)Candidates(column, madeRequired.Contains((table.Name, column.Name)), Hints.For(column.Name, expressions, validationFunctions)))
                 .ToList();
             if (columns.Zip(candidates).FirstOrDefault(pair => pair.Second.Count is 0) is { First: { } impossible })
             {
@@ -433,7 +436,7 @@ internal static partial class MinimalSeed
         return false;
     }
 
-    private static List<Value> Candidates(Column column, Hints hints)
+    private static List<Value> Candidates(Column column, bool nullFirst, Hints hints)
     {
         var candidates = new List<Value>();
         if (column.HasDefault)
@@ -443,7 +446,7 @@ internal static partial class MinimalSeed
 
         if (column.Nullable)
         {
-            candidates.Add(Value.Null);
+            candidates.Insert(nullFirst ? 0 : candidates.Count, Value.Null);
         }
 
         candidates.AddRange(Typed(column, hints));
@@ -528,12 +531,15 @@ internal static partial class MinimalSeed
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var value in hints.Strings.Concat([new string('z', width), new string('Z', width)]).Concat(s_strings))
         {
-            // A fixed-length column pads with spaces, which fails a `like` ending in a class, so it is filled to its width.
-            var fitted = fixedLength && value.Length is > 0 && value.Length < capacity ? value.PadRight(capacity, value[^1]) : value;
-            var fits = fitted.Length <= capacity && (unicode || column.MaxLength < 0 || Encoding.UTF8.GetByteCount(fitted) <= column.MaxLength);
-            if (fits && seen.Add(fitted))
+            // A fixed-length column pads with spaces. An equal literal passes over those, and a `like` ending in a class
+            // does not, so a value is tried as it is and then filled to the column's width.
+            foreach (var fitted in fixedLength && value.Length is > 0 && value.Length < capacity ? (string[])[value, value.PadRight(capacity, value[^1])] : [value])
             {
-                yield return fitted;
+                var fits = fitted.Length <= capacity && (unicode || column.MaxLength < 0 || Encoding.UTF8.GetByteCount(fitted) <= column.MaxLength);
+                if (fits && seen.Add(fitted))
+                {
+                    yield return fitted;
+                }
             }
         }
     }

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Xml;
@@ -99,15 +100,23 @@ internal sealed class Dacpac
         ?? throw new SqlDeploymentException($"{Path} declares no database collation.");
 
     /// <summary>
-    /// The model's alias types, as <c>[schema].[name]</c>, each with the built-in type it stands for. A name compares
+    /// The model's alias types, as <c>[schema].[name]</c>, each with the type it stands for. A name compares
     /// without case, as the types of a project with a case-insensitive collation do.
     /// </summary>
-    public IReadOnlyDictionary<string, string> AliasTypes() =>
+    public IReadOnlyDictionary<string, SqlColumnType> AliasTypes() =>
         Elements("SqlUserDefinedDataType")
-            .Select(element => (Name: (string?)element.Attribute("Name"), Type: References(element, "Type").FirstOrDefault()))
+            .Select(element => (Element: element, Name: (string?)element.Attribute("Name"), Type: References(element, "Type").FirstOrDefault()))
             .Where(alias => alias.Name is { } && alias.Type is { })
             .DistinctBy(alias => alias.Name, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(alias => alias.Name!, alias => SqlModelName.SplitParts(alias.Type!)[^1], StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(
+                alias => alias.Name!,
+                alias => SqlColumnType.FromFacets(
+                    SqlModelName.SplitParts(alias.Type!)[^1],
+                    Property(alias.Element, "IsMax") == "True" ? SqlColumnType.Max : Number(alias.Element, "Length"),
+                    Number(alias.Element, "Precision"),
+                    // The model writes no scale of 0, nor one that the project leaves out. A publish creates both with 0.
+                    Number(alias.Element, "Scale") ?? 0),
+                StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Every element with a name, by its type and name.</summary>
     public HashSet<(string Type, string Name)> NamedElements() =>
@@ -189,6 +198,9 @@ internal sealed class Dacpac
             .Where(property => (string?)property.Attribute("Name") == name)
             .Select(property => (string?)property.Attribute("Value"))
             .FirstOrDefault();
+
+    private int? Number(XElement element, string property) =>
+        int.TryParse(Property(element, property), NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
 
     private IEnumerable<string> References(XElement element, string relationship) =>
         element.Elements(Namespace + "Relationship")

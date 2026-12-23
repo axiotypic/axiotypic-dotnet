@@ -13,7 +13,7 @@ internal static class ProgramPath
 {
     private const int FileNotFound = 2;
 
-    /// <summary>The program's full path. A name with a directory in it is returned as it is.</summary>
+    /// <summary>The program's full path. A path is returned as it is, and the settings allow only a full one.</summary>
     /// <exception cref="Win32Exception">No directory on the path has the program.</exception>
     public static string Resolve(string fileName) => Resolve(fileName, Environment.GetEnvironmentVariable("PATH"));
 

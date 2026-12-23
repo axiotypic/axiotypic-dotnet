@@ -72,8 +72,6 @@ internal sealed partial class UpgradeCheck(
     private DatabaseIdentity? _identity;
     private string _current = "read";
 
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types",
-        Justification = "Each failure becomes a failed stage and verdict.")]
     public async Task<DeploymentVerdict> RunAsync(DeploymentVerdict verdict, Func<Exception, Task<string>> describe, CancellationToken cancellationToken)
     {
         var outcome = DeploymentOutcome.Permitted;
@@ -203,15 +201,18 @@ internal sealed partial class UpgradeCheck(
             // sqlpackage blocks a dropped column, or one made NOT NULL, over any row at all. A declared retirement and
             // a NOT NULL after a backfill are safe, so they publish as they would with the allowance: SQL Server still
             // refuses a NULL that the backfill missed. Any other data loss, such as a new type, keeps the block.
-            var unguarded = _report!.DataLoss.Count > 0 &&
-                _report.DataLoss.All(issue => issue.DeclaredRetirement || issue.Classification is DataLossKind.NullabilityChange);
+            // The block never stops a new type that only this library reports.
+            var blocked = _report!.DataLoss
+                .Where(issue => issue.Classification is DataLossKind.NullabilityChange || _report.Alerts.Any(alert => alert.Issues.Contains(issue.Text)))
+                .ToList();
+            var unguarded = blocked.Count > 0 && blocked.All(issue => issue.DeclaredRetirement || issue.Classification is DataLossKind.NullabilityChange);
             while (true)
             {
                 var result = await PublishAsync("publish", PublishLogFile, unguarded, cancellationToken).ConfigureAwait(false);
                 if (result.Succeeded)
                 {
                     return unguarded
-                        ? "Published, with BlockOnPossibleDataLoss off because every data-loss issue is a declared column retirement or a column made NOT NULL."
+                        ? "Published, with BlockOnPossibleDataLoss off because all that it blocks is a declared column retirement or a column made NOT NULL."
                         : "Published.";
                 }
 
@@ -290,6 +291,8 @@ internal sealed partial class UpgradeCheck(
     private async Task<PublishRunResult> InstallAsync(Dacpac dacpac, string logPath, CancellationToken cancellationToken)
     {
         _lock ??= await DatabaseLock.AcquireAsync(settings.UpgradeCheck.DatabaseLock, _master, database.Database, cancellationToken).ConfigureAwait(false);
+        // It drops the database that an earlier install created, which is then no sign of anyone else.
+        _identity = null;
         var result = await _throwaway.InstallAsync(dacpac, publishProfile.Path, logPath, cancellationToken).ConfigureAwait(false);
         _identity = result.Created;
         if (result.Succeeded)
@@ -346,8 +349,14 @@ internal sealed partial class UpgradeCheck(
             table => table.Key,
             table => $"is left empty, because the generated row broke the new or changed constraint {table.Value}. Real rows may meet it.",
             StringComparer.Ordinal);
+        // A column made NOT NULL may still hold a NULL where the table has rows, whatever its default.
+        var script = await File.ReadAllTextAsync(Path.Combine(output, DeploymentGates.ScriptFile), cancellationToken).ConfigureAwait(false);
+        var madeRequired = NullabilityChanges.NotNullWrites(script)
+            .SelectMany(write => write.InDatabase)
+            .Select(name => (SqlModelName.Format([name.Schema, name.Table]), name.Column))
+            .ToHashSet();
         var outcome = await MinimalSeed.SeedAsync(
-            database, ChangedTables(_report!).Select(PreviousName), checks, withheld, settings.UpgradeCheck.ValidationFunctions, cancellationToken).ConfigureAwait(false);
+            database, ChangedTables(_report!).Select(PreviousName), checks, withheld, madeRequired, settings.UpgradeCheck.ValidationFunctions, cancellationToken).ConfigureAwait(false);
         _seed.Clear();
         _seed.AddRange(outcome.Tables);
         _inserted = outcome.Inserted;
@@ -395,6 +404,11 @@ internal sealed partial class UpgradeCheck(
         if (request.PreviousDacpacPath is { } previous)
         {
             _previous = await Dacpac.OpenAsync(Path.GetFullPath(previous), cancellationToken, copyTo: Path.Combine(scratch, "previous")).ConfigureAwait(false);
+        }
+
+        if (OnceOnlySteps.Problem(_candidate, settings.Journal) is { } problem)
+        {
+            throw new Refusal(problem);
         }
 
         _candidateSteps = WithFixtures(OnceOnlySteps.InDacpac(_candidate));
@@ -619,7 +633,7 @@ internal sealed partial class UpgradeCheck(
 
     // A publish adds a constraint unchecked, then checks the rows it finds with an ALTER TABLE. Only that statement's
     // conflict can be the generated row's fault.
-    [GeneratedRegex("The ALTER TABLE statement conflicted with the (?<kind>CHECK|FOREIGN KEY) constraint \"(?<name>[^\"]+)\"", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("The ALTER TABLE statement conflicted with the (?<kind>CHECK|FOREIGN KEY)(?: SAME TABLE)? constraint \"(?<name>[^\"]+)\"", RegexOptions.CultureInvariant)]
     private static partial Regex ExistingRowsConflict();
 
     /// <summary>The change fails the check at the current stage.</summary>

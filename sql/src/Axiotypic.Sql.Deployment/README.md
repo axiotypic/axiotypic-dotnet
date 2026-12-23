@@ -58,11 +58,11 @@ the database matches the DACPAC, and writes the journal row.
 | Gate | Refuses |
 | --- | --- |
 | `bundle` | A bundle made for another repository, tag or commit, or a DACPAC whose SHA-256 is not the manifest's. |
-| `release` | A release older than the last one applied, one that cannot be ordered against it, the same release from another file, or a database that another repository has published since. |
+| `release` | A release older than the last one that the journal names, one that cannot be ordered against it, the same release from another file, or a database that another repository has published since. |
 | `collation` | A character column written without `COLLATE` when the database's collation differs from the model's. A column of an alias type over a character type cannot have one, so give it the underlying type. |
 | `destructive` | A dropped object or a table rebuild, unless the request allows destructive changes. |
-| `dataLoss` | A narrowed or changed column type and a column made `NOT NULL`, unless the request allows data loss. A dropped table, a dropped column and a change to a code page that cannot hold every character are refused even then. |
-| `refactorLog` | A rename in the refactor log that a publish would silently ignore. That includes any rename of a role, a schema or a user. |
+| `dataLoss` | A column made `NOT NULL` and a new column type that cannot hold every value of the old one, such as `date` for `datetime`, unless the request allows data loss. A dropped table, a dropped column and a change to a code page that cannot hold every character are refused even then. |
+| `refactorLog` | A rename in the refactor log that a publish would silently ignore. That includes one whose new name the model does not have, and any rename of a role, a schema, a user, a statistic, a table type's column, an XML schema collection, a full-text catalog or a database trigger. |
 | `stepJournal` | A pre-deployment step on a database that has rows and no step journal, because the step could not be recorded. |
 | `reviewedScript` | A publish whose script is not the reviewed one. |
 
@@ -81,8 +81,8 @@ the change. The report then permits the drop when data loss is allowed:
 
 ## The journal
 
-The SQL project declares two tables, so a publish creates them. `JournalSettings.CreateModelScripts` returns the files
-to add to the project:
+The SQL project declares two tables, so a publish creates them. A DACPAC with a once-only step and no table to record
+it in is refused. `JournalSettings.CreateModelScripts` returns the files to add to the project:
 
 ```csharp
 foreach (var (name, sql) in new JournalSettings().CreateModelScripts())
@@ -95,7 +95,8 @@ foreach (var (name, sql) in new JournalSettings().CreateModelScripts())
 time and the run's URL. `deploy.applied_step` has a row for each once-only step. You can add columns of your own to
 the first table when they are nullable or have a default. `GetStatusAsync` reads both tables.
 
-If a publish lands and its row cannot be written, the verdict says so and `journal-row.sql` has the statement to run.
+If a publish lands and its row cannot be written, the verdict says so and `journal-row.sql` has the statement to run. A
+later publish to the same directory renames that file and keeps it.
 
 ## Release bundles
 
@@ -114,9 +115,11 @@ repository, not from the bundle, or the check proves nothing.
 ## Once-only steps
 
 A once-only step is a data change that runs in one publish and never again. Its row in the journal commits with its
-changes. `SqlProjectFiles.CreateStep` generates the file around the statements you write. It indents them, so it refuses
-a string literal that runs over a line break. Include the file from the pre- or post-deployment script with `:r`,
-directly or through another script, and declare the variable that it journals the DACPAC's version from:
+changes. `SqlProjectFiles.CreateStep` generates the file around the statements you write. It indents them, so it
+refuses a string literal that runs over a line break. They run in a transaction, which `return` would leave open, so
+it refuses that too. A step that commits or rolls back that transaction fails. Include the file from the pre- or
+post-deployment script with `:r`, directly or through another script, and declare the variable that it journals the
+DACPAC's version from:
 
 ```xml
 <ItemGroup>
@@ -143,7 +146,8 @@ refactor log that the build would ignore. Run it in a test or before a build.
 
 `CheckUpgradeAsync` publishes the previous release's DACPAC to a throwaway database, puts a row in each table that the
 new one changes, and publishes the new one over it. It then checks that the steps ran once, that no journal row was
-removed or changed, that nothing differs from the model, and that a second publish changes nothing.
+removed or changed, that nothing differs from the model, and that a second publish changes nothing. It compares the
+values in every table, apart from `text`, `ntext`, computed columns that are not stored and those in `ignoredColumns`.
 
 > **Warning:** it drops and recreates the database named for the id and `-upgrade-check`, such as
 > `shop-upgrade-check`. Run it on a development server.
@@ -156,7 +160,8 @@ Checks on one machine take turns to install on a server. `upgradeCheck.serverLoc
 ## Settings
 
 Every setting has a default. `SqlDeploymentSettings.LoadAsync` reads them from JSON. An unknown name fails, and a
-relative path starts at the file's directory.
+relative path starts at the file's directory. A program's name without a directory, such as `dotnet`, is found on the
+path.
 
 ```json
 {
@@ -172,14 +177,20 @@ relative path starts at the file's directory.
 ```
 
 Once `environments` names any environment, no other is accepted. The built-in publish profile drops nothing that the
-model leaves out. A profile that names a target or sets `CreateNewDatabase` is refused.
+model leaves out. A profile that names a target or sets `CreateNewDatabase` is refused. So is a `BlockOnPossibleDataLoss`
+among the sqlpackage properties, because each request decides that.
 
 If a check constraint calls a function of yours, list values that satisfy it under `upgradeCheck.validationFunctions`,
 so that the upgrade check can generate a row.
 
 ## Limits
 
-- SQL Server and Azure SQL Database only, through sqlpackage.
+- SQL Server and Azure SQL Database only, through sqlpackage. The tests run on SQL Server 2025.
 - It publishes to an existing database. It creates none, other than the upgrade check's.
-- It does not deploy logins, permissions or role members.
+- It deploys the logins and permissions that the project declares, but not its users or role members. Another profile can
+  change that.
+- A sequence that restarts and a shorter history retention are reported as altered objects, and no gate refuses them.
+- A connection string that signs in with Microsoft Entra (`Authentication=Active Directory ...`) is refused unless the
+  application references `Microsoft.Data.SqlClient.Extensions.Azure`. An access token and the Azure CLI's account need
+  no such package.
 - It locks nothing. Two publishes of one database at once are for your pipeline to prevent.

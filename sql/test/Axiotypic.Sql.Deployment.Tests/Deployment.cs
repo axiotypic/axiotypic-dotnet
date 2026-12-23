@@ -51,10 +51,15 @@ internal sealed class Deployment : IAsyncDisposable
     }
 
     /// <summary>Writes a release's bundle, which holds a project's DACPAC under the database's id.</summary>
-    public async Task<ReleaseRequest> BundleAsync(string project, string version, string repository = Repository, string commit = Commit)
+    public Task<ReleaseRequest> BundleAsync(string project, string version, string repository = Repository, string commit = Commit) =>
+        BundleFileAsync(_projects[project], version, repository, commit);
+
+    /// <summary>Writes a release's bundle, which holds a DACPAC under the database's id.</summary>
+    public async Task<ReleaseRequest> BundleFileAsync(string dacpac, string version, string repository = Repository, string commit = Commit)
     {
+        var project = Path.GetFileNameWithoutExtension(dacpac);
         var bundle = _directory.CreateSubdirectory($"{repository.Replace('/', '-')}-{version}-{project}").FullName;
-        File.Copy(_projects[project], Path.Combine(bundle, $"{Database.Id}.dacpac"), overwrite: true);
+        File.Copy(dacpac, Path.Combine(bundle, $"{Database.Id}.dacpac"), overwrite: true);
         var manifest = await BundleManifest.CreateAsync(
             bundle, Settings.Bundle, repository, version, commit, new Dictionary<string, string> { [Database.Id] = $"src/{project}.sqlproj" }, TestContext.Current.CancellationToken);
         await manifest.WriteAsync(bundle, Settings.Bundle, TestContext.Current.CancellationToken);

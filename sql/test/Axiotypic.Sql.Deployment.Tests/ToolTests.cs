@@ -21,6 +21,11 @@ public sealed class ToolTests(SqlProjects projects)
     [InlineData("report --database d --environment e --database-name d --server s --azure-cli --release v1.0.0", "A release also needs --bundle, --repository, --commit")]
     [InlineData("publish --database d --environment e --database-name d --server s --azure-cli --release v1.0.0", "--reviewed")]
     [InlineData("upgrade-check --database d --environment e --server s --azure-cli", "--dacpac")]
+    // The checks of several options must not read one that has no value, or two.
+    [InlineData("status --server s --database-name d --access-token-env", "--access-token-env")]
+    [InlineData("status --server s --database-name d --azure-cli --connection-string-env A --connection-string-env B", "--connection-string-env")]
+    [InlineData("publish --database d --environment e --database-name d --server s --azure-cli --reviewed r --bundle b --repository a/b --release v1.0.0 --commit", "--commit")]
+    [InlineData("report --database d --environment e --database-name d --server s --azure-cli --bundle b --repository a/b --commit c --release v1.0.0 --release v1.1.0", "--release")]
     public async Task A_command_line_that_is_wrong_exits_2_and_says_why(string arguments, string expected)
     {
         ArgumentNullException.ThrowIfNull(arguments);

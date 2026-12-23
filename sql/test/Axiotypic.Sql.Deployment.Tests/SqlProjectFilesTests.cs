@@ -19,6 +19,8 @@ public sealed class SqlProjectFilesTests
         </Operations>
         """;
 
+    private const string Remark = "<Element Type=\"SqlSimpleColumn\" Name=\"[dbo].[widget].[remark]\" />";
+
     private static readonly SqlProjectFiles s_files = new(new SqlDeploymentSettings());
 
     [Theory]
@@ -92,6 +94,26 @@ public sealed class SqlProjectFilesTests
     [InlineData("print 'one'; select 1 as [two\nlines];")]
     public void A_step_is_not_generated_from_a_literal_that_its_indentation_would_change(string body) =>
         Assert.Contains("Line 2 of the body starts inside a literal", Assert.Throws<ArgumentException>(() => s_files.CreateStep(StepId, StepSide.Post, body)).Message, StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("if not exists (select 1 from dbo.widget)\n    return;\nupdate dbo.widget set note = 'x';", "returns from the step 20270104_backfill_notes")]
+    [InlineData("update dbo.widget set note = 'x';\ngo\nupdate dbo.widget set note = 'y';", "not one batch")]
+    [InlineData("update dbo.widget sett note = 'x';", "not one batch")]
+    [InlineData("commit transaction;\nend try", "not one batch")]
+    public void A_step_is_not_generated_from_a_body_that_would_leave_its_wrapper(string body, string expected) =>
+        Assert.Contains(expected, Assert.Throws<ArgumentException>(() => s_files.CreateStep(StepId, StepSide.Post, body)).Message, StringComparison.Ordinal);
+
+    [Fact]
+    public async Task A_step_edited_to_return_is_a_problem_in_its_file_and_in_the_DACPAC()
+    {
+        using var project = await ProjectAsync();
+        var step = s_files.RegenerateStep(StepId, StepSide.Post, s_files.CreateStep(StepId, StepSide.Post, Body).Replace("where note is null;", "where note is null;\n        if @@rowcount = 0 return;", StringComparison.Ordinal));
+        await project.WriteAsync($"deploy-steps/post/{StepId}.sql", step);
+        var dacpac = await Dacpac.OpenAsync(await DacpacFile.WriteAsync(project.FullName, Journal(), ("postdeploy.sql", $"create table #t (id int);\ngo\nif 1 = 0 return;\ngo\n{step}")), TestContext.Current.CancellationToken);
+
+        Assert.Contains("returns from the step", Assert.Single(await CheckAsync(project)).Message, StringComparison.Ordinal);
+        Assert.Contains($"postdeploy.sql returns from the step {StepId}", OnceOnlySteps.Problem(dacpac, new JournalSettings()), StringComparison.Ordinal);
+    }
 
     [Fact]
     public void A_comment_over_two_lines_and_a_step_file_with_such_a_literal_are_kept()
@@ -190,6 +212,20 @@ public sealed class SqlProjectFilesTests
         Assert.EndsWith("goes in a file of its own in deploy-steps.", message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task What_a_post_step_includes_is_part_of_the_step()
+    {
+        using var project = await ProjectAsync();
+        await project.WriteAsync("data/notes.sql", "print 'notes';\n");
+        await project.WriteAsync($"deploy-steps/post/{StepId}.sql", s_files.CreateStep(StepId, StepSide.Post, ":r ../../data/notes.sql"));
+        var last = await CheckAsync(project);
+        await project.WriteAsync("PostDeployment.sql", $":r ./deploy-steps/post/{StepId}.sql\ngo\n:r ./data/notes.sql\ngo\n");
+        var early = await CheckAsync(project);
+
+        Assert.Empty(last);
+        Assert.Contains("'data/notes.sql' after this step", Assert.Single(early).Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("deploy-steps/**/*.sql", "", 0)]
     [InlineData("deploy-steps\\post\\*.sql", "", 0)]
@@ -265,7 +301,7 @@ public sealed class SqlProjectFilesTests
     public async Task An_operation_edited_after_the_build_is_a_problem_when_it_does_something_else(string from, string to, string? expected)
     {
         using var project = await ProjectAsync();
-        var built = await DacpacFile.WriteAsync(Directory.CreateDirectory(Path.Combine(project.FullName, "bin")).FullName, "", ("refactor.xml", Rename));
+        var built = await DacpacFile.WriteAsync(Directory.CreateDirectory(Path.Combine(project.FullName, "bin")).FullName, Remark, ("refactor.xml", Rename));
         var same = await CheckAsync(project, built);
         await project.WriteAsync("shop.refactorlog", Rename.Replace(from, to, StringComparison.Ordinal));
 
@@ -281,6 +317,34 @@ public sealed class SqlProjectFilesTests
         var message = Assert.Single(problems).Message;
         Assert.Contains(expected, message, StringComparison.Ordinal);
         Assert.Contains("Build the project again", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_operation_whose_element_the_model_does_not_have_is_a_problem()
+    {
+        using var project = await ProjectAsync();
+        var log = Rename.Replace("[dbo].[widget].[note]", "[dbo].[wigdet].[note]", StringComparison.Ordinal);
+        await project.WriteAsync("shop.refactorlog", log);
+        var built = await DacpacFile.WriteAsync(Directory.CreateDirectory(Path.Combine(project.FullName, "bin")).FullName, Remark, ("refactor.xml", log));
+
+        var message = Assert.Single(await CheckAsync(project, built)).Message;
+
+        Assert.Contains("no SqlSimpleColumn called [dbo].[wigdet].[remark]", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_DACPAC_with_a_step_needs_the_journal_that_records_it()
+    {
+        using var directory = new TestDirectory();
+        var step = s_files.CreateStep(StepId, StepSide.Post, Body);
+        async Task<string?> ProblemAsync(string name, string elements, JournalSettings journal) => OnceOnlySteps.Problem(
+            await Dacpac.OpenAsync(await DacpacFile.WriteAsync(Directory.CreateDirectory(Path.Combine(directory.FullName, name)).FullName, elements, ("postdeploy.sql", step)), TestContext.Current.CancellationToken), journal);
+        var journal = Journal();
+
+        Assert.Null(await ProblemAsync("whole", journal, new JournalSettings()));
+        Assert.Contains($"declares no table [deploy].[applied_step], so the once-only step(s) {StepId} could not be recorded", await ProblemAsync("none", "", new JournalSettings()), StringComparison.Ordinal);
+        Assert.Contains("declares no table [deploy].[steps]", await ProblemAsync("other", journal, new JournalSettings { StepTable = "steps" }), StringComparison.Ordinal);
+        Assert.Contains("without the column(s) script_hash", await ProblemAsync("older", journal.Replace("[script_hash]", "[hash]", StringComparison.Ordinal), new JournalSettings()), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -311,6 +375,15 @@ public sealed class SqlProjectFilesTests
         Assert.Equal(expected, RefactorLogs.PreviousTableNames(
             await Dacpac.OpenAsync(previous, TestContext.Current.CancellationToken), await Dacpac.OpenAsync(candidate, TestContext.Current.CancellationToken)).GetValueOrDefault(table, table));
     }
+
+    // The step journal, as a build puts it in a model.
+    private static string Journal() => $"""
+        <Element Type="SqlTable" Name="[deploy].[applied_step]">
+          <Relationship Name="Columns">
+            {string.Concat("step_id side dacpac_version script_hash applied_at applied_by".Split(' ').Select(column => $"<Entry><Element Type=\"SqlSimpleColumn\" Name=\"[deploy].[applied_step].[{column}]\" /></Entry>"))}
+          </Relationship>
+        </Element>
+        """;
 
     private static Task<IReadOnlyList<SqlProjectProblem>> CheckAsync(TestDirectory project, string? dacpac = null) =>
         s_files.CheckAsync(Path.Combine(project.FullName, "shop.sqlproj"), dacpac, TestContext.Current.CancellationToken);

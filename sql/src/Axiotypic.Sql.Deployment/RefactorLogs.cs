@@ -44,6 +44,8 @@ internal static class RefactorLogs
         ["SqlFilegroup"] = "data_spaces",
         ["SqlPartitionScheme"] = "data_spaces",
         ["SqlPartitionFunction"] = "partition_functions",
+        ["SqlDatabaseDdlTrigger"] = "triggers",
+        ["SqlFullTextCatalog"] = "fulltext_catalogs",
     };
 
     private enum Shape
@@ -57,11 +59,17 @@ internal static class RefactorLogs
 
     /// <summary>
     /// The <c>refactorLog</c> gate: whether each operation in the DACPAC that this database has not applied will
-    /// rename what it says. An operation passes when the model has the element under its final name, or when the
-    /// database has nothing under its old one. That is not enough for an element outside any schema, such as a role.
-    /// A publish records its rename without making it, and creates nothing in its place.
+    /// rename what it says. sqlpackage records every operation as done, and makes only some of them. It passes over one
+    /// whose element the model does not have, and over an element of many kinds, such as a role or a statistic.
     /// </summary>
-    public static async Task<GateResult> GateAsync(Dacpac dacpac, SqlServerTarget target, CancellationToken cancellationToken)
+    /// <param name="dacpac">The DACPAC.</param>
+    /// <param name="target">The database.</param>
+    /// <param name="operations">
+    /// What the publish would do. Its renames and moves name each element that one renames, by the name it ends with.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the check.</param>
+    public static async Task<GateResult> GateAsync(
+        Dacpac dacpac, SqlServerTarget target, IReadOnlyList<ReportOperation> operations, CancellationToken cancellationToken)
     {
         const string Gate = "refactorLog";
         if (dacpac.RefactorLog is not { } log)
@@ -69,18 +77,22 @@ internal static class RefactorLogs
             return GateResult.Pass(Gate);
         }
 
-        List<RefactorLogOperation> operations;
+        List<RefactorLogOperation> logged;
         try
         {
-            operations = Parse(log, Shape.Built);
+            logged = Parse(log, Shape.Built);
         }
         catch (FormatException exception)
         {
             return GateResult.Refuse(Gate, $"The refactor log in {dacpac.FileName} {exception.Message}");
         }
 
-        var doubtful = Resolve(operations, dacpac.NamedElements())
-            .Where(item => !item.Resolved || ParseName(item.Operation.ElementName, "ElementName").Length is 1)
+        var renamed = operations.Where(operation => operation.Name is "Rename" or "MoveSchema")
+            .SelectMany(operation => operation.Items)
+            .Select(item => (item.Type, item.Value))
+            .ToHashSet();
+        var doubtful = Resolve(logged, dacpac.NamedElements())
+            .Where(item => !item.Resolved || !renamed.Contains((item.Operation.ElementType, item.FinalName)))
             .ToList();
         if (doubtful.Count is 0)
         {
@@ -88,30 +100,31 @@ internal static class RefactorLogs
         }
 
         var ineffective = new List<string>();
+        var absent = new List<string>();
         var unsupported = new List<string>();
         var connection = await target.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
             var applied = await ReadAppliedKeysAsync(connection, cancellationToken).ConfigureAwait(false);
+            var hasRows = await HasRowsAsync(connection, cancellationToken).ConfigureAwait(false);
             foreach (var (operation, finalName, resolved) in doubtful.Where(item => !applied.Contains(Guid.Parse(item.Operation.Key))))
             {
                 string? current = null;
-                foreach (var name in NamesBefore(operations, operation, applied))
+                foreach (var name in NamesBefore(logged, operation, applied))
                 {
-                    current ??= await ExistsAsync(connection, operation.ElementType, name, cancellationToken).ConfigureAwait(false) ? SqlModelName.Format(name) : null;
-                }
-
-                if (current is null)
-                {
-                    continue;
+                    current ??= await ExistsAsync(connection, operation.ElementType, name, cancellationToken).ConfigureAwait(false) is not false ? SqlModelName.Format(name) : null;
                 }
 
                 if (!resolved)
                 {
-                    ineffective.Add($"{operation.Name} of {operation.ElementType} {operation.ElementName} (key {operation.Key}): the model has no {operation.ElementType} called {finalName}");
+                    // An empty database never had the element. In any other, the old name may be the mistake.
+                    if (current is { } || hasRows)
+                    {
+                        (current is null ? absent : ineffective).Add(
+                            $"{operation.Name} of {operation.ElementType} {operation.ElementName} (key {operation.Key}): the model has no {operation.ElementType} called {finalName}");
+                    }
                 }
-                else if (s_catalogs.ContainsKey(operation.ElementType) &&
-                    !await ExistsAsync(connection, operation.ElementType, ParseName(finalName, "NewName"), cancellationToken).ConfigureAwait(false))
+                else if (current is { } && await ExistsAsync(connection, operation.ElementType, ParseName(finalName, "NewName"), cancellationToken).ConfigureAwait(false) is not true)
                 {
                     unsupported.Add($"{operation.ElementType} {current} to {finalName} (key {operation.Key})");
                 }
@@ -126,10 +139,18 @@ internal static class RefactorLogs
                 "Correct each operation's element type and name. Delete an operation whose element the model no longer has.");
         }
 
+        if (absent.Count > 0)
+        {
+            problems.Add(
+                $"The refactor log records changes to what neither this database nor the model has, so a publish would silently ignore each: {string.Join("; ", absent)}. " +
+                "Correct the operation's old name if it is wrong, because the object would otherwise be created again beside the old one or dropped. Delete an operation whose element the model no longer has.");
+        }
+
         if (unsupported.Count > 0)
         {
             problems.Add(
-                $"The refactor log renames what is outside any schema, which a publish records as done without renaming or creating anything: {string.Join("; ", unsupported)}. " +
+                $"The refactor log has renames that this publish would record as done without making them: {string.Join("; ", unsupported)}. " +
+                "It would create the new element beside the old one, or neither rename nor create anything. " +
                 "Rename each in the database first, or delete its operation so that the publish creates the new one beside the old.");
         }
 
@@ -157,10 +178,21 @@ internal static class RefactorLogs
         return keys;
     }
 
-    // Whether the database has an element of this name. One whose kind cannot be looked up by name counts as present, so
-    // that its operation is refused.
-    private static async Task<bool> ExistsAsync(SqlConnection connection, string elementType, string[] name, CancellationToken cancellationToken)
+    private static async Task<bool> HasRowsAsync(SqlConnection connection, CancellationToken cancellationToken)
     {
+        using var command = connection.CreateCommand();
+        command.CommandText = $"select case when {SkippedSteps.HasRows} then 1 else 0 end;";
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is 1;
+    }
+
+    // Whether the database has an element of this name, or null when its kind cannot be looked up by name.
+    private static async Task<bool?> ExistsAsync(SqlConnection connection, string elementType, string[] name, CancellationToken cancellationToken)
+    {
+        if (name.Length > 3 || (name.Length is 1 && !s_catalogs.ContainsKey(elementType)))
+        {
+            return null;
+        }
+
         using var command = connection.CreateCommand();
         command.CommandText = """
             select case
@@ -168,14 +200,20 @@ internal static class RefactorLogs
                 when @count = 1 and @catalog = 'database_principals' and database_principal_id(@name) is null then 0
                 when @count = 1 and @catalog = 'data_spaces' and not exists (select 1 from sys.data_spaces where name = @name) then 0
                 when @count = 1 and @catalog = 'partition_functions' and not exists (select 1 from sys.partition_functions where name = @name) then 0
-                when @count = 2 and object_id(@full) is null and type_id(@full) is null then 0
+                when @count = 1 and @catalog = 'triggers' and not exists (select 1 from sys.triggers where parent_class = 0 and name = @name) then 0
+                when @count = 1 and @catalog = 'fulltext_catalogs' and not exists (select 1 from sys.fulltext_catalogs where name = @name) then 0
+                when @count = 2 and object_id(@full) is null and type_id(@full) is null
+                    and not exists (select 1 from sys.xml_schema_collections where schema_id = schema_id(@schema) and name = @name) then 0
                 when @count = 3 and col_length(@parent, @name) is null
-                    and not exists (select 1 from sys.indexes where object_id = object_id(@parent) and name = @name) then 0
+                    and not exists (select 1 from sys.indexes where object_id = object_id(@parent) and name = @name)
+                    and not exists (select 1 from sys.stats where object_id = object_id(@parent) and name = @name)
+                    and not exists (select 1 from sys.table_types t join sys.columns c on c.object_id = t.type_table_object_id where t.user_type_id = type_id(@parent) and c.name = @name) then 0
                 else 1 end;
             """;
         _ = command.Parameters.Add("@count", SqlDbType.Int).Value = name.Length;
         _ = command.Parameters.Add("@catalog", SqlDbType.VarChar, 128).Value = s_catalogs.GetValueOrDefault(elementType, "");
         _ = command.Parameters.Add("@name", SqlDbType.NVarChar, 128).Value = name[^1];
+        _ = command.Parameters.Add("@schema", SqlDbType.NVarChar, 128).Value = name[0];
         _ = command.Parameters.Add("@full", SqlDbType.NVarChar, 800).Value = SqlModelName.Format(name);
         _ = command.Parameters.Add("@parent", SqlDbType.NVarChar, 800).Value = SqlModelName.Format(name.SkipLast(1));
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is 1;
@@ -309,9 +347,22 @@ internal static class RefactorLogs
             return;
         }
 
-        foreach (var (operation, now) in built.Select(Describe).Zip((committed ?? []).Select(Describe)).Where(pair => pair.First != pair.Second))
+        var changed = built.Select(Describe).Zip((committed ?? []).Select(Describe)).Where(pair => pair.First != pair.Second).ToList();
+        foreach (var (operation, now) in changed)
         {
             problems.Add(new SqlProjectProblem(dacpac.FileName, $"records {operation}, but the project's file has {now}. Build the project again."));
+        }
+
+        if (changed.Count > 0)
+        {
+            return;
+        }
+
+        foreach (var (operation, finalName, _) in Resolve(built, dacpac.NamedElements()).Where(item => !item.Resolved))
+        {
+            problems.Add(new SqlProjectProblem(dacpac.FileName,
+                $"has no {operation.ElementType} called {finalName}, so a publish ignores the {operation.Name} of {operation.ElementName} (key {operation.Key}). " +
+                "Correct the operation's element type and names, or delete it if the model no longer has the element."));
         }
     }
 

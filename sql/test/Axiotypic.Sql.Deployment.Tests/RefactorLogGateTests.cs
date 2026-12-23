@@ -3,14 +3,14 @@
 
 namespace Axiotypic.Sql.Deployment.Tests;
 
-/// <summary>Which logged renames the <c>refactorLog</c> gate lets through, on databases that have or lack the old name.</summary>
+/// <summary>Which logged renames the <c>refactorLog</c> gate lets through, by what the database has and what the publish would rename.</summary>
 public sealed class RefactorLogGateTests
 {
     private const string MoveKey = "3d5e7f90-6a1b-4c2d-8e3f-9a0b1c2d3e4f";
     private const string Applied = $"create table dbo.__RefactorLog (OperationKey uniqueidentifier not null primary key); insert into dbo.__RefactorLog values ('{MoveKey}');";
 
     [SqlServerTheory]
-    [InlineData("SqlRole", "create role old_name;", true, "without renaming or creating anything: SqlRole [old_name] to [new_name]")]
+    [InlineData("SqlRole", "create role old_name;", true, "would record as done without making them: SqlRole [old_name] to [new_name]")]
     [InlineData("SqlRole", "create role old_name;", false, "the model has no SqlRole called [new_name]")]
     [InlineData("SqlRole", "create role old_name; create role new_name;", true, null)]
     [InlineData("SqlRole", "select 1;", true, null)]
@@ -18,9 +18,39 @@ public sealed class RefactorLogGateTests
     [InlineData("SqlUser", "create user old_name without login;", true, "SqlUser [old_name] to [new_name]")]
     [InlineData("SqlSchema", "create schema old_name;", true, "SqlSchema [old_name] to [new_name]")]
     [InlineData("SqlPartitionFunction", "create partition function old_name (int) as range left for values (1);", true, "SqlPartitionFunction [old_name] to [new_name]")]
+    [InlineData("SqlDatabaseDdlTrigger", "exec ('create trigger old_name on database for create_table as print 1;');", true, "SqlDatabaseDdlTrigger [old_name] to [new_name]")]
+    [InlineData("SqlDatabaseDdlTrigger", "select 1;", true, null)]
+    [InlineData("SqlFullTextCatalog", "select 1;", true, null)]
     public async Task A_rename_outside_any_schema_is_refused_while_the_database_has_only_the_old_name(string type, string setup, bool inModel, string? expected)
     {
         var gate = await GateAsync(setup, inModel ? $"<Element Type=\"{type}\" Name=\"[new_name]\" />" : "", Operation("Rename Refactor", "[old_name]", type, "NewName", "new_name"));
+
+        AssertGate(gate, expected);
+    }
+
+    [SqlServerTheory]
+    [InlineData("SqlXmlSchemaCollection", "create xml schema collection dbo.old_name as N'<xsd:schema xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\"><xsd:element name=\"a\" /></xsd:schema>';", "[dbo].[old_name]", "[dbo].[new_name]")]
+    [InlineData("SqlStatistic", "create table dbo.widget (id int); create statistics old_name on dbo.widget (id);", "[dbo].[widget].[old_name]", "[dbo].[widget].[new_name]")]
+    [InlineData("SqlTableTypeSimpleColumn", "create type dbo.widgets as table (old_name int);", "[dbo].[widgets].[old_name]", "[dbo].[widgets].[new_name]")]
+    public async Task A_rename_that_a_publish_does_not_make_is_refused_while_the_database_has_only_the_old_name(string type, string setup, string oldName, string newName)
+    {
+        var elements = $"<Element Type=\"{type}\" Name=\"{newName}\" />";
+        var operation = Operation("Rename Refactor", oldName, type, "NewName", "new_name");
+
+        AssertGate(await GateAsync(setup, elements, operation), $"{type} {oldName} to {newName}");
+        AssertGate(await GateAsync(setup, elements, [(type, newName)], operation), null);
+        AssertGate(await GateAsync("select 1;", elements, operation), null);
+    }
+
+    [SqlServerTheory]
+    [InlineData("create table dbo.widget (id int);", null)]
+    [InlineData("create table dbo.widget (id int); insert into dbo.widget values (1);", "what neither this database nor the model has")]
+    public async Task An_operation_that_names_nothing_is_refused_only_on_a_database_with_rows(string setup, string? expected)
+    {
+        // The old name is wrong, so the column that it was meant for would be dropped.
+        var gate = await GateAsync(
+            setup, "<Element Type=\"SqlSimpleColumn\" Name=\"[dbo].[widget].[remark]\" />",
+            Operation("Rename Refactor", "[dbo].[wigdet].[note]", "SqlSimpleColumn", "NewName", "remark"));
 
         AssertGate(gate, expected);
     }
@@ -37,6 +67,7 @@ public sealed class RefactorLogGateTests
         var gate = await GateAsync(
             setup,
             "<Element Type=\"SqlTable\" Name=\"[shop].[gizmo]\" />",
+            [("SqlTable", "[shop].[gizmo]")],
             Operation("Move Schema", "[dbo].[widget]", "SqlTable", "NewSchema", "shop", MoveKey),
             Operation("Rename Refactor", "[shop].[widget]", type, "NewName", "gizmo"));
 
@@ -49,7 +80,10 @@ public sealed class RefactorLogGateTests
         Assert.Contains(expected ?? "", gate.Message, StringComparison.Ordinal);
     }
 
-    private static async Task<GateResult> GateAsync(string setup, string elements, params string[] operations)
+    private static Task<GateResult> GateAsync(string setup, string elements, params string[] operations) => GateAsync(setup, elements, [], operations);
+
+    // The renames are what sqlpackage's report says that the publish would rename.
+    private static async Task<GateResult> GateAsync(string setup, string elements, (string Type, string Value)[] renames, params string[] operations)
     {
         await using var database = await TestDatabase.CreateAsync();
         await database.ExecuteAsync(setup);
@@ -57,7 +91,9 @@ public sealed class RefactorLogGateTests
         var dacpac = await DacpacFile.WriteAsync(
             directory.FullName, elements,
             ("refactor.xml", $"<Operations Version=\"1.0\" xmlns=\"http://schemas.microsoft.com/sqlserver/dac/Serialization/2012/02\">{string.Concat(operations)}</Operations>"));
-        return await RefactorLogs.GateAsync(await Dacpac.OpenAsync(dacpac, TestContext.Current.CancellationToken), database.Target, TestContext.Current.CancellationToken);
+        return await RefactorLogs.GateAsync(await Dacpac.OpenAsync(dacpac, TestContext.Current.CancellationToken), database.Target,
+            [new ReportOperation("Rename", false, [.. renames.Select(rename => new ReportItem(rename.Value, rename.Type))])],
+            TestContext.Current.CancellationToken);
     }
 
     private static string Operation(string name, string element, string type, string property, string value, string? key = null) => $"""

@@ -153,12 +153,11 @@ internal static class ReleaseChecks
         var dacpac = await Dacpac.OpenAsync(snapshot, cancellationToken).ConfigureAwait(false);
         section = section with { Dacpac = dacpac.Summary };
         var journal = new ReleaseJournal(settings.Journal);
-        if (journal.Problem(dacpac) is { } problem)
+        if ((journal.Problem(dacpac) ?? OnceOnlySteps.Problem(dacpac, settings.Journal)) is { } problem)
         {
             throw new SqlDeploymentException(problem);
         }
 
-        _ = OnceOnlySteps.InDacpac(dacpac);
         var (exists, rows) = await journal.ReadAsync(target, cancellationToken).ConfigureAwait(false);
         var (gate, prior) = ReleaseOrdering.Evaluate(settings, $"{database} ({environment})", request, sha256, exists, rows);
         return new ReleaseCheck(dacpac, [GateResult.Pass("bundle"), gate], section with { Prior = prior });

@@ -55,7 +55,7 @@ never on the command line.
 
 | Option | Signs in with |
 | --- | --- |
-| `--connection-string-env <name>` | The credentials and options of a connection string. Its server and database are not used. |
+| `--connection-string-env <name>` | The credentials and options of a connection string. Its server, database and failover partner are not used. One that signs in with Microsoft Entra is refused, so use another option for that. |
 | `--access-token-env <name>` | A Microsoft Entra access token. |
 | `--azure-cli` | The Azure CLI's current account. |
 

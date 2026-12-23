@@ -13,12 +13,12 @@ internal sealed class DeploymentReport
 {
     private static readonly XNamespace s_namespace = "http://schemas.microsoft.com/sqlserver/dac/DeployReport/2012/02";
 
-    // The operations seen in reports, each with whether the destructive gate refuses it. Add one only with a
-    // decision about that.
+    // Every operation that sqlpackage 170 can report, each with whether the destructive gate refuses it. Add one only
+    // with a decision about that.
     private static readonly Dictionary<string, bool> s_operations = new(StringComparer.Ordinal)
     {
         ["Create"] = false,
-        // A narrowed or dropped column is an alert as well, which the data-loss gate reads.
+        // A dropped column or a new type is the data-loss gate's to refuse.
         ["Alter"] = false,
         ["Refresh"] = false,
         // The refactor log's two operations. Each item has the object's new name.
@@ -28,6 +28,26 @@ internal sealed class DeploymentReport
         ["RebindSchemabinding"] = false,
         // Drops the computed columns bound to a changed object. Their definitions compute them again.
         ["UnbindTable"] = false,
+        ["RebindTable"] = false,
+        // Each takes something off an object that a change needs, and puts it back.
+        ["UnbindAuthorization"] = false,
+        ["RebindAuthorization"] = false,
+        ["UnbindExecuteAs"] = false,
+        ["UnbindTriggerOrder"] = false,
+        ["UnbindFulltextIndex"] = false,
+        ["RebindFulltextIndex"] = false,
+        ["UnbindFulltextStoplist"] = false,
+        ["UnbindDataMotionConstraint"] = false,
+        ["EncryptedParameterRefresh"] = false,
+        ["LedgerHistoryTableRename"] = false,
+        ["LedgerViewRename"] = false,
+        ["EnableChangeTrackingDatabase"] = false,
+        // Its consumers have to synchronize from the start.
+        ["DisableChangeTrackingDatabase"] = true,
+        // Each writes the rows of a table again, as a rebuild does.
+        ["CreateTableAsSelect"] = true,
+        ["ColumnEncryptionMigration"] = true,
+        ["ColumnEncryptionRenameTemporaryTable"] = true,
         ["AddSystemVersioning"] = false,
         // The history table stays, as an ordinary table.
         ["DropSystemVersioning"] = false,

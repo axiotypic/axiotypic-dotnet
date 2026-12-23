@@ -8,7 +8,7 @@ using Microsoft.Data.SqlClient;
 namespace Axiotypic.Sql.Deployment;
 
 /// <summary>A table's row count and order-independent checksums, overall and per compared column.</summary>
-internal sealed record TableDigest(long Rows, long Checksum, IReadOnlyDictionary<string, long> Columns);
+internal sealed record TableDigest(long Rows, string Checksum, IReadOnlyDictionary<string, string> Columns);
 
 /// <summary>The step journal's rows by step id, with every column as text, and whether the table exists.</summary>
 internal sealed record StepJournal(bool Exists, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string?>> Rows);
@@ -86,9 +86,10 @@ internal sealed class StepJournalReader(JournalSettings settings)
 /// What a repeated publish must leave unchanged: the row count and checksums of each table, and the step journal.
 /// </summary>
 /// <remarks>
-/// The checksums leave out generated columns, the types that <c>binary_checksum</c> cannot read and the columns the
-/// settings name, such as the time a row was updated. Temporal history tables are left out too. Equal checksums do not
-/// prove that nothing changed. They catch a row that comes, goes or takes another value.
+/// Each checksum adds up part of a hash of each row, so rows that change alike do not cancel out. They leave out
+/// generated columns, row versions, <c>text</c>, <c>ntext</c> and the columns the settings name, such as the time a row
+/// was updated. A computed column that is not persisted is left out too, because its value can depend on the time that
+/// it is read. So are temporal history tables.
 /// </remarks>
 internal sealed record DataDigest(IReadOnlyDictionary<string, TableDigest> Tables, StepJournal Journal)
 {
@@ -101,14 +102,16 @@ internal sealed record DataDigest(IReadOnlyDictionary<string, TableDigest> Table
         """;
 
     private const string ColumnsSql = """
-        select c.object_id, c.name
+        select c.object_id, c.name,
+               case when ut.name in ('json', 'vector') then 1 else 0 end
         from sys.columns c
         join sys.types ut on ut.user_type_id = c.user_type_id
         left join sys.types bt on bt.user_type_id = ut.system_type_id
         where (case when ut.is_user_defined = 1 then isnull(bt.name, ut.name) else ut.name end)
-              not in ('text', 'ntext', 'image', 'xml', 'json', 'vector', 'geography', 'geometry', 'sql_variant', 'timestamp')
+              not in ('text', 'ntext', 'timestamp')
           and c.generated_always_type = 0
           and c.graph_type is null
+          and not exists (select 1 from sys.computed_columns cc where cc.object_id = c.object_id and cc.column_id = c.column_id and cc.is_persisted = 0)
         order by c.object_id, c.column_id;
         """;
 
@@ -120,7 +123,7 @@ internal sealed record DataDigest(IReadOnlyDictionary<string, TableDigest> Table
         await using (connection.ConfigureAwait(false))
         {
             var tables = new List<(string Name, int Id)>();
-            var columns = new Dictionary<int, List<string>>();
+            var columns = new Dictionary<int, List<(string Name, bool FromText)>>();
             using (var command = connection.CreateCommand())
             {
                 command.CommandText = TablesSql;
@@ -143,7 +146,7 @@ internal sealed record DataDigest(IReadOnlyDictionary<string, TableDigest> Table
                         if (columns.TryGetValue(reader.GetInt32(0), out var list) &&
                             !settings.UpgradeCheck.IgnoredColumns.Contains(reader.GetString(1), StringComparer.Ordinal))
                         {
-                            list.Add(reader.GetString(1));
+                            list.Add((reader.GetString(1), reader.GetInt32(2) is 1));
                         }
                     }
                 }
@@ -153,31 +156,45 @@ internal sealed record DataDigest(IReadOnlyDictionary<string, TableDigest> Table
             foreach (var (name, id) in tables)
             {
                 var compared = columns[id];
-                List<string> aggregates =
-                [
-                    "count_big(*)",
-                    compared.Count is 0 ? "0" : $"isnull(checksum_agg(binary_checksum({string.Join(", ", compared.Select(SqlModelName.Bracket))})), 0)",
-                    .. compared.Select(column => $"isnull(checksum_agg(binary_checksum({SqlModelName.Bracket(column)})), 0)"),
-                ];
                 using var command = connection.CreateCommand();
                 command.CommandTimeout = 300;
-                command.CommandText = $"select {string.Join(", ", aggregates)} from {name};";
+                command.CommandText = compared.Count is 0 ? $"select count_big(*), '' from {name};" : ChecksumSql(name, compared);
                 var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
                 await using (reader.ConfigureAwait(false))
                 {
                     _ = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-                    var perColumn = new Dictionary<string, long>(StringComparer.Ordinal);
+                    var perColumn = new Dictionary<string, string>(StringComparer.Ordinal);
                     for (var index = 0; index < compared.Count; index++)
                     {
-                        perColumn[compared[index]] = Convert.ToInt64(reader.GetValue(index + 2), CultureInfo.InvariantCulture);
+                        perColumn[compared[index].Name] = reader.GetString(index + 2);
                     }
 
-                    digests[name] = new TableDigest(reader.GetInt64(0), Convert.ToInt64(reader.GetValue(1), CultureInfo.InvariantCulture), perColumn);
+                    digests[name] = new TableDigest(reader.GetInt64(0), reader.GetString(1), perColumn);
                 }
             }
 
             return new DataDigest(digests, await new StepJournalReader(settings.Journal).ReadAsync(connection, cancellationToken).ConfigureAwait(false));
         }
+    }
+
+    // The row count, the checksum of whole rows and then of each column. A row's hash is of its columns' hashes, each of
+    // one length, with a single byte for NULL. A column's own checksum passes over NULL.
+    private static string ChecksumSql(string table, List<(string Name, bool FromText)> columns)
+    {
+        // Text, because a sum over many rows is longer than a decimal of .NET's.
+        static string Sum(string hash) => $"convert(varchar(40), isnull(sum(convert(decimal(38, 0), convert(bigint, substring({hash}, 1, 8)))), 0))";
+        static string Hash(string value) => $"hashbytes('SHA2_256', {value})";
+        var numbers = Enumerable.Range(0, columns.Count).Select(index => $"h.[{index.ToString(CultureInfo.InvariantCulture)}]").ToList();
+        var hashes = columns.Select(column =>
+        {
+            var value = $"t.{SqlModelName.Bracket(column.Name)}";
+            return Hash($"convert(varbinary(max), {(column.FromText ? $"convert(nvarchar(max), {value})" : value)})");
+        });
+        return $"""
+            select count_big(*), {Sum(Hash($"convert(varbinary(max), 0x) + {string.Join(" + ", numbers.Select(number => $"isnull({number}, 0x00)"))}"))}, {string.Join(", ", numbers.Select(Sum))}
+            from {table} t
+            cross apply (values ({string.Join(", ", hashes)})) h ({string.Join(", ", numbers.Select(number => number[2..]))});
+            """;
     }
 
     /// <summary>

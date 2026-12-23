@@ -20,7 +20,7 @@ internal sealed record DatabaseIdentity(int Id, DateTime Created);
 internal sealed partial class ThrowawayDatabase(
     UpgradeCheckSettings settings, SqlPackage sqlPackage, TextWriter log, SqlServerTarget master, SqlServerTarget database)
 {
-    /// <summary>The length a database's name must stay below. <c>quotename</c> returns NULL from 128 characters.</summary>
+    /// <summary>The length a database's name must stay below, which leaves SQL Server room for the names of its files.</summary>
     public const int MaximumNameLength = 128;
 
     private const int Attempts = 3;
@@ -29,6 +29,8 @@ internal sealed partial class ThrowawayDatabase(
     // Server's own tasks held it. 1802 and 5069 say only that the statement failed, so neither is a reason to retry.
     private static readonly int[] s_lockErrors = [1807, 5061];
     private static readonly int[] s_lockCompanions = [1802, 5069];
+    // Each says that the account may not read the server's state: 262 on Azure SQL Database, 297 and 300 on SQL Server.
+    private static readonly int[] s_permissionErrors = [262, 297, 300];
 
     /// <summary>
     /// Drops the database and creates it again, empty and in the DACPAC's collation, then publishes the DACPAC to it.
@@ -146,7 +148,7 @@ internal sealed partial class ThrowawayDatabase(
     }
 
     [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities",
-        Justification = "The name is a parameter, and the collation is held to a strict pattern.")]
+        Justification = "The name is bracketed, and the collation is held to a strict pattern.")]
     private async Task<DatabaseIdentity> RecreateAsync(string collation, CancellationToken cancellationToken)
     {
         var name = database.Database;
@@ -158,21 +160,22 @@ internal sealed partial class ThrowawayDatabase(
         var connection = await master.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
-            using (var create = connection.CreateCommand())
+            // Azure SQL Database has no single-user mode, gives db_id only for the current database, and wants the drop and
+            // the create each in a batch of its own.
+            List<string> statements = [$"create database {SqlModelName.Bracket(name)} collate {collation};"];
+            if (await ReadIdentityAsync(connection, name, cancellationToken).ConfigureAwait(false) is { })
             {
-                create.CommandTimeout = 300;
-                _ = create.Parameters.AddWithValue("@name", name);
-                create.CommandText = $"""
-                    declare @quoted nvarchar(300) = quotename(@name);
-                    if @quoted is null throw 50000, N'The database name is too long to quote.', 1;
-                    if db_id(@name) is not null
-                    begin
-                        exec (N'alter database ' + @quoted + N' set single_user with rollback immediate');
-                        exec (N'drop database ' + @quoted);
-                    end
-                    exec (N'create database ' + @quoted + N' collate {collation}');
-                    """;
-                _ = await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                statements.InsertRange(0, await IsAzureSqlDatabaseAsync(connection, cancellationToken).ConfigureAwait(false)
+                    ? [$"drop database {SqlModelName.Bracket(name)};"]
+                    : [$"alter database {SqlModelName.Bracket(name)} set single_user with rollback immediate; drop database {SqlModelName.Bracket(name)};"]);
+            }
+
+            foreach (var statement in statements)
+            {
+                using var command = connection.CreateCommand();
+                command.CommandTimeout = 300;
+                command.CommandText = statement;
+                _ = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
             await SettleAsync(connection, name, cancellationToken).ConfigureAwait(false);
@@ -181,8 +184,16 @@ internal sealed partial class ThrowawayDatabase(
         }
     }
 
+    private static async Task<bool> IsAzureSqlDatabaseAsync(SqlConnection connection, CancellationToken cancellationToken)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "select convert(int, serverproperty('EngineEdition'));";
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is 5;
+    }
+
     // CREATE DATABASE starts tasks of SQL Server's own, such as Query Store, whose locks ROLLBACK IMMEDIATE cannot end.
-    // They have finished once no other session has held a lock for half a second.
+    // They have finished once no other session has held a lock for half a second. An account that can create databases
+    // may still not see locks. The install then starts at once, and is tried again if one of them stops it.
     private static async Task SettleAsync(SqlConnection connection, string name, CancellationToken cancellationToken)
     {
         using var probe = connection.CreateCommand();
@@ -196,7 +207,16 @@ internal sealed partial class ThrowawayDatabase(
         TimeSpan? quietSince = null;
         while (true)
         {
-            var holders = (int)(await probe.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? 0);
+            int holders;
+            try
+            {
+                holders = (int)(await probe.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? 0);
+            }
+            catch (SqlException exception) when (exception.Errors.Cast<SqlError>().Any(error => s_permissionErrors.Contains(error.Number)))
+            {
+                return;
+            }
+
             if (holders > 0)
             {
                 quietSince = null;

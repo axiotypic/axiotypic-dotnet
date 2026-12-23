@@ -404,7 +404,10 @@ public sealed record BundleDatabase
     /// <summary>The DACPAC's SHA-256, in lower-case hex.</summary>
     public required string Sha256 { get; init; }
 
-    /// <summary>The once-only steps the release adds, for a reader's information. A publish reads the DACPAC's own.</summary>
+    /// <summary>
+    /// The once-only steps the release adds, for a reader's information. <see cref="BundleManifest.CreateAsync"/> leaves
+    /// this empty. A publish reads the DACPAC's own.
+    /// </summary>
     public IReadOnlyList<BundleStep> AddedSteps { get; init; } = [];
 }
 

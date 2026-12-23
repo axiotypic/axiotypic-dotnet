@@ -75,14 +75,14 @@ internal static class Collation
     // database_default, in script order: CREATE TABLE (a rebuild's tmp_ms_xx_ copy too), ALTER TABLE
     // ... ADD, an ALTER COLUMN that restates the type, and CREATE TYPE ... AS TABLE. DDL inside a string
     // is out of reach, and #temp tables and computed columns take their collation elsewhere.
-    private static List<DefaultCollationColumn> DefaultCollationColumns(string script, IReadOnlyDictionary<string, string> aliasTypes) =>
+    private static List<DefaultCollationColumn> DefaultCollationColumns(string script, IReadOnlyDictionary<string, SqlColumnType> aliasTypes) =>
         WrittenColumns(script, aliasTypes)
             .Where(column => TakesDatabaseCollation(column.Collation))
             .Select(column => new DefaultCollationColumn(column.Object, column.Column, Text(column.Type), column.Kind, column.Line))
             .ToList();
 
     /// <summary>Character-column writes, including the replacement table of a DacFx rebuild.</summary>
-    internal static List<CharacterColumnWrite> WrittenColumns(string script, IReadOnlyDictionary<string, string> aliasTypes)
+    internal static List<CharacterColumnWrite> WrittenColumns(string script, IReadOnlyDictionary<string, SqlColumnType> aliasTypes)
     {
         var columns = new List<CharacterColumnWrite>();
         var renames = new ScriptRenames();
@@ -163,13 +163,13 @@ internal static class Collation
 
     // The built-in character type of a column, or null for any other. sysname is nvarchar(128) and parses as a user
     // type, as each of the project's alias types does.
-    private static SqlDataTypeOption? CharacterType(DataTypeReference? type, IReadOnlyDictionary<string, string> aliasTypes) => type switch
+    private static SqlDataTypeOption? CharacterType(DataTypeReference? type, IReadOnlyDictionary<string, SqlColumnType> aliasTypes) => type switch
     {
         SqlDataTypeReference sql when s_characterTypes.Contains(sql.SqlDataTypeOption) => sql.SqlDataTypeOption,
         UserDataTypeReference { Name: { } name } when name.BaseIdentifier.Value.Equals("sysname", StringComparison.OrdinalIgnoreCase) &&
             name.SchemaIdentifier?.Value.Equals("sys", StringComparison.OrdinalIgnoreCase) is not false => SqlDataTypeOption.NVarChar,
         UserDataTypeReference { Name: { } name } when aliasTypes.TryGetValue(SqlModelName.Format([name.SchemaIdentifier?.Value ?? "dbo", name.BaseIdentifier.Value]), out var alias) &&
-            Enum.TryParse<SqlDataTypeOption>(alias, ignoreCase: true, out var option) && s_characterTypes.Contains(option) => option,
+            Enum.TryParse<SqlDataTypeOption>(alias.Name, ignoreCase: true, out var option) && s_characterTypes.Contains(option) => option,
         _ => null,
     };
 

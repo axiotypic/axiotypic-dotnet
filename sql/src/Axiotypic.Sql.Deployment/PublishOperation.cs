@@ -1,7 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Microsoft.Data.SqlClient;
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
 
 namespace Axiotypic.Sql.Deployment;
 
@@ -9,11 +10,12 @@ namespace Axiotypic.Sql.Deployment;
 /// One publish. Nothing is written to the database until every check has passed. It keeps what it has found and how far
 /// it has got as it goes, so that a verdict can be made of a publish that failed or was canceled.
 /// </summary>
-internal sealed class PublishOperation(SqlDeploymentSettings settings, SqlPackage sqlPackage, PublishRequest request, string output)
+internal sealed class PublishOperation(
+    SqlDeploymentSettings settings, SqlPackage sqlPackage, PublishRequest request, string output, Func<Exception, Task<string>> describe)
 {
     private const string PublishLogFile = "publish.log";
     private const string ConfirmReportFile = "confirm-report.xml";
-    private const string JournalFile = "journal-row.sql";
+    public const string JournalFile = "journal-row.sql";
 
     /// <summary>What a publish writes, beside its verdict.</summary>
     public static readonly IReadOnlyList<string> OutputFiles = [JournalFile, PublishLogFile, ConfirmReportFile, DeploymentGates.ScriptFile, DeploymentGates.ReportFile];
@@ -23,6 +25,36 @@ internal sealed class PublishOperation(SqlDeploymentSettings settings, SqlPackag
     private ReleaseSection? _release;
     private ReportSection? _report;
     private PublishSection? _publish;
+    // What to add to the failure of a publish that ended before its skipped steps could be recorded.
+    private string _unrecorded = "";
+
+    /// <summary>
+    /// Renames the statement that an earlier publish left in the directory, unless its verdict says that the publish was
+    /// recorded. That statement can be the only way to record it, or a step that it skipped.
+    /// </summary>
+    public static void KeepUnrecorded(string output)
+    {
+        var statement = new FileInfo(Path.Combine(output, JournalFile));
+        if (!statement.Exists || IsRecorded(Path.Combine(output, DeploymentVerdict.FileName)))
+        {
+            return;
+        }
+
+        statement.MoveTo(Path.Combine(output, $"{Path.GetFileNameWithoutExtension(JournalFile)}-{statement.LastWriteTimeUtc:yyyyMMddHHmmssfff}.sql"), overwrite: false);
+    }
+
+    private static bool IsRecorded(string verdict)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllBytes(verdict));
+            return document.RootElement.GetProperty("publish").GetProperty("phase").GetString() == "recorded";
+        }
+        catch (Exception exception) when (exception is IOException or JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
 
     private bool Refused => _gates.Any(gate => gate.Outcome is GateOutcome.Refused);
 
@@ -31,7 +63,7 @@ internal sealed class PublishOperation(SqlDeploymentSettings settings, SqlPackag
     {
         Outcome = failure is null ? DeploymentVerdict.OutcomeOf(_gates) : DeploymentOutcome.Failed,
         Gates = _gates,
-        Failure = failure is null ? null : failure + Recovery(),
+        Failure = failure is null ? null : failure + _unrecorded + Recovery(),
         Artifacts = _artifacts,
         Release = _release,
         Report = _report,
@@ -83,7 +115,7 @@ internal sealed class PublishOperation(SqlDeploymentSettings settings, SqlPackag
         }
         catch
         {
-            _ = await TryRecordAsync(skipped).ConfigureAwait(false);
+            _unrecorded = await TryRecordAsync(skipped).ConfigureAwait(false);
             throw;
         }
 
@@ -117,24 +149,54 @@ internal sealed class PublishOperation(SqlDeploymentSettings settings, SqlPackag
                 $"sqlpackage said the publish succeeded, but a report taken straight after it still has {string.Join(", ", confirm.Operations.Select(operation => operation.Name))}.");
         }
 
+        // A step whose transaction was still open when sqlpackage disconnected is rolled back without an error.
+        var lost = await FindUnjournaledAsync(dacpac).ConfigureAwait(false);
+        if (lost.Count > 0)
+        {
+            Advance(PublishPhase.Mismatched);
+            throw new SqlDeploymentException(
+                $"sqlpackage said the publish succeeded, but {settings.Journal.Steps} has no row for {string.Join(", ", lost)}. The change that each makes may have been rolled back, " +
+                "and the next publish runs it again.");
+        }
+
         Advance(PublishPhase.Journaling);
         await journal.InsertAsync(target, applied, CancellationToken.None).ConfigureAwait(false);
         Advance(PublishPhase.Recorded);
         _publish = _publish with { Applied = applied };
     }
 
+    // The steps of the DACPAC that the publish neither found nor left in the journal.
+    private async Task<IReadOnlyList<string>> FindUnjournaledAsync(Dacpac dacpac)
+    {
+        var steps = OnceOnlySteps.InDacpac(dacpac);
+        if (steps.Count is 0)
+        {
+            return [];
+        }
+
+        var connection = await request.Target.OpenConnectionAsync(CancellationToken.None).ConfigureAwait(false);
+        await using (connection.ConfigureAwait(false))
+        {
+            var journaled = await new StepJournalReader(settings.Journal).ReadAsync(connection, CancellationToken.None).ConfigureAwait(false);
+            return [.. steps.Select(step => step.Id).Where(id => !journaled.Rows.ContainsKey(id))];
+        }
+    }
+
     // A publish that failed can have created the journal, and its other scripts can have written rows. So the steps that it
-    // skipped are recorded all the same. Returns what to add to the failure when they could not be.
-    private async Task<string> TryRecordAsync(SkippedSteps skipped)
+    // skipped are recorded all the same. Returns what to add to the failure when they could not be, whatever the reason:
+    // signing in runs the caller's own code, which can throw anything.
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types",
+        Justification = "A step that is not recorded runs again, so any failure to record one has to be reported.")]
+    internal async Task<string> TryRecordAsync(SkippedSteps skipped)
     {
         try
         {
             await skipped.RecordAsync(request.Target, CancellationToken.None).ConfigureAwait(false);
             return "";
         }
-        catch (Exception exception) when (exception is SqlException or SqlDeploymentException)
+        catch (Exception exception)
         {
-            return $" The pre-deployment steps that the publish skipped could not be recorded ({exception.Message}). Before anything writes to the database, run this on it: {skipped.InsertStatements()}";
+            return $" The pre-deployment steps that the publish skipped could not be recorded ({await describe(exception).ConfigureAwait(false)}). Before anything writes to the database, run this on it: {skipped.InsertStatements()}";
         }
     }
 

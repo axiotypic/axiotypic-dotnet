@@ -24,7 +24,8 @@ internal sealed class ReleaseOptions(bool required)
 
         command.Validators.Add(result =>
         {
-            var given = options.Where(option => result.GetValue(option) is { }).ToList();
+            // The value of an option that did not parse cannot be read here. Its own error is reported.
+            var given = options.Where(option => result.GetResult(option) is { }).ToList();
             var missing = options.SkipLast(1).Except(given).ToList();
             if (!required && given.Count > 0 && missing.Count > 0)
             {

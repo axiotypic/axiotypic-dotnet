@@ -10,7 +10,7 @@ namespace Axiotypic.Sql.Deployment;
 /// The check of a project's once-only steps. Each rule is against a mistake that a publish would not report:
 /// <list type="bullet">
 /// <item>An id that differs from the file's name is journaled under a name that no file has.</item>
-/// <item>A changed wrapper may have lost its guard, its transaction or its hash.</item>
+/// <item>A changed wrapper may have lost its guard, its transaction or its hash. A body that returns leaves the transaction open.</item>
 /// <item>A pre step that names the step journal directly does not compile on the publish that creates the journal.</item>
 /// <item>A repeated id gives two steps one journal row. A retired id that is used again never runs where the old one did.</item>
 /// <item>The build compiles a step that is not a <c>None</c> item. A step that no deployed script includes never runs.</item>
@@ -96,6 +96,10 @@ internal static partial class OnceOnlyStepChecks
         try
         {
             _ = OnceOnlySteps.DeclaredIds(text, relative);
+            if (OnceOnlySteps.EarlyReturn(text, relative) is { } problem)
+            {
+                add(problem);
+            }
         }
         catch (SqlDeploymentException exception)
         {
@@ -157,8 +161,8 @@ internal static partial class OnceOnlyStepChecks
             add($"{script.Name} does not include the step with :r, so it never runs.");
         }
         else if (step.Side is StepSide.Post &&
-            script.Runs.SkipWhile(path => !path.Equals(relative, StringComparison.OrdinalIgnoreCase))
-                .FirstOrDefault(path => !path.StartsWith(stepDirectory + "/", StringComparison.OrdinalIgnoreCase)) is { } later)
+            script.Runs.SkipWhile(run => !run.IsIn(relative))
+                .FirstOrDefault(run => !run.IsBeneath($"{stepDirectory}/") && !run.IsPartOf($"{stepDirectory}/{StepSide.Post.Name()}/")) is { File: var later })
         {
             add($"{script.Name} runs statements of '{later}' after this step. Post steps go last, so that they run over the data every other script writes. " +
                 $"A statement that has to follow a step, such as one that cannot run in its transaction, goes in a file of its own in {stepDirectory}.");
@@ -176,12 +180,12 @@ internal static partial class OnceOnlyStepChecks
 
     // The script a side's steps are included from. Includes has every file that the build puts in it, and Runs has the
     // file of each run of statements, in the order that they execute. A script that includes another has a run on either
-    // side of it. Paths are relative to the project.
+    // side of it. Paths are relative to the project, and each run keeps those of the files that are open around it.
     private sealed record DeploymentScript(string Item, string? Name)
     {
         public HashSet<string> Includes { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-        public List<string> Runs { get; } = [];
+        public List<Run> Runs { get; } = [];
 
         public static DeploymentScript Read(string projectFile, string item)
         {
@@ -196,15 +200,26 @@ internal static partial class OnceOnlyStepChecks
             return script;
         }
 
+        /// <summary>Statements of <paramref name="File"/>, which <paramref name="Within"/> include, outermost first.</summary>
+        public sealed record Run(string File, IReadOnlyList<string> Within)
+        {
+            public bool IsIn(string file) => Within.Append(File).Contains(file, StringComparer.OrdinalIgnoreCase);
+
+            public bool IsBeneath(string directory) => File.StartsWith(directory, StringComparison.OrdinalIgnoreCase);
+
+            /// <summary>Whether a file beneath the directory includes these statements, and so runs them as its own.</summary>
+            public bool IsPartOf(string directory) => Within.Any(file => file.StartsWith(directory, StringComparison.OrdinalIgnoreCase));
+        }
+
         // Adds what a script runs and includes. The build reads :r only where a line starts in code, and takes its path
         // from the including file.
-        private void Follow(string directory, string path, HashSet<string> open)
+        private void Follow(string directory, string path, IReadOnlyList<string> within)
         {
             var relative = Path.GetRelativePath(directory, path).Replace('\\', '/');
             // The build refuses a file that includes itself, and one that is not there.
-            if (!File.Exists(path) || !open.Add(path))
+            if (!File.Exists(path) || within.Contains(relative, StringComparer.OrdinalIgnoreCase))
             {
-                Runs.Add(relative);
+                Runs.Add(new Run(relative, within));
                 return;
             }
 
@@ -217,7 +232,7 @@ internal static partial class OnceOnlyStepChecks
                     var included = Path.GetFullPath(MsBuildProject.NormalizeRelativePath(include.Groups["path"].Value), Path.GetDirectoryName(path)!);
                     EndRun();
                     _ = Includes.Add(Path.GetRelativePath(directory, included).Replace('\\', '/'));
-                    Follow(directory, included, open);
+                    Follow(directory, included, [.. within, relative]);
                 }
                 else if (!state.InCode || line.TrimStart() is not [':', ..])
                 {
@@ -227,13 +242,12 @@ internal static partial class OnceOnlyStepChecks
             }
 
             EndRun();
-            _ = open.Remove(path);
 
             void EndRun()
             {
                 if (!string.IsNullOrWhiteSpace(SqlCmdScript.StripCommentsAndStrings(own.ToString())))
                 {
-                    Runs.Add(relative);
+                    Runs.Add(new Run(relative, within));
                 }
 
                 _ = own.Clear();

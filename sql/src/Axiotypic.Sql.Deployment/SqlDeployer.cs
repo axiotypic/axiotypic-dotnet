@@ -64,7 +64,8 @@ public sealed class SqlDeployer
 
     /// <summary>
     /// Publishes a release that was reviewed, confirms that the database matches it, and records it in the database's
-    /// journal. A canceled publish returns a failed verdict that says how far it got.
+    /// journal. A canceled publish returns a failed verdict that says how far it got. When the verdict cannot be written
+    /// to the output directory, it is returned all the same.
     /// </summary>
     /// <param name="request">The publish to make.</param>
     /// <param name="cancellationToken">
@@ -84,7 +85,7 @@ public sealed class SqlDeployer
         }
 
         var verdict = NewVerdict("publish", request.Database, request.Environment, new VerdictTarget(request.Target.Server, request.Target.Database));
-        var operation = new PublishOperation(_settings, _sqlPackage, request, output);
+        var operation = new PublishOperation(_settings, _sqlPackage, request, output, exception => DescribeAsync(exception, request.Target.Redact));
         string? failure = null;
         try
         {
@@ -112,7 +113,18 @@ public sealed class SqlDeployer
         }
 
         verdict = operation.Conclude(verdict, failure);
-        await verdict.WriteAsync(output).ConfigureAwait(false);
+        try
+        {
+            await verdict.WriteAsync(output).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The publish may have landed, and only this verdict says so and how to recover.
+            var unwritten = $"{DeploymentVerdict.FileName} could not be written: {exception.Message}";
+            await _log.WriteLineAsync(unwritten.AsMemory(), CancellationToken.None).ConfigureAwait(false);
+            verdict = verdict.Failure is null ? verdict : verdict with { Failure = $"{verdict.Failure} {unwritten}" };
+        }
+
         return verdict;
     }
 
@@ -204,7 +216,12 @@ public sealed class SqlDeployer
         }
         else
         {
-            dacpac = await Dacpac.OpenAsync(Path.GetFullPath(request.DacpacPath!), cancellationToken).ConfigureAwait(false);
+            // sqlpackage reads the copy, so a build that replaces the file meanwhile changes nothing here.
+            dacpac = await Dacpac.OpenAsync(Path.GetFullPath(request.DacpacPath!), cancellationToken, copyTo: Path.Combine(scratch, "dacpac")).ConfigureAwait(false);
+            if (OnceOnlySteps.Problem(dacpac, _settings.Journal) is { } problem)
+            {
+                throw new SqlDeploymentException(problem);
+            }
         }
 
         var (report, gates) = await DeploymentGates.RunAsync(
@@ -236,11 +253,16 @@ public sealed class SqlDeployer
     }
 
     // Creates the output directory, and deletes what an earlier run of the same command left in it. Otherwise a run that is
-    // canceled part-way leaves its script beside a verdict on another. Files of other commands stay, because one of them
-    // can be the statement that records a publish.
+    // canceled part-way leaves its script beside a verdict on another. Files of other commands stay, and so does the
+    // statement of a publish that landed and was not recorded, under another name.
     private static void ClearOutput(string output, params IReadOnlyList<string> files)
     {
         _ = Directory.CreateDirectory(output);
+        if (files.Contains(PublishOperation.JournalFile))
+        {
+            PublishOperation.KeepUnrecorded(output);
+        }
+
         foreach (var file in (string[])[DeploymentVerdict.FileName, .. files])
         {
             File.Delete(Path.Combine(output, file));

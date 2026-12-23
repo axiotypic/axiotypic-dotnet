@@ -26,8 +26,9 @@ internal sealed class ServerOptions
         command.Options.Add(_settings);
         command.Validators.Add(result =>
         {
-            var given = (result.GetValue(_connectionStringEnv) is null ? 0 : 1) + (result.GetValue(_accessTokenEnv) is null ? 0 : 1) + (result.GetValue(_azureCli) ? 1 : 0);
-            if (given is not 1)
+            // The value of an option that did not parse cannot be read here. Its own error is reported.
+            Option[] options = [_connectionStringEnv, _accessTokenEnv, _azureCli];
+            if (options.Count(option => result.GetResult(option) is { Implicit: false }) is not 1)
             {
                 result.AddError($"Give one of {_connectionStringEnv.Name}, {_accessTokenEnv.Name} and {_azureCli.Name}.");
             }

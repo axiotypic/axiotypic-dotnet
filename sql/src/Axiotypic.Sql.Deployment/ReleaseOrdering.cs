@@ -25,7 +25,7 @@ public enum ReleaseOrder
     [JsonStringEnumMemberName("first")]
     First,
 
-    /// <summary>The latest row names no release.</summary>
+    /// <summary>No row since the repository last took the database over names a release.</summary>
     [JsonStringEnumMemberName("noPriorRelease")]
     NoPriorRelease,
 
@@ -125,13 +125,16 @@ internal static class ReleaseOrdering
                     (request.ReturnedFrom is { } returning ? $"The request says it returns from {returning}, not from {other}." : $"If it is returning to {repository}, say in the request that it returns from {other}."));
         }
 
-        if (latest.Release is null)
+        // A row can name no release, such as one that was added by hand. It says nothing about the release before it.
+        if (rows.TakeWhile(IsOwn).FirstOrDefault(row => row.Release is { }) is not { Release: { } last } named)
         {
             return Result(ReleaseOrder.NoPriorRelease, latest,
-                $"The latest row of {settings.Journal.Releases}, applied at {at}, names no release, so there is nothing to order against.");
+                $"The latest row of {settings.Journal.Releases}, applied at {at}, names no release, and nor does any other since {repository} took the database over, so there is nothing to order against.");
         }
 
-        if (latest.Release == release)
+        latest = named;
+        at = ReleaseJournal.Instant(latest.AppliedAt);
+        if (last == release)
         {
             return latest.DacpacSha256 is { } file && !string.Equals(file, dacpacSha256, StringComparison.OrdinalIgnoreCase)
                 ? Result(ReleaseOrder.Unordered, latest,
@@ -141,14 +144,14 @@ internal static class ReleaseOrdering
 
         var prefix = settings.Bundle.TagPrefix;
         var candidate = ReleaseVersion.TryParseTag(release, prefix);
-        var previous = ReleaseVersion.TryParseTag(latest.Release, prefix);
+        var previous = ReleaseVersion.TryParseTag(last, prefix);
         return (candidate is null || previous is null ? null : (int?)candidate.CompareTo(previous)) switch
         {
             null or 0 => Result(ReleaseOrder.Unordered, latest,
-                $"Refusing {release}: it cannot be ordered against {latest.Release}, the release {repository} last applied to {where} at {at}, so nothing says whether this publish would move the database backward."),
+                $"Refusing {release}: it cannot be ordered against {last}, the release {repository} last applied to {where} at {at}, so nothing says whether this publish would move the database backward."),
             < 0 => Result(ReleaseOrder.Older, latest,
-                $"Refusing {release}: it is older than {latest.Release}, the release {repository} last applied to {where} at {at}. It would revert every procedure, view and column changed since. Publish {latest.Release} or later."),
-            _ => Result(ReleaseOrder.Newer, latest, $"{release} follows {latest.Release}, the release {where} last applied, at {at}."),
+                $"Refusing {release}: it is older than {last}, the release {repository} last applied to {where} at {at}. It would revert every procedure, view and column changed since. Publish {last} or later."),
+            _ => Result(ReleaseOrder.Newer, latest, $"{release} follows {last}, the release {where} last applied, at {at}."),
         };
     }
 }

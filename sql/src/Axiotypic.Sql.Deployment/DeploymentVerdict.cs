@@ -219,7 +219,10 @@ public enum DataLossKind
     /// <summary>A dropped column. Allowed only when the DACPAC declares the column's retirement.</summary>
     ColumnDrop,
 
-    /// <summary>A new type. Allowed, because SQL Server refuses a value that the new type cannot hold.</summary>
+    /// <summary>
+    /// A new type that cannot hold every value of the old one. It needs the allowance, because SQL Server refuses some
+    /// values and rounds or cuts others without an error.
+    /// </summary>
     TypeChange,
 
     /// <summary>

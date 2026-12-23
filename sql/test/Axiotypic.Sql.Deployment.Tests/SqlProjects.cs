@@ -44,6 +44,8 @@ public sealed class SqlProjects : IAsyncLifetime
             mass float null constraint ck_widget_mass check ([mass]<(1) AND [mass]>(-99999999999999999999999999999999.) OR [mass]>(79228162514264337593543950335.))
         """;
 
+    private const string Priced = "made datetime null,\n    price money null,\n    size int null,\n    note varchar(200) null";
+
     private const string ShortNotes = "update dbo.widget set note = 'x' where note is null;";
 
     private const string FillNotes = "if object_id('dbo.widget') is not null exec sp_executesql N'update dbo.widget set note = N''filled'' where note is null;';";
@@ -137,6 +139,26 @@ public sealed class SqlProjects : IAsyncLifetime
         ["LegacyNameInTheSameCodePage"] = new(WithName("name varchar(50) collate Latin1_General_CS_AS not null")),
         ["UnicodeName"] = new(WithName("name nvarchar(50) collate Latin1_General_CI_AS not null")),
         ["UnicodeNameNarrowed"] = new(WithName("name nvarchar(40) collate Latin1_General_CI_AS not null")),
+        // sqlpackage raises no alert for the first three, which cut a time or an amount.
+        ["Priced"] = new(WithNote(Priced)),
+        ["PricedByDate"] = new(WithNote(Priced.Replace("datetime", "date", StringComparison.Ordinal))),
+        ["PricedInCents"] = new(WithNote(Priced.Replace("money", "decimal(19, 2)", StringComparison.Ordinal))),
+        ["PricedByDateAndColumnInserted"] = new(WithNote("added int null,\n    " + Priced.Replace("datetime", "date", StringComparison.Ordinal))),
+        ["PricedInMore"] = new(WithNote(Priced.Replace("money", "decimal(19, 4)", StringComparison.Ordinal).Replace("int", "bigint", StringComparison.Ordinal).Replace("varchar(200)", "varchar(300)", StringComparison.Ordinal))),
+        ["PricedByDateAndNoteNotNull"] = new(
+            WithNote(Priced.Replace("datetime", "date", StringComparison.Ordinal).Replace("varchar(200) null", "varchar(200) not null", StringComparison.Ordinal)),
+            PreStep: FillNotes),
+        ["Doubled"] = new(WithFunction(2)),
+        ["Tripled"] = new(WithFunction(3)),
+        ["NoteWithDefault"] = new(WithNote("note varchar(200) null constraint df_widget_note default ('none')")),
+        ["NoteWithDefaultNotNull"] = new(WithNote("note varchar(200) not null constraint df_widget_note default ('none')")),
+        // The generated row's id is over 100, so it cannot be its own parent. The check gives a table a row only when the table
+        // itself is altered, so a column is added too.
+        ["Parent"] = new(WithNote("parent int not null constraint ck_widget_parent check (parent < 100)")),
+        ["ParentReferenced"] = new(WithNote("parent int not null constraint ck_widget_parent check (parent < 100) constraint fk_widget_parent references dbo.widget (id),\n    added int null")),
+        ["Coded"] = new(WithNote("code char(10) not null constraint ck_widget_code check ([code]='old' OR [code]='new')")),
+        ["CodedAndColumnAdded"] = new(WithNote("code char(10) not null constraint ck_widget_code check ([code]='old' OR [code]='new'),\n    added int null")),
+        ["PostStepRollsBack"] = new(Widget, PostStep: "update dbo.widget set note = 'x';\nrollback transaction;"),
         ["GoInAComment"] = new(WithNote(AddedColumn), Post: "/* A comment\nGO\nthat holds /* a nested */ one\n*/\nprint 'after';"),
     };
 
@@ -205,6 +227,10 @@ public sealed class SqlProjects : IAsyncLifetime
     }
 
     private static string WithNote(string columns) => Widget.Replace("note varchar(200) null", columns, StringComparison.Ordinal);
+
+    // A publish rebinds the table to the function that its computed column uses.
+    private static string WithFunction(int factor) =>
+        $"create function dbo.scaled (@size int) returns int with schemabinding as begin return @size * {factor}; end;\ngo\n" + WithNote("note varchar(200) null,\n    scaled as (dbo.scaled(id))");
 
     private static string WithName(string columns) => Widget.Replace("name varchar(50)  not null", columns, StringComparison.Ordinal);
 

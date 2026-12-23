@@ -84,7 +84,7 @@ internal static partial class ColumnRetirements
         return visitor.Ids;
     }
 
-    [GeneratedRegex(@"^\[[A-Za-z_][A-Za-z0-9_]*\]\.\[[A-Za-z_][A-Za-z0-9_]*\]\.\[[A-Za-z_][A-Za-z0-9_]*\]\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\[(?:[^\]]|\]\])+\]\.\[(?:[^\]]|\]\])+\]\.\[(?:[^\]]|\]\])+\]\z", RegexOptions.CultureInvariant)]
     private static partial Regex ColumnName();
 
     private sealed class StepIdVisitor : TSqlFragmentVisitor

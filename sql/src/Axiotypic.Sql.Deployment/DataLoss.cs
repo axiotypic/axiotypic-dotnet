@@ -8,8 +8,9 @@ namespace Axiotypic.Sql.Deployment;
 /// <summary>
 /// The data-loss gate. It reads what sqlpackage's DataIssue alerts say will happen, and decides which of them the
 /// allowance covers. A text that matches nothing here is refused, and matching is case-sensitive for the same
-/// reason. sqlpackage raises no alert for a new collation or a column made NOT NULL. <see cref="CollationChanges"/>
-/// and <see cref="NullabilityChanges"/> find those in the script.
+/// reason. sqlpackage raises no alert for a new collation, a column made NOT NULL or many of the types that hold less
+/// than the old one. <see cref="CollationChanges"/>, <see cref="NullabilityChanges"/> and <see cref="TypeChanges"/>
+/// find those in the script.
 /// </summary>
 internal static partial class DataLoss
 {
@@ -98,7 +99,7 @@ internal static partial class DataLoss
     private static string Describe(IEnumerable<DataLossIssue> issues) =>
         string.Join("; ", issues.Select(issue => $"`{issue.Classification}`: {issue.Text}"));
 
-    [GeneratedRegex(@"^The column (?<name>(?<table>\[[A-Za-z_][A-Za-z0-9_]*\]\.\[[A-Za-z_][A-Za-z0-9_]*\])\.(?<column>\[[A-Za-z_][A-Za-z0-9_]*\])) is being dropped, data loss could occur\.$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^The column (?<name>(?<table>\[(?:[^\]]|\]\])+\]\.\[(?:[^\]]|\]\])+\])\.(?<column>\[(?:[^\]]|\]\])+\])) is being dropped, data loss could occur\.\z", RegexOptions.CultureInvariant)]
     private static partial Regex ColumnDropPattern();
 
     // A Unicode type stores UTF-16 whatever its collation, so no code page can fail to hold its characters.
@@ -112,9 +113,9 @@ internal static partial class DataLoss
     private static partial Regex ObjectDropPattern();
 
     // The new type runs to the end of the sentence, not the first period: a schema-qualified type has its own.
-    [GeneratedRegex(@"^The type for column (?<column>\S+) in table (?<table>\S+) is currently\s+(?<from>.+?)\s+but is being changed to\s+(?<to>.+?)\.(?:\s|$)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^The type for column (?<column>\[(?:[^\]]|\]\])+\]|\S+) in table (?<table>\[(?:[^\]]|\]\])+\]\.\[(?:[^\]]|\]\])+\]|\S+) is currently\s+(?<from>.+?)\s+but is being changed to\s+(?<to>.+?)\.(?:\s|$)", RegexOptions.CultureInvariant)]
     private static partial Regex TypeChangeDetail();
 
-    [GeneratedRegex(@"^The table (?<table>\S+) is being dropped", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^The table (?<table>\[(?:[^\]]|\]\])+\]\.\[(?:[^\]]|\]\])+\]|\S+) is being dropped", RegexOptions.CultureInvariant)]
     private static partial Regex ObjectDropDetail();
 }

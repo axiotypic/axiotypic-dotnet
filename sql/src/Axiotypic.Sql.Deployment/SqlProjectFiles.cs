@@ -19,7 +19,8 @@ public sealed class SqlProjectFiles(SqlDeploymentSettings settings)
 
     /// <summary>
     /// Checks a project's step files and refactor log. Given the DACPAC built from the project, it also checks that
-    /// the refactor log reached it and that it declares the variable that steps use.
+    /// the refactor log reached it and names what the model has, and that it declares the variable and the journal that
+    /// steps use.
     /// </summary>
     /// <param name="projectFile">The <c>.sqlproj</c> file.</param>
     /// <param name="dacpacPath">The DACPAC built from it, or <see langword="null"/>.</param>
@@ -39,9 +40,12 @@ public sealed class SqlProjectFiles(SqlDeploymentSettings settings)
         var problems = new List<SqlProjectProblem>();
         OnceOnlyStepChecks.Run(settings, _wrapper, full, problems);
         RefactorLogs.CheckProject(full, dacpac, problems);
-        if (dacpac is { } && SqlPackage.VersionVariableProblem(dacpac) is { } problem)
+        foreach (var problem in dacpac is null ? [] : (string?[])[SqlPackage.VersionVariableProblem(dacpac), OnceOnlySteps.Problem(dacpac, settings.Journal)])
         {
-            problems.Add(new SqlProjectProblem(dacpac.FileName, problem));
+            if (problem is { })
+            {
+                problems.Add(new SqlProjectProblem(dacpac!.FileName, problem));
+            }
         }
 
         return problems;
@@ -57,8 +61,9 @@ public sealed class SqlProjectFiles(SqlDeploymentSettings settings)
     /// <param name="body">The statements to run once. They must do nothing to an empty database.</param>
     /// <param name="comment">What the step does and why. It becomes the file's header comment.</param>
     /// <exception cref="ArgumentException">
-    /// The id is not valid, the body is empty, or a literal or quoted name in the body runs over a line break. The file
-    /// indents each line of the body, which would add spaces to that text.
+    /// The id is not valid, or the body is empty, is not one batch of T-SQL or returns before its end. Or a literal or
+    /// quoted name in the body runs over a line break. The file indents each line of the body, which would add spaces to
+    /// that text.
     /// </exception>
     public string CreateStep(string id, StepSide side, string body, string comment = "")
     {
@@ -66,10 +71,23 @@ public sealed class SqlProjectFiles(SqlDeploymentSettings settings)
         ArgumentException.ThrowIfNullOrWhiteSpace(body);
         ArgumentNullException.ThrowIfNull(comment);
         ThrowIfInvalidId(id);
-        return StepWrapper.LineInsideLiteral(body) is { } line
-            ? throw new ArgumentException(
-                $"Line {line} of the body starts inside a literal or a quoted name, and the file's indentation would change that text. Write it on one line, with a line break as ' + char(10) + '.", nameof(body))
-            : _wrapper.Generate(id, side, body, comment);
+        if (StepWrapper.LineInsideLiteral(body) is { } line)
+        {
+            throw new ArgumentException(
+                $"Line {line} of the body starts inside a literal or a quoted name, and the file's indentation would change that text. Write it on one line, with a line break as ' + char(10) + '.", nameof(body));
+        }
+
+        var step = _wrapper.Generate(id, side, body, comment);
+        try
+        {
+            return OnceOnlySteps.EarlyReturn(step, "the step's file") is { } problem
+                ? throw new ArgumentException($"The body is not fit for a step: {problem}", nameof(body))
+                : step;
+        }
+        catch (SqlDeploymentException exception)
+        {
+            throw new ArgumentException($"The body is not one batch of T-SQL: {exception.Message}", nameof(body), exception);
+        }
     }
 
     /// <summary>

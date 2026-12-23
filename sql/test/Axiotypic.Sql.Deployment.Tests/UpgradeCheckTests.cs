@@ -179,6 +179,41 @@ public sealed class UpgradeCheckTests(SqlProjects projects)
     }
 
     [SqlServerFact]
+    public async Task A_fixed_length_column_is_seeded_with_a_value_that_its_check_names()
+    {
+        await using var deployment = Deployment.ForUpgradeCheck(projects);
+
+        var verdict = await deployment.CheckUpgradeAsync("Coded", "CodedAndColumnAdded");
+
+        verdict.AssertOutcome(DeploymentOutcome.Permitted);
+        Assert.Equal(SeedOutcome.Seeded, Assert.Single(verdict.UpgradeCheck!.Seed).Outcome);
+    }
+
+    [SqlServerFact]
+    public async Task A_new_reference_to_the_same_table_that_only_the_generated_row_breaks_passes_with_the_table_empty()
+    {
+        await using var deployment = Deployment.ForUpgradeCheck(projects);
+
+        var verdict = await deployment.CheckUpgradeAsync("Parent", "ParentReferenced");
+
+        verdict.AssertOutcome(DeploymentOutcome.Permitted);
+        var table = Assert.Single(verdict.UpgradeCheck!.Seed);
+        Assert.Equal(SeedOutcome.Unseeded, table.Outcome);
+        Assert.Contains("fk_widget_parent", table.Message, StringComparison.Ordinal);
+    }
+
+    [SqlServerFact]
+    public async Task A_backfill_is_enough_beside_a_new_type_that_sqlpackage_does_not_block()
+    {
+        await using var deployment = Deployment.ForUpgradeCheck(projects);
+
+        var verdict = await deployment.CheckUpgradeAsync("Priced", "PricedByDateAndNoteNotNull");
+
+        verdict.AssertOutcome(DeploymentOutcome.Permitted);
+        Assert.Equal([DataLossKind.TypeChange, DataLossKind.NullabilityChange], verdict.Report!.DataLoss.Select(issue => issue.Classification));
+    }
+
+    [SqlServerFact]
     public async Task A_new_constraint_that_a_real_row_breaks_is_refused()
     {
         await using var deployment = Deployment.ForUpgradeCheck(projects);
@@ -235,15 +270,16 @@ public sealed class UpgradeCheckTests(SqlProjects projects)
     // An allowance permits these, but they fail over a row.
     [InlineData("Narrowed", "publish", "data loss")]
     [InlineData("NoteNotNull", "publish", "Cannot insert the value NULL into column 'note'")]
+    [InlineData("NoteWithDefaultNotNull", "publish", "Cannot insert the value NULL into column 'note'", "NoteWithDefault")]
     // The row is in the table under its old name.
     [InlineData("WidgetRenamedAndNoteNotNull", "publish", "Cannot insert the value NULL into column 'note'")]
     [InlineData("PostFails", "publish", "the post-deployment script fails")]
     [InlineData("PostIsNotRepeatable", "repeat", "[dbo].[color]")]
-    public async Task A_change_that_fails_over_rows_is_refused_at_the_stage_that_finds_it(string project, string stage, string expected)
+    public async Task A_change_that_fails_over_rows_is_refused_at_the_stage_that_finds_it(string project, string stage, string expected, string previous = "Base")
     {
         await using var deployment = Deployment.ForUpgradeCheck(projects);
 
-        var message = (await deployment.CheckUpgradeAsync("Base", project)).AssertStoppedAt(stage);
+        var message = (await deployment.CheckUpgradeAsync(previous, project)).AssertStoppedAt(stage);
 
         Assert.True(message.Contains(expected, StringComparison.Ordinal), message);
     }

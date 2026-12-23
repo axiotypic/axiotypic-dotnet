@@ -71,6 +71,9 @@ public sealed class ReportTests(SqlProjects projects)
     [SqlServerTheory]
     [InlineData("Base", "Narrowed", DataLossKind.TypeChange)]
     [InlineData("UnicodeName", "UnicodeNameNarrowed", DataLossKind.TypeChange)]
+    [InlineData("Priced", "PricedByDate", DataLossKind.TypeChange)]
+    [InlineData("Priced", "PricedInCents", DataLossKind.TypeChange)]
+    [InlineData("Priced", "PricedByDateAndColumnInserted", DataLossKind.TypeChange)]
     [InlineData("Base", "NoteNotNull", DataLossKind.NullabilityChange)]
     [InlineData("Base", "NoteNotNullAndColumnInserted", DataLossKind.NullabilityChange)]
     [InlineData("Base", "NoteRenamedAndNotNull", DataLossKind.NullabilityChange)]
@@ -87,6 +90,44 @@ public sealed class ReportTests(SqlProjects projects)
         refused.AssertRefusedBy("dataLoss");
         Assert.Equal((kind, true), Assert.Single(refused.Report!.DataLoss) is var issue ? (issue.Classification, issue.Authorizable) : default);
         allowed.AssertOutcome(DeploymentOutcome.Permitted);
+    }
+
+    [SqlServerFact]
+    public async Task A_new_type_that_holds_every_value_needs_no_allowance()
+    {
+        await using var deployment = await InstalledAsync(Row, "Priced");
+
+        var verdict = await deployment.ReportAsync("PricedInMore");
+
+        verdict.AssertOutcome(DeploymentOutcome.Permitted);
+        Assert.Empty(verdict.Report!.DataLoss);
+    }
+
+    [SqlServerFact]
+    public async Task A_change_to_a_function_that_a_table_is_bound_to_is_permitted()
+    {
+        await using var deployment = await InstalledAsync(Row, "Doubled");
+
+        var verdict = await deployment.ReportAsync("Tripled");
+
+        verdict.AssertOutcome(DeploymentOutcome.Permitted);
+        Assert.Contains(verdict.Report!.Operations, operation => operation.Name is "RebindTable");
+    }
+
+    [SqlServerFact]
+    public async Task A_DACPAC_that_is_replaced_during_a_report_does_not_change_what_is_reported()
+    {
+        await using var deployment = await InstalledAsync(Row);
+        using var directory = new TestDirectory();
+        var dacpac = Path.Combine(directory.FullName, "shop.dacpac");
+        File.Copy(projects["Additive"], dacpac);
+        await using var log = new ReactingWriter("/Action:", () => File.Copy(projects["NoteDropped"], dacpac, overwrite: true));
+        deployment.LogTo = log;
+
+        var verdict = await deployment.ReportFileAsync(dacpac);
+
+        Assert.True(log.Reacted);
+        verdict.AssertOutcome(DeploymentOutcome.Permitted);
     }
 
     [SqlServerTheory]

@@ -71,8 +71,6 @@ internal static class ChildProcess
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
             WorkingDirectory = workingDirectory ?? "",
         };
         foreach (var argument in arguments)
@@ -82,10 +80,13 @@ internal static class ChildProcess
 
         if (OperatingSystem.IsWindows())
         {
+            // .NET reads what it writes in the console's code page, which is also what a program writes in.
             startInfo.CreateNewProcessGroup = true;
         }
         else
         {
+            startInfo.StandardOutputEncoding = Encoding.UTF8;
+            startInfo.StandardErrorEncoding = Encoding.UTF8;
             // A session of its own, which .NET offers in place of a process group on Unix.
             startInfo.StartDetached = true;
         }
