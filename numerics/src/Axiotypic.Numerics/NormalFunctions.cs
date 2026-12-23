@@ -69,7 +69,7 @@ internal static class NormalFunctions
             return fromCenter * Chebyshev(DistributionCoefficients.CentralNormalQuantile, scaled);
         }
 
-        // One less a probability over 0.5 is exact.
+        // 1 - p is exact for a p over 0.5.
         return fromCenter < 0.0 ? -TailQuantile(1.0 - probability) : TailQuantile(probability);
     }
 

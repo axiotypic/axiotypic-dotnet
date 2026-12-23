@@ -29,7 +29,7 @@ internal readonly struct BetaFunction
 
     /// <summary>Gets <c>xᵃ yᵇ / B(a, b)</c> times a factor and over a divisor.</summary>
     /// <param name="x">The argument.</param>
-    /// <param name="y">One less <paramref name="x"/>, which the caller can calculate without canceling.</param>
+    /// <param name="y">1 - <paramref name="x"/>, which the caller can calculate without canceling.</param>
     /// <param name="excess">
     /// <c>b x - a y</c>, which the caller can calculate without canceling when the argument is close to its mean.
     /// </param>
@@ -46,11 +46,11 @@ internal readonly struct BetaFunction
     }
 
     /// <summary>
-    /// Gets <see cref="Front"/> for a share so near zero that one less it rounds to one, from its logarithm. The share
+    /// Gets <see cref="Front"/> for a share so near zero that 1 minus it rounds to 1, from its logarithm. The share
     /// itself can be too small for a <see cref="double"/>.
     /// </summary>
     /// <param name="logShare">The natural logarithm of the share that is near zero.</param>
-    /// <param name="isLower">Whether that share is the argument, and not one less it.</param>
+    /// <param name="isLower">Whether that share is the argument, and not 1 minus it.</param>
     /// <param name="factor">The factor.</param>
     /// <param name="divisor">The divisor.</param>
     public double FrontAtEnd(double logShare, bool isLower, double factor, double divisor = 1.0)
@@ -64,7 +64,7 @@ internal readonly struct BetaFunction
 
     /// <summary>Gets the lower and the upper function for a share that suits <see cref="FrontAtEnd"/>.</summary>
     /// <param name="logShare">The natural logarithm of the share that is near zero.</param>
-    /// <param name="isLower">Whether that share is the argument, and not one less it.</param>
+    /// <param name="isLower">Whether that share is the argument, and not 1 minus it.</param>
     /// <param name="whole">What the two add up to, which is one or a power of two.</param>
     public (double Lower, double Upper) TailsAtEnd(double logShare, bool isLower, double whole)
     {
@@ -74,7 +74,7 @@ internal readonly struct BetaFunction
 
     /// <summary>Gets the lower and the upper regularized incomplete beta function.</summary>
     /// <param name="x">The argument, between 0 and 1.</param>
-    /// <param name="y">One less <paramref name="x"/>, which the caller can calculate without canceling.</param>
+    /// <param name="y">1 - <paramref name="x"/>, which the caller can calculate without canceling.</param>
     /// <param name="excess">
     /// <c>b x - a y</c>, which the caller can calculate without canceling when the argument is close to its mean.
     /// </param>
@@ -103,7 +103,7 @@ internal readonly struct BetaFunction
     }
 
     /// <summary>
-    /// Gets whether a share is so near zero, for its shape, that the fraction beyond it is slow. One less the other
+    /// Gets whether a share is so near zero, for its shape, that the fraction beyond it is slow. 1 minus the other
     /// tail is then accurate enough. With a shape under a half it loses digits further out, because the tail beyond
     /// is small there and the first term of the other fraction cancels.
     /// </summary>

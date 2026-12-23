@@ -542,8 +542,8 @@ is zero once the probability is below about 1e-16. NaN gives NaN, and a probabil
 `ArgumentOutOfRangeException`. A quantile too close to zero for a normal `double`, or too large for one, can be zero
 or infinite. These few exist only for very small degrees of freedom or probabilities.
 
-Compared with exact values, the normal distribution is right to within two units in the 16th digit. For the others,
-the largest relative error found is about 2e-14 for probabilities from 1e-8 and at least one degree of freedom. It
+Compared with exact values, the largest relative error found for the normal distribution is about 1e-15. For the
+others it is about 2e-14 for probabilities from 1e-8 and at least one degree of freedom. It
 reaches 6e-13 for a probability of 1e-300 or less than one degree of freedom. These checks go up to a million degrees
 of freedom, or 1e9 for t.
 

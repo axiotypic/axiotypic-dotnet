@@ -6,7 +6,10 @@ namespace Axiotypic.Numerics;
 /// <summary>The result of a Shapiro–Wilk test for normality.</summary>
 public readonly record struct ShapiroWilkTestResult
 {
-    /// <summary>Gets W, the squared correlation between the ordered values and their normal scores.</summary>
+    /// <summary>
+    /// Gets W, from 0 to 1. It is the squared correlation between the ordered values and weights close to their expected
+    /// values under normality, so a value near 1 agrees with a normal population.
+    /// </summary>
     public required double Statistic { get; init; }
 
     /// <summary>Gets the probability of a W this small or smaller under normality.</summary>

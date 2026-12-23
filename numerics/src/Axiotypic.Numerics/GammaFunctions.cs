@@ -18,12 +18,15 @@ internal static class GammaFunctions
         1.0 / 39.0, 1.0 / 41.0, 1.0 / 43.0, 1.0 / 45.0, 1.0 / 47.0, 1.0 / 49.0, 1.0 / 51.0, 1.0 / 53.0, 1.0 / 55.0,
     ];
 
-    /// <summary>A continued fraction or a series stops when a further term changes it by less than this.</summary>
+    /// <summary>
+    /// A series stops when a further term changes it by less than this, relative to its size, and a continued fraction at
+    /// four times this.
+    /// </summary>
     public const double Negligible = 1.0 / (1L << 54);
 
     private const double LogSqrtTwoPi = 0.91893853320467274;
 
-    // From this shape up, Temme's expansion to its tenth order is accurate.
+    // From this shape up, the first ten terms of Temme's expansion are accurate.
     private const double SmallestExpandedShape = 60.0;
     private const double LargestExpandedEta = 0.8;
 
@@ -201,8 +204,8 @@ internal static class GammaFunctions
 
         var front = Front(degreesOfFreedom, x, stirlingError, whole);
 
-        // The fraction is slow near zero. With a shape under a half the upper tail is small well before one, so one
-        // less the lower tail would lose digits.
+        // The fraction is slow near zero. With a shape under a half the upper tail is small well before one, so 1
+        // minus the lower tail would lose digits.
         if (z <= Math.Max(a, a < 0.5 ? 0.25 : 1.0))
         {
             var lower = front * Series(a, z);
@@ -289,7 +292,7 @@ internal static class GammaFunctions
             sum = (sum / a) + value;
         }
 
-        // The tail on the far side of the mean from the argument, which is the larger, is one less the other.
+        // The tail on the far side of the mean from the argument, which is the larger, is 1 minus the other.
         var correction = sum / (NormalFunctions.SqrtTwoPi * Math.Sqrt(a));
         var tail = NormalFunctions.ScaledTail(Math.Sqrt(2.0 * a * deviance));
         var gaussian = ScaledExp(-a * deviance, whole, 1.0);

@@ -11,7 +11,7 @@ namespace Axiotypic.Numerics;
 /// </summary>
 /// <remarks>
 /// Each tail is calculated directly, so a small probability keeps its precision. Use <see cref="UpperProbability"/>
-/// instead of one less <see cref="CumulativeProbability"/>, which loses it. A NaN argument or probability gives NaN.
+/// and not 1 - <see cref="CumulativeProbability"/>, which loses it. A NaN argument or probability gives NaN.
 /// </remarks>
 public abstract class ContinuousDistribution
 {
@@ -33,7 +33,7 @@ public abstract class ContinuousDistribution
     /// <summary>Draws one value by applying the quantile function to an open-interval uniform draw.</summary>
     /// <remarks>
     /// The source belongs to the caller. Reusing it continues the stream across distributions.
-    /// The same finite-precision limits apply as for <see cref="Quantile"/>.
+    /// A value can be zero or infinite where <see cref="Quantile"/> says so.
     /// </remarks>
     public double Sample(IRandomSource rng)
     {
@@ -41,7 +41,8 @@ public abstract class ContinuousDistribution
         return Quantile(rng.NextOpenDouble());
     }
 
-    /// <summary>Draws <paramref name="count"/> values in the same order as repeated scalar calls.</summary>
+    /// <summary>Draws the same values as <paramref name="count"/> calls to <see cref="Sample(IRandomSource)"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The count is negative.</exception>
     public double[] Sample(int count, IRandomSource rng)
     {
         ArgumentNullException.ThrowIfNull(rng);
@@ -51,7 +52,7 @@ public abstract class ContinuousDistribution
         return values;
     }
 
-    /// <summary>Fills a span in the same order as repeated scalar calls.</summary>
+    /// <summary>Fills a span with the same values as repeated calls to <see cref="Sample(IRandomSource)"/>.</summary>
     public void Sample(Span<double> destination, IRandomSource rng)
     {
         ArgumentNullException.ThrowIfNull(rng);
@@ -61,7 +62,9 @@ public abstract class ContinuousDistribution
         }
     }
 
-    /// <summary>Fills a tensor in logical row-major order using consecutive scalar samples.</summary>
+    /// <summary>
+    /// Fills a tensor in row-major order with the same values as repeated calls to <see cref="Sample(IRandomSource)"/>.
+    /// </summary>
     /// <exception cref="NumericsArgumentException">Multiple elements share a destination.</exception>
     [OverloadResolutionPriority(-1)]
     public void Sample(TensorSpan<double> destination, IRandomSource rng)
@@ -95,12 +98,16 @@ public abstract class ContinuousDistribution
     /// <summary>
     /// Gets the value whose <see cref="CumulativeProbability"/> is <paramref name="probability"/>.
     /// </summary>
+    /// <remarks>
+    /// A quantile too close to zero for a normal number can be zero, and one too large for a <see cref="double"/> is
+    /// infinite.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The probability is outside 0 to 1.</exception>
     public double Quantile(double probability)
     {
         ValidateProbability(probability);
 
-        // One less a probability over 0.5 is exact.
+        // 1 - p is exact for a p over 0.5.
         return double.IsNaN(probability) ? double.NaN
             : probability <= 0.5 ? GetQuantile(probability, upper: false)
             : GetQuantile(1.0 - probability, upper: true);
@@ -108,8 +115,12 @@ public abstract class ContinuousDistribution
 
     /// <summary>
     /// Gets the value whose <see cref="UpperProbability"/> is <paramref name="probability"/>. This is the critical
-    /// value of a one-sided test at that level, and is more precise than the quantile of one less a small probability.
+    /// value of a one-sided test at that level. For a small p it is more precise than the quantile of 1 - p.
     /// </summary>
+    /// <remarks>
+    /// A quantile too close to zero for a normal number can be zero, and one too large for a <see cref="double"/> is
+    /// infinite.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The probability is outside 0 to 1.</exception>
     public double UpperQuantile(double probability)
     {
