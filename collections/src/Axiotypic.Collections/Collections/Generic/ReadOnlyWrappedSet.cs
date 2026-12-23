@@ -56,6 +56,10 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
     /// <summary>
     /// Initializes a new <see cref="ReadOnlyWrappedSet{T}"/> containing the distinct elements of <paramref name="set"/>.
     /// </summary>
+    /// <remarks>
+    /// The new set uses the default comparer. An argument whose declared type implements <see cref="IReadOnlySet{T}"/>
+    /// selects the constructor that wraps it instead.
+    /// </remarks>
     public ReadOnlyWrappedSet(IEnumerable<T> set)
     {
         ArgumentNullException.ThrowIfNull(set);
@@ -80,6 +84,7 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
     /// <summary>
     /// Initializes a new <see cref="ReadOnlyWrappedSet{T}"/> wrapping the specified read-only set.
     /// </summary>
+    /// <remarks>The new set shows later changes to <paramref name="set"/>.</remarks>
     public ReadOnlyWrappedSet(IReadOnlySet<T> set)
     {
         ArgumentNullException.ThrowIfNull(set);

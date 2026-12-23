@@ -42,9 +42,9 @@ public static class Set
 }
 
 /// <summary>
-/// A lazily-initialized set that defers creation of the underlying <see cref="HashSet{T}"/>
-/// until it is needed.
+/// A set that wraps another set, or creates a <see cref="HashSet{T}"/> when it first needs one.
 /// </summary>
+/// <remarks>Equality is by reference. Use <see cref="ValueSet{T}"/> for a set that compares its contents.</remarks>
 /// <typeparam name="T">The type of element stored in the set.</typeparam>
 [CollectionBuilder(typeof(Set), nameof(Set.Create))]
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming",
@@ -54,7 +54,7 @@ public class Set<T> : ISet<T>
     private ISet<T>? _inner;
 
     /// <summary>
-    /// Initializes a new, empty <see cref="Set{T}"/>. The underlying storage is allocated lazily.
+    /// Initializes a new, empty <see cref="Set{T}"/>.
     /// </summary>
     public Set()
     {
@@ -63,6 +63,10 @@ public class Set<T> : ISet<T>
     /// <summary>
     /// Initializes a new <see cref="Set{T}"/> containing the distinct elements of <paramref name="set"/>.
     /// </summary>
+    /// <remarks>
+    /// The new set uses the default comparer. An argument whose declared type implements <see cref="ISet{T}"/> selects
+    /// the constructor that wraps it instead.
+    /// </remarks>
     public Set(IEnumerable<T> set)
     {
         ArgumentNullException.ThrowIfNull(set);

@@ -12,8 +12,9 @@ namespace Axiotypic.Collections.Generic;
 /// </summary>
 /// <typeparam name="T">The type of element stored in the collection.</typeparam>
 /// <remarks>
-///     <see cref="ICollection{T}"/> is implemented explicitly to support deserialization and <see cref="IList"/>
-///     is implemented to support certain data-binding scenarios.
+///     <see cref="ICollection{T}"/> is implemented explicitly to support deserialization. Its <c>Add</c> and
+///     <c>Clear</c> can change the collection, and its <c>Remove</c> throws <see cref="NotSupportedException"/>.
+///     <see cref="IList"/> supports data binding, and its members that would change the collection also throw.
 ///     <c>==</c> compares contents, as <c>Equals</c> does.
 /// </remarks>
 [CollectionBuilder(typeof(ReadOnlyValueCollection), nameof(ReadOnlyValueCollection.Create))]
@@ -24,7 +25,7 @@ public class ReadOnlyValueCollection<T>
       IEquatable<ReadOnlyValueCollection<T>>
 {
     /// <summary>
-    /// An empty <see cref="ReadOnlyValueCollection{T}"/>.
+    /// An empty <see cref="ReadOnlyValueCollection{T}"/> that every caller shares and that rejects changes.
     /// </summary>
     // Cannot use collection expression because this is the empty used by the builder when supplied with no items.
     public static readonly ReadOnlyValueCollection<T> Empty = new(isReadOnly: true);

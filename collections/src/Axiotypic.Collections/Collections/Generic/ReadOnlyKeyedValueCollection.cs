@@ -9,13 +9,19 @@ namespace Axiotypic.Collections.Generic;
 /// <summary>
 /// An ordered sequence of values with lookup by key. Equality compares the sequence of values.
 /// </summary>
-/// <remarks><c>==</c> compares contents, as <c>Equals</c> does.</remarks>
+/// <remarks>
+/// <c>==</c> compares contents, as <c>Equals</c> does.
+/// <see cref="ICollection{T}"/> is implemented explicitly to support deserialization. Its <c>Add</c> and <c>Clear</c>
+/// can change the collection, and its <c>Remove</c> throws <see cref="NotSupportedException"/>.
+/// </remarks>
 public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     : ICollection<TValue>,
       IReadOnlyCollection<TValue>,
       IEquatable<ReadOnlyKeyedValueCollection<TKey, TValue>>
     where TKey : notnull
 {
+    // Dictionary<TKey, TValue> enumerates in insertion order until an entry is removed. Nothing here removes a single
+    // entry, so its values are also the sequence.
     private readonly Dictionary<TKey, TValue> _dictionary;
 
     /// <summary>

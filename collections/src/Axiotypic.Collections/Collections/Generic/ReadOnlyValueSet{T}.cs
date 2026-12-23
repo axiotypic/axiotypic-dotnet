@@ -24,7 +24,7 @@ namespace Axiotypic.Collections.Generic;
 public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<T>>, ICollection<T>, ISet<T>
 {
     /// <summary>
-    /// An empty <see cref="ReadOnlyValueSet{T}"/>.
+    /// An empty <see cref="ReadOnlyValueSet{T}"/> that every caller shares and that rejects changes.
     /// </summary>
     public static readonly ReadOnlyValueSet<T> Empty = new(isReadOnly: true);
     private readonly HashSet<T> _set;
@@ -206,7 +206,7 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     }
 
     /// <summary>
-    /// Indicates whether the two sets do not have equal comparers and contain the same elements.
+    /// Indicates whether the two sets have different comparers or different elements.
     /// </summary>
     public static bool operator !=(ReadOnlyValueSet<T>? left, ReadOnlyValueSet<T>? right)
     {
@@ -287,7 +287,8 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     }
 
     /// <summary>
-    /// Creates a <see cref="ReadOnlyValueSet{T}"/> containing the elements of the specified hash set.
+    /// Creates a <see cref="ReadOnlyValueSet{T}"/> containing the elements of the specified hash set that are distinct
+    /// under the default comparer, which the new set uses.
     /// </summary>
     public static explicit operator ReadOnlyValueSet<T>(HashSet<T> collection)
     {

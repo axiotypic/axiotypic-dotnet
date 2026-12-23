@@ -54,7 +54,7 @@ public static class ValueSet
 public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
 {
     /// <summary>
-    /// An empty <see cref="ValueSet{T}"/>.
+    /// An empty <see cref="ValueSet{T}"/> that every caller shares and that rejects changes.
     /// </summary>
     public static readonly ValueSet<T> Empty = new(isReadOnly: true);
 
@@ -243,7 +243,7 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
     }
 
     /// <summary>
-    /// Indicates whether the two sets do not have equal comparers and contain the same elements.
+    /// Indicates whether the two sets have different comparers or different elements.
     /// </summary>
     public static bool operator !=(ValueSet<T>? left, ValueSet<T>? right)
     {

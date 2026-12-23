@@ -20,7 +20,7 @@ public sealed class ValueDictionary<TKey, TValue>
     where TKey : notnull
 {
     /// <summary>
-    /// An empty <see cref="ValueDictionary{TKey, TValue}"/>.
+    /// An empty <see cref="ValueDictionary{TKey, TValue}"/> that every caller shares and that rejects changes.
     /// </summary>
     public static readonly ValueDictionary<TKey, TValue> Empty = new(isReadOnly: true);
 

@@ -14,7 +14,7 @@ namespace Axiotypic.Collections.Generic;
 public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
 {
     /// <summary>
-    /// An empty <see cref="ListCollection{T}"/>.
+    /// An empty <see cref="ListCollection{T}"/> that every caller shares and that rejects changes.
     /// </summary>
     public static readonly ListCollection<T> Empty = new([], isReadOnly: true);
 

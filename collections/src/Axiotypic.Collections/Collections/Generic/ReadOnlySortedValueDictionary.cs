@@ -13,7 +13,8 @@ namespace Axiotypic.Collections.Generic;
 /// Equality and hashing use default key and value equality, independently of the sort comparer and iteration order.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
 /// Without a comparer, string keys sort by the current culture, which can treat different strings as the same key.
-/// Pass <see cref="StringComparer.Ordinal"/> for an order that does not depend on the culture.
+/// If the culture changes later, lookups can miss keys that are present. Pass <see cref="StringComparer.Ordinal"/>
+/// for an order and lookups that do not depend on the culture.
 /// <see cref="IDictionary{TKey,TValue}"/> is implemented explicitly to support deserialization. Its <c>Add</c>,
 /// <c>Clear</c> and indexer can change the dictionary, and so can the <c>TryAdd</c> extension method, which needs no
 /// cast. Its <c>Remove</c> throws <see cref="NotSupportedException"/>.
@@ -26,7 +27,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     where TKey : notnull
 {
     /// <summary>
-    /// An empty <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/>.
+    /// An empty <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> that every caller shares and that rejects changes.
     /// </summary>
     public static readonly ReadOnlySortedValueDictionary<TKey, TValue> Empty = new(isReadOnly: true);
 
@@ -268,7 +269,8 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     }
 
     /// <summary>
-    /// Creates a <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> containing the entries of the specified dictionary.
+    /// Creates a <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> containing the entries of the specified dictionary,
+    /// sorted by the default comparer.
     /// </summary>
     public static explicit operator ReadOnlySortedValueDictionary<TKey, TValue>(Dictionary<TKey, TValue> value)
     {

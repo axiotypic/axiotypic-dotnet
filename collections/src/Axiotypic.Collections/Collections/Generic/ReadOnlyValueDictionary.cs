@@ -24,7 +24,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     where TKey : notnull
 {
     /// <summary>
-    /// An empty <see cref="ReadOnlyValueDictionary{TKey, TValue}"/>.
+    /// An empty <see cref="ReadOnlyValueDictionary{TKey, TValue}"/> that every caller shares and that rejects changes.
     /// </summary>
     public static readonly ReadOnlyValueDictionary<TKey, TValue> Empty = new(isReadOnly: true);
 
@@ -249,6 +249,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
 
     /// <summary>
     /// Creates a <see cref="ReadOnlyValueDictionary{TKey, TValue}"/> containing the entries of the specified dictionary.
+    /// Lookups use the default comparer, whatever comparer the source has.
     /// </summary>
     public static explicit operator ReadOnlyValueDictionary<TKey, TValue>(Dictionary<TKey, TValue> value)
     {

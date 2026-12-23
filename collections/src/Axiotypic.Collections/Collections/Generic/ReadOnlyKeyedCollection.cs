@@ -11,6 +11,11 @@ namespace Axiotypic.Collections.Generic;
 /// </summary>
 /// <typeparam name="TKey">The key type.</typeparam>
 /// <typeparam name="TItem">The item type.</typeparam>
+/// <remarks>
+/// With <see cref="int"/> keys, <c>collection[0]</c> gets the first item and <c>collection[key: 0]</c> looks up the
+/// key 0. <see cref="KeyedCollection{TKey, TItem}"/> and <see cref="IReadOnlyKeyedCollection{TKey, TItem}"/> use
+/// the key for both.
+/// </remarks>
 public class ReadOnlyKeyedCollection<TKey, TItem> : IReadOnlyKeyedCollection<TKey, TItem>
     where TKey : notnull
 {
@@ -24,14 +29,18 @@ public class ReadOnlyKeyedCollection<TKey, TItem> : IReadOnlyKeyedCollection<TKe
         _innerCollection = collection ?? throw new ArgumentNullException(nameof(collection));
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Gets the item at the specified position. The setter always throws <see cref="NotSupportedException"/>.
+    /// </summary>
     public TItem this[int index]
     {
         get => _innerCollection[index];
         set => throw ReadOnlyGuard.Error();
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Gets the item with the specified key. The setter always throws <see cref="NotSupportedException"/>.
+    /// </summary>
     public TItem this[TKey key]
     {
         get => _innerCollection[key];

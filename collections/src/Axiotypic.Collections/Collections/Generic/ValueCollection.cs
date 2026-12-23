@@ -13,7 +13,7 @@ public sealed class ValueCollection<T>
       IEquatable<ValueCollection<T>>
 {
     /// <summary>
-    /// An empty <see cref="ValueCollection{T}"/>.
+    /// An empty <see cref="ValueCollection{T}"/> that every caller shares and that rejects changes.
     /// </summary>
     public static new readonly ValueCollection<T> Empty = new([], isReadOnly: true);
 
