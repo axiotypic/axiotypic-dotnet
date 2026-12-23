@@ -33,8 +33,11 @@ internal sealed class SampleRepository
         CopySample("widgets", "widgets");
         var repository = new GitRepository(path);
         repository.Git("remote", "add", "origin", TemporaryDirectory.Source.RepositoryUrl);
+        // The release pins an SDK that is not installed, as an old one does once the repository has moved on.
+        File.WriteAllText(Checkout.PathTo("global.json"), CommandTests.MissingSdk);
         repository.Commit("1.0.0");
         repository.Git("tag", "v1.0.0");
+        File.Copy(TemporaryDirectory.Source.PathTo("global.json"), Checkout.PathTo("global.json"), overwrite: true);
 
         CopySample("starter", "starter");
         CopySample("widgets", "gadgets");

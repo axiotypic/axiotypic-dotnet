@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The commands that check and publish this repository's packages. The one that publishes holds the feed's token, so
-       this project references no packages. -->
+       this project restores no packages. IsAotCompatible would add one, Microsoft.NET.ILLink.Tasks. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
     <IsPackable>false</IsPackable>
+    <IsAotCompatible>false</IsAotCompatible>
   </PropertyGroup>
 
   <ItemGroup>

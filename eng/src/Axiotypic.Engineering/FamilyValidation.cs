@@ -92,7 +92,7 @@ internal sealed class FamilyValidation
     {
         var source = Path.Combine(_baseline, _contract.Family);
         var directory = Path.Combine(source, "src", id);
-        if (Directory.Exists(directory) && Command.IsPackable(PackageBuild.FindProject(directory, id)))
+        if (Directory.Exists(directory) && Command.IsPackable(_checkout, PackageBuild.FindProject(directory, id)))
         {
             var output = Path.Combine(_work, "api");
             return PackageBuild.Pack(_checkout, source, id, _contract.Baseline, output, _config, isRelease: true);
@@ -129,7 +129,8 @@ internal sealed class FamilyValidation
         var run = Path.Combine(_work, name);
         var feed = Directory.CreateDirectory(Path.Combine(run, "feed")).FullName;
         CopyPackages("packages", feed);
-        if (_contract.Settings.Families.Count > 0)
+        // A contract can name a family and none of its packages. Then nothing was built for it.
+        if (Directory.Exists(Path.Combine(_work, "supporting")))
         {
             CopyPackages("supporting", feed);
         }

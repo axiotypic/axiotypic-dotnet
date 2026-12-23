@@ -29,6 +29,11 @@ public sealed class PackageValidationTests : IDisposable
     public async Task PassesForEachSample()
     {
         var checkout = new SampleRepository(_directory.Path).Checkout;
+        // A contract can name a family and none of its packages.
+        SampleRepository.Replace(
+            checkout.PathTo("starter", "eng", PackageContract.FileName),
+            "\"baseline\": \"v1.0.0\",",
+            "\"baseline\": \"v1.0.0\", \"families\": { \"widgets\": [] },");
 
         // The runs share no files, so they can go side by side.
         await Task.WhenAll(

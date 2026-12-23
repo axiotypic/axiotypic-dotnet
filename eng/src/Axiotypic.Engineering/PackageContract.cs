@@ -127,6 +127,11 @@ internal sealed class PackageContract
     /// </summary>
     private void CheckCoverage(Checkout checkout)
     {
+        if (Settings.ReleaseOrder.Count == 0)
+        {
+            throw new CheckFailedException($"releaseOrder of {Family} must name a package.");
+        }
+
         var ids = Settings.Packages.Keys.ToHashSet(StringComparer.Ordinal);
         if (PackageChecks.Differences(ids, Settings.ReleaseOrder).Count > 0)
         {
@@ -139,7 +144,7 @@ internal sealed class PackageContract
         List<string> skipped = [];
         foreach (var (library, project) in projects.Where(pair => !ids.Contains(pair.Key)))
         {
-            if (Command.IsPackable(project))
+            if (Command.IsPackable(checkout, project))
             {
                 throw new CheckFailedException($"{library} is published, so it must have a contract.");
             }
@@ -163,6 +168,13 @@ internal sealed class PackageContract
         RejectUnknown(
             Settings.FailingBuilds.Select(build => build.Consumer).Where(name => !Settings.Consumers.ContainsKey(name)),
             "failingBuilds names no consumer");
+        // An empty expression matches every log, so any failure would pass for the expected one.
+        if (Settings.FailingBuilds.Any(build =>
+            string.IsNullOrWhiteSpace(build.Property) || string.IsNullOrWhiteSpace(build.Error)))
+        {
+            throw new CheckFailedException($"Each of the failingBuilds of {Family} must set property and error.");
+        }
+
         if (Settings.Fixtures is { } fixtures && !Directory.Exists(checkout.PathTo(Family, fixtures)))
         {
             throw new CheckFailedException($"{Family} has no fixtures in {fixtures}.");

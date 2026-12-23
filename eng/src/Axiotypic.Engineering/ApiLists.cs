@@ -77,7 +77,7 @@ internal static class ApiLists
         return FindUnshipped(checkout)
             .Where(file => ReadApis(file).Count > 0)
             .Select(file => Path.GetDirectoryName(file)!)
-            .Where(directory => Command.IsPackable(Path.Combine(directory, $"{LibraryName(directory)}.csproj")));
+            .Where(directory => Command.IsPackable(checkout, Path.Combine(directory, $"{LibraryName(directory)}.csproj")));
     }
 
     private static IReadOnlyList<string> FindUnshipped(Checkout checkout)

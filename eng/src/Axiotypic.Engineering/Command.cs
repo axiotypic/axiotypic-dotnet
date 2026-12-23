@@ -44,12 +44,13 @@ internal static class Command
     /// <summary>Asks MSBuild whether a Release build of a project is packable.</summary>
     /// <remarks>
     /// This is the value that the release packs with. The project file alone can hold a condition or a property, or leave
-    /// the value to a file that it imports.
+    /// the value to a file that it imports. MSBuild runs in the checkout, because an earlier release can pin an SDK that
+    /// is no longer installed.
     /// </remarks>
-    public static bool IsPackable(string project)
+    public static bool IsPackable(Checkout checkout, string project)
     {
         var result = Capture(
-            Path.GetDirectoryName(project)!, "dotnet", "msbuild", project, "-getProperty:IsPackable", "-p:Configuration=Release");
+            checkout.Root, "dotnet", "msbuild", project, "-getProperty:IsPackable", "-p:Configuration=Release");
         return result.ExitStatus.ExitCode == 0
             ? !result.StandardOutput.Trim().Equals("false", StringComparison.OrdinalIgnoreCase)
             : throw new CheckFailedException(
