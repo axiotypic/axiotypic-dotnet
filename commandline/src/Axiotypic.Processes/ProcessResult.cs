@@ -30,6 +30,14 @@ public class ProcessResult
     /// </summary>
     public bool IsStopIncomplete { get; init; }
 
+    /// <summary>
+    /// Whether the run ended before it had read everything that was written. Only a timeout or a cancellation does this,
+    /// when <see cref="ProcessCommand.OnLine"/> or <see cref="ProcessCommand.Redact"/> is still busy after
+    /// <see cref="ProcessCommand.StopTimeout"/>, or something that is still running holds the output open.
+    /// </summary>
+    /// <remarks>The exit code can still be 0, because the program had done all of its work.</remarks>
+    public bool IsOutputIncomplete { get; init; }
+
     /// <summary>Throws unless the exit code is 0.</summary>
     /// <exception cref="ProcessFailedException">The exit code is not 0. The message has the program, the exit code and what
     /// the program wrote to standard error. It never has the arguments, which can hold a secret.</exception>

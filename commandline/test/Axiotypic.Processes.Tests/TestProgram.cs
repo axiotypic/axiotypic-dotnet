@@ -47,8 +47,16 @@ internal static class TestProgram
 
         using (process)
         {
-            // Linux counts a process that has ended until its parent collects it.
-            return !process.HasExited && !(OperatingSystem.IsLinux() && File.ReadAllText($"/proc/{id}/stat").Contains(") Z ", StringComparison.Ordinal));
+            try
+            {
+                // Linux counts a process that has ended until its parent collects it.
+                return !process.HasExited && !(OperatingSystem.IsLinux() && File.ReadAllText($"/proc/{id}/stat").Contains(") Z ", StringComparison.Ordinal));
+            }
+            catch (IOException)
+            {
+                // It has been collected since the line above looked.
+                return false;
+            }
         }
     }
 

@@ -24,7 +24,7 @@ internal abstract class OutputCapture<TResult>
     /// </summary>
     public abstract void Close();
 
-    public abstract TResult CreateResult(int exitCode, bool isStopIncomplete);
+    public abstract TResult CreateResult(int exitCode, bool isStopIncomplete, bool isOutputIncomplete);
 }
 
 /// <summary>Keeps lines, and passes each to the caller.</summary>
@@ -66,8 +66,8 @@ internal sealed class LineCapture(ProcessCommand command) : OutputCapture<Proces
         }
     }
 
-    public override ProcessTextResult CreateResult(int exitCode, bool isStopIncomplete) =>
-        new(command.Program, exitCode, _lines) { IsStopIncomplete = isStopIncomplete };
+    public override ProcessTextResult CreateResult(int exitCode, bool isStopIncomplete, bool isOutputIncomplete) =>
+        new(command.Program, exitCode, _lines) { IsStopIncomplete = isStopIncomplete, IsOutputIncomplete = isOutputIncomplete };
 }
 
 /// <summary>Keeps bytes.</summary>
@@ -92,8 +92,8 @@ internal sealed class ByteCapture(ProcessCommand command) : OutputCapture<Proces
         }
     }
 
-    public override ProcessBytesResult CreateResult(int exitCode, bool isStopIncomplete) =>
-        new(command.Program, exitCode, _output.WrittenMemory, _error.WrittenMemory) { IsStopIncomplete = isStopIncomplete, ErrorEncoding = command.Encoding };
+    public override ProcessBytesResult CreateResult(int exitCode, bool isStopIncomplete, bool isOutputIncomplete) =>
+        new(command.Program, exitCode, _output.WrittenMemory, _error.WrittenMemory) { IsStopIncomplete = isStopIncomplete, IsOutputIncomplete = isOutputIncomplete, ErrorEncoding = command.Encoding };
 
     private async Task CopyAsync(Stream source, ArrayBufferWriter<byte> destination, CancellationToken cancellationToken)
     {
@@ -124,6 +124,6 @@ internal sealed class NoCapture(ProcessCommand command) : OutputCapture<ProcessR
     {
     }
 
-    public override ProcessResult CreateResult(int exitCode, bool isStopIncomplete) =>
-        new(command.Program, exitCode) { IsStopIncomplete = isStopIncomplete };
+    public override ProcessResult CreateResult(int exitCode, bool isStopIncomplete, bool isOutputIncomplete) =>
+        new(command.Program, exitCode) { IsStopIncomplete = isStopIncomplete, IsOutputIncomplete = isOutputIncomplete };
 }

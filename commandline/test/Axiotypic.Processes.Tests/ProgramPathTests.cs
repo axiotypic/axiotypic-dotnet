@@ -134,6 +134,24 @@ public sealed class ProgramPathTests
         Assert.Equal(expected, ProgramPath.Find(Tool, Join(first.FullName, second.FullName)));
     }
 
+    [Fact]
+    public void A_file_that_only_another_user_may_run_is_passed_over_on_Unix()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no such permission.");
+        Assert.SkipWhen(Environment.IsPrivilegedProcess, "Root may run what anyone may run.");
+        using var first = new TestDirectory();
+        using var second = new TestDirectory();
+        var othersOnly = first.AddProgram(Tool);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(othersOnly, UnixFileMode.UserRead | UnixFileMode.OtherExecute);
+        }
+
+        var expected = second.AddProgram(Tool);
+
+        Assert.Equal(expected, ProgramPath.Find(Tool, Join(first.FullName, second.FullName)));
+    }
+
     [Theory]
     [InlineData("tool", "tool.exe")]
     [InlineData("tool", "tool.com")]

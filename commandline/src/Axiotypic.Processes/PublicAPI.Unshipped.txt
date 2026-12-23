@@ -37,6 +37,8 @@ Axiotypic.Processes.ProcessFailedException.Result.get -> Axiotypic.Processes.Pro
 Axiotypic.Processes.ProcessResult
 Axiotypic.Processes.ProcessResult.EnsureSuccess() -> void
 Axiotypic.Processes.ProcessResult.ExitCode.get -> int
+Axiotypic.Processes.ProcessResult.IsOutputIncomplete.get -> bool
+Axiotypic.Processes.ProcessResult.IsOutputIncomplete.init -> void
 Axiotypic.Processes.ProcessResult.IsStopIncomplete.get -> bool
 Axiotypic.Processes.ProcessResult.IsStopIncomplete.init -> void
 Axiotypic.Processes.ProcessResult.ProcessResult(string! program, int exitCode) -> void

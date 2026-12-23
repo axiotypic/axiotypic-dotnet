@@ -100,10 +100,14 @@ internal sealed class RunningProgram : IDisposable
     /// <returns>Whether all of it has ended.</returns>
     public async Task<bool> StopAsync(CancellationToken limit)
     {
+        // Windows shows the exit code a little before the program has ended, and stopping it in that time would replace the
+        // code. Once .NET has seen a code, it keeps it.
+        _ = Process.HasExited;
+
         // A job has everything. A session has what outlived the program that started it, but not what moved to a session of
         // its own. The tree has that, for as long as each program between is still running.
         var isKilled = _job is { } || KillTree();
-        while (KillRest() || !Process.HasExited)
+        while (KillRest() || !HasEnded())
         {
             if (limit.IsCancellationRequested)
             {
@@ -121,6 +125,13 @@ internal sealed class RunningProgram : IDisposable
         if (OperatingSystem.IsWindows())
         {
             _job?.Dispose();
+        }
+
+        // .NET leaves these open once something has read from them.
+        if (Process.StartInfo.RedirectStandardOutput)
+        {
+            Process.StandardOutput.Dispose();
+            Process.StandardError.Dispose();
         }
 
         Process.Dispose();
@@ -145,7 +156,12 @@ internal sealed class RunningProgram : IDisposable
         }
     }
 
-    private bool KillRest() => OperatingSystem.IsWindows() ? _job?.Kill() is true : _session?.Kill() is true;
+    /// <summary>
+    /// Whether the program has ended, and not only set its exit code. Until then, Windows keeps its files open.
+    /// </summary>
+    private bool HasEnded() => Process.WaitForExit(0);
+
+    private bool KillRest() => OperatingSystem.IsWindows() ? _job?.Kill() is true : _session?.Kill(Process.HasExited) is true;
 
     private bool KillTree()
     {

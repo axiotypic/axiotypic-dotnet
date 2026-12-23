@@ -1,14 +1,19 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Processes;
 
 /// <summary>
 /// Finds a program in PATH alone. The operating system and .NET also look in the current directory and in this program's
 /// own, so a file in a checkout could otherwise run in place of the program that was meant.
 /// </summary>
-internal static class ProgramPath
+internal static partial class ProgramPath
 {
+    // X_OK, which asks whether the current user can run a file.
+    private const int CanRun = 1;
+
     // In this order in each directory, as .NET adds only .exe.
     private static readonly string[] s_windowsExtensions = [".exe", ".com"];
     private static readonly string[] s_batchExtensions = [".bat", ".cmd"];
@@ -66,11 +71,14 @@ internal static class ProgramPath
 
     private static bool HasExtension(string path, string[] extensions) => extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
-    private static bool IsExecutable(string path) =>
-        File.Exists(path) &&
-        (OperatingSystem.IsWindows() || (File.GetUnixFileMode(path) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) is not 0);
+    // A shell also goes on to the next directory when the file is one that only another user can run.
+    private static bool IsExecutable(string path) => File.Exists(path) && Access(path, CanRun) is 0;
 
     private static ProcessStartException Refuse(string program, string file) => new(program, HasExtension(file, s_batchExtensions)
         ? $"'{program}' was not started, because {file} is a batch file. cmd.exe would run it and parse the arguments again, so part of an argument could run as a command."
         : $"'{program}' was not started. Windows starts only .exe and .com files without a shell.");
+
+    [LibraryImport("libc", EntryPoint = "access", StringMarshalling = StringMarshalling.Utf8)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static safe partial int Access(string path, int mode);
 }

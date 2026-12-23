@@ -73,6 +73,7 @@ public sealed class ProcessRunner : IProcessRunner
 
         // Before the reading is canceled below, only a caller's function or a broken stream can have failed it.
         var failed = reading.IsCompleted && !reading.IsCompletedSuccessfully ? reading : null;
+        var isOutputIncomplete = !reading.IsCompletedSuccessfully;
         capture.Close();
         // Nothing waits for the writing. Windows may not be able to cancel it, and something that the program left running
         // can hold the input open without reading it.
@@ -82,7 +83,7 @@ public sealed class ProcessRunner : IProcessRunner
             await failed.ConfigureAwait(false);
         }
 
-        var result = capture.CreateResult(program.Process.HasExited ? program.Process.ExitCode : -1, isStopIncomplete: !isStopped);
+        var result = capture.CreateResult(program.Process.HasExited ? program.Process.ExitCode : -1, isStopIncomplete: !isStopped, isOutputIncomplete);
 
         // One that had already succeeded did all of its work, so its caller must hear of that. A stopped one never ends
         // with 0.

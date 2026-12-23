@@ -15,6 +15,9 @@ internal sealed partial class UnixSession
     private const int NoSuchProcess = 3;
     private const int KillSignal = 9;
 
+    // Sends nothing, and says whether the process is there.
+    private const int NoSignal = 0;
+
     private readonly int _id;
 
     public UnixSession(int id)
@@ -25,9 +28,17 @@ internal sealed partial class UnixSession
     }
 
     /// <summary>Kills what is left in the session.</summary>
+    /// <param name="hasProgramEnded">Whether the program that the session was made for has ended, and .NET has collected it.</param>
     /// <returns>Whether there was anything.</returns>
-    public bool Kill()
+    public bool Kill(bool hasProgramEnded)
     {
+        // The system gives the number of a session to no new process while anything is left in it. So a process that has
+        // the number after the program has ended is another program, and the session is empty.
+        if (hasProgramEnded && (Kill(_id, NoSignal) is 0 || Marshal.GetLastPInvokeError() is not NoSuchProcess))
+        {
+            return false;
+        }
+
         // The program leads both the session and its first process group. A negative number means the whole group.
         var isGroupEmpty = Kill(-_id, KillSignal) is not 0 && Marshal.GetLastPInvokeError() is NoSuchProcess;
         if (!OperatingSystem.IsLinux() || !Directory.Exists("/proc/self"))

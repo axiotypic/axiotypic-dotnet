@@ -248,6 +248,17 @@ public sealed class ProcessOutputTests
     }
 
     [Fact]
+    public async Task A_run_leaves_no_file_open()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux lists the files that a program has open.");
+
+        var result = await RunAsync(TestProgram.Command("leak:20"));
+
+        // Each run would leave two. Others come and go with the threads that .NET uses.
+        Assert.InRange(int.Parse(result.StandardOutput, System.Globalization.CultureInfo.InvariantCulture), -20, 20);
+    }
+
+    [Fact]
     public async Task A_run_in_the_terminal_writes_where_this_program_writes()
     {
         // The outer program's output is read here. The inner one writes to it without its help.

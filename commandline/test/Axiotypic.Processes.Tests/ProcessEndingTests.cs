@@ -50,6 +50,7 @@ public sealed class ProcessEndingTests
         Assert.Equal(2, ids.Count);
         await TestProgram.AssertEndedAsync(ids);
         Assert.False(exception.Result.IsStopIncomplete);
+        Assert.False(exception.Result.IsOutputIncomplete);
         Assert.True(exception.CancellationToken.IsCancellationRequested);
         Assert.Equal($"{TestProgram.FullPath} was canceled, and was stopped.", exception.Message);
     }
@@ -79,6 +80,12 @@ public sealed class ProcessEndingTests
     [Fact]
     public async Task A_program_that_had_succeeded_is_not_canceled()
     {
+        // Windows shows the exit code a little before the program has ended, which one run alone can miss.
+        await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => CancelAfterSuccessAsync()));
+    }
+
+    private static async Task CancelAfterSuccessAsync()
+    {
         using var cancellation = new CancellationTokenSource();
         var steps = TestProgram.Command("id", "out:done", "error:warning");
 
@@ -102,6 +109,51 @@ public sealed class ProcessEndingTests
         Assert.Equal(0, result.ExitCode);
         Assert.EndsWith("\ndone", result.StandardOutput, StringComparison.Ordinal);
         Assert.Equal("warning", result.StandardError);
+        Assert.False(result.IsOutputIncomplete);
+    }
+
+    [Fact]
+    public async Task A_success_says_when_the_caller_was_too_slow_to_get_all_of_the_output()
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var release = new ManualResetEventSlim();
+        var steps = TestProgram.Command("id", "out:second");
+
+        var result = await s_runner.RunAsync(
+            new ProcessCommand(steps.Program, steps.Arguments)
+            {
+                StopTimeout = TimeSpan.FromMilliseconds(500),
+                OnLine = line =>
+                {
+                    var id = int.Parse(line.Content[3..], CultureInfo.InvariantCulture);
+                    Assert.True(SpinWait.SpinUntil(() => !TestProgram.IsRunning(id), TimeSpan.FromSeconds(20)));
+                    cancellation.Cancel();
+                    release.Wait(TimeSpan.FromMinutes(1));
+                },
+            },
+            cancellation.Token).InTime();
+        release.Set();
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Single(result.Lines);
+        Assert.True(result.IsOutputIncomplete);
+        Assert.False(result.IsStopIncomplete);
+    }
+
+    // The system can give the number of a program that has ended to another one, while the run waits for what it left behind.
+    [Fact]
+    public async Task A_program_that_later_gets_the_same_number_is_not_stopped()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "A job has no number.");
+        using var other = Process.Start(new ProcessStartInfo(TestProgram.FullPath, ["wait"]) { StartDetached = true })!;
+        var session = new UnixSession(other.Id);
+
+        var hadAny = session.Kill(hasProgramEnded: true);
+
+        Assert.False(hadAny);
+        Assert.True(TestProgram.IsRunning(other.Id));
+        _ = session.Kill(hasProgramEnded: false);
+        await TestProgram.AssertEndedAsync(other.Id);
     }
 
     [Fact]
@@ -167,6 +219,7 @@ public sealed class ProcessEndingTests
         using var left = Process.GetProcessById(Assert.Single(TestProgram.Ids(exception.Result)));
         left.Kill(entireProcessTree: true);
         Assert.True(exception.Result.IsStopIncomplete);
+        Assert.True(exception.Result.IsOutputIncomplete);
         Assert.Equal(3, exception.Result.ExitCode);
         Assert.Equal("/bin/sh was canceled. It, or something that it started, could not be stopped and may still be running.", exception.Message);
     }

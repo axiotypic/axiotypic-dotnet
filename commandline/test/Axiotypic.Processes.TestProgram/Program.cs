@@ -82,6 +82,20 @@ for (var i = 0; i < args.Length; i++)
         case "find":
             WriteLine(output, new ProcessRunner().Find(value) ?? "(none)");
             break;
+        // How many more files this program has open after some runs than after the first. Only Linux shows them.
+        case "leak":
+            var runner = new ProcessRunner();
+            var command = new ProcessCommand("true");
+            var before = 0;
+            for (var run = 0; run <= int.Parse(value, System.Globalization.CultureInfo.InvariantCulture); run++)
+            {
+                await runner.RunAsync(command).ConfigureAwait(false);
+                await runner.RunForBytesAsync(command).ConfigureAwait(false);
+                before = run is 0 ? Directory.GetFileSystemEntries("/proc/self/fd").Length : before;
+            }
+
+            WriteLine(output, $"{Directory.GetFileSystemEntries("/proc/self/fd").Length - before}");
+            break;
         case "run-in-terminal":
             return (await new ProcessRunner().RunInTerminalAsync(new ProcessCommand(Environment.ProcessPath!, rest)).ConfigureAwait(false)).ExitCode;
         case "exit":

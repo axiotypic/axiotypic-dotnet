@@ -98,7 +98,7 @@ with the program's name, the exit code and the error output. No message ever has
 
 | Program | What happens |
 | --- | --- |
-| `git` | Found in the full directories in `PATH`. A relative directory there, such as `.`, is skipped. |
+| `git` | Found in the full directories in `PATH`. A relative directory there, such as `.`, is skipped. So is a file that you cannot run. |
 | `/usr/bin/git` or `C:\tools\git.exe` | Used as it is |
 | `./git` or `tools/git` | An `ArgumentException` |
 
@@ -146,6 +146,10 @@ default. A timeout or a cancellation ends the wait.
 A timeout gives a `ProcessTimeoutException`. A cancellation gives a `ProcessCanceledException`, which is an
 `OperationCanceledException`. The `Result` of each has the output so far. If the program had already ended with exit code
 0, the run succeeds instead, because the program did all of its work.
+
+`IsOutputIncomplete` is `true` if the run ended before it had read all of the output. This happens when `OnLine` or
+`Redact` is still busy after `StopTimeout`, or when something that is still running holds the output open. Check it before
+you rely on the output of a run that has a timeout or that you canceled, even if the run succeeded.
 
 The run kills the program and everything that it started. It then waits up to `StopTimeout` for them to end. If something
 is still running after that, `IsStopIncomplete` is `true` and the message says so.
