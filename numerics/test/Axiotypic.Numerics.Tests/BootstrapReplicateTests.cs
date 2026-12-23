@@ -8,7 +8,8 @@ public sealed class BootstrapReplicateTests
     [Fact]
     public void PrecomputedLimitsMatchRWithMidrankTiesAndLinearInterpolation()
     {
-        // R 4.6.2, sd, qnorm, pnorm and quantile(type = 7). Delete-one means for [1,3,4,7,10].
+        // ReferenceValues/intervals.R uses sd, qnorm, pnorm and quantile(type = 7). Delete-one means for [1,3,4,7,10].
+        var reference = ReferenceFile.Find(ReferenceFile.Load("intervals.json").GetProperty("cases"), "bootstrap");
         double[] values = [5, 3, 4, 9, 7, 2, 6, 4, 2, 7, 6, 5, 3, 4, 5, 7, 4, 2, 3, 5];
         var copy = values.ToArray();
         const BootstrapIntervalMethod bca = BootstrapIntervalMethod.BiasCorrectedAndAccelerated;
@@ -20,9 +21,9 @@ public sealed class BootstrapReplicateTests
         Assert.Equal(3, basic.Lower);
         Assert.Equal(8, basic.Upper);
         var interval = Bootstrap.ConfidenceIntervalFromReplicates(5, values, 0.8, bca, jackknife: [6, 5.5, 5.25, 4.5, 3.75]);
-        Assert.Equal(1.926955602689601, interval.StandardError, 12);
-        Assert.Equal(3, interval.Lower, 12);
-        Assert.Equal(7.799533031666961, interval.Upper, 12);
+        Assert.Equal(reference.GetProperty("standardError").GetDouble(), interval.StandardError, 5e-13);
+        Assert.Equal(reference.GetProperty("lower").GetDouble(), interval.Lower, 5e-13);
+        Assert.Equal(reference.GetProperty("upper").GetDouble(), interval.Upper, 5e-13);
         Assert.Equal(copy, values);
         var failed = Bootstrap.ConfidenceIntervalFromReplicates(5, values, method: bca, jackknife: [3, double.NaN, 6]);
         Assert.True(double.IsNaN(failed.Lower) && double.IsNaN(failed.Upper));

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
@@ -16,12 +17,10 @@ public sealed class ChainDiagnosticsTests
     [Fact]
     public void SplitVariancesAndAutocovariancesMatchR()
     {
-        // R var on each half and acf(type="covariance") at lags 0..7.
-        // W=2.955357142857143, pooled variance=5.533854166666666.
+        // ReferenceValues/chain_diagnostics.R uses var on each half and acf(type = "covariance") at every lag.
         // The final pair exceeds the previous one, so Geyer's monotone rule binds.
         var chains = Example();
-        Assert.Equal(1.368386778888358, ChainDiagnostics.SplitRHat(chains), 12);
-        Assert.Equal(4.866180048661801, ChainDiagnostics.EffectiveSampleSize(chains), 11);
+        AssertMatchesR("split", chains, 5e-12);
         foreach (var chain in chains)
         {
             for (var start = 0; start < 16; start += 8)
@@ -35,8 +34,15 @@ public sealed class ChainDiagnosticsTests
         }
 
         // The centered example truncates at its second pair.
-        Assert.Equal(0.9354143466934853, ChainDiagnostics.SplitRHat(chains), 12);
-        Assert.Equal(20.926898108947217, ChainDiagnostics.EffectiveSampleSize(chains), 10);
+        AssertMatchesR("splitAndCentered", chains, 5e-11);
+    }
+
+    private static void AssertMatchesR(string name, double[][] chains, double sizeTolerance)
+    {
+        var reference = ReferenceFile.Find(ReferenceFile.Load("chain_diagnostics.json").GetProperty("cases"), name);
+        Assert.Equal(reference.GetProperty("rHat").GetDouble(), ChainDiagnostics.SplitRHat(chains), 5e-13);
+        Assert.Equal(reference.GetProperty("effectiveSampleSize").GetDouble(),
+            ChainDiagnostics.EffectiveSampleSize(chains), sizeTolerance);
     }
 
     [Fact]
@@ -68,8 +74,7 @@ public sealed class ChainDiagnosticsTests
     public void DiagnosticsAreInvariantToScalingAndTranslation(int exponent)
     {
         var scaled = Example().Select(row => row.Select(x => Math.ScaleB(1024 + x, exponent)).ToArray()).ToArray();
-        Assert.Equal(1.368386778888358, ChainDiagnostics.SplitRHat(scaled), 12);
-        Assert.Equal(4.866180048661801, ChainDiagnostics.EffectiveSampleSize(scaled), 11);
+        AssertMatchesR("split", scaled, 5e-12);
     }
 
     [Fact]

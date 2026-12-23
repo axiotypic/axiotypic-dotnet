@@ -1,0 +1,27 @@
+{
+  "versions": {"R": "4.6.2", "posterior": "1.8.1"},
+  "cases": [
+    {
+      "name": "ties",
+      "rHat": 1.0926346840689334,
+      "bulkEffectiveSampleSize": 35.84178923167064,
+      "tailEffectiveSampleSize": 93.00326420885011
+    },
+    {
+      "name": "scales",
+      "rHat": 1.8711858910676065,
+      "bulkEffectiveSampleSize": 801.6479930623699,
+      "tailEffectiveSampleSize": 61.355136352080386
+    },
+    {
+      "name": "split",
+      "rHat": 1.3683867788883577,
+      "effectiveSampleSize": 4.866180048661801
+    },
+    {
+      "name": "splitAndCentered",
+      "rHat": 0.9354143466934853,
+      "effectiveSampleSize": 20.926898108947217
+    }
+  ]
+}
