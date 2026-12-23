@@ -8,6 +8,8 @@ using Axiotypic.Processes;
 // Each argument is a step, and the steps run in order.
 using var output = Console.OpenStandardOutput();
 using var error = Console.OpenStandardError();
+// What the program keeps until it ends.
+List<object> held = [];
 for (var i = 0; i < args.Length; i++)
 {
     var separator = args[i].IndexOf(':', StringComparison.Ordinal);
@@ -33,6 +35,44 @@ for (var i = 0; i < args.Length; i++)
         // For a run whose output is not read. The name of the file is the number.
         case "id-in":
             await File.Create(Path.Combine(value, $"{Environment.ProcessId}")).DisposeAsync().ConfigureAwait(false);
+            break;
+        // The same, but the file stays open until the program has ended.
+        case "hold-in":
+            held.Add(File.Create(Path.Combine(value, $"{Environment.ProcessId}")));
+            break;
+        // Takes this many megabytes, which Windows needs time to take back once the program is killed.
+        case "fill":
+            var memory = new byte[int.Parse(value, System.Globalization.CultureInfo.InvariantCulture) * 1024 * 1024];
+            Array.Fill(memory, (byte)1);
+            held.Add(memory);
+            break;
+        // Temporary. This many open files.
+        case "open":
+            for (var file = 0; file < int.Parse(value, System.Globalization.CultureInfo.InvariantCulture); file++)
+            {
+                held.Add(File.OpenHandle(Environment.ProcessPath!, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            }
+
+            break;
+        // Temporary. Starts programs without end on this many threads.
+        case "storm":
+            for (var thread = 0; thread < int.Parse(value, System.Globalization.CultureInfo.InvariantCulture); thread++)
+            {
+                new Thread(() =>
+                {
+                    while (true)
+                    {
+                        try
+                        {
+                            Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c exit") { UseShellExecute = false })!.Dispose();
+                        }
+                        catch (System.ComponentModel.Win32Exception)
+                        {
+                        }
+                    }
+                }) { IsBackground = true }.Start();
+            }
+
             break;
         // The arguments as they arrived, whatever they hold.
         case "arguments":
@@ -106,6 +146,7 @@ for (var i = 0; i < args.Length; i++)
     }
 }
 
+GC.KeepAlive(held);
 return 0;
 
 // Console would write in the console's code page on Windows.

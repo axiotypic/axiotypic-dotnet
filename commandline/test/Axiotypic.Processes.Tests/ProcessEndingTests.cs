@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 
 namespace Axiotypic.Processes.Tests;
 
@@ -91,6 +92,26 @@ public sealed class ProcessEndingTests
 
         Assert.False(exception.Result.IsStopIncomplete);
         await TestProgram.AssertEndedAsync(Directory.GetFiles(directory.FullName).Select(file => int.Parse(Path.GetFileName(file), CultureInfo.InvariantCulture)));
+    }
+
+    // Windows takes a while to end a program that has a lot of memory, and closes its files in that time.
+    [Fact]
+    public async Task A_stop_waits_until_what_the_program_started_has_closed_its_files()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses to delete an open file.");
+        using var directory = new TestDirectory();
+        using var cancellation = new CancellationTokenSource();
+
+        var run = s_runner.RunInTerminalAsync(TestProgram.Command("start-and-wait", "fill:512", $"hold-in:{directory.FullName}", "wait"), cancellation.Token);
+        Assert.True(SpinWait.SpinUntil(() => Directory.GetFiles(directory.FullName).Length is 1, TimeSpan.FromSeconds(20)), "The programs did not start.");
+        var file = Assert.Single(Directory.GetFiles(directory.FullName));
+        using var child = SafeProcessHandle.Open(int.Parse(Path.GetFileName(file), CultureInfo.InvariantCulture));
+        await cancellation.CancelAsync();
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => run.InTime());
+
+        Assert.True(child.TryWaitForExit(TimeSpan.Zero, out _));
+        File.Delete(file);
+        Assert.False(exception.Result.IsStopIncomplete);
     }
 
     [Fact]
