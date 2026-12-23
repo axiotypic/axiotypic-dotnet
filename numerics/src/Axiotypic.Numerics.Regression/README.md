@@ -580,6 +580,10 @@ its own size and searches again. This limits the error in a standard error to ab
 groups and less for more. `ProjectedGradientNorm` and `tolerance` use these scaled coordinates.
 Estimates, covariance matrices and group modes use the original units.
 
+A search also stops when a factor is within the tolerance of zero, whatever its derivative. The
+solver applies the same check there and searches again in smaller units if the product exceeds
+0.1. Those units work only for tolerances up to 0.2, so `Fit` treats a larger `tolerance` as 0.2.
+
 Rounding error in the likelihood can hide its last improvements and stop the line search. The
 solver then continues from the same point and
 [takes the change in value from the gradient](../../Optimization.md#l-bfgs), which is more accurate.
