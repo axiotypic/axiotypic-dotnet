@@ -114,9 +114,34 @@ the square of the number of rows. One query took 2.8 s at 300 rows for the first
 training covariances. Beyond about 750 rows it evaluates the rest again for each prediction,
 so at 900 rows the second query still took 13 s.
 
+### Covariance matrices
+
+[CovarianceKernelBenchmarks](Axiotypic.Learning.Benchmarks/CovarianceKernelBenchmarks.cs) fills a
+100 × 100 matrix from one feature on an even grid, with length scale 0.2. Over a range of 1 all the
+covariances are ordinary numbers. Over a range of 40 most of the squared exponentials round to zero
+or lose digits near the smallest double. Exact arithmetic would allocate memory and take hundreds of
+milliseconds, so any allocation here shows that a case has started to use it. CrossAndMultiply also
+multiplies each row by a vector of weights.
+
+These figures are indicative only. They come from a shared virtual machine (four cores of an Intel
+Xeon at 2.1 GHz, Linux, .NET 11.0.1), with one launch, three warmup iterations and three measurement
+iterations.
+
+| Method | Range | Mean (µs) | StdDev (µs) | Allocated (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| SquaredExponential | 1 | 71 | 5.9 | 0 |
+| ConstantPlusSquaredExponential | 1 | 141 | 36.3 | 0 |
+| ConstantPlusLinear | 1 | 42 | 4.5 | 0 |
+| CrossAndMultiply | 1 | 124 | 4.4 | 0 |
+| SquaredExponential | 40 | 73 | 5.4 | 0 |
+| ConstantPlusSquaredExponential | 40 | 143 | 24.2 | 0 |
+| ConstantPlusLinear | 40 | 47 | 5.9 | 0 |
+| CrossAndMultiply | 40 | 128 | 5.9 | 0 |
+
 ## Reproduce
 
-Run from the repository root, changing the filter to `"*GaussianProcessBenchmarks*"` for the GP cases.
+Run from the repository root. Change the filter to `"*GaussianProcessBenchmarks*"` or
+`"*CovarianceKernelBenchmarks*"` for the GP cases.
 
 ```shell
 dotnet run -c Release --project learning/benchmarks/Axiotypic.Learning.Benchmarks -- --filter "*RegressionBenchmarks*" --iterationCount 3 --warmupCount 3 --launchCount 1 --iterationTime 200

@@ -124,6 +124,8 @@ kernel operation. Compute the full covariance only on explicit request.
   every variance needs it, and with still less noise every mean. Evaluating the training covariances takes most
   of the time. The fitted model keeps up to 64 MiB of them for later predictions, which covers every pair of
   about 750 rows for one squared exponential. See the [timings](../learning/benchmarks/Learning-performance.md#exact-gaussian-process).
+  With a squared exponential alone, a query more than about 24 length scales from every training row can also need
+  it, because its covariances reach the smallest doubles. Beyond about 67 length scales they are treated as zero.
   A noiseless observation has zero posterior variance at its input.
   The comments in [GaussianProcess](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcess.cs),
   [GaussianProcessCondition](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcessCondition.cs),
