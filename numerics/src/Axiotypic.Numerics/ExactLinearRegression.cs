@@ -68,7 +68,7 @@ internal static class ExactLinearRegression
             Alternative = alternative,
             DegreesOfFreedom = degrees,
             Statistic = statistic,
-            PValue = TTest.GetPValue(statistic, degrees, alternative),
+            PValue = StudentTInference.GetPValue(statistic, degrees, alternative),
         };
     }
 

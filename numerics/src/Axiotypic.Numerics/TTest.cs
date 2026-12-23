@@ -30,7 +30,7 @@ public static class TTest
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
         where T : struct, INumberBase<T>
     {
-        Validate(alternative);
+        StudentTInference.Validate(alternative);
 
         if (sample.Length < 2)
         {
@@ -97,7 +97,7 @@ public static class TTest
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
-        Validate(alternative);
+        StudentTInference.Validate(alternative);
 
         if (x.Length != y.Length)
         {
@@ -180,7 +180,7 @@ public static class TTest
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
-        Validate(alternative);
+        StudentTInference.Validate(alternative);
 
         if (!equalVariances && (x.Length < 2 || y.Length < 2))
         {
@@ -266,28 +266,6 @@ public static class TTest
         return TwoSample(x.AsReadOnlySpan(), y.AsReadOnlySpan(), difference, alternative, equalVariances);
     }
 
-    internal static void Validate(AlternativeHypothesis alternative)
-    {
-        if (alternative is not
-            (AlternativeHypothesis.TwoSided or AlternativeHypothesis.Greater or AlternativeHypothesis.Less))
-        {
-            throw new ArgumentOutOfRangeException(nameof(alternative), alternative, "The alternative is not known.");
-        }
-    }
-
-    internal static double GetPValue(double statistic, double degreesOfFreedom, AlternativeHypothesis alternative)
-    {
-        if (double.IsNaN(statistic))
-        {
-            return double.NaN;
-        }
-
-        var distribution = new StudentTDistribution(degreesOfFreedom);
-        return alternative == AlternativeHypothesis.Greater ? distribution.UpperProbability(statistic)
-            : alternative == AlternativeHypothesis.Less ? distribution.CumulativeProbability(statistic)
-            : 2.0 * distribution.UpperProbability(Math.Abs(statistic));
-    }
-
     /// <summary>Creates a result from a distance and its standard error, each divided by a power of two.</summary>
     private static TTestResult CreateResult(
         double distance,
@@ -304,7 +282,7 @@ public static class TTest
         {
             Statistic = statistic,
             DegreesOfFreedom = degreesOfFreedom,
-            PValue = GetPValue(statistic, degreesOfFreedom, alternative),
+            PValue = StudentTInference.GetPValue(statistic, degreesOfFreedom, alternative),
             Alternative = alternative,
             Estimate = estimate,
             StandardError = double.ScaleB(standardError, errorExponent),

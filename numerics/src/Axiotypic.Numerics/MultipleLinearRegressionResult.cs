@@ -101,7 +101,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
             DegreesOfFreedom = DegreesOfFreedom,
             Alternative = AlternativeHypothesis.TwoSided,
             Statistic = t,
-            PValue = TTest.GetPValue(t, DegreesOfFreedom, AlternativeHypothesis.TwoSided),
+            PValue = StudentTInference.GetPValue(t, DegreesOfFreedom, AlternativeHypothesis.TwoSided),
         };
     }
 

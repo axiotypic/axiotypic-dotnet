@@ -32,7 +32,7 @@ public static class LinearRegression
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
-        TTest.Validate(alternative);
+        StudentTInference.Validate(alternative);
         if (x.Length != y.Length || x.Length < 2)
         {
             NumericsArgumentException.Throw("A fit needs two samples of equal length with at least two pairs.");
@@ -128,7 +128,7 @@ public static class LinearRegression
             Alternative = alternative,
             DegreesOfFreedom = degrees,
             Statistic = statistic,
-            PValue = TTest.GetPValue(statistic, degrees, alternative),
+            PValue = StudentTInference.GetPValue(statistic, degrees, alternative),
         };
     }
 

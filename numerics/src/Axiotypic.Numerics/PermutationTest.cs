@@ -292,7 +292,7 @@ public static class PermutationTest
         ArgumentNullException.ThrowIfNull(statistic);
         ArgumentNullException.ThrowIfNull(rng);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(iterations);
-        TTest.Validate(alternative);
+        StudentTInference.Validate(alternative);
         EmptySequenceException.ThrowIfEmpty(x);
         EmptySequenceException.ThrowIfEmpty(y);
         if (paired && x.Length != y.Length)

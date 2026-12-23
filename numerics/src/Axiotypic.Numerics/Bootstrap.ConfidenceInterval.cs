@@ -142,7 +142,7 @@ public static partial class Bootstrap
             throw new ArgumentOutOfRangeException(nameof(method), method, "The interval method is unknown.");
         }
 
-        TTest.Validate(alternative);
+        StudentTInference.Validate(alternative);
     }
 
     private static BootstrapResult Summarize(double estimate, Span<double> values, double level,

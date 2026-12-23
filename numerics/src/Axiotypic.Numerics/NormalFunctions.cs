@@ -9,15 +9,19 @@ internal static class NormalFunctions
     /// <summary>The square root of 2π.</summary>
     public const double SqrtTwoPi = 2.5066282746310005;
 
-    // The smallest subnormal number is about exp(-38.6² / 2).
-    private const double LargestArgument = 40.0;
-
     /// <summary>
     /// Gets the probability that a standard normal value is greater than <paramref name="y"/>, which is not negative.
     /// </summary>
     public static double Tail(double y)
     {
-        return y > LargestArgument ? 0.0 : Gaussian(y) * ScaledTail(y);
+        // The smallest subnormal number is about exp(-38.6² / 2).
+        if (y > 40.0)
+        {
+            return 0.0;
+        }
+
+        var (exponent, correction) = HalfSquare(y);
+        return Math.Exp(exponent) * correction * ScaledTail(y);
     }
 
     /// <summary>
@@ -39,22 +43,17 @@ internal static class NormalFunctions
             return 0.0;
         }
 
-        var square = y * y;
-        var rounding = Math.FusedMultiplyAdd(y, y, -square);
-        return GammaFunctions.ScaledExp(-0.5 * square, (1.0 - (0.5 * rounding)) / SqrtTwoPi, scale);
+        var (exponent, correction) = HalfSquare(y);
+        return GammaFunctions.ScaledExp(exponent, correction / SqrtTwoPi, scale);
     }
 
-    /// <summary>Gets <c>exp(-y² / 2)</c>, without magnifying the rounding of the square.</summary>
-    public static double Gaussian(double y)
+    /// <summary>
+    /// Gets <c>-y² / 2</c>, and a factor that corrects its exponential for the rounding of the square.
+    /// </summary>
+    private static (double Exponent, double Correction) HalfSquare(double y)
     {
-        if (Math.Abs(y) > LargestArgument)
-        {
-            return 0.0;
-        }
-
         var square = y * y;
-        var rounding = Math.FusedMultiplyAdd(y, y, -square);
-        return Math.Exp(-0.5 * square) * (1.0 - (0.5 * rounding));
+        return (-0.5 * square, 1.0 - (0.5 * Math.FusedMultiplyAdd(y, y, -square)));
     }
 
     /// <summary>
