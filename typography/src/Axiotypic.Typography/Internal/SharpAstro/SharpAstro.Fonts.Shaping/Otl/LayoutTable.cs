@@ -1,6 +1,12 @@
-using SharpAstro.Fonts.IO;
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
 
-namespace SharpAstro.Fonts.Shaping.Otl;
+using Axiotypic.Typography.Internal.SharpAstro.IO;
+
+namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/Otl/LayoutTable.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
 /// One lookup from a GSUB/GPOS LookupList: its (post-Extension) type, flags, and
@@ -83,9 +89,14 @@ internal sealed class LayoutTable
     {
         if (!_scripts.TryGetValue(script, out var langSystems)
             && !_scripts.TryGetValue(DfltScript, out langSystems))
+        {
             return false;
+        }
+
         if (!langSystems.TryGetValue(DefaultLangSysTag, out var langSys))
+        {
             return false;
+        }
 
         if (langSys.RequiredFeatureIndex != LangSys.NoRequiredFeature
             && langSys.RequiredFeatureIndex < _features.Length)
@@ -96,7 +107,9 @@ internal sealed class LayoutTable
         foreach (var fi in langSys.FeatureIndices)
         {
             if (fi < _features.Length)
+            {
                 collect(_features[fi].Tag, _features[fi].LookupIndices);
+            }
         }
         return true;
     }
@@ -111,11 +124,18 @@ internal sealed class LayoutTable
         ushort extensionLookupType, ushort maxLookupType)
     {
         var data = table.Span;
-        if (data.Length < 10) return null;
+        if (data.Length < 10)
+        {
+            return null;
+        }
+
         var r = new BigEndianReader(data);
         var major = r.ReadUInt16();
         var minor = r.ReadUInt16();
-        if (major != 1) return null;
+        if (major != 1)
+        {
+            return null;
+        }
 
         var scriptListOffset = r.ReadUInt16();
         var featureListOffset = r.ReadUInt16();
@@ -131,7 +151,10 @@ internal sealed class LayoutTable
         var scripts = ParseScriptList(data, scriptListOffset);
         var features = ParseFeatureList(data, featureListOffset);
         var lookups = ParseLookupList(table, lookupListOffset, extensionLookupType, maxLookupType, isSubstitution);
-        if (scripts is null || features is null || lookups is null) return null;
+        if (scripts is null || features is null || lookups is null)
+        {
+            return null;
+        }
 
         return new LayoutTable(scripts, features, lookups);
     }
@@ -139,18 +162,28 @@ internal sealed class LayoutTable
     private static Dictionary<Tag, Dictionary<Tag, LangSys>>? ParseScriptList(
         ReadOnlySpan<byte> data, int scriptListOffset)
     {
-        if (scriptListOffset <= 0 || scriptListOffset + 2 > data.Length) return null;
+        if (scriptListOffset <= 0 || scriptListOffset + 2 > data.Length)
+        {
+            return null;
+        }
+
         var scriptList = data[scriptListOffset..];
         var r = new BigEndianReader(scriptList);
         var scriptCount = r.ReadUInt16();
-        if (r.Remaining < scriptCount * 6) return null;
+        if (r.Remaining < scriptCount * 6)
+        {
+            return null;
+        }
 
         var scripts = new Dictionary<Tag, Dictionary<Tag, LangSys>>(scriptCount);
         for (var i = 0; i < scriptCount; i++)
         {
             var tag = r.ReadTag();
             var scriptOffset = r.ReadUInt16();
-            if (scriptOffset == 0 || scriptOffset + 4 > scriptList.Length) continue;
+            if (scriptOffset == 0 || scriptOffset + 4 > scriptList.Length)
+            {
+                continue;
+            }
 
             var script = scriptList[scriptOffset..];
             var sr = new BigEndianReader(script);
@@ -159,14 +192,18 @@ internal sealed class LayoutTable
 
             var langSystems = new Dictionary<Tag, LangSys>(langSysCount + 1);
             if (defaultLangSysOffset > 0 && TryParseLangSys(script, defaultLangSysOffset, out var dflt))
+            {
                 langSystems[DefaultLangSysTag] = dflt;
+            }
 
             for (var l = 0; l < langSysCount && sr.Remaining >= 6; l++)
             {
                 var lsTag = sr.ReadTag();
                 var lsOffset = sr.ReadUInt16();
                 if (TryParseLangSys(script, lsOffset, out var ls))
+                {
                     langSystems[lsTag] = ls;
+                }
             }
 
             scripts[tag] = langSystems;
@@ -177,25 +214,44 @@ internal sealed class LayoutTable
     private static bool TryParseLangSys(ReadOnlySpan<byte> script, int offset, out LangSys langSys)
     {
         langSys = default;
-        if (offset <= 0 || offset + 6 > script.Length) return false;
+        if (offset <= 0 || offset + 6 > script.Length)
+        {
+            return false;
+        }
+
         var r = new BigEndianReader(script[offset..]);
         r.Skip(2); // lookupOrderOffset — reserved, always 0
         var requiredFeatureIndex = r.ReadUInt16();
         var featureIndexCount = r.ReadUInt16();
-        if (r.Remaining < featureIndexCount * 2) return false;
+        if (r.Remaining < featureIndexCount * 2)
+        {
+            return false;
+        }
+
         var indices = new ushort[featureIndexCount];
-        for (var i = 0; i < featureIndexCount; i++) indices[i] = r.ReadUInt16();
+        for (var i = 0; i < featureIndexCount; i++)
+        {
+            indices[i] = r.ReadUInt16();
+        }
+
         langSys = new LangSys(requiredFeatureIndex, indices);
         return true;
     }
 
     private static (Tag, ushort[])[]? ParseFeatureList(ReadOnlySpan<byte> data, int featureListOffset)
     {
-        if (featureListOffset <= 0 || featureListOffset + 2 > data.Length) return null;
+        if (featureListOffset <= 0 || featureListOffset + 2 > data.Length)
+        {
+            return null;
+        }
+
         var featureList = data[featureListOffset..];
         var r = new BigEndianReader(featureList);
         var featureCount = r.ReadUInt16();
-        if (r.Remaining < featureCount * 6) return null;
+        if (r.Remaining < featureCount * 6)
+        {
+            return null;
+        }
 
         var features = new (Tag, ushort[])[featureCount];
         for (var i = 0; i < featureCount; i++)
@@ -211,7 +267,10 @@ internal sealed class LayoutTable
                 if (fr.Remaining >= lookupCount * 2)
                 {
                     lookups = new ushort[lookupCount];
-                    for (var l = 0; l < lookupCount; l++) lookups[l] = fr.ReadUInt16();
+                    for (var l = 0; l < lookupCount; l++)
+                    {
+                        lookups[l] = fr.ReadUInt16();
+                    }
                 }
             }
             features[i] = (tag, lookups);
@@ -223,13 +282,23 @@ internal sealed class LayoutTable
         ushort extensionLookupType, ushort maxLookupType, bool isSubstitution)
     {
         var data = table.Span;
-        if (lookupListOffset <= 0 || lookupListOffset + 2 > data.Length) return null;
+        if (lookupListOffset <= 0 || lookupListOffset + 2 > data.Length)
+        {
+            return null;
+        }
+
         var r = new BigEndianReader(data[lookupListOffset..]);
         var lookupCount = r.ReadUInt16();
-        if (r.Remaining < lookupCount * 2) return null;
+        if (r.Remaining < lookupCount * 2)
+        {
+            return null;
+        }
 
         var lookupOffsets = new ushort[lookupCount];
-        for (var i = 0; i < lookupCount; i++) lookupOffsets[i] = r.ReadUInt16();
+        for (var i = 0; i < lookupCount; i++)
+        {
+            lookupOffsets[i] = r.ReadUInt16();
+        }
 
         var lookups = new Lookup[lookupCount];
         for (var i = 0; i < lookupCount; i++)
@@ -253,19 +322,31 @@ internal sealed class LayoutTable
         ushort extensionLookupType, ushort maxLookupType, bool isSubstitution)
     {
         var data = table.Span;
-        if (lookupBase + 6 > data.Length) return EmptyLookup;
+        if (lookupBase + 6 > data.Length)
+        {
+            return EmptyLookup;
+        }
+
         var r = new BigEndianReader(data[lookupBase..]);
         var type = r.ReadUInt16();
         var flags = (LookupFlags)r.ReadUInt16();
         var subTableCount = r.ReadUInt16();
-        if (r.Remaining < subTableCount * 2) return EmptyLookup;
+        if (r.Remaining < subTableCount * 2)
+        {
+            return EmptyLookup;
+        }
 
         var subOffsets = new int[subTableCount];
-        for (var s = 0; s < subTableCount; s++) subOffsets[s] = r.ReadUInt16();
+        for (var s = 0; s < subTableCount; s++)
+        {
+            subOffsets[s] = r.ReadUInt16();
+        }
 
         ushort markFilteringSet = 0;
         if ((flags & LookupFlags.UseMarkFilteringSet) != 0 && r.Remaining >= 2)
+        {
             markFilteringSet = r.ReadUInt16();
+        }
 
         // Collect subtable slices, unwrapping Extension indirection. Each slice runs to the
         // end of the layout table so forward offsets inside the subtable stay in range.
@@ -274,25 +355,42 @@ internal sealed class LayoutTable
         foreach (var subOffset in subOffsets)
         {
             var subStart = lookupBase + subOffset;
-            if (subStart <= lookupBase || subStart >= data.Length) continue;
+            if (subStart <= lookupBase || subStart >= data.Length)
+            {
+                continue;
+            }
 
             if (type == extensionLookupType)
             {
                 // ExtensionSubst/ExtensionPos format 1: u16 format, u16 extensionLookupType, u32 extensionOffset
-                if (subStart + 8 > data.Length) continue;
+                if (subStart + 8 > data.Length)
+                {
+                    continue;
+                }
+
                 var er = new BigEndianReader(data[subStart..]);
                 var extFormat = er.ReadUInt16();
                 var wrappedType = er.ReadUInt16();
                 var extensionOffset = (int)er.ReadUInt32();
                 if (extFormat != 1 || wrappedType == 0 || wrappedType == extensionLookupType
                     || wrappedType > maxLookupType)
+                {
                     continue;
+                }
                 // Spec: all subtables of one Extension lookup must wrap the same type.
                 // A mismatching straggler is dropped rather than corrupting dispatch.
-                if (resolvedType != extensionLookupType && wrappedType != resolvedType) continue;
+                if (resolvedType != extensionLookupType && wrappedType != resolvedType)
+                {
+                    continue;
+                }
+
                 resolvedType = wrappedType;
                 var wrappedStart = subStart + extensionOffset;
-                if (wrappedStart <= subStart || wrappedStart >= data.Length) continue;
+                if (wrappedStart <= subStart || wrappedStart >= data.Length)
+                {
+                    continue;
+                }
+
                 subtables.Add(table[wrappedStart..]);
             }
             else
@@ -303,7 +401,9 @@ internal sealed class LayoutTable
 
         // An Extension lookup whose every subtable was invalid dispatches as type 0 (= never applied).
         if (type == extensionLookupType && resolvedType == extensionLookupType)
+        {
             resolvedType = 0;
+        }
 
         var subtableArr = subtables.ToArray();
         return new Lookup
@@ -349,24 +449,42 @@ internal sealed class LayoutTable
     /// </summary>
     private static int EntryCoverageOffset(ushort type, bool isSubstitution, ReadOnlySpan<byte> subtable)
     {
-        if (subtable.Length < 2) return -1;
+        if (subtable.Length < 2)
+        {
+            return -1;
+        }
+
         var isContext = isSubstitution ? type == 5 : type == 7;
         var isChained = isSubstitution ? type == 6 : type == 8;
         if (!isContext && !isChained)
+        {
             return subtable.Length >= 4 ? ReadU16Span(subtable, 2) : -1;
+        }
 
         var format = ReadU16Span(subtable, 0);
         if (format is 1 or 2)
+        {
             return subtable.Length >= 4 ? ReadU16Span(subtable, 2) : -1;
-        if (format != 3) return -1;
+        }
+
+        if (format != 3)
+        {
+            return -1;
+        }
 
         if (isContext)
+        {
             // SequenceContextFormat3: format(2), glyphCount(2), seqLookupCount(2), coverageOffsets[].
             return subtable.Length >= 8 ? ReadU16Span(subtable, 6) : -1;
+        }
 
         // ChainedSequenceContextFormat3: format(2), backtrackGlyphCount(2), backtrackCoverage[],
         // inputGlyphCount(2), inputCoverage[]… — the entry is inputCoverage[0].
-        if (subtable.Length < 4) return -1;
+        if (subtable.Length < 4)
+        {
+            return -1;
+        }
+
         var backtrackCount = ReadU16Span(subtable, 2);
         var inputCovPos = 6 + backtrackCount * 2; // skip backtrack coverages + inputGlyphCount
         return inputCovPos + 2 <= subtable.Length ? ReadU16Span(subtable, inputCovPos) : -1;

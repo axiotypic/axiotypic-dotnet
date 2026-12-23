@@ -57,6 +57,7 @@ words:
   - anova
   - anticorrelation
   - arctan
+  - arev
   - autocorrelations
   - autocovariance
   - autocovariances
@@ -67,6 +68,7 @@ words:
   - bfgs
   - bidi
   - bitgen
+  - bitstream
   - blas
   - blazor
   - bluestein

@@ -1,7 +1,15 @@
-using SharpAstro.Fonts.IO;
-using SharpAstro.Fonts.Shaping.Ucd;
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
 
-namespace SharpAstro.Fonts.Shaping;
+using Axiotypic.Typography.Internal.Planning;
+using Axiotypic.Typography.Internal.Shaping;
+using Axiotypic.Typography.Internal.SharpAstro.IO;
+using Axiotypic.Typography.Internal.Unicode;
+
+namespace Axiotypic.Typography.Internal.SharpAstro;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/Shapers/ArabicShaper.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
 /// The shaper for cursive-joining Arabic. It analyses each letter's <see cref="JoiningType"/>
@@ -41,21 +49,26 @@ internal sealed class ArabicShaper : ShaperBase
         var mediBit = plan.GsubFeatureMask(Medi);
         var initBit = plan.GsubFeatureMask(Init);
         var formMask = (ushort)(isolBit | finaBit | mediBit | initBit);
-        if (formMask == 0) return; // no positional-form features in the plan — nothing to select
+        if (formMask == 0)
+        {
+            return; // no positional-form features in the plan — nothing to select
+        }
 
         var cps = buffer.GlyphsMutable; // codepoints (before mapping)
         var masks = buffer.MasksMutable;
 
         var prevIndex = -1;      // last non-transparent slot
         var prevCanLeft = false; // whether it connects on its left (toward the current slot)
-        var prevBit = (ushort)0; // the form bit currently set on prevIndex (isol or fina)
+        var prevJoins = false;   // whether it joins the letter before it. Its bit cannot tell, because a missing form has none.
 
         for (var i = 0; i < cps.Length; i++)
         {
             masks[i] = (ushort)(masks[i] & ~formMask); // clear form bits; transparent slots stay cleared
-            var joiningType = Joining.Get(cps[i]);
+            var joiningType = UnicodeLookup.GetJoiningType(cps[i]);
             if (joiningType == JoiningType.Transparent)
+            {
                 continue;
+            }
 
             var canRight = joiningType is JoiningType.RightJoining or JoiningType.DualJoining or JoiningType.JoinCausing;
             var canLeft = joiningType is JoiningType.LeftJoining or JoiningType.DualJoining or JoiningType.JoinCausing;
@@ -67,13 +80,13 @@ internal sealed class ArabicShaper : ShaperBase
             if (joinsPrev)
             {
                 // prev now also connects on its left → isolated becomes initial, final becomes medial.
-                var promoted = prevBit == isolBit ? initBit : mediBit;
+                var promoted = prevJoins ? mediBit : initBit;
                 masks[prevIndex] = (ushort)((masks[prevIndex] & ~formMask) | promoted);
             }
 
             prevIndex = i;
             prevCanLeft = canLeft;
-            prevBit = bit;
+            prevJoins = joinsPrev;
         }
     }
 }
