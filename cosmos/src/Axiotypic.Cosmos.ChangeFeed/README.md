@@ -83,8 +83,9 @@ the .NET default, which `HostOptions.BackgroundServiceExceptionBehavior` changes
 | The quarantine record cannot be stored | The feed delivers the whole batch again. |
 
 Throw `ChangeFeedItemException.Permanent` or `ChangeFeedItemException.Transient` to say which kind a
-failure is. `ChangeFeedItem.Deserialize` throws a permanent failure for a document that does not fit
-the type.
+failure is. `ChangeFeedItem.Deserialize` throws a permanent failure for a document that it cannot read
+as the type, whatever the type's own constructors and converters throw. A mistake in the type can
+therefore quarantine every item, so test it with a real document.
 
 For other exceptions, `ChangeFeedFailureClassifier` treats a `CosmosException` with status 400, 413 or
 415 as permanent, and everything else as transient. That includes a `JsonException`, which can come

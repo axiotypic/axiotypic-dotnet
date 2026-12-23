@@ -31,12 +31,47 @@ public sealed partial class ChangeFeedItemTests
         AssertPermanent(() => item.Deserialize<Order>(JsonSerializerOptions.Web));
     }
 
-    private static void AssertPermanent(Func<object> deserialize)
+    // System.Text.Json does not report these as a JsonException.
+    [Theory]
+    [InlineData("""{ "id": "order-1" }""")]
+    [InlineData("""{ "id": "order-1", "_t": "placed" }""")]
+    [InlineData("""{ "_t": "placed", "total": -1 }""")]
+    public void TreatsWhateverReadingTheDocumentThrowsAsAPermanentFailure(string json)
+    {
+        var item = Item(json);
+
+        AssertPermanent(() => item.Deserialize(OrderContext.Default.OrderEvent), nameof(OrderEvent));
+        AssertPermanent(() => item.Deserialize<OrderEvent>(JsonSerializerOptions.Web), nameof(OrderEvent));
+    }
+
+    // It would fail for every document, so they must not all be quarantined.
+    [Fact]
+    public void DoesNotBlameTheDocumentForATypeThatIsSetUpWrongly()
+    {
+        var item = Item("{}");
+
+        _ = Assert.Throws<InvalidOperationException>(() => item.Deserialize<TwoOfOneName>(options: null));
+        _ = Assert.Throws<InvalidOperationException>(() => item.Deserialize<TwoOfOneName>(new JsonSerializerOptions()));
+    }
+
+    [Fact]
+    public void KeepsTheClassificationThatTheTypeThrows()
+    {
+        var item = Item("""{ "_t": "placed", "total": 0 }""");
+
+        var exception = Assert.Throws<ChangeFeedItemException>(
+            () => item.Deserialize(OrderContext.Default.OrderEvent));
+
+        Assert.Equal(ChangeFeedItemFailureKind.Transient, exception.Kind);
+    }
+
+    private static void AssertPermanent(Func<object> deserialize, string typeName = nameof(Order))
     {
         var exception = Assert.Throws<ChangeFeedItemException>(deserialize);
 
         Assert.Equal(ChangeFeedItemFailureKind.Permanent, exception.Kind);
-        Assert.StartsWith("The document cannot be read as Order: ", exception.Message, StringComparison.Ordinal);
+        Assert.StartsWith(
+            $"The document cannot be read as {typeName}: ", exception.Message, StringComparison.Ordinal);
     }
 
     private static ChangeFeedItem Item(string json)
@@ -52,7 +87,32 @@ public sealed partial class ChangeFeedItemTests
 
     internal sealed record Order(string Id, decimal Total);
 
+    [JsonPolymorphic(TypeDiscriminatorPropertyName = "_t")]
+    [JsonDerivedType(typeof(OrderPlaced), "placed")]
+    internal abstract record OrderEvent;
+
+    internal sealed record OrderPlaced : OrderEvent
+    {
+        public OrderPlaced(decimal total)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(total);
+            Total = total is not 0 ? total : throw ChangeFeedItemException.Transient("The price is not known yet.");
+        }
+
+        public decimal Total { get; }
+    }
+
+    internal sealed class TwoOfOneName
+    {
+        [JsonPropertyName("total")]
+        public decimal Net { get; init; }
+
+        [JsonPropertyName("total")]
+        public decimal Gross { get; init; }
+    }
+
     [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
     [JsonSerializable(typeof(Order))]
+    [JsonSerializable(typeof(OrderEvent))]
     internal sealed partial class OrderContext : JsonSerializerContext;
 }

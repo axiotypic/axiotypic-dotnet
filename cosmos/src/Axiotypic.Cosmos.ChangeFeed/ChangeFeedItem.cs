@@ -39,8 +39,8 @@ public sealed class ChangeFeedItem
     /// <remarks>
     /// JSON can escape half of a surrogate pair, such as <c>\uD800</c>, which is not text. A
     /// <see cref="JsonElement"/> throws an <see cref="InvalidOperationException"/> when it has to decode one, and
-    /// the default classifier retries that. If you deserialize the document as a type of your own instead, it is a
-    /// permanent failure.
+    /// the default classifier retries that. <see cref="Deserialize{T}(JsonTypeInfo{T})"/> throws a permanent
+    /// failure instead.
     /// </remarks>
     public JsonElement Document { get; }
 
@@ -50,52 +50,65 @@ public sealed class ChangeFeedItem
     public ChangeFeedItemProvenance Provenance { get; }
 
     /// <summary>
-    /// Deserializes <see cref="Document"/>. A document that does not fit <typeparamref name="T"/> is a
+    /// Deserializes <see cref="Document"/>. A document that cannot be read as a <typeparamref name="T"/> is a
     /// permanent failure, so the item is quarantined.
     /// </summary>
+    /// <remarks>
+    /// Whatever a constructor or converter of the type throws is also a permanent failure, except a
+    /// <see cref="ChangeFeedItemException"/>, which keeps its own classification. A mistake in the type can
+    /// therefore quarantine every item, so test it with a real document.
+    /// </remarks>
     /// <typeparam name="T">The type to deserialize the document as.</typeparam>
     /// <param name="jsonTypeInfo">The metadata of the type.</param>
     /// <returns>The deserialized document.</returns>
-    /// <exception cref="ChangeFeedItemException">The document does not fit the type.</exception>
+    /// <exception cref="ChangeFeedItemException">The document cannot be read as the type.</exception>
     public T Deserialize<T>(JsonTypeInfo<T> jsonTypeInfo)
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(jsonTypeInfo);
 
+        // Finds some of the mistakes in the type itself, outside the try block. They are not the document's failure.
+        jsonTypeInfo.MakeReadOnly();
+
+        T? value;
+
         try
         {
-            return Document.Deserialize(jsonTypeInfo) ?? throw CreateUnreadable<T>(null);
+            value = Document.Deserialize(jsonTypeInfo);
         }
-        catch (JsonException exception)
+        catch (Exception exception) when (exception is not (ChangeFeedItemException or OutOfMemoryException))
         {
+            // Not only a JsonException. A missing type discriminator is a NotSupportedException, and a constructor
+            // can throw anything. The document would fail in the same way each time it was delivered.
             throw CreateUnreadable<T>(exception);
         }
+
+        return value ?? throw CreateUnreadable<T>(null);
     }
 
     /// <summary>
-    /// Deserializes <see cref="Document"/>. A document that does not fit <typeparamref name="T"/> is a
+    /// Deserializes <see cref="Document"/>. A document that cannot be read as a <typeparamref name="T"/> is a
     /// permanent failure, so the item is quarantined.
     /// </summary>
+    /// <remarks>
+    /// It treats exceptions as <see cref="Deserialize{T}(JsonTypeInfo{T})"/> does.
+    /// </remarks>
     /// <typeparam name="T">The type to deserialize the document as.</typeparam>
     /// <param name="options">The serializer options, or <see langword="null"/> for the defaults.</param>
     /// <returns>The deserialized document.</returns>
-    /// <exception cref="ChangeFeedItemException">The document does not fit the type.</exception>
+    /// <exception cref="ChangeFeedItemException">The document cannot be read as the type.</exception>
     [RequiresUnreferencedCode("Deserializing without JsonTypeInfo can need types that trimming removes.")]
     [RequiresDynamicCode("Deserializing without JsonTypeInfo can need code that is generated at run time.")]
     public T Deserialize<T>(JsonSerializerOptions? options)
         where T : notnull
     {
-        try
-        {
-            return Document.Deserialize<T>(options) ?? throw CreateUnreadable<T>(null);
-        }
-        catch (JsonException exception)
-        {
-            throw CreateUnreadable<T>(exception);
-        }
+        options ??= JsonSerializerOptions.Default;
+        options.MakeReadOnly(populateMissingResolver: true);
+
+        return Deserialize(options.GetTypeInfo<T>());
     }
 
-    private static ChangeFeedItemException CreateUnreadable<T>(JsonException? exception)
+    private static ChangeFeedItemException CreateUnreadable<T>(Exception? exception)
     {
         return ChangeFeedItemException.Permanent(
             string.Create(
