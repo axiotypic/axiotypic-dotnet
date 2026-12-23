@@ -10,7 +10,7 @@ internal sealed partial class MixedDesign
     // With N = L'Z'Z L, factor K = I + N for the group coordinates alone. The population
     // columns can cancel most of a joint system when the group variance is large. K has no
     // such cancellation. Always use the sparse pattern, whatever factorization the fit used.
-    internal SparseMixedSystem GroupSystem() => SparseFactor(joint: false, default);
+    internal SparseMixedSystem GroupSystem() => SparseFactor(default);
 
     // K^-1 N applied to a vector. For small factors this keeps the digits that I - K^-1 loses.
     internal double[] ProjectGroups(SparseMixedSystem system, ReadOnlySpan<double> vector)

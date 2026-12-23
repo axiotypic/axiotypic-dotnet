@@ -15,8 +15,6 @@ internal sealed class SparseMixedSystem : MixedSystem
     {
         _pattern = pattern;
         _lower = matrix;
-        var border = pattern.Start(pattern.Groups);
-        var carry = new double[pattern.Count - border];
         var logs = 0.0;
         var rounding = 0.0;
         for (var j = 0; j < Order; j++)
@@ -42,20 +40,7 @@ internal sealed class SparseMixedSystem : MixedSystem
                 for (var i = first + 1; i <= k; i++)
                 {
                     var index = pattern.Position(pattern.Row(k), pattern.Row(i));
-                    if (j < pattern.Groups && index >= border)
-                    {
-                        // Large group effects can almost cancel the population block.
-                        // Compensate the group updates before taking its REML log determinant.
-                        ref var error = ref carry[index - border];
-                        var change = Math.FusedMultiplyAdd(-matrix[i], matrix[k], -error);
-                        var next = matrix[index] + change;
-                        error = (next - matrix[index]) - change;
-                        matrix[index] = next;
-                    }
-                    else
-                    {
-                        matrix[index] = Math.FusedMultiplyAdd(-matrix[i], matrix[k], matrix[index]);
-                    }
+                    matrix[index] = Math.FusedMultiplyAdd(-matrix[i], matrix[k], matrix[index]);
                 }
             }
         }
@@ -102,13 +87,6 @@ internal sealed class SparseMixedSystem : MixedSystem
         _inverse ??= SelectedInverse();
         foreach (var index in indices)
         {
-            // Population columns contribute to the dot product, but the gradient
-            // only reads the active group entries that precede them.
-            if (index >= _pattern.Groups)
-            {
-                break;
-            }
-
             var sum = 0.0;
             for (var k = 0; k < indices.Length; k++)
             {

@@ -87,6 +87,8 @@ words:
   - crossref
   - cutoff
   - cval
+  - DACPAC
+  - DACPACs
   - davison
   - ddof
   - dendrogram
@@ -336,6 +338,7 @@ words:
   - spearmanr
   - speedup
   - sqeuclidean
+  - sqlpackage
   - squareform
   - standardizer
   - subinterval

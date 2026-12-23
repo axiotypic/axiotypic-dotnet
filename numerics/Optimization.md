@@ -213,6 +213,14 @@ gradient has almost vanished. If the predicted decrease and absolute change are 
 within `2^-46 * abs(previous loss)`, a trial can also pass the decrease test by halving the
 gradient infinity norm. The curvature condition still applies.
 
+A loss with more rounding error than that can end the search with `LineSearchFailed` or
+`Stagnation` close to the minimum. First look for cancellation in the loss, for example between
+correlated predictors, and remove it. If the gradient is still more accurate than the loss, search
+again from the last point x₀ with gradient g₀, and return `(g₀ + g)·(x − x₀) / 2` in place of the
+loss. This is the change in a quadratic, so it is only valid near the minimum. Reject a trial if
+its true loss rises by more than the rounding error. The
+[mixed-model solver](src/Axiotypic.Numerics.Regression/README.md#estimation-and-limits) does this.
+
 After a trial overshoots, interpolation chooses the next step between the best step so far and the
 overshoot. The search bisects that bracket instead if the overshoot gave a non-finite value or the
 bracket has barely shrunk. Before any step has been accepted, it divides a non-finite trial by ten,
@@ -406,7 +414,7 @@ Invalid arguments throw before the search begins. Exceptions from callbacks prop
 | `IterationLimit`, `EvaluationLimit` | The search ran out of work. Inspect the last estimate, tolerance and scale before raising a limit. |
 | `InvalidBracket` | The endpoint values have the same nonzero sign. Supply a bracket containing a sign change. |
 | `NonFiniteValue` | A scalar search reports the offending sample. Vector solvers stop on invalid starting evaluations and can retry invalid trial steps. |
-| `LineSearchFailed` | L-BFGS or L-BFGS-B exhausted its line search budget, including on the retry without saved pairs. Check the gradient and the objective's domain. |
+| `LineSearchFailed` | L-BFGS or L-BFGS-B exhausted its line search budget, including on the retry without saved pairs. Check the gradient, the objective's domain and its rounding error. |
 | `Stagnation` | The solver cannot make further representable progress. |
 | `NotStarted` | A default-initialized scalar result. |
 

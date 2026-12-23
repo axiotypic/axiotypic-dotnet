@@ -12,22 +12,20 @@ internal sealed class MixedSparsePattern
     private readonly int[] _offsets;
     private readonly int[] _rows;
 
-    internal MixedSparsePattern(int groups, int population, int[][] indices, int localWidth)
+    internal MixedSparsePattern(int order, int[][] indices)
     {
-        Groups = groups;
-        var order = checked(groups + population);
         _permuted = new int[order];
         _original = new int[order];
         _offsets = new int[checked(order + 1)];
-        var graph = new HashSet<int>[groups];
-        for (var j = 0; j < groups; j++)
+        var graph = new HashSet<int>[order];
+        for (var j = 0; j < order; j++)
         {
             graph[j] = [];
         }
 
         foreach (var row in indices)
         {
-            for (var j = 0; j < localWidth; j++)
+            for (var j = 0; j < row.Length; j++)
             {
                 for (var k = 0; k < j; k++)
                 {
@@ -37,16 +35,15 @@ internal sealed class MixedSparsePattern
             }
         }
 
-        // Minimum degree with deterministic ties. Keep the dense population border
-        // last so a shared intercept cannot connect otherwise unrelated groups.
+        // Minimum degree with deterministic ties.
         var queue = new SortedSet<(int Degree, int Index)>();
-        for (var j = 0; j < groups; j++)
+        for (var j = 0; j < order; j++)
         {
             queue.Add((graph[j].Count, j));
         }
 
         var rows = new List<int>();
-        for (var j = 0; j < groups; j++)
+        for (var j = 0; j < order; j++)
         {
             var next = queue.Min;
             queue.Remove(next);
@@ -55,11 +52,6 @@ internal sealed class MixedSparsePattern
             _permuted[pivot] = j;
             rows.Add(pivot);
             rows.AddRange(graph[pivot]);
-            for (var k = groups; k < order; k++)
-            {
-                rows.Add(k);
-            }
-
             _offsets[j + 1] = rows.Count;
             foreach (var neighbor in graph[pivot])
             {
@@ -78,17 +70,6 @@ internal sealed class MixedSparsePattern
             }
         }
 
-        for (var j = groups; j < order; j++)
-        {
-            _original[j] = _permuted[j] = j;
-            for (var k = j; k < order; k++)
-            {
-                rows.Add(k);
-            }
-
-            _offsets[j + 1] = rows.Count;
-        }
-
         _rows = rows.ToArray();
         for (var i = 0; i < _rows.Length; i++)
         {
@@ -101,7 +82,6 @@ internal sealed class MixedSparsePattern
         }
     }
 
-    internal int Groups { get; }
     internal int Order => _original.Length;
     internal int Count => _rows.Length;
     internal int Original(int column) => _original[column];
@@ -114,12 +94,6 @@ internal sealed class MixedSparsePattern
     {
         var column = Math.Min(i, j);
         var row = Math.Max(i, j);
-        // Each column ends with all remaining population rows in their original order.
-        if (row >= Groups)
-        {
-            return End(column) - (Order - row);
-        }
-
         var first = Start(column);
         return i == j ? first : Array.BinarySearch(_rows, first + 1, End(column) - first - 1, row);
     }
