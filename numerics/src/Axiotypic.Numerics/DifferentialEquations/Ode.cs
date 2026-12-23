@@ -445,10 +445,16 @@ public static partial class Ode
 
                 if (_history is not null || _events is not null)
                 {
-                    OdeInterpolation.Prepare(options.Method, stages, coefficients);
+                    // Without dense output, only a step with a crossing needs the polynomial.
+                    var prepared = _history is not null;
+                    if (prepared)
+                    {
+                        OdeInterpolation.Prepare(options.Method, stages, coefficients);
+                    }
+
                     if (_events is not null)
                     {
-                        status = _events.Accept(t, end, y, next, coefficients);
+                        status = _events.Accept(t, end, y, next, options.Method, stages, coefficients, prepared);
                         if (status == OdeStatus.TerminalEvent)
                         {
                             var hit = _events.Occurrences[^1];

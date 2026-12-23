@@ -93,6 +93,30 @@ public sealed class EventTests
         Assert.True(solution.StepTimes.IsEmpty);
     }
 
+    [Theory]
+    [InlineData(OdeMethod.Euler)]
+    [InlineData(OdeMethod.Midpoint)]
+    [InlineData(OdeMethod.RK4)]
+    [InlineData(OdeMethod.RK23)]
+    [InlineData(OdeMethod.RK45)]
+    public void EventsDoNotDependOnDenseOutput(OdeMethod method)
+    {
+        var options = new OdeOptions
+        {
+            Method = method,
+            InitialStep = 0.25,
+            Events = [new((_, y) => y[0] - 0.1), new((_, y) => y[0]), new((_, y) => y[1] + 0.5)],
+        };
+        var dense = Solve(options);
+        var sparse = Solve(options with { DenseOutput = false });
+        Assert.InRange(dense.Events.Count, 9, 30);
+        Assert.Equal(dense.Events.Select(static hit => (hit.EventIndex, hit.Time, hit.State[0], hit.State[1])),
+            sparse.Events.Select(static hit => (hit.EventIndex, hit.Time, hit.State[0], hit.State[1])));
+
+        static OdeSolution Solve(OdeOptions options) =>
+            Ode.Solve(static (_, y, dy) => (dy[0], dy[1]) = (y[1], -y[0]), 0, [1, 0], 10, options);
+    }
+
     [Fact]
     public void BracketRefinementReusesEndpointValuesWithoutCallingTheDerivative()
     {
