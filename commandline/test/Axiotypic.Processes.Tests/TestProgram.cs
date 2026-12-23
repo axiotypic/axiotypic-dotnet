@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using Microsoft.Win32.SafeHandles;
 
 namespace Axiotypic.Processes.Tests;
 
@@ -24,7 +25,7 @@ internal static class TestProgram
             .Where(line => line.Content.StartsWith("id ", StringComparison.Ordinal))
             .Select(line => int.Parse(line.Content[3..], CultureInfo.InvariantCulture))];
 
-    /// <summary>Fails if any of the processes is still running after a short time.</summary>
+    /// <summary>Fails if any of the processes is still running after a short time. After this, their files are closed.</summary>
     public static async Task AssertEndedAsync(params IEnumerable<int> ids)
     {
         foreach (var id in ids)
@@ -35,15 +36,18 @@ internal static class TestProgram
                 Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Process {id} is still running.");
                 await Task.Delay(10, TestContext.Current.CancellationToken);
             }
+
+            // Windows shows the exit code a little before a process has ended and its files are closed. The lines above go by
+            // the code, and so does Process.WaitForExitAsync. This waits for the end.
+            if (OperatingSystem.IsWindows() && SafeProcessHandle.TryOpen(id, out var handle))
+            {
+                using (handle)
+                {
+                    await handle.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+                }
+            }
         }
     }
-
-    /// <summary>
-    /// Fails if a program does not end in a short time. After this, Windows has closed its files. WaitForExitAsync and
-    /// <see cref="IsRunning"/> go by the exit code, which Windows shows a little before that.
-    /// </summary>
-    public static void AssertFilesClosed(Process process) =>
-        Assert.True(process.WaitForExit(TimeSpan.FromSeconds(5)), "The program is still running.");
 
     public static bool IsRunning(int id)
     {

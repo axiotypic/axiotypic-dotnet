@@ -118,7 +118,7 @@ public sealed class ProcessOutputTests
         using var left = Process.GetProcessById(int.Parse(Path.GetFileName(Assert.Single(Directory.GetFiles(directory.FullName))), System.Globalization.CultureInfo.InvariantCulture));
         left.Kill();
         // Windows deletes no file that a program still has open.
-        TestProgram.AssertFilesClosed(left);
+        await TestProgram.AssertEndedAsync(left.Id);
     }
 
     [Fact]
