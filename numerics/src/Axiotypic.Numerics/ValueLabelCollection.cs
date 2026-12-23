@@ -98,8 +98,7 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
         for (var i = 0; i < valueLabels.Length; i++)
         {
             var entry = valueLabels[i];
-            ArgumentNullException.ThrowIfNull(entry.Value, nameof(valueLabels));
-            ArgumentNullException.ThrowIfNull(entry.Label, nameof(valueLabels));
+            ThrowIfNull(entry, nameof(valueLabels));
 
             if (!values.TryAdd(entry.Value, i))
             {
@@ -146,18 +145,30 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
 
     internal bool TryAdd(ValueLabel<T> label)
     {
-        ArgumentNullException.ThrowIfNull(label.Value, nameof(label));
-        ArgumentNullException.ThrowIfNull(label.Label, nameof(label));
+        ThrowIfNull(label, nameof(label));
 
-        if (ValueIndexLookup.ContainsKey(label.Value) || LabelIndexLookup.ContainsKey(label.Label))
+        if (!ValueIndexLookup.TryAdd(label.Value, _valueLabels.Count))
         {
             return false;
         }
 
-        ValueIndexLookup.Add(label.Value, _valueLabels.Count);
-        LabelIndexLookup.Add(label.Label, _valueLabels.Count);
+        if (!LabelIndexLookup.TryAdd(label.Label, _valueLabels.Count))
+        {
+            _ = ValueIndexLookup.Remove(label.Value);
+            return false;
+        }
+
         _valueLabels.Add(label);
         return true;
+    }
+
+    // ArgumentNullException.ThrowIfNull would box the value.
+    private static void ThrowIfNull(ValueLabel<T> label, string parameterName)
+    {
+        if (label.Value is null || label.Label is null)
+        {
+            throw new ArgumentNullException(parameterName);
+        }
     }
 
     /// <summary>Adds <paramref name="data"/> with the given <paramref name="label"/>.</summary>
@@ -165,7 +176,11 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
     /// <exception cref="ArgumentException"><paramref name="data"/> or <paramref name="label"/> is already registered.</exception>
     public void Add(T data, string label)
     {
-        ArgumentNullException.ThrowIfNull(data);
+        if (data is null)
+        {
+            throw new ArgumentNullException(nameof(data));
+        }
+
         ArgumentNullException.ThrowIfNull(label);
         Add((data, label));
     }
