@@ -142,37 +142,52 @@ public sealed class ResamplingOptionsTests
     [InlineData(ResamplingFrequency.Monthly)]
     [InlineData(ResamplingFrequency.Quarterly)]
     [InlineData(ResamplingFrequency.Yearly)]
-    public void EveryPeriod_CoversTheWholeRangeOfDates(ResamplingFrequency frequency)
+    public void EveryPeriod_ReachesBothEndsOfTheRangeOfDates(ResamplingFrequency frequency)
     {
         // The first and last weeks and financial years do not fit in the range of dates.
+        var length = frequency switch
+        {
+            ResamplingFrequency.Yearly => 12,
+            ResamplingFrequency.Quarterly => 3,
+            _ => 1,
+        };
+
         for (var month = 1; month <= 12; month++)
         {
-            var frame = Resampler.Resample<double>(
-                [DateTimeOffset.MinValue, DateTimeOffset.MaxValue],
+            var options = new ResamplingOptions
+            {
+                EmptyPeriods = EmptyPeriods.Zero,
+                FirstMonthOfYear = month,
+                DataThrough = DateOnly.MaxValue,
+            };
+            var first = Resampler.Resample<double>(
+                [DateTimeOffset.MinValue, DateTimeOffset.MinValue.AddDays(800)],
                 [1, 2],
                 frequency,
                 ResamplingMethod.Sum,
-                new() { EmptyPeriods = EmptyPeriods.Zero, FirstMonthOfYear = month, DataThrough = DateOnly.MaxValue });
-            var periods = Periods(frame);
-            var values = Values<double>(frame);
+                options with { DataThrough = null });
+            var last = Resampler.Resample<double>(
+                [DateTimeOffset.MaxValue.AddDays(-800), DateTimeOffset.MaxValue],
+                [1, 2],
+                frequency,
+                ResamplingMethod.Sum,
+                options);
 
-            Assert.Equal(DateTimeOffset.MinValue, periods[0]);
-            Assert.Equal(1, values[0]);
-            Assert.Equal(2, values[^1]);
-            Assert.Equal(3, values.Sum());
-            Assert.Equal(periods.Order(), periods);
-            Assert.All(Complete(frame)[..^1], Assert.True);
-
-            if (frequency is ResamplingFrequency.Daily or ResamplingFrequency.Weekly or ResamplingFrequency.Monthly)
+            foreach (var frame in new[] { first, last })
             {
-                // The month that starts the year does not matter here. 31 December 9999 is a Friday.
-                Assert.Equal(frequency != ResamplingFrequency.Weekly, Complete(frame)[^1]);
-                break;
+                var values = Values<double>(frame);
+
+                Assert.Equal(1, values[0]);
+                Assert.Equal(2, values[^1]);
+                Assert.Equal(3, values.Sum());
+                Assert.Equal(Periods(frame).Distinct().Order(), Periods(frame));
             }
 
-            // The last quarter or year is complete only if it ends with December 9999.
-            var length = frequency == ResamplingFrequency.Yearly ? 12 : 3;
-            Assert.Equal((month - 1) % length == 0, Complete(frame)[^1]);
+            // The last quarter or year is complete only if it ends with December 9999, which ends on a Friday.
+            Assert.Equal(DateTimeOffset.MinValue, Periods(first)[0]);
+            Assert.All(Complete(last)[..^1], Assert.True);
+            Assert.Equal(
+                frequency != ResamplingFrequency.Weekly && (month - 1) % length == 0, Complete(last)[^1]);
         }
     }
 

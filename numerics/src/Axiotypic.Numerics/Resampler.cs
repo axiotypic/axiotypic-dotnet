@@ -227,7 +227,8 @@ public static class Resampler
 
         List<TDate> periods = [];
         List<TValue> resampledValues = [];
-        List<bool> complete = [];
+        List<bool>? complete = options.DataThrough is null ? null : [];
+        TValue? missing = null;
 
         // The tick after the last day that the data covers. A period is complete if it ends by then.
         var dataEnd = options.DataThrough is { } day ? (day.DayNumber + 1) * TimeSpan.TicksPerDay : 0;
@@ -278,7 +279,7 @@ public static class Resampler
         var dateSeries = Series.Create(periods.ToArray(), PeriodSeriesName);
         var valueSeries = Series.Create(resampledValues.ToArray(), ValueSeriesName);
 
-        return options.DataThrough is null
+        return complete is null
             ? ReadOnlyDataFrame.Create([dateSeries, valueSeries])
             : ReadOnlyDataFrame.Create([dateSeries, valueSeries, Series.Create(complete.ToArray(), CompleteSeriesName)]);
 
@@ -288,9 +289,12 @@ public static class Resampler
             while (options.EmptyPeriods != EmptyPeriods.Omit && nextPeriod < end)
             {
                 var period = GetPeriod(nextPeriod, frequency, options.FirstMonthOfYear);
+
+                // A type without a missing value throws at the first empty period, so later ones need no message.
                 Add(period, options.EmptyPeriods == EmptyPeriods.Zero
                     ? TValue.Zero
-                    : NumericsNumberHelper.GetMissing<TValue>($"The period that starts on {DateOnly.FromDateTime(new DateTime(period.Start)):O}"));
+                    : missing ??= NumericsNumberHelper.GetMissing<TValue>(
+                        $"The period that starts on {DateOnly.FromDateTime(new DateTime(period.Start)):O}"));
             }
         }
 
@@ -298,7 +302,7 @@ public static class Resampler
         {
             periods.Add(fromDto(new DateTimeOffset(period.Start, TimeSpan.Zero)));
             resampledValues.Add(value);
-            complete.Add(period.End <= dataEnd);
+            complete?.Add(period.End <= dataEnd);
             nextPeriod = period.End;
         }
     }
