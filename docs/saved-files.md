@@ -46,9 +46,11 @@ file. Other safetensors readers ignore it. If another tool saves the file again,
 
 ### Why safetensors
 
+We expect people to open these files outside .NET, so a layout that other tools can read is worth the extra checks.
+
 | Option | For | Against |
 | --- | --- | --- |
-| **Safetensors** (recommended) | Existing readers open the arrays by name. The layout is documented. The header gives the exact file length before any array is read. | There are two JSON parts to check. It has no checksum of its own. The Python reader accepted a repeated name, so ours must check. |
+| **Safetensors** (chosen) | Existing readers open the arrays by name. The layout is documented. The header gives the exact file length before any array is read. | There are two JSON parts to check. It has no checksum of its own. The Python reader accepted a repeated name, so ours must check. |
 | Our own layout: length, manifest, arrays, checksum | One JSON part and the fewest checks | No existing tool opens it. |
 | ZIP with `manifest.json` and one entry per array | Common tools open it. .NET 11 [checks each entry's checksum](https://learn.microsoft.com/dotnet/core/compatibility/core-libraries/11/ziparchive-entry-crc32-validation). | .NET accepted two entries with one name, and extra bytes at the end. It [loads the list of entries before a program can count them](https://learn.microsoft.com/dotnet/standard/io/zip-tar-best-practices#memory-and-performance-considerations). |
 | One JSON file with arrays as Base64 text | Simplest to write | Arrays grow by a third. The manifest is no longer readable. |
