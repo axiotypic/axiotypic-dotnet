@@ -93,7 +93,7 @@ let report =
         y,
         Splits.KFold(3, shuffle = false),
         (fun targets predictions -> Metrics.RootMeanSquaredError(targets, predictions)),
-        FitOptions(seed = 42UL, maxDegreeOfParallelism = 2)
+        FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 2)
     )
 
 near "held-out prediction" 4. report.Predictions[0]

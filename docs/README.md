@@ -6,6 +6,7 @@ These pages are for people who work on the libraries. To use a library, start wi
 | To | Read |
 | --- | --- |
 | Make a change | [Contributor guide](../CONTRIBUTING.md) |
+| Write code or tests, or review them | [Coding standards](coding-standards.md) |
 | Find your way around the repository, or do a less common task | [Develop the libraries](development.md) |
 | Choose a version number, or publish a release | [Versioning and releases](versioning.md) |
 | Check a result against other software | [Validation](numerical-validation.md) |

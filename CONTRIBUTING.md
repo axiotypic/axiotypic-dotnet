@@ -54,8 +54,9 @@ git switch --create <branch> FETCH_HEAD
 
 1. Install the .NET SDK, then [build and test](#build-and-test) the solution before you change anything. If it
    fails, you then know that your change is not the cause.
-2. Make the change. If you took a task, change only the directories that its issue names. While you work, run the
-   [fast tests](#run-the-fast-tests-while-you-work) of the family.
+2. Make the change, and follow the [coding standards](docs/coding-standards.md). If you took a task, change only the
+   directories that its issue names. While you work, run the [fast tests](#run-the-fast-tests-while-you-work) of the
+   family.
 3. If you change a public API, [record it](#public-api-baselines).
 4. Build and test the whole solution again.
 
@@ -200,6 +201,8 @@ documentation, comments and names. Put a correct word that the dictionaries lack
   `pnpm lint` checks the formatting of F# and everything that is not C# or F#.
 - **Package versions are central,** in `Directory.Packages.props`. The .NET tools' versions are in
   `dotnet-tools.json`.
+- **Coding standards.** [This page](docs/coding-standards.md) covers what the build and the linters cannot check, such as
+  limits on input, tests that can fail and evidence for speed.
 - **`main` is protected.** Every change needs a pull request and passing checks: the five builds in
   [`ci.yml`](.github/workflows/ci.yml), and [`lint.yml`](.github/workflows/lint.yml). Merge with a squash or a merge
   commit. Rebase merges are not allowed. No one can bypass this. A change to Markdown alone
