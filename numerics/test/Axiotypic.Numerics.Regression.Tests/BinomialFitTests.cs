@@ -20,8 +20,7 @@ public sealed class BinomialFitTests
     [Fact]
     public void GroupedInteractionMatchesRGlm()
     {
-        // R 4.6.2, glm(cbind(hits, 10-hits) ~ I(age-10)*group, family=binomial(),
-        //             control=glm.control(epsilon=1e-13)). See the regression README.
+        var reference = ModelReference.Linear("binomial");
         var spec = Example();
         var fit = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
         var binomial = Assert.IsType<BinomialFit>(fit);
@@ -29,41 +28,32 @@ public sealed class BinomialFitTests
         Assert.Equal(6, fit.Rank);
         Assert.Equal(3, fit.DegreesOfFreedom);
         Assert.InRange(fit.Iterations, 1, 10);
-        Close([-0.8788215473451216, 0.2435209879765875, 0.8788215473451216, 1.3367902981400723,
-            0.1801279422170142, 0.2012852332562157], fit.Coefficients.AsReadOnlySpan());
-        Close([0.2032889786220144, 0.2934220427559711, 0.4032889786220146, 0.3, 0.5, 0.7,
-            0.3937339015550517, 0.6125321968898966, 0.7937339015550516], fit.FittedValues);
-        Assert.Equal(-0.0032889786220144, fit.Residuals[0], 11);
-        Assert.Equal(0.01384901940922294, fit.Deviance, 11);
-        Assert.Equal(-11.91617197044172, fit.LogLikelihood, 11);
-        double[] variances = [0.16819235977020061, 0.06370093775106954, 0.31744609111348326,
-            0.32798997740718122, 0.12322474727487838, 0.12721096441663335];
-        for (var i = 0; i < variances.Length; i++)
-        {
-            Assert.Equal(variances[i], fit.Covariance[i, i], 9);
-        }
-
-        Assert.Equal(-0.06370093775106953, fit.Covariance[1, 5], 9);
+        reference.CheckVector("coefficients", fit.Coefficients.AsReadOnlySpan(), 5e-11);
+        reference.CheckVector("fittedValues", fit.FittedValues, 5e-11);
+        reference.CheckVector("responseResiduals", fit.Residuals, 5e-12);
+        reference.Check("deviance", fit.Deviance, 5e-12);
+        reference.Check("logLikelihood", fit.LogLikelihood, 5e-12);
+        reference.CheckMatrix("covariance", (i, j) => fit.Covariance[i, j], 5e-10);
         var interaction = fit.Schema.Interaction("age", "group");
         var slopes = Contrast.ForTerm(interaction);
         var joint = fit.WaldTest(slopes.EqualTo());
         Assert.Equal(2, joint.NumeratorDegreesOfFreedom);
         Assert.Null(joint.DenominatorDegreesOfFreedom);
-        Assert.Equal(0.3874093594408039, joint.Statistic, 9);
-        Assert.Equal(0.8239011830719726, joint.PValue, 9);
+        reference.Check("wald.statistic", joint.Statistic, 5e-10);
+        reference.Check("wald.pValue", joint.PValue, 5e-10);
         var reduced = GeneralizedLinearModel.Fit(spec.Without(interaction)).GetFitOrThrow();
         Assert.Equal(4, reduced.Rank);
-        Assert.Equal(0.3965262411520067, reduced.Deviance, 11);
+        reference.Check("reducedDeviance", reduced.Deviance, 5e-12);
         var comparison = LikelihoodRatioTest.Compare(reduced, fit);
         Assert.Equal(2, comparison.DegreesOfFreedom);
-        Assert.Equal(0.3826772217427838, comparison.Statistic, 11);
-        Assert.Equal(0.8258528980313647, comparison.PValue, 11);
+        reference.Check("likelihoodRatio.statistic", comparison.Statistic, 5e-12);
+        reference.Check("likelihoodRatio.pValue", comparison.PValue, 5e-12);
         var estimate = fit.Estimate(slopes);
         Assert.Equal(binomial.GetCoefficientTest(4), estimate[0]);
         Assert.Equal(fit.Covariance[4, 5], estimate.Covariance[0, 1], 12);
         Assert.Null(estimate[0].DegreesOfFreedom);
         var interval = estimate[0].GetConfidenceInterval();
-        Assert.Equal(estimate[0].Estimate + 1.959963984540054 * estimate[0].StandardError, interval.Upper, 11);
+        Assert.Equal(estimate[0].Estimate + reference.Number("normalQuantile") * estimate[0].StandardError, interval.Upper, 11);
         var change = Contrast.Difference(spec.Design, 5, 2);
         Assert.Throws<ArgumentException>(() => fit.WaldTest(Contrast.Stack(change, change).EqualTo()));
         var estimateChange = fit.Estimate(change)[0];

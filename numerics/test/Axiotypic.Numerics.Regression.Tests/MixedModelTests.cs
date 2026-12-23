@@ -62,31 +62,25 @@ public sealed partial class MixedModelTests
 
     // ReferenceValues/mixed_models.R supplies independent lmer and glmer solutions.
     [Theory]
-    [InlineData(MixedModelMethod.RestrictedMaximumLikelihood, -75.537437516514, 0.439792818, 0.088932087,
-        0.097358790, 0.784780231, 0.320608356, 2.434753317, 0.028708258)]
-    [InlineData(MixedModelMethod.MaximumLikelihood, -74.753831922841, 0.411084490, 0.082641101,
-        0, 0.773454595, 0.303157836, 2.458328720, 0.026913988)]
-    public void GaussianSlopesMatchLmer(MixedModelMethod method, double likelihood, double v0, double v1,
-        double covariance, double a, double b, double fitted, double uncertainty)
+    [InlineData(MixedModelMethod.RestrictedMaximumLikelihood, Covariance.Unstructured, "correlatedReml")]
+    [InlineData(MixedModelMethod.MaximumLikelihood, Covariance.Diagonal, "uncorrelatedMl")]
+    public void GaussianSlopesMatchLmer(MixedModelMethod method, Covariance structure, string name)
     {
-        var spec = Schools(Family.Gaussian, covariance == 0 ? Covariance.Diagonal : Covariance.Unstructured);
+        var reference = ModelReference.Mixed(name);
+        var spec = Schools(Family.Gaussian, structure);
         foreach (var factorization in s_factorizations)
         {
             var fit = Fit(spec, method, factorization: factorization).GetFitOrThrow();
             Success(fit);
             Assert.False(fit.IsSingular);
-            Assert.Equal(likelihood, fit.LogLikelihood, 8);
-            Assert.Equal(0.117235875, fit.Dispersion, 6);
-            Assert.Equal(3.059087163, fit.Coefficients[0], 8);
-            Assert.Equal(0.417968392, fit.Coefficients[1], 8);
-            Assert.Equal(uncertainty, fit.Covariance[0, 0], 6);
+            reference.Check("logLikelihood", fit.LogLikelihood, 5e-9);
+            reference.Check("dispersion", fit.Dispersion, 5e-7);
+            reference.CheckVector("coefficients", fit.Coefficients.AsReadOnlySpan(), 5e-9);
+            reference.CheckMatrix("covariance", (i, j) => fit.Covariance[i, j], 5e-7);
             var effects = fit.Varying[0];
-            Assert.Equal(v0, effects.Covariance[0, 0], 6);
-            Assert.Equal(v1, effects.Covariance[1, 1], 6);
-            Assert.Equal(covariance, effects.Covariance[1, 0], 6);
-            Assert.Equal(a, effects.Modes[0, 0], 6);
-            Assert.Equal(b, effects.Modes[0, 1], 6);
-            Assert.Equal(fitted, fit.FittedValues[0], 6);
+            reference.CheckMatrix("groupCovariance", (i, j) => effects.Covariance[i, j], 5e-7);
+            reference.CheckVector("firstGroupEffects", [effects.Modes[0, 0], effects.Modes[0, 1]], 5e-7);
+            reference.Check("firstFittedValue", fit.FittedValues[0], 5e-7);
             Assert.Throws<ArgumentException>(() => fit.PredictPopulationMean(spec.Design));
             var other = spec.SelectRows([1, 0]);
             var local = effects.ForRows(other.Varying[0].Design, other.Varying[0].Groups);
@@ -104,18 +98,19 @@ public sealed partial class MixedModelTests
     public void SmallAndLargeSlopeUnitsRecoverTheCorrelatedMlFit(double scale)
     {
         // ReferenceValues/mixed_models.R fits the same model in the original units.
+        var reference = ModelReference.Mixed("correlatedMl");
+        double[] units = [1, scale];
         var spec = Schools(Family.Gaussian, predictorScale: scale);
         var fit = Fit(spec, MixedModelMethod.MaximumLikelihood).GetFitOrThrow();
         Success(fit);
-        Assert.Equal(-72.9183777704434, fit.LogLikelihood, 8);
+        reference.Check("logLikelihood", fit.LogLikelihood, 5e-9);
         Assert.False(fit.IsSingular);
-        Assert.Equal(0.4179683917125, fit.Coefficients[1] * scale, 8);
-        Assert.Equal(0.005897792877609, fit.Covariance[1, 1] * scale * scale, 7);
+        reference.CheckVector("coefficients", [fit.Coefficients[0], fit.Coefficients[1] * scale], 5e-9);
+        reference.CheckMatrix("covariance", (i, j) => fit.Covariance[i, j] * units[i] * units[j], 5e-8);
         var effects = fit.Varying[0];
-        Assert.Equal(0.08264109792090, effects.Covariance[1, 1] * scale * scale, 6);
-        Assert.Equal(0.09127384569569, effects.Covariance[1, 0] * scale, 6);
-        Assert.Equal(0.3189046251856, effects.Modes[0, 1] * scale, 6);
-        Assert.Equal(2.436464934509, fit.FittedValues[0], 6);
+        reference.CheckMatrix("groupCovariance", (i, j) => effects.Covariance[i, j] * units[i] * units[j], 5e-7);
+        reference.CheckVector("firstGroupEffects", [effects.Modes[0, 0], effects.Modes[0, 1] * scale], 5e-7);
+        reference.Check("firstFittedValue", fit.FittedValues[0], 5e-7);
         Assert.Equal(16, fit.GetCoefficientTest(1).DegreesOfFreedom, 4);
     }
 
@@ -152,13 +147,13 @@ public sealed partial class MixedModelTests
     }
 
     [Theory]
-    [InlineData(Family.Binomial, -215.189571178, -0.221657998, 0.393364520, 0.379346335, 0.073866974,
-        0.096505616, 0.702094250, 0.285145687, 0.308200688, 0.026184797)]
-    [InlineData(Family.Poisson, -214.694913196, 1.338879540, 0.425418974, 0.330436078, 0.062038338,
-        0.105597299, 0.762755984, 0.444288307, 1.537657848, 0.023881898)]
-    public void LaplaceSlopesMatchGlmer(Family family, double likelihood, double intercept, double slope,
-        double v0, double v1, double covariance, double a, double b, double fitted, double uncertainty)
+    [InlineData(Family.Binomial, "binomial")]
+    [InlineData(Family.Poisson, "poisson")]
+    public void LaplaceSlopesMatchGlmer(Family family, string name)
     {
+        // glmer uses a separate derivative-free search and inner convergence test.
+        const double Tolerance = 2e-5;
+        var reference = ModelReference.Mixed(name);
         var spec = Schools(family);
         foreach (var factorization in s_factorizations)
         {
@@ -166,26 +161,19 @@ public sealed partial class MixedModelTests
             Success(fit);
             Assert.Equal(MixedModelMethod.Laplace, fit.Method);
             Assert.Equal(1, fit.Dispersion);
-            Assert.Equal(likelihood, fit.LogLikelihood, 6);
-            // glmer uses a separate derivative-free search and inner convergence test.
-            Close(intercept, fit.Coefficients[0]);
-            Close(slope, fit.Coefficients[1]);
-            Close(uncertainty, fit.Covariance[0, 0]);
+            reference.Check("logLikelihood", fit.LogLikelihood, 5e-7);
+            reference.CheckVector("coefficients", fit.Coefficients.AsReadOnlySpan(), Tolerance);
+            reference.CheckMatrix("covariance", (i, j) => fit.Covariance[i, j], Tolerance);
             var effects = fit.Varying[0];
-            Close(v0, effects.Covariance[0, 0]);
-            Close(v1, effects.Covariance[1, 1]);
-            Close(covariance, effects.Covariance[1, 0]);
-            Close(a, effects.Modes[0, 0]);
-            Close(b, effects.Modes[0, 1]);
-            Close(fitted, fit.FittedValues[0]);
+            reference.CheckMatrix("groupCovariance", (i, j) => effects.Covariance[i, j], Tolerance);
+            reference.CheckVector("firstGroupEffects", [effects.Modes[0, 0], effects.Modes[0, 1]], Tolerance);
+            reference.Check("firstFittedValue", fit.FittedValues[0], Tolerance);
             var observed = spec.Response is BinomialResponse counts
                 ? counts.Successes[0] / 20.0 : ((PoissonResponse)spec.Response).Counts[0];
             Assert.Equal(observed - fit.FittedValues[0], fit.Residuals[0]);
         }
 
         Assert.Throws<ArgumentException>(() => Fit(spec, MixedModelMethod.MaximumLikelihood).GetFitOrThrow());
-
-        static void Close(double expected, double actual) => Assert.InRange(actual, expected - 2e-5, expected + 2e-5);
     }
 
     [Fact]
@@ -431,18 +419,14 @@ public sealed partial class MixedModelTests
     }
 
     [Theory]
-    [InlineData(MixedModelMethod.RestrictedMaximumLikelihood, 3.352869017124, 0.199259834313,
-        15.04516569723, 1.770898878543, 2.928267754648, 3.777470279599, 0.09682924715627,
-        15.39322999964, 1.436800016831, 0.267845412667, 16.25704854610)]
-    [InlineData(MixedModelMethod.MaximumLikelihood, 3.358021380313, 0.1708735634265,
-        20.13116252392, 2.095241493965, 3.001734192092, 3.714308568534, 0.04899591870774,
-        16.65647669626, 1.49215929418, 0.2534536884962, 17.40821363285)]
-    public void UnbalancedSlopesMatchLmerTest(MixedModelMethod method, double estimate, double error,
-        double df, double t, double lower, double upper, double probability, double jointDf, double f,
-        double jointProbability, double slopeDf)
+    [InlineData(MixedModelMethod.RestrictedMaximumLikelihood, Covariance.Unstructured, "satterthwaiteCorrelatedReml")]
+    [InlineData(MixedModelMethod.MaximumLikelihood, Covariance.Diagonal, "satterthwaiteUncorrelatedMl")]
+    public void UnbalancedSlopesMatchLmerTest(MixedModelMethod method, Covariance structure, string name)
     {
         // ReferenceValues/mixed_models.R uses an independent numerical Hessian in unprofiled coordinates.
-        var structure = method == MixedModelMethod.MaximumLikelihood ? Covariance.Diagonal : Covariance.Unstructured;
+        const double Tolerance = 2e-6;
+        const double DegreesTolerance = 0.0002;
+        var reference = ModelReference.Mixed(name);
         var spec = Schools(Family.Gaussian, structure);
         var keep = Enumerable.Range(0, 96)
             .Where(i => (i + 1) % 7 != 0 && (spec.Design[i, 1] != 2 || (i / 6 + 1) % 3 != 0)).ToArray();
@@ -451,23 +435,23 @@ public sealed partial class MixedModelTests
         var atAge = Contrast.Linear(fit.Schema, [1, 0.7]);
         var hypothesis = atAge.EqualTo([3]);
         var test = fit.TTest(hypothesis);
-        Close(estimate, test.Estimate);
-        Close(error, test.StandardError);
-        Close(df, test.DegreesOfFreedom, 0.0002);
-        Close(t, test.Statistic);
-        Close(probability, test.PValue);
+        reference.Check("single.estimate", test.Estimate, Tolerance);
+        reference.Check("single.standardError", test.StandardError, Tolerance);
+        reference.Check("single.degreesOfFreedom", test.DegreesOfFreedom, DegreesTolerance);
+        reference.Check("single.statistic", test.Statistic, Tolerance);
+        reference.Check("single.pValue", test.PValue, Tolerance);
         var interval = test.GetConfidenceInterval();
-        Close(lower, interval.Lower);
-        Close(upper, interval.Upper);
+        reference.Check("single.lower", interval.Lower, Tolerance);
+        reference.Check("single.upper", interval.Upper, Tolerance);
         var single = fit.WaldTest(hypothesis);
         Assert.Equal(test.Statistic * test.Statistic, single.Statistic);
         Assert.Equal(test.PValue, single.PValue);
         var both = Contrast.Stack(Contrast.ForColumn(fit.Schema.Columns[0]), Contrast.ForColumn(fit.Schema.Columns[1]));
         var joint = fit.WaldTest(both.EqualTo([3, 0.3]));
         Assert.Equal(2, joint.NumeratorDegreesOfFreedom);
-        Close(jointDf, joint.DenominatorDegreesOfFreedom, 0.0002);
-        Close(f, joint.Statistic);
-        Close(jointProbability, joint.PValue);
+        reference.Check("joint.degreesOfFreedom", joint.DenominatorDegreesOfFreedom, DegreesTolerance);
+        reference.Check("joint.statistic", joint.Statistic, Tolerance);
+        reference.Check("joint.pValue", joint.PValue, Tolerance);
         foreach (var scale in new[] { 1e-9, -1e9, 0.1, 10.0 })
         {
             var rescaled = Contrast.Stack(Contrast.ForColumn(fit.Schema.Columns[0]), Contrast.Linear(fit.Schema, [0, scale]));
@@ -479,10 +463,7 @@ public sealed partial class MixedModelTests
         var marginal = fit.Estimate(both);
         Assert.Equal(fit.GetCoefficientTest(1), marginal[1]);
         Assert.Equal(fit.Covariance[0, 1], marginal.Covariance[0, 1], 13);
-        Close(slopeDf, marginal[1].DegreesOfFreedom, 0.0002);
-
-        static void Close(double expected, double actual, double tolerance = 2e-6) =>
-            Assert.InRange(actual, expected - tolerance, expected + tolerance);
+        reference.Check("slopeDegreesOfFreedom", marginal[1].DegreesOfFreedom, DegreesTolerance);
     }
 
     [Theory]
@@ -684,6 +665,10 @@ public sealed partial class MixedModelTests
     public void KenwardRogerMatchesUnbalancedSlopesInR(Covariance structure, double scale)
     {
         // ReferenceValues/mixed_models.R uses pbkrtest::vcovAdj and KRmodcomp, and lmerTest::contest1D.
+        const double Tolerance = 2e-6;
+        var reference = ModelReference.Mixed(
+            structure == Covariance.Unstructured ? "kenwardRogerCorrelated" : "kenwardRogerUncorrelated");
+        double[] units = [1, scale];
         var spec = Schools(Family.Gaussian, structure, scale);
         var keep = Enumerable.Range(0, 96)
             .Where(i => (i + 1) % 7 != 0 && (spec.Design[i, 1] != 2 * scale || (i / 6 + 1) % 3 != 0)).ToArray();
@@ -696,22 +681,19 @@ public sealed partial class MixedModelTests
             Assert.Same(kr, fit.KenwardRoger);
             Assert.Equal(original, fit.Covariance[0, 0]);
             Assert.True(kr.Covariance[0, 0] > original);
-            var correlated = structure == Covariance.Unstructured;
-            Close(correlated ? 0.028134476467032 : 0.027578320708549, kr.Covariance[0, 0], 2e-8);
-            Close(correlated ? 0.005955688775854 : 0.000204812848363, kr.Covariance[0, 1] * scale, 2e-8);
-            Close(correlated ? 0.006688349092837 : 0.006677569517539, kr.Covariance[1, 1] * scale * scale, 2e-8);
+            reference.CheckMatrix("covariance", (i, j) => kr.Covariance[i, j] * units[i] * units[j], 2e-8);
             Assert.Equal(kr.Covariance[1, 0], kr.Covariance[0, 1]);
 
             var single = Contrast.Linear(fit.Schema, [1, 0.7 * scale]).EqualTo([3]);
             var test = kr.TTest(single);
-            Close(correlated ? 3.352869017124 : 3.358398052266, test.Estimate);
-            Close(correlated ? 0.1993733477893 : 0.1764569855796, test.StandardError);
-            Close(correlated ? 14.97911029263 : 18.81068708403, test.DegreesOfFreedom);
-            Close(correlated ? 1.769890614951 : 2.031078855219, test.Statistic);
-            Close(correlated ? 0.0970917470184 : 0.05662249305406, test.PValue);
+            reference.Check("single.estimate", test.Estimate, Tolerance);
+            reference.Check("single.standardError", test.StandardError, Tolerance);
+            reference.Check("single.degreesOfFreedom", test.DegreesOfFreedom, Tolerance);
+            reference.Check("single.statistic", test.Statistic, Tolerance);
+            reference.Check("single.pValue", test.PValue, Tolerance);
             var interval = test.GetConfidenceInterval();
-            Close(correlated ? 2.927863162873 : 2.988817601024, interval.Lower);
-            Close(correlated ? 3.777874871375 : 3.727978503509, interval.Upper);
+            reference.Check("single.lower", interval.Lower, Tolerance);
+            reference.Check("single.upper", interval.Upper, Tolerance);
             var squared = kr.WaldTest(single);
             Assert.Equal(test.Statistic * test.Statistic, squared.Statistic);
             Assert.Equal(1, squared.Scaling);
@@ -720,10 +702,10 @@ public sealed partial class MixedModelTests
             var both = Contrast.Stack(Contrast.ForColumn(fit.Schema.Columns[0]), Contrast.ForColumn(fit.Schema.Columns[1]));
             var joint = kr.WaldTest(both.EqualTo([3, 0.3 / scale]));
             Assert.Equal(2, joint.NumeratorDegreesOfFreedom);
-            Close(correlated ? 13.91157216638 : 19.18427519446, joint.DenominatorDegreesOfFreedom);
-            Close(correlated ? 0.933060346893 : 0.9667003239063, joint.Scaling);
-            Close(correlated ? 1.333862381196 : 1.359218272545, joint.Statistic);
-            Close(correlated ? 0.2951476822321 : 0.2805101494211, joint.PValue);
+            reference.Check("joint.degreesOfFreedom", joint.DenominatorDegreesOfFreedom, Tolerance);
+            reference.Check("joint.scaling", joint.Scaling, Tolerance);
+            reference.Check("joint.statistic", joint.Statistic, Tolerance);
+            reference.Check("joint.pValue", joint.PValue, Tolerance);
 
             // The same null in a different basis with radically different restriction units.
             var rotated = Contrast.Stack(Contrast.Linear(fit.Schema, [1e-100, scale * 1e-100]),
@@ -732,9 +714,6 @@ public sealed partial class MixedModelTests
             Assert.Equal(joint.DenominatorDegreesOfFreedom, equivalent.DenominatorDegreesOfFreedom, 10);
             Assert.Equal(joint.Statistic, equivalent.Statistic, 10);
         }
-
-        static void Close(double expected, double actual, double tolerance = 2e-6) =>
-            Assert.InRange(actual, expected - tolerance, expected + tolerance);
     }
 
     [Fact]
@@ -760,23 +739,24 @@ public sealed partial class MixedModelTests
         var fit = Fit(spec).GetFitOrThrow();
         Success(fit);
         var kr = fit.KenwardRoger;
-        Assert.Equal(0.1735923079149, kr.Covariance[0, 0], 6);
-        Assert.Equal(0.0001995889114923, kr.Covariance[1, 2], 8);
-        Assert.Equal(0.004940939053477, kr.Covariance[2, 2], 8);
+        var reference = ModelReference.Mixed("kenwardRogerCrossed");
+        reference.CheckMatrix("covariance", (i, j) => kr.Covariance[i, j], 5e-7);
+        reference.Check("covariance.1.2", kr.Covariance[1, 2], 5e-9);
+        reference.Check("covariance.2.2", kr.Covariance[2, 2], 5e-9);
 
         var pair = Contrast.Stack(Contrast.Linear(fit.Schema, [1, 0.5, 0]), Contrast.Linear(fit.Schema, [0, -1, 1]));
         var partial = kr.WaldTest(pair.EqualTo([3.15, 0.3]));
-        Assert.Equal(11.73932274809, partial.DenominatorDegreesOfFreedom, 5);
-        Assert.Equal(2.09550678618, partial.Statistic, 5);
-        Assert.Equal(0.1666437889485, partial.PValue, 6);
+        reference.Check("partial.degreesOfFreedom", partial.DenominatorDegreesOfFreedom, 5e-6);
+        reference.Check("partial.statistic", partial.Statistic, 5e-6);
+        reference.Check("partial.pValue", partial.PValue, 5e-7);
 
         var all = Contrast.Stack(fit.Schema.Columns.Select(Contrast.ForColumn).ToArray());
         var full = kr.WaldTest(all.EqualTo([3, 0.3, 0.6]));
         Assert.Equal(3, full.NumeratorDegreesOfFreedom);
-        Assert.Equal(16.33348885606, full.DenominatorDegreesOfFreedom, 5);
-        Assert.Equal(1.400762682104, full.Statistic, 5);
-        Assert.Equal(0.9271891471294, full.Scaling, 6);
-        Assert.Equal(0.2782339021182, full.PValue, 6);
+        reference.Check("full.degreesOfFreedom", full.DenominatorDegreesOfFreedom, 5e-6);
+        reference.Check("full.statistic", full.Statistic, 5e-6);
+        reference.Check("full.scaling", full.Scaling, 5e-7);
+        reference.Check("full.pValue", full.PValue, 5e-7);
     }
 
     [Theory]

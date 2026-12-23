@@ -64,6 +64,7 @@ words:
   - axiotypic
   - backpressure
   - baydin
+  - bdiag
   - betabinom
   - betancourt
   - bfgs
@@ -141,6 +142,7 @@ words:
   - fixef
   - fontconfig
   - frequentist
+  - Fstat
   - ftol
   - funcs
   - Garbow
@@ -187,6 +189,7 @@ words:
   - isposinf
   - itemsize
   - jacobians
+  - jsonlite
   - kahan
   - KaTeX
   - keepdims
@@ -401,6 +404,7 @@ words:
   - unlisting
   - unpenalized
   - unpivoted
+  - unprofiled
   - unsmoothed
   - upem
   - vander
