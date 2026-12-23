@@ -62,6 +62,7 @@ rules that the streams share.
 | --- | --- | --- |
 | Statistical models | [Common API for regression and Bayesian models](docs/statistical-modelling.md) and [F# guide](docs/statistical-modelling-fsharp.md) | [Remaining work and the NetMC migration](docs/statistical-modelling-plan.md), Bayesian models in [C#](docs/bayesian-csharp-api.md) and [F#](docs/bayesian-fsharp-api.md), [hierarchical formulas](docs/hierarchical-formulas.md), [correlated effects](docs/bayesian-correlated-effects.md) and [multiple slopes](docs/multiple-varying-slopes.md) |
 | Machine learning | [Plan](docs/machine-learning-plan.md) | [C# and F# API](docs/machine-learning-api.md), [CPU execution, ML.NET and ONNX](docs/machine-learning-execution.md) and [Gaussian processes](docs/gaussian-processes.md) |
+| Forecasting and financial planning | [Plan](docs/forecasting-plan.md) | |
 | Validation | [Datasets and reference software](docs/numerical-validation.md) | |
 | Drawing and typography | [Plan for both families](docs/drawing-typography-plan.md) | [Drawing](docs/drawing.md), [typography](docs/typography.md), [typography production plan](docs/typography-production-plan.md), [shaping work](docs/typography-shaping-work.md) and [owning the forked source](docs/typography-upstream.md) |
 | Typography experiments | [Managed readers, Unicode and shapers](docs/typography-evaluation.md) | [Shaping and reader comparison](docs/typography-shaping-comparison.md), [hybrid prototype](docs/typography-hybrid/README.md) and [Skia and HarfBuzz review](docs/typography-skia-review.md) |
