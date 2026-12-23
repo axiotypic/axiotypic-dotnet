@@ -124,12 +124,7 @@ public static partial class Triangular
                 }
             }
 
-            var diagonal = unitDiagonal ? 1 : DenseMatrix.Read(matrix[i, i], nameof(matrix));
-            if (diagonal == 0)
-            {
-                throw new InvalidOperationException("The triangular matrix is singular.");
-            }
-
+            var diagonal = ReadDiagonal(matrix, i, unitDiagonal);
             var result = sum / diagonal;
             if (exponents is not null || NeedsExactRow(hasNonzeroComponent, sum, result))
             {
@@ -199,12 +194,7 @@ public static partial class Triangular
                     }
                 }
 
-                var diagonal = unitDiagonal ? 1 : DenseMatrix.Read(matrix[i, i], nameof(matrix));
-                if (diagonal == 0)
-                {
-                    throw new InvalidOperationException("The triangular matrix is singular.");
-                }
-
+                var diagonal = ReadDiagonal(matrix, i, unitDiagonal);
                 var result = sum / diagonal;
                 if (NeedsExactRow(hasNonzeroComponent, sum, result))
                 {
@@ -283,12 +273,15 @@ public static partial class Triangular
             entries = MemoryMarshal.Cast<T, double>(row);
         }
 
-        if (!TensorPrimitives.IsFiniteAll(entries))
-        {
-            throw new NumericsArgumentException("All entries must be finite.", nameof(matrix));
-        }
-
+        DenseMatrix.CheckEntries(entries, nameof(matrix));
         return true;
+    }
+
+    private static double ReadDiagonal<T>(in ReadOnlyTensorSpan<T> matrix, int i, bool unitDiagonal)
+        where T : struct, INumberBase<T>
+    {
+        var diagonal = unitDiagonal ? 1 : DenseMatrix.Read(matrix[i, i], nameof(matrix));
+        return diagonal != 0 ? diagonal : throw new InvalidOperationException("The triangular matrix is singular.");
     }
 
     // When all solved components are zero the numerator is exactly the RHS.

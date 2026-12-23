@@ -100,9 +100,9 @@ internal static class DenseMatrix
         }
 
         // A double needs no conversion, so one check of the copy finds any entry that Read rejects.
-        if (isDouble && !VectorKernels.AllFinite(result))
+        if (isDouble)
         {
-            throw new NumericsArgumentException(NonFiniteEntries, name);
+            CheckEntries(result, name);
         }
 
         return true;
@@ -146,6 +146,14 @@ internal static class DenseMatrix
         }
 
         return number;
+    }
+
+    public static void CheckEntries(ReadOnlySpan<double> values, string? name)
+    {
+        if (!VectorKernels.AllFinite(values))
+        {
+            throw new NumericsArgumentException(NonFiniteEntries, name);
+        }
     }
 
     public static void CheckVectors(ReadOnlySpan<double> vector, int rows, Span<double> destination, int columns,

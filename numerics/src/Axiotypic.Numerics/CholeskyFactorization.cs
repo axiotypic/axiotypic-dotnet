@@ -217,6 +217,16 @@ public sealed partial class CholeskyFactorization
         }
     }
 
+    private ReadOnlyTensorSpan<double> FactorView => new(_factor, [Order, Order]);
+
+    private Span<double> CopyRightHandSide(ReadOnlySpan<double> rightHandSide, Span<double> destination)
+    {
+        DenseMatrix.CheckVectors(rightHandSide, Order, destination, Order);
+        var solution = destination[..Order];
+        rightHandSide.CopyTo(solution);
+        return solution;
+    }
+
     /// <summary>Returns a row-major copy of the lower triangular factor.</summary>
     public double[] GetL()
     {
@@ -241,11 +251,8 @@ public sealed partial class CholeskyFactorization
     // the input was normal and every rounded output is finite.
     internal void SolveLower(ReadOnlySpan<double> rightHandSide, Span<double> destination, out bool underflowed)
     {
-        DenseMatrix.CheckVectors(rightHandSide, Order, destination, Order);
-        var solution = destination[..Order];
-        rightHandSide.CopyTo(solution);
-        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
-        Triangular.SubstituteLower(factor, solution, out underflowed);
+        var solution = CopyRightHandSide(rightHandSide, destination);
+        Triangular.SubstituteLower(FactorView, solution, out underflowed);
     }
 
     /// <summary>Solves a system with one right-hand side.</summary>
@@ -263,20 +270,16 @@ public sealed partial class CholeskyFactorization
     public ScaledLinearSolution SolveScaled(ReadOnlySpan<double> rightHandSide)
     {
         var values = new double[Order];
-        DenseMatrix.CheckVectors(rightHandSide, Order, values, Order);
-        rightHandSide.CopyTo(values);
-        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
-        var exponents = Triangular.SubstituteScaled(factor, values);
+        CopyRightHandSide(rightHandSide, values);
+        var exponents = Triangular.SubstituteScaled(FactorView, values);
         return new ScaledLinearSolution(values, exponents);
     }
 
     /// <summary>Writes the solution. The destination may overlap the right-hand side.</summary>
     public void Solve(ReadOnlySpan<double> rightHandSide, Span<double> destination)
     {
-        DenseMatrix.CheckVectors(rightHandSide, Order, destination, Order);
-        var solution = destination[..Order];
-        rightHandSide.CopyTo(solution);
-        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
+        var solution = CopyRightHandSide(rightHandSide, destination);
+        var factor = FactorView;
         Triangular.Substitute(factor, solution, Triangle.Lower);
         Triangular.Substitute(factor, solution, Triangle.Upper);
     }
@@ -286,19 +289,15 @@ public sealed partial class CholeskyFactorization
     /// for an in-place solve. Otherwise their elements must not overlap.</remarks>
     public void SolveMany(in ReadOnlyTensorSpan<double> rightHandSide, in TensorSpan<double> destination)
     {
-        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
-        Triangular.SolveBatch(factor, rightHandSide, destination, Triangle.Lower, solveUpper: true);
+        Triangular.SolveBatch(FactorView, rightHandSide, destination, Triangle.Lower, solveUpper: true);
     }
 
     /// <summary>Solves L x = b, or Lᵀ x = b when transposed, directly from the stored factor.</summary>
     /// <remarks>The destination may overlap the right-hand side.</remarks>
     public void SolveLower(ReadOnlySpan<double> rightHandSide, Span<double> destination, bool transpose = false)
     {
-        DenseMatrix.CheckVectors(rightHandSide, Order, destination, Order);
-        var solution = destination[..Order];
-        rightHandSide.CopyTo(solution);
-        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
-        Triangular.Substitute(factor, solution, transpose ? Triangle.Upper : Triangle.Lower);
+        var solution = CopyRightHandSide(rightHandSide, destination);
+        Triangular.Substitute(FactorView, solution, transpose ? Triangle.Upper : Triangle.Lower);
     }
 
     /// <summary>Solves L X = B, or Lᵀ X = B when transposed, with one right-hand side per column.</summary>
@@ -307,14 +306,12 @@ public sealed partial class CholeskyFactorization
     public void SolveLowerMany(in ReadOnlyTensorSpan<double> rightHandSide, in TensorSpan<double> destination,
         bool transpose = false)
     {
-        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
-        Triangular.SolveBatch(factor, rightHandSide, destination, transpose ? Triangle.Upper : Triangle.Lower);
+        Triangular.SolveBatch(FactorView, rightHandSide, destination, transpose ? Triangle.Upper : Triangle.Lower);
     }
 
     // Retain an independent range-loss flag for each in-place projection.
     internal void SolveLowerMany(in TensorSpan<double> columns, Span<bool> underflowed)
     {
-        var factor = new ReadOnlyTensorSpan<double>(_factor, [Order, Order]);
-        Triangular.SolveBatch(factor, columns, columns, Triangle.Lower, underflowed: underflowed);
+        Triangular.SolveBatch(FactorView, columns, columns, Triangle.Lower, underflowed: underflowed);
     }
 }
