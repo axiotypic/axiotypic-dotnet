@@ -31,6 +31,9 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
         "Case '{0}' in '{1}' must be a concrete sealed record inheriting {2} or {3}",
         "Axiotypic.Outcomes", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    private static readonly SymbolDisplayFormat s_outcomeFormat = SymbolDisplayFormat.FullyQualifiedFormat
+        .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var targets = context.AnalyzerConfigOptionsProvider.Select(
@@ -151,14 +154,16 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
         return (union.HintName, Close(union.Opening, union.Indent, outcome), diagnostics.ToImmutable());
     }
 
-    // The type of the contract's AsOutcome property, which the contract may inherit from another interface.
+    // The type of the contract's AsOutcome property, which the contract may inherit from another interface. The type
+    // arguments keep their nullability, or the generated property would not match the contract. The type itself does
+    // not, because a type pattern cannot be nullable.
     private static string? FindOutcome(INamedTypeSymbol contract)
     {
         foreach (var type in contract.AllInterfaces.Insert(0, contract))
         {
             if (type.GetMembers("AsOutcome").OfType<IPropertySymbol>().FirstOrDefault() is { } property)
             {
-                return property.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                return property.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(s_outcomeFormat);
             }
         }
 

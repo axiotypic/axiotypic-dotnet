@@ -282,6 +282,30 @@ public sealed class OutcomeUnionGeneratorTests
         Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
     }
 
+    [Theory]
+    [InlineData("interface IOutcomeUnion { Outcome<string?> AsOutcome { get; } }", "IOutcomeUnion", "Other.IOutcomeUnion")]
+    [InlineData("interface IOutcomeUnion { Outcome<string?>? AsOutcome { get; } }", "IOutcomeUnion", "Other.IOutcomeUnion")]
+    [InlineData("interface IOutcomeUnion<T> { T AsOutcome { get; } }", "IOutcomeUnion<Outcome<string?>>", "Other.IOutcomeUnion`1")]
+    public void Keeps_the_nullability_of_type_arguments(string contract, string implemented, string metadataName)
+    {
+        var (output, generator) = Compile($$"""
+            namespace Other
+            {
+                public abstract record Outcome<T> { public abstract bool IsSuccess { get; } }
+                public abstract record SuccessfulOutcome : Outcome<string?> { public sealed override bool IsSuccess => true; }
+                public abstract record UnsuccessfulOutcome : Outcome<string?> { public sealed override bool IsSuccess => false; }
+                public {{contract}}
+                public sealed record Done : SuccessfulOutcome;
+                public partial union Choice(Done) : {{implemented}};
+            }
+            """, new Dictionary<string, string> { ["build_property.OutcomeUnionContract"] = metadataName });
+
+        Assert.Empty(generator.Diagnostics);
+        var generated = Assert.Single(generator.GeneratedTrees).GetText(Token).ToString();
+        Assert.Contains("public global::Other.Outcome<string?> AsOutcome => this switch", generated, StringComparison.Ordinal);
+        Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
     [Fact]
     public void Targets_a_contract_whose_namespace_is_a_keyword()
     {
