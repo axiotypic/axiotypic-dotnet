@@ -59,7 +59,7 @@ internal sealed class ArabicShaper : ShaperBase
 
         var prevIndex = -1;      // last non-transparent slot
         var prevCanLeft = false; // whether it connects on its left (toward the current slot)
-        var prevBit = (ushort)0; // the form bit currently set on prevIndex (isol or fina)
+        var prevJoins = false;   // whether it joins the letter before it. Its bit cannot tell, because a missing form has none.
 
         for (var i = 0; i < cps.Length; i++)
         {
@@ -80,13 +80,13 @@ internal sealed class ArabicShaper : ShaperBase
             if (joinsPrev)
             {
                 // prev now also connects on its left → isolated becomes initial, final becomes medial.
-                var promoted = prevBit == isolBit ? initBit : mediBit;
+                var promoted = prevJoins ? mediBit : initBit;
                 masks[prevIndex] = (ushort)((masks[prevIndex] & ~formMask) | promoted);
             }
 
             prevIndex = i;
             prevCanLeft = canLeft;
-            prevBit = bit;
+            prevJoins = joinsPrev;
         }
     }
 }

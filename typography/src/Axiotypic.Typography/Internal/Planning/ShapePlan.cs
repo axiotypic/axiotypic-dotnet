@@ -14,7 +14,8 @@ namespace Axiotypic.Typography.Internal.Planning;
 /// <param name="substitutionLookups">The GSUB lookups, in the order to run them.</param>
 /// <param name="positioningLookups">The GPOS lookups, in the order to run them.</param>
 /// <param name="glyphFeatureMasks">
-/// The mask bit of each GSUB feature that applies to chosen glyphs, such as the Arabic positional forms.
+/// The mask bit of each GSUB feature that applies to chosen glyphs, such as the Arabic positional forms. Give each feature
+/// a bit of its own. Leave out a feature that the font lacks.
 /// </param>
 internal sealed class ShapePlan(
     Tag script,

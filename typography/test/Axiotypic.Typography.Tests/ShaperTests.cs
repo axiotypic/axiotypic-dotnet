@@ -87,6 +87,23 @@ public class ShaperTests
     }
 
     [Fact]
+    public void AnArabicFormThatTheFontLacksDoesNotChangeTheOthers()
+    {
+        // The plan has only the medial and initial forms, so it has no bit for the other two.
+        var font = new MadeUpFont(
+            new Dictionary<uint, ushort> { ['\u0628'] = 1 },
+            [500],
+            MadeUpFont.LayoutTableOf(ReplaceOneWith(4), ReplaceOneWith(5)));
+        var plan = new ShapePlan(
+            s_arabic,
+            [new PlannedLookup(0, 2), new PlannedLookup(1, 4)],
+            [],
+            [new(Tag.Parse("medi"), 2), new(Tag.Parse("init"), 4)]);
+
+        Assert.Equal([1u, 4u, 5u], Shape(font, plan, "\u0628\u0628\u0628", ShapeDirection.RightToLeft).GlyphIds);
+    }
+
+    [Fact]
     public void RightToLeftTextMirrorsBrackets()
     {
         var font = new MadeUpFont(new Dictionary<uint, ushort> { ['('] = 1, [')'] = 2, ['a'] = 3 }, [500]);
