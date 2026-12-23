@@ -185,8 +185,19 @@ public class Set<T> : ISet<T>
     /// <inheritdoc/>
     public void ExceptWith(IEnumerable<T> other)
     {
-        // SortedSet<T> can remove its own items, but not while this wrapper enumerates them.
-        Inner.ExceptWith(ReferenceEquals(other, this) ? Inner : other);
+        if (ReferenceEquals(other, this))
+        {
+            // SortedSet<T> can remove its own items, but not while this wrapper enumerates them.
+            other = Inner;
+        }
+        else if (other is Set<T> or ReadOnlyWrappedSet<T> && Inner is not HashSet<T>)
+        {
+            // The other set may read from this set's storage. Except in HashSet<T>, a removal makes that
+            // enumeration throw, so copy the items first.
+            other = other.ToArray();
+        }
+
+        Inner.ExceptWith(other);
     }
 
     /// <inheritdoc/>
