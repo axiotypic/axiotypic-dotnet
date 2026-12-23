@@ -169,7 +169,8 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
     {
         try
         {
-            var (factor, permutation) = CholeskyFactorization.CreatePivoted<double>(new(matrix, [n, n]), tolerance);
+            var (factor, permutation) = CholeskyFactorization.CreatePivoted<double>(new(matrix, [n, n]), tolerance,
+                cancellationToken);
             return (factor, permutation, GaussianProcessCondition.Check(matrix, factor, permutation, NoiseVariance,
                 tolerance, cancellationToken));
         }

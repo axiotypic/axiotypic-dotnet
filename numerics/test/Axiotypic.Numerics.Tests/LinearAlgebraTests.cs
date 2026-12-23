@@ -635,6 +635,53 @@ public sealed class LinearAlgebraTests
         Assert.Equal(Math.Sqrt(1e-300), diagonal.GetLDiagonal(1));
     }
 
+    [Fact]
+    public void PivotedCholeskyReproducesAWideMatrix()
+    {
+        // Columns of every length up to 67 cover full vectors and each possible remainder.
+        const int n = 67;
+        var random = new Philox(11);
+        var a = new double[n * n];
+        for (var i = 0; i < n; i++)
+        {
+            for (var j = 0; j <= i; j++)
+            {
+                a[i * n + j] = a[j * n + i] = random.NextDouble() - 0.5 + (i == j ? n + i : 0);
+            }
+        }
+
+        var (factor, permutation) = CholeskyFactorization.CreatePivoted(new ReadOnlyTensorSpan<double>(a, [n, n]), 1e-12);
+        Assert.Equal(Enumerable.Range(0, n), permutation.Order());
+        var lower = factor.GetL();
+        var x = new double[n];
+        for (var i = 0; i < n; i++)
+        {
+            for (var j = 0; j < n; j++)
+            {
+                var product = 0.0;
+                for (var k = 0; k < n; k++)
+                {
+                    product += lower[i * n + k] * lower[j * n + k];
+                }
+
+                Assert.Equal(a[permutation[i] * n + permutation[j]], product, 1e-12);
+                x[i] += a[permutation[i] * n + permutation[j]];
+            }
+        }
+
+        // The right-hand side A 1 has the solution 1 through both stored triangles.
+        Assert.All(factor.Solve(x), value => Assert.Equal(1, value, 1e-13));
+    }
+
+    [Fact]
+    public void PivotedCholeskyStopsWhenCanceled()
+    {
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        Assert.Throws<OperationCanceledException>(() => CholeskyFactorization.CreatePivoted(
+            new ReadOnlyTensorSpan<double>([1], [1, 1]), 0, source.Token));
+    }
+
     [Theory]
     [InlineData(-0.01)]
     [InlineData(1)]
