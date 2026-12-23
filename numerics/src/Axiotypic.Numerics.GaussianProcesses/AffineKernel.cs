@@ -56,6 +56,12 @@ internal sealed class AffineKernel : Kernel
         return true;
     }
 
+    internal override bool TryGetVariance(out ExactProductSum variance)
+    {
+        variance = _exactConstant;
+        return _exactLinear.Sign == 0;
+    }
+
     internal override ExactProductSum ExactCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
         int weightPower = 0)
     {
