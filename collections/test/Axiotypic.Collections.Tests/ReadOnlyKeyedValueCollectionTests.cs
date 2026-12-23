@@ -65,6 +65,25 @@ public class ReadOnlyKeyedValueCollectionTests
     }
 
     [Fact]
+    public void Contains_FindsNullOnlyWhenItIsStored()
+    {
+        // Assert.Contains also searches the enumerated items, so test the results of the method itself.
+        var stored = new NullableCollection([null, "a"], "none").Contains(null);
+        var missing = new NullableCollection(["a"], "none").Contains(null);
+        var refused = new NullableCollection(["a"], null).Contains(null);
+
+        Assert.True(stored);
+        Assert.False(missing);
+        Assert.False(refused);
+    }
+
+    private sealed class NullableCollection(IEnumerable<string?> items, string? keyOfNull)
+        : ReadOnlyKeyedValueCollection<string, string?>(items)
+    {
+        protected override string GetKeyForItem(string? item) => item ?? keyOfNull ?? throw new ArgumentNullException(nameof(item));
+    }
+
+    [Fact]
     public void Equal_returns_true_identical_value_collections()
     {
         var c1 = new TestReadOnlyKeyedValueCollection(Enumerable.Range(0, 20));

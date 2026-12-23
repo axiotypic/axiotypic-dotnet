@@ -114,7 +114,8 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     {
         if (item is null)
         {
-            return false;
+            // GetKeyForItem may refuse null, so look for a stored null without it.
+            return _dictionary.ContainsValue(item);
         }
 
         return _dictionary.TryGetValue(GetKeyForItem(item), out var existing)
