@@ -156,8 +156,9 @@ jitter is selected automatically. Repeated training inputs in a marginal model r
 positive observation noise or explicit jitter. Jitter adjusts the training diagonal
 only. A latent curve applies jitter once per distinct support point. Smooth kernels
 on dense grids often need explicit jitter, especially with a prior on the length scale.
-A failed factorization rejects a proposed position during sampling. It stops NUTS
-initialization, fixed conditioning, `SamplePrior` for a latent curve and
+A failed factorization rejects a proposed position during sampling, and a random starting
+point. NUTS stops if it finds no valid start in 100 tries or if a given start fails. A failure
+also stops fixed conditioning, `SamplePrior` for a latent curve and
 `PredictGaussianProcess` at a prior draw. The error names the process, except in fixed
 conditioning. From `PredictGaussianProcess` it also names the chain and draw, whatever
 the cause. Choose jitter in variance units relative to the kernel variance.
@@ -302,11 +303,34 @@ Each block in `compiled.Parameters` records its coordinate transform and optiona
 For coefficient blocks, `Schema.Columns` supplies the column labels in parameter order.
 `compiled.CoordinateCount` counts all unconstrained coordinates.
 
-`HalfNormal` transforms the unconstrained position u to exp(u). Its log factor includes both the
-half-normal normalization and the log Jacobian u. The reverse pass sums derivatives at repeated group
+`HalfNormal` transforms each unconstrained position u to exp(u). Its log factor includes the
+half-normal normalization and the log Jacobian u, once for each value. The reverse pass sums derivatives at repeated group
 indices and at a scalar used across a vector. For a custom target declare real coordinates with
 `model.Parameter(name)` and add a scalar factor with `model.AddLogDensity(expression)`. Include the
 Jacobian yourself for any transformation you introduce when defining a density on another scale.
+
+### Estimate the scale of several positive values
+
+Pass an expression as the scale to estimate it. Pass a `Dimension` to declare one value per element.
+Here three sites have their own positive spread, and the sites share one estimated scale.
+
+```csharp
+var sites = new Model();
+var site = new Dimension("site", 3);
+var common = sites.HalfNormal("common", 1);
+var spread = sites.HalfNormal("spread", common, site);
+sites.Observe("y", new Normal(0, spread), [0.4, -1.2, 2.5]);
+var draws = sites.SamplePrior(draws: 100, seed: 7); // draws common first, then the three spreads
+```
+
+- A scale with one value applies to every element. A scale with one value per element pairs with
+  them in order. Any other length is an error.
+- A constant scale must be positive and finite in every element, or the call throws. If an expression gives a
+  scale that is not positive, the density rejects that position and a prior draw throws `ArithmeticException`.
+  `Normal` treats its standard deviation in the same way.
+- The posterior keeps the dimension. Use `Dimension.ForGroups` to declare one value per fitted group.
+- `ModelScope` and `UpdateModel` accept the same arguments. In an update the scale can be a fitted
+  value, such as `batch.Fitted("common")`.
 
 ## Take a leapfrog step
 
@@ -451,12 +475,15 @@ termination reason, depth, leapfrog count, mean acceptance and maximum energy in
 Inspect divergences and depth limits separately during warm-up and sampling. These diagnostics
 alone cannot establish convergence.
 
-[NutsSampler](NutsSampler.cs) starts at zero unless given one finite vector per chain via
-`initialPositions`. Pass widely spread positions to test whether the chains agree from different
-starting points. A compiled model supports concurrent evaluation. Use a worker limit of one
+[NutsSampler](NutsSampler.cs) starts each chain at its own random point, so that R-hat can show when chains
+disagree. It draws every unconstrained coordinate uniformly between −2 and 2. If the log density or its gradient is
+not finite there, the chain tries another point. After 100 tries, sampling stops with an error that names the chain
+and says which of the two was not finite. To choose the starting points yourself, pass one finite vector per chain as
+`initialPositions`. They are used exactly as given. Do so when the posterior lies far outside this range on the
+unconstrained scale. A compiled model supports concurrent evaluation. Use a worker limit of one
 for a custom target that requires serial evaluation. The seed and chain index determine each
-Philox stream. A chain continues the stream used during its own warm-up. Changing the worker limit
-preserves chain ordering and results for a deterministic target on the same runtime and hardware.
+Philox stream. One stream per chain supplies its random start, its warm-up and its draws, in that order.
+Changing the worker limit preserves chain ordering and results for a deterministic target on the same runtime and hardware.
 Pass a cancellation token to stop between leapfrog steps. A canceled run returns no partial sample.
 An exception thrown while a chain runs stops the other chains and arrives inside an `AggregateException`.
 
@@ -478,7 +505,8 @@ larger entry. The schedule follows the [Stan warm-up description](https://mc-sta
   The terminal buffer adapts the step size to the final mass. Both stay fixed during sampling.
 
 The [sampler tests](../../test/Axiotypic.Bayesian.Tests/NutsSamplerTests.cs) check window boundaries,
-independent streams, serial replay, covariance recovery, cancellation and strided tensor output.
+random and given starting points, independent streams, serial replay, covariance recovery, cancellation
+and strided tensor output.
 
 ## Inspect named posterior draws
 
@@ -945,6 +973,12 @@ least significant bit. Pack the fields numerically, independent of machine byte 
 | Update | Bits 64–95 | Zero for the original fit, then the cumulative update number |
 | Operation | Bits 96–127 | Fit 1, update 2, move 3, prior 4, prediction 5, resample 6, update prediction 7, new groups 8, new group observations 9, Gaussian process prediction 10 |
 | Stream | Philox child index | Unsigned 32-bit zero-based chain or joint draw index |
+
+A chain's fit stream, operation 1, supplies its random starting point before its warm-up. Each try takes one
+64-bit word u per unconstrained coordinate, in position order, and gives 4(u >> 11)/2⁵³ − 2. A rejected point uses up
+its words. Chains with given `initialPositions` take no words for a start, so warm-up begins at the first word.
+Record the library version, or the commit if you build from source, with the scheme and the seed. The scheme does not
+identify the rule for starting points, and a change to that rule changes the draws.
 
 Global resampling uses child zero. Update prediction uses the declaring batch's update number.
 For `OutcomeWithNewGroups`, operations 8 and 9 use a separate stream per

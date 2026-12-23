@@ -47,6 +47,10 @@ module ModelProgram =
     val parameterBy: name: string -> groups: GroupIndex -> prior: Normal -> Step<Expr>
     /// A positive scalar with a half-normal prior and the core log transform.
     val halfNormal: name: string -> scale: float -> Step<Expr>
+    /// A positive scalar whose half-normal scale can depend on other parameters.
+    val halfNormalExpr: name: string -> scale: Expr -> Step<Expr>
+    /// Independent positive values on a named dimension, with a common or elementwise half-normal scale.
+    val halfNormalOn: name: string -> dimension: Dimension -> scale: Expr -> Step<Expr>
     /// Record a derived expression on each draw and return it.
     val deterministic: name: string -> value: Expr -> Step<Expr>
     /// Register a Gaussian likelihood for a snapshot of an array.

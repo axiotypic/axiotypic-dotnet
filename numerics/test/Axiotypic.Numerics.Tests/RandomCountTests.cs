@@ -84,6 +84,7 @@ public sealed class RandomCountTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void PoissonDrawsFitTheExactProbabilities()
     {
         // A small error in the acceptance rule changes the shape and leaves the mean and variance within their limits.

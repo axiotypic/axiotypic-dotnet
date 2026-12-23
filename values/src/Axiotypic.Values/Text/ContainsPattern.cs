@@ -3,7 +3,6 @@
 
 using System.Buffers;
 using System.Text.Json.Serialization;
-using Axiotypic.Values.Primitives;
 using Axiotypic.Values.Text.Json.Serialization;
 
 namespace Axiotypic.Values.Text;

@@ -3,8 +3,7 @@
 
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
-using Axiotypic.Values.Primitives;
-using Axiotypic.Values.Primitives.Hashing;
+using Axiotypic.Hashing;
 using Axiotypic.Values.Text.Json.Serialization;
 using CommunityToolkit.HighPerformance.Buffers;
 

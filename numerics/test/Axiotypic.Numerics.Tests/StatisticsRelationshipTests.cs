@@ -13,6 +13,7 @@ public sealed class StatisticsRelationshipTests
     public static TheoryData<SampleKind> Kinds => [.. Enum.GetValues<SampleKind>()];
 
     [Theory]
+    [Trait("Tier", "Slow")]
     [MemberData(nameof(Kinds))]
     public void Quantiles_RiseWithTheProbability_AndStayInTheSample(SampleKind kind)
     {

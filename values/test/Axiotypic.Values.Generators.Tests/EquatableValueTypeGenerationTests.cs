@@ -61,7 +61,7 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
 
     [Theory]
     [InlineData("nint")]
-    [InlineData("Axiotypic.Values.Primitives.AsciiString")]
+    [InlineData("Axiotypic.AsciiString")]
     [InlineData("Measure<int>")]
     public void Documentation_can_name_any_underlying_type(string underlying)
     {
@@ -124,7 +124,7 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
         var compilation = CompilationHelper.CreateCompilation(
             $$"""
             using Axiotypic.Values;
-            using Axiotypic.Values.Primitives;
+            using Axiotypic;
 
             [EquatableValue(MaxSerializedCharLength = 16, AsciiStringConversion = true, ImplicitDowncast = {{(implicitDowncast ? "true" : "false")}})]
             public readonly partial struct Code : IEquatableValue<Code, AsciiString>
@@ -688,9 +688,9 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
 
         var generated = outputSyntaxTrees[1].ToString();
 
-        Assert.Contains("return (global::Axiotypic.Values.Primitives.AsciiString)_value;", generated, StringComparison.Ordinal);
-        Assert.Contains("public static implicit operator global::Axiotypic.Values.Primitives.AsciiString(MyIdentifier value)", generated, StringComparison.Ordinal);
-        Assert.Contains("return (global::Axiotypic.Values.Primitives.AsciiString)value._value;", generated, StringComparison.Ordinal);
+        Assert.Contains("return (global::Axiotypic.AsciiString)_value;", generated, StringComparison.Ordinal);
+        Assert.Contains("public static implicit operator global::Axiotypic.AsciiString(MyIdentifier value)", generated, StringComparison.Ordinal);
+        Assert.Contains("return (global::Axiotypic.AsciiString)value._value;", generated, StringComparison.Ordinal);
 
         var newCompilationDiagnostics = result.NewCompilation.GetDiagnostics(TestContext.Current.CancellationToken);
 
@@ -700,7 +700,7 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
         var emitted = result.NewCompilation.Emit(output, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
         var references = System.Reflection.Assembly.Load(output.ToArray()).GetReferencedAssemblies();
-        Assert.Contains(references, r => r.Name == "Axiotypic.Values.Primitives");
+        Assert.Contains(references, r => r.Name == "Axiotypic.Core");
         Assert.DoesNotContain(references, r => r.Name is "Axiotypic.Collections" or "Axiotypic.Values.Generators");
     }
 
@@ -744,7 +744,7 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
             using System;
             using System.Diagnostics.CodeAnalysis;
             using System.Numerics;
-            using Axiotypic.Values.Primitives;
+            using Axiotypic;
             using Axiotypic.Values;
 
             #nullable enable
@@ -924,7 +924,7 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
         var inputCompilation = CompilationHelper.CreateCompilation(
             """
             using System;
-            using Axiotypic.Values.Primitives;
+            using Axiotypic;
             using Axiotypic.Values;
 
             #nullable enable
@@ -1034,7 +1034,7 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
         var inputCompilation = CompilationHelper.CreateCompilation(
             """
             using System;
-            using Axiotypic.Values.Primitives;
+            using Axiotypic;
             using Axiotypic.Values;
 
             #nullable enable

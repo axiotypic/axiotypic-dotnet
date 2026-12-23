@@ -1,0 +1,22 @@
+// Every kind of check except packages from other families, which Measurements covers.
+{
+  "baseline": "v1.0.0",
+  "releaseOrder": ["Axiotypic.Widgets", "Axiotypic.Widgets.Drafts"],
+  "packages": {
+    "Axiotypic.Widgets": [],
+    "Axiotypic.Widgets.Drafts": ["Axiotypic.Widgets"]
+  },
+  "files": { "Axiotypic.Widgets": ["THIRD-PARTY-NOTICES.txt"] },
+
+  "commonGraph": ["Axiotypic.Widgets"],
+  "consumers": {
+    "Labels.Tests": [],
+    "Drafts.Tests": ["Axiotypic.Widgets.Drafts"]
+  },
+  "fixtures": "test/Fixtures",
+
+  // A count in words must not compile.
+  "failingBuilds": [
+    { "consumer": "Labels.Tests", "property": "CheckCountType", "error": "error CS1503:.*'string' to 'int'" }
+  ]
+}

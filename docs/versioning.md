@@ -68,8 +68,8 @@ followed by one of two labels.
 ## Publish a release
 
 1. Open a pull request titled `chore: release <version>`. In it, set `AxiotypicVersion` in `eng/Version.props`,
-   and run `./eng/api/Set-ShippedApi.ps1` in PowerShell 7.4 or later to move every published library's API changes
-   to its shipped list. Move any rules in the generators' `AnalyzerReleases.Unshipped.md` files to
+   and run `dotnet run --project eng/src/Axiotypic.Engineering -- ship-api` to move every published library's API
+   changes to its shipped list. Move any rules in the generators' `AnalyzerReleases.Unshipped.md` files to
    `AnalyzerReleases.Shipped.md`, under a heading for the release. Merge it into `main`.
 2. Optionally, rehearse the release. In Actions, run **Publish** from `main`. The run makes every check, packs
    every package and compares them with the feed, but pushes nothing.
@@ -81,14 +81,20 @@ followed by one of two labels.
    ```
 
 4. Check the [Publish workflow](../.github/workflows/publish.yml). It checks that the tag is on `main`, matches
-   `eng/Version.props`, advances past every earlier release and leaves no unshipped API changes. It builds and
-   tests the solution, packs every package and [validates the packages](../eng/packages/README.md) of each family
-   that has a package contract. It then pushes the packages to feedz.io in dependency order and checks each one on
-   the feed. Last, it creates a GitHub release with generated notes, marked as a pre-release for a pre-release
-   version. Every package's release notes link to that page.
+   `eng/Version.props`, advances past every earlier release and leaves no unshipped API changes. It packs every
+   package and runs two sets of checks on the tagged commit:
+
+   - The [full checks](../.github/workflows/full.yml) build and test the solution on every platform, run the tests
+     that need a SQL Server and [validate the packages](../eng/packages/README.md) of each family that has a package
+     contract. They also run each night, so look at the last run before you tag.
+   - The [long calibration](numerical-validation.md#what-the-committed-check-does) checks the Bayesian library.
+
+   When everything passes, it pushes the packages to feedz.io in dependency order and checks each one on the feed.
+   Last, it creates a GitHub release with generated notes, marked as a pre-release for a pre-release version. Every
+   package's release notes link to that page.
 5. Edit the GitHub release to describe breaking changes and how to upgrade.
-6. In a follow-up pull request, set `Baseline` to the new tag in each family's `eng/PackageContract.psd1`, such as
-   [the one for Measurements](../measurements/eng/PackageContract.psd1). Delete the `CompatibilitySuppressions.xml` files
+6. In a follow-up pull request, set `Baseline` to the new tag in each family's `eng/PackageContract.jsonc`, such as
+   [the one for Measurements](../measurements/eng/PackageContract.jsonc). Delete the `CompatibilitySuppressions.xml` files
    under the `src` directories of those families.
 
 Only the job that pushes the packages receives the `FEEDZ_PUBLISH_TOKEN` secret.
@@ -97,6 +103,9 @@ Only the job that pushes the packages receives the `FEEDZ_PUBLISH_TOKEN` secret.
 
 - Nothing is pushed until every check passes. If a run fails before the push, fix the problem and release a new
   version. A tag whose run pushed nothing may be deleted and pushed again on the corrected commit.
+- About 3 calibration runs in 1,000 fail by chance. Rerunning the failed job repeats the same seed, so it fails again.
+  A new tag gets a new seed. [Look for the cause](numerical-validation.md#what-the-committed-check-does) before you
+  push one, and do not push one only to get another seed.
 - If the push fails partway, rerun the failed jobs on the same run. The rerun reuses the packed archives, skips each
   package that is already on the feed with the same contents and pushes the rest. A package on the feed with
   different contents stops the run before anything else is pushed.

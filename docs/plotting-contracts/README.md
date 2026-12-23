@@ -9,10 +9,10 @@ A member appears here only if an example or another family calls it. Each family
 
 ## Check the examples
 
-Use PowerShell 7.4 or later and the SDK that [global.json](../../global.json) names.
+Use the SDK that [global.json](../../global.json) names.
 
 ```shell
-pwsh docs/plotting-contracts/Check.ps1
+dotnet run --file docs/plotting-contracts/Check.cs
 ```
 
 This compiles every C# and F# example on the [typography](../typography.md), [drawing](../drawing.md) and
@@ -40,8 +40,8 @@ later change to the types that leave it.
 | Drawing | Plot | The types in the row above, with `VectorD`, `SizeD`, `Affine2D`, `Colors`, `Pen`, `Picture`, `SvgWriter`, `SvgOptions` and the bridge's `DrawText` and `ToRectD` |
 | Plot | Applications, in C# and F# | `Figure`, `PreparedFigure`, `PlotLayout`, `PlotDiagnostic`, `PlotDiagnosticCode`, `PlotException`, `PlotSvg` and the factories that the examples call |
 
-Plot also takes `Range<T>`, `LinearRegressionResult`, `DataPoint<T>`, `IReadOnlySeries<T>` and `IReadOnlyDataFrame` from
-Numerics. The check uses the real library for those.
+Plot also takes `Range<T>` from Core, and `LinearRegressionResult`, `DataPoint<T>`, `IReadOnlySeries<T>` and
+`IReadOnlyDataFrame` from Numerics. The check uses the real libraries for those.
 
 ## Choices made while writing the signatures
 
@@ -88,5 +88,5 @@ stubs stay until P9 and P8 add them, as extensions of the real `Column`.
 ## When a real type arrives
 
 A change that adds one of these types to a library deletes its stub here and references the library in its place. The
-same examples then compile against the real type. Delete this directory when no stub is left, and move the check to the
-Plot tests.
+same examples then compile against the real type. Delete this directory when no stub is left, and move the check and
+[its tests](../../eng/test/Axiotypic.Engineering.Tests/DesignPageTests.cs) to the Plot tests.

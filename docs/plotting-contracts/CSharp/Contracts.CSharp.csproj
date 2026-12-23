@@ -6,7 +6,7 @@
     <NoWarn>$(NoWarn);CA1822;CS8321</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Check.ps1 writes these from the design pages. -->
+    <!-- Check.cs writes these from the design pages. -->
     <Compile Include="obj/examples/*.cs" />
   </ItemGroup>
   <ItemGroup>

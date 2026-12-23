@@ -1,0 +1,3 @@
+overrides:
+  # Remove when the Markdown linter can resolve KaTeX 0.18.2 or later on its own.
+  'micromark-extension-math@3.1.0>katex': 0.19.1

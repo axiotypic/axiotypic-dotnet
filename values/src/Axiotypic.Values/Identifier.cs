@@ -8,8 +8,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
-using Axiotypic.Values.Primitives;
-using Axiotypic.Values.Primitives.Hashing;
+using Axiotypic.Hashing;
 using Axiotypic.Values.Runtime.InteropServices;
 using Axiotypic.Values.Text.Json.Serialization;
 

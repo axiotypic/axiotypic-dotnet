@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Serialization;
-using Axiotypic.Values.Primitives.Runtime.Helpers;
+using Axiotypic.Runtime.Helpers;
 using Axiotypic.Values.Text.Json.Serialization;
 
 namespace Axiotypic.Values.Text;

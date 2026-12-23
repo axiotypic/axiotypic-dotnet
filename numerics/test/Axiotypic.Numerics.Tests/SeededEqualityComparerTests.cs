@@ -22,6 +22,7 @@ public class SeededEqualityComparerTests
     private static readonly long[] s_equalHalves = [.. Enumerable.Range(1, Count).Select(EqualHalves)];
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void CategoriesFromJson_ThatShareADefaultHash_AreSpread()
     {
         AssertSpread(s_equalHalves);

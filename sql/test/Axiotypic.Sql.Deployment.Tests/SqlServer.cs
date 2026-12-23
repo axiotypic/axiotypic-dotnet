@@ -4,6 +4,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Microsoft.Data.SqlClient;
+using Xunit.v3;
 
 namespace Axiotypic.Sql.Deployment.Tests;
 
@@ -19,6 +20,9 @@ internal static class SqlServer
 
     private static readonly string? s_connectionString = Environment.GetEnvironmentVariable(Variable);
 
+    /// <summary>The mark of a test that needs a server. The attributes below add it, so that no test can lack it.</summary>
+    public static IReadOnlyCollection<KeyValuePair<string, string>> Traits { get; } = [new("Tier", "Functional")];
+
     public static bool IsAvailable => !string.IsNullOrEmpty(s_connectionString);
 
     public static string ConnectionString(string database) =>
@@ -31,7 +35,7 @@ internal static class SqlServer
 
 /// <summary>A test that needs a SQL Server.</summary>
 [AttributeUsage(AttributeTargets.Method)]
-internal sealed class SqlServerFactAttribute : FactAttribute
+internal sealed class SqlServerFactAttribute : FactAttribute, ITraitAttribute
 {
     public SqlServerFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
         : base(sourceFilePath, sourceLineNumber)
@@ -40,11 +44,13 @@ internal sealed class SqlServerFactAttribute : FactAttribute
         SkipType = typeof(SqlServer);
         SkipUnless = nameof(SqlServer.IsAvailable);
     }
+
+    public IReadOnlyCollection<KeyValuePair<string, string>> GetTraits() => SqlServer.Traits;
 }
 
 /// <summary>A test with data that needs a SQL Server.</summary>
 [AttributeUsage(AttributeTargets.Method)]
-internal sealed class SqlServerTheoryAttribute : TheoryAttribute
+internal sealed class SqlServerTheoryAttribute : TheoryAttribute, ITraitAttribute
 {
     public SqlServerTheoryAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
         : base(sourceFilePath, sourceLineNumber)
@@ -53,6 +59,8 @@ internal sealed class SqlServerTheoryAttribute : TheoryAttribute
         SkipType = typeof(SqlServer);
         SkipUnless = nameof(SqlServer.IsAvailable);
     }
+
+    public IReadOnlyCollection<KeyValuePair<string, string>> GetTraits() => SqlServer.Traits;
 }
 
 /// <summary>A database that one test creates and drops.</summary>

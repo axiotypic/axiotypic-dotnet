@@ -6,6 +6,10 @@ enableGlobDot: true
 useGitignore: true
 files:
   - '**/*.{md,py,r,R,rmd,Rmd,qmd,yml,yaml,ps1,psm1,psd1}'
+  # Scripts in C#, and their tests.
+  - 'docs/plotting-contracts/*.cs'
+  - 'eng/**/*.cs'
+  - '**/PackageContract.jsonc'
 ignorePaths:
   - .git
   - pnpm-lock.yaml
@@ -87,6 +91,7 @@ words:
   - crossref
   - cutoff
   - cval
+  - DACFX
   - DACPAC
   - DACPACs
   - davison
@@ -180,8 +185,10 @@ words:
   - itemsize
   - jacobians
   - kahan
+  - KaTeX
   - keepdims
   - kenward
+  - Kleene
   - krmodcomp
   - kronrod
   - lanczos
@@ -329,6 +336,7 @@ words:
   - sfnt
   - shadda
   - shampine
+  - shellcheck
   - skia
   - slnf
   - slnx
@@ -338,6 +346,7 @@ words:
   - spearmanr
   - speedup
   - sqeuclidean
+  - SQLCMDPASSWORD
   - sqlpackage
   - squareform
   - standardizer

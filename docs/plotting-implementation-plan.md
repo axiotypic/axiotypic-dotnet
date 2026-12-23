@@ -279,9 +279,9 @@ The rows on displacements, bounds with no ink, corners, unset transforms and cir
 ## Decisions and owners
 
 An owner answers for the row and reviews changes to it. The owners were
-[confirmed](https://github.com/axiotypic/axiotypic-dotnet/issues/4) on 22 December 2026. The C# and F# reviewers for
-the Plot contracts are [not named yet](https://github.com/axiotypic/axiotypic-dotnet/issues/44). Dates follow once the
-staffing is known.
+[confirmed](https://github.com/axiotypic/axiotypic-dotnet/issues/4) on 22 December 2026. Frank Buckley
+[reviews the Plot contracts](https://github.com/axiotypic/axiotypic-dotnet/issues/44) as a C# caller and as an F#
+caller. Dates follow once the staffing is known.
 
 | Item | Decide by | Owner |
 | --- | --- | --- |
@@ -289,7 +289,7 @@ staffing is known.
 | The forked shaping source | T3 | Frank Buckley |
 | The Unicode provider | T4 | Frank Buckley |
 | Drawing contracts | C2 | Frank Buckley |
-| Plot contracts, with one C# and one F# reviewer | C2 | Frank Buckley |
+| Plot contracts, with a C# review and an F# review | C2 | Frank Buckley |
 | How the default face package states its license | B1 | Frank Buckley |
 | [Checkpoint](drawing-typography-plan.md#when-to-reconsider-native-libraries): shaping quality and cost | T12, or once stage 2 has taken 16 to 17 weeks, which includes our own reader | Frank Buckley |
 | Checkpoint: raster speed | The first dense plot in the bitmap increment | Frank Buckley |

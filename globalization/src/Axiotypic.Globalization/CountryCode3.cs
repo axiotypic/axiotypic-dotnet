@@ -3,9 +3,8 @@
 
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
+using Axiotypic.Hashing;
 using Axiotypic.Values;
-using Axiotypic.Values.Primitives;
-using Axiotypic.Values.Primitives.Hashing;
 using Axiotypic.Values.Text.Json.Serialization;
 
 namespace Axiotypic.Globalization;

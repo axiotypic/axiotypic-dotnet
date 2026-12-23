@@ -8,6 +8,7 @@ namespace Axiotypic.Learning;
 public sealed class RidgeOverflowTests
 {
     [Theory]
+    [Trait("Tier", "Slow")]
     [InlineData(2, 1)]
     [InlineData(1, 1)]
     [InlineData(2, -1)]

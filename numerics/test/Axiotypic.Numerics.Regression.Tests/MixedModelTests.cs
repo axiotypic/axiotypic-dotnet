@@ -995,6 +995,7 @@ public sealed partial class MixedModelTests
     // repeated the same search forever. Above a tolerance of 0.22 it did so for most models, and below that for
     // some with a small group variance.
     [Theory]
+    [Trait("Tier", "Slow")]
     [InlineData(Family.Gaussian, MixedModelMethod.MaximumLikelihood, 8, 5, 8)]
     [InlineData(Family.Gaussian, MixedModelMethod.MaximumLikelihood, 10, 50, 0.2)]
     [InlineData(Family.Gaussian, MixedModelMethod.RestrictedMaximumLikelihood, 8, 5, 8)]
@@ -1039,6 +1040,7 @@ public sealed partial class MixedModelTests
     }
 
     [Theory]
+    [Trait("Tier", "Slow")]
     [InlineData(Family.Poisson, MixedModelMethod.Laplace)]
     [InlineData(Family.Binomial, MixedModelMethod.Laplace)]
     [InlineData(Family.Gaussian, MixedModelMethod.MaximumLikelihood)]

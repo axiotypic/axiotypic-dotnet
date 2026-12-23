@@ -312,13 +312,6 @@ public class DefectFixTests
         Assert.Equal((byte)44, byte.CreateTruncating(value));
     }
 
-    [Fact]
-    public void DateTime64_ToString_IsTheMillisecondCount()
-    {
-        Assert.Equal("5", new DateTime64(5).ToString());
-        Assert.Equal("1709214330000", new DateTime64(1_709_214_330_000L).ToString());
-    }
-
     [Theory]
     [InlineData("en-GB")]
     [InlineData("en-US")]
@@ -332,8 +325,9 @@ public class DefectFixTests
         {
             var value = new DateTime64(-1_709_214_330_000L);
 
-            Assert.Equal("-1709214330000", SeriesValue.FromDateTime64(value).ToString());
-            Assert.Equal("-1709214330000", SeriesValue.FromNaDateTime64(new NaInt<DateTime64>(value)).ToString());
+            Assert.Equal("1915-11-03T10:14:30.000Z", SeriesValue.FromDateTime64(value).ToString());
+            Assert.Equal(
+                "1915-11-03T10:14:30.000Z", SeriesValue.FromNaDateTime64(new NaInt<DateTime64>(value)).ToString());
             Assert.Equal(NaValue.NaValueLabel, SeriesValue.FromNaDateTime64(NaInt<DateTime64>.Na).ToString());
         }
         finally

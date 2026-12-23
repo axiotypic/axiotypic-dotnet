@@ -142,7 +142,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
                 Diagnostics.MissingValueInterface, syntax.Identifier.GetLocation(), type.Name, interfaceName), null);
         }
 
-        var utf8 = FindSelfInterface(type, compilation.GetTypeByMetadataName("Axiotypic.Values.Primitives.IUtf8SpanSerializable`1"));
+        var utf8 = FindSelfInterface(type, compilation.GetTypeByMetadataName("Axiotypic.IUtf8SpanSerializable`1"));
         var spec = GetValueTypeSpec(
             syntax, type, marker, valueTypeKind, valueInterface.TypeArguments[1], utf8 is not null, out var jsonDiagnostic, ct);
         EquatableDiagnostic? jsonContextWarning = spec.JsonConverterTypeName is null ? null : EquatableDiagnostic.Create(

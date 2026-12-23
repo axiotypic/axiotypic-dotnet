@@ -33,7 +33,7 @@ Everything in the middle column runs from source. No project below has a package
 | --- | --- | --- |
 | [Modeling](../numerics/src/Axiotypic.Modeling/README.md) | Builder, formulas, training schemas, coding, two-way interactions, Gaussian, Bernoulli, binomial and Poisson responses, offsets, contrasts, reductions, group indexes and [varying intercepts and slopes](../numerics/src/Axiotypic.Modeling/README.md#vary-intercepts-and-slopes-by-group) | Saved schemas |
 | [Regression](../numerics/src/Axiotypic.Numerics.Regression/README.md) | Gaussian, logistic and Poisson fits, [mixed-effects fits](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model) with dense and sparse Cholesky factorization, small-sample inference, Wald, likelihood ratio and score tests, parametric bootstrap and permutation tests, and pairs bootstrap intervals | Estimable subsets of aliased designs and saved fits |
-| [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) | Graph with reverse-mode gradients, normal and half-normal priors, [hierarchical models](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) with independent or [correlated effects](bayesian-correlated-effects.md), [shared scopes](bayesian-csharp-api.md#a-shared-scope-for-c-and-f), adaptive NUTS, split diagnostics, named posteriors, prior and posterior prediction including unseen groups, sequential importance updates, [resampling and moves](../bayesian/src/Axiotypic.Bayesian/README.md#resample-and-move), PSIS-LOO and WAIC | Further priors and likelihoods, random starting points, approximate curves, saved draws and the [NetMC migration](#netmc-migration) |
+| [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) | Graph with reverse-mode gradients, normal and half-normal priors, [hierarchical models](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) with independent or [correlated effects](bayesian-correlated-effects.md), [shared scopes](bayesian-csharp-api.md#a-shared-scope-for-c-and-f), adaptive NUTS, split diagnostics, named posteriors, prior and posterior prediction including unseen groups, sequential importance updates, [resampling and moves](../bayesian/src/Axiotypic.Bayesian/README.md#resample-and-move), PSIS-LOO and WAIC | Further priors and likelihoods, approximate curves, saved draws and the [NetMC migration](#netmc-migration) |
 | [F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) | [Computation expression](statistical-modelling-fsharp.md#bayesian-model), component delegates shared with C# and a test project | [Checks against packed assemblies](bayesian-fsharp-api.md#further-checks-for-the-companion) |
 
 - An aliased design fails as a whole. Reporting its estimable subset needs an explicit rank tolerance and a
@@ -146,11 +146,12 @@ which now accompany the original-scale diagnostics.
    published. Bayesian describes beta-binomial data and a caller's distribution itself. Change what
    `PointwiseLogLikelihood` returns before Bayesian is published. `ModelComparison` refuses models whose families
    differ, but a binomial and a beta-binomial model of the same counts can be compared.
-4. **Starting points.** Every chain starts at zero unless the caller passes `initialPositions`, and sampling stops
-   if the density or its gradient is not finite there. R-hat can say more when the chains start apart. NetMC draws
-   each coordinate between −2 and 2, and tries up to 100 points. A new default changes the draws for every seed, so
-   make it before the first release and record it with the
-   [random streams](../bayesian/src/Axiotypic.Bayesian/README.md#random-streams).
+4. **Starting points.** R-hat can say more when the chains start apart. Unless the caller passes `initialPositions`,
+   each chain therefore draws each coordinate between −2 and 2, as NetMC does. It tries up to 100 points until the
+   density and its gradient are finite. The draws come from the chain's own fit stream, as the
+   [random streams](../bayesian/src/Axiotypic.Bayesian/README.md#random-streams) record. A new operation number would
+   be permanent, and none is needed, because the start and the warm-up use different words of the stream. Any later
+   change to this rule changes the draws for every seed, so make it before the first release.
 
 ### Random streams and files
 
