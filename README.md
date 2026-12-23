@@ -47,8 +47,8 @@ General-purpose .NET libraries.
 - **Versions and releases.** All families share one version and release together. See [releases](#releases).
 - **CI.** Pull requests and pushes to `main` build and test the whole solution on Ubuntu and Windows
   (x64 and Arm64), and [check spelling and lint](#check-spelling-and-lint). The code analyzers run
-  once, on Ubuntu Arm64. The other builds also run F# scripts from `docs/`. Releases build and test the whole
-  solution on Ubuntu 26.04 (Arm64), and pack and publish on Ubuntu 26.04 (x64).
+  once, on Ubuntu Arm64. The other builds also run F# scripts from `docs/`. The [full checks](.github/workflows/full.yml)
+  add the tests that need a SQL Server and the packages of every family. They run each night and before a release.
 
 ## Design proposals
 
@@ -79,7 +79,8 @@ To check one family, substitute its solution filter in both commands, for exampl
 
 The deployment tests in `sql/` that need a SQL Server are skipped unless `AXIOTYPIC_SQL_TESTS_CONNECTION` holds a
 connection string. Use a local server and a login that may create databases. The tests also need `sqlpackage` on the
-path. They create databases whose names start with `axiotypic-sql-test-` and drop each one.
+path. They create databases whose names start with `axiotypic-sql-test-` and drop each one. The
+[SQL Server workflow](.github/workflows/sql-server.yml) runs them all, and shows how to start a server in a container.
 
 ### Public API baselines
 
@@ -216,10 +217,11 @@ To release, follow [publish a release](docs/versioning.md#publish-a-release):
 2. Tag the merge commit `v<version>` and push the tag.
 
 `publish.yml` checks that the tag is on `main`, matches the version, advances past every earlier release and has
-no unshipped API changes. It builds and tests the whole solution and packs every package. It
-[validates the packages](#validate-packages) of each family that has a package contract. It then pushes every package to
-feedz.io in dependency order and creates a GitHub release. A manual run from `main` rehearses all of this without
-pushing.
+no unshipped API changes. It runs the [full checks](.github/workflows/full.yml), which also
+[validate the packages](#validate-packages) of each family that has a package contract, and the
+[long calibration](docs/numerical-validation.md#what-the-committed-check-does). When everything passes, it pushes every
+package to feedz.io in dependency order and creates a GitHub release. A manual run from `main` rehearses all of this
+without pushing.
 
 ## Rules
 
