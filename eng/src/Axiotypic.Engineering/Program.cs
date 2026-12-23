@@ -9,8 +9,11 @@ const string usage = """
     Checks and publishes the packages of this repository. Run it from a checkout.
 
     check-packages <family> [--offline]    Check a family's packages and their consumers.
-    select-families [--since <commit>]     Print the families to check, as a JSON list. With a commit, print only those
-                                           that the changes from it to HEAD can affect.
+    check-trimming <family> [--offline]    Publish a family's trimmedConsumers as ordinary, trimmed and Native AOT
+                                           programs. Run each one and compare what they print.
+    select-families [--since <commit>]     Print the families to check, as a JSON list, then those with
+                                           trimmedConsumers. With a commit, print only those that the changes from it to
+                                           HEAD can affect.
     ship-api                               Record the unshipped API changes of every published library as shipped.
     check-version [--tag <tag>]            Check that the checkout can be released, and print its version.
     check-release <directory> <version>    Check a release's packages and compare them with the feed.
@@ -32,6 +35,12 @@ try
             break;
         case ["check-packages", var family, "--offline"]:
             FamilyValidation.Run(checkout, family, isOffline: true);
+            break;
+        case ["check-trimming", var family]:
+            CheckTrimming(checkout, family, isOffline: false);
+            break;
+        case ["check-trimming", var family, "--offline"]:
+            CheckTrimming(checkout, family, isOffline: true);
             break;
         case ["select-families"]:
             SelectFamilies(checkout, since: null);
@@ -71,6 +80,13 @@ catch (CheckFailedException exception)
     return 1;
 }
 
+static void CheckTrimming(Checkout checkout, string family, bool isOffline)
+{
+    var summary = PublishedForms.Summarize(family, FamilyValidation.RunTrimmed(checkout, family, isOffline));
+    Console.WriteLine(summary);
+    AppendTo("GITHUB_STEP_SUMMARY", summary);
+}
+
 static void SelectFamilies(Checkout checkout, string? since)
 {
     var families = PackageFamilies.List(checkout);
@@ -91,9 +107,15 @@ static void SelectFamilies(Checkout checkout, string? since)
             checkout, paths.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
 
+    WriteFamilies("families", families);
+    WriteFamilies("trimmed-families", PackageFamilies.SelectTrimmed(checkout, families));
+}
+
+static void WriteFamilies(string name, IEnumerable<string> families)
+{
     var json = $"[{string.Join(',', families.Select(family => $"\"{JsonEncodedText.Encode(family)}\""))}]";
     Console.WriteLine(json);
-    WriteOutput("families", json);
+    WriteOutput(name, json);
 }
 
 static void CheckVersion(Checkout checkout, string? tag)
@@ -138,8 +160,14 @@ void Release(Checkout checkout, string directory, string version, bool publish)
 // Passes a value to later steps of a GitHub Actions job.
 static void WriteOutput(string name, string value)
 {
-    if (Environment.GetEnvironmentVariable("GITHUB_OUTPUT") is { Length: > 0 } file)
+    AppendTo("GITHUB_OUTPUT", $"{name}={value}");
+}
+
+// GitHub Actions names a file in a variable for each kind of result. The variable is not set elsewhere.
+static void AppendTo(string variable, string text)
+{
+    if (Environment.GetEnvironmentVariable(variable) is { Length: > 0 } file)
     {
-        File.AppendAllLines(file, [$"{name}={value}"]);
+        File.AppendAllLines(file, [text]);
     }
 }

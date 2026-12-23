@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Typography.Fonts</RootNamespace>
+    <Description>The DejaVu Sans font, for text when the caller has no font to supply.</Description>
+    <!-- Hold the first release until Typography, Drawing and Plot can ship together. See docs/plotting-implementation-plan.md. -->
+    <IsPackable>false</IsPackable>
+    <RequireDocumentation>true</RequireDocumentation>
+    <!-- The font has its own license, and NuGet.org accepts no expression for it. The file holds both licenses. The
+         release check accepts only its exact text. See ReleasePackages.cs. -->
+    <PackageLicenseExpression />
+    <PackageLicenseFile>LICENSE.txt</PackageLicenseFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The license asks for another name if the font changes, so keep this an exact copy of the published file. -->
+    <EmbeddedResource Include="DejaVuSans.ttf" LogicalName="DejaVuSans.ttf" />
+    <None Update="LICENSE.txt" Pack="true" PackagePath="/" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Axiotypic.Typography/Axiotypic.Typography.csproj" />
+  </ItemGroup>
+</Project>
