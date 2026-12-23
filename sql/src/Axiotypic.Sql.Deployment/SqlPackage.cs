@@ -171,9 +171,9 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
     /// </summary>
     internal static string Explain(string output)
     {
-        // The time comes from another stream, so it can be anywhere, even between an error and its script.
+        // Progress comes from another stream, so it can be anywhere, even between an error and its script.
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(line => !line.StartsWith("Time elapsed ", StringComparison.Ordinal))
+            .Where(line => !ProgressLine().IsMatch(line))
             .ToList();
         // Each with the lines that follow it, because the text of an error can have several.
         var messages = new List<string>();
@@ -182,6 +182,7 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
         {
             if (MessageStart().IsMatch(line))
             {
+                // SQL72045 gives the script, and no reason.
                 inMessage = !line.StartsWith("Error SQL72045:", StringComparison.Ordinal);
                 if (inMessage)
                 {
@@ -194,7 +195,7 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
             }
         }
 
-        var errors = messages.Where(message => ErrorStart().IsMatch(message)).ToList();
+        var errors = messages.Where(message => message.StartsWith("Error ", StringComparison.Ordinal)).ToList();
         // Without one, such as when it cannot sign in, sqlpackage gives the reason last.
         var chosen = errors.Count > 0
             ? errors.Concat(messages.Where(message => message.StartsWith("Warning ", StringComparison.Ordinal))).Take(3)
@@ -298,9 +299,12 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
         return $"\"{trimmed.Replace("\"", "\\\"\"", StringComparison.Ordinal)}\"{trailingBackslashes}";
     }
 
-    [GeneratedRegex(@"^(?:\*\*\*|(?:Error|Warning) SQL\d+:|Msg \d+,)", RegexOptions.CultureInvariant)]
-    private static partial Regex MessageStart();
+    [GeneratedRegex(
+        @"^(?:Time elapsed \d|An error occurred while the batch was being executed\.$|(?:Initializing deployment|Analyzing deployment plan|Updating database) \((?:Start|Complete|Failed)\)$)",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex ProgressLine();
 
-    [GeneratedRegex(@"^(?:\*\*\* )?(?:Error SQL\d+:|Msg \d+,)", RegexOptions.CultureInvariant)]
-    private static partial Regex ErrorStart();
+    // A script's PRINT can write "Msg 1," or "***" at the start of a line, so neither starts a message.
+    [GeneratedRegex(@"^(?:Error|Warning) SQL\d+:", RegexOptions.CultureInvariant)]
+    private static partial Regex MessageStart();
 }

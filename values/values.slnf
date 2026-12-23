@@ -5,11 +5,10 @@
       "values/src/Axiotypic.Values.Abstractions/Axiotypic.Values.Abstractions.csproj",
       "values/src/Axiotypic.Values.FSharp/Axiotypic.Values.FSharp.fsproj",
       "values/src/Axiotypic.Values.Generators/Axiotypic.Values.Generators.csproj",
-      "values/src/Axiotypic.Values.Primitives/Axiotypic.Values.Primitives.csproj",
+      "core/src/Axiotypic.Core/Axiotypic.Core.csproj",
       "values/src/Axiotypic.Values/Axiotypic.Values.csproj",
       "values/test/Axiotypic.Values.FSharp.Tests/Axiotypic.Values.FSharp.Tests.fsproj",
       "values/test/Axiotypic.Values.Generators.Tests/Axiotypic.Values.Generators.Tests.csproj",
-      "values/test/Axiotypic.Values.Primitives.Tests/Axiotypic.Values.Primitives.Tests.csproj",
       "values/test/Axiotypic.Values.TestValues/Axiotypic.Values.TestValues.csproj",
       "values/test/Axiotypic.Values.Tests/Axiotypic.Values.Tests.csproj"
     ]

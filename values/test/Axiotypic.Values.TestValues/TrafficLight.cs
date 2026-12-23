@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Values.Primitives;
 
 namespace Axiotypic.Values.TestValues;
 

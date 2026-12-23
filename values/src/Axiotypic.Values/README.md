@@ -19,7 +19,7 @@ address, check that the result differs from `EmailAddress.Empty`.
 
 To define your own wrapper, add `Axiotypic.Values.Generators` as an analyzer.
 This package supplies the runtime converters and references `Axiotypic.Values.Abstractions`
-and `Axiotypic.Values.Primitives`.
+and `Axiotypic.Core`.
 
 ## Decimal quantities
 

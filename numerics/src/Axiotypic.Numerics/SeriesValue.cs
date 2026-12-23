@@ -38,6 +38,9 @@ public readonly struct SeriesValue
     /// </summary>
     private static readonly object s_naSentinel = new();
 
+    /// <summary>The label rendered for a null <see cref="string"/>, which is a value and not NA.</summary>
+    internal const string NullLabel = "NULL";
+
     private readonly ulong _bits;
     private readonly object? _ref;
     private readonly SeriesDataType _kind;
@@ -1037,7 +1040,7 @@ public readonly struct SeriesValue
     /// Returns the value's invariant string representation. Numeric and date types
     /// format with <see cref="CultureInfo.InvariantCulture"/>; NA-aware numeric and
     /// date types render as <see cref="NaValue.NaValueLabel"/> when the value is Na;
-    /// strings round-trip as themselves with <see cref="NaValue.NullValueLabel"/>
+    /// strings round-trip as themselves with <c>NULL</c>
     /// for a null <see cref="SeriesDataType.String"/>.
     /// </summary>
     public override string ToString()
@@ -1059,7 +1062,7 @@ public readonly struct SeriesValue
             SeriesDataType.Decimal => ToDecimal().ToString(CultureInfo.InvariantCulture),
             SeriesDataType.UInt128 => ToUInt128().ToString(CultureInfo.InvariantCulture),
             SeriesDataType.Int8 => ToInt8().ToString(CultureInfo.InvariantCulture),
-            SeriesDataType.String => _ref?.ToString() ?? NaValue.NullValueLabel,
+            SeriesDataType.String => _ref?.ToString() ?? NullLabel,
             SeriesDataType.UInt16 => ToUInt16().ToString(CultureInfo.InvariantCulture),
             SeriesDataType.UInt32 => ToUInt32().ToString(CultureInfo.InvariantCulture),
             SeriesDataType.UInt64 => ToUInt64().ToString(CultureInfo.InvariantCulture),
@@ -1073,7 +1076,7 @@ public readonly struct SeriesValue
             SeriesDataType.NaDateTime => ToNaDateTime().IsNa
                 ? NaValue.NaValueLabel
                 : ToNaDateTime().Value.ToString(CultureInfo.InvariantCulture),
-            SeriesDataType.NaDateTime64 => ToNaDateTime64().ToString("G", CultureInfo.InvariantCulture),
+            SeriesDataType.NaDateTime64 => ToNaDateTime64().ToString(null, CultureInfo.InvariantCulture),
             SeriesDataType.NaDateTimeOffset => ToNaDateTimeOffset().IsNa
                 ? NaValue.NaValueLabel
                 : ToNaDateTimeOffset().Value.ToString(CultureInfo.InvariantCulture),

@@ -31,7 +31,7 @@ public class NaScalarsNaIntNumberTests
         Assert.Equal(T.MaxValue - T.One, (T)NaScalarsMath.MaxValue<NaInt<T>>());
         Assert.Equal(T.MinValue, (T)NaScalarsMath.MinValue<NaInt<T>>());
         Assert.True(NaScalarsMath.Na<NaInt<T>, T>().IsNa);
-        Assert.Equal(one, (T)NaScalarsMath.FromValue<NaInt<T>, T>(one));
+        Assert.Equal(one, (T)NaScalarsConvert.FromValue<NaInt<T>, T>(one));
         Assert.Equal(one, NaScalarsMath.ValueOf<NaInt<T>, T>(one));
         Assert.Equal(NaScalarsMath.GetByteCount(one), NaScalarsMath.GetByteCount<NaInt<T>>(one));
         Assert.Equal(NaScalarsMath.GetByteCount(one), NaScalarsMath.GetByteCount(NaInt<T>.Na));
@@ -330,6 +330,19 @@ public class NaScalarsNaIntNumberTests
         Assert.True(NaScalarsMath.TryWriteLittleEndian(NaInt<long>.Na, buffer, out _));
         Assert.True(NaScalarsMath.TryReadLittleEndian<NaInt<long>>(buffer, isUnsigned: false, out var fromLittle));
         Assert.True(fromLittle.IsNa);
+    }
+
+    [Fact]
+    public void NaInt_OverDateTime64_ReadsAndWritesIso8601()
+    {
+        const string Text = "2026-01-02T03:04:05.678Z";
+        NaInt<DateTime64> value = new DateTime64(1767323045678);
+
+        Assert.Equal(Text, value.ToString());
+        Assert.Equal(value, NaInt<DateTime64>.Parse(Text, null));
+        Assert.Equal(NaValue.NaValueLabel, NaInt<DateTime64>.Na.ToString());
+        Assert.True(NaInt<DateTime64>.Parse(NaValue.NaValueLabel, null).IsNa);
+        Assert.False(NaInt<DateTime64>.TryParse(DateTime64.MaxValue.ToString(), null, out _));
     }
 
     [Fact]

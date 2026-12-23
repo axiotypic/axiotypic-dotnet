@@ -9,9 +9,8 @@ using Axiotypic.Globalization;
 using Axiotypic.Globalization.Text.Json;
 using Axiotypic.Notifications;
 using Axiotypic.Notifications.Text.Json.Serialization;
+using Axiotypic.Text.Json.Serialization;
 using Axiotypic.Values;
-using Axiotypic.Values.Primitives;
-using Axiotypic.Values.Primitives.Text.Json.Serialization;
 using Axiotypic.Values.Text.Json.Serialization;
 using Microsoft.OpenApi;
 

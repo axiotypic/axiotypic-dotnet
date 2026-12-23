@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers;
-using Axiotypic.Values.Primitives;
 using Axiotypic.Values.Runtime.InteropServices;
 
 namespace Axiotypic.Values;
