@@ -124,6 +124,61 @@ for (var i = 0; i < args.Length; i++)
             var inTerminal = await new ProcessRunner().RunInTerminalAsync(look).ConfigureAwait(false);
             WriteLine(output, $"{Path.Exists($"/proc/self/fd/{value}")} {captured.ExitCode is 0} {inTerminal.ExitCode is 0}");
             break;
+        // Stops a run while this program can open no more files, and gives them back a little later. The value is a script
+        // for bash, which is stopped when it writes a line. Without one, a program in the terminal is stopped at once.
+        case "stop-with-no-files":
+            // .NET needs files to load its parts and to start threads, and ends this program if there are none. So stop a run
+            // and start the threads of the pool while there still are.
+            try
+            {
+                await new ProcessRunner().RunAsync(new ProcessCommand("sleep", ["30"]) { Timeout = TimeSpan.FromMilliseconds(50) }).ConfigureAwait(false);
+            }
+            catch (ProcessTimeoutException)
+            {
+            }
+
+            await Task.WhenAll(Enumerable.Range(0, Environment.ProcessorCount).Select(_ => Task.Run(() => Thread.Sleep(50)))).ConfigureAwait(false);
+            using (var cancellation = new CancellationTokenSource())
+            {
+                List<FileStream> taken = [];
+                void Stop()
+                {
+                    TakeFiles(taken);
+                    _ = Task.Delay(300).ContinueWith(_ => taken.ForEach(file => file.Dispose()), TaskScheduler.Default);
+                    cancellation.Cancel();
+                }
+
+                try
+                {
+                    if (value.Length is 0)
+                    {
+                        var run = new ProcessRunner().RunInTerminalAsync(new ProcessCommand("sleep", ["30"]), cancellation.Token);
+                        Stop();
+                        await run.ConfigureAwait(false);
+                    }
+
+                    await new ProcessRunner().RunAsync(
+                        new ProcessCommand("bash", ["-c", value])
+                        {
+                            OnLine = line =>
+                            {
+                                WriteLine(output, line.Content);
+                                Stop();
+                            },
+                        },
+                        cancellation.Token).ConfigureAwait(false);
+                }
+                catch (IOException exception)
+                {
+                    WriteLine(output, exception.Message);
+                }
+                catch (ProcessCanceledException exception)
+                {
+                    WriteLine(output, $"exit code {exception.Result.ExitCode}, {(exception.Result.IsStopIncomplete ? "incomplete" : "complete")}");
+                }
+            }
+
+            break;
         case "run-in-terminal":
             return (await new ProcessRunner().RunInTerminalAsync(new ProcessCommand(Environment.ProcessPath!, rest)).ConfigureAwait(false)).ExitCode;
         case "exit":
@@ -135,6 +190,21 @@ for (var i = 0; i < args.Length; i++)
 }
 
 return 0;
+
+static void TakeFiles(List<FileStream> files)
+{
+    try
+    {
+        while (true)
+        {
+            files.Add(File.OpenRead("/dev/null"));
+        }
+    }
+    catch (IOException)
+    {
+        // That was the last one.
+    }
+}
 
 // Console would write in the console's code page on Windows.
 static void WriteLine(Stream stream, string text) => stream.Write(Encoding.UTF8.GetBytes(text + Environment.NewLine));

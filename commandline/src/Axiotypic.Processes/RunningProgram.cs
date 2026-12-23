@@ -221,5 +221,23 @@ internal sealed class RunningProgram : IDisposable
             // Something in the tree belongs to another user, for example.
             return false;
         }
+        catch (IOException)
+        {
+            // To find the tree, .NET opens files, and this program can have too many open. To stop the program alone needs none.
+            KillAlone();
+            return false;
+        }
+    }
+
+    private void KillAlone()
+    {
+        try
+        {
+            Process.Kill();
+        }
+        catch (Win32Exception)
+        {
+            // It belongs to another user.
+        }
     }
 }

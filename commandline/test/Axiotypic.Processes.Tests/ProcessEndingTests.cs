@@ -235,6 +235,23 @@ public sealed class ProcessEndingTests
     }
 
     [Theory]
+    // The shell has ended, and only a look through /proc finds what it left in a process group of its own.
+    [InlineData("set -m; sh -c 'sleep 1; echo id $$; exec sleep 30' & exit 3", "exit code 3, complete")]
+    // The shell is running, and the look through its process tree fails. So the run cannot know that this was all.
+    [InlineData("set -m; sleep 30 & echo id $!; wait", "exit code 137, incomplete")]
+    // The same, in the terminal.
+    [InlineData("", "exit code 137, incomplete")]
+    public async Task A_stop_that_cannot_open_a_file_stops_what_the_program_started(string script, string expected)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows processes as files.");
+
+        var result = await RunAsync(new ProcessCommand("/bin/sh", ["-c", "ulimit -n 200; exec \"$0\" \"$1\"", TestProgram.FullPath, $"stop-with-no-files:{script}"]));
+
+        Assert.Equal(expected, result.Lines[^1].Content);
+        await TestProgram.AssertEndedAsync(TestProgram.Ids(result));
+    }
+
+    [Theory]
     [InlineData("41 (sleep) S 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5", true)]
     // The name can look like the end of itself.
     [InlineData("41 (a) Z 1 1 1) S 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5", true)]

@@ -35,7 +35,7 @@ internal sealed partial class UnixSession
 
     /// <summary>Kills what is left in the session.</summary>
     /// <param name="hasProgramEnded">Whether the program that the session was made for has ended, and .NET has collected it.</param>
-    /// <returns>Whether there was anything.</returns>
+    /// <returns>Whether there was anything, or this program could not look.</returns>
     public bool Kill(bool hasProgramEnded)
     {
         // The system gives the number of a session to no new process while anything is left in it. So a process that has
@@ -46,11 +46,24 @@ internal sealed partial class UnixSession
         }
 
         // The program leads both the session and its first process group. A negative number means the whole group.
-        var isGroupLeft = Kill(-_id, KillSignal) is 0 || Marshal.GetLastPInvokeError() is not NoSuchProcess;
+        var isGroupLeft = IsThere(-_id, KillSignal);
 
         // A shell gives each of its jobs a group of its own, so look for the rest of the session too. Without /proc, Linux
         // does not show it.
-        return OperatingSystem.IsLinux() && !Directory.Exists("/proc/self") ? isGroupLeft : KillMembers(hasProgramEnded, OperatingSystem.IsLinux());
+        if (OperatingSystem.IsLinux() && !Directory.Exists("/proc/self"))
+        {
+            return isGroupLeft;
+        }
+
+        try
+        {
+            return KillMembers(hasProgramEnded, OperatingSystem.IsLinux());
+        }
+        catch (IOException)
+        {
+            // A look through /proc opens files, and this program can have too many open. It may have fewer next time.
+            return true;
+        }
     }
 
     /// <summary>Kills each process in the session, whatever its group.</summary>
@@ -59,8 +72,13 @@ internal sealed partial class UnixSession
     /// <returns>Whether there was any.</returns>
     internal bool KillMembers(bool hasProgramEnded, bool isLinux)
     {
-        var members = ProcessIds(isLinux).Where(id => isLinux ? KillOnLinux(id, hasProgramEnded) : KillElsewhere(id, hasProgramEnded)).ToList();
-        return members.Count > 0;
+        var hasAny = false;
+        foreach (var id in ProcessIds(isLinux))
+        {
+            hasAny |= isLinux ? KillOnLinux(id, hasProgramEnded) : KillElsewhere(id, hasProgramEnded);
+        }
+
+        return hasAny;
     }
 
     /// <summary>Whether the text of a /proc/[id]/stat is of a process that is in a session and still running.</summary>
@@ -93,7 +111,7 @@ internal sealed partial class UnixSession
         {
             using (process)
             {
-                // macOS lists the kernel as 0, which the calls below take for this program.
+                // macOS lists the kernel as 0. The calls below take that for this program, or for all of its group.
                 if (process.Id > 0)
                 {
                     ids.Add(process.Id);
@@ -128,7 +146,7 @@ internal sealed partial class UnixSession
         return true;
     }
 
-    // macOS has no such handle, so nothing comes between the look at the session and the signal. Its getsid does not find a
+    // macOS has no such handle, so the signal follows at once after the look at the session. Its getsid does not find a
     // process that has ended, even if the parent has not collected it.
     private bool KillElsewhere(int id, bool hasProgramEnded)
     {
@@ -141,7 +159,10 @@ internal sealed partial class UnixSession
         return true;
     }
 
-    private bool IsNumberInUse() => Kill(_id, NoSignal) is 0 || Marshal.GetLastPInvokeError() is not NoSuchProcess;
+    private bool IsNumberInUse() => IsThere(_id, NoSignal);
+
+    /// <summary>Sends a signal, and says whether there is such a process or, for a negative number, such a group.</summary>
+    private static bool IsThere(int id, int signal) => Kill(id, signal) is 0 || Marshal.GetLastPInvokeError() is not NoSuchProcess;
 
     /// <summary>Whether a process is running and in the session, from /proc.</summary>
     private bool IsMember(int id)
@@ -150,9 +171,10 @@ internal sealed partial class UnixSession
         {
             return IsRunningIn(_id, File.ReadAllText($"/proc/{id}/stat"));
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException || exception.HResult is NoSuchProcess)
         {
-            // It has ended since.
+            // It has ended since, or it is not for this program to see. The last is the system's own number, which .NET
+            // passes on when the process ends between the opening and the reading.
             return false;
         }
     }
