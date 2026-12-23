@@ -9,19 +9,17 @@ using Axiotypic.Globalization.Text.Json;
 namespace Axiotypic.Globalization;
 
 /// <summary>
-/// A monetary value.
+/// An amount in a currency.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Use <see cref="Zero"/> for a no-currency zero and <see cref="IsDefault"/> to detect
-/// uninitialized values. <c>default(Money)</c> has an uninitialized <see cref="CurrencyCode"/>
-/// (three NUL bytes), so it differs from <see cref="Zero"/>, whose currency is
-/// <see cref="CurrencyCode.NoCurrency"/> (ISO 4217 "XXX"). The default value cannot be
-/// serialized or stored where a valid currency code is required.
+/// The amount is a <see cref="decimal"/>, which holds 28 or 29 significant digits. Arithmetic and parsing round to that
+/// if they must. Only the members that say so round further.
 /// </para>
 /// <para>
-/// <c>default</c> is reserved as the failure sentinel for <see cref="TryParse(string?, IFormatProvider?, out Money)"/>
-/// and similar parsing methods.
+/// <see cref="Zero"/> has the ISO 4217 code for no currency, XXX. The default value has no code at all, so the two are
+/// not equal, and <see cref="IsDefault"/> tells them apart. The default value formats as empty text, which cannot be
+/// parsed, but the JSON converters write it and read it back.
 /// </para>
 /// </remarks>
 [StructLayout(LayoutKind.Sequential)]
@@ -47,9 +45,7 @@ public readonly struct Money
     private const int MaxStandardFormatLength = 10;
 
     /// <summary>
-    /// A zero, no-currency <see cref="Money"/> value with <see cref="CurrencyCode.NoCurrency"/>
-    /// (ISO 4217 "XXX"). This is <em>not</em> the same as <c>default(Money)</c>, which has an
-    /// uninitialized <see cref="CurrencyCode"/>; see <see cref="IsDefault"/>.
+    /// Zero with no currency, whose code is <see cref="CurrencyCode.NoCurrency"/>. This is not the default value.
     /// </summary>
     public static readonly Money Zero = new(decimal.Zero, CurrencyCode.NoCurrency);
 
@@ -61,49 +57,48 @@ public readonly struct Money
         NumberStyles.AllowLeadingWhite |
         NumberStyles.AllowTrailingWhite;
 
-    /// <summary>Initializes a no-currency <see cref="Money"/> with the specified amount.</summary>
+    /// <summary>Initializes an amount with no currency.</summary>
     public Money(decimal amount) : this(amount, CurrencyCode.NoCurrency)
     {
     }
 
-    /// <summary>Initializes a no-currency <see cref="Money"/>, rounding to the specified number of decimals.</summary>
+    /// <summary>
+    /// Initializes an amount with no currency, rounded to a number of decimal places, with midpoints to the even digit.
+    /// </summary>
     public Money(decimal amount, byte decimals) : this(amount, CurrencyCode.NoCurrency, decimals)
     {
     }
 
-    /// <summary>Initializes a no-currency <see cref="Money"/>, rounding using the specified mode.</summary>
+    /// <summary>Initializes an amount with no currency, rounded to a number of decimal places.</summary>
     public Money(decimal amount, byte decimals, MidpointRounding mode) : this(amount, CurrencyCode.NoCurrency, decimals, mode)
     {
     }
 
-    /// <summary>Initializes a <see cref="Money"/> with the specified amount and <paramref name="currencyCode"/>.</summary>
-    /// <remarks>
-    /// The parameter name <c>currencyCode</c> matches the public <see cref="CurrencyCode"/>
-    /// property so that a persistence mapping can bind both stored values.
-    /// </remarks>
+    /// <summary>Initializes an amount in a currency.</summary>
+    /// <remarks>The parameters have the names of the properties, so that EF Core can use this constructor.</remarks>
     public Money(decimal amount, CurrencyCode currencyCode)
     {
         Amount = amount;
         CurrencyCode = currencyCode;
     }
 
-    /// <summary>Initializes a <see cref="Money"/> with the specified amount, currency and rounding to the specified decimals.</summary>
+    /// <summary>
+    /// Initializes an amount in a currency, rounded to a number of decimal places, with midpoints to the even digit.
+    /// </summary>
     public Money(decimal amount, CurrencyCode currencyCode, byte decimals)
     {
         Amount = Math.Round(amount, decimals);
         CurrencyCode = currencyCode;
     }
 
-    /// <summary>Initializes a <see cref="Money"/> with the specified amount, currency and rounding mode.</summary>
+    /// <summary>Initializes an amount in a currency, rounded to a number of decimal places.</summary>
     public Money(decimal amount, CurrencyCode currencyCode, byte decimals, MidpointRounding mode)
     {
         Amount = Math.Round(amount, decimals, mode);
         CurrencyCode = currencyCode;
     }
 
-    /// <summary>
-    /// Initializes a <see cref="Money"/> from a number of minor units, such as cents.
-    /// </summary>
+    /// <summary>Initializes an amount from a number of minor units, such as cents.</summary>
     /// <param name="units">The amount in minor units.</param>
     /// <param name="decimals">The number of decimal digits in the minor unit, such as 2 for cents.</param>
     /// <param name="currencyCode">The currency.</param>
@@ -119,136 +114,100 @@ public readonly struct Money
         CurrencyCode = currencyCode;
     }
 
-    /// <summary>Gets the monetary amount.</summary>
+    /// <summary>Gets the amount.</summary>
     public decimal Amount { get; }
 
-    /// <summary>
-    /// Gets the <see cref="CurrencyInfo" /> of the current value.
-    /// </summary>
+    /// <summary>Gets the numeric code, decimal digits and symbol of the currency.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// There are none, because ISO 4217 gives the code no minor unit or this is the default value.
+    /// </exception>
     public CurrencyInfo GetCurrencyInfo()
     {
         return CurrencyInfo.GetInfo(CurrencyCode);
     }
 
-    /// <summary>
-    /// Gets the <see cref="CurrencyCode" /> of the current value.
-    /// </summary>
+    /// <summary>Gets the currency.</summary>
     public CurrencyCode CurrencyCode { get; }
 
     /// <summary>
-    /// Gets a value indicating whether this <see cref="Money"/> is in its bitwise-default
-    /// state (zero amount with an uninitialized <see cref="CurrencyCode"/>). This is the
-    /// state produced by <c>default(Money)</c>, <c>new Money()</c>, or by failed
-    /// <see cref="TryParse(string?, IFormatProvider?, out Money)"/> calls. Distinct from
-    /// <see cref="Zero"/>, which has <see cref="CurrencyCode.NoCurrency"/> ("XXX").
+    /// Gets whether this is the default value: zero, with no currency code. It is what a parse that fails returns.
     /// </summary>
     public bool IsDefault => Amount == decimal.Zero && CurrencyCode == default;
 
-    /// <summary>Adds two <see cref="Money"/> values with matching currencies.</summary>
+    /// <summary>Adds two amounts in the same currency.</summary>
+    /// <exception cref="CurrencyMismatchException">The currencies are different.</exception>
     public static Money Add(in Money left, in Money right)
     {
         EnsureCurrenciesMatch(left.CurrencyCode, right.CurrencyCode);
         return new Money(decimal.Add(left.Amount, right.Amount), left.CurrencyCode);
     }
 
-    /// <summary>Adds <paramref name="amount"/> to <paramref name="money"/>.</summary>
+    /// <summary>Adds a number to an amount and keeps its currency.</summary>
     public static Money Add(in Money money, decimal amount)
     {
         return new(decimal.Add(money.Amount, amount), money.CurrencyCode);
     }
 
-    /// <summary>Adds a decimal <paramref name="amount"/> to <paramref name="money"/>.</summary>
+    /// <inheritdoc cref="Add(in Money, decimal)"/>
     public static Money operator +(Money money, decimal amount)
     {
         return Add(money, amount);
     }
 
-    /// <summary>
-    /// Divides a <see cref="Money"/> value by a specified amount.
-    /// </summary>
-    /// <param name="dividend">A <see cref="Money"/> value (the dividend).</param>
-    /// <param name="divisor">A <see cref="decimal"/> value (the divisor).</param>
-    /// <returns>The quotient.</returns>
+    /// <summary>Divides an amount by a number and keeps its currency.</summary>
+    /// <exception cref="DivideByZeroException"><paramref name="divisor"/> is zero.</exception>
     public static Money Divide(in Money dividend, decimal divisor)
     {
         return new(decimal.Divide(dividend.Amount, divisor), dividend.CurrencyCode);
     }
 
-    /// <summary>
-    /// Divides a <see cref="Money"/> value by a specified amount.
-    /// </summary>
-    /// <param name="dividend">A <see cref="Money"/> value (the dividend).</param>
-    /// <param name="divisor">A <see cref="decimal"/> value (the divisor).</param>
+    /// <inheritdoc cref="Divide"/>
     public static Money operator /(Money dividend, decimal divisor)
     {
         return Divide(dividend, divisor);
     }
 
-    /// <summary>
-    /// Multiplies a <see cref="Money"/> value by a specified amount.
-    /// </summary>
-    /// <param name="money">A <see cref="Money"/> value.</param>
-    /// <param name="multiplier">A <see cref="decimal"/> multiplier.</param>
-    /// <returns>
-    /// A <see cref="Money"/> value with an amount equal to the amount of the
-    /// <paramref name="money" /> multiplied by <paramref name="multiplier" /> with the same
-    /// currency unit as <paramref name="money" />.
-    /// </returns>
+    /// <summary>Multiplies an amount by a number and keeps its currency.</summary>
     public static Money Multiply(in Money money, decimal multiplier)
     {
         return new(decimal.Multiply(money.Amount, multiplier), money.CurrencyCode);
     }
 
-    /// <summary>
-    /// Multiplies a <see cref="Money"/> value by a specified amount.
-    /// </summary>
-    /// <param name="money">A <see cref="Money"/> value.</param>
-    /// <param name="multiplier">A <see cref="decimal"/> multiplier.</param>
-    /// <returns>
-    ///     A <see cref="Money"/> value with an amount equal to the amount of the
-    ///     <paramref name="money" /> multiplied by <paramref name="multiplier" /> with the same
-    ///     currency unit as
-    ///     <paramref name="money" />.
-    /// </returns>
+    /// <inheritdoc cref="Multiply"/>
     public static Money operator *(Money money, decimal multiplier)
     {
         return Multiply(money, multiplier);
     }
 
-    /// <summary>Subtracts <paramref name="right"/> from <paramref name="left"/> with matching currencies.</summary>
+    /// <summary>Subtracts <paramref name="right"/> from <paramref name="left"/>, which has the same currency.</summary>
+    /// <exception cref="CurrencyMismatchException">The currencies are different.</exception>
     public static Money Subtract(in Money left, in Money right)
     {
         EnsureCurrenciesMatch(left.CurrencyCode, right.CurrencyCode);
         return Subtract(in left, right.Amount);
     }
 
-    /// <summary>Subtracts a decimal <paramref name="amount"/> from <paramref name="money"/>.</summary>
+    /// <summary>Subtracts a number from an amount and keeps its currency.</summary>
     public static Money Subtract(in Money money, decimal amount)
     {
         return new(decimal.Subtract(money.Amount, amount), money.CurrencyCode);
     }
 
-    /// <summary>
-    /// Subtracts a specified amount from a <see cref="Money"/> value.
-    /// </summary>
+    /// <inheritdoc cref="Subtract(in Money, decimal)"/>
     public static Money operator -(Money money, decimal amount)
     {
         return Subtract(money, amount);
     }
 
     /// <summary>
-    /// Compares two <see cref="Money"/> values. Both operands must share the same currency
-    /// — comparison across currencies is not defined and throws.
+    /// Compares two amounts in the same currency.
     /// </summary>
-    /// <param name="left">The first value to compare.</param>
-    /// <param name="right">The second value to compare.</param>
     /// <returns>
-    /// A signed number indicating the relative values of the two amounts:
-    /// negative if <paramref name="left"/> is less, zero if equal, positive if greater.
+    /// Less than zero if <paramref name="left"/> is less, zero if the amounts are equal, and more than zero if
+    /// <paramref name="left"/> is more.
     /// </returns>
     /// <exception cref="CurrencyMismatchException">
-    /// <paramref name="left"/> and <paramref name="right"/> have different currencies.
-    /// Use <see cref="TryCompare"/> for a non-throwing alternative.
+    /// The currencies are different. <see cref="TryCompare"/> returns <see langword="false"/> instead.
     /// </exception>
     public static int Compare(in Money left, in Money right)
     {
@@ -257,19 +216,15 @@ public readonly struct Money
     }
 
     /// <summary>
-    /// Attempts to compare two <see cref="Money"/> values, returning <see langword="false"/>
-    /// if their currencies differ rather than throwing.
+    /// Compares two amounts if they have the same currency.
     /// </summary>
-    /// <param name="left">The first value to compare.</param>
-    /// <param name="right">The second value to compare.</param>
+    /// <param name="left">The first amount.</param>
+    /// <param name="right">The second amount.</param>
     /// <param name="result">
-    /// On success, a signed number indicating the relative amounts (negative / zero / positive).
-    /// On failure, <c>0</c>.
+    /// Less than zero if <paramref name="left"/> is less, zero if the amounts are equal, and more than zero if
+    /// <paramref name="left"/> is more. Zero if the currencies are different.
     /// </param>
-    /// <returns>
-    /// <see langword="true"/> if the values share a currency and were compared;
-    /// <see langword="false"/> if the currencies differ.
-    /// </returns>
+    /// <returns>Whether the currencies are the same.</returns>
     public static bool TryCompare(in Money left, in Money right, out int result)
     {
         if (left.CurrencyCode != right.CurrencyCode)
@@ -282,14 +237,9 @@ public readonly struct Money
         return true;
     }
 
-    /// <summary>Compares this value to <paramref name="other"/>.</summary>
-    /// <param name="other">The value to compare against.</param>
-    /// <returns>
-    /// A signed number indicating the relative amounts (negative / zero / positive).
-    /// </returns>
+    /// <summary>Compares this amount with another in the same currency.</summary>
     /// <exception cref="CurrencyMismatchException">
-    /// This value and <paramref name="other"/> have different currencies. Use
-    /// <see cref="TryCompare"/> for a non-throwing alternative.
+    /// The currencies are different. <see cref="TryCompare"/> returns <see langword="false"/> instead.
     /// </exception>
     public int CompareTo(Money other)
     {
@@ -298,9 +248,7 @@ public readonly struct Money
 
     /// <inheritdoc cref="IComparable.CompareTo(object)" />
     /// <exception cref="ArgumentException"><paramref name="obj"/> is not a <see cref="Money"/>.</exception>
-    /// <exception cref="CurrencyMismatchException">
-    /// <paramref name="obj"/> is a <see cref="Money"/> with a different currency from this value.
-    /// </exception>
+    /// <exception cref="CurrencyMismatchException"><paramref name="obj"/> has a different currency.</exception>
     int IComparable.CompareTo(object? obj)
     {
         return obj switch
@@ -317,66 +265,61 @@ public readonly struct Money
         return obj is Money money && Equals(this, money);
     }
 
-    /// <summary>Determines whether this value equals <paramref name="other"/>.</summary>
+    /// <summary>
+    /// Returns whether the amounts and the currencies are the same. The scale does not matter, so 1.5 equals 1.50.
+    /// </summary>
     public bool Equals(Money other)
     {
         return Equals(this, other);
     }
 
-    /// <summary>Determines whether two <see cref="Money"/> values are equal.</summary>
+    /// <inheritdoc cref="Equals(Money)"/>
     public static bool Equals(in Money left, in Money right)
     {
         return decimal.Equals(left.Amount, right.Amount) && left.CurrencyCode == right.CurrencyCode;
     }
 
-    /// <summary>Determines whether two <see cref="Money"/> values are equal.</summary>
+    /// <inheritdoc cref="Equals(Money)"/>
     public static bool operator ==(Money left, Money right)
     {
         return Equals(left, right);
     }
 
-    /// <summary>Determines whether two <see cref="Money"/> values are not equal.</summary>
+    /// <summary>Returns whether the amounts or the currencies are different.</summary>
     public static bool operator !=(Money left, Money right)
     {
         return !Equals(left, right);
     }
 
-    /// <summary>Rounds <paramref name="value"/> to the specified <paramref name="decimals"/> using <paramref name="mode"/>.</summary>
+    /// <summary>Rounds an amount to a number of decimal places.</summary>
     public static Money Round(in Money value, byte decimals, MidpointRounding mode)
     {
         return new(value.Amount, value.CurrencyCode, decimals, mode);
     }
 
-    /// <summary>Rounds <paramref name="value"/> to the specified <paramref name="decimals"/>.</summary>
+    /// <summary>
+    /// Rounds an amount to a number of decimal places, with midpoints to the even digit.
+    /// <see cref="RoundToCurrencyPrecision()"/> rounds them away from zero.
+    /// </summary>
     public static Money Round(in Money value, byte decimals)
     {
         return new(value.Amount, value.CurrencyCode, decimals);
     }
 
     /// <summary>
-    /// Returns a <see cref="Money"/> rounded to the natural decimal precision of its
-    /// <see cref="CurrencyCode"/> using <see cref="MidpointRounding.AwayFromZero"/>.
+    /// Rounds the amount to the decimal digits of its currency, with midpoints away from zero.
     /// </summary>
-    /// <returns>
-    /// The value rounded to <see cref="CurrencyInfo.DecimalDigits"/>, or the unmodified
-    /// value if the <see cref="CurrencyCode"/> has no <see cref="CurrencyInfo"/> registered
-    /// (e.g. <see cref="CurrencyCode.NoCurrency"/> or an uninitialized
-    /// <c>default(CurrencyCode)</c>).
-    /// </returns>
+    /// <returns>The rounded value, or this value if ISO 4217 gives the currency no minor unit.</returns>
     public Money RoundToCurrencyPrecision()
     {
         return RoundToCurrencyPrecision(MidpointRounding.AwayFromZero);
     }
 
     /// <summary>
-    /// Returns a <see cref="Money"/> rounded to the natural decimal precision of its
-    /// <see cref="CurrencyCode"/> using the specified <paramref name="mode"/>.
+    /// Rounds the amount to the decimal digits of its currency.
     /// </summary>
-    /// <param name="mode">The rounding mode applied at currency-precision midpoints.</param>
-    /// <returns>
-    /// The value rounded to <see cref="CurrencyInfo.DecimalDigits"/>, or the unmodified
-    /// value if the <see cref="CurrencyCode"/> has no <see cref="CurrencyInfo"/> registered.
-    /// </returns>
+    /// <param name="mode">How to round a midpoint.</param>
+    /// <returns>The rounded value, or this value if ISO 4217 gives the currency no minor unit.</returns>
     public Money RoundToCurrencyPrecision(MidpointRounding mode)
     {
         return CurrencyCode.TryGetCurrencyInfo() is { } info
@@ -384,19 +327,19 @@ public readonly struct Money
             : this;
     }
 
-    /// <summary>Creates a <see cref="Money"/> denominated in British Pounds.</summary>
+    /// <summary>Creates an amount in British pounds.</summary>
     public static Money BritishPound(decimal amount)
     {
         return new(amount, CurrencyCode.BritishPound);
     }
 
-    /// <summary>Creates a <see cref="Money"/> denominated in Euros.</summary>
+    /// <summary>Creates an amount in euros.</summary>
     public static Money Euro(decimal amount)
     {
         return new(amount, CurrencyCode.Euro);
     }
 
-    /// <summary>Creates a <see cref="Money"/> denominated in US Dollars.</summary>
+    /// <summary>Creates an amount in US dollars.</summary>
     public static Money UsDollar(decimal amount)
     {
         return new(amount, CurrencyCode.UsDollar);
@@ -624,54 +567,52 @@ public readonly struct Money
         }
     }
 
-    /// <summary>Returns whether <paramref name="left"/> is less than <paramref name="right"/>. Both operands must share the same currency.</summary>
-    /// <exception cref="CurrencyMismatchException">
-    /// <paramref name="left"/> and <paramref name="right"/> have different currencies.
-    /// Use <see cref="TryCompare"/> for a non-throwing alternative.
-    /// </exception>
+    /// <summary>Returns whether <paramref name="left"/> is less than <paramref name="right"/>.</summary>
+    /// <inheritdoc cref="Compare" path="/exception"/>
     public static bool operator <(Money left, Money right)
     {
         return left.CompareTo(right) < 0;
     }
 
-    /// <summary>Returns whether <paramref name="left"/> is less than or equal to <paramref name="right"/>. Both operands must share the same currency.</summary>
-    /// <exception cref="CurrencyMismatchException">
-    /// <paramref name="left"/> and <paramref name="right"/> have different currencies.
-    /// Use <see cref="TryCompare"/> for a non-throwing alternative.
-    /// </exception>
+    /// <summary>Returns whether <paramref name="left"/> is less than or equal to <paramref name="right"/>.</summary>
+    /// <inheritdoc cref="Compare" path="/exception"/>
     public static bool operator <=(Money left, Money right)
     {
         return left.CompareTo(right) <= 0;
     }
 
-    /// <summary>Returns whether <paramref name="left"/> is greater than <paramref name="right"/>. Both operands must share the same currency.</summary>
-    /// <exception cref="CurrencyMismatchException">
-    /// <paramref name="left"/> and <paramref name="right"/> have different currencies.
-    /// Use <see cref="TryCompare"/> for a non-throwing alternative.
-    /// </exception>
+    /// <summary>Returns whether <paramref name="left"/> is greater than <paramref name="right"/>.</summary>
+    /// <inheritdoc cref="Compare" path="/exception"/>
     public static bool operator >(Money left, Money right)
     {
         return left.CompareTo(right) > 0;
     }
 
-    /// <summary>Returns whether <paramref name="left"/> is greater than or equal to <paramref name="right"/>. Both operands must share the same currency.</summary>
-    /// <exception cref="CurrencyMismatchException">
-    /// <paramref name="left"/> and <paramref name="right"/> have different currencies.
-    /// Use <see cref="TryCompare"/> for a non-throwing alternative.
-    /// </exception>
+    /// <summary>Returns whether <paramref name="left"/> is greater than or equal to <paramref name="right"/>.</summary>
+    /// <inheritdoc cref="Compare" path="/exception"/>
     public static bool operator >=(Money left, Money right)
     {
         return left.CompareTo(right) >= 0;
     }
 
     /// <summary>
-    /// Parses a <see cref="Money"/> value from the specified string.
+    /// Reads an amount and its currency.
     /// </summary>
-    /// <param name="s">The string to parse.</param>
-    /// <param name="provider">An optional format provider used for the numeric portion.</param>
-    /// <returns>The parsed <see cref="Money"/> value.</returns>
+    /// <param name="s">The text to read.</param>
+    /// <param name="provider">The culture of the amount, or <see langword="null"/> for the current culture.</param>
     /// <exception cref="ArgumentNullException"><paramref name="s"/> is <see langword="null"/>.</exception>
-    /// <exception cref="FormatException">The input is not in the expected format.</exception>
+    /// <exception cref="FormatException"><paramref name="s"/> is not in a form that the remarks describe.</exception>
+    /// <remarks>
+    /// <para>
+    /// The text is a currency code in either case, the symbol of that currency if you want one, and a number, such as
+    /// <c>GBP 1234.50</c> or <c>GBP £1,234.50</c>. A number without a code has the currency
+    /// <see cref="CurrencyCode.NoCurrency"/>.
+    /// </para>
+    /// <para>
+    /// The number can have an exponent and thousands separators. .NET ignores where the separators are, so with the
+    /// invariant culture <c>EUR 12,50</c> is 1250 euros.
+    /// </para>
+    /// </remarks>
     public static Money Parse(string s, IFormatProvider? provider)
     {
         ArgumentNullException.ThrowIfNull(s);
@@ -679,24 +620,25 @@ public readonly struct Money
     }
 
     /// <summary>
-    /// Attempts to parse a <see cref="Money"/> value from the specified string.
+    /// Reads an amount and its currency, if the text has them.
     /// </summary>
-    /// <param name="s">The string to parse.</param>
-    /// <param name="provider">An optional format provider used for the numeric portion.</param>
-    /// <param name="result">On success, the parsed value; otherwise the default value.</param>
-    /// <returns><see langword="true"/> if parsing succeeded; otherwise <see langword="false"/>.</returns>
+    /// <param name="s">The text to read.</param>
+    /// <param name="provider">The culture of the amount, or <see langword="null"/> for the current culture.</param>
+    /// <param name="result">The value, or the default value if the text is not in the right form.</param>
+    /// <returns>Whether the text is in the right form.</returns>
+    /// <inheritdoc cref="Parse(string, IFormatProvider?)" path="/remarks"/>
     public static bool TryParse(string? s, IFormatProvider? provider, out Money result)
     {
         return TryParse(s.AsSpan(), provider, out result);
     }
 
     /// <summary>
-    /// Parses a <see cref="Money"/> value from the specified span.
+    /// Reads an amount and its currency.
     /// </summary>
-    /// <param name="s">The span to parse.</param>
-    /// <param name="provider">An optional format provider used for the numeric portion.</param>
-    /// <returns>The parsed <see cref="Money"/> value.</returns>
-    /// <exception cref="FormatException">The input is not in the expected format.</exception>
+    /// <param name="s">The text to read.</param>
+    /// <param name="provider">The culture of the amount, or <see langword="null"/> for the current culture.</param>
+    /// <exception cref="FormatException"><paramref name="s"/> is not in a form that the remarks describe.</exception>
+    /// <inheritdoc cref="Parse(string, IFormatProvider?)" path="/remarks"/>
     public static Money Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {
         if (TryParse(s, provider, out var money))
@@ -707,13 +649,7 @@ public readonly struct Money
         return ThrowHelper.ThrowFormatException<Money>($"Could not parse {nameof(Money)}");
     }
 
-    /// <summary>
-    /// Attempts to parse a <see cref="Money"/> value from the specified span.
-    /// </summary>
-    /// <param name="s">The span to parse.</param>
-    /// <param name="provider">An optional format provider used for the numeric portion.</param>
-    /// <param name="result">On success, the parsed value; otherwise the default value.</param>
-    /// <returns><see langword="true"/> if parsing succeeded; otherwise <see langword="false"/>.</returns>
+    /// <inheritdoc cref="TryParse(string?, IFormatProvider?, out Money)"/>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out Money result)
     {
         return TryParse(s, AmountNumberStyle, provider, out result);

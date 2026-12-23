@@ -10,7 +10,7 @@ using Axiotypic.Values.Text.Json.Serialization;
 namespace Axiotypic.Globalization;
 
 /// <summary>
-/// An officially-assigned ISO 3166-1 alpha-3 country code.
+/// An officially assigned ISO 3166-1 alpha-3 country code.
 /// </summary>
 /// <remarks>
 /// An instance created with <see langword="default"/> holds no code. Formatting, serializing or converting it throws
