@@ -20,15 +20,19 @@ public sealed class ReadOnlyAttributeValueCollection
       ISpanFormattable
 {
     /// <summary>
-    /// A shared empty <see cref="ReadOnlyAttributeValueCollection"/>. Use <c>[]</c> for one to edit through
-    /// <see cref="ICollection{T}"/>.
+    /// A shared empty <see cref="ReadOnlyAttributeValueCollection"/> that rejects changes. Use <c>[]</c> for one to edit
+    /// through <see cref="ICollection{T}"/>.
     /// </summary>
-    public static readonly ReadOnlyAttributeValueCollection Empty = new();
+    public static readonly ReadOnlyAttributeValueCollection Empty = new(isReadOnly: true);
 
     /// <summary>
     /// Initializes a new empty <see cref="ReadOnlyAttributeValueCollection"/>.
     /// </summary>
     public ReadOnlyAttributeValueCollection()
+    {
+    }
+
+    private ReadOnlyAttributeValueCollection(bool isReadOnly) : base(isReadOnly)
     {
     }
 

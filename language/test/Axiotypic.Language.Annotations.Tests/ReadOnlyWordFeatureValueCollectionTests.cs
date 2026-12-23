@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Axiotypic.Values;
 
 namespace Axiotypic.Language.Annotations;
@@ -72,5 +73,45 @@ public class ReadOnlyWordFeatureValueCollectionTests
     public void TryParse_WithRepeatedFeature_ReturnsFalse(string features)
     {
         Assert.False(ReadOnlyWordFeatureValueCollection.TryParse(features, CultureInfo.InvariantCulture, out _));
+    }
+
+    // Every caller shares this instance, so a change through ICollection<T> would reach all of them.
+    [Fact]
+    public void Empty_RejectsChanges()
+    {
+        ICollection<WordFeature> empty = ReadOnlyWordFeatureValueCollection.Empty;
+
+        Assert.True(empty.IsReadOnly);
+        _ = Assert.Throws<NotSupportedException>(() => empty.Add(WordFeature.ParseInvariant("Number=Sing")));
+        _ = Assert.Throws<NotSupportedException>(empty.Clear);
+        Assert.Empty(ReadOnlyWordFeatureValueCollection.Empty);
+    }
+
+    [Fact]
+    public void NewCollections_CanBeFilled()
+    {
+        CheckCanBeFilled([]);
+        CheckCanBeFilled(new());
+        CheckCanBeFilled(new(ReadOnlyWordFeatureValueCollection.Empty));
+        CheckCanBeFilled(JsonSerializer.Deserialize<ReadOnlyWordFeatureValueCollection>("[]")!);
+
+        static void CheckCanBeFilled(ReadOnlyWordFeatureValueCollection collection)
+        {
+            ICollection<WordFeature> items = collection;
+
+            Assert.False(items.IsReadOnly);
+            items.Add(WordFeature.ParseInvariant("Number=Sing"));
+            Assert.Equal("Number=Sing", collection.ToString());
+            items.Clear();
+            Assert.Empty(collection);
+        }
+    }
+
+    [Fact]
+    public void Deserialize_ReadsTheFeatures()
+    {
+        var col = JsonSerializer.Deserialize<ReadOnlyWordFeatureValueCollection>("[\"Gender=Masc\",\"Number=Sing\"]");
+
+        Assert.Equal(ReadOnlyWordFeatureValueCollection.ParseInvariant("Gender=Masc|Number=Sing"), col);
     }
 }
