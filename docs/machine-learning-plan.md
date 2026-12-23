@@ -6,8 +6,8 @@ squares and ridge regression, K-fold validation and fixed-parameter exact Gaussi
 regression. The [C#](../learning/test/Axiotypic.Learning.Tests) and
 [F#](../learning/test/Axiotypic.Learning.FSharp.Tests/LearningTests.fs) tests exercise the APIs.
 A fitted pipeline can be [saved and loaded](../learning/src/Axiotypic.Learning/README.md#save-and-load-a-pipeline).
-No Learning project is packable yet. Adapters and trainable GP parameters
-are future work. Publish ridge first, then GP regression in a [later release](#shipping-a-family).
+Releases after 0.20.0 include `Axiotypic.Learning` as a package. GP regression has no package yet and follows in a
+[later release](#shipping-a-family). Adapters and trainable GP parameters are future work.
 
 Build neural training on the [shared derivative checks](machine-learning-execution.md#sharing-derivatives).
 Reserve a separate milestone for a trainable multilayer network. Making a general graph compiler a
@@ -133,7 +133,7 @@ stream IDs and test vectors in [the API review](machine-learning-api.md) before 
 
 | Stream | Responsibility | Needs before integration | First acceptance check |
 | --- | --- | --- | --- |
-| A. Numerics and CPU | Refresh the [benchmarks](../learning/benchmarks/Learning-performance.md) after vectorization and batched GP projection. Measure the cost of numerical retries. | GP and neural matrix shapes, stream replay cases, stride and allocation budgets | Padded and contiguous results agree on x64 and Arm64. Bayesian replay vectors stay unchanged. |
+| A. Numerics and CPU | Keep the [benchmarks](../learning/benchmarks/Learning-performance.md) current. Measure the cost of numerical retries. | GP and neural matrix shapes, stream replay cases, stride and allocation budgets | Padded and contiguous results agree on x64 and Arm64. Bayesian replay vectors stay unchanged. |
 | B. Data and pipelines | Dense tensor plan, immutable transforms, row selection and conformance suite | Modeling only for the later named design adapter | Holding out an extreme row cannot alter a fitted scaler |
 | C. Estimators and evaluation | Augmented QR ridge, mean predictor, metrics and split indices using Numerics | B for composition and out-of-fold scoring | Reference predictions and serial/parallel fold results agree |
 | D. GP | Maintain exact conditioning in Learning. Extend the Numerics kernels with spectral densities and Hilbert space GP (HSGP) basis functions. | A for efficient batching, B for pipeline use, E for optimization | Linear GP agrees with ridge and the analytic posterior. G can evaluate a curve without Learning. |
@@ -146,7 +146,8 @@ stream IDs and test vectors in [the API review](machine-learning-api.md) before 
 ### Merge and release order
 
 1. **Before the first core release.** B + C + I keep the [saved pipeline format](saved-files.md) and its
-   exchange tests between C# and F# working. Verify clean package restores and refresh the CPU measurements in A.
+   exchange tests between C# and F# working. The [package checks](../learning/eng/README.md) train, save, load and
+   predict from packages in both languages, also trimmed and with Native AOT. Refresh the CPU measurements in A.
 2. **Parallel follow-ups.** D + I can check fixed GP means, latent and observation variances,
    joint covariances and log marginal likelihoods against independent fixtures before enabling
    the GP packages. H can test [ML.NET](machine-learning-execution.md#mlnet) cursor scoring and
@@ -174,7 +175,7 @@ Follow the [family layout](../README.md#layout-of-a-family) with `learning/learn
 
 All Learning projects, including adapters, take the [shared version](versioning.md), and each
 release [publishes every packable project](../.github/workflows/publish.yml) in the repository.
-Make `Axiotypic.Learning` packable first. Keep `IsPackable` set to `false` on unfinished projects.
+`Axiotypic.Learning` is packable. Keep `IsPackable` set to `false` on unfinished projects.
 Enable each package once its prerequisites have shipped and its acceptance checks pass. Each release
 republishes every package at the new version, so an adapter fix also advances core.
 

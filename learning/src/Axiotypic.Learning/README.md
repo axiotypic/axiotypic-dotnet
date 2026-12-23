@@ -1,9 +1,11 @@
 # Axiotypic.Learning
 
-Fit and score dense regression models on the CPU with .NET 11. This development package uses
+Fit and score dense regression models on the CPU with .NET 11. The package uses
 `System.Numerics.Tensors` and Axiotypic Numerics. Each feature matrix has shape
 `[observations, features]` and each observation has one target. Pass finite values and leave
 the intercept to the regressor.
+
+Releases after 0.20.0 include this package. It works in trimmed programs and with Native AOT.
 
 ## Fit and predict in C#
 
@@ -61,7 +63,7 @@ effect. If two columns are `x` and `2x`, the second slope is twice the first.
 
 Ridge first estimates the slopes with QR. If large terms nearly cancel in the intercept or in a training prediction, it
 solves again for the affected slopes from exact sums.
-[Numerical choices that change the answer](../../../docs/machine-learning-api.md#numerical-choices-that-change-the-answer)
+[Numerical choices that change the answer](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#numerical-choices-that-change-the-answer)
 gives the rules.
 
 In a new row, large terms can also cancel, and rounded slopes are then not accurate enough. The model solves again from
@@ -112,6 +114,16 @@ var options = new FitOptions(seed: 42, maxDegreeOfParallelism: 2);
 var report = Validation.CrossValidate(plan, x, y, Splits.KFold(3),
     Metrics.RootMeanSquaredError, options);
 double rmse = report.PooledScore;
+```
+
+F# needs a lambda for the metric.
+
+```fsharp
+let options = FitOptions(seed = 42UL, maxDegreeOfParallelism = 2)
+let rootMeanSquaredError =
+    RegressionMetric(fun targets predictions -> Metrics.RootMeanSquaredError(targets, predictions))
+let report = Validation.CrossValidate(plan, x, y, Splits.KFold(3), rootMeanSquaredError, options)
+let rmse = report.PooledScore
 ```
 
 Validation fits the entire plan on each training partition. The default is serial execution
@@ -189,8 +201,11 @@ can show that all of them fit together, so a query can still throw `FormatExcept
 to solve. Exact results can hold very long numbers that take little space in the file, so a query can also use more memory
 and time than the size of the file suggests. The checksum finds accidental damage. It does not show who wrote a file.
 
-[Rules for saved files](../../../docs/saved-files.md) describes the layout. The
-[saved pipeline tests](../../test/Axiotypic.Learning.Tests/SavedPipelineTests.cs) show the exact text of version 1.
+[Rules for saved files][saved-files] describes the layout. The [saved pipeline tests][saved-tests] show the exact text of
+version 1.
+
+[saved-files]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md
+[saved-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/test/Axiotypic.Learning.Tests/SavedPipelineTests.cs
 
 ## Data and ownership
 
@@ -204,6 +219,5 @@ and time than the size of the file suggests. The checksum finds accidental damag
   entire dataset before cross-validation leaks information from held-out rows.
 
 The source tree also includes an experimental exact Gaussian process regressor with separate
-latent and observation predictions. Fitting rejects numerically singular training covariances
-and positive noise variances too small to resolve reliably in double precision. The GP projects
-are outside the core package.
+latent and observation predictions. It has no package yet. Fitting rejects numerically singular training covariances
+and positive noise variances too small to resolve reliably in double precision.
