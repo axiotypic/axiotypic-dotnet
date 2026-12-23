@@ -283,6 +283,7 @@ Axiotypic.Numerics.SeriesValue.ToNaDateTime() -> Axiotypic.NaValue<System.DateTi
 Axiotypic.Numerics.SeriesValue.ToNaDateTime64() -> Axiotypic.Numerics.NaInt<Axiotypic.DateTime64>
 Axiotypic.Numerics.SeriesValue.ToNaDateTimeOffset() -> Axiotypic.NaValue<System.DateTimeOffset>
 Axiotypic.Numerics.SeriesValue.ToNaString() -> Axiotypic.NaValue<string!>
+static Axiotypic.Numerics.MatrixExtensions.ContainsAny<T>(this Axiotypic.Numerics.NumericMatrix<T> matrix, System.Buffers.SearchValues<T>! values) -> bool
 static Axiotypic.Numerics.ReadOnlySeries<T>.operator !=(Axiotypic.Numerics.ReadOnlySeries<T>? left, Axiotypic.Numerics.Series<T>? right) -> bool
 static Axiotypic.Numerics.ReadOnlySeries<T>.operator !=(Axiotypic.Numerics.Series<T>? left, Axiotypic.Numerics.ReadOnlySeries<T>? right) -> bool
 static Axiotypic.Numerics.ReadOnlySeries<T>.operator ==(Axiotypic.Numerics.ReadOnlySeries<T>? left, Axiotypic.Numerics.Series<T>? right) -> bool

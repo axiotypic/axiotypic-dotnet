@@ -59,6 +59,17 @@ public static partial class MatrixExtensions
     /// returns <see langword="true"/> if found. If not found, returns <see langword="false"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool ContainsAny<T>(this NumericMatrix<T> matrix, SearchValues<T> values)
+        where T : struct, INumber<T>
+    {
+        return MatrixSearch.ContainsAny(matrix.Span, values);
+    }
+
+    /// <summary>
+    /// Searches for an occurrence of any of the specified values anywhere in the matrix and
+    /// returns <see langword="true"/> if found. If not found, returns <see langword="false"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool ContainsAny<T>(this ReadOnlyNumericMatrix<T> matrix, SearchValues<T> values)
         where T : struct, INumber<T>
     {
