@@ -5,6 +5,15 @@ namespace Axiotypic.Numerics.GaussianProcesses;
 
 internal sealed class SquaredExponentialKernel(double variance, double lengthScale) : Kernel
 {
+    // Bits for the smallest covariance that a double can hold, with guard bits.
+    private const int BasePrecision = 1074 + 64;
+
+    // Treat a covariance as zero only when nothing can lift it into the range of a double.
+    // A joint prediction scales it by a norm below 2^512 and an inverse pivot below 2^535
+    // for each of two queries, and allows for neither in the weight power. The bound on the
+    // pivot holds because the fit rejects a covariance that is close to singular.
+    private const int LiftPower = 2100;
+
     internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
         var squaredDistance = SquaredDistance(x, y);
@@ -21,10 +30,22 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
 
     internal override double EvaluateScaled(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
-        // The square root of the correlation is still normal wherever the covariance matters.
+        // The square root of the correlation is still normal wherever the covariance matters. Range is
+        // lost only when the result is subnormal, or below 2^(512 - 2044) × variance.
         var half = Math.Exp(-0.25 * SquaredDistance(x, y));
         return Math.ScaleB(half, CompensatedSum.ScaledPower) * variance * half;
     }
+
+    internal override bool TryGetVariance(out ExactProductSum exact)
+    {
+        exact = default;
+        exact.AddProduct(variance, 1);
+        return true;
+    }
+
+    // The test in ExactCovariance with a rounded distance. LiftPower leaves far more room than the rounding needs.
+    internal override bool IsZero(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
+        0.5 * SquaredDistance(x, y) > 0.7 * (Precision(0) + LiftPower);
 
     internal override ExactProductSum ExactCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
         int weightPower = 0)
@@ -32,8 +53,7 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
         var argument = ExactArgument(x, y);
         if (argument.Numerator.Sign == 0)
         {
-            var diagonal = new ExactProductSum();
-            diagonal.AddProduct(variance, 1);
+            TryGetVariance(out var diagonal);
             return diagonal;
         }
 
@@ -41,12 +61,8 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
         // spacing of the rounded distance. Keep that difference down to
         // the subnormal limit after variance and weight scaling, with guard bits.
         // For tiny t also preserve a surviving cubic correction t³/6.
-        var precision = Math.Max(1074 + 64 + Math.Max(0, Math.ILogB(variance) + weightPower), 80 - 3 * argument.Power);
-        // Return zero only when no use of the covariance can lift it into the range of a double.
-        // A joint prediction scales it by a norm below 2^512 and an inverse pivot below 2^535
-        // for each of two queries, and allows for neither in the weight power. The bound on the
-        // pivot holds because the fit rejects a covariance that is close to singular.
-        if (argument.IsNegligible(precision + 2100))
+        var precision = Math.Max(Precision(weightPower), 80 - 3 * argument.Power);
+        if (argument.IsNegligible(precision + LiftPower))
         {
             return default;
         }
@@ -55,6 +71,8 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
         sum.Multiply(variance);
         return sum;
     }
+
+    private int Precision(int weightPower) => BasePrecision + Math.Max(0, Math.ILogB(variance) + weightPower);
 
     private double SquaredDistance(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
