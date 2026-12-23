@@ -73,7 +73,7 @@ flatten <- function(value, path = "") {
                         value, keys)))
 }
 
-# Describe each value that differs by more than its tolerance.
+# Describe each value that differs by more than its tolerance, and each path that the file has more than once.
 differences <- function(saved, computed, tolerance) {
   saved <- flatten(saved)
   computed <- flatten(computed)
@@ -90,7 +90,8 @@ differences <- function(saved, computed, tolerance) {
       sprintf("%s: the file has %s, this run gives %s", path, format(old), format(new))
     }
   })
-  unlist(found)
+  repeated <- unique(names(saved)[duplicated(names(saved))])
+  c(sprintf("%s: the file has more than one", repeated), unlist(found))
 }
 
 # Write the cases to a file. With --check, compare the file with them instead, and write nothing. The tolerance is a
@@ -99,6 +100,10 @@ save_or_check <- function(filename, cases, packages, tolerance) {
   arguments <- commandArgs(trailingOnly = TRUE)
   if (!all(arguments == "--check")) {
     stop("The only option is --check.")
+  }
+  repeated <- anyDuplicated(vapply(cases, function(case) case$name, ""))
+  if (repeated > 0) {
+    stop("Two cases have the name ", cases[[repeated]]$name, ".")
   }
   versions <- c(list(R = as.character(getRversion())),
                 sapply(packages, packageDescription, fields = "Version", simplify = FALSE))

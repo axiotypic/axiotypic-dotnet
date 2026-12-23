@@ -33,7 +33,7 @@ public sealed class BinomialFitTests
         reference.CheckVector("responseResiduals", fit.Residuals, 5e-12);
         reference.Check("deviance", fit.Deviance, 5e-12);
         reference.Check("logLikelihood", fit.LogLikelihood, 5e-12);
-        reference.CheckMatrix("covariance", (i, j) => fit.Covariance[i, j], 5e-10);
+        reference.CheckMatrix("covariance", fit.Covariance, 5e-10);
         var interaction = fit.Schema.Interaction("age", "group");
         var slopes = Contrast.ForTerm(interaction);
         var joint = fit.WaldTest(slopes.EqualTo());
