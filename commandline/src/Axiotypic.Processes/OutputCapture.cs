@@ -124,8 +124,7 @@ internal sealed class LineCapture(ProcessCommand command) : OutputCapture<Proces
 /// <summary>Keeps bytes.</summary>
 internal sealed class ByteCapture(ProcessCommand command) : OutputCapture<ProcessBytesResult>
 {
-    // Room for a short output. The writers grow, and each reading then takes all the room that there is.
-    private const int LeastRoom = 4096;
+    private const int SpareLength = 4096;
 
     private readonly ArrayBufferWriter<byte> _output = new();
     private readonly ArrayBufferWriter<byte> _error = new();
@@ -136,9 +135,18 @@ internal sealed class ByteCapture(ProcessCommand command) : OutputCapture<Proces
     protected override async Task ReadAsync(StreamReader reader, bool isError, CancellationToken cancellationToken)
     {
         var kept = isError ? _error : _output;
-        // A reading that goes on after the run writes past the end of what the result has.
-        while (await reader.BaseStream.ReadAsync(kept.GetMemory(LeastRoom), cancellationToken).ConfigureAwait(false) is > 0 and var count)
+        // To get more room, a writer doubles all that it has. So once it is full, find out whether there is more to keep.
+        var spare = new byte[SpareLength];
+        while (true)
         {
+            var isFull = kept.FreeCapacity is 0;
+            // A reading that goes on after the run writes past the end of what the result has.
+            var count = await reader.BaseStream.ReadAsync(isFull ? spare : kept.GetMemory(), cancellationToken).ConfigureAwait(false);
+            if (count is 0)
+            {
+                return;
+            }
+
             lock (Gate)
             {
                 if (IsClosed)
@@ -146,7 +154,14 @@ internal sealed class ByteCapture(ProcessCommand command) : OutputCapture<Proces
                     return;
                 }
 
-                kept.Advance(count);
+                if (isFull)
+                {
+                    kept.Write(spare.AsSpan(0, count));
+                }
+                else
+                {
+                    kept.Advance(count);
+                }
             }
         }
     }

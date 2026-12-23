@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Axiotypic.Processes.Tests;
@@ -142,6 +143,29 @@ public sealed class ProcessOutputTests
 
         Assert.Equal(Convert.FromHexString("EFBBBF00FF0D0A0A"), result.StandardOutput.ToArray());
         Assert.Equal([0x80], result.StandardError.ToArray());
+    }
+
+    // The length is a power of two, so the array is full when the output ends.
+    [Fact]
+    public async Task Bytes_do_not_take_twice_the_memory_that_they_need()
+    {
+        const int Length = 1 << 16;
+
+        var result = await s_runner.RunForBytesAsync(
+            new ProcessCommand(TestProgram.FullPath, ["input"]) { Input = new string('x', Length) }, TestContext.Current.CancellationToken).InTime();
+
+        Assert.Equal(Length, result.StandardOutput.Length);
+        Assert.InRange(ArrayLength(result.StandardOutput), Length, (2 * Length) - 1);
+    }
+
+    private static int ArrayLength(ReadOnlyMemory<byte> memory)
+    {
+        unsafe
+        {
+            // This only reads its length.
+            Assert.True(MemoryMarshal.TryGetArray(memory, out var array));
+            return array.Array!.Length;
+        }
     }
 
     [Fact]
