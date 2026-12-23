@@ -35,7 +35,11 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
         // the subnormal limit after variance and weight scaling, with guard bits.
         // For tiny t also preserve a surviving cubic correction t³/6.
         var precision = Math.Max(1074 + 64 + Math.Max(0, Math.ILogB(variance) + weightPower), 80 - 3 * argument.Power);
-        if (argument.IsNegligible(precision))
+        // Return zero only when no use of the covariance can lift it into the range of a double.
+        // A joint prediction scales it by a norm below 2^512 and an inverse pivot below 2^535
+        // for each of two queries, and allows for neither in the weight power. The bound on the
+        // pivot holds because the fit rejects a covariance that is close to singular.
+        if (argument.IsNegligible(precision + 2100))
         {
             return default;
         }

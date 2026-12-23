@@ -1560,6 +1560,20 @@ public sealed class ExactGaussianProcessTests
     }
 
     [Fact]
+    public void JointCovarianceKeepsADistantCorrelationThatALargeFeatureLifts()
+    {
+        // The training diagonal is 1 + 1 + 2 = 4. The first query's correlation exp(-800.5)
+        // is below the range of a double. The second query's covariance 2^511 lifts it.
+        var kernel = Kernels.Linear(1) + Kernels.SquaredExponential(1, 1);
+        var fit = GaussianProcess.Exact(kernel, noiseVariance: 2)
+            .Fit(Tensor.Create([1.0, 0], [1, 2]), [1.0], cancellationToken: Token);
+        var joint = fit.PredictJointLatent(Tensor.Create([0, 40, Math.ScaleB(1, 511), 0], [2, 2]));
+        var root = Math.Exp(-400.25);
+        var expected = -root * Math.ScaleB(root, 509);
+        Assert.Equal(expected, joint.Covariance[0, 1], -1e-12 * expected);
+    }
+
+    [Fact]
     public void MeanOnlyPredictionAllowsOverflowingIntermediateCrossCovariances()
     {
         var kernel = Kernels.Linear(1);
