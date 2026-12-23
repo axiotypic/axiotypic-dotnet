@@ -272,7 +272,8 @@ internal static class SchemaFormat
             throw field.Invalid("a different name for each input");
         }
 
-        // The builder has the same rule, so no design that it makes fails here.
+        // The builder has the same rule, so no design that it makes fails here. Its rule for a category with no chosen
+        // coding does not apply, because a file states every coding.
         return inputs.Count(input => input.UsesIndicators) <= (intercept ? 0 : 1)
             ? inputs
             : throw field.Invalid("at most one input with full indicators, and no intercept with it");

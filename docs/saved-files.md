@@ -363,10 +363,11 @@ This schema has a population line in `x`. The intercept and slope vary by school
 - **Loading a schema alone.** `DesignSchema.Load` rejects a file that has groups or no population columns, with the word
   `UnsupportedContent`. A `DesignSchema` has no place for groups, and leaving them out would hide a loss. The other
   libraries read such a schema through internal code.
-- **Coding without an intercept.** The file saves the coding that the model uses. The reader applies the same rule as the
-  builder: at most one input with full indicators, and none with an intercept.
-  [Issue 27](https://github.com/axiotypic/axiotypic-dotnet/issues/27) can change that rule. The reader must then change
-  with it.
+- **Coding without an intercept.** The file saves the coding that the model uses, and not whether the caller chose it.
+  The reader and the builder both allow at most one input with full indicators, and none with an intercept. The
+  builder and the formulas also report an error when there is no intercept and a category has no chosen coding, unless
+  one category uses full indicators. The reader does not. A saved coding is already fixed, and
+  `RegressionSpec.Without` can remove the intercept from a valid model.
 
 ## The fields of a pipeline
 
