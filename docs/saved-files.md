@@ -35,8 +35,8 @@ lists the arrays, then the arrays themselves with no gaps. Our manifest and chec
 | The model's arrays | In the same order as in the header |
 | `sha256` | The last array: the SHA-256 hash of every earlier byte in the file, 32 `uint8` values |
 
-**Padding.** Spaces at the end make the lengths of the header and the manifest multiples of 8. Arrays with 8-byte
-values come first, then `int32`, then `uint8`. A program can then read each value in place.
+**Padding.** Spaces at the end make the lengths of the header and the manifest multiples of 8. The model's
+arrays go in order of value size, largest first. A program can then read each value in place.
 
 **One reader and one writer.** They belong in `Axiotypic.Numerics`, which all four libraries use, and stay internal.
 Four copies of the code that handles untrusted lengths would drift apart.
@@ -130,8 +130,17 @@ predictions could not be equal bit for bit.
 
 ## Arrays
 
-- **Element types:** `float64`, `int32`, `int64` and `uint8`. The header writes them as `F64`, `I32`, `I64` and `U8`.
-  True and false are `uint8` values 1 and 0. No model needs another type today.
+- **Element types:** the shared reader and writer support 12 types. The header uses the safetensors names.
+
+  | Kind | Types | Names in the header |
+  | --- | --- | --- |
+  | Floating point | `float16`, `float32`, `float64` | `F16`, `F32`, `F64` |
+  | Signed integer | `int8`, `int16`, `int32`, `int64` | `I8`, `I16`, `I32`, `I64` |
+  | Unsigned integer | `uint8`, `uint16`, `uint32`, `uint64` | `U8`, `U16`, `U32`, `U64` |
+  | True or false | `bool`, one byte that must be 0 or 1 | `BOOL` |
+
+- **Types in each format:** each format lists the types that it uses, and its reader rejects the others. A format that
+  starts to use another of the 12 types gets a new version. Adding a type to the 12 changes the layout version.
 - **Byte order:** little-endian, the order of the x64 and Arm64 machines that .NET runs on. A big-endian machine swaps
   the bytes.
 - **Order of values:** row-major, so the last index changes fastest. Draws have the shape `[chain, draw, element]`.
@@ -153,7 +162,7 @@ JSON has no number for NaN (not a number) or infinity.
 | `null` | One value for three meanings |
 | Not allowed in the manifest | Every single value that can be NaN needs its own array |
 
-- An array holds the exact 64 bits of each value, including NaN, infinity and negative zero.
+- An array holds the exact bits of each value, including NaN, infinity and negative zero.
 - In the manifest, a finite number is a JSON number in the shortest form that gives the same value back. A trial wrote
   and read 999,513 finite values and changed none.
 - Each format says which fields and arrays may hold a value that is not finite. The reader rejects one anywhere else.
