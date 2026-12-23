@@ -756,13 +756,12 @@ public sealed partial class MixedModelTests
     }
 
     // A search over seeds found these. If the Laplace objective adds its row losses without
-    // compensation, the first replicate of each stops short of convergence with either factor.
-    // Fewer than one replicate in 300 does so, which is why arbitrary seeds need many replicates.
-    // A change to the line search can call for new seeds.
+    // compensation, a replicate of each stops short of convergence with either factor. About one
+    // seed in 600 does so. A change to the line search can call for new seeds.
     [Theory]
-    [InlineData(Family.Poisson, 142)]
     [InlineData(Family.Poisson, 709)]
-    [InlineData(Family.Binomial, 793)]
+    [InlineData(Family.Poisson, 1428)]
+    [InlineData(Family.Binomial, 162)]
     public void CountBootstrapCompletesNearStationaryRefits(Family family, ulong seed)
     {
         var spec = Schools(family);
@@ -775,6 +774,92 @@ public sealed partial class MixedModelTests
             Assert.Equal(0, test.Failed);
             Assert.True(double.IsFinite(test.PValue));
         }
+    }
+
+    // At the maximum the predicted decrease falls below the rounding error of the likelihood. These seeds
+    // failed when the line search allowed for only four ulps, as about one fit in 50 did.
+    [Theory]
+    [InlineData(54, MixedModelMethod.MaximumLikelihood)]
+    [InlineData(124, MixedModelMethod.MaximumLikelihood)]
+    [InlineData(73, MixedModelMethod.RestrictedMaximumLikelihood)]
+    [InlineData(137, MixedModelMethod.RestrictedMaximumLikelihood)]
+    public void OrdinaryGaussianModelsConvergeAtTheDefaultTolerance(ulong seed, MixedModelMethod method)
+    {
+        const int groups = 60;
+        const int rows = 16;
+        var random = new Pcg64Dxsm(seed);
+        var keys = new int[groups * rows];
+        var x = new double[keys.Length];
+        var y = new double[keys.Length];
+        for (var g = 0; g < groups; g++)
+        {
+            var intercept = random.NextDouble() - 0.5;
+            var slope = 0.5 * (random.NextDouble() - 0.5);
+            for (var i = g * rows; i < (g + 1) * rows; i++)
+            {
+                keys[i] = g;
+                x[i] = 2 * random.NextDouble() - 1;
+                y[i] = 0.3 + intercept + (0.5 + slope) * x[i] + 0.8 * (random.NextDouble() - 0.5);
+            }
+        }
+
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity).WithVarying(Groups(keys), design);
+        Success(Fit(spec, method));
+    }
+
+    [Theory]
+    [InlineData(Family.Poisson)]
+    [InlineData(Family.Binomial)]
+    public void NearlyCollinearPredictorsNeverGiveWrongEstimates(Family family)
+    {
+        // The third column is the second plus a small multiple of an independent one. Fit that one directly for reference.
+        const int rows = 48;
+        var fitted = 0;
+        for (var bits = 4; bits <= 28; bits += 4)
+        {
+            for (var seed = 1UL; seed <= 20; seed++)
+            {
+                var random = new Pcg64Dxsm(seed);
+                var x = new double[rows];
+                var near = new double[rows];
+                var difference = new double[rows];
+                var counts = new int[rows];
+                for (var i = 0; i < rows; i++)
+                {
+                    x[i] = 2 * random.NextDouble() - 1;
+                    near[i] = x[i] + Math.ScaleB(2 * random.NextDouble() - 1, -bits);
+                    difference[i] = Math.ScaleB(near[i] - x[i], bits);
+                    var eta = 0.5 + 0.3 * x[i] + 0.4 * difference[i] + 0.5 * Math.Sin(i / 6);
+                    counts[i] = family == Family.Poisson
+                        ? random.NextPoisson(Math.Exp(eta)) : random.NextBinomial(8, 1 / (1 + Math.Exp(-eta)));
+                }
+
+                var expected = Model(difference);
+                var actual = Model(near);
+                Success(expected);
+                if (actual.Status != FitStatus.Success)
+                {
+                    continue;
+                }
+
+                fitted++;
+                var error = Math.Sqrt(expected.Covariance[2, 2]);
+                Assert.Equal(1, Math.ScaleB(Math.Sqrt(actual.Covariance[2, 2]), -bits) / error, 0.05);
+                Assert.Equal(expected.Coefficients[2] / error, Math.ScaleB(actual.Coefficients[2], -bits) / error, 0.2);
+
+                MixedModelFit Model(double[] third)
+                {
+                    var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Continuous<double>("copy", third).Build();
+                    var response = family == Family.Poisson ? (Response)Response.Poisson(counts) : Response.Binomial(counts, 8);
+                    var link = family == Family.Poisson ? Link.Log : Link.Logit;
+                    return Fit(new RegressionSpec(design, response, link).WithVarying(
+                        Groups(Enumerable.Range(0, rows).Select(i => i / 6).ToArray()), new DesignMatrixBuilder(rows).Intercept().Build()));
+                }
+            }
+        }
+
+        Assert.True(fitted >= 40);
     }
 
     [Fact]

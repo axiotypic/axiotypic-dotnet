@@ -108,6 +108,11 @@ internal sealed class MixedModelSolver
             try
             {
                 var covariance = PopulationCovariance();
+                if (!ResolvesCoefficients(covariance, gradient, scales))
+                {
+                    return new(_spec, _method, FitStatus.NotConverged, iterations, norm);
+                }
+
                 var effects = _design.Effects(parameters, _u, _dispersion);
                 var estimates = new MixedEstimates(_spec.Design.Schema.BindCoefficients(_beta), covariance,
                     _dispersion, -search.Value, effects, parameters[.._design.ParameterCount], _design.Factorization);
@@ -467,6 +472,36 @@ internal sealed class MixedModelSolver
         }
 
         return covariance;
+    }
+
+    // The Cholesky pivot of a coefficient is its information given the other columns. Nearly collinear
+    // columns can leave only rounding error there. They also leave the likelihood so flat that a small
+    // gradient does not bound the distance to the maximum, which the Newton decrement measures.
+    private bool ResolvesCoefficients(ReadOnlySpan<double> covariance, ReadOnlySpan<double> gradient, ReadOnlySpan<double> scales)
+    {
+        var precision = 4.0 * (_n + _d) * (Math.BitIncrement(1.0) - 1);
+        var decrement = 0.0;
+        for (var j = 0; j < _p; j++)
+        {
+            var information = 0.0;
+            for (var i = 0; i < _n; i++)
+            {
+                information += _weights[i] * _spec.Design[i, j] * _spec.Design[i, j];
+            }
+
+            if (information * (covariance[j * _p + j] / _dispersion) * precision > 1)
+            {
+                return false;
+            }
+
+            for (var k = 0; k < _p && _method == MixedModelMethod.Laplace; k++)
+            {
+                var (a, b) = (_design.ParameterCount + j, _design.ParameterCount + k);
+                decrement += gradient[a] * scales[a] * covariance[j * _p + k] * gradient[b] * scales[b];
+            }
+        }
+
+        return decrement <= 0.01;
     }
 
     private double OffsetAt(int i) => _spec.Offset is { } offset ? offset.Values[i] : 0;

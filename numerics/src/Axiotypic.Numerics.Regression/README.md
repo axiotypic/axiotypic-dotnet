@@ -596,7 +596,9 @@ The optional Kenward-Roger adjustment separately forms dense group projections.
 
 Extremely large or small values can still overflow or underflow
 when forming cross products or expressing variances in the original units. If a group mode or
-covariance overflows, the fit returns `NotConverged` and withholds the estimates.
+covariance overflows, the fit returns `NotConverged` and withholds the estimates. It does the same
+when nearly collinear predictors leave the population coefficients or their covariance to rounding
+error. Center a predictor that lies far from zero, such as a year or a timestamp, before adding its powers.
 
 - Inspect `Status` before accessing estimates. Missing rows, rank failures, separation and
   non-convergence withhold estimates. The solver requires at least two observed groups per block.
