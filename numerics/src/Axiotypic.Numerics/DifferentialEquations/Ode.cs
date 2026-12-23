@@ -319,8 +319,6 @@ public static partial class Ode
                 _ => 6,
             };
             var direction = Math.Sign(target - start);
-            // A rounded step such as 1/3 can leave a sub-ulp remainder at the last grid point.
-            var gridEnd = Math.BitDecrement(Math.Abs(target - start) / step);
             // Rounding can move successive grid points apart or together by one spacing of doubles. Adjusting those
             // steps to the bounds would let the grid drift and leave a remainder at the end. Where the spacing is
             // not small beside the step, the bounds stay strict.
@@ -328,6 +326,8 @@ public static partial class Ode
             var spacing = origin - Math.BitDecrement(origin);
             var rounding = adaptive ? 0
                 : Math.Max(Math.ScaleB(step, -30), spacing <= Math.ScaleB(step, -10) ? spacing : 0);
+            // Rounding in the ends or the step, such as 1/3, can leave a tiny remainder past the last grid point.
+            var gridEnd = (Math.Abs(target - start) - rounding) / step;
             var longest = options.MaxStep + rounding;
             var shortest = options.MinStep - rounding;
             var retry = false;
