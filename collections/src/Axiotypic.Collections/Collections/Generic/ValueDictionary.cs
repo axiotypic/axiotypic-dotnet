@@ -157,7 +157,7 @@ public sealed class ValueDictionary<TKey, TValue>
     /// </summary>
     public static bool operator ==(ValueDictionary<TKey, TValue>? left, ValueDictionary<TKey, TValue>? right)
     {
-        return DictionaryEqualityComparer<TKey, TValue>.Default.Equals((IDictionary<TKey, TValue>?)left, right);
+        return left?.Equals(right) ?? right is null;
     }
 
     /// <summary>
@@ -165,7 +165,7 @@ public sealed class ValueDictionary<TKey, TValue>
     /// </summary>
     public static bool operator !=(ValueDictionary<TKey, TValue>? left, ValueDictionary<TKey, TValue>? right)
     {
-        return !DictionaryEqualityComparer<TKey, TValue>.Default.Equals((IDictionary<TKey, TValue>?)left, right);
+        return !(left == right);
     }
 
     /// <inheritdoc/>

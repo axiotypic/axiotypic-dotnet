@@ -144,7 +144,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     /// </summary>
     public static bool operator ==(ReadOnlyValueDictionary<TKey, TValue>? left, ReadOnlyValueDictionary<TKey, TValue>? right)
     {
-        return DictionaryEqualityComparer<TKey, TValue>.Default.Equals(left, right);
+        return left?.Equals(right) ?? right is null;
     }
 
     /// <summary>
@@ -152,7 +152,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     /// </summary>
     public static bool operator !=(ReadOnlyValueDictionary<TKey, TValue>? left, ReadOnlyValueDictionary<TKey, TValue>? right)
     {
-        return !DictionaryEqualityComparer<TKey, TValue>.Default.Equals(left, right);
+        return !(left == right);
     }
 
     /// <inheritdoc/>
