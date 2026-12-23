@@ -139,7 +139,9 @@ public static class CategorySet
         return new CategorySet<T>(set, new CategoryComparers<T>(comparer, IsExplicit: true));
     }
 
-    /// <summary>Collection-initializer-friendly factory; keeps one of each category in <paramref name="span"/>.</summary>
+    /// <summary>
+    /// Creates a set with one of each category in <paramref name="span"/>. Collection expressions call this method.
+    /// </summary>
     public static CategorySet<T> Create<T>(ReadOnlySpan<T> span)
         where T : IEquatable<T>
     {

@@ -724,9 +724,10 @@ bool comesFirst = stages.Compare("not_yet", "achieved") < 0; // true
 
 Only an ordered set has positions. `IndexOf`, the indexer and `Compare` throw `InvalidOperationException` for an
 unordered set. An ordered set refuses a category listed twice, null and a missing value. `Add` makes the new
-category the highest, and removing a category moves the higher ones down. A collection expression and the other
-constructors give an unordered set, as before. A set or view made over an ordered category set, of this library or
-another, shares its order.
+category the highest, and removing a category moves the higher ones down. A collection expression gives an
+unordered set, as does a constructor that takes only a plain sequence. A set or view made over an ordered category
+set, of this library or another, shares its order. To copy an ordered read-only set, call `ToCategorySet`, because
+the `CategorySet<T>` constructor reads it as a plain sequence.
 
 `CategoryMin`, `CategoryMax`, `CategoryMedian` and `CategoryQuantile` need ordered categories. A quantile is the
 lowest category whose cumulative share of the elements reaches the probability, which is `QuantileMethod.InvertedCdf`
@@ -808,7 +809,7 @@ floating-point result such as `amounts.Quantile<decimal, double>(0.25)`. Convers
 round distinct decimals to the same value. The same rules apply to tensor reductions.
 For F# arrays with units of measure, use `Axiotypic.Numerics.FSharp` and `Measured.meanDecimal`.
 
-Constructors, `Create` and implicit conversions wrap an array or `Memory<T>`. A span, collection
+Constructors, `Create` and implicit conversions wrap an array or `Memory<T>`. A span, tensor, collection
 expression, length, scalar or JSON input gives the series its own array. `AsReadOnly`, all slices
 and the `With` methods share element storage. For a slice, `copy: true` copies only categories and
 value labels. Use `ToSeries` or `ToArray` for an independent copy of the elements. Writes through

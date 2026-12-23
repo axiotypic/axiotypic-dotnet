@@ -13,7 +13,8 @@ public sealed class CategoryLookup<T> where T : notnull, IEquatable<T>
     private readonly IDictionary<T, int> _positions;
     private readonly CategoryComparers<T> _comparers;
 
-    /// <summary>Snapshots explicit keys, rejecting missing or equivalent keys.</summary>
+    /// <summary>Copies the keys in their order.</summary>
+    /// <exception cref="ArgumentException">A key is missing, or equals another.</exception>
     public CategoryLookup(ReadOnlySpan<T> keys, IEqualityComparer<T>? comparer = null)
         : this(
             keys,
@@ -23,11 +24,16 @@ public sealed class CategoryLookup<T> where T : notnull, IEquatable<T>
     }
 
     /// <summary>
-    /// Snapshots the membership rules and original keys of a set in the supplied order.
-    /// The set must not list a missing category. The order must cover the set exactly and preserve any declared ordinal order.
+    /// Copies the categories and equality rules of a set. The keys list every category once, in the order wanted. For an
+    /// ordered set that must be its own order.
     /// </summary>
-    /// <remarks>For an opaque backing set use <see cref="ReadOnlyCategorySet.Create{T}(IReadOnlySet{T}, IEqualityComparer{T})"/>
-    /// with an explicit, matching equality comparer.</remarks>
+    /// <remarks>
+    /// The rules of a set of an unknown type are not known. Wrap such a set with
+    /// <see cref="ReadOnlyCategorySet.Create{T}(IReadOnlySet{T}, IEqualityComparer{T})"/> and a comparer that matches it.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The set is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The rules of the set are not known, the set lists a missing category, or the
+    /// keys do not match the categories and their order.</exception>
     public CategoryLookup(IReadOnlyCategorySet<T> categories, ReadOnlySpan<T> keys)
         : this(keys, CategorySet.GetComparers(categories ?? throw new ArgumentNullException(nameof(categories))), categories)
     {
@@ -92,7 +98,8 @@ public sealed class CategoryLookup<T> where T : notnull, IEquatable<T>
     public IReadOnlyList<T> Keys { get; }
 
     /// <summary>Appends distinct new keys in first occurrence order, retaining the original positions and equality rules.</summary>
-    /// <remarks>Missing keys are invalid. The original lookup is unchanged.</remarks>
+    /// <remarks>The original lookup is unchanged.</remarks>
+    /// <exception cref="ArgumentException">A key is missing.</exception>
     public CategoryLookup<T> Extend(ReadOnlySpan<T> values)
     {
         ISet<T> seen = _comparers.Sort is null ? new HashSet<T>(_comparers.Equality) : new SortedSet<T>(_comparers.Sort);

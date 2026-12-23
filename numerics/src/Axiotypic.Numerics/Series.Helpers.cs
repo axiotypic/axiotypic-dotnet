@@ -64,6 +64,7 @@ public partial class Series
     /// Returns the string label that identifies <paramref name="dataType"/> in
     /// JSON serialization (e.g. <c>"float64"</c> for <see cref="SeriesDataType.Float64"/>).
     /// </summary>
+    /// <exception cref="KeyNotFoundException"><paramref name="dataType"/> is not a defined tag.</exception>
     public static string GetDataTypeLabel(SeriesDataType dataType)
     {
         return s_elementTypes[dataType].Label;
