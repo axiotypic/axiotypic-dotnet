@@ -84,6 +84,9 @@ public sealed class FixedStepTests
     [InlineData(3, 0, 0.3, 10)]
     [InlineData(0, 0.9, 0.3, 3)]
     [InlineData(0, 0.90000001, 0.3, 4)]
+    [InlineData(1.7e9, 1.7e9 + 1, 0.1, 10)]
+    [InlineData(1.7e9 + 1, 1.7e9, 0.1, 10)]
+    [InlineData(2461000.5, 2461010.5, 0.01, 1000)]
     public void FinalGridPointDoesNotRequireASpuriousExtraStep(double start, double end, double step, int steps)
     {
         // Without an initial step, a fixed method uses the largest one.
@@ -91,6 +94,7 @@ public sealed class FixedStepTests
         {
             new OdeOptions { Method = OdeMethod.RK4, InitialStep = step, MaxSteps = steps },
             new OdeOptions { Method = OdeMethod.RK4, MaxStep = step, MaxSteps = steps },
+            new OdeOptions { Method = OdeMethod.RK4, MinStep = step, MaxStep = step, MaxSteps = steps },
         })
         {
             var result = Ode.Solve(static (_, _) => 1, start, 0, end, options);

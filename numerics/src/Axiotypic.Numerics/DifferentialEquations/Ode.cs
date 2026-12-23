@@ -16,6 +16,11 @@ public static partial class Ode
     private static readonly double s_tinySlope = Math.ScaleB(1, -900);
     private static readonly double s_slopeBoost = Math.ScaleB(1, 128);
 
+    // The number of failed trials after which an adaptive method checks its progress, and the least progress
+    // that lets it go on, as a share of the time still to cover.
+    private const int FailureRun = 20;
+    private const double LeastProgress = 1e-6;
+
     /// <summary>Integrate a scalar equation dy/dt = function(t, y) forward or backward in time.</summary>
     public static OdeSolution Solve(Func<double, double, double> function, double initialTime, double initialValue,
         double finalTime, OdeOptions? options = null)
@@ -316,10 +321,20 @@ public static partial class Ode
             var direction = Math.Sign(target - start);
             // A rounded step such as 1/3 can leave a sub-ulp remainder at the last grid point.
             var gridEnd = Math.BitDecrement(Math.Abs(target - start) / step);
-            // Rounded grid points can be slightly more than MaxStep apart. Shortening those steps would let
-            // the grid drift and leave a remainder at the end.
-            var longest = adaptive ? options.MaxStep : options.MaxStep * (1 + Math.ScaleB(1, -30));
+            // Rounding can move successive grid points apart or together by one spacing of doubles. Adjusting those
+            // steps to the bounds would let the grid drift and leave a remainder at the end. Where the spacing is
+            // not small beside the step, the bounds stay strict.
+            var origin = Math.Max(Math.Abs(start), Math.Abs(target));
+            var spacing = origin - Math.BitDecrement(origin);
+            var rounding = adaptive ? 0
+                : Math.Max(Math.ScaleB(step, -30), spacing <= Math.ScaleB(step, -10) ? spacing : 0);
+            var longest = options.MaxStep + rounding;
+            var shortest = options.MinStep - rounding;
             var retry = false;
+            var finite = true;
+            var failures = 0;
+            var failedAt = double.NaN;
+            var failedFrom = start;
             while (t != target)
             {
                 if (_accepted + _rejected == options.MaxSteps)
@@ -352,7 +367,7 @@ public static partial class Ode
                         end = direction > 0 ? Math.BitDecrement(end) : Math.BitIncrement(end);
                     }
                 }
-                else if (end != target && direction * (end - t) < options.MinStep)
+                else if (end != target && direction * (end - t) < shortest)
                 {
                     end = remaining <= options.MinStep ? target : t + direction * options.MinStep;
                     if (end != target && direction * (end - t) < options.MinStep)
@@ -363,9 +378,9 @@ public static partial class Ode
 
                 var h = end - t;
                 if (!(direction * h > 0) || Math.Abs(h) > longest ||
-                    (end != target && Math.Abs(h) < options.MinStep))
+                    (end != target && Math.Abs(h) < shortest))
                 {
-                    return Finish(t, y, OdeStatus.StepSizeUnderflow);
+                    return Finish(t, y, finite ? OdeStatus.StepSizeUnderflow : OdeStatus.NonFiniteDerivative);
                 }
 
                 var error = 0.0;
@@ -373,7 +388,7 @@ public static partial class Ode
                     ? AdaptiveStep(options.Method, function, t, end, y, next, stages, scratch, options,
                         ref _evaluations, out error)
                     : FixedStep(options.Method, function, t, end, y, next, stages, scratch, ref _evaluations);
-                var finite = status == OdeStatus.Converged && VectorKernels.AllFinite(next) && !double.IsNaN(error);
+                finite = status == OdeStatus.Converged && VectorKernels.AllFinite(next) && !double.IsNaN(error);
                 if (!finite)
                 {
                     if (!adaptive)
@@ -393,6 +408,22 @@ public static partial class Ode
                     if (error > 1)
                     {
                         _rejected++;
+                        // At the edge of the domain, a step too short to change the state succeeds, and the next
+                        // ones grow until one fails again. Stop when that repeats almost without progress.
+                        if (!finite && t != failedAt)
+                        {
+                            failedAt = t;
+                            if (failures++ % FailureRun == 0)
+                            {
+                                if (failures > 1 && Math.Abs(t - failedFrom) < LeastProgress * remaining)
+                                {
+                                    return Finish(t, y, OdeStatus.NonFiniteDerivative);
+                                }
+
+                                failedFrom = t;
+                            }
+                        }
+
                         step = Math.Max(options.MinStep, Math.Abs(h) * factor);
                         // A retry must have room for a distinct endpoint at or above MinStep.
                         var shorter = direction > 0 ? Math.BitDecrement(end) : Math.BitIncrement(end);

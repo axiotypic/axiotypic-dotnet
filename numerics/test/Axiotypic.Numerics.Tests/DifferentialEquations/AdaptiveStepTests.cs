@@ -248,21 +248,55 @@ public sealed class AdaptiveStepTests
     }
 
     [Theory]
+    [InlineData(OdeMethod.RK23, 10, 1e-4)]
+    [InlineData(OdeMethod.RK45, 10, 1e-4)]
+    [InlineData(OdeMethod.RK23, 1000, 2e-3)]
+    [InlineData(OdeMethod.RK45, 1000, 2e-3)]
+    public void ASolutionThatReachesTheEdgeOfTheDomainStopsThere(OdeMethod method, double edge, double tolerance)
+    {
+        // A short step rounds away in the first component, but not in the second.
+        var result = Ode.Solve((_, y, dy) =>
+        {
+            dy[0] = -(1 + Math.Sqrt(y[0] - edge));
+            dy[1] = 1;
+        }, 0, [edge + 5, 0], 30, new OdeOptions { Method = method });
+        Assert.Equal(OdeStatus.NonFiniteDerivative, result.Status);
+        Assert.InRange(result.Evaluations, 1, 1500);
+        Assert.Equal(edge, result.FinalState[0], tolerance);
+        Assert.Equal(2 * (Math.Sqrt(5) - Math.Log(1 + Math.Sqrt(5))), result.FinalTime, tolerance);
+    }
+
+    [Theory]
     [InlineData(OdeMethod.RK23)]
     [InlineData(OdeMethod.RK45)]
-    public void ADerivativeThatIsNeverFiniteStopsAtTheSmallestStep(OdeMethod method)
+    public void ASolutionThatTouchesTheEdgeOfTheDomainContinues(OdeMethod method)
+    {
+        // y = 10 + (t - 1.3)^2 reaches the edge at 1.3, where the slope is zero.
+        var result = Ode.Solve((t, y) => y < 10 ? double.NaN : 2 * (t - 1.3), 0, 10 + 1.3 * 1.3, 4,
+            new OdeOptions { Method = method });
+        Assert.Equal(OdeStatus.Converged, result.Status);
+        Assert.True(result.RejectedSteps > 0);
+        Assert.Equal(10 + 2.7 * 2.7, result.FinalValue, 1e-5);
+    }
+
+    [Theory]
+    [InlineData(OdeMethod.RK23, 0, 0)]
+    [InlineData(OdeMethod.RK45, 0, 0)]
+    [InlineData(OdeMethod.RK23, 1, 0.25)]
+    [InlineData(OdeMethod.RK45, 1, 0.25)]
+    public void ADerivativeThatIsNeverFiniteStopsAtTheSmallestStep(OdeMethod method, double start, double initialStep)
     {
         var calls = 0;
         var result = Ode.Solve((t, _) =>
         {
             calls++;
-            return t == 0 ? 1 : double.NaN;
-        }, 0, 1, 3, new OdeOptions { Method = method });
+            return t == start ? 1 : double.NaN;
+        }, start, 1, start + 3, new OdeOptions { Method = method, InitialStep = initialStep });
         Assert.Equal(OdeStatus.NonFiniteDerivative, result.Status);
         Assert.Equal(calls, result.Evaluations);
         Assert.InRange(calls, 3, 1000);
         Assert.Equal(0, result.AcceptedSteps);
-        Assert.Equal(0, result.FinalTime);
+        Assert.Equal(start, result.FinalTime);
         Assert.Equal(1, result.FinalValue);
         Assert.Null(result.LastErrorNorm);
     }

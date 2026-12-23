@@ -126,8 +126,8 @@ For example, near 1e16 the spacing is 2. A requested step of 3 can round
 to 2 or 4. If neither fits the bounds, the solver returns
 `StepSizeUnderflow` at the last accepted time. The final step can be shorter
 than `MinStep` to reach the target. Fixed steps end on a grid anchored at the
-initial time. Rounding can make one longer than `MaxStep`, by less than one part
-in a billion.
+initial time. Rounding can make one longer than `MaxStep` or shorter than `MinStep`,
+by one part in a billion or, if that is larger, by the spacing of doubles at that time.
 
 Tolerances must be finite and non-negative, with at least one positive per
 component. Use a positive absolute tolerance near zero. `LastErrorNorm` gives
@@ -145,12 +145,11 @@ non-finite event value or interpolated state during event location.
 
 A trial stage can leave the domain of an equation, such as one with a square
 root or logarithm, while the solution stays inside. An adaptive method rejects
-that trial and shortens the step. It stops with `NonFiniteDerivative` only if the
-derivative at the initial point or the shortest permitted trial fails. When the
-solution itself reaches the end of the domain, the steps shrink toward that
-point. Depending on the last trial, the solver stops there with either
-`NonFiniteDerivative` or `StepSizeUnderflow`. A fixed-step method cannot shorten
-a step, so it stops at the first failure.
+that trial and shortens the step. It stops with `NonFiniteDerivative` if the
+derivative at the initial point or the last permitted trial fails, or if trials keep
+failing while the time hardly advances. That happens when the solution itself reaches
+the end of the domain. A solution that only touches the end can occasionally stop
+there too. A fixed-step method cannot shorten a step, so it stops at the first failure.
 
 The result retains the last accepted time and state. Invalid inputs throw
 before solving and exceptions from user callbacks propagate.
