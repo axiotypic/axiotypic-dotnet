@@ -101,6 +101,7 @@ def weights():
         ("large variance and fast decay", 1, 2, 1e300, 25, range(1, 26)),
         ("largest weight", 1.79e308, 1.14e308, 1.79e308, 3, range(1, 4)),
         ("smallest variance", 1, 1, 5e-324, 8, range(1, 9)),
+        ("subnormal half-width and length scale", 1e-309, 1e-309, 1, 1, [1]),
         ("length scale far above the half-width", 1e-200, 1e200, 1, 3, range(1, 4)),
         ("length scale far below the half-width", 1e200, 1e-200, 1, 3, range(1, 4)),
     ]

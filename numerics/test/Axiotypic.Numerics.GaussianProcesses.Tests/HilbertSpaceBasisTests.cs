@@ -279,6 +279,11 @@ public sealed class HilbertSpaceBasisTests
         var ends = new double[6];
         basis.Evaluate([lower, upper], new TensorSpan<double>(ends, [2, 3]));
         Assert.All(ends, value => Assert.Equal(0, value));
+
+        // Far from zero the rounding is larger, and an end would otherwise be one part in ten billion outside.
+        var far = new HilbertSpaceBasis(1e6, 0.3, 3);
+        far.Evaluate([1e6 - 0.3, 1e6 + 0.3], new TensorSpan<double>(ends, [2, 3]));
+        Assert.All(ends, value => Assert.Equal(0, value));
     }
 
     [Fact]

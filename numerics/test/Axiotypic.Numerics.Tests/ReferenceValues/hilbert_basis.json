@@ -774,6 +774,25 @@
    ]
   },
   {
+   "name": "subnormal half-width and length scale",
+   "halfWidth": 1e-309,
+   "lengthScale": 1e-309,
+   "variance": 1.0,
+   "count": 1,
+   "functions": [
+    1
+   ],
+   "weights": [
+    2.701781953327276e-155
+   ],
+   "lengthScaleDerivatives": [
+    -1.9822989055041944e+154
+   ],
+   "varianceDerivatives": [
+    1.350890976663638e-155
+   ]
+  },
+  {
    "name": "length scale far above the half-width",
    "halfWidth": 1e-200,
    "lengthScale": 1e+200,
