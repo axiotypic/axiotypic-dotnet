@@ -248,6 +248,8 @@ parameter                 : string -> Normal -> Step<Expr>
 parameterOn               : string -> Dimension -> Normal -> Step<Expr>
 parameterBy               : string -> GroupIndex -> Normal -> Step<Expr>
 halfNormal                : string -> float -> Step<Expr>
+halfNormalExpr            : string -> Expr -> Step<Expr>
+halfNormalOn              : string -> Dimension -> Expr -> Step<Expr>
 deterministic             : string -> Expr -> Step<Expr>
 observeValues             : string -> Normal -> float array -> Step<unit>
 
@@ -268,8 +270,11 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
 
 - `parameter` declares a scalar. `parameterOn` declares a vector on a named dimension. `parameterBy`
   takes that dimension from the group's ordered keys. A scalar prior on a vector means a separate
-  variate per coordinate. Validate vector priors against the dimension. `halfNormal` takes a fixed scale.
+  variate per coordinate. Validate vector priors against the dimension.
   For a learned Gaussian scale use `Normal(Expr.FromDouble 0., scale)`.
+- `halfNormal` declares one positive value with a fixed scale. `halfNormalExpr` takes an expression, so the
+  model can estimate the scale. `halfNormalOn` declares one value per element of a named dimension. Its scale
+  is one value for all elements or one value per element.
 - `deterministic` registers a quantity with the posterior and returns the expression. `observeValues`
   snapshots the array at step creation and delegates to `Model.Observe`. The core validates support and shape.
 - `coefficients` calls `Model.Coefficients`. The core `CoefficientExpr` carries `Schema` and
