@@ -43,7 +43,7 @@ def statistics(treatments):
         "r2": (between / total, within / total * of_ratio),
         "sigma": (mp.sqrt(within / within_df), of_within / 2),
     }
-    # certified_value also takes a derivative with respect to the mean. It is zero here, because a shift changes nothing.
+    # certified_value also takes a derivative with respect to the mean. It is zero, because a shift changes nothing.
     return {key: (value, 0, value * slope) for key, (value, slope) in results.items()}
 
 
