@@ -25,6 +25,11 @@ internal sealed class RidgeStatistics
         var n = targets.Length;
         Observations = n;
         (Weight, Regularization) = Weigh(n, penalty, penalizeIntercept, groups);
+        _matrix = [];
+        if (groups.Count == 0)
+        {
+            return;
+        }
 
         // Read each representative once, with the targets in the last column.
         // Only form the Gram matrix if the optimum has a varying effect.
@@ -46,7 +51,6 @@ internal sealed class RidgeStatistics
 
             if (constant)
             {
-                _matrix = [];
                 return;
             }
         }
