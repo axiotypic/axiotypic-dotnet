@@ -59,10 +59,12 @@ public static class Column
         where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(values);
+        var categories = values.IsCategorical ? CopyCategories(values) : null;
         return new(
             [.. values.AsReadOnlySpan()],
             values.Name,
-            values.IsCategorical ? CopyCategories(values) : null,
+            categories,
+            categories is null ? null : IndexCategories(categories).IndexOf,
             values.HasValueLabels ? new ReadOnlyValueLabelCollection<T>(values.ValueLabels) : null);
     }
 
@@ -85,5 +87,28 @@ public static class Column
             : throw new ArgumentException(
                 "The categories use a comparer that the copy cannot see. Pass it to ReadOnlyCategorySet.Create with the set.",
                 nameof(values));
+    }
+
+    /// <summary>Gives each category that is not missing its position, by the set's own rule for equal categories.</summary>
+    private static CategoryLookup<T> IndexCategories<T>(ReadOnlyCategorySet<T> categories)
+        where T : IEquatable<T>
+    {
+        // An unordered set can list a missing category, which a lookup cannot hold.
+        var present = categories.ToCategorySet();
+        foreach (var category in categories.Where(category => CategorySet.IsMissing(category)))
+        {
+            _ = present.Remove(category);
+        }
+
+        T[] keys = [.. present];
+        try
+        {
+            return new(present, keys);
+        }
+        catch (ArgumentException)
+        {
+            // Numerics cannot find the comparer of this set, so the copy uses default equality.
+            return new(keys);
+        }
     }
 }
