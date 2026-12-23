@@ -58,7 +58,7 @@ public sealed class GaussLegendreRule
             var (value, derivative) = Evaluate(order, x);
             var step = value / derivative;
             x -= step;
-            if (Math.Abs(step) <= 2.2204460492503131e-16)
+            if (Math.Abs(step) <= DenseMatrix.MachineEpsilon)
             {
                 return x;
             }

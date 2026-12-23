@@ -8,7 +8,6 @@ public static partial class Integrate
 {
     private static readonly IntegrationOptions s_defaults = new();
     private const int NodesPerPanel = 15;
-    private const double MachineEpsilon = 2.2204460492503131e-16;
 
     /// <summary>Approximates a definite integral with an adaptive embedded 7/15 Gauss–Kronrod rule.</summary>
     /// <param name="function">Deterministic integrand. Exceptions propagate to the caller.</param>
@@ -283,7 +282,7 @@ public static partial class Integrate
             difference = deviation * ratio * Math.Sqrt(ratio);
         }
 
-        var floor = 50 * MachineEpsilon * absolute;
+        var floor = 50 * DenseMatrix.MachineEpsilon * absolute;
         var error = Math.Max(difference, floor);
         nearRoundoff = error <= 100 * floor;
         panel = new(segment, ScaleByHalfWidth(segment.A, segment.B, result, exponent),
