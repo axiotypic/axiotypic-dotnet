@@ -143,10 +143,14 @@ public class SeededEqualityComparerTests
         AssertSpread([.. values.Select(NaInt<UInt128>.FromValue)]);
         AssertSpread([.. values.Select(static value => NaInt<Int128>.FromValue((Int128)value))]);
 
-        AssertSpread([.. s_equalHalves.Select(static bits => (nint)bits)]);
-        AssertSpread([.. s_equalHalves.Select(static bits => (nuint)bits)]);
-        AssertSpread([.. s_equalHalves.Select(static bits => NaInt<nint>.FromValue((nint)bits))]);
-        AssertSpread([.. s_equalHalves.Select(static bits => NaInt<nuint>.FromValue((nuint)bits))]);
+        // In a 32-bit process, a native number has 32 bits and its default hash keeps them all.
+        if (Environment.Is64BitProcess)
+        {
+            AssertSpread([.. s_equalHalves.Select(static bits => (nint)bits)]);
+            AssertSpread([.. s_equalHalves.Select(static bits => (nuint)bits)]);
+            AssertSpread([.. s_equalHalves.Select(static bits => NaInt<nint>.FromValue((nint)bits))]);
+            AssertSpread([.. s_equalHalves.Select(static bits => NaInt<nuint>.FromValue((nuint)bits))]);
+        }
 
         Guid[] ids = [.. values.Select(ToGuid)];
         AssertSpread(ids);

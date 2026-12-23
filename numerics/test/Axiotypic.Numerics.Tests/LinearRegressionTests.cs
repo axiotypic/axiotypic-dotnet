@@ -57,6 +57,8 @@ public sealed class LinearRegressionTests
     [Fact]
     public void PerfectLine_InLargeNativeIntegers_MatchesTheFitInLong()
     {
+        Assert.SkipUnless(Environment.Is64BitProcess, "A native integer holds these values only in a 64-bit process.");
+
         // A double cannot tell these neighbors apart.
         long[] x = [1L << 62, (1L << 62) + 1, (1L << 62) + 2, (1L << 62) + 3];
         double[] y = [1.0, 3.0, 5.0, 7.0];
