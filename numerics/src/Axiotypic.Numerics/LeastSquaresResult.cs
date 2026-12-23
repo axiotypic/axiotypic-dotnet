@@ -47,6 +47,9 @@ public class LeastSquaresResult
     /// <summary>Residual degrees of freedom, observation count minus rank.</summary>
     public int DegreesOfFreedom => ObservationCount - Rank;
 
+    // The state behind the residual properties, for saving. ResidualNorm can round or leave the range of a double.
+    internal LeastSquares.Scaled ScaledResidualNorm => _norm;
+
     /// <summary>Euclidean residual norm, computed before squaring.</summary>
     public double ResidualNorm { get; }
 
