@@ -478,7 +478,7 @@ public sealed class KernelTests
         var result = new double[count * count];
         kernel.Symmetric(features, result);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         kernel.Symmetric(features, result);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
         for (var i = 0; i < count; i++)
@@ -995,7 +995,7 @@ public sealed class KernelTests
         var product = new double[count];
         kernel.CrossAndMultiply(features, features, weights, cross, product);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         kernel.CrossAndMultiply(features, features, weights, cross, product);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
         Assert.Equal(0, cross[count - 1]);
