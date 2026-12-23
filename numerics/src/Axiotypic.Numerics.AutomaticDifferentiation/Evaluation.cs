@@ -34,6 +34,8 @@ public readonly ref struct Evaluation<T> where T : struct, IFloatingPointIeee754
     public ReadOnlySpan<T> Output => Value(_layout.Output);
 
     /// <summary>Differentiates a scalar output with a seed of one.</summary>
+    /// <exception cref="InvalidOperationException">The output has more than one element.</exception>
+    /// <exception cref="OverflowException">An operation produced a nonfinite derivative.</exception>
     public Gradients<T> Backward()
     {
         if (_layout.Output.Length != 1)
@@ -49,6 +51,10 @@ public readonly ref struct Evaluation<T> where T : struct, IFloatingPointIeee754
     /// A new call replaces the previous gradients. It leaves the output and saved forward values
     /// intact. The seed can be the output itself but must not overlap derivative scratch storage.
     /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The seed has the wrong length, is not finite, or overlaps derivative scratch storage.
+    /// </exception>
+    /// <exception cref="OverflowException">An operation produced a nonfinite derivative.</exception>
     public Gradients<T> Backward(scoped ReadOnlySpan<T> outputGradient)
     {
         if (outputGradient.Length != _layout.Output.Length)
@@ -237,6 +243,9 @@ public readonly ref struct Gradients<T>
         Parameters = parameters;
     }
 
+    /// <summary>Derivatives of the inputs. Each slot starts at its <see cref="Slot.Offset"/>.</summary>
     public ReadOnlySpan<T> Inputs { get; }
+
+    /// <summary>Derivatives of the parameters. Each slot starts at its <see cref="Slot.Offset"/>.</summary>
     public ReadOnlySpan<T> Parameters { get; }
 }

@@ -34,6 +34,10 @@ public sealed class DifferentiationPlan<T> where T : struct, IFloatingPointIeee7
     /// Keep inputs and parameters unchanged until the last reverse pass. Reusing the workspace
     /// invalidates the evaluation and all its views. Each buffer is a flat row-major sequence.
     /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// A buffer has the wrong length, the workspace overlaps another buffer, or an input or parameter is not finite.
+    /// </exception>
+    /// <exception cref="OverflowException">An operation produced a nonfinite value.</exception>
     public Evaluation<T> Forward(ReadOnlySpan<T> inputs, ReadOnlySpan<T> parameters, Span<T> workspace)
     {
         if (inputs.Length != InputLength)

@@ -7,27 +7,39 @@ using System.Runtime.CompilerServices;
 namespace Axiotypic.Numerics.AutomaticDifferentiation;
 
 /// <summary>Builds an explicit, fixed-shape graph. Compile once and supply fresh data on each evaluation.</summary>
+/// <remarks>
+/// Every method that takes a matrix throws an <see cref="ArgumentNullException"/> if it is null and an
+/// <see cref="ArgumentException"/> if it belongs to another graph. Every method that adds a matrix throws an
+/// <see cref="OverflowException"/> if its element count, or that of all inputs or parameters together, exceeds
+/// <see cref="int.MaxValue"/>. A graph is not safe to change from several threads.
+/// </remarks>
 public sealed class DifferentiationGraph
 {
+    // Variables refer to this rather than to the graph, so a plan does not keep nodes that it does not need.
     private readonly object _owner = new();
     private readonly List<Variable> _nodes = [];
     private int _inputLength;
     private int _parameterLength;
 
     /// <summary>Reserves a row-major block in the input buffer, in declaration order.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A dimension is not positive.</exception>
     public Slot Input(int rows, int columns) => Reserve(Operation.Input, rows, columns, ref _inputLength);
 
     /// <summary>Reserves a row-major parameter block. Reuse the returned slot to tie weights.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A dimension is not positive.</exception>
     public Slot Parameter(int rows, int columns) => Reserve(Operation.Parameter, rows, columns, ref _parameterLength);
 
     /// <summary>Adds two matrices, broadcasting any dimension of length one.</summary>
+    /// <exception cref="ArgumentException">The shapes do not broadcast.</exception>
     public Variable Add(Variable left, Variable right) => Elementwise(Operation.Add, Check(left), Check(right));
 
     /// <summary>Multiplies element by element, broadcasting any dimension of length one.</summary>
+    /// <exception cref="ArgumentException">The shapes do not broadcast.</exception>
     public Variable Multiply(Variable left, Variable right) =>
         Elementwise(Operation.Multiply, Check(left), Check(right));
 
     /// <summary>Returns the matrix product. Both operands can depend on parameters.</summary>
+    /// <exception cref="ArgumentException">The inner dimensions differ.</exception>
     public Variable MatMul(Variable left, Variable right)
     {
         Check(left);
@@ -55,6 +67,9 @@ public sealed class DifferentiationGraph
     }
 
     /// <summary>Copies the specified zero-based rows in order. Repeated indices accumulate in reverse.</summary>
+    /// <remarks>The graph keeps its own copy of the indices.</remarks>
+    /// <exception cref="ArgumentException">There are no indices.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An index is not a row of the matrix.</exception>
     public Variable GatherRows(Variable value, ReadOnlySpan<int> indices)
     {
         Check(value);
@@ -77,6 +92,8 @@ public sealed class DifferentiationGraph
     }
 
     /// <summary>Freezes the current slots and the operations needed for one output in float or double precision.</summary>
+    /// <exception cref="NotSupportedException"><typeparamref name="T"/> is neither float nor double.</exception>
+    /// <exception cref="OverflowException">The workspace would exceed <see cref="int.MaxValue"/> elements.</exception>
     public DifferentiationPlan<T> Compile<T>(Variable output) where T : struct, IFloatingPointIeee754<T>
     {
         Check(output);
@@ -148,8 +165,13 @@ public class Variable
         Indices = indices;
     }
 
+    /// <summary>Number of rows, at least one.</summary>
     public int Rows { get; }
+
+    /// <summary>Number of columns, at least one.</summary>
     public int Columns { get; }
+
+    /// <summary>Number of elements, which is the product of the rows and columns.</summary>
     public int Length { get; }
 
     internal object Owner { get; }
