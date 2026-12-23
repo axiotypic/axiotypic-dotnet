@@ -156,7 +156,7 @@ public sealed class OnnxExporterTests
     }
 
     [Fact]
-    public void TermsThatCancelGiveTheGraphOnlyItsRoundingError()
+    public void TermsThatCancelLeaveTheGraphWithinItsRoundingError()
     {
         // The slopes are 2 and 2/3, so the terms of the first row cancel. The pipeline then solves again and predicts
         // exactly 1. The graph has only the rounded slopes.
@@ -170,8 +170,9 @@ public sealed class OnnxExporterTests
             var error = Math.Abs(graph.Run(rows, OnnxPrecision.Double)[0] - 1);
             TestContext.Current.TestOutputHelper?.WriteLine($"Terms of {2 * size:E1}: error {error:E2}");
 
-            // Each of the two features, the intercept and the slopes adds at most about one unit of rounding.
-            Assert.InRange(error, Example.Limit(OnnxPrecision.Double) * 2, 5 * Math.ScaleB(4 * size, -53));
+            // Each of the two features, the intercept and the slopes adds at most about one unit of rounding. The errors
+            // can also cancel. On Arm64 the products of the smaller terms round to 2^21 and -2^21, and the error is 0.
+            Assert.InRange(error, 0, 5 * Math.ScaleB(4 * size, -53));
         }
     }
 

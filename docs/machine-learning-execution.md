@@ -313,7 +313,7 @@ These cases stay within the limits because the terms of each prediction do not c
 
 | Case | Pipeline | Graph |
 | --- | --- | --- |
-| Terms that cancel | Solves again with exact arithmetic | Keeps a rounding error in proportion to the terms, not the result. With terms near 2e6 and a result of 1, the error was 1.2e-10. With terms near 2.5e30, it was 1.4e14. |
+| Terms that cancel | Solves again with exact arithmetic | Can keep a rounding error in proportion to the terms, not the result. On x64, with terms near 2e6 and a result of 1, the error was 1.2e-10. With terms near 2.5e30, it was 1.4e14. On Arm64 the first error was 0, because the products rounded to values that cancel exactly. |
 | A prediction that overflows | Throws | Gives an infinity |
 | A row so far from the mean that the subtraction overflows | Scales first and gives a finite result | Gives an infinity |
 | A NaN in the input | Throws | Gives NaN |
