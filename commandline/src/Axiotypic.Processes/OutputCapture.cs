@@ -124,7 +124,8 @@ internal sealed class LineCapture(ProcessCommand command) : OutputCapture<Proces
 /// <summary>Keeps bytes.</summary>
 internal sealed class ByteCapture(ProcessCommand command) : OutputCapture<ProcessBytesResult>
 {
-    private const int BufferSize = 81_920;
+    // Room for a short output. The writers grow, and each reading then takes all the room that there is.
+    private const int LeastRoom = 4096;
 
     private readonly ArrayBufferWriter<byte> _output = new();
     private readonly ArrayBufferWriter<byte> _error = new();
@@ -135,8 +136,8 @@ internal sealed class ByteCapture(ProcessCommand command) : OutputCapture<Proces
     protected override async Task ReadAsync(StreamReader reader, bool isError, CancellationToken cancellationToken)
     {
         var kept = isError ? _error : _output;
-        var buffer = new byte[BufferSize];
-        while (await reader.BaseStream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false) is > 0 and var count)
+        // A reading that goes on after the run writes past the end of what the result has.
+        while (await reader.BaseStream.ReadAsync(kept.GetMemory(LeastRoom), cancellationToken).ConfigureAwait(false) is > 0 and var count)
         {
             lock (Gate)
             {
@@ -145,7 +146,7 @@ internal sealed class ByteCapture(ProcessCommand command) : OutputCapture<Proces
                     return;
                 }
 
-                kept.Write(buffer.AsSpan(0, count));
+                kept.Advance(count);
             }
         }
     }
