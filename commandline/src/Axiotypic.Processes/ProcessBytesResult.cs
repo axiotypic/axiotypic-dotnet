@@ -28,5 +28,11 @@ public sealed class ProcessBytesResult : ProcessResult
 
     internal Encoding ErrorEncoding { get; init; } = Encoding.UTF8;
 
-    internal override string ReadError() => ErrorEncoding.GetString(StandardError.Span);
+    internal override string ReadError()
+    {
+        // The encoding may throw for bytes that are not text, which would hide the failure that this describes.
+        var encoding = (Encoding)ErrorEncoding.Clone();
+        encoding.DecoderFallback = new DecoderReplacementFallback("\uFFFD");
+        return encoding.GetString(StandardError.Span);
+    }
 }

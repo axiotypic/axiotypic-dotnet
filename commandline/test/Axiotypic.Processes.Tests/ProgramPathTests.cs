@@ -37,6 +37,21 @@ public sealed class ProgramPathTests
         Assert.Null(ProgramPath.Find(Tool, relative));
     }
 
+    [Fact]
+    public void A_space_is_part_of_a_directory_in_PATH_on_Unix()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no directory whose name ends in a space.");
+        using var directory = new TestDirectory();
+        directory.AddProgram(ToolFile);
+        var other = Directory.CreateDirectory($"{directory.FullName}/other ").FullName;
+        File.Copy(Path.Combine(directory.FullName, ToolFile), Path.Combine(other, ToolFile));
+
+        // The first is a relative path.
+        Assert.Null(ProgramPath.Find(Tool, $" {directory.FullName}"));
+        Assert.Null(ProgramPath.Find(Tool, $"{directory.FullName} "));
+        Assert.Equal(Path.Combine(other, ToolFile), ProgramPath.Find(Tool, other));
+    }
+
     // Both places are where .NET looks before PATH. The test program looks, because it has a current directory of its own.
     [Fact]
     [Trait("Tier", "Functional")]

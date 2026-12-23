@@ -26,7 +26,8 @@ public class ProcessResult
 
     /// <summary>
     /// Whether the program, or something that it had started, had to be stopped and was still running after
-    /// <see cref="ProcessCommand.StopTimeout"/>.
+    /// <see cref="ProcessCommand.StopTimeout"/>. It is also <see langword="true"/> after each stop on Windows that could not
+    /// use a job, because nothing then shows whether all of it has ended.
     /// </summary>
     public bool IsStopIncomplete { get; init; }
 

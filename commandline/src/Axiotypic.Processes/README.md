@@ -146,7 +146,8 @@ default. A timeout or a cancellation ends the wait.
 
 A timeout gives a `ProcessTimeoutException`. A cancellation gives a `ProcessCanceledException`, which is an
 `OperationCanceledException`. The `Result` of each has the output so far. If the program had already ended with exit code
-0, the run succeeds instead, because the program did all of its work.
+0, the run succeeds instead, because the program did all of its work. The first reason to stop counts. So if you cancel
+while the run is stopping a program that took too long, it is still a timeout.
 
 `IsOutputIncomplete` is `true` if the run ended before it had read all of the output. This happens when `OnLine` or
 `Redact` is still busy after `StopTimeout`, or when something that is still running holds the output open. Check it before
@@ -157,7 +158,9 @@ is still running after that, `IsStopIncomplete` is `true` and the message says s
 
 What the run can reach depends on the system:
 
-- **Windows.** The program joins a job before it runs, and so does everything that it starts.
+- **Windows.** The program joins a job before it runs, and so does everything that it starts. Windows can refuse this if
+  your own program is in a job with limits on the user interface. The run then stops only the process tree. It always
+  reports that something may still be running, because it cannot tell.
 - **Linux and macOS.** A program whose output is captured gets a session of its own. The run stops that session and the
   program's process tree. It cannot reach a program that has moved to another session and whose parent has ended, as a
   daemon does. It reports such a program only if the program still holds the output open. In the terminal there is no

@@ -14,7 +14,7 @@ internal sealed class RunningProgram : IDisposable
     private readonly WindowsJob? _job;
     private readonly UnixSession? _session;
 
-    private RunningProgram(Process process, WindowsJob? job, UnixSession? session)
+    internal RunningProgram(Process process, WindowsJob? job, UnixSession? session)
     {
         Process = process;
         _job = job;
@@ -106,7 +106,9 @@ internal sealed class RunningProgram : IDisposable
 
         // A job has everything. A session has what outlived the program that started it, but not what moved to a session of
         // its own. The tree has that, for as long as each program between is still running.
-        var isKilled = _job is { } || KillTree();
+        // Windows can refuse the job, and then nothing shows what outlived the program that started it. So the stop is never
+        // known to be complete.
+        var isKilled = _job is { } || (KillTree() && !OperatingSystem.IsWindows());
         while (KillRest() || !HasEnded())
         {
             if (limit.IsCancellationRequested)

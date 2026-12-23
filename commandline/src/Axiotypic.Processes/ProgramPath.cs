@@ -44,8 +44,9 @@ internal static partial class ProgramPath
                 : throw Refuse(program, program);
         }
 
-        var directories = (path ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(directory => OperatingSystem.IsWindows() ? directory.Trim('"') : directory)
+        var directories = (path ?? "").Split(Path.PathSeparator)
+            // Elsewhere a space or a quotation mark is part of the name.
+            .Select(directory => OperatingSystem.IsWindows() ? directory.Trim().Trim('"') : directory)
             // A relative directory in PATH is one beneath the current directory.
             .Where(Path.IsPathFullyQualified)
             .ToList();

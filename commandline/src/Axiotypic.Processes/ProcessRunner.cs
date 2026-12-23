@@ -73,7 +73,10 @@ public sealed class ProcessRunner : IProcessRunner
         }
 
         var isEnded = isRead && program.Process.HasExited;
-        var isStopped = isEnded || await StopAsync(program, reading, capture, command.StopTimeout).ConfigureAwait(false);
+        // The caller can also cancel while the program is being stopped for running too long.
+        var isCanceled = cancellationToken.IsCancellationRequested;
+        // The program can end between the limit and the lines above. What it started must be stopped all the same.
+        var isStopped = (isEnded && !limit.IsCancellationRequested) || await StopAsync(program, reading, capture, command.StopTimeout).ConfigureAwait(false);
 
         // Before the reading is canceled below, only a broken stream can have failed it.
         var failure = capture.CallerFailure.IsCompleted ? await capture.CallerFailure.ConfigureAwait(false) : reading.Exception?.InnerException;
@@ -97,7 +100,7 @@ public sealed class ProcessRunner : IProcessRunner
         // One that had already succeeded did all of its work, so its caller must hear of that. A stopped one never ends
         // with 0.
         return isEnded || result.ExitCode is 0 ? result
-            : cancellationToken.IsCancellationRequested ? throw new ProcessCanceledException(result, cancellationToken)
+            : isCanceled ? throw new ProcessCanceledException(result, cancellationToken)
             : throw new ProcessTimeoutException(result, command.Timeout);
     }
 

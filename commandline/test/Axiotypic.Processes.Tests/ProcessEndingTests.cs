@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 
 namespace Axiotypic.Processes.Tests;
 
@@ -36,6 +37,19 @@ public sealed class ProcessEndingTests
         Assert.Equal($"{TestProgram.FullPath} failed with exit code 4: Oops", Assert.Throws<ProcessFailedException>(bytes.EnsureSuccess).Message);
         Assert.Equal("git failed with exit code 1.", new ProcessFailedException(new ProcessResult("git", 1)).Message);
         Assert.DoesNotContain("s3cret", failure.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Bytes_that_are_not_text_do_not_hide_a_failure()
+    {
+        var steps = TestProgram.Command("error-bytes:4FFF6B", "exit:4");
+        var strict = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+        var result = await s_runner.RunForBytesAsync(new ProcessCommand(steps.Program, steps.Arguments) { Encoding = strict }, TestContext.Current.CancellationToken).InTime();
+
+        var failure = Assert.Throws<ProcessFailedException>(result.EnsureSuccess);
+        Assert.Equal($"{TestProgram.FullPath} failed with exit code 4: O\uFFFDk", failure.Message);
+        Assert.Equal([0x4F, 0xFF, 0x6B], Assert.IsType<ProcessBytesResult>(failure.Result).StandardError.ToArray());
     }
 
     // The second and third leave a program running whose own starter has ended, so nothing links it to the run but its job
@@ -153,6 +167,9 @@ public sealed class ProcessEndingTests
         var hadAny = session.Kill(hasProgramEnded: true);
 
         Assert.False(hadAny);
+        // The system can give the number away after the first look at it, too.
+        Assert.False(session.KillMembers(hasProgramEnded: true, OperatingSystem.IsLinux()));
+        Assert.False(session.KillMembers(hasProgramEnded: true, isLinux: false));
         Assert.True(TestProgram.IsRunning(other.Id));
         _ = session.Kill(hasProgramEnded: false);
         await TestProgram.AssertEndedAsync(other.Id);
@@ -205,6 +222,50 @@ public sealed class ProcessEndingTests
         await TestProgram.AssertEndedAsync(TestProgram.Ids(exception.Result));
         await Task.Delay(200, TestContext.Current.CancellationToken);
         Assert.Equal(1, calls);
+    }
+
+    // With job control on, a shell gives each job a process group of its own in the same session.
+    [Fact]
+    public async Task A_cancellation_stops_what_moved_to_another_group()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows stops a job, which has no groups.");
+        using var cancellation = new CancellationTokenSource();
+        string[] arguments = ["-c", "set -m; sh -c 'sleep 1; echo id $$; exec sleep 30' & exit 3"];
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => s_runner.RunAsync(
+            new ProcessCommand("bash", arguments) { OnLine = _ => cancellation.Cancel() }, cancellation.Token).InTime());
+
+        await TestProgram.AssertEndedAsync(Assert.Single(TestProgram.Ids(exception.Result)));
+        Assert.False(exception.Result.IsStopIncomplete);
+        Assert.Equal(3, exception.Result.ExitCode);
+    }
+
+    // No tests run on macOS, but Linux has the same calls.
+    [Fact]
+    public async Task What_macOS_runs_stops_each_group_in_the_session()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no sessions of this kind.");
+        using var leader = Process.Start(new ProcessStartInfo("bash", ["-c", "set -m; sleep 30 & echo $!; wait"]) { StartDetached = true, RedirectStandardOutput = true })!;
+        var other = int.Parse((await leader.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!, CultureInfo.InvariantCulture);
+        Assert.True(TestProgram.IsRunning(other));
+
+        var hadAny = new UnixSession(leader.Id).KillMembers(hasProgramEnded: false, isLinux: false);
+
+        Assert.True(hadAny);
+        await TestProgram.AssertEndedAsync(leader.Id, other);
+    }
+
+    [Fact]
+    public async Task A_stop_without_a_job_is_never_complete_on_Windows()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows has jobs.");
+        using var program = new RunningProgram(Process.Start(new ProcessStartInfo(TestProgram.FullPath, ["wait"]))!, job: null, session: null);
+        var id = program.Process.Id;
+
+        var isStopped = await program.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.False(isStopped);
+        await TestProgram.AssertEndedAsync(id);
     }
 
     [Fact]
