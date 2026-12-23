@@ -95,6 +95,15 @@ public static class ChangeFeedServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Gets whether there is a processor with this name, enabled or not.
+    /// </summary>
+    internal static bool HasProcessor(this IServiceProvider serviceProvider, string processorName)
+    {
+        return serviceProvider.GetServices<ChangeFeedProcessorRegistration>()
+            .Contains(new ChangeFeedProcessorRegistration(processorName));
+    }
+
+    /// <summary>
     /// Gets whether the processor has a quarantine store of its own, without creating the store.
     /// </summary>
     internal static bool HasQuarantineStore(this IServiceProvider serviceProvider, string processorName)

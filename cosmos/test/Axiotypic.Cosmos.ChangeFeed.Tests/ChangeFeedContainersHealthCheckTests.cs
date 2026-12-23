@@ -153,6 +153,23 @@ public sealed class ChangeFeedContainersHealthCheckTests : IDisposable
     }
 
     [Fact]
+    public async Task IsUnhealthyWithoutAProcessorOfThatName()
+    {
+        AddContainers();
+
+        using var client = _gateway.CreateClient();
+        using var host = TestHost.Create(client, configureServices: services =>
+            services.AddHealthChecks().AddCosmosChangeFeedContainers("orders-feed", "orders-mail"));
+
+        var report = await host.Services.GetRequiredService<HealthCheckService>()
+            .CheckHealthAsync(TestContext.Current.CancellationToken);
+
+        var entry = report.Entries["orders-feed"];
+        Assert.Equal(HealthStatus.Unhealthy, entry.Status);
+        Assert.Contains("'orders-mail'", entry.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RegistersTheNameAndTags()
     {
         var services = new ServiceCollection();

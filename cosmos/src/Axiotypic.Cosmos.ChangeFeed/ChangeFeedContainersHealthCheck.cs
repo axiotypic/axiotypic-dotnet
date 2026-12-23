@@ -42,6 +42,12 @@ internal sealed class ChangeFeedContainersHealthCheck : IHealthCheck
         HealthCheckContext context,
         CancellationToken cancellationToken = default)
     {
+        // The options of an unknown name have their defaults, so it would look like a disabled processor.
+        if (!_serviceProvider.HasProcessor(_optionsName))
+        {
+            return HealthCheckResult.Unhealthy($"There is no change feed processor named '{_optionsName}'.");
+        }
+
         var options = _optionsMonitor.Get(_optionsName);
 
         if (!options.Enabled)
