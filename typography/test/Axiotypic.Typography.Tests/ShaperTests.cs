@@ -149,6 +149,19 @@ public class ShaperTests
     }
 
     [Fact]
+    public void MarksWithNoLetterStartAtTheFirstOfThem()
+    {
+        // The dot below sorts before the acute. Both still belong to a cluster that starts where the text does.
+        var font = new MadeUpFont(new Dictionary<uint, ushort> { ['\u0301'] = 1, ['\u0323'] = 2, ['a'] = 3 }, [500]);
+        var plan = new ShapePlan(s_latin, [], [], []);
+
+        var buffer = Shape(font, plan, "\u0301\u0323a\u0301\u0323", ShapeDirection.LeftToRight);
+
+        Assert.Equal([2u, 1u, 3u, 2u, 1u], buffer.GlyphIds);
+        Assert.Equal([0, 0, 2, 2, 2], buffer.Clusters);
+    }
+
+    [Fact]
     public void AMarkThatIsNewInUnicode18StaysWithItsLetter()
     {
         // U+05C8 has class 10, so it sorts before the acute. Both the order and the cluster must see it as a mark.

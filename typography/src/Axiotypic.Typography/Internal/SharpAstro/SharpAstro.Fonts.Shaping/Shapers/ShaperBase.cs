@@ -169,13 +169,21 @@ internal abstract class ShaperBase
     /// Merge each combining mark's cluster into the preceding glyph's (HarfBuzz cluster level 0):
     /// a base and the marks that follow it form one grapheme and share the base's cluster, so
     /// caret/hit-testing treats "q + combining acute" as a single editing unit. Consecutive marks
-    /// chain the value leftward to the base. Operates on codepoints; a leading mark keeps its own
-    /// cluster.
+    /// chain the value leftward to the base. Operates on codepoints. Marks at the start of the run have
+    /// no base, so they share the earliest of their clusters, wherever sorting put it.
     /// </summary>
     private static void MergeGraphemeClusters(ShapeBuffer buffer)
     {
         var cps = buffer.GlyphsMutable; // codepoints at this point
         var clusters = buffer.ClustersMutable;
+        for (var i = 1; i < cps.Length && UnicodeLookup.IsMark(cps[i - 1]); i++)
+        {
+            if (UnicodeLookup.IsMark(cps[i]))
+            {
+                clusters[0] = Math.Min(clusters[0], clusters[i]);
+            }
+        }
+
         for (var i = 1; i < cps.Length; i++)
         {
             if (UnicodeLookup.IsMark(cps[i]))
