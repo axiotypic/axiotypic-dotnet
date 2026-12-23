@@ -28,7 +28,7 @@ let ``the fitted pipeline owns its scaling and has a typed final model`` () =
 
 [<Fact>]
 let ``cross validation accepts the plan and a seed`` () =
-    let options = FitOptions(seed = Nullable 42UL, maxDegreeOfParallelism = 2)
+    let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 2)
     let report =
         Validation.CrossValidate(plan, column [| -1.; 0.; 1. |], [| 1.; 4.; 4. |], Splits.KFold(folds = 3), options)
     Assert.Equal(42UL, report.Seed)

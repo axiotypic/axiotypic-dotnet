@@ -9,6 +9,7 @@ files:
   # Scripts in C#, and their tests.
   - 'docs/plotting-contracts/*.cs'
   - 'eng/**/*.cs'
+  - 'site/*.cs'
   - '**/PackageContract.jsonc'
 ignorePaths:
   - .git
@@ -226,12 +227,14 @@ words:
   - marquardt
   - Marsaglia
   - matérn
+  - mavro
   - maxclust
   - maxiter
   - maxls
   - mcmc
   - mcse
   - meziantou
+  - michelso
   - minibatch
   - minibatches
   - misalign
@@ -241,6 +244,7 @@ words:
   - monic
   - Moré
   - msbuild
+  - msbuilddisablenodereuse
   - multiclass
   - multilabel
   - multinomial
@@ -299,6 +303,7 @@ words:
   - posteriori
   - Potra
   - precomposed
+  - printfn
   - Pryce
   - pscustomobject
   - pseudoinverse
@@ -424,6 +429,7 @@ words:
   - xatol
   - xoshiro
   - xtol
+  - ybar
   - zenodo
   - zotero
   - πijk

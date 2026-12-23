@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Compile Include="Program.fs" />
+    <PackageReference Include="FSharp.Core" />
+    <PackageReference Include="Axiotypic.Observations" />
+    <None Include="$(FixtureDirectory)/observations-v1.json"
+          Link="observations-v1.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

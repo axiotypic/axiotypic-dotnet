@@ -6,6 +6,7 @@
   <ItemGroup>
     <Compile Include="AssemblyTests.fs" />
     <Compile Include="FontFaceTests.fs" />
+    <Compile Include="DejaVuSansTests.fs" />
     <Content Include="../Axiotypic.Typography.Tests/Fonts/NotoSans-Regular.ttf"
              Link="Fonts/NotoSans-Regular.ttf"
              CopyToOutputDirectory="PreserveNewest" />
@@ -13,5 +14,6 @@
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />
     <ProjectReference Include="../../src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
   </ItemGroup>
 </Project>

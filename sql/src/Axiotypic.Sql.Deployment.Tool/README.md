@@ -2,8 +2,8 @@
 
 Review and publish SQL Server DACPACs from the command line. The tool refuses a deployment that would lose data, move
 a database backward or differ from what was reviewed, and it records each release in the database. The
-[`Axiotypic.Sql.Deployment`](../Axiotypic.Sql.Deployment/README.md) library describes each refusal, the journal,
-release bundles and the settings file.
+[`Axiotypic.Sql.Deployment`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/sql/src/Axiotypic.Sql.Deployment/README.md)
+library describes each refusal, the journal, release bundles and the settings file.
 
 Install the package from the Axiotypic feed on feedz.io. The command is `axiotypic-sql`. It needs the .NET 11 runtime
 and [sqlpackage](https://learn.microsoft.com/sql/tools/sqlpackage/sqlpackage-download) on the path.
@@ -67,8 +67,13 @@ never on the command line.
 | 1 | Refused. The output and `verdict.json` say which check refused it and why. |
 | 2 | Failed. The check could not finish, or a publish stopped. The verdict says how far it got. |
 
+`report`, `publish` and `upgrade-check` end with a summary. Each gate, stage and note has one line there, and control
+characters in a name are shown as escapes such as `\n`. A failure goes to standard error and starts with `Failure:`. The
+output of sqlpackage comes before the summary and stays as it is. A pipeline should read the exit code or `verdict.json`,
+not the text.
+
 ## Settings
 
 `--settings <file>` reads the library's
-[JSON settings](../Axiotypic.Sql.Deployment/README.md#settings): journal table names, environments and their
-profiles, bundle formats, and how to start sqlpackage.
+[JSON settings](https://github.com/axiotypic/axiotypic-dotnet/blob/main/sql/src/Axiotypic.Sql.Deployment/README.md#settings):
+journal table names, environments and their profiles, bundle formats, and how to start sqlpackage.

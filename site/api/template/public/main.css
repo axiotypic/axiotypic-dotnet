@@ -1,0 +1,4 @@
+/* Hides the docfx logo. The name of the site stands beside it. */
+#logo {
+  display: none;
+}
