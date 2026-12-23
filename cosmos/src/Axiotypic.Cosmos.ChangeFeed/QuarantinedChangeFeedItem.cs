@@ -177,19 +177,7 @@ public sealed class QuarantinedChangeFeedItem
             SHA256.HashData(Encoding.UTF8.GetBytes(
                 LengthPrefixed(processorName, provenance.Id, provenance.ETag ?? string.Empty))));
 
-        var prefix = Sanitize(processorName);
-
-        if (prefix.Length > MaxPrefixLength)
-        {
-            var length = MaxPrefixLength;
-
-            if (char.IsHighSurrogate(prefix[length - 1]) && char.IsLowSurrogate(prefix[length]))
-            {
-                length--;
-            }
-
-            prefix = prefix[..length];
-        }
+        var prefix = Sanitize(processorName).Truncate(MaxPrefixLength);
 
         return string.Create(CultureInfo.InvariantCulture, $"{prefix}-{hash}");
     }
