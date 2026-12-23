@@ -129,15 +129,18 @@ ignores what a command writes to the console after that.
 
 Ctrl+C and a termination signal cancel the token that the command got. The command then has `CancellationTimeout` to stop.
 The default is 15 seconds, and `Timeout.InfiniteTimeSpan` sets no limit. The command can still return a code of its own,
-for example because its work was already done.
+for example because its work was already done. Another Ctrl+C does not end it sooner.
 
 Only an asynchronous action gets a token. A signal ends the tool at once while a synchronous action runs, and the shell
 then sees the signal's exit code. Give a command that can take a while an asynchronous action.
 
+After a signal, let the tool end when the run does. The run goes on handling signals, so that another one cannot change
+the exit code. A tool that reads and runs one command line after another cannot go on after Ctrl+C.
+
 An `OperationCanceledException` counts as a cancellation only if the user canceled the command. Otherwise something else
 gave up, such as an `HttpClient` whose request took too long. That is a failure.
 
-`RunAsync` also takes a token. Canceling it does what Ctrl+C does, but the run waits for the command without a limit.
+`RunAsync` also takes a token. Canceling it does what Ctrl+C does, so a test can check how a command stops.
 
 ## Arguments that start with @
 

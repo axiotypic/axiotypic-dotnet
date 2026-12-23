@@ -58,15 +58,38 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
         }
 
         run.Token = cancellationToken;
-        // One that is not terminating runs before the command. System.CommandLine handles no signals yet.
-        return Terminating ? run.Command = InvokeWhenReadyAsync(run, parseResult) : action.InvokeAsync(parseResult, cancellationToken);
+        if (!Terminating)
+        {
+            // It runs before the command, and System.CommandLine handles no signals yet.
+            return action.InvokeAsync(parseResult, cancellationToken);
+        }
+
+        run.Command = InvokeWhenReadyAsync(run, parseResult);
+        return HoldAsync(run, run.Command);
     }
 
     private async Task<int> InvokeWhenReadyAsync(RunConfiguration run, ParseResult parseResult)
     {
-        // It is ready already if an asynchronous option ran before the command. Yielding then still returns this task first.
+        // It is ready already if an asynchronous option ran before the command. Yielding then still returns the task first.
         await run.HasTask.Task.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         return await action.InvokeAsync(parseResult, run.Token).ConfigureAwait(false);
+    }
+
+    /// <summary>What System.CommandLine waits for. It handles signals until this ends.</summary>
+    private static async Task<int> HoldAsync(RunConfiguration run, Task<int> command)
+    {
+        await ((Task)command).WaitAsync(run.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        run.HasSignal = run.Token.IsCancellationRequested && !run.CallerToken.IsCancellationRequested;
+        await ((Task)command).WaitAsync(run.CancellationTimeout, CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        run.IsOver.SetResult();
+        if (run.HasSignal)
+        {
+            // The process is about to end with the command's code. Another signal must not end it first with one of its own,
+            // which would happen if System.CommandLine let go of signals here.
+            await Task.Delay(Timeout.InfiniteTimeSpan, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return command.IsCompleted ? await command.ConfigureAwait(false) : 0;
     }
 
     private static bool IsNew(CommandLineAction? action, [NotNullWhen(true)] out AsynchronousCommandLineAction? own)

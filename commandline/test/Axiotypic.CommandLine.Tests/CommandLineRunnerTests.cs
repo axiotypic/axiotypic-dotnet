@@ -9,6 +9,9 @@ namespace Axiotypic.CommandLine.Tests;
 /// <summary>Whole command lines in memory. The tool's codes are 64, 70 and 75.</summary>
 public sealed class CommandLineRunnerTests : IDisposable
 {
+    // Far longer than a command needs, so that only one that hangs reaches it.
+    private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(30);
+
     private readonly StringWriter _output = new();
     private readonly StringWriter _error = new();
 
@@ -128,6 +131,20 @@ public sealed class CommandLineRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_command_that_does_not_end_in_time_is_left_behind()
+    {
+        var end = new TaskCompletionSource<int>();
+        var copy = new Command("copy");
+        copy.SetAction((_, _) => end.Task);
+
+        // The limit here only has to be far shorter than the default.
+        Assert.Equal(75, await CancelAsync(Tool(TimeSpan.FromMilliseconds(100), copy), "copy").WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+
+        AssertWrote("", "Canceled before the command had ended.");
+        end.SetResult(3);
+    }
+
+    [Fact]
     public async Task A_failure_after_a_cancellation_is_a_failure()
     {
         var copy = new Command("copy");
@@ -201,7 +218,7 @@ public sealed class CommandLineRunnerTests : IDisposable
             var say = new Command("say") { words };
             say.SetAction(parsed => parsed.InvocationConfiguration.Output.WriteLine(string.Join(' ', parsed.GetValue(words)!)));
 
-            Assert.Equal(0, await RunAsync(Tool(isAllowed, say), "say", $"@{file}"));
+            Assert.Equal(0, await RunAsync(Tool(isAllowed, s_timeout, say), "say", $"@{file}"));
 
             AssertWrote(isAllowed ? "one two" : $"@{file}");
         }
@@ -264,9 +281,11 @@ public sealed class CommandLineRunnerTests : IDisposable
         _error.Dispose();
     }
 
-    private static CommandLineRunner Tool(params Command[] commands) => Tool(allowsResponseFiles: false, commands);
+    private static CommandLineRunner Tool(params Command[] commands) => Tool(allowsResponseFiles: false, s_timeout, commands);
 
-    private static CommandLineRunner Tool(bool allowsResponseFiles, params Command[] commands)
+    private static CommandLineRunner Tool(TimeSpan timeout, params Command[] commands) => Tool(allowsResponseFiles: false, timeout, commands);
+
+    private static CommandLineRunner Tool(bool allowsResponseFiles, TimeSpan timeout, params Command[] commands)
     {
         var trace = new Option<bool>("--trace") { Recursive = true };
         var root = new RootCommand("A tool for these tests.") { trace };
@@ -283,6 +302,7 @@ public sealed class CommandLineRunnerTests : IDisposable
             CancellationExitCode = 75,
             IsExpected = exception => exception is FormatException or CopyCanceledException,
             ShowsStackTrace = parsed => parsed.GetValue(trace),
+            CancellationTimeout = timeout,
             AllowsResponseFiles = allowsResponseFiles,
         };
     }

@@ -21,6 +21,8 @@ public sealed class ProcessTests
     public async Task A_signal_cancels_the_command(PosixSignal signal) =>
         Assert.Equal((75, "", "Canceled."), await RunAsync("stop", signal));
 
+    // This one and the next get another signal when the run has ended, before the process has. System.CommandLine alone
+    // would have let go of signals by then, so the process would end with the code of the signal.
     [Theory]
     [InlineData(PosixSignal.SIGINT)]
     [InlineData(PosixSignal.SIGTERM)]
@@ -32,6 +34,18 @@ public sealed class ProcessTests
     [InlineData(PosixSignal.SIGTERM)]
     public async Task A_command_that_does_not_end_in_time_gives_the_code_for_a_cancellation(PosixSignal signal) =>
         Assert.Equal((75, "", "Canceled before the command had ended."), await RunAsync("hang", signal));
+
+    // The process may go on for long after that, so it needs its signals back.
+    [Theory]
+    [InlineData(PosixSignal.SIGINT)]
+    [InlineData(PosixSignal.SIGTERM)]
+    public async Task A_signal_after_the_caller_canceled_a_command_ends_the_process(PosixSignal signal)
+    {
+        var (exitCode, _, error) = await RunAsync("wait", signal);
+
+        Assert.Equal("Canceled.", error);
+        Assert.NotEqual(75, exitCode);
+    }
 
     // System.CommandLine alone does not wait for this one, and the second signal would kill it.
     [Theory]

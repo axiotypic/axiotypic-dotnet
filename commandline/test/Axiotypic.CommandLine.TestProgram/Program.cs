@@ -7,6 +7,8 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Axiotypic.CommandLine;
 
+Signals.TurnOn();
+
 // Each command that takes a signal sends it to this process, as a terminal does for Ctrl+C.
 var signal = new Argument<PosixSignal>("signal");
 
@@ -44,6 +46,14 @@ block.SetAction(async (parsed, cancellationToken) =>
     return 3;
 });
 
+using var caller = new CancellationTokenSource();
+var wait = new Command("wait", "Is canceled by the program that runs it, and not by a signal.") { signal };
+wait.SetAction(async (_, cancellationToken) =>
+{
+    await caller.CancelAsync().ConfigureAwait(false);
+    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+});
+
 var lines = new Command("lines", "Writes more than a pipe can hold.");
 lines.SetAction(async (parsed, cancellationToken) =>
 {
@@ -58,17 +68,26 @@ lines.SetAction(async (parsed, cancellationToken) =>
 
 var root = new RootCommand("Ends in many ways.")
 {
-    stop, finish, hang, block, lines, new Option<bool>("--stop") { Action = new StoppingAction() },
+    stop, finish, hang, block, wait, lines, new Option<bool>("--stop") { Action = new StoppingAction() },
 };
 root.Add(new Directive("stop") { Action = new StoppingAction() });
 
-return await new CommandLineRunner(root)
+var exitCode = await new CommandLineRunner(root)
 {
     ParseErrorExitCode = 64,
     FailureExitCode = 70,
     CancellationExitCode = 75,
     CancellationTimeout = args is ["hang", ..] ? TimeSpan.FromMilliseconds(300) : TimeSpan.FromSeconds(20),
-}.RunAsync(args).ConfigureAwait(false);
+}.RunAsync(args, Console.Out, Console.Error, caller.Token).ConfigureAwait(false);
+
+// One more signal, between the end of the run and the end of the process.
+if (args is ["finish" or "hang" or "wait", var last])
+{
+    Signals.Raise(Enum.Parse<PosixSignal>(last));
+    await Task.Delay(TimeSpan.FromMilliseconds(200)).ConfigureAwait(false);
+}
+
+return exitCode;
 
 /// <summary>Ends as soon as it is canceled, as the command does.</summary>
 internal sealed class StoppingAction : AsynchronousCommandLineAction
@@ -84,6 +103,18 @@ internal sealed class StoppingAction : AsynchronousCommandLineAction
 /// <summary>Sends signals to this process.</summary>
 internal static partial class Signals
 {
+    /// <summary>
+    /// A process on Windows can inherit that Ctrl+C is off. Windows holds this call back while it handles a signal, so it
+    /// has to come before the first one.
+    /// </summary>
+    public static void TurnOn()
+    {
+        if (OperatingSystem.IsWindows() && !SetConsoleCtrlHandler(0, false))
+        {
+            throw new InvalidOperationException("Could not turn Ctrl+C on.");
+        }
+    }
+
     public static void Raise(PosixSignal signal)
     {
         if (!OperatingSystem.IsWindows())
@@ -93,9 +124,8 @@ internal static partial class Signals
             return;
         }
 
-        // Windows can only send Ctrl+C to every process on a console, so the tests start this one on its own. A process can
-        // also inherit that Ctrl+C is off, and the first call turns it on again.
-        if (signal != PosixSignal.SIGINT || !SetConsoleCtrlHandler(0, false) || !GenerateConsoleCtrlEvent(0, 0))
+        // Windows can only send Ctrl+C to every process on a console, so the tests start this one on its own.
+        if (signal != PosixSignal.SIGINT || !GenerateConsoleCtrlEvent(0, 0))
         {
             throw new InvalidOperationException($"Could not send {signal}.");
         }

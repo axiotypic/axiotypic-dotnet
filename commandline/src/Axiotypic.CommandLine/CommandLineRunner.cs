@@ -16,6 +16,10 @@ namespace Axiotypic.CommandLine;
 /// command's action is synchronous, because such an action gets no token.
 /// </para>
 /// <para>
+/// After a signal the process has to end when the run does. The run goes on handling signals, so that another one cannot
+/// change the exit code, and on Windows a further run would wait for it.
+/// </para>
+/// <para>
 /// A command writes to <see cref="InvocationConfiguration.Output"/> and <see cref="InvocationConfiguration.Error"/> of
 /// <see cref="ParseResult.InvocationConfiguration"/>, and not to <see cref="Console"/>. A test can then read what it wrote.
 /// </para>
@@ -74,8 +78,8 @@ public sealed class CommandLineRunner
     } = _ => false;
 
     /// <summary>
-    /// How long a command has to end after Ctrl+C or a termination signal. After that the run ends without it. The default
-    /// is 15 seconds. <see cref="Timeout.InfiniteTimeSpan"/> sets no limit.
+    /// How long a command has to end after a cancellation. After that the run ends without it. The default is 15 seconds.
+    /// <see cref="Timeout.InfiniteTimeSpan"/> sets no limit.
     /// </summary>
     /// <remarks>
     /// If a command runs other programs, give it longer than they have to end. Otherwise it cannot say which of them is
@@ -112,7 +116,7 @@ public sealed class CommandLineRunner
     /// <param name="args">The arguments, as <c>Main</c> gets them.</param>
     /// <param name="output">Gets what the command writes as its output.</param>
     /// <param name="error">Gets the errors.</param>
-    /// <param name="cancellationToken">Cancels the command, as Ctrl+C does, but sets no limit on how long it has to end.</param>
+    /// <param name="cancellationToken">Cancels the command, as Ctrl+C does.</param>
     /// <returns>The exit code.</returns>
     public async Task<int> RunAsync(IReadOnlyList<string> args, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
     {
@@ -124,7 +128,10 @@ public sealed class CommandLineRunner
             Output = output,
             Error = error,
             EnableDefaultExceptionHandler = false,
-            ProcessTerminationTimeout = CancellationTimeout,
+            // It then handles signals. The time limit is the one below, so that System.CommandLine never gives a code of its own.
+            ProcessTerminationTimeout = Timeout.InfiniteTimeSpan,
+            CancellationTimeout = CancellationTimeout,
+            CallerToken = cancellationToken,
         };
         ParseResult? parsed = null;
         try
@@ -146,16 +153,17 @@ public sealed class CommandLineRunner
             parsed = result;
             var invocation = parsed.InvokeAsync(run, cancellationToken);
             run.HasTask.SetResult();
-            var exitCode = await invocation.ConfigureAwait(false);
-            if (!run.Token.IsCancellationRequested || run.Command is not { } command)
+            await Task.WhenAny(invocation, run.IsOver.Task).ConfigureAwait(false);
+            if (run.Command is not { } command)
             {
-                return exitCode;
+                return await invocation.ConfigureAwait(false);
             }
 
-            // When the time after a signal is up, System.CommandLine gives a code of its own and leaves the command running.
+            // System.CommandLine does not wait for the command if a signal came just as it started.
+            await run.IsOver.Task.ConfigureAwait(false);
             if (command.IsCompleted)
             {
-                return await command.ConfigureAwait(false);
+                return await (run.HasSignal ? command : invocation).ConfigureAwait(false);
             }
 
             await WriteErrorAsync(error, "Canceled before the command had ended.").ConfigureAwait(false);
