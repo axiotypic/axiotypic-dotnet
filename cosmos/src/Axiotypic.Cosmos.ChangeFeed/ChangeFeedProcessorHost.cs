@@ -61,7 +61,52 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
         var sourceContainer = database.GetContainer(options.SourceContainerName);
         var leaseContainer = database.GetContainer(options.LeaseContainerName);
 
-        var batchProcessor = new ChangeFeedBatchProcessor(
+        var processor = BuildProcessor(
+            sourceContainer,
+            leaseContainer,
+            CreateBatchProcessor(processorName, database, options),
+            processorName,
+            instanceName,
+            options);
+
+        ChangeFeedLog.StartingProcessor(
+            _logger, processorName, instanceName, options.DatabaseName, options.SourceContainerName);
+
+        await processor.StartAsync().ConfigureAwait(false);
+
+        try
+        {
+            await EstimateLagPeriodicallyAsync(
+                sourceContainer, leaseContainer, processorName, options, stoppingToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // The host is shutting down.
+        }
+        finally
+        {
+            // Stopping releases the leases, so that another instance can take them without waiting for them
+            // to expire.
+            try
+            {
+                await processor.StopAsync().ConfigureAwait(false);
+                ChangeFeedLog.StoppedProcessor(_logger, processorName);
+            }
+#pragma warning disable CA1031 // Do not catch general exception types. This must not fail the host's shutdown.
+            catch (Exception exception)
+#pragma warning restore CA1031
+            {
+                ChangeFeedLog.StopProcessorFailed(_logger, processorName, exception);
+            }
+        }
+    }
+
+    private ChangeFeedBatchProcessor CreateBatchProcessor(
+        string processorName,
+        Database database,
+        ChangeFeedHostOptions options)
+    {
+        return new ChangeFeedBatchProcessor(
             processorName,
             options,
             ResolveQuarantineStore(database, options),
@@ -69,7 +114,16 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
             _metrics,
             _timeProvider,
             _logger);
+    }
 
+    private ChangeFeedProcessor BuildProcessor(
+        Container sourceContainer,
+        Container leaseContainer,
+        ChangeFeedBatchProcessor batchProcessor,
+        string processorName,
+        string instanceName,
+        ChangeFeedHostOptions options)
+    {
         var builder = sourceContainer
             .GetChangeFeedProcessorBuilder(
                 processorName,
@@ -103,38 +157,7 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
             builder = builder.WithPollInterval(pollInterval);
         }
 
-        var processor = builder.Build();
-
-        ChangeFeedLog.StartingProcessor(
-            _logger, processorName, instanceName, options.DatabaseName, options.SourceContainerName);
-
-        await processor.StartAsync().ConfigureAwait(false);
-
-        try
-        {
-            await EstimateLagPeriodicallyAsync(
-                sourceContainer, leaseContainer, processorName, options, stoppingToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-            // The host is shutting down.
-        }
-        finally
-        {
-            // Stopping releases the leases, so that another instance can take them without waiting for them
-            // to expire.
-            try
-            {
-                await processor.StopAsync().ConfigureAwait(false);
-                ChangeFeedLog.StoppedProcessor(_logger, processorName);
-            }
-#pragma warning disable CA1031 // Do not catch general exception types. This must not fail the host's shutdown.
-            catch (Exception exception)
-#pragma warning restore CA1031
-            {
-                ChangeFeedLog.StopProcessorFailed(_logger, processorName, exception);
-            }
-        }
+        return builder.Build();
     }
 
     private async Task HandleChangesAsync(
