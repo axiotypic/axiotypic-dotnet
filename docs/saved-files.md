@@ -149,7 +149,7 @@ JSON has no number for NaN (not a number) or infinity.
 
 | Option | Result |
 | --- | --- |
-| **The strings `"NaN"`, `"Infinity"` and `"-Infinity"`** (recommended) | Readable, and the names that [System.Text.Json](https://learn.microsoft.com/dotnet/api/system.text.json.serialization.jsonnumberhandling) uses |
+| **The strings `"NaN"`, `"Infinity"` and `"-Infinity"`** (chosen) | Readable, and the names that [System.Text.Json](https://learn.microsoft.com/dotnet/api/system.text.json.serialization.jsonnumberhandling) uses |
 | `null` | One value for three meanings |
 | Not allowed in the manifest | Every single value that can be NaN needs its own array |
 
@@ -175,7 +175,7 @@ it.
 
 | Option for older versions | Result |
 | --- | --- |
-| **Read all of them** (recommended) | Each version needs one more reader, and a saved test file that stays in the repository |
+| **Read all of them** (chosen) | Each version needs one more reader, and a saved test file that stays in the repository |
 | Read the last two | Less code, but a file can stop loading after an upgrade |
 | Read only the newest | Every upgrade means fitting every model again |
 
@@ -206,7 +206,7 @@ A numeric input uses the same names, plus `float16`, `float32`, `float64`, `deci
 | Option | Result |
 | --- | --- |
 | Ordinal only | Safest, but models that ignore case cannot be saved |
-| **Ordinal, with or without case** (recommended) | .NET [recognizes both](https://learn.microsoft.com/dotnet/api/system.stringcomparer.iswellknownordinalcomparer), and neither depends on the user's culture |
+| **Ordinal, with or without case** (chosen) | .NET [recognizes both](https://learn.microsoft.com/dotnet/api/system.stringcomparer.iswellknownordinalcomparer), and neither depends on the user's culture |
 | Culture comparers too | Results depend on the culture and on the [version of its data](https://learn.microsoft.com/dotnet/core/extensions/globalization-icu), so a key could match on one machine and not on another |
 
 - **An unsupported comparer fails when the caller saves**, before the first byte. This covers culture comparers and an
