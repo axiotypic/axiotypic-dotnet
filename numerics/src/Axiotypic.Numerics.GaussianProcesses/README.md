@@ -4,7 +4,8 @@ A Gaussian process describes an unknown curve by how strongly its values at any 
 function, or kernel, gives that covariance for each pair of inputs. This package provides kernels and fills covariance
 matrices from them. It does not fit a model.
 
-Releases after 0.20.0 include this package.
+Releases after 0.20.0 include this package. Reference every Axiotypic package at the
+[same version](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/versioning.md#one-version).
 
 To fit a Gaussian process, use one of these libraries, which build on this one. Neither has a package yet.
 
@@ -19,12 +20,15 @@ There are two ways to describe a kernel. They are separate types, and neither co
 
 | | `Kernels`, which returns a `Kernel` | `StationaryCovariance` |
 | --- | --- | --- |
-| Use it with | Learning | Bayesian |
+| Library that accepts it | `Axiotypic.Learning.GaussianProcesses` | None |
 | Input | Rows of one or more features | One number for each point |
 | Kernels | Constant, linear, squared exponential and their sums | Squared exponential, Matérn 3/2 and Matérn 5/2 |
 | Variance | Zero or more | More than zero |
-| Parameters | Cannot be read back in general | `LengthScale`, `Variance` and `Kernel` |
+| Parameters | Cannot be read back | `LengthScale`, `Variance` and `Kernel` |
 | Output | A row-major span | A two-dimensional tensor span |
+
+`Axiotypic.Bayesian` does not accept a `StationaryCovariance`. Pass it the length scale, the variance and a
+`GaussianProcessKernel`. `GaussianProcess.Condition` returns a result whose `Covariance` is a `StationaryCovariance`.
 
 If you use this package alone, choose by the kernel and the inputs that you need. Use `Kernels` for several features or
 a sum of kernels. Use `StationaryCovariance` for a Matérn kernel, or to read the parameters later.
@@ -72,7 +76,8 @@ let covariance = fill ()
 ```
 
 `Cross` fills the covariances between two sets of rows. `Diagonal` writes only the variance of each row. The destination
-must have exactly the required length and must not overlap the inputs.
+must have exactly the required length and must not overlap the inputs. If a covariance is outside the range of a
+`double`, these methods throw `OverflowException` and can leave the destination partly written.
 
 For rows x and y at distance d, with variance v and length scale ℓ, the kernels are:
 
