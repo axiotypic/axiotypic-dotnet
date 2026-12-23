@@ -8,5 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <InternalsVisibleTo Include="Axiotypic.Learning.Tests" />
+    <!-- The exporter reads the unrounded state of the standardizer. -->
+    <InternalsVisibleTo Include="Axiotypic.Learning.Onnx" />
   </ItemGroup>
 </Project>
