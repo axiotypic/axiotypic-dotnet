@@ -20,9 +20,6 @@ public static partial class Sequence
         where TResult : struct, IRootFunctions<TResult>
     {
         ArgumentNullException.ThrowIfNull(sequence);
-
-        return sequence.TryGetSpan(out var span)
-            ? SpanPrimitives.PopulationStandardDeviation<T, TResult>(span)
-            : SpanPrimitives.PopulationStandardDeviation<T, TResult>([.. sequence]);
+        return SpanPrimitives.PopulationStandardDeviation<T, TResult>(AsSpanOrCopy(sequence));
     }
 }

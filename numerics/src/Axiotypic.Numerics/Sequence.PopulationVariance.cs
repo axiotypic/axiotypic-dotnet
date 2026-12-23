@@ -28,12 +28,6 @@ public static partial class Sequence
         where TResult : struct, INumberBase<TResult>
     {
         ArgumentNullException.ThrowIfNull(sequence);
-
-        if (sequence.TryGetSpan(out var span))
-        {
-            return SpanPrimitives.PopulationVariance<T, TResult>(span, mean);
-        }
-
-        return SpanPrimitives.PopulationVariance<T, TResult>([.. sequence], mean);
+        return SpanPrimitives.PopulationVariance<T, TResult>(AsSpanOrCopy(sequence), mean);
     }
 }

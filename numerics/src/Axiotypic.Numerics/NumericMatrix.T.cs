@@ -52,9 +52,36 @@ public readonly struct NumericMatrix<T> : IEquatable<NumericMatrix<T>>
     }
 
     /// <summary>Builds a matrix by copying a jagged <paramref name="data"/> array into a 2-D array.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A row is null or has a different length from the first row.</exception>
     public NumericMatrix(T[][] data)
-        : this(new Memory2D<T>(data.ToArray2D()))
+        : this(new Memory2D<T>(ToArray2D(data)))
     {
+    }
+
+    private static T[,] ToArray2D(T[][] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (data.Length == 0)
+        {
+            return new T[0, 0];
+        }
+
+        var columns = data[0]?.Length
+            ?? throw new ArgumentException("Every row must be non-null.", nameof(data));
+        var result = new T[data.Length, columns];
+        var rows = result.AsSpan2D();
+        for (var i = 0; i < data.Length; i++)
+        {
+            if (data[i] is null || data[i].Length != columns)
+            {
+                throw new ArgumentException("Every row must be non-null and have the same length.", nameof(data));
+            }
+
+            data[i].CopyTo(rows.GetRowSpan(i));
+        }
+
+        return result;
     }
 
     /// <summary>Wraps a <see cref="Memory2D{T}"/> as a matrix.</summary>

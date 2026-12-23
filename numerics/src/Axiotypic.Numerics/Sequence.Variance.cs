@@ -25,10 +25,11 @@ public static partial class Sequence
         where TResult : struct, INumberBase<TResult>
     {
         ArgumentNullException.ThrowIfNull(sequence);
-        if (sequence.TryGetSpan(out var span))
-        {
-            return SpanPrimitives.Variance<T, TResult>(span, mean);
-        }
-        return SpanPrimitives.Variance<T, TResult>([.. sequence], mean);
+        return SpanPrimitives.Variance<T, TResult>(AsSpanOrCopy(sequence), mean);
     }
+
+    // The variances and standard deviations read their input twice, so they copy a source that has no span.
+    private static ReadOnlySpan<T> AsSpanOrCopy<T>(IEnumerable<T> sequence)
+        where T : struct, IEquatable<T>
+        => sequence.TryGetSpan(out var span) ? span : sequence.ToArray();
 }
