@@ -562,13 +562,27 @@ criterion includes the log determinant of the conditional curvature. Its analyti
 accounts for changes in the mode. This approximation can be inaccurate with few observations
 per group, especially for binary data.
 
+The solver factors the population design as `X = QR`, works with the
+[orthonormal columns](PopulationColumns.cs) of `Q` and transforms the estimates and their
+covariance back. This preserves precision when predictors lie far from zero, such as a calendar
+year and its square, or are strongly correlated.
+
 Both paths use L-BFGS-B with nonnegative factor diagonals. For each local predictor column,
 the optimizer multiplies the corresponding row of the covariance factor by the column's
-largest absolute value. For count models it scales each population coefficient by its own
-predictor's maximum absolute value as well. This keeps a change of measurement units from
-shrinking the gradient enough to trigger early convergence. `ProjectedGradientNorm` and
-`tolerance` use these scaled coordinates. Estimates, covariance matrices and group modes
-use the original units.
+largest absolute value. For count models it also searches over the coefficients of `Q`, each
+multiplied by the largest absolute value in its column. This keeps a change of measurement units
+from shrinking the gradient enough to trigger early convergence.
+
+The likelihood depends on relative changes of a very large factor, so its gradient can meet an
+absolute tolerance too early. When a search converges, the solver multiplies each derivative by
+the scaled diagonal of its row. If a product exceeds 0.1, it measures the factor in units of
+its own size and searches again. This limits the error in a standard error to about 5% for two
+groups and less for more. `ProjectedGradientNorm` and `tolerance` use these scaled coordinates.
+Estimates, covariance matrices and group modes use the original units.
+
+Rounding error in the likelihood can hide its last improvements and stop the line search. The
+solver then continues from the same point and
+[takes the change in value from the gradient](../../Optimization.md#l-bfgs), which is more accurate.
 
 ### Sparse mixed-model factorization
 
@@ -586,8 +600,9 @@ On success `fit.Factorization` reports the resolved choice. Both strategies supp
 and REML, binomial and Poisson Laplace fits, and preserve the fitted group order. Bootstrap
 refits use each original fit's strategy.
 
-The sparse path orders group coordinates by minimum degree, breaking ties by fitted coordinate,
-and eliminates population coefficients last. It reuses the symbolic pattern throughout optimization.
+Both strategies factor the system of the group coordinates alone and then project the population
+columns off the group effects. The sparse path orders group coordinates by minimum degree, breaking
+ties by fitted coordinate. It reuses the symbolic pattern throughout optimization.
 The [selected inverse](SparseMixedSystem.cs) supplies the entries needed for each active row's
 gradient and leverage. Storage follows the nonzeros in the factor, including fill introduced
 by elimination. A single random intercept with a fixed population width uses linear storage
@@ -596,9 +611,20 @@ The optional Kenward-Roger adjustment separately forms dense group projections.
 
 Extremely large or small values can still overflow or underflow
 when forming cross products or expressing variances in the original units. If a group mode or
-covariance overflows, the fit returns `NotConverged` and withholds the estimates. It does the same
-when nearly collinear predictors leave the population coefficients or their covariance to rounding
-error. Center a predictor that lies far from zero, such as a year or a timestamp, before adding its powers.
+covariance overflows, the fit returns `NotConverged` and withholds the estimates.
+
+It does the same when rounding error in nearly collinear predictors could dominate a standard error.
+With n observations, predictors that differ by less than about `n * 2e-16` of their size are rank
+deficient. You need not center a year or a timestamp before adding its square. Higher powers can
+lose their information to rounding when you compute them, so center the predictor first.
+
+Large group effects alone do not prevent a fit. In tests, models with one varying intercept converged
+with residuals 1e-8 times as large as the group effects.
+
+For crossed groups, rounding error grows with the number of observations per group and the square
+of the ratio between the standard deviations of the group effects and the residuals. In tests, fits
+with 60 crossed with 16 groups converged at a ratio of 100,000. More than half returned
+`NotConverged` at a ratio of a million.
 
 - Inspect `Status` before accessing estimates. Missing rows, rank failures, separation and
   non-convergence withhold estimates. The solver requires at least two observed groups per block.

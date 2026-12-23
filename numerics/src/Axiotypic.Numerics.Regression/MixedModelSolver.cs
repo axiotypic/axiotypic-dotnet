@@ -16,17 +16,19 @@ internal sealed class MixedModelSolver
     private readonly RegressionSpec _spec;
     private readonly MixedModelMethod _method;
     private readonly MixedDesign _design;
+    private readonly PopulationColumns _population;
     private readonly int _n;
     private readonly int _p;
     private readonly int _d;
     private readonly double[] _u;
-    private readonly double[] _beta;
-    private readonly double[] _residual;
+    private readonly double[] _origin;
+    private readonly double[] _response;
     private readonly double[] _weights;
     private readonly double[] _eta;
     private readonly double[] _score;
     private readonly double[] _third;
     private readonly double[] _rowSolutions;
+    private double[] _rotated;
     private double _dispersion = 1;
 
     internal MixedModelSolver(RegressionSpec spec, MixedModelMethod method, MixedModelFactorization factorization)
@@ -37,9 +39,11 @@ internal sealed class MixedModelSolver
         _n = spec.Design.RowCount;
         _p = spec.Design.ColumnCount;
         _d = _design.Dimension;
+        _population = new(spec.Design, _d, response: method != MixedModelMethod.Laplace);
         _u = new double[_d];
-        _beta = new double[_p];
-        _residual = new double[_n];
+        _origin = new double[_p];
+        _rotated = _origin;
+        _response = [];
         _weights = new double[_n];
         _eta = new double[_n];
         _score = new double[_n];
@@ -48,6 +52,22 @@ internal sealed class MixedModelSolver
         _rowSolutions = method == MixedModelMethod.Laplace
             ? new double[checked(_n * _design.GroupCoordinates(0).Length)] : [];
         Array.Fill(_weights, 1);
+        if (spec.Response is GaussianResponse response)
+        {
+            // Take the least-squares fit out of the response once. A mean far from zero would otherwise
+            // leave its rounding error in the residuals of every evaluation.
+            _response = new double[_n];
+            for (var i = 0; i < _n; i++)
+            {
+                _response[i] = response.Values[i] - OffsetAt(i);
+            }
+
+            for (var j = 0; j < _p; j++)
+            {
+                _origin[j] = TensorPrimitives.Dot(_population[j], _response);
+                TensorPrimitives.MultiplyAdd(_population[j], -_origin[j], _response, _response);
+            }
+        }
     }
 
     internal MixedModelFit Fit(CoefficientVector initial, int maxIterations, double tolerance)
@@ -61,20 +81,25 @@ internal sealed class MixedModelSolver
 
         // Optimize q = s * theta, where s is the largest absolute predictor value.
         // This makes steps, the initial factor diagonal (0.5), and projected gradients
-        // independent of column units. The zero lower bounds are unchanged.
+        // independent of column units. The zero lower bounds are unchanged. The population
+        // coefficients of a count model follow, in orthonormal coordinates of their design.
         var scales = new double[size];
         var parameters = new double[size];
         _design.Initialize(point, lower);
-        for (var j = 0; j < size; j++)
+        for (var j = 0; j < _design.ParameterCount; j++)
         {
             scales[j] = _design.ColumnMagnitude(j);
-            if (j >= _design.ParameterCount)
-            {
-                point[j] = scales[j] * initial[j - _design.ParameterCount];
-            }
         }
 
-        // Keep likelihood evaluation and all reported estimates in the original units.
+        var start = _population.Rotate(initial.AsReadOnlySpan());
+        for (var j = _design.ParameterCount; j < size; j++)
+        {
+            var column = j - _design.ParameterCount;
+            scales[j] = Math.Abs(TensorPrimitives.MaxMagnitude(_population[column]));
+            point[j] = scales[j] * start[column];
+        }
+
+        // Keep likelihood evaluation in the units of the design.
         double Objective(ReadOnlySpan<double> scaled, Span<double> derivative)
         {
             TensorPrimitives.Divide<double>(scaled, scales, parameters);
@@ -83,39 +108,58 @@ internal sealed class MixedModelSolver
             return value;
         }
 
-        var options = new LbfgsOptions { MaxIterations = maxIterations, GradientTolerance = tolerance };
-        var search = LbfgsB.Minimize(Objective, point, lower, upper, options);
-        var iterations = search.Iterations;
+        var iterations = 0;
         var gradient = new double[size];
-
-        // At a zero scale the derivative in factor coordinates can vanish even at a local maximum.
-        // Probe each active bound and restart inside the box only on a genuine decrease.
-        while (search.Converged && TryInterior(search, lower, point, gradient, Objective))
+        LbfgsBResult Search(ObjectiveGradient objective)
         {
+            var options = new LbfgsOptions { MaxIterations = maxIterations - iterations, GradientTolerance = tolerance };
+            var result = LbfgsB.Minimize(objective, point, lower, upper, options);
+            iterations += result.Iterations;
+            result.Point.Span.CopyTo(point);
+            return result;
+        }
+
+        LbfgsBResult search;
+        double value;
+        while (true)
+        {
+            search = Search(Objective);
+            value = Objective(point, gradient);
+            if (search.Status is SolverStatus.LineSearchFailed or SolverStatus.Stagnation && iterations < maxIterations)
+            {
+                search = Search(Integrate(Objective, point.ToArray(), value, gradient.ToArray()));
+                value = Objective(point, gradient);
+            }
+
+            // At a zero scale the derivative in factor coordinates can vanish even at a local maximum.
+            // Probe each active bound and restart inside the box only on a genuine decrease.
+            if (!search.Converged || !(TryRescale(point, scales, gradient, tolerance)
+                || TryInterior(value, lower, point, gradient, Objective)))
+            {
+                break;
+            }
+
             if (iterations >= maxIterations)
             {
                 return new(_spec, _method, FitStatus.NotConverged, iterations, search.ProjectedGradientNorm);
             }
-
-            options = options with { MaxIterations = maxIterations - iterations };
-            search = LbfgsB.Minimize(Objective, point, lower, upper, options);
-            iterations += search.Iterations;
         }
 
         var norm = search.ProjectedGradientNorm;
-        if (search.Converged && double.IsFinite(Objective(search.Point.Span, gradient)))
+        if (search.Converged && double.IsFinite(Objective(point, gradient)))
         {
             try
             {
                 var covariance = PopulationCovariance();
-                if (!ResolvesCoefficients(covariance, gradient, scales))
+                TensorPrimitives.Multiply<double>(gradient, scales, gradient);
+                if (!ResolvesCoefficients(covariance, gradient))
                 {
                     return new(_spec, _method, FitStatus.NotConverged, iterations, norm);
                 }
 
                 var effects = _design.Effects(parameters, _u, _dispersion);
-                var estimates = new MixedEstimates(_spec.Design.Schema.BindCoefficients(_beta), covariance,
-                    _dispersion, -search.Value, effects, parameters[.._design.ParameterCount], _design.Factorization);
+                var estimates = new MixedEstimates(_spec.Design.Schema.BindCoefficients(Coefficients()), covariance,
+                    _dispersion, -value, effects, parameters[.._design.ParameterCount], _design.Factorization);
                 return new(_spec, _method, FitStatus.Success, iterations, norm, estimates);
             }
             catch (NumericsArgumentException)
@@ -131,6 +175,30 @@ internal sealed class MixedModelSolver
         return new(_spec, _method, FitStatus.NotConverged, iterations, norm);
     }
 
+    // Rounding error in the likelihood can hide its last improvements, above all for crossed groups with
+    // large effects. The gradient is more accurate. Take the change in value since the origin from it by the
+    // trapezoid rule, which is exact for a quadratic. Stay where the log likelihood itself has fallen by no
+    // more than 0.01, which covers its rounding error and is negligible for inference.
+    private static ObjectiveGradient Integrate(ObjectiveGradient objective, double[] origin, double value, double[] slope)
+    {
+        var limit = value + 0.01;
+        return (point, gradient) =>
+        {
+            if (!(objective(point, gradient) <= limit))
+            {
+                return double.PositiveInfinity;
+            }
+
+            var change = 0.0;
+            for (var j = 0; j < origin.Length; j++)
+            {
+                change += 0.5 * (slope[j] + gradient[j]) * (point[j] - origin[j]);
+            }
+
+            return change;
+        };
+    }
+
     // Reuse the fitting criterion and its exact gradient for local curvature calculations.
     internal double[] Profile(ReadOnlySpan<double> point, Span<double> gradient)
     {
@@ -144,10 +212,32 @@ internal sealed class MixedModelSolver
 
     internal double ColumnMagnitude(int parameter) => _design.ColumnMagnitude(parameter);
 
-    private bool TryInterior(LbfgsBResult search, double[] lower, double[] point, double[] gradient,
-        ObjectiveGradient objective)
+    // The likelihood depends on relative changes of a large factor, so its gradient can fall below the
+    // tolerance well before the maximum. Continue while the derivative with respect to a relative change
+    // exceeds 0.1, which can leave an error of 5% in a standard error from two groups and less from more.
+    // The new units let the tolerance bound that derivative by 0.05, so a repeat needs a factor to double.
+    private bool TryRescale(double[] point, double[] scales, double[] gradient, double tolerance)
     {
-        search.Point.Span.CopyTo(point);
+        var units = new double[_design.ParameterCount];
+        var early = false;
+        for (var j = 0; j < units.Length; j++)
+        {
+            var diagonal = point[_design.Diagonal(j)];
+            units[j] = Math.Max(1, 20 * tolerance * diagonal);
+            early |= diagonal * Math.Abs(gradient[j]) > 0.1;
+        }
+
+        for (var j = 0; j < units.Length && early; j++)
+        {
+            point[j] /= units[j];
+            scales[j] /= units[j];
+        }
+
+        return early;
+    }
+
+    private bool TryInterior(double value, double[] lower, double[] point, double[] gradient, ObjectiveGradient objective)
+    {
         for (var j = 0; j < _design.ParameterCount; j++)
         {
             if (lower[j] == 0 && point[j] == 0)
@@ -157,7 +247,7 @@ internal sealed class MixedModelSolver
                 for (var step = 0.01; step >= 1e-8; step *= 0.1)
                 {
                     point[j] = step;
-                    if (objective(point, gradient) < search.Value - 1e-12 * (1 + Math.Abs(search.Value)))
+                    if (objective(point, gradient) < value - 1e-12 * (1 + Math.Abs(value)))
                     {
                         return true;
                     }
@@ -176,8 +266,8 @@ internal sealed class MixedModelSolver
         _design.Update(point);
         try
         {
-            return _spec.Response is GaussianResponse response
-                ? Gaussian(response, gradient)
+            return _method != MixedModelMethod.Laplace
+                ? Gaussian(gradient)
                 : Laplace(point[_design.ParameterCount..], gradient);
         }
         catch (NumericsArgumentException)
@@ -191,51 +281,21 @@ internal sealed class MixedModelSolver
         }
     }
 
-    private double Gaussian(GaussianResponse response, Span<double> gradient)
+    private double Gaussian(Span<double> gradient)
     {
         var restricted = _method == MixedModelMethod.RestrictedMaximumLikelihood;
         var m = restricted ? _n - _p : _n;
-        var system = _design.Factor(joint: true);
-        var solution = new double[system.Order];
-        for (var i = 0; i < _n; i++)
-        {
-            _residual[i] = response.Values[i] - OffsetAt(i);
-            _design.AddRow(i, _residual[i], solution);
-        }
+        var system = _design.Factor();
+        _population.Project(_design, system, response: _response);
+        var projected = _population.Projected(_p);
+        projected[.._d].CopyTo(_u);
+        var residual = projected[_d..];
 
-        system.Solve(solution, solution);
-        solution.AsSpan(0, _d).CopyTo(_u);
-        solution.AsSpan(_d).CopyTo(_beta);
+        // A large balanced design can repeat the same contribution thousands
+        // of times. Compensate the penalized residual sum of squares.
         var sum = 0.0;
         var rounding = 0.0;
-        if (system is SparseMixedSystem)
-        {
-            // A large balanced design can repeat the same contribution thousands
-            // of times. Compensate both parts of the penalized residual sum.
-            foreach (var mode in _u)
-            {
-                AddSquare(mode);
-            }
-        }
-        else
-        {
-            sum = TensorPrimitives.Dot<double>(_u, _u);
-        }
-
-        for (var i = 0; i < _n; i++)
-        {
-            _residual[i] -= _design.Multiply(i, solution);
-            if (system is SparseMixedSystem)
-            {
-                AddSquare(_residual[i]);
-            }
-            else
-            {
-                sum += _residual[i] * _residual[i];
-            }
-        }
-
-        void AddSquare(double value)
+        foreach (var value in projected)
         {
             var increment = value * value - rounding;
             var total = sum + increment;
@@ -249,30 +309,46 @@ internal sealed class MixedModelSolver
             return double.PositiveInfinity;
         }
 
-        // REML retains the fixed columns in the determinant. At the penalized minimum,
-        // the derivative of the profiled sum of squares needs only the direct residual term.
-        var determinant = restricted ? system : _design.Factor(joint: false);
-        var derivative = new double[determinant.Order];
+        // At the penalized minimum, the derivative of the profiled sum of squares needs only the direct
+        // residual term. REML adds the determinant of the projected population columns, whose derivative
+        // takes their part out of the leverage of each row.
+        var derivative = new double[_d];
         for (var i = 0; i < _n; i++)
         {
-            _design.SolveRow(determinant, i, derivative);
-            foreach (var j in _design.GroupCoordinates(i))
+            _design.SolveRow(system, i, derivative);
+            var active = _design.GroupCoordinates(i);
+            foreach (var j in active)
             {
-                derivative[j] -= _residual[i] * _u[j] / _dispersion;
+                derivative[j] -= residual[i] * _u[j] / _dispersion;
+            }
+
+            for (var k = 0; k < _p && restricted; k++)
+            {
+                var column = _population.Projected(k);
+                foreach (var j in active)
+                {
+                    derivative[j] -= column[_d + i] * column[j];
+                }
             }
 
             _design.AccumulateGradient(i, derivative, gradient);
         }
 
-        return 0.5 * m * (1 + Math.Log(2 * Math.PI) + Math.Log(_dispersion)) + determinant.HalfLogDeterminant;
+        return 0.5 * m * (1 + Math.Log(2 * Math.PI) + Math.Log(_dispersion)) + system.HalfLogDeterminant
+            + (restricted ? _population.HalfLogDeterminant : 0);
     }
 
-    private double Laplace(ReadOnlySpan<double> beta, Span<double> gradient)
+    private double Laplace(ReadOnlySpan<double> rotated, Span<double> gradient)
     {
-        beta.CopyTo(_beta);
+        _rotated = rotated.ToArray();
         for (var i = 0; i < _n; i++)
         {
-            _eta[i] = OffsetAt(i) + TensorPrimitives.Dot(_spec.Design.RowSpan(i), beta);
+            _eta[i] = OffsetAt(i);
+        }
+
+        for (var j = 0; j < _p; j++)
+        {
+            TensorPrimitives.MultiplyAdd(_population[j], rotated[j], _eta, _eta);
         }
 
         var system = FindMode();
@@ -315,11 +391,7 @@ internal sealed class MixedModelSolver
         for (var i = 0; i < _n; i++)
         {
             var e = -_score[i] + _third[i] - _weights[i] * _design.Multiply(i, correction);
-            for (var j = 0; j < _p; j++)
-            {
-                gradient[_design.ParameterCount + j] += e * _spec.Design[i, j];
-            }
-
+            _third[i] = e;
             var active = _design.GroupCoordinates(i);
             for (var k = 0; k < active.Length; k++)
             {
@@ -328,6 +400,11 @@ internal sealed class MixedModelSolver
             }
 
             _design.AccumulateGradient(i, solved, gradient);
+        }
+
+        for (var j = 0; j < _p; j++)
+        {
+            gradient[_design.ParameterCount + j] = TensorPrimitives.Dot<double>(_third, _population[j]);
         }
 
         return loss;
@@ -347,7 +424,7 @@ internal sealed class MixedModelSolver
                 return null;
             }
 
-            var system = _design.Factor(joint: false, _weights);
+            var system = _design.Factor(_weights);
             TensorPrimitives.Negate<double>(_u, step);
             for (var i = 0; i < _n; i++)
             {
@@ -379,7 +456,7 @@ internal sealed class MixedModelSolver
                     _weights[i] = weight;
                 }
 
-                return changed ? _design.Factor(joint: false, _weights) : system;
+                return changed ? _design.Factor(_weights) : system;
             }
 
             trial.CopyTo(step, 0);
@@ -449,19 +526,33 @@ internal sealed class MixedModelSolver
         return 0.5 * deviance;
     }
 
+    private double[] Coefficients()
+    {
+        if (_method == MixedModelMethod.Laplace)
+        {
+            return _population.Restore(_rotated);
+        }
+
+        var rotated = _population.ResponseCoefficients();
+        TensorPrimitives.Add<double>(rotated, _origin, rotated);
+        return _population.Restore(rotated);
+    }
+
     private double[] PopulationCovariance()
     {
-        var system = _design.Factor(joint: true, _weights);
-        var column = new double[system.Order];
+        // A Gaussian evaluation has already projected the columns.
+        if (_method == MixedModelMethod.Laplace)
+        {
+            _population.Project(_design, _design.Factor(_weights), _weights);
+        }
+
+        var root = _population.InverseRoot();
         var covariance = new double[checked(_p * _p)];
         for (var j = 0; j < _p; j++)
         {
-            Array.Clear(column);
-            column[_d + j] = 1;
-            system.Solve(column, column);
             for (var k = 0; k <= j; k++)
             {
-                var value = column[_d + k] * _dispersion;
+                var value = TensorPrimitives.Dot<double>(root.AsSpan(j * _p, _p), root.AsSpan(k * _p, _p)) * _dispersion;
                 if (!double.IsFinite(value))
                 {
                     throw new OverflowException();
@@ -474,13 +565,13 @@ internal sealed class MixedModelSolver
         return covariance;
     }
 
-    // The Cholesky pivot of a coefficient is its information given the other columns. Nearly collinear
-    // columns can leave only rounding error there. They also leave the likelihood so flat that a small
-    // gradient does not bound the distance to the maximum, which the Newton decrement measures.
-    private bool ResolvesCoefficients(ReadOnlySpan<double> covariance, ReadOnlySpan<double> gradient, ReadOnlySpan<double> scales)
+    // Rounding changes the standard error of a coefficient in proportion to the root of its variance
+    // inflation. The rank check bounds that for the design, but not for the final weights. Large group effects
+    // inflate the variance too, but reach this limit only near 1e13 times the residuals. A loose tolerance can
+    // also leave the coefficients far from the maximum, which the Newton decrement measures. Refuse both.
+    private bool ResolvesCoefficients(ReadOnlySpan<double> covariance, ReadOnlySpan<double> gradient)
     {
-        var precision = 4.0 * (_n + _d) * (Math.BitIncrement(1.0) - 1);
-        var decrement = 0.0;
+        var precision = Math.BitIncrement(1.0) - 1;
         for (var j = 0; j < _p; j++)
         {
             var information = 0.0;
@@ -489,19 +580,13 @@ internal sealed class MixedModelSolver
                 information += _weights[i] * _spec.Design[i, j] * _spec.Design[i, j];
             }
 
-            if (information * (covariance[j * _p + j] / _dispersion) * precision > 1)
+            if (Math.Sqrt(information) * Math.Sqrt(covariance[j * _p + j] / _dispersion) * precision > 0.03)
             {
                 return false;
             }
-
-            for (var k = 0; k < _p && _method == MixedModelMethod.Laplace; k++)
-            {
-                var (a, b) = (_design.ParameterCount + j, _design.ParameterCount + k);
-                decrement += gradient[a] * scales[a] * covariance[j * _p + k] * gradient[b] * scales[b];
-            }
         }
 
-        return decrement <= 0.01;
+        return _method != MixedModelMethod.Laplace || _population.Decrement(gradient[_design.ParameterCount..]) <= 0.01;
     }
 
     private double OffsetAt(int i) => _spec.Offset is { } offset ? offset.Values[i] : 0;

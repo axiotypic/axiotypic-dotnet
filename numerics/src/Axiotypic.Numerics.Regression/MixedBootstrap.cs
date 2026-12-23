@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
@@ -97,17 +98,18 @@ public sealed partial class ParametricBootstrapTest
         {
             var spec = reduced.Specification;
             var scale = Math.Sqrt(reduced.Dispersion);
-            var joint = new double[design.Dimension + reduced.Rank];
-            reduced.Coefficients.AsReadOnlySpan().CopyTo(joint.AsSpan(design.Dimension));
-            for (var i = 0; i < design.Dimension; i++)
+            var modes = new double[design.Dimension];
+            for (var i = 0; i < modes.Length; i++)
             {
-                joint[i] = scale * NormalDistribution.Standard.Sample(rng);
+                modes[i] = scale * NormalDistribution.Standard.Sample(rng);
             }
 
             var means = new double[reduced.ObservationCount];
             for (var i = 0; i < means.Length; i++)
             {
-                var eta = design.Multiply(i, joint) + (spec.Offset is { } offset ? offset.Values[i] : 0);
+                var eta = design.Multiply(i, modes)
+                    + TensorPrimitives.Dot(spec.Design.RowSpan(i), reduced.Coefficients.AsReadOnlySpan())
+                    + (spec.Offset is { } offset ? offset.Values[i] : 0);
                 if (!double.IsFinite(eta))
                 {
                     return new(null, null, double.NaN);

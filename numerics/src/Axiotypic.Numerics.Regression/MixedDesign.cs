@@ -6,8 +6,8 @@ using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
 
-// B = [Z L, X]. Store only one group's entries per block per row, followed by the population columns.
-// The group factor L is repeated for each level and can have zero pivots at the fitted boundary.
+// A = Z L for the group effects. Store only one group's entries per block per row. The group factor L is
+// repeated for each level and can have zero pivots at the fitted boundary.
 internal sealed partial class MixedDesign
 {
     private readonly record struct Entry(VaryingBlock Block, int Row, int Column, int Slot);
@@ -19,7 +19,6 @@ internal sealed partial class MixedDesign
     private readonly int _localWidth;
     private readonly RegressionSpec _spec;
 
-    private MixedSparsePattern? _jointPattern;
     private MixedSparsePattern? _groupPattern;
 
     internal MixedModelFactorization Factorization { get; }
@@ -32,13 +31,12 @@ internal sealed partial class MixedDesign
         var entries = new List<Entry>();
         var n = spec.Design.RowCount;
         _localWidth = spec.Varying.Sum(b => b.Design.ColumnCount);
-        var width = checked(_localWidth + spec.Design.ColumnCount);
         _indices = new int[n][];
         _rows = new double[n][];
         for (var i = 0; i < n; i++)
         {
-            _indices[i] = new int[width];
-            _rows[i] = new double[width];
+            _indices[i] = new int[_localWidth];
+            _rows[i] = new double[_localWidth];
         }
 
         var slot = 0;
@@ -87,14 +85,6 @@ internal sealed partial class MixedDesign
             ? Dimension > spec.Design.ColumnCount ? MixedModelFactorization.Sparse : MixedModelFactorization.Dense
             : factorization;
         _entries = entries.ToArray();
-        for (var i = 0; i < n; i++)
-        {
-            spec.Design.RowSpan(i).CopyTo(_rows[i].AsSpan(_localWidth));
-            for (var j = 0; j < spec.Design.ColumnCount; j++)
-            {
-                _indices[i][_localWidth + j] = checked(Dimension + j);
-            }
-        }
     }
 
     internal void Initialize(Span<double> point, Span<double> lower)
@@ -109,13 +99,10 @@ internal sealed partial class MixedDesign
         }
     }
 
-    // Each entry in row j of L multiplies local column j in Z L. For count
-    // models the population coefficients follow the factors in the optimizer.
+    // Each entry in row j of L multiplies local column j in Z L.
     internal double ColumnMagnitude(int parameter)
     {
-        var (design, column) = parameter < ParameterCount
-            ? (_entries[parameter].Block.Design, _entries[parameter].Row)
-            : (_spec.Design, parameter - ParameterCount);
+        var (design, column) = (_entries[parameter].Block.Design, _entries[parameter].Row);
         var largest = 0.0;
         for (var i = 0; i < _rows.Length; i++)
         {
@@ -125,12 +112,23 @@ internal sealed partial class MixedDesign
         return largest;
     }
 
+    // The diagonal entry that ends the parameter's row of L.
+    internal int Diagonal(int parameter)
+    {
+        while (_entries[parameter].Row != _entries[parameter].Column)
+        {
+            parameter++;
+        }
+
+        return parameter;
+    }
+
     internal void Update(ReadOnlySpan<double> point)
     {
         for (var i = 0; i < _rows.Length; i++)
         {
             var row = _rows[i];
-            Array.Clear(row, 0, _localWidth);
+            Array.Clear(row);
             for (var t = 0; t < ParameterCount; t++)
             {
                 var entry = _entries[t];
@@ -152,8 +150,7 @@ internal sealed partial class MixedDesign
     internal double Multiply(int i, ReadOnlySpan<double> vector)
     {
         var result = 0.0;
-        var width = vector.Length == Dimension ? _localWidth : _rows[i].Length;
-        for (var j = 0; j < width; j++)
+        for (var j = 0; j < _localWidth; j++)
         {
             result += _rows[i][j] * vector[_indices[i][j]];
         }
@@ -163,25 +160,58 @@ internal sealed partial class MixedDesign
 
     internal void AddRow(int i, double scale, Span<double> destination)
     {
-        var width = destination.Length == Dimension ? _localWidth : _rows[i].Length;
-        for (var j = 0; j < width; j++)
+        for (var j = 0; j < _localWidth; j++)
         {
             destination[_indices[i][j]] += scale * _rows[i][j];
         }
     }
 
-    // Factor I + A' W A for the random coordinates, or the joint system with unpenalized X.
-    internal MixedSystem Factor(bool joint, ReadOnlySpan<double> weights = default)
+    // Stack K^-1 A'Wb on the weighted residual W^1/2 (b - A K^-1 A'Wb), for a factored K = I + A'WA.
+    internal void Project(MixedSystem system, ReadOnlySpan<double> column, ReadOnlySpan<double> weights, Span<double> destination)
+    {
+        var modes = destination[..Dimension];
+        var residuals = destination[Dimension..];
+        modes.Clear();
+        for (var i = 0; i < _rows.Length; i++)
+        {
+            AddRow(i, weights.IsEmpty ? column[i] : weights[i] * column[i], modes);
+        }
+
+        system.Solve(modes, modes);
+
+        // Where the groups explain nearly all of a column, the subtraction leaves mostly rounding error in the
+        // residual r. One step of refinement restores A'Wr = u for the modes u, which the gradient relies on.
+        var correction = new double[Dimension];
+        TensorPrimitives.Negate<double>(modes, correction);
+        for (var i = 0; i < _rows.Length; i++)
+        {
+            residuals[i] = column[i] - Multiply(i, modes);
+            AddRow(i, weights.IsEmpty ? residuals[i] : weights[i] * residuals[i], correction);
+        }
+
+        system.Solve(correction, correction);
+        TensorPrimitives.Add<double>(modes, correction, modes);
+        for (var i = 0; i < _rows.Length; i++)
+        {
+            residuals[i] -= Multiply(i, correction);
+            if (!weights.IsEmpty)
+            {
+                residuals[i] *= Math.Sqrt(weights[i]);
+            }
+        }
+    }
+
+    // Factor K = I + A'WA for the group coordinates.
+    internal MixedSystem Factor(ReadOnlySpan<double> weights = default)
     {
         if (Factorization == MixedModelFactorization.Sparse)
         {
-            return SparseFactor(joint, weights);
+            return SparseFactor(weights);
         }
 
-        var order = joint ? checked(Dimension + _spec.Design.ColumnCount) : Dimension;
-        var width = joint ? _rows[0].Length : _localWidth;
+        var order = Dimension;
         var matrix = new double[checked(order * order)];
-        for (var j = 0; j < Dimension; j++)
+        for (var j = 0; j < order; j++)
         {
             matrix[j * order + j] = 1;
         }
@@ -191,7 +221,7 @@ internal sealed partial class MixedDesign
             var weight = weights.IsEmpty ? 1 : weights[i];
             var row = _rows[i];
             var indices = _indices[i];
-            for (var j = 0; j < width; j++)
+            for (var j = 0; j < _localWidth; j++)
             {
                 var value = weight * row[j];
                 for (var k = 0; k <= j; k++)
@@ -212,24 +242,21 @@ internal sealed partial class MixedDesign
         return new DenseMixedSystem(CholeskyFactorization.Create<double>(new ReadOnlyTensorSpan<double>(matrix, [order, order])));
     }
 
-    private SparseMixedSystem SparseFactor(bool joint, ReadOnlySpan<double> weights)
+    private SparseMixedSystem SparseFactor(ReadOnlySpan<double> weights)
     {
-        var pattern = joint
-            ? _jointPattern ??= new(Dimension, _spec.Design.ColumnCount, _indices, _localWidth)
-            : _groupPattern ??= new(Dimension, 0, _indices, _localWidth);
+        var pattern = _groupPattern ??= new(Dimension, _indices);
         var matrix = new double[pattern.Count];
         for (var j = 0; j < Dimension; j++)
         {
             matrix[pattern.Start(j)] = 1;
         }
 
-        var width = joint ? _rows[0].Length : _localWidth;
         for (var i = 0; i < _rows.Length; i++)
         {
             var weight = weights.IsEmpty ? 1 : weights[i];
             var indices = _indices[i];
             var row = _rows[i];
-            for (var j = 0; j < width; j++)
+            for (var j = 0; j < _localWidth; j++)
             {
                 var value = weight * row[j];
                 for (var k = 0; k <= j; k++)
@@ -242,13 +269,9 @@ internal sealed partial class MixedDesign
         return new SparseMixedSystem(pattern, matrix);
     }
 
-    internal ReadOnlySpan<int> GroupCoordinates(int i) => _indices[i].AsSpan(0, _localWidth);
+    internal ReadOnlySpan<int> GroupCoordinates(int i) => _indices[i];
 
-    internal void SolveRow(MixedSystem system, int i, Span<double> result)
-    {
-        var width = system.Order == Dimension ? _localWidth : _rows[i].Length;
-        system.SolveRow(_indices[i].AsSpan(0, width), _rows[i].AsSpan(0, width), result);
-    }
+    internal void SolveRow(MixedSystem system, int i, Span<double> result) => system.SolveRow(_indices[i], _rows[i], result);
 
     internal IReadOnlyList<FittedGroupEffects> Effects(ReadOnlySpan<double> point, ReadOnlySpan<double> u, double dispersion)
     {
