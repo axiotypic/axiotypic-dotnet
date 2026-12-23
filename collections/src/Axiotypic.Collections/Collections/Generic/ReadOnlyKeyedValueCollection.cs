@@ -9,13 +9,19 @@ namespace Axiotypic.Collections.Generic;
 /// <summary>
 /// An ordered sequence of values with lookup by key. Equality compares the sequence of values.
 /// </summary>
-/// <remarks><c>==</c> compares contents, as <c>Equals</c> does.</remarks>
+/// <remarks>
+/// <c>==</c> compares contents, as <c>Equals</c> does.
+/// <see cref="ICollection{T}"/> is implemented explicitly to support deserialization. Its <c>Add</c> and <c>Clear</c>
+/// can change the collection, and its <c>Remove</c> throws <see cref="NotSupportedException"/>.
+/// </remarks>
 public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     : ICollection<TValue>,
       IReadOnlyCollection<TValue>,
       IEquatable<ReadOnlyKeyedValueCollection<TKey, TValue>>
     where TKey : notnull
 {
+    // Dictionary<TKey, TValue> enumerates in insertion order until an entry is removed. Nothing here removes a single
+    // entry, so its values are also the sequence.
     private readonly Dictionary<TKey, TValue> _dictionary;
     private readonly bool _isReadOnly;
 
@@ -84,9 +90,9 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
         public IEnumerator<TKey> GetEnumerator() => dictionary.Keys.GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-        void ICollection<TKey>.Add(TKey item) => throw new NotSupportedException();
-        void ICollection<TKey>.Clear() => throw new NotSupportedException();
-        bool ICollection<TKey>.Remove(TKey item) => throw new NotSupportedException();
+        void ICollection<TKey>.Add(TKey item) => throw ReadOnlyGuard.Error();
+        void ICollection<TKey>.Clear() => throw ReadOnlyGuard.Error();
+        bool ICollection<TKey>.Remove(TKey item) => throw ReadOnlyGuard.Error();
     }
 
     /// <summary>
@@ -130,8 +136,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
 
     bool ICollection<TValue>.Remove(TValue item)
     {
-        ThrowHelper.ThrowNotSupportedException("Cannot remove items from a read-only collection.");
-        return false;
+        throw ReadOnlyGuard.Error();
     }
 
 #pragma warning restore CA1033 // Interface methods should be callable by child types
@@ -141,7 +146,8 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     {
         if (item is null)
         {
-            return false;
+            // GetKeyForItem may refuse null, so look for a stored null without it.
+            return _dictionary.ContainsValue(item);
         }
 
         return _dictionary.TryGetValue(GetKeyForItem(item), out var existing)
@@ -166,9 +172,27 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     /// <inheritdoc/>
     public virtual bool Equals(ReadOnlyKeyedValueCollection<TKey, TValue>? other)
     {
-        return other is not null
-            && (ReferenceEquals(this, other)
-                || (Count == other.Count && this.SequenceEqual(other)));
+        if (ReferenceEquals(this, other))
+        {
+            return true;
+        }
+
+        if (other is null || Count != other.Count)
+        {
+            return false;
+        }
+
+        var left = _dictionary.Values.GetEnumerator();
+        var right = other._dictionary.Values.GetEnumerator();
+        while (left.MoveNext() && right.MoveNext())
+        {
+            if (!EqualityComparer<TValue>.Default.Equals(left.Current, right.Current))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <inheritdoc/>
@@ -198,7 +222,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     {
         var hash = new HashCode();
 
-        foreach (var i in this)
+        foreach (var i in _dictionary.Values)
         {
             hash.Add(i);
         }
@@ -222,8 +246,6 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     /// </summary>
     public Dictionary<TKey, TValue> ToDictionary()
     {
-#pragma warning disable IDE0028 // Simplify collection initialization
         return new(_dictionary);
-#pragma warning restore IDE0028 // Simplify collection initialization
     }
 }

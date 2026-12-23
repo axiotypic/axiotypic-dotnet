@@ -706,7 +706,7 @@ public sealed class LinearAlgebraTests
         var solution = factor.SolveScaled([-1e16, 1]);
         double[] vector = [0, 2];
         Assert.Equal(2, solution.Dot(vector));
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         double total = 0;
         for (var i = 0; i < 10; i++)
         {
