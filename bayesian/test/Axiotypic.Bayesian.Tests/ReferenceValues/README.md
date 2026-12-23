@@ -48,6 +48,9 @@ these symbols:
   zero elsewhere. `r` is `e + α y t`.
 - For the beta-binomial, `k` is the successes, `m` is the failures, `n` is `k + m` and `N` is `α + β + n`. `E` is the
   count that would make the observed rate and the prior rate agree, such as `(α + k)(α + β) / N` for `α`.
+- For the derivatives, `q(z)` is `(1 + |ln min(z, 1)|) / (1 + z)`, the size of `ln z - ψ(z) - 1 / z`. The reciprocals in
+  the digamma values can be huge and nearly equal, and `c` is the size of what is left of them. It is `β / (α (α + β))`,
+  or `n / ((α + β) N)` without successes.
 - For the log-normal, `z` is `(ln x - μ) / σ`.
 
 | Result | Scale |
@@ -55,10 +58,10 @@ these symbols:
 | Log gamma of `z` | `1 + (1 + z) \|ln z\|` |
 | Its derivative | `1 + \|ln z\| + 1 / z` |
 | Beta | `1 + \|ln α\| + \|ln β\| + \|ln s\| + e t + d(α, s x) + d(β, s y)` |
-| Beta, derivative for `α` | `(1 + r) / α + \|ln(s x / α)\|`, and the same for `β` with `y` |
+| Beta, derivative for `α` | `β / (α s) + q(α) + r / α + \|ln(s x / α)\|`, and the same for `β` with `y` |
 | Beta, derivative for the log odds | `r` |
 | Beta-binomial | `1`, plus `\|ln\|` of `α`, `β`, `α + β`, `α + k`, `β + m`, `N` and `n`, plus `d(O, E)` for `α`, `β`, `k` and `m` |
-| Beta-binomial, derivative for `α` | `(1 + \|k β - m α\| / N) / α + \|ln(E / α)\|`, and the same for `β` |
+| Beta-binomial, derivative for `α` | `c + q(α) + \|k β - m α\| / (N α) + \|ln(E / α)\|`, and the same for `β` |
 | Log-normal | `1 + \|ln σ\| + z²` |
 | Log-normal, derivatives | `\|z\| / σ` for `μ` and for the logarithm, `(1 + z²) / σ` for `σ` |
 

@@ -17,6 +17,7 @@ public sealed class PositiveAndUnitPriorTests
     [InlineData(0.02, 0.05)]
     [InlineData(400, 3)]
     [InlineData(1e6, 2e6)]
+    [InlineData(1e30, 1e30)]
     public void BetaPriorDrawsHaveTheExpectedMeanAndVariance(double alpha, double beta)
     {
         var model = new Model();
@@ -218,6 +219,20 @@ public sealed class PositiveAndUnitPriorTests
         var moved = next.ResampleAndMove(repeated, 1, 0.5, maxDepth: 3, seed: 9, cancellationToken: token);
         Assert.Contains(1, moved["rate"].Draws());
         Assert.Equal(moved["logQ"].Draws(), moved["copied"].Draws());
+    }
+
+    [Fact]
+    public void AFixedShapeCanBeTheSmallestDouble()
+    {
+        foreach (var shape in new[] { 1e-310, double.Epsilon })
+        {
+            var model = new Model();
+            model.Beta("p", shape, 1);
+            var gradient = new double[1];
+            // The density of the log odds is α x^α (1 - x).
+            Assert.Equal(Math.Log(shape) - Math.Log(2), model.Compile().Evaluate([0], gradient), 1e-11);
+            Assert.Equal(-0.5, gradient[0], 1e-15);
+        }
     }
 
     [Fact]

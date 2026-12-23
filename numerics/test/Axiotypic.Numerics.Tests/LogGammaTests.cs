@@ -43,6 +43,15 @@ public sealed class LogGammaTests
     }
 
     [Theory]
+    [InlineData(1e-307)]
+    [InlineData(1e-310)]
+    [InlineData(double.Epsilon)]
+    public void TheSmallestArgumentsHaveAFiniteLogGamma(double z)
+    {
+        Assert.Equal(-Math.Log(z), GammaFunctions.LogGamma(z), Unit * -Math.Log(z));
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(-0.5)]
     [InlineData(double.NegativeInfinity)]
@@ -63,7 +72,7 @@ public sealed class LogGammaTests
     public void LogGammaDrawsHaveTheExpectedMeanAndVariance(double shape)
     {
         var rng = new Philox(71);
-        var draws = Enumerable.Range(0, 100_000).Select(_ => rng.NextLogGamma(shape)).ToArray();
+        var draws = Enumerable.Range(0, 100_000).Select(_ => Next()).ToArray();
         // The cumulants of the logarithm are the derivatives of the log gamma function.
         var mean = GammaFunctions.Digamma(shape);
         double variance = 0, fourthCumulant = 0;
@@ -86,5 +95,11 @@ public sealed class LogGammaTests
             Math.Abs(draws.Average(x => (x - mean) * (x - mean)) - variance),
             0,
             5 * Math.Sqrt((fourthCumulant + (2 * variance * variance)) / draws.Length));
+
+        double Next()
+        {
+            var (center, deviation) = rng.NextLogGamma(shape);
+            return Math.Log(center) + deviation;
+        }
     }
 }

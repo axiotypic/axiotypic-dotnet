@@ -12,17 +12,24 @@ public static partial class RandomSourceExtensions
     /// </remarks>
     internal static double NextBetaLogit(this IRandomSource rng, double alpha, double beta)
     {
-        var numerator = NextLogGamma(rng, alpha);
-        return numerator - NextLogGamma(rng, beta);
+        var first = NextLogGamma(rng, alpha);
+        var second = NextLogGamma(rng, beta);
+
+        // For large shapes the random parts are smaller than the rounding of either center's logarithm.
+        return BetaDensity.LogRatio(second.Center, first.Center - second.Center, first.Center)
+            + (first.Deviation - second.Deviation);
     }
 
-    /// <summary>Draws the logarithm of a gamma variable with a positive, finite shape and a scale of one.</summary>
+    /// <summary>
+    /// Draws the logarithm of a gamma variable with a positive, finite shape and a scale of one. It is the logarithm
+    /// of the center, which is fixed, plus the deviation, which is random.
+    /// </summary>
     /// <remarks>
     /// Marsaglia and Tsang (2000), https://doi.org/10.1145/358407.358414. Each try takes a normal value and then a
     /// uniform one. A shape below one takes a further uniform value after the accepted try. The logarithm keeps a
     /// value that is too small for a <see cref="double"/>, which is common for a small shape.
     /// </remarks>
-    internal static double NextLogGamma(this IRandomSource rng, double shape)
+    internal static (double Center, double Deviation) NextLogGamma(this IRandomSource rng, double shape)
     {
         var d = (shape < 1.0 ? shape + 1.0 : shape) - (1.0 / 3.0);
         var c = 1.0 / (3.0 * Math.Sqrt(d));
@@ -41,8 +48,8 @@ public static partial class RandomSourceExtensions
             var excess = step * (3.0 + (step * (3.0 + step)));
             if (logUniform < (0.5 * x * x) - (d * GammaFunctions.Deviance(excess, root * root * root)))
             {
-                var result = Math.Log(d) + (3.0 * GammaFunctions.LogOnePlus(step));
-                return shape < 1.0 ? result + (Math.Log(OpenUniform(rng)) / shape) : result;
+                var deviation = 3.0 * GammaFunctions.LogOnePlus(step);
+                return (d, shape < 1.0 ? deviation + (Math.Log(OpenUniform(rng)) / shape) : deviation);
             }
         }
     }

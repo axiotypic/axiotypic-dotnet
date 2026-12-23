@@ -210,6 +210,29 @@ public sealed class BetaBinomialTests
         Assert.Equal(prior + expected, regression.Compile().Evaluate([logit], new double[1]), 9);
     }
 
+    [Theory]
+    [InlineData(1e-20, 1e-40)]
+    [InlineData(1e-200, 1e-200)]
+    [InlineData(0.3, 2)]
+    public void TheDerivativesOfOneTrialMatchTheirClosedForms(double alpha, double beta)
+    {
+        // The probability of a success is α / (α + β).
+        var total = alpha + beta;
+        double[][] expected = [[-1 / total, alpha / total / beta], [beta / total / alpha, -1 / total]];
+        foreach (var hits in new[] { 0, 1 })
+        {
+            var model = new Model();
+            model.Observe("y", new BetaBinomial(model.Parameter("a"), model.Parameter("b")), Response.Binomial([hits], 1));
+            var gradient = new double[2];
+            var value = model.Compile().Evaluate([alpha, beta], gradient);
+            Assert.Equal(Math.Log((hits == 1 ? alpha : beta) / total), value, 1e-12);
+            for (var i = 0; i < 2; i++)
+            {
+                Assert.InRange(gradient[i] / expected[hits][i], 1 - 1e-12, 1 + 1e-12);
+            }
+        }
+    }
+
     [Fact]
     public void RowsAddUpWithCommonAndSeparateShapes()
     {

@@ -57,16 +57,16 @@ internal static class BetaKernels
         Span<double> betaTarget)
     {
         var shapes = new ShapeReader(alpha, beta);
-        var errors = default((double, double, double));
+        var remainders = default((double, double, double));
         for (var i = 0; i < upstream.Length; i++)
         {
             shapes.Read(i, out var a, out var b);
             if (!alphaTarget.IsEmpty && (i == 0 || shapes.Vary))
             {
-                errors = BetaDensity.DigammaErrors(a, b);
+                remainders = BetaDensity.DigammaRemainders(a, b);
             }
 
-            var (logit, first, second) = BetaDensity.LogitGradient(logits[i], a, b, errors);
+            var (logit, first, second) = BetaDensity.LogitGradient(logits[i], a, b, remainders);
             if (!logitTarget.IsEmpty)
             {
                 logitTarget[i] += upstream[i] * logit;
@@ -110,16 +110,16 @@ internal static class BetaKernels
     {
         var rows = upstream.Length;
         var shapes = new ShapeReader(alpha, beta);
-        var errors = default((double, double, double));
+        var remainders = default((double, double, double));
         for (var i = 0; i < rows; i++)
         {
             shapes.Read(i, out var a, out var b);
             if (i == 0 || shapes.Vary)
             {
-                errors = BetaDensity.DigammaErrors(a, b);
+                remainders = BetaDensity.DigammaRemainders(a, b);
             }
 
-            var (first, second) = BetaDensity.CountGradient(data[i], data[rows + i], a, b, errors);
+            var (first, second) = BetaDensity.CountGradient(data[i], data[rows + i], a, b, remainders);
             // Both targets are the same storage when one expression supplies both shapes.
             alphaTarget[alpha.Length == 1 ? 0 : i] += upstream[i] * first;
             betaTarget[beta.Length == 1 ? 0 : i] += upstream[i] * second;

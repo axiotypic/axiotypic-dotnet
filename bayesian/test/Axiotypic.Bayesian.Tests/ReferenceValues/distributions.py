@@ -26,6 +26,8 @@ BETA = [
     (3.0, 0.5, 40.0), (3.0, 0.5, -40.0), (2.0, 700.0, -800.0), (1e-3, 1e6, -30.0),
     (1e6, 1e6, 0.001), (1e6, 3e6, -1.1), (1e6, 1.0, 14.0), (1e12, 2e12, -0.6931475), (1e15, 1e15, 1e-8),
     (1e15, 2.5, 34.0), (1e100, 1e100, 1e-50), (1e300, 1e300, 1e-150),
+    (1e-200, 1e-200, -500.0), (1e-200, 1e-200, 500.0), (1e-200, 1e-200, -700.0), (1e-100, 1e300, -750.0),
+    (1e300, 1e-15, 725.0), (1e-20, 1e-40, -0.5), (1e-40, 1e-20, 3.0),
 ]  # fmt: skip
 
 # Successes, trials and shapes.
@@ -40,6 +42,8 @@ BETA_BINOMIAL = [
     (LARGEST_COUNT // 3, LARGEST_COUNT, 1e15, 2e15), (0, LARGEST_COUNT, 2.0, 3.0),
     (LARGEST_COUNT, LARGEST_COUNT, 2.0, 3.0), (1, LARGEST_COUNT, 1e-5, 1e5), (0, LARGEST_COUNT, 1e-12, 50.0),
     (LARGEST_COUNT, LARGEST_COUNT, 1e15, 1e-3), (3, 10, 1e100, 2e100), (3, 10, 3e299, 7e299),
+    (0, 1, 1e-200, 1e-200), (1, 1, 1e-200, 1e-200), (3, 10, 1e-200, 1e-200), (1, 1, 1e-20, 1e-40),
+    (0, 1, 1e-20, 1e-40), (4, 9, 1e-20, 1e-40), (0, LARGEST_COUNT, 1e-300, 1e-305), (3, 10, 2.0, 1e305),
 ]  # fmt: skip
 
 # Log mean, log standard deviation, then the logarithm of the value.
@@ -52,6 +56,11 @@ LOG_NORMAL = [
 def misfit(observed, expected):
     """O ln(O / E) - O + E, which is E for an O of zero."""
     return expected if observed == 0 else observed * log(observed / expected) - observed + expected
+
+
+def remainder_size(z):
+    """The size of ln(z) - psi(z) - 1 / z, which is about -ln(z) near zero and 1 / z for a large z."""
+    return (1 + fabs(log(min(z, mpf(1))))) / (1 + z)
 
 
 def case(name, inputs, value, value_scale, derivatives, scales, **extra):
@@ -99,7 +108,11 @@ def beta_case(alpha, beta, logit):
         density + jacobian,
         scale + misfit(a, total * x) + misfit(b, total * y),
         [log_x - psi(0, a) + psi(0, total), log_y - psi(0, b) + psi(0, total), a * y - b * x],
-        [(1 + size) / a + fabs(log(total * x / a)), (1 + size) / b + fabs(log(total * y / b)), size],
+        [
+            b / (a * total) + remainder_size(a) + size / a + fabs(log(total * x / a)),
+            a / (b * total) + remainder_size(b) + size / b + fabs(log(total * y / b)),
+            size,
+        ],
         jacobian=float(jacobian),
     )
 
@@ -123,13 +136,18 @@ def beta_binomial_case(successes, trials, alpha, beta):
         check(name, value, stats.betabinom.logpmf(successes, trials, alpha, beta))
     logs = sum(fabs(log(z)) for z in (a, b, shapes, a + k, b + m, total, n))
     common = psi(0, shapes) - psi(0, total)
+    # What is left of the reciprocals in the digamma values after the large ones cancel.
+    reciprocals = [b / (a * shapes) if k else n / (shapes * total), a / (b * shapes) if m else n / (shapes * total)]
     return case(
         name,
         [successes, trials, alpha, beta],
         value,
         1 + logs + sum(misfit(o, e) for o, e in cells),
         [psi(0, a + k) - psi(0, a) + common, psi(0, b + m) - psi(0, b) + common],
-        [(1 + excess) / o + fabs(log(e / o)) for o, e in cells[:2]],
+        [
+            r + remainder_size(o) + excess / o + fabs(log(e / o))
+            for r, (o, e) in zip(reciprocals, cells[:2], strict=True)
+        ],
     )
 
 

@@ -95,6 +95,16 @@ internal static class GammaFunctions
     }
 
     /// <summary>
+    /// Gets <c>ln(z) - ψ(z) - 1 / z</c> for a positive argument. Near zero the reciprocal is by far the largest part
+    /// of <see cref="DigammaError"/>, so a difference of two errors must handle it separately to keep the rest.
+    /// </summary>
+    public static double DigammaRemainder(double z)
+    {
+        // This is ln(z) - ψ(z + 1). The logarithm of the ratio keeps its digits, but the ratio can overflow near zero.
+        return DigammaError(z + 1.0) - (z < 0.5 ? LogOnePlus(z) - Math.Log(z) : LogOnePlus(1.0 / z));
+    }
+
+    /// <summary>
     /// Gets <c>µ - ln(1 + µ)</c>, which is never negative. The caller supplies <c>1 + µ</c> too, because adding
     /// one would round away a <paramref name="ratio"/> near zero.
     /// </summary>
@@ -291,7 +301,8 @@ internal static class GammaFunctions
     {
         if (z < 0.5)
         {
-            return ((z + 0.5) * Math.Log((z + 1.0) / z)) - 1.0;
+            // The ratio overflows for the smallest arguments. There z + 1 rounds to one.
+            return ((z + 0.5) * (z < 1e-300 ? -Math.Log(z) : Math.Log((z + 1.0) / z))) - 1.0;
         }
 
         // This is atanh(s) / s - 1, where s is 1 / (2 z + 1).

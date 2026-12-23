@@ -18,6 +18,10 @@ internal static class BetaDensity
     // Beyond this logit a probability is too close to the smallest double to divide by.
     private const double SmallestLogit = -650.0;
 
+    // A product or ratio outside this range may have lost digits, so sum its logarithms instead.
+    private const double SmallestSafe = 1e-290;
+    private const double LargestSafe = 1e290;
+
     /// <summary>Gets the part of either log density that depends on the shapes alone.</summary>
     public static double ShapeTerm(double alpha, double beta)
     {
@@ -47,22 +51,22 @@ internal static class BetaDensity
     /// <param name="logit">The finite log odds.</param>
     /// <param name="alpha">The first shape.</param>
     /// <param name="beta">The second shape.</param>
-    /// <param name="digammaErrors">The <see cref="DigammaErrors"/> of the shapes.</param>
+    /// <param name="remainders">The <see cref="DigammaRemainders"/> of the shapes.</param>
     public static (double Logit, double Alpha, double Beta) LogitGradient(
-        double logit, double alpha, double beta, (double Alpha, double Beta, double Total) digammaErrors)
+        double logit, double alpha, double beta, (double Alpha, double Beta, double Total) remainders)
     {
         var total = alpha + beta;
         var excess = LogitExcess(logit, alpha, beta);
         return (-excess,
-            LogitRatio(logit, alpha, total, excess) + (digammaErrors.Alpha - digammaErrors.Total),
-            LogitRatio(-logit, beta, total, -excess) + (digammaErrors.Beta - digammaErrors.Total));
+            LogitRatio(logit, alpha, total, excess) + (remainders.Alpha - remainders.Total) + (beta / total / alpha),
+            LogitRatio(-logit, beta, total, -excess) + (remainders.Beta - remainders.Total) + (alpha / total / beta));
     }
 
-    /// <summary>Gets <see cref="GammaFunctions.DigammaError"/> for each shape and for their sum.</summary>
-    public static (double Alpha, double Beta, double Total) DigammaErrors(double alpha, double beta)
+    /// <summary>Gets <see cref="GammaFunctions.DigammaRemainder"/> for each shape and for their sum.</summary>
+    public static (double Alpha, double Beta, double Total) DigammaRemainders(double alpha, double beta)
     {
-        return (GammaFunctions.DigammaError(alpha), GammaFunctions.DigammaError(beta),
-            GammaFunctions.DigammaError(alpha + beta));
+        return (GammaFunctions.DigammaRemainder(alpha), GammaFunctions.DigammaRemainder(beta),
+            GammaFunctions.DigammaRemainder(alpha + beta));
     }
 
     /// <summary>Gets the part of the log probability of a count that depends on the counts alone.</summary>
@@ -89,10 +93,10 @@ internal static class BetaDensity
             + (GammaFunctions.LogGammaRemainder(table.Successes)
                 + GammaFunctions.LogGammaRemainder(table.Failures)
                 - GammaFunctions.LogGammaRemainder(table.Total))
-            - (Misfit(alpha, table.Excess, LogRatio(alpha, table.Excess, table.Successes * table.ShapeShare))
-                + Misfit(beta, -table.Excess, LogRatio(beta, -table.Excess, table.Failures * table.ShapeShare))
-                + CountMisfit(successes, -table.Excess, table.Successes * table.CountShare)
-                + CountMisfit(failures, table.Excess, table.Failures * table.CountShare));
+            - (Misfit(alpha, table.Excess, table.LogRatio(alpha, table.Excess, table.Successes, table.Shapes))
+                + Misfit(beta, -table.Excess, table.LogRatio(beta, -table.Excess, table.Failures, table.Shapes))
+                + CountMisfit(table, successes, -table.Excess, table.Successes)
+                + CountMisfit(table, failures, table.Excess, table.Failures));
     }
 
     /// <summary>Gets the derivatives of <see cref="LogCount"/> with respect to each shape.</summary>
@@ -100,17 +104,31 @@ internal static class BetaDensity
     /// <param name="failures">The number of failures.</param>
     /// <param name="alpha">The first shape.</param>
     /// <param name="beta">The second shape.</param>
-    /// <param name="digammaErrors">The <see cref="DigammaErrors"/> of the shapes.</param>
+    /// <param name="remainders">The <see cref="DigammaRemainders"/> of the shapes.</param>
     public static (double Alpha, double Beta) CountGradient(double successes, double failures, double alpha,
-        double beta, (double Alpha, double Beta, double Total) digammaErrors)
+        double beta, (double Alpha, double Beta, double Total) remainders)
     {
         var table = new Table(successes, failures, alpha, beta);
-        var common = digammaErrors.Total - GammaFunctions.DigammaError(table.Total);
+        var common = remainders.Total - GammaFunctions.DigammaRemainder(table.Total);
         return (
-            LogRatio(alpha, table.Excess, table.Successes * table.ShapeShare)
-                + (digammaErrors.Alpha - GammaFunctions.DigammaError(table.Successes)) - common,
-            LogRatio(beta, -table.Excess, table.Failures * table.ShapeShare)
-                + (digammaErrors.Beta - GammaFunctions.DigammaError(table.Failures)) - common);
+            table.LogRatio(alpha, table.Excess, table.Successes, table.Shapes)
+                + (remainders.Alpha - GammaFunctions.DigammaRemainder(table.Successes)) - common
+                + Reciprocals(table, successes, alpha, beta, table.Successes, table.Failures),
+            table.LogRatio(beta, -table.Excess, table.Failures, table.Shapes)
+                + (remainders.Beta - GammaFunctions.DigammaRemainder(table.Failures)) - common
+                + Reciprocals(table, failures, beta, alpha, table.Failures, table.Successes));
+    }
+
+    /// <summary>
+    /// Gets <c>1 / shape - 1 / row - 1 / (α + β) + 1 / total</c>, where the row is the shape plus its count. The
+    /// first terms can be huge and almost equal, so this subtracts them in pairs by algebra.
+    /// </summary>
+    private static double Reciprocals(
+        in Table table, double count, double shape, double otherShape, double row, double otherRow)
+    {
+        return count == 0.0
+            ? -(table.Trials / table.Total / table.Shapes)
+            : (otherShape / table.Shapes / shape) - (otherRow / table.Total / row);
     }
 
     /// <summary>Gets <c>ln(1 / (1 + exp(-x)))</c>, the log probability for a logit.</summary>
@@ -126,6 +144,14 @@ internal static class BetaDensity
         return (logit < 0.0 ? tail : 1.0) / (1.0 + tail);
     }
 
+    /// <summary>Gets a shape times the probability for a logit, also when the probability alone underflows.</summary>
+    private static double ScaledProbability(double shape, double logit)
+    {
+        return logit < SmallestLogit
+            ? GammaFunctions.ScaledExp(logit, shape, 1.0)
+            : shape * Probability(logit);
+    }
+
     /// <summary>Gets <c>β x - α (1 - x)</c>, the expected first shape less the first shape.</summary>
     private static double LogitExcess(double logit, double alpha, double beta)
     {
@@ -134,21 +160,24 @@ internal static class BetaDensity
         var distance = logit - LogRatio(beta, alpha - beta, alpha);
         if (Math.Abs(distance) <= 1.0)
         {
-            return alpha * Probability(-logit) * (2.0 * Math.Sinh(0.5 * distance) * Math.Exp(0.5 * distance));
+            return ScaledProbability(alpha, -logit) * (2.0 * Math.Sinh(0.5 * distance) * Math.Exp(0.5 * distance));
         }
 
-        return DifferenceOfProducts(beta, Probability(logit), alpha, Probability(-logit));
+        return Math.Abs(logit) > -SmallestLogit
+            ? ScaledProbability(beta, logit) - ScaledProbability(alpha, -logit)
+            : DifferenceOfProducts(beta, Probability(logit), alpha, Probability(-logit));
     }
 
     private static double LogitRatio(double logit, double shape, double total, double excess)
     {
-        return logit < SmallestLogit && Math.Abs(excess / shape) > 0.5
+        var expected = total * Probability(logit);
+        return (logit < SmallestLogit || expected < SmallestSafe) && Math.Abs(excess / shape) > 0.5
             ? LogProbability(logit) + Math.Log(total) - Math.Log(shape)
-            : LogRatio(shape, excess, total * Probability(logit));
+            : LogRatio(shape, excess, expected);
     }
 
     /// <summary>Gets <c>ln(E / O)</c> from O, <c>E - O</c> and E.</summary>
-    private static double LogRatio(double observed, double excess, double expected)
+    public static double LogRatio(double observed, double excess, double expected)
     {
         var mu = excess / observed;
         if (Math.Abs(mu) <= 0.5)
@@ -157,7 +186,7 @@ internal static class BetaDensity
         }
 
         var ratio = expected / observed;
-        return ratio is > 1e-290 and < 1e290 ? Math.Log(ratio) : Math.Log(expected) - Math.Log(observed);
+        return ratio is > SmallestSafe and < LargestSafe ? Math.Log(ratio) : Math.Log(expected) - Math.Log(observed);
     }
 
     /// <summary>Gets <c>O ln(O / E) - O + E</c> from O, <c>E - O</c> and <c>ln(E / O)</c>.</summary>
@@ -170,9 +199,11 @@ internal static class BetaDensity
     }
 
     /// <summary>Gets <see cref="Misfit"/> for a count, which can be zero.</summary>
-    private static double CountMisfit(double observed, double excess, double expected)
+    private static double CountMisfit(in Table table, double observed, double excess, double row)
     {
-        return observed == 0.0 ? expected : Misfit(observed, excess, LogRatio(observed, excess, expected));
+        return observed == 0.0
+            ? row * (table.Trials / table.Total)
+            : Misfit(observed, excess, table.LogRatio(observed, excess, row, table.Trials));
     }
 
     /// <summary>Gets <c>ln(n!) - n ln(n) + n</c>.</summary>
@@ -196,13 +227,11 @@ internal static class BetaDensity
     {
         public Table(double successes, double failures, double alpha, double beta)
         {
-            var shapes = alpha + beta;
-            var trials = successes + failures;
+            Shapes = alpha + beta;
+            Trials = successes + failures;
             Successes = alpha + successes;
             Failures = beta + failures;
-            Total = shapes + trials;
-            ShapeShare = shapes / Total;
-            CountShare = trials / Total;
+            Total = Shapes + Trials;
 
             // Huge shapes would overflow the products. A power of two scales them without rounding.
             var scale = Total > 1e280 ? 1.0 / (1L << 60) : 1.0;
@@ -218,13 +247,22 @@ internal static class BetaDensity
         /// <summary>Gets the sum of both shapes and the trials.</summary>
         public double Total { get; }
 
-        /// <summary>Gets the share of the total that belongs to the shapes.</summary>
-        public double ShapeShare { get; }
+        /// <summary>Gets the sum of the shapes.</summary>
+        public double Shapes { get; }
 
-        /// <summary>Gets the share of the total that belongs to the trials.</summary>
-        public double CountShare { get; }
+        /// <summary>Gets the number of trials.</summary>
+        public double Trials { get; }
 
         /// <summary>Gets the expected value of the first shape less the first shape.</summary>
         public double Excess { get; }
+
+        /// <summary>Gets <c>ln(E / O)</c> for a cell, where E is the row total times the column total over the total.</summary>
+        public double LogRatio(double observed, double excess, double row, double column)
+        {
+            var expected = row * (column / Total);
+            return expected < SmallestSafe && Math.Abs(excess / observed) > 0.5
+                ? (Math.Log(row) - Math.Log(observed)) + (Math.Log(column) - Math.Log(Total))
+                : BetaDensity.LogRatio(observed, excess, expected);
+        }
     }
 }
