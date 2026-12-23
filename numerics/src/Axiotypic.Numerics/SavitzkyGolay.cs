@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Numerics.Tensors;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.Arm;
@@ -275,37 +274,19 @@ public sealed class SavitzkyGolay
             return;
         }
 
-        double[]? copy = null;
-        double[]? rented = null;
-        try
+        if (!inPlace)
         {
-            if (inPlace)
-            {
-                copy = ArrayPool<double>.Shared.Rent(values.Length);
-                values.CopyTo(copy);
-                values = copy.AsSpan(0, values.Length);
-            }
-
-            Span<double> window = WindowLength <= 256 ? stackalloc double[WindowLength] :
-                (rented = ArrayPool<double>.Shared.Rent(WindowLength)).AsSpan(0, WindowLength);
-            Apply(values, destination, mode, constantValue, window, checkScale);
+            Apply(values, destination, mode, constantValue, checkScale);
+            return;
         }
-        finally
-        {
-            if (rented is not null)
-            {
-                ArrayPool<double>.Shared.Return(rented);
-            }
 
-            if (copy is not null)
-            {
-                ArrayPool<double>.Shared.Return(copy);
-            }
-        }
+        using var copy = new PooledBuffer<double>(values.Length);
+        values.CopyTo(copy.Values);
+        Apply(copy.Values, destination, mode, constantValue, checkScale);
     }
 
     private void Apply(ReadOnlySpan<double> values, Span<double> destination, SavitzkyGolayMode mode,
-        double constantValue, Span<double> window, bool checkScale)
+        double constantValue, bool checkScale)
     {
         var right = WindowLength / 2;
         var left = WindowLength - right - 1;
@@ -313,27 +294,10 @@ public sealed class SavitzkyGolay
         // For even windows include the first complete window in that case.
         var first = mode == SavitzkyGolayMode.Interpolate && Derivative < PolynomialOrder ? right : left;
         var end = values.Length - right;
-        if (PolynomialOrder == 0 && first < end)
+        if (first < end)
         {
-            MovingAverage.Simple(values, WindowLength, destination[first..end]);
-        }
-        else
-        {
-            // Without fused multiply-add instructions, the vector forms would emulate each one in software.
-            var i = first;
-            if (Vector256.IsHardwareAccelerated && Fma.IsSupported)
-            {
-                i = CenterValues256(values, destination, first, end, left, checkScale);
-            }
-            else if (Vector128.IsHardwareAccelerated && (Fma.IsSupported || AdvSimd.Arm64.IsSupported))
-            {
-                i = CenterValues128(values, destination, first, end, left, checkScale);
-            }
-
-            for (; i < end; i++)
-            {
-                destination[i] = CenterValue(values.Slice(i - left, WindowLength), checkScale);
-            }
+            CenterValues(values.Slice(first - left, end - first + WindowLength - 1), destination[first..end],
+                checkScale);
         }
 
         if (mode == SavitzkyGolayMode.Interpolate)
@@ -347,30 +311,33 @@ public sealed class SavitzkyGolay
 
             // Even windows also use the original sample positions at both
             // ends. Only the interior is evaluated at half-sample positions.
-            FitEdge(values[..WindowLength], destination[..right], 0, window);
-            FitEdge(values[^WindowLength..], destination[end..], WindowLength - right, window);
+            FitEdge(values[..WindowLength], destination[..right], 0);
+            FitEdge(values[^WindowLength..], destination[end..], WindowLength - right);
             return;
         }
 
         // A short signal may have no complete windows at all.
-        for (var i = 0; i < Math.Min(first, values.Length); i++)
-        {
-            destination[i] = PaddedValue(values, i - left, mode, constantValue, window);
-        }
-
-        for (var i = Math.Max(first, end); i < values.Length; i++)
-        {
-            destination[i] = PaddedValue(values, i - left, mode, constantValue, window);
-        }
+        var head = Math.Min(first, values.Length);
+        var tail = Math.Max(head, end);
+        PadAndCenter(values, destination[..head], -left, mode, constantValue);
+        PadAndCenter(values, destination[tail..], tail - left, mode, constantValue);
     }
 
-    private double PaddedValue(ReadOnlySpan<double> values, int start, SavitzkyGolayMode mode,
-        double constantValue, Span<double> window)
+    // Filters the windows that reach past an end. The first one starts at the given index, which can be negative.
+    private void PadAndCenter(ReadOnlySpan<double> values, Span<double> destination, int start,
+        SavitzkyGolayMode mode, double constantValue)
     {
-        for (var j = 0; j < window.Length; j++)
+        if (destination.IsEmpty)
+        {
+            return;
+        }
+
+        using var buffer = new PooledBuffer<double>(checked(destination.Length + WindowLength - 1));
+        var samples = buffer.Values;
+        for (var j = 0; j < samples.Length; j++)
         {
             var index = (long)start + j;
-            window[j] = index >= 0 && index < values.Length ? values[(int)index] : mode switch
+            samples[j] = index >= 0 && index < values.Length ? values[(int)index] : mode switch
             {
                 SavitzkyGolayMode.Constant => constantValue,
                 SavitzkyGolayMode.Nearest => index < 0 ? values[0] : values[^1],
@@ -379,13 +346,8 @@ public sealed class SavitzkyGolay
             };
         }
 
-        if (PolynomialOrder == 0)
-        {
-            MovingAverage.Simple(window, WindowLength, window);
-            return window[0];
-        }
-
-        return CenterValue(window, checkScale: true);
+        // The constant can have a different magnitude from the samples, so always check the scale.
+        CenterValues(samples, destination, checkScale: true);
 
         static long Modulo(long x, long period) => ((x % period) + period) % period;
 
@@ -399,6 +361,32 @@ public sealed class SavitzkyGolay
             var period = 2L * (length - 1);
             var i = Modulo(index, period);
             return (int)Math.Min(i, period - i);
+        }
+    }
+
+    // Writes one result for each complete window of the samples.
+    private void CenterValues(ReadOnlySpan<double> samples, Span<double> destination, bool checkScale)
+    {
+        if (PolynomialOrder == 0)
+        {
+            MovingAverage.Simple(samples, WindowLength, destination);
+            return;
+        }
+
+        // Without fused multiply-add instructions, the vector forms would emulate each one in software.
+        var i = 0;
+        if (Vector256.IsHardwareAccelerated && Fma.IsSupported)
+        {
+            i = CenterValues256(samples, destination, checkScale);
+        }
+        else if (Vector128.IsHardwareAccelerated && (Fma.IsSupported || AdvSimd.Arm64.IsSupported))
+        {
+            i = CenterValues128(samples, destination, checkScale);
+        }
+
+        for (; i < destination.Length; i++)
+        {
+            destination[i] = CenterValue(samples.Slice(i, WindowLength), checkScale);
         }
     }
 
@@ -509,18 +497,17 @@ public sealed class SavitzkyGolay
     // same order, so it gives the same bits. When CenterValue might rescale any of the windows or sum it
     // without an origin, Finish evaluates each of them again with CenterValue. Two independent sums keep
     // both multiply-add units busy.
-    private int CenterValues256(ReadOnlySpan<double> values, Span<double> destination, int first, int end, int left,
-        bool checkScale)
+    private int CenterValues256(ReadOnlySpan<double> samples, Span<double> destination, bool checkScale)
     {
         var count = Vector256<double>.Count;
         var half = WindowLength / 2;
         var weights = _weights.AsSpan(0, half);
         var last = WindowLength - 1;
         var odd = int.IsOddInteger(Derivative);
-        var i = first;
-        for (; i <= end - 2 * count; i += 2 * count)
+        var i = 0;
+        for (; i <= destination.Length - 2 * count; i += 2 * count)
         {
-            var window = values.Slice(i - left, WindowLength + 2 * count - 1);
+            var window = samples.Slice(i, WindowLength + 2 * count - 1);
             var origin = Vector256.Create(window[half..]);
             var nextOrigin = Vector256.Create(window[(half + count)..]);
             var sum = Vector256<double>.Zero;
@@ -561,18 +548,17 @@ public sealed class SavitzkyGolay
     }
 
     // The 128-bit form of CenterValues256.
-    private int CenterValues128(ReadOnlySpan<double> values, Span<double> destination, int first, int end, int left,
-        bool checkScale)
+    private int CenterValues128(ReadOnlySpan<double> samples, Span<double> destination, bool checkScale)
     {
         var count = Vector128<double>.Count;
         var half = WindowLength / 2;
         var weights = _weights.AsSpan(0, half);
         var last = WindowLength - 1;
         var odd = int.IsOddInteger(Derivative);
-        var i = first;
-        for (; i <= end - 2 * count; i += 2 * count)
+        var i = 0;
+        for (; i <= destination.Length - 2 * count; i += 2 * count)
         {
-            var window = values.Slice(i - left, WindowLength + 2 * count - 1);
+            var window = samples.Slice(i, WindowLength + 2 * count - 1);
             var origin = Vector128.Create(window[half..]);
             var nextOrigin = Vector128.Create(window[(half + count)..]);
             var sum = Vector128<double>.Zero;
@@ -718,7 +704,7 @@ public sealed class SavitzkyGolay
         return NeedsScaling(maximum) ? Math.ILogB(maximum) : 0;
     }
 
-    private void FitEdge(ReadOnlySpan<double> samples, Span<double> destination, int start, Span<double> window)
+    private void FitEdge(ReadOnlySpan<double> samples, Span<double> destination, int start)
     {
         if (Derivative == 0 && PolynomialOrder == WindowLength - 1)
         {
@@ -726,6 +712,8 @@ public sealed class SavitzkyGolay
             return;
         }
 
+        using var buffer = new PooledBuffer<double>(WindowLength);
+        var window = buffer.Values;
         var exponent = WindowExponent(samples);
         var origin = Math.ScaleB(samples[start], -exponent);
         for (var i = 0; i < samples.Length; i++)
