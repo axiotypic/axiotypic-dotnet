@@ -101,6 +101,8 @@ public sealed class OutcomeUnionGeneratorTests
     [Theory]
     [InlineData("public partial union Choice(NotFoundOutcome) : IOutcomeUnion { public Outcome AsOutcome => (Outcome)Value!; }")]
     [InlineData("public union Choice(NotFoundOutcome) : IOutcomeUnion { public Outcome AsOutcome => (Outcome)Value!; }")]
+    [InlineData("public partial union Choice(NotFoundOutcome) : IOutcomeUnion { Outcome IOutcomeUnion.AsOutcome => (Outcome)Value!; }")]
+    [InlineData("public union Choice(NotFoundOutcome) : IOutcomeUnion { Outcome IOutcomeUnion.AsOutcome => (Outcome)Value!; }")]
     [InlineData("""
         public partial union Choice(NotFoundOutcome) : IOutcomeUnion;
         public partial union Choice { public Outcome AsOutcome => (Outcome)Value!; }
@@ -111,6 +113,20 @@ public sealed class OutcomeUnionGeneratorTests
 
         Assert.Empty(generator.Diagnostics);
         Assert.Empty(generator.GeneratedTrees);
+        Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void Generates_AsOutcome_beside_the_AsOutcome_of_another_interface()
+    {
+        var (output, generator) = Compile("""
+            using Axiotypic.Outcomes;
+            public interface IOther { string AsOutcome { get; } }
+            public partial union Choice(NotFoundOutcome) : IOutcomeUnion, IOther { string IOther.AsOutcome => ""; }
+            """);
+
+        Assert.Empty(generator.Diagnostics);
+        _ = Assert.Single(generator.GeneratedTrees);
         Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
     }
 

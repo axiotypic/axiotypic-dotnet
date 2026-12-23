@@ -66,11 +66,13 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
             return null;
         }
 
-        // Most unions implement only the runtime's IUnion, so look for a contract before anything else.
+        // Most unions implement only the runtime's IUnion, so look for a contract before anything else. Skip a contract
+        // that the union implements explicitly.
         var contracts = symbol.AllInterfaces
-            .Select(static type => (Type: type, Outcome: FindOutcome(type)))
-            .Where(static contract => contract.Outcome is not null)
-            .Select(static contract => new KeyValuePair<string, string>(TypeFormat.GetMetadataName(contract.Type), contract.Outcome!))
+            .Select(static type => (Type: type, Property: FindOutcome(type)))
+            .Where(contract => contract.Property is not null && !Implements(symbol, contract.Property))
+            .Select(static contract => new KeyValuePair<string, string>(
+                TypeFormat.GetMetadataName(contract.Type), GetOutcomeType(contract.Property!)))
             .ToImmutableArray();
 
         // A union that declares the property itself needs no other.
@@ -163,20 +165,26 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
         return (union.HintName, Close(union.Opening, union.Indent, outcome), diagnostics.ToImmutable());
     }
 
-    // The type of the contract's AsOutcome property, which the contract may inherit from another interface. The type
-    // arguments keep their nullability, or the generated property would not match the contract. The type itself does
-    // not, because a type pattern cannot be nullable.
-    private static string? FindOutcome(INamedTypeSymbol contract)
+    // The contract's AsOutcome property, which the contract may inherit from another interface.
+    private static IPropertySymbol? FindOutcome(INamedTypeSymbol contract)
     {
-        foreach (var type in contract.AllInterfaces.Insert(0, contract))
-        {
-            if (type.GetMembers("AsOutcome").OfType<IPropertySymbol>().FirstOrDefault() is { } property)
-            {
-                return property.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(s_outcomeFormat);
-            }
-        }
+        return contract.AllInterfaces.Insert(0, contract)
+            .SelectMany(static type => type.GetMembers("AsOutcome").OfType<IPropertySymbol>())
+            .FirstOrDefault();
+    }
 
-        return null;
+    // Whether the union has its own implementation, rather than none or the default one of an interface.
+    private static bool Implements(INamedTypeSymbol union, IPropertySymbol property)
+    {
+        return SymbolEqualityComparer.Default.Equals(
+            union.FindImplementationForInterfaceMember(property)?.ContainingType, union);
+    }
+
+    // The type arguments keep their nullability, or the generated property would not match the contract. The type itself
+    // does not, because a type pattern cannot be nullable.
+    private static string GetOutcomeType(IPropertySymbol property)
+    {
+        return property.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(s_outcomeFormat);
     }
 
     private static string SimpleName(string metadataName)
@@ -236,7 +244,7 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
 
         public Diagnostic? PartialRequired { get; } = partialRequired;
 
-        // The metadata name of each implemented interface that has an AsOutcome property, with the property's type.
+        // The metadata name of each interface whose AsOutcome property the union still needs, with the property's type.
         public ImmutableArray<KeyValuePair<string, string>> Contracts { get; } = contracts;
 
         public ImmutableArray<CaseFacts> Cases { get; } = cases;
