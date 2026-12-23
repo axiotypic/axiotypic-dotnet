@@ -1675,6 +1675,29 @@ public sealed class ExactGaussianProcessTests
     }
 
     [Fact]
+    public void MeanIsRefinedWhereTheTermsOfACovarianceCancel()
+    {
+        // The linear term cancels all but a small part of the squared exponential in each covariance, and rounding
+        // changes that part. Swapping the first two features swaps the rows and leaves the query unchanged, so the
+        // covariances are equal and opposite targets give a zero mean.
+        var estimator = GaussianProcess.Exact(Kernels.SquaredExponential(1, 1) + Kernels.Linear(1.8084240588695486e-117), 1);
+        var train = Tensor.Create([23.1, 0.1, 1, 0.1, 23.1, 1], [2, 3]);
+        var query = Tensor.Create([0.0, 0, -1], [1, 3]);
+        Check([1e135, -1e135], 0);
+
+        // From arithmetic with 80 digits.
+        Check([1e135, -1e135 * (1 - Math.ScaleB(1, -20))], 86232.36106309245);
+
+        void Check(double[] targets, double expected)
+        {
+            var model = estimator.Fit(train, targets, cancellationToken: Token);
+            Assert.Equal(expected, Assert.Single(model.Predict(query)));
+            Assert.Equal(expected, model.PredictLatent(query).Mean[0]);
+            Assert.Equal(expected, model.PredictJointLatent(query).Mean[0]);
+        }
+    }
+
+    [Fact]
     public void MeanRefinesRoundedWeightsWhenNonOrthogonalTrainingContributionsCancel()
     {
         // f(x) = x[1]. The two weights should both be 1/3, but solving through

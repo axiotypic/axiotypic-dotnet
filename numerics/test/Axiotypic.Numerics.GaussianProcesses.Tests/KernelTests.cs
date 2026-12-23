@@ -971,6 +971,53 @@ public sealed class KernelTests
         Assert.Equal<double[]>([4, 2], product);
     }
 
+    // The last value is from arithmetic with 80 digits.
+    [Theory]
+    [InlineData(1, 23.1, 1, 1.8084240588695486e-117, 388, -20, 1.0872729680505103e-13)]
+    [InlineData(4, 23.1, 1, 1.8084240588695486e-117, 388, -20, 1.0872729680505103e-13)]
+    [InlineData(1, 0.3, 0.5, 2.3077991039663925, 0, -22, 8.198949947821768e-15)]
+    public void CrossProductsAreExactWhereTheTermsOfACovarianceCancel(int count, double a, double t, double linear,
+        int weightPower, int differencePower, double expected)
+    {
+        // The linear term cancels all but a small part of the squared exponential in each covariance, and rounding
+        // changes that part. Swapping the first two features swaps the rows and leaves the query unchanged, so the
+        // covariances are equal.
+        var kernel = Enumerable.Repeat(Kernels.SquaredExponential(1.0 / count, 1), count)
+            .Aggregate(Kernels.Linear(linear), (sum, term) => sum + term);
+        var y = new ReadOnlyTensorSpan<double>([a, 0.1, t, 0.1, a, t], [2, 3]);
+        var query = new ReadOnlyTensorSpan<double>([0, 0, -t], [1, 3]);
+        var identity = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>([1, 0, 0, 1], [2, 2]));
+        var weight = Math.ScaleB(1, weightPower);
+        var cross = new double[2];
+        var product = new double[1];
+        kernel.CrossAndMultiply(query, y, identity.SolveScaled([weight, -weight]), cross, product);
+        Assert.Equal(0, product[0]);
+
+        var uneven = identity.SolveScaled([weight, -weight * (1 - Math.ScaleB(1, differencePower))]);
+        kernel.CrossAndMultiply(query, y, uneven, cross, product);
+        Assert.Equal(expected, product[0]);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(9)] // Every product is tiny, but only because the query is far away.
+    public void CrossProductsOfAMixedKernelAllocateNothingWithoutCancellation(double distance)
+    {
+        var identity = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>([1, 0, 0, 1], [2, 2]));
+        var weights = identity.SolveScaled([1, 2]);
+        var kernel = Kernels.SquaredExponential(1, 1) + Kernels.Linear(0.5);
+        var x = new ReadOnlyTensorSpan<double>([distance == 0 ? -0.5 : 0, distance], [1, 2]);
+        var y = new ReadOnlyTensorSpan<double>([1, 0, 0.5, 0], [2, 2]);
+        var cross = new double[2];
+        var product = new double[1];
+        kernel.CrossAndMultiply(x, y, weights, cross, product);
+
+        var before = AllocationCounter.Start();
+        kernel.CrossAndMultiply(x, y, weights, cross, product);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(cross[0] + 2 * cross[1], product[0], 1e-15);
+    }
+
     [Fact]
     public void CrossProductsAllocateNothingWhenDistantTermsRoundToZero()
     {

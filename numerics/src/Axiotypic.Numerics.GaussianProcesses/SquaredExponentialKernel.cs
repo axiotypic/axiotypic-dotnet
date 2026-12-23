@@ -5,6 +5,8 @@ namespace Axiotypic.Numerics.GaussianProcesses;
 
 internal sealed class SquaredExponentialKernel(double variance, double lengthScale) : Kernel
 {
+    internal override double Maximum => variance;
+
     internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
         var squaredDistance = SquaredDistance(x, y);

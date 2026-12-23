@@ -45,6 +45,15 @@ public abstract class Kernel
         return false;
     }
 
+    // No covariance is larger than this.
+    internal virtual double Maximum => double.PositiveInfinity;
+
+    // The part of a covariance that a negative term can cancel, and a bound on it for every pair of rows.
+    // Both are zero if no term can be negative, or if only products of features cancel. Those keep their digits.
+    internal virtual double MaximumCancelable => 0;
+
+    internal virtual double Cancelable(ReadOnlySpan<double> x, ReadOnlySpan<double> y) => 0;
+
     /// <summary>Returns a kernel that adds this covariance and <paramref name="other"/>.</summary>
     public Kernel Add(Kernel other)
     {
@@ -112,6 +121,7 @@ public abstract class Kernel
         // losses can change only a product smaller than this limit.
         var weightPower = WeightPower(weights);
         var limit = Math.ScaleB(right.Count, weightPower - 1019);
+        var cancellationLimit = CancellationLimit(weights);
         for (var i = 0; i < left.Count; i++)
         {
             var features = left.Get(i);
@@ -122,7 +132,8 @@ public abstract class Kernel
             }
 
             if (!weights.TryDotFast(row, 1, out product[i]) ||
-                (Math.Abs(product[i]) < limit && !TensorPrimitives.IsNormalAll<double>(row)))
+                (Math.Abs(product[i]) < limit && !TensorPrimitives.IsNormalAll<double>(row)) ||
+                HidesCancellation(features, right, weights, product[i], cancellationLimit))
             {
                 product[i] = MultiplyExact(features, right, weights, weightPower, out _);
                 if (!double.IsFinite(product[i]))
@@ -145,6 +156,7 @@ public abstract class Kernel
         using var left = new MatrixLanes<double>(x, reread: false);
         using var right = new MatrixLanes<double>(y, reread: true);
         var weightPower = WeightPower(weights);
+        var cancellationLimit = CancellationLimit(weights);
         for (var i = 0; i < left.Count; i++)
         {
             var features = left.Get(i);
@@ -161,7 +173,8 @@ public abstract class Kernel
                 // belong to an independent direction with zero weight.
                 (product[i], refine[i]) = (0, CrossRefinement.Projection);
             }
-            else if (weights.TryDotFast(row, 1, out product[i]))
+            else if (weights.TryDotFast(row, 1, out product[i]) &&
+                !HidesCancellation(features, right, weights, product[i], cancellationLimit))
             {
                 refine[i] = CrossRefinement.None;
             }
@@ -204,6 +217,45 @@ public abstract class Kernel
         }
 
         return false;
+    }
+
+    // Terms that cancel within a covariance cannot matter to a product of at least this size.
+    private double CancellationLimit(ScaledLinearSolution weights)
+    {
+        var maximum = MaximumCancelable;
+        if (maximum == 0)
+        {
+            return 0;
+        }
+
+        // Weights with exponents always use exact arithmetic, so their values alone are enough.
+        double sum = 0;
+        for (var j = 0; j < weights.Length; j++)
+        {
+            sum += Math.Abs(weights.GetComponent(j).Value);
+        }
+
+        return Math.ScaleB(maximum * sum, -26);
+    }
+
+    // TryDotFast compares the product with the rounded covariances. If the terms of those already
+    // canceled, their rounding errors can be larger than the product. Apply the same test to the terms.
+    private bool HidesCancellation(ReadOnlySpan<double> x, in MatrixLanes<double> y, ScaledLinearSolution weights,
+        double product, double limit)
+    {
+        if (Math.Abs(product) >= limit)
+        {
+            return false;
+        }
+
+        double magnitude = 0;
+        for (var j = 0; j < weights.Length; j++)
+        {
+            magnitude = Math.FusedMultiplyAdd(Math.Abs(weights.GetComponent(j).Value), Cancelable(x, y.Get(j)), magnitude);
+        }
+
+        // If the magnitude is not a number, use exact arithmetic.
+        return !(Math.Abs(product) >= Math.ScaleB(magnitude, -26));
     }
 
     // The least power p ≥ -1100 with every weight below 2^(p + 1). Smaller weights cannot
