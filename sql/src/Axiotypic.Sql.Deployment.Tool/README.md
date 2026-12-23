@@ -2,8 +2,8 @@
 
 Review and publish SQL Server DACPACs from the command line. The tool refuses a deployment that would lose data, move
 a database backward or differ from what was reviewed, and it records each release in the database. The
-[`Axiotypic.Sql.Deployment`](../Axiotypic.Sql.Deployment/README.md) library describes each refusal, the journal,
-release bundles and the settings file.
+[`Axiotypic.Sql.Deployment`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/sql/src/Axiotypic.Sql.Deployment/README.md)
+library describes each refusal, the journal, release bundles and the settings file.
 
 Install the package from the Axiotypic feed on feedz.io. The command is `axiotypic-sql`. It needs the .NET 11 runtime
 and [sqlpackage](https://learn.microsoft.com/sql/tools/sqlpackage/sqlpackage-download) on the path.
@@ -75,5 +75,5 @@ not the text.
 ## Settings
 
 `--settings <file>` reads the library's
-[JSON settings](../Axiotypic.Sql.Deployment/README.md#settings): journal table names, environments and their
-profiles, bundle formats, and how to start sqlpackage.
+[JSON settings](https://github.com/axiotypic/axiotypic-dotnet/blob/main/sql/src/Axiotypic.Sql.Deployment/README.md#settings):
+journal table names, environments and their profiles, bundle formats, and how to start sqlpackage.

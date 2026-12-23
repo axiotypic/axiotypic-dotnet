@@ -59,7 +59,7 @@ public sealed class ExactGaussianProcessTests
         var x = Column(-1, 0, 1, 2, 4, 9, 1000);
         double[] y = [1, 4, 4, 5, 7, 15, -9];
         var split = Splits.KFold(3);
-        var options = new FitOptions(seed: 42);
+        var options = new FitOptions { Seed = 42 };
         var start = Pipeline.Start(Transforms.Standardize());
         var ridge = start.Then(Regressors.Ridge(1, penalizeIntercept: true));
         var gp = start.Then(GaussianProcess.Exact(Kernels.Constant(1) + Kernels.Linear(1), noiseVariance: 1));
