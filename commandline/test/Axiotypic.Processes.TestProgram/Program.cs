@@ -2,10 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
-using System.Runtime.InteropServices;
-using System.Security.AccessControl;
 using System.Text;
 using Axiotypic.Processes;
+using Microsoft.Win32.SafeHandles;
 
 // Each argument is a step, and the steps run in order.
 using var output = Console.OpenStandardOutput();
@@ -44,11 +43,7 @@ for (var i = 0; i < args.Length; i++)
             break;
         // Lets no other program open this one.
         case "deny" when OperatingSystem.IsWindows():
-            using (var self = Process.GetCurrentProcess())
-            {
-                new ProcessPermissions(self.SafeHandle).RemoveAll(self.SafeHandle);
-            }
-
+            WindowsRights.DenyOthers();
             break;
         // Takes this many megabytes, which Windows needs time to take back once the program is killed.
         case "fill":
@@ -146,6 +141,43 @@ for (var i = 0; i < args.Length; i++)
             var inTerminal = await new ProcessRunner().RunInTerminalAsync(look).ConfigureAwait(false);
             WriteLine(output, $"{Path.Exists($"/proc/self/fd/{value}")} {captured.ExitCode is 0} {inTerminal.ExitCode is 0}");
             break;
+        // Stops a run once a child that this program may not open has a file open in this directory, and deletes the file.
+        case "stop-denied" when OperatingSystem.IsWindows():
+            WindowsRights.GiveUpPrivileges();
+            using (var cancellation = new CancellationTokenSource())
+            {
+                string[] steps = ["start-and-wait", "deny", "fill:512", $"hold-in:{value}", "wait"];
+                var run = new ProcessRunner().RunInTerminalAsync(new ProcessCommand(Environment.ProcessPath!, steps), cancellation.Token);
+                while (Directory.GetFiles(value).Length is 0)
+                {
+                    await Task.Delay(20).ConfigureAwait(false);
+                }
+
+                var file = Directory.GetFiles(value)[0];
+                try
+                {
+                    SafeProcessHandle.Open(int.Parse(Path.GetFileName(file), System.Globalization.CultureInfo.InvariantCulture)).Dispose();
+                    WriteLine(output, "opened");
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    WriteLine(output, "denied");
+                }
+
+                await cancellation.CancelAsync().ConfigureAwait(false);
+                try
+                {
+                    await run.ConfigureAwait(false);
+                }
+                catch (ProcessCanceledException exception)
+                {
+                    WriteLine(output, exception.Result.IsStopIncomplete ? "incomplete" : "complete");
+                }
+
+                File.Delete(file);
+            }
+
+            break;
         // Stops a run while this program can open no more files, and gives them back a little later. The value is a script
         // for bash, which is stopped when it writes a line. Without one, a program in the terminal is stopped at once.
         case "stop-with-no-files":
@@ -231,14 +263,3 @@ static void TakeFiles(List<FileStream> files)
 
 // Console would write in the console's code page on Windows.
 static void WriteLine(Stream stream, string text) => stream.Write(Encoding.UTF8.GetBytes(text + Environment.NewLine));
-
-[System.Runtime.Versioning.SupportedOSPlatform("windows")]
-file sealed class ProcessPermissions(SafeHandle process) : ObjectSecurity<int>(isContainer: false, ResourceType.KernelObject, process, AccessControlSections.Access)
-{
-    public void RemoveAll(SafeHandle process)
-    {
-        // A list with nothing in it, which allows nobody anything.
-        SetSecurityDescriptorSddlForm("D:P", AccessControlSections.Access);
-        Persist(process);
-    }
-}

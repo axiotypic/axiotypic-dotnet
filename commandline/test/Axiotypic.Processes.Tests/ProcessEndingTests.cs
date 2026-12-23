@@ -136,23 +136,19 @@ public sealed class ProcessEndingTests
         Assert.True(isStopped);
     }
 
+    // Another user's program, for example.
     [Fact]
     public async Task A_stop_waits_for_what_it_may_not_open()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows has jobs.");
         using var directory = new TestDirectory();
-        using var program = RunningProgram.Start(TestProgram.FullPath, TestProgram.Command("start-and-wait", "deny", "fill:512", $"hold-in:{directory.FullName}", "wait"), isCaptured: false);
-        var file = await WaitForFileAsync(directory);
-        var id = int.Parse(Path.GetFileName(file), CultureInfo.InvariantCulture);
-        Assert.Throws<UnauthorizedAccessException>(() => SafeProcessHandle.TryOpen(id, out _));
 
-        _ = program.Kill();
-        var isStopped = await program.HasStoppedAsync(TestContext.Current.CancellationToken).InTime();
+        var result = await RunAsync(TestProgram.Command($"stop-denied:{directory.FullName}"));
 
-        // Its number is free once it has ended.
-        Assert.False(SafeProcessHandle.TryOpen(id, out _));
-        File.Delete(file);
-        Assert.True(isStopped);
+        Assert.Equal("denied\ncomplete", result.StandardOutput);
+        // It could delete the file.
+        Assert.Equal("", result.StandardError);
+        Assert.Equal(0, result.ExitCode);
     }
 
     [Fact]
