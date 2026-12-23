@@ -35,8 +35,9 @@ QR design. It checks the provisional coefficients and fitted training rows for
 cancellation. These timings are indicative only. Other .NET processes were
 active during part of the run.
 
-For `n` rows and `p` varying groups, the fit gathers the representative columns
-in a rented buffer of `np` doubles. Computing exact products adds O(np²) work.
+For `n` rows and `p` varying groups, the fit splits the representative columns and
+the targets into significands and exponents. They occupy rented buffers of 10 bytes
+per value. Computing exact products adds O(np²) work.
 A model with unrefined slopes retains O(p²) sums and products for predictions
 that need higher precision. It caches the refined coefficients and releases
 the products once every block is solved exactly. This benchmark does not
