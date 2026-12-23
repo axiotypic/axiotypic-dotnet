@@ -116,13 +116,13 @@ which now accompany the original-scale diagnostics.
 
 1. **Persistence and updates.** Import the baseline files and save draws. Verify
    [updates](../bayesian/src/Axiotypic.Bayesian/README.md#update-a-posterior-with-new-evidence) on imported draws
-   before migrating saved analyses. Report sampler, update and estimate diagnostics separately. Never attach
-   original trajectories to new rows. When the weights fail and the update adds parameters, NetMC resamples and
-   moves by itself. It tunes the step size, learns the scale of each new parameter and keeps the chains apart, so
-   its moved draws still have R-hat. `ResampleAndMove` is a separate call with a fixed step size and unit mass, and
-   R-hat is undefined for its draws. [Decide](workplan.md#decisions-needed) which behavior to keep before importing
-   the moved files. Whatever is decided for new draws, the importer must keep the chains of those files apart and
-   report R-hat, to preserve the warning in the ten-move file.
+   before migrating saved analyses. Report sampler, update and estimate diagnostics separately. Never attach original
+   trajectories to new rows. When the weights fail and the update adds parameters, NetMC resamples and moves by
+   itself. It tunes the step size, learns the scale of each new parameter and keeps the chains apart, so its moved
+   draws still have R-hat. `ResampleAndMove` is a separate call with a fixed step size and unit mass, and R-hat is
+   undefined for its draws. [Decide](https://github.com/axiotypic/axiotypic-dotnet/issues/51) which behavior to keep
+   before importing the moved files. Whatever is decided for new draws, the importer must keep the chains of those
+   files apart and report R-hat, to preserve the warning in the ten-move file.
 2. **Application examples.** Cover the existing normal, half-normal, log-normal, beta, binomial and
    beta-binomial models, custom densities and the Hilbert space Gaussian process approximation. Convert
    QuickStart and GrowthCurve. Include a [new group](../bayesian/src/Axiotypic.Bayesian/README.md#add-a-new-group),

@@ -51,8 +51,9 @@ General-purpose .NET libraries.
 
 ## Design proposals
 
-The [workplan](docs/workplan.md) gives the state of each plan, puts the work into one order and divides it into tasks
-to assign.
+The [tracking issue](https://github.com/axiotypic/axiotypic-dotnet/issues/32) divides the work into streams and tasks,
+and shows what is ready, blocked or finished. The [workplan](docs/workplan.md) gives the reasons for the order and the
+rules that the streams share.
 
 | Area | Start with | Then |
 | --- | --- | --- |

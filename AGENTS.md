@@ -19,6 +19,8 @@ identifier, and never commit a secret.
   narrow and say why.
 - **Formatting:** the build enforces `.editorconfig` for C#, and `pnpm lint` checks F#. Before you commit, run
   `dotnet format Axiotypic.slnx`, then `dotnet tool restore` and `dotnet fantomas .`.
+- **Tasks:** the [tracking issue](https://github.com/axiotypic/axiotypic-dotnet/issues/32) holds tasks, order and
+  status. Do not record progress in `docs/`.
 - **Workflows:** pin each action to a full commit SHA, with its release in a comment:
   `owner/repo@<sha> # v1.2.3`. Give a workflow read-only permissions unless a job needs more.
 - **Commits and pull requests:** use Conventional Commits, `type(scope): description`, with the family as
