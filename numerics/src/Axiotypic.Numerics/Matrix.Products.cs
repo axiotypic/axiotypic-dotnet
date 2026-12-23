@@ -100,13 +100,15 @@ public static partial class Matrix
             return;
         }
 
-        const int PanelWidth = 32;
         for (; covered < columns; covered += PanelWidth)
         {
             MultiplyColumns(left, right, destination, covered, Math.Min(PanelWidth, columns - covered), alpha, beta,
                 transposeLeft ? 0 : 1, transposeRight ? 1 : 0);
         }
     }
+
+    // The number of columns or vectors to multiply at a time, so that they stay in cache.
+    private const int PanelWidth = 32;
 
     private static void MultiplySmall<T>(ReadOnlySpan<T> left, ReadOnlySpan<T> right, in TensorSpan<T> destination,
         int rows, int first, int inner, T alpha, T beta, int leftStride, int leftStep, int rightStride, int rightStep)
