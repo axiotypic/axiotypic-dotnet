@@ -45,8 +45,17 @@ internal static class DisplayText
     public static string Of(object? value, string? format) =>
         Escape((value is IFormattable formattable ? formattable.ToString(format, CultureInfo.CurrentCulture) : value?.ToString()) ?? "");
 
+    /// <summary>
+    /// A message as an output with this encoding shows it. Its line breaks and tabs stay, because a message can have several
+    /// lines.
+    /// </summary>
+    public static string Message(Encoding encoding, string message) => In(encoding, Escape(message, keepsLines: true));
+
     /// <summary>Replaces each character that could act on a terminal with an escape that shows it.</summary>
-    public static string Escape(string text)
+    public static string Escape(string text) => Escape(text, keepsLines: false);
+
+    /// <summary>The same, but line breaks and tabs can stay. A carriage return on its own is not a line break.</summary>
+    private static string Escape(string text, bool keepsLines)
     {
         if (!text.Any(IsActive))
         {
@@ -54,10 +63,13 @@ internal static class DisplayText
         }
 
         var escaped = new StringBuilder(text.Length + 8);
-        foreach (var character in text)
+        for (var index = 0; index < text.Length; index++)
         {
+            var character = text[index];
             _ = character switch
             {
+                '\n' or '\t' when keepsLines => escaped.Append(character),
+                '\r' when keepsLines && index + 1 < text.Length && text[index + 1] is '\n' => escaped.Append(character),
                 '\n' => escaped.Append("\\n"),
                 '\r' => escaped.Append("\\r"),
                 '\t' => escaped.Append("\\t"),
@@ -85,7 +97,7 @@ internal static class DisplayText
         foreach (var rune in text.EnumerateRunes())
         {
             var written = encoding.GetString(encoding.GetBytes(rune.ToString()));
-            _ = written.Any(IsActive) ? shown.Append(CultureInfo.InvariantCulture, $"\\u{rune.Value:X4}") : shown.Append(written);
+            _ = !rune.IsAscii && written.Any(IsActive) ? shown.Append(CultureInfo.InvariantCulture, $"\\u{rune.Value:X4}") : shown.Append(written);
         }
 
         return shown.ToString();

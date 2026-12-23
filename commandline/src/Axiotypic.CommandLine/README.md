@@ -347,6 +347,10 @@ A column has a `Format`, such as `N0`, and a value in a line of text can have on
 
 No command runs when the command line is wrong.
 
+Control characters in an error are shown as escapes, as they are [in a value](#values-in-text-and-tables). Line breaks and
+tabs stay, because a message can have several lines. The runner cannot tell your line breaks from those in data that the
+message quotes.
+
 The tool's name is the `HelpName` of the root command. For a .NET tool that is its `ToolCommandName`. For any
 other program it is the name of the program, unless you set it.
 
