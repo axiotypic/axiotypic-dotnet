@@ -74,17 +74,20 @@ public readonly struct NumericMatrix<T> : IEquatable<NumericMatrix<T>>
             return new T[0, 0];
         }
 
-        var columns = data[0]?.Length
-            ?? throw new ArgumentException("Every row must be non-null.", nameof(data));
-        var result = new T[data.Length, columns];
-        var rows = result.AsSpan2D();
-        for (var i = 0; i < data.Length; i++)
+        // Check every row first, so that a bad one cannot cause a large allocation.
+        var columns = data[0]?.Length;
+        foreach (var row in data)
         {
-            if (data[i] is null || data[i].Length != columns)
+            if (row is null || row.Length != columns)
             {
                 throw new ArgumentException("Every row must be non-null and have the same length.", nameof(data));
             }
+        }
 
+        var result = new T[data.Length, data[0].Length];
+        var rows = result.AsSpan2D();
+        for (var i = 0; i < data.Length; i++)
+        {
             data[i].CopyTo(rows.GetRowSpan(i));
         }
 
