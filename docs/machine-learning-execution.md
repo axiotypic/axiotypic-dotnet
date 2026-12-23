@@ -8,9 +8,10 @@ Keep CPU training, scoring and model loading usable in a .NET process without a 
 native BLAS, a device runtime or an ML.NET context. Use the [pinned SDK](../global.json),
 [net11.0 and AOT checks](../Directory.Build.props) and
 [central tensor package](../Directory.Packages.props). Treat these as proposed boundaries.
-Create an assembly when it has a tested consumer or isolates an optional dependency.
+Create an assembly when it has a tested consumer or isolates an optional dependency. The first five components
+in this table exist, though not with every feature named here. The others are proposals.
 
-| Proposed component | Direct dependencies and responsibility |
+| Component | Direct dependencies and responsibility |
 | --- | --- |
 | `Axiotypic.Numerics` | Numerical primitives, reusable matrix operations, solver diagnostics and the [shared stream registry](#random-streams). The [optimizers](../numerics/Optimization.md) include parameter blocks, SGD and Adam in `Axiotypic.Numerics.Optimization`. |
 | `Axiotypic.Numerics.GaussianProcesses` | Numerics. Stream D owns kernels, spectral densities, basis evaluation and spectral scaling for both Bayesian and Learning. |
@@ -200,10 +201,8 @@ let predictor = training.Snapshot()
 
 ## Persistence
 
-Version a data-only native format. Store schema, transform order, learned constants, class order,
-dtype, shapes and model state. Start with an explicit manifest and named tensor payloads. Reject
-unsupported versions, unknown steps, inconsistent dimensions, excessive lengths and arbitrary
-type activation. Load only registered implementations. Test truncation and forward incompatibility.
+Pipelines use the format in [Rules for saved files](saved-files.md). It stores data only, and `Load` creates only the
+types that it knows. Training checkpoints and posterior archives are proposals.
 
 Separate scoring snapshots, resumable training checkpoints and posterior archives. Checkpoints add
 optimizer moments, scheduler and step state, RNG state, data ordering and batch position. Score-only

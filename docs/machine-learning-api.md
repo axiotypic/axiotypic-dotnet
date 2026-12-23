@@ -221,7 +221,7 @@ var outOfFold = report.Predictions;
 2. Fit the whole pipeline on the training partition. Use held-out data only for scoring.
    Generate cross-fitted encodings for target-dependent preprocessing. Reserve inner validation
    for early stopping, calibration, threshold selection and search.
-3. Return per-fold scores, coverage, failures and predictions restored to source order.
+3. Return per-fold scores and predictions restored to source order. A failed fold ends the run with its exception.
    For ordinary K-fold, each row is held out once. For repeated or rolling splits include the
    split ID and mark uncovered rows. Report pooled RMSE from squared errors separately from
    the average fold RMSE. Specify undefined cases such as R² for constant targets.

@@ -2,8 +2,9 @@
 
 These are short, single-worker measurements on Windows 11 x64, Intel Core Ultra 9 285H,
 .NET SDK 11.0.101 and .NET 11.0.1. Each case used one launch, three warmup iterations and
-three measurement iterations targeting 200 ms each. These baseline measurements predate the
-vectorized least-squares refinement and batched GP projection. Timing varied between iterations.
+three measurement iterations targeting 200 ms each. They are older than several changes that made fits and
+predictions faster, such as the vectorized least-squares refinement and the batched GP projection. Timing varied
+between iterations.
 Use longer runs on the target hardware before deciding when to parallelize.
 
 ## Standardized ridge
@@ -12,7 +13,7 @@ Use longer runs on the target hardware before deciding when to parallelize.
 contiguous double-precision features per row using Philox seed 42. FitRidge uses the raw features.
 FitPipeline learns the column means and population scales, transforms the matrix and fits ridge.
 Both use penalty 3. Prediction reuses the fitted pipeline and scores the full input batch.
-The scaler uses compensated summation. Ridge scores the intercept and features together
+The scaler uses compensated summation for the means. Ridge scores the intercept and features together
 with a tensor dot product and a single scratch row reused across the batch.
 
 | Method | Training rows | Mean (µs) | StdDev (µs) | Allocated (bytes) |
@@ -114,6 +115,11 @@ the square of the number of rows. One query took 2.8 s at 300 rows for the first
 0.13 s for the next. At 750 rows the two took 19 s and 0.8 s. A model keeps at most 64 MiB of
 training covariances. Beyond about 750 rows it evaluates the rest again for each prediction,
 so at 900 rows the second query still took 13 s.
+
+`PredictJointLatent` refines most pairs of queries even with more noise, because distant queries are
+almost independent. The pairs of one query share its corrections. With 100 rows of five uniform random
+features, length scale 0.2 and noise variance 0.01, one joint prediction at 100 queries took about 4 s
+and allocated 2 GiB on another shared machine.
 
 ## Reproduce
 
