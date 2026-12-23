@@ -1,0 +1,144 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>Runs the scalar functions of Numerics over the rows of the log gamma and beta operations.</summary>
+/// <remarks>A shape that is not positive, or a sum of shapes that overflows, gives NaN and so rejects the position.</remarks>
+internal static class BetaKernels
+{
+    internal static double CountTerm(double successes, double failures) => BetaDensity.CountTerm(successes, failures);
+
+    internal static void LogGamma(ReadOnlySpan<double> x, Span<double> output)
+    {
+        for (var i = 0; i < output.Length; i++)
+        {
+            output[i] = GammaFunctions.LogGamma(x[i]);
+        }
+    }
+
+    internal static void AccumulateLogGammaDerivative(Span<double> target, ReadOnlySpan<double> upstream,
+        ReadOnlySpan<double> x)
+    {
+        for (var i = 0; i < target.Length; i++)
+        {
+            target[i] += upstream[i] * GammaFunctions.Digamma(x[i]);
+        }
+    }
+
+    /// <summary>Writes the log density of each logit, including the change of variables.</summary>
+    internal static void LogDensity(ReadOnlySpan<double> logits, ReadOnlySpan<double> alpha, ReadOnlySpan<double> beta,
+        Span<double> output)
+    {
+        var shapes = new ShapeReader(alpha, beta);
+        var term = 0.0;
+        for (var i = 0; i < output.Length; i++)
+        {
+            if (!shapes.Read(i, out var a, out var b))
+            {
+                output[i] = double.NaN;
+                continue;
+            }
+
+            if (i == 0 || shapes.Vary)
+            {
+                term = BetaDensity.ShapeTerm(a, b);
+            }
+
+            output[i] = BetaDensity.LogAtLogit(logits[i], a, b, term);
+        }
+    }
+
+    /// <summary>Adds the derivatives of <see cref="LogDensity"/>. An empty target needs none.</summary>
+    internal static void AccumulateDensityDerivatives(ReadOnlySpan<double> upstream, ReadOnlySpan<double> logits,
+        ReadOnlySpan<double> alpha, ReadOnlySpan<double> beta, Span<double> logitTarget, Span<double> alphaTarget,
+        Span<double> betaTarget)
+    {
+        var shapes = new ShapeReader(alpha, beta);
+        var errors = default((double, double, double));
+        for (var i = 0; i < upstream.Length; i++)
+        {
+            shapes.Read(i, out var a, out var b);
+            if (!alphaTarget.IsEmpty && (i == 0 || shapes.Vary))
+            {
+                errors = BetaDensity.DigammaErrors(a, b);
+            }
+
+            var (logit, first, second) = BetaDensity.LogitGradient(logits[i], a, b, errors);
+            if (!logitTarget.IsEmpty)
+            {
+                logitTarget[i] += upstream[i] * logit;
+            }
+
+            if (!alphaTarget.IsEmpty)
+            {
+                alphaTarget[alpha.Length == 1 ? 0 : i] += upstream[i] * first;
+                betaTarget[beta.Length == 1 ? 0 : i] += upstream[i] * second;
+            }
+        }
+    }
+
+    /// <summary>Writes the log probability of each count. The data hold successes, failures and count terms.</summary>
+    internal static void LogProbability(ReadOnlySpan<double> data, ReadOnlySpan<double> alpha, ReadOnlySpan<double> beta,
+        Span<double> output)
+    {
+        var rows = output.Length;
+        var shapes = new ShapeReader(alpha, beta);
+        var term = 0.0;
+        for (var i = 0; i < rows; i++)
+        {
+            if (!shapes.Read(i, out var a, out var b))
+            {
+                output[i] = double.NaN;
+                continue;
+            }
+
+            if (i == 0 || shapes.Vary)
+            {
+                term = BetaDensity.ShapeTerm(a, b);
+            }
+
+            output[i] = BetaDensity.LogCount(data[i], data[rows + i], a, b, data[(2 * rows) + i], term);
+        }
+    }
+
+    /// <summary>Adds the derivatives of <see cref="LogProbability"/>.</summary>
+    internal static void AccumulateProbabilityDerivatives(ReadOnlySpan<double> upstream, ReadOnlySpan<double> data,
+        ReadOnlySpan<double> alpha, ReadOnlySpan<double> beta, Span<double> alphaTarget, Span<double> betaTarget)
+    {
+        var rows = upstream.Length;
+        var shapes = new ShapeReader(alpha, beta);
+        var errors = default((double, double, double));
+        for (var i = 0; i < rows; i++)
+        {
+            shapes.Read(i, out var a, out var b);
+            if (i == 0 || shapes.Vary)
+            {
+                errors = BetaDensity.DigammaErrors(a, b);
+            }
+
+            var (first, second) = BetaDensity.CountGradient(data[i], data[rows + i], a, b, errors);
+            // Both targets are the same storage when one expression supplies both shapes.
+            alphaTarget[alpha.Length == 1 ? 0 : i] += upstream[i] * first;
+            betaTarget[beta.Length == 1 ? 0 : i] += upstream[i] * second;
+        }
+    }
+
+    // Each shape has one value for all rows or one per row.
+    private readonly ref struct ShapeReader(ReadOnlySpan<double> alpha, ReadOnlySpan<double> beta)
+    {
+        private readonly ReadOnlySpan<double> _alpha = alpha;
+        private readonly ReadOnlySpan<double> _beta = beta;
+
+        internal bool Vary => _alpha.Length != 1 || _beta.Length != 1;
+
+        internal bool Read(int row, out double alpha, out double beta)
+        {
+            alpha = _alpha[_alpha.Length == 1 ? 0 : row];
+            beta = _beta[_beta.Length == 1 ? 0 : row];
+            return alpha > 0 && beta > 0 && double.IsFinite(alpha + beta);
+        }
+    }
+}

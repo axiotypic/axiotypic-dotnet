@@ -70,6 +70,14 @@ public sealed partial class UpdateModel
     /// <summary>Draws new positive values from a half-normal prior, conditional on its scale.</summary>
     public Expr HalfNormal(string name, Expr scale, Dimension? dimension = null) => _graph.HalfNormal(name, scale, dimension);
 
+    /// <summary>Draws new positive values whose logarithms have a Gaussian prior, conditional on its inputs.</summary>
+    public Expr LogNormal(string name, Expr logMean, Expr logSd, Dimension? dimension = null) =>
+        _graph.LogNormal(name, logMean, logSd, dimension);
+
+    /// <summary>Draws new values between 0 and 1 from a beta prior, conditional on its shapes.</summary>
+    public Expr Beta(string name, Expr alpha, Expr beta, Dimension? dimension = null) =>
+        _graph.Beta(name, alpha, beta, dimension);
+
     /// <summary>Draws a new coefficient vector in design order.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior) =>
         _graph.Coefficients(name, schema, prior);
@@ -80,6 +88,10 @@ public sealed partial class UpdateModel
     /// <summary>Adds new Gaussian observations.</summary>
     public void Observe(string name, Normal likelihood, ReadOnlySpan<double> observed) =>
         _graph.Observe(name, likelihood, observed);
+
+    /// <summary>Adds new beta-binomial counts.</summary>
+    public void Observe(string name, BetaBinomial likelihood, BinomialResponse counts) =>
+        _graph.Observe(name, likelihood, counts);
 
     /// <summary>Adds a batch of grouped binomial or Poisson counts.</summary>
     public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients) =>
@@ -99,6 +111,10 @@ public sealed partial class UpdateModel
 
     /// <summary>Declares future Gaussian responses without adding evidence.</summary>
     public void Outcome(string name, Normal distribution, int count) => _graph.Outcome(name, distribution, count);
+
+    /// <summary>Declares future beta-binomial counts without adding evidence.</summary>
+    public void Outcome(string name, BetaBinomial distribution, ReadOnlySpan<int> trials) =>
+        _graph.Outcome(name, distribution, trials);
 
     /// <summary>Declares future regression rows with the same schema and offset rules as the training data.</summary>
     public void Outcome(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
