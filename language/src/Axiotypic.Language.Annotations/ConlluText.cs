@@ -11,7 +11,7 @@ internal static class ConlluText
     /// Takes the next line from <paramref name="text"/>. Splits only at CR, LF and CRLF, because a field can
     /// contain the other line breaks that <see cref="MemoryExtensions.EnumerateLines(ReadOnlySpan{char})"/> splits at.
     /// </summary>
-    public static bool TryReadLine(ref ReadOnlySpan<char> text, out ReadOnlySpan<char> line)
+    public static bool TryReadLine(scoped ref ReadOnlySpan<char> text, out ReadOnlySpan<char> line)
     {
         var end = text.IndexOfAny('\r', '\n');
 
@@ -27,13 +27,18 @@ internal static class ConlluText
         return true;
     }
 
+    public static bool HasTenFields(ReadOnlySpan<char> row)
+    {
+        return row.Count('\t') == 9;
+    }
+
     /// <summary>
     /// Checks that no field is empty or added a column or a row to <paramref name="row"/>.
     /// </summary>
     /// <exception cref="FormatException">A field is empty, or contains a tab or a line break.</exception>
     public static void ThrowIfNotOneRow(ReadOnlySpan<char> row)
     {
-        if (row.Count('\t') != 9 || row.ContainsAny('\r', '\n'))
+        if (!HasTenFields(row) || row.ContainsAny('\r', '\n'))
         {
             throw new FormatException("A CoNLL-U field cannot contain a tab or a line break.");
         }

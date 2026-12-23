@@ -105,6 +105,8 @@ public sealed record WordFeature
     /// </summary>
     public AlphaNumericCode? Layer { get; }
 
+    internal WordFeatureKey Key => new(Name, Layer);
+
     /// <summary>
     /// Gets the value specified for the feature. If more than one value is specified, this only
     /// returns the first value.

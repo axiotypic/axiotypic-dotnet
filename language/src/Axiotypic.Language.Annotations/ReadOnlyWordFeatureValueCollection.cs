@@ -50,7 +50,7 @@ public sealed class ReadOnlyWordFeatureValueCollection
     protected override WordFeatureKey GetKeyForItem(WordFeature item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return new(item.Name, item.Layer);
+        return item.Key;
     }
 
     /// <summary>

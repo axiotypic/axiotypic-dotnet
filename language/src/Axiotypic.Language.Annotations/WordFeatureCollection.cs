@@ -47,7 +47,7 @@ public sealed class WordFeatureCollection
         {
             ArgumentNullException.ThrowIfNull(feature);
 
-            if (!keys.Add(new(feature.Name, feature.Layer)))
+            if (!keys.Add(feature.Key))
             {
                 ThrowRepeatedName(feature);
             }
@@ -89,7 +89,7 @@ public sealed class WordFeatureCollection
 
             for (var i = 0; i < _features.Count; i++)
             {
-                if (i != index && _features[i].Name == value.Name && _features[i].Layer == value.Layer)
+                if (i != index && _features[i].Key == value.Key)
                 {
                     ThrowRepeatedName(value);
                 }
@@ -120,12 +120,12 @@ public sealed class WordFeatureCollection
     /// </summary>
     public bool ContainsName(AlphaNumericCode name)
     {
-        return _features.Any(f => f.Name == name && f.Layer is null);
+        return _features.Any(f => f.Key == name);
     }
 
     private void EnsureDoesNotContainName(WordFeature item)
     {
-        if (_features.Any(f => f.Name == item.Name && f.Layer == item.Layer))
+        if (_features.Any(f => f.Key == item.Key))
         {
             ThrowRepeatedName(item);
         }
@@ -134,8 +134,7 @@ public sealed class WordFeatureCollection
     private static void ThrowRepeatedName(WordFeature item)
     {
         ThrowHelper.ThrowInvalidOperationException(
-            $"{nameof(WordFeatureCollection)} already contains a feature named "
-            + $"{new WordFeatureKey(item.Name, item.Layer)}.");
+            $"{nameof(WordFeatureCollection)} already contains a feature named {item.Key}.");
     }
 
     /// <inheritdoc/>
@@ -241,7 +240,7 @@ public sealed class WordFeatureCollection
     internal static bool HasDuplicateFeatureNames(IEnumerable<WordFeature> items)
     {
         var keys = new HashSet<WordFeatureKey>();
-        return !items.All(f => keys.Add(new(f.Name, f.Layer)));
+        return !items.All(f => keys.Add(f.Key));
     }
 
     /// <summary>

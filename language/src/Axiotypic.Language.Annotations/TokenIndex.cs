@@ -250,57 +250,43 @@ public readonly struct TokenIndex
         IFormatProvider? provider,
         out TokenIndex result)
     {
-        if (s.Contains(EmptyNodeSeparator))
-        {
-            Span<Range> ranges = stackalloc Range[3];
-
-            var r = s.Split(ranges, EmptyNodeSeparator);
-
-            if (r != 2)
-            {
-                goto Fail;
-            }
-
-            if (TryParseNumber(s[ranges[0]], out var id)
-                && TryParseNumber(s[ranges[1]], out var emptyId)
-                && emptyId >= 1)
-            {
-                result = new(id, emptyId: emptyId);
-                return true;
-            }
-        }
-        else if (s.Contains(RangeSeparator))
-        {
-            Span<Range> ranges = stackalloc Range[3];
-
-            var r = s.Split(ranges, RangeSeparator);
-
-            if (r != 2)
-            {
-                goto Fail;
-            }
-
-            if (TryParseNumber(s[ranges[0]], out var id)
-                && TryParseNumber(s[ranges[1]], out var spanId)
-                && id >= 1
-                && spanId >= id)
-            {
-                result = new(id, end: spanId);
-                return true;
-            }
-        }
-        else
-        {
-            if (TryParseNumber(s, out var id) && id >= 1)
-            {
-                result = new(id);
-                return true;
-            }
-        }
-
-    Fail:
         result = default;
-        return false;
+        var separator = s.IndexOfAny(RangeSeparator, EmptyNodeSeparator);
+
+        if (separator < 0)
+        {
+            if (!TryParseNumber(s, out var index) || index < 1)
+            {
+                return false;
+            }
+
+            result = new(index);
+            return true;
+        }
+
+        if (!TryParseNumber(s[..separator], out var start) || !TryParseNumber(s[(separator + 1)..], out var second))
+        {
+            return false;
+        }
+
+        if (s[separator] == EmptyNodeSeparator)
+        {
+            if (second < 1)
+            {
+                return false;
+            }
+
+            result = new(start, emptyId: second);
+            return true;
+        }
+
+        if (start < 1 || second < start)
+        {
+            return false;
+        }
+
+        result = new(start, end: second);
+        return true;
     }
 
     /// <summary>
@@ -334,14 +320,7 @@ public readonly struct TokenIndex
     public static TokenIndex Parse(string s, IFormatProvider? provider)
     {
         ArgumentNullException.ThrowIfNull(s);
-
-        if (TryParse(s.AsSpan(), provider, out var result))
-        {
-            return result;
-        }
-
-        return ThrowHelper.ThrowFormatException<TokenIndex>(
-            $"Cannot parse '{s}' as {nameof(TokenIndex)}.");
+        return Parse(s.AsSpan(), provider);
     }
 
     /// <inheritdoc/>

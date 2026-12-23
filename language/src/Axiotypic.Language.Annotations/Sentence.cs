@@ -299,8 +299,11 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
         LanguageTag? language = null;
         string? text = null;
         var comments = new List<string>();
-        var rows = new List<string>();
-        var rowLines = new List<int>();
+        var tokens = new List<Token>();
+        var tokenBuilder = new ConlluTokenBuilder();
+        var tokenRow = ReadOnlySpan<char>.Empty; // the first row of the token
+        var tokenLineNumber = 0;
+        var nextIndex = 1;
         var lineNumber = 0;
         var hasRows = false;
         var hasEnded = false;
@@ -327,16 +330,40 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
                 hasRows = true;
 
                 // A tab before the first field means that the ID is empty, so count it.
-                if (line.Count('\t') != 9)
+                if (!ConlluText.HasTenFields(line))
                 {
                     line = untrimmed;
                 }
 
-                if (!IsEmptyNode(line))
+                if (IsEmptyNode(line))
                 {
-                    rows.Add(line.ToString());
-                    rowLines.Add(lineNumber);
+                    continue;
                 }
+
+                if (!tokenBuilder.IsIncomplete)
+                {
+                    tokenRow = line;
+                    tokenLineNumber = lineNumber;
+                }
+
+                if (!tokenBuilder.TryAdd(line, out var token, out var error))
+                {
+                    throw CreateLineException(lineNumber, error.Describe(line));
+                }
+
+                if (token is null)
+                {
+                    continue;
+                }
+
+                if (token.Words[0].Index != nextIndex)
+                {
+                    error = new(ConlluError.IdField, ExpectedWord: nextIndex);
+                    throw CreateLineException(tokenLineNumber, error.Describe(tokenRow));
+                }
+
+                tokens.Add(token);
+                nextIndex += token.Words.Count;
             }
             else if (TryReadComment(line, "sent_id", out var value))
             {
@@ -358,26 +385,29 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
             }
         }
 
-        var tokens = ParseTokens([.. rows], rowLines).ToArray();
+        if (tokenBuilder.IsIncomplete)
+        {
+            throw CreateLineException(tokenLineNumber, tokenBuilder.MissingWordError.Describe(tokenRow));
+        }
 
         return new Sentence
         {
             Id = id,
             Language = language,
             Text = text ?? JoinTokens(tokens),
-            Tokens = [.. tokens],
-            Comments = [.. comments]
+            Tokens = ReadOnlyValueCollection.CreateUnsafe(tokens),
+            Comments = ReadOnlyValueCollection.CreateUnsafe(comments)
         };
     }
 
     private static bool IsEmptyNode(ReadOnlySpan<char> row)
     {
-        return row.Count('\t') == 9
-            && TokenIndex.TryParse(row[..row.IndexOf('\t')], CultureInfo.InvariantCulture, out var index)
+        return ConlluText.HasTenFields(row)
+            && TokenIndex.TryParse(new ConlluRowReader(row).Next, CultureInfo.InvariantCulture, out var index)
             && index.IsEmptyNode;
     }
 
-    private static string JoinTokens(Token[] tokens)
+    private static string JoinTokens(List<Token> tokens)
     {
         var text = new StringBuilder();
         var separator = "";
@@ -396,40 +426,5 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     private static FormatException CreateLineException(int lineNumber, string message)
     {
         return new(string.Create(CultureInfo.InvariantCulture, $"Line {lineNumber}: {message}"));
-    }
-
-    private static IEnumerable<Token> ParseTokens(string[] lines, List<int> lineNumbers)
-    {
-        var nextIndex = 1;
-
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var firstRow = i;
-            var line = lines[i];
-            var tabIndex = line.IndexOf('\t', StringComparison.Ordinal);
-            if (tabIndex > 0
-                && TokenIndex.TryParse(line.AsSpan(0, tabIndex), CultureInfo.InvariantCulture, out var tokenIndex)
-                && tokenIndex.IsMultiwordIndex)
-            {
-                // If too few rows are left, the token parser reports the word that is missing.
-                var wordCount = (int)Math.Min((long)tokenIndex.End - tokenIndex.Start + 1, lines.Length - 1 - i);
-                line = string.Join('\n', lines.AsSpan(i, wordCount + 1));
-                i += wordCount;
-            }
-
-            if (!Token.TryParse(line, CultureInfo.InvariantCulture, out var token, out var error))
-            {
-                throw CreateLineException(lineNumbers[firstRow + error.Line], error.Describe(line));
-            }
-
-            if (token.Words[0].Index != nextIndex)
-            {
-                error = new(ConlluFieldIndex.Id, ExpectedWord: nextIndex);
-                throw CreateLineException(lineNumbers[firstRow], error.Describe(line));
-            }
-
-            nextIndex += token.Words.Count;
-            yield return token;
-        }
     }
 }

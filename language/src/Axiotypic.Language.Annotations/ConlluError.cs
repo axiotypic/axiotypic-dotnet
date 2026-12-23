@@ -6,12 +6,14 @@ namespace Axiotypic.Language.Annotations;
 /// <summary>
 /// Says where parsing failed. It holds only numbers, so that a <c>TryParse</c> that fails creates no text.
 /// </summary>
-/// <param name="Field">The <see cref="ConlluFieldIndex"/> of the field that is not valid, or -1 if the row does not have
-/// ten fields.</param>
+/// <param name="Field">The position of the field that is not valid, starting at 0, or -1 if the row does not have ten
+/// fields.</param>
 /// <param name="Line">The line in the parsed text, starting at 0.</param>
 /// <param name="ExpectedWord">The number of the word that should come next, or 0 if the numbering is not the problem.</param>
 internal readonly record struct ConlluError(int Field, int Line = 0, int ExpectedWord = 0)
 {
+    public const int IdField = 0;
+
     private static readonly string[] s_fieldNames =
         ["ID", "FORM", "LEMMA", "UPOS", "XPOS", "FEATS", "HEAD", "DEPREL", "DEPS", "MISC"];
 

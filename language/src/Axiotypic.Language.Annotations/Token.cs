@@ -98,7 +98,7 @@ public record Token
     /// <inheritdoc/>
     public static Token Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {
-        if (TryParse(s, provider, out var token, out var error))
+        if (TryParse(s, out var token, out var error))
         {
             return token;
         }
@@ -136,162 +136,33 @@ public record Token
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out Token result)
     {
-        return TryParse(s, provider, out result, out _);
+        return TryParse(s, out result, out _);
     }
 
-    internal static bool TryParse(
-        ReadOnlySpan<char> s,
-        IFormatProvider? provider,
-        [MaybeNullWhen(false)] out Token result,
-        out ConlluError error)
+    private static bool TryParse(ReadOnlySpan<char> s, [MaybeNullWhen(false)] out Token result, out ConlluError error)
     {
-        var words = new List<Word>(2);
-        var multiword = false;
-        var lineIndex = 0;
-        error = new(ConlluFieldIndex.Id);
+        var builder = new ConlluTokenBuilder();
+        result = null;
 
-        (TokenIndex Index, TokenText Text, ReadOnlyAttributeValueCollection Attributes) tokenData = default;
-
-        while (ConlluText.TryReadLine(ref s, out var line))
+        for (var line = 0; ConlluText.TryReadLine(ref s, out var row); line++)
         {
-            var ci = 0;
-            var token = false;
-
-            if (lineIndex == 0)
+            if (result is not null)
             {
-                while (ci < line.Length)
-                {
-                    if (char.IsAsciiDigit(line[ci]))
-                    {
-                        ci++;
-                        continue;
-                    }
-
-                    if (line[ci] == '-')
-                    {
-                        if (token)
-                        {
-                            // >1 "-" in line
-                            result = default;
-                            return false;
-                        }
-
-                        token = true;
-                        ci++;
-                        continue;
-                    }
-
-                    if (line[ci] == '\t')
-                    {
-                        if (token)
-                        {
-                            multiword = true;
-                        }
-
-                        break;
-                    }
-
-                    // invalid character
-                    result = default;
-                    return false;
-                }
+                // The rows before this one are a whole token.
+                error = new(ConlluError.IdField, line);
+                result = null;
+                return false;
             }
 
-            if (multiword && lineIndex == 0)
+            if (!builder.TryAdd(row, out result, out error))
             {
-#pragma warning disable CA2014 // Do not use stackalloc in loops [only used once]
-                Span<Range> fields = stackalloc Range[11];
-#pragma warning restore CA2014 // Do not use stackalloc in loops
-
-                var count = line.Split(fields, '\t');
-
-                if (count != 10)
-                {
-                    error = new(-1);
-                    result = default;
-                    return false;
-                }
-
-                if (TokenIndex.TryParse(line[fields[ConlluFieldIndex.Id]], provider, out var id)
-                    && id.IsMultiwordIndex)
-                {
-                    tokenData.Index = id;
-                }
-                else
-                {
-                    result = default;
-                    return false;
-                }
-
-                if (TokenText.TryParse(line[fields[ConlluFieldIndex.Form]], provider, out var word))
-                {
-                    tokenData.Text = word;
-                }
-                else
-                {
-                    error = new(ConlluFieldIndex.Form);
-                    result = default;
-                    return false;
-                }
-
-                var miscSpan = line[fields[ConlluFieldIndex.Misc]];
-
-                if (miscSpan.Length == 1 && miscSpan[0] == '_')
-                {
-                    tokenData.Attributes = [];
-                }
-                else
-                {
-                    if (ReadOnlyAttributeValueCollection.TryParse(miscSpan, provider, out var miscValue))
-                    {
-                        tokenData.Attributes = miscValue;
-                    }
-                    else
-                    {
-                        error = new(ConlluFieldIndex.Misc);
-                        result = default;
-                        return false;
-                    }
-                }
+                error = error with { Line = line };
+                return false;
             }
-            else
-            {
-                if (!Word.TryParse(line, provider, out var word, out var field))
-                {
-                    error = new(field, lineIndex);
-                    result = default;
-                    return false;
-                }
-
-                if (multiword ? word.Index != (long)tokenData.Index.Start + words.Count : words.Count != 0)
-                {
-                    error = new(ConlluFieldIndex.Id, lineIndex, multiword ? tokenData.Index.Start + words.Count : 0);
-                    result = default;
-                    return false;
-                }
-
-                words.Add(word);
-            }
-
-            lineIndex++;
         }
 
-        var wordCount = multiword ? tokenData.Index.End - tokenData.Index.Start + 1 : 1;
-
-        if (words.Count != wordCount)
-        {
-            error = new(ConlluFieldIndex.Id, 0, words.Count < wordCount ? tokenData.Index.Start + words.Count : 0);
-            result = default;
-            return false;
-        }
-
-        result = new()
-        {
-            Text = multiword ? tokenData.Text : words[0].Form,
-            Words = [.. words],
-            Attributes = multiword ? tokenData.Attributes! : words[0].Attributes
-        };
-        return true;
+        error = builder.MissingWordError;
+        return result is not null;
     }
 
     /// <inheritdoc/>

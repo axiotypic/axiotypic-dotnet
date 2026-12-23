@@ -320,6 +320,7 @@ public class SentenceTests
     [InlineData("2\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_", "Line 1: ID '2' is not valid. Expected word 1.")]
     [InlineData("1-2\tab\t_\t_\t_\t_\t_\t_\t_\t_\n2\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_", "Line 2: ID '2' is not valid. Expected word 1.")]
     [InlineData("1-2\tab\t_\t_\t_\t_\t_\t_\t_\t_\n1\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_", "Line 1: ID '1-2' is not valid. Expected word 2.")]
+    [InlineData("1\ta\ta\tNOUM\t_\t_\t0\troot\t_\t_\n\n1\ta\ta\tNOUN\t_\t_\tx\troot\t_\t_", "Line 1: UPOS 'NOUM' is not valid.")]
     [InlineData("1\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_\n\n2", "Line 3: A blank line ends a sentence. Parse one sentence at a time.")]
     public void FromConlluSaysWhyARowIsNotValid(string conllu, string message)
     {
