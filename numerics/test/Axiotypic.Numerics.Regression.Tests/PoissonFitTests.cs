@@ -23,8 +23,7 @@ public sealed class PoissonFitTests
         // R 4.6.2, glm(y ~ x + g + offset(log(time)), family=poisson(),
         //             control=glm.control(epsilon=1e-13)). See the regression guide.
         var spec = Example();
-        var fit = Assert.IsType<PoissonFit>(GeneralizedLinearModel.Fit(spec));
-        Assert.Equal(FitStatus.Success, fit.Status);
+        var fit = Assert.IsType<PoissonFit>(GeneralizedLinearModel.Fit(spec).GetFitOrThrow());
         Assert.Equal(3, fit.Rank);
         Assert.Equal(5, fit.DegreesOfFreedom);
         Assert.InRange(fit.Iterations, 1, 12);
@@ -46,7 +45,7 @@ public sealed class PoissonFitTests
         Assert.Equal(fit.Deviance, fit.DevianceResiduals.ToArray().Sum(x => x * x), 11);
         Assert.Equal(3, fit.Leverage.ToArray().Sum(), 12);
         var term = fit.Schema.Term("g");
-        var reduced = GeneralizedLinearModel.Fit(spec.Without(term));
+        var reduced = GeneralizedLinearModel.Fit(spec.Without(term)).GetFitOrThrow();
         Assert.Equal(7.15065040879541, reduced.Deviance, 11);
         var score = ScoreTest.Compare(reduced, spec);
         var lr = LikelihoodRatioTest.Compare(reduced, fit);
@@ -66,12 +65,9 @@ public sealed class PoissonFitTests
     {
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [0, 1]).Build();
         var spec = new RegressionSpec(design, Response.Poisson([0, 4]), Link.Log);
-        var reduced = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x")));
+        var reduced = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
         Assert.Equal(4, ScoreTest.Compare(reduced, spec).Statistic, 12);
-        var full = GeneralizedLinearModel.FitPoisson(spec);
-        Assert.Equal(FitStatus.Separated, full.Status);
-        Assert.Throws<InvalidOperationException>(() => full.Coefficients);
-        Assert.Throws<InvalidOperationException>(() => LikelihoodRatioTest.Compare(reduced, full));
+        Assert.IsType<Separated>(GeneralizedLinearModel.FitPoisson(spec).Value);
     }
 
     [Fact]
@@ -79,7 +75,7 @@ public sealed class PoissonFitTests
     {
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>("g", [0, 1]).Build();
         var spec = new RegressionSpec(design, Response.Binomial([3, 7], 10), Link.Logit);
-        var reduced = GeneralizedLinearModel.FitBinomial(spec.Without(design.Schema.Term("g")));
+        var reduced = GeneralizedLinearModel.FitBinomial(spec.Without(design.Schema.Term("g"))).GetFitOrThrow();
         var score = ScoreTest.Compare(reduced, spec);
         int[] cells = [3, 7, 7, 3];
         var table = new ReadOnlyTensorSpan<int>(cells, [2, 2]);
@@ -94,7 +90,7 @@ public sealed class PoissonFitTests
     {
         var design = new DesignMatrixBuilder(3).Intercept().Build();
         var spec = new RegressionSpec(design, Response.Poisson([0, 4, 8]), Link.Log, Offset.LogExposure([1d, 2, 3]));
-        var fit = GeneralizedLinearModel.FitPoisson(spec);
+        var fit = GeneralizedLinearModel.FitPoisson(spec).GetFitOrThrow();
         Assert.Equal(Math.Log(2), fit.Coefficients[0], 12);
         Assert.Equal(1d / 12, fit.Covariance[0, 0], 12);
         var doubled = fit.PredictMean(design, Offset.LogExposure([2d, 4, 6]));
@@ -104,48 +100,46 @@ public sealed class PoissonFitTests
         }
 
         Assert.Throws<ArgumentException>(() => fit.PredictMean(design));
-        Assert.Throws<ArgumentException>(() => GeneralizedLinearModel.FitBinomial(spec));
-        Assert.Throws<ArgumentException>(() => GeneralizedLinearModel.FitGaussian(spec));
+        Assert.Throws<ArgumentException>(() => GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow());
+        Assert.Throws<ArgumentException>(() => GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow());
     }
 
     [Fact]
     public void ThroughOriginSaturationAndExtremeOffsetsAreStable()
     {
         var single = new DesignMatrixBuilder().Continuous<double>("x", [2]).Build();
-        var fit = GeneralizedLinearModel.FitPoisson(new RegressionSpec(single, Response.Poisson([4]), Link.Log));
+        var fit = GeneralizedLinearModel.FitPoisson(new RegressionSpec(single, Response.Poisson([4]), Link.Log)).GetFitOrThrow();
         Assert.Equal(Math.Log(2), fit.Coefficients[0], 12);
         Assert.Equal(0, fit.DegreesOfFreedom);
         Assert.Equal(0, fit.Deviance, 12);
         Assert.Equal(1.0 / 16, fit.Covariance[0, 0], 12);
         var shifted = GeneralizedLinearModel.FitPoisson(new RegressionSpec(single, Response.Poisson([4]),
-            Link.Log, Offset.Fixed([1000d])));
+            Link.Log, Offset.Fixed([1000d]))).GetFitOrThrow();
         Assert.Equal(Math.Log(2) - 500, shifted.Coefficients[0], 10);
         var intercept = new DesignMatrixBuilder(1).Intercept().Build();
-        var huge = GeneralizedLinearModel.FitPoisson(new RegressionSpec(intercept, Response.Poisson([int.MaxValue]), Link.Log));
+        var huge = GeneralizedLinearModel.FitPoisson(new RegressionSpec(intercept, Response.Poisson([int.MaxValue]), Link.Log)).GetFitOrThrow();
         Assert.Equal(-11.66271983168980, huge.LogLikelihood, 10);
         var extremes = new RegressionSpec(new DesignMatrixBuilder(2).Intercept().Build(),
             Response.Poisson([1, 1]), Link.Log, Offset.Fixed([-1000d, 1000]));
-        var rate = GeneralizedLinearModel.FitPoisson(extremes);
+        var rate = GeneralizedLinearModel.FitPoisson(extremes).GetFitOrThrow();
         Assert.Equal(Math.Log(2) - 1000, rate.Coefficients[0], 10);
         Assert.Equal(2 * Math.Log(2) - 2002, rate.LogLikelihood, 10);
     }
 
     [Fact]
-    public void MissingRankSeparatedAndIterationFailuresWithholdInference()
+    public void MissingRankSeparatedAndIterationFailuresGiveTheReason()
     {
         var design = new DesignMatrixBuilder(2).Intercept().Build();
         var zeros = GeneralizedLinearModel.Fit(new RegressionSpec(design, Response.Poisson([0, 0]), Link.Log));
-        Assert.Equal(FitStatus.Separated, zeros.Status);
+        Assert.IsType<Separated>(zeros.Value);
         var missing = new RegressionSpec(design, Response.Poisson<double>([1, double.NaN]), Link.Log);
-        Assert.Equal(FitStatus.MissingData, GeneralizedLinearModel.Fit(missing).Status);
+        Assert.IsType<MissingData>(GeneralizedLinearModel.Fit(missing).Value);
         var singular = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [2, 2]).Build();
         var spec = new RegressionSpec(singular, Response.Poisson([1, 2]), Link.Log);
-        Assert.Equal(FitStatus.RankDeficient, GeneralizedLinearModel.Fit(spec).Status);
-        var reduced = GeneralizedLinearModel.Fit(spec.Without(singular.Schema.Term("x")));
+        Assert.IsType<RankDeficient>(GeneralizedLinearModel.Fit(spec).Value);
+        var reduced = GeneralizedLinearModel.Fit(spec.Without(singular.Schema.Term("x"))).GetFitOrThrow();
         Assert.Throws<ArgumentException>(() => ScoreTest.Compare(reduced, spec));
-        var limited = GeneralizedLinearModel.FitPoisson(Example(), maxIterations: 1);
-        Assert.Equal(FitStatus.NotConverged, limited.Status);
-        Assert.Throws<InvalidOperationException>(() => limited.GetCoefficientTest(0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => GeneralizedLinearModel.FitPoisson(Example(), tolerance: 0));
+        Assert.Equal(new NotConverged(1), GeneralizedLinearModel.FitPoisson(Example(), maxIterations: 1).Value);
+        Assert.Throws<ArgumentOutOfRangeException>(() => GeneralizedLinearModel.FitPoisson(Example(), tolerance: 0).GetFitOrThrow());
     }
 }

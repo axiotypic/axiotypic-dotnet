@@ -1,0 +1,23 @@
+Provenance of the Unicode test data
+
+Repository: https://github.com/unicode-org/unicodetools
+Commit: 243a758f24ad7d9a900235c580d3ac97de8668e8
+Folder: unicodetools/data/ucd/18.0.0/
+Official location: https://www.unicode.org/Public/18.0.0/ucd/
+License: Unicode License V3, in LICENSE.txt beside this file
+
+These are unchanged copies of the files for Unicode 18.0.0. Only the tests read them, and no package contains them.
+Keep only the version that the library uses. When its Unicode package changes version, replace every file here.
+
+Each line gives the SHA-256 of a file and its path, relative to this folder.
+
+FE5C62B543E287981DB198F2ACFA0CA732D12591A1024536DC8FD85DACD77104  LICENSE.txt
+CD54810EBF52F0E61A730C8B9CB25975DE6C85F6D788A559B416AFD548923FD6  BidiMirroring.txt
+25A50D816764B04ABFB4A646D3EB2B2A803284C3873D9A06757B94FE4513DDE3  NormalizationTest.txt
+06C4C8EAF7B0BF34ABE73B113DA1215BD784AC254D4C223600B90267CAA4BBBD  PropertyValueAliases.txt
+5C9D34A922F687726F2A8BCF57D49F905987E51F1B21B58C95A00FBE255CEC23  ScriptExtensions.txt
+0071FD81B6AEAE25F6E8BCE8EFEC3066A6476A91B49BDB2F52DC76E817862A6A  Scripts.txt
+B0CF047EE94485BBDC846DE2B902F5F8A815F6B674F9D04223CDDADD91C9DF31  auxiliary/GraphemeBreakTest.txt
+EF6B2611CFB660DBA3F6B458B9EB4B05F44ED2417302EE7749D7F0F348793121  extracted/DerivedCombiningClass.txt
+D6B151D2D40EE9B1876D26F417980F45FFAE47B6055CCF7203CB31F07A030F94  extracted/DerivedGeneralCategory.txt
+E2408FF2C92B175B0F7BF62C989BBB54C7B077528FE31F8D69B96FA09E7D61ED  extracted/DerivedJoiningType.txt

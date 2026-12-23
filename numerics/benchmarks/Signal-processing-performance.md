@@ -15,15 +15,20 @@ tables. The three execution columns use the corresponding reusable plan.
 
 | Length | Create complex plan | Plan allocation | Complex forward | Real forward | Real inverse |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 64 | 0.228 ± 0.001 | 872 B | 0.338 ± 0.001 | 0.228 ± 0.000 | 0.378 ± 0.001 |
-| 1009 | 30.67 ± 0.190 | 73640 B | 50.12 ± 0.142 | 36.13 ± 0.256 | 37.55 ± 0.062 |
-| 1024 | 3.763 ± 0.010 | 12392 B | 8.118 ± 0.020 | 4.952 ± 0.002 | 7.123 ± 0.012 |
-| 16384 | 63.48 ± 0.835 | 196762 B | 199.14 ± 0.403 | 108.42 ± 0.134 | 144.08 ± 0.028 |
+| 64 | 0.228 ± 0.001 | 1384 B | 0.338 ± 0.001 | 0.228 ± 0.000 | 0.378 ± 0.001 |
+| 1009 | 30.67 ± 0.190 | 90024 B | 50.12 ± 0.142 | 36.13 ± 0.256 | 37.55 ± 0.062 |
+| 1024 | 3.763 ± 0.010 | 20584 B | 8.118 ± 0.020 | 4.952 ± 0.002 | 7.123 ± 0.012 |
+| 16384 | 63.48 ± 0.835 | 327784 B | 199.14 ± 0.403 | 108.42 ± 0.134 | 144.08 ± 0.028 |
 
 The 1,009-sample prime case uses Bluestein convolution with a workspace of length
 2,048. The 1,024-sample power-of-two case uses radix-2 butterflies directly.
 Its real transform runs a complex transform of length 512. Use the original
 signal length when the frequency grid matters.
+
+The times of transforms, and of the FFT method below, are older than the current
+code, which computes two butterflies at a time with SIMD. On a shared x64 Linux
+machine, a complex transform of 1,024 values took about half as long as before. The
+FFT therefore overtakes direct products a little earlier than the tables show.
 
 ## Linear products
 

@@ -88,6 +88,32 @@ public sealed class KernelTests
         Assert.Equal(-double.Epsilon, result[0]);
     }
 
+    [Fact]
+    public void SumsOfExponentialsBelowTheNormalRangeRoundOnce()
+    {
+        // Each covariance is 0.6065 × 2^-1074 and rounds up. The sum of 256 such errors
+        // would raise it to the variance and make the matrix singular.
+        var x = new ReadOnlyTensorSpan<double>([0, 1], [2, 1]);
+        var (left, right) = GroupedSums(Kernels.SquaredExponential(double.Epsilon, 1), 256);
+        AssertUnits([256, 155, 155, 256], left, x);
+        AssertUnits([256, 155, 155, 256], right, x);
+
+        // Each covariance is 0.0439 × 2^-1074 and rounds to zero.
+        var (small, _) = GroupedSums(Kernels.SquaredExponential(double.Epsilon, 0.4), 40);
+        AssertUnits([40, 2, 2, 40], small, x);
+
+        // The two terms are 0.5588 and 0.5016 times 2^-1074. Rounding each one up gives 2.
+        var mixed = Kernels.Linear(double.Epsilon) + Kernels.SquaredExponential(double.Epsilon, 1);
+        AssertUnits([2, 1, 1, 2], mixed, new([0.95, 0.5873, 0.95, -0.5873], [2, 2]));
+
+        static void AssertUnits(double[] expected, Kernel kernel, in ReadOnlyTensorSpan<double> features)
+        {
+            var actual = new double[4];
+            kernel.Symmetric(features, actual);
+            Assert.Equal(expected, Array.ConvertAll(actual, value => value / double.Epsilon));
+        }
+    }
+
     private static (Kernel Left, Kernel Right) GroupedSums(Kernel term, int count)
     {
         var left = term;
@@ -423,7 +449,7 @@ public sealed class KernelTests
         var result = new double[2];
         kernel.Cross(x, y, result);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         for (var i = 0; i < 10; i++)
         {
             kernel.Cross(x, y, result);
@@ -431,6 +457,158 @@ public sealed class KernelTests
 
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
         Assert.Equal<double[]>([4e8, 5e15 + 1], result);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(200)]
+    public void SumsWithSquaredExponentialsAllocateNothingAtAnyDistance(double range)
+    {
+        // Exact arithmetic allocates. Neither ties in the last place nor correlations
+        // that round to zero or a subnormal value may require it.
+        const int count = 64;
+        var values = new double[count];
+        for (var i = 0; i < count; i++)
+        {
+            values[i] = range * i / count;
+        }
+
+        var kernel = Kernels.Constant(1) + Kernels.Linear(0.3) + Kernels.SquaredExponential(0.7, 0.9);
+        var features = new ReadOnlyTensorSpan<double>(values, [count, 1]);
+        var result = new double[count * count];
+        kernel.Symmetric(features, result);
+
+        var before = AllocationCounter.Start();
+        kernel.Symmetric(features, result);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        for (var i = 0; i < count; i++)
+        {
+            for (var j = 0; j < count; j++)
+            {
+                var difference = (values[i] - values[j]) / 0.9;
+                var expected = 1 + 0.3 * values[i] * values[j] + 0.7 * Math.Exp(-0.5 * difference * difference);
+                Assert.Equal(expected, result[i * count + j], 1e-15 * expected);
+            }
+        }
+    }
+
+    [Fact]
+    public void ACancelingAffinePartAllocatesNothingBesideALargerExponential()
+    {
+        // The rows of a two-level design give 1 + dot(x, y) = 0 exactly. The squared
+        // exponential is far larger than any rounding error in that zero.
+        var kernel = Kernels.Constant(1) + Kernels.Linear(1) + Kernels.SquaredExponential(1, 1);
+        var x = new ReadOnlyTensorSpan<double>([1, 1, 1], [1, 3]);
+        var y = new ReadOnlyTensorSpan<double>([1, -1, -1], [1, 3]);
+        var result = new double[1];
+        kernel.Cross(x, y, result);
+
+        var before = AllocationCounter.Start();
+        kernel.Cross(x, y, result);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(Math.Exp(-4), result[0]);
+    }
+
+    [Fact]
+    public void ConstantPlusLinearRoundsTheSumOnce()
+    {
+        // The dot product alone rounds to 1 and loses nearly 2^-53. With the constant the
+        // excess over 1 is almost 1.5 × 2^-53, which is nearer to the next double.
+        var kernel = Kernels.Constant(Math.ScaleB(1, -54)) + Kernels.Linear(1);
+        var x = new ReadOnlyTensorSpan<double>([1, 1], [1, 2]);
+        var y = new ReadOnlyTensorSpan<double>([1, Math.ScaleB(1, -53) - Math.ScaleB(1, -80)], [1, 2]);
+        var result = new double[1];
+        kernel.Cross(x, y, result);
+        Assert.Equal(Math.BitIncrement(1.0), result[0]);
+    }
+
+    [Fact]
+    public void CancelingSumsOfSeveralVariancesKeepTheirRoundingErrors()
+    {
+        // Neither 0.1 + 0.2 nor the sum of the slopes is a double. After cancellation
+        // the rounding error of that sum is millions of times the last place of the result.
+        const double shrink = 1 - 1e-7;
+        AssertNearest(Kernels.Constant(0.1) + Kernels.Constant(0.2) + Kernels.Linear(1), 1, -0.3 * shrink);
+        AssertNearest(Kernels.Linear(0.1) + Kernels.Linear(0.2) + Kernels.Constant(0.3), 1, -shrink);
+
+        static void AssertNearest(Kernel kernel, double x, double y)
+        {
+            var result = new double[1];
+            kernel.Cross(new([x], [1, 1]), new([y], [1, 1]), result);
+            // The residual accumulates the terms exactly and rounds once.
+            Assert.Equal(kernel.CovarianceResidual(new([x, y], [2, 1]), 0, 1, [], []), result[0]);
+        }
+    }
+
+    [Fact]
+    public void AProductErrorSurvivesWhenTheScaledFeatureIsBarelyNormal()
+    {
+        // The variance times y is about 2^-1014. Its rounding error is subnormal,
+        // but x is near 2^52 and lifts it back into view when the terms cancel.
+        var kernel = Kernels.Constant(1.3012278260409784E-290) + Kernels.Linear(1.176313210826513);
+        const double x = 3600056693920887;
+        const double y = -3.072721398113007E-306;
+        var result = new double[1];
+        kernel.Cross(new([x], [1, 1]), new([y], [1, 1]), result);
+        var exact = kernel.CovarianceResidual(new([x, y], [2, 1]), 0, 1, [], []);
+        Assert.Equal(exact, result[0], 1e-15 * Math.Abs(exact));
+    }
+
+    [Fact]
+    public void ASlopeErrorSurvivesWhenTheDotProductUnderflows()
+    {
+        // The slopes sum to 2^1023 + 2^970, which is not a double. The dot product is -2^-1075
+        // and rounds to zero, but the lost part of the slope times it is -2^-105.
+        var kernel = Kernels.Linear(Math.ScaleB(1, 1023)) + Kernels.Linear(Math.ScaleB(1, 970)) +
+            Kernels.Constant(Math.ScaleB(1 + Math.ScaleB(1, -24), -52));
+        var x = Math.ScaleB(1, -538);
+        var y = -Math.ScaleB(1, -537);
+        var result = new double[1];
+        kernel.Cross(new([x], [1, 1]), new([y], [1, 1]), result);
+        Assert.Equal(Math.ScaleB(1, -76) - Math.ScaleB(1, -105), result[0]);
+        Assert.Equal(kernel.CovarianceResidual(new([x, y], [2, 1]), 0, 1, [], []), result[0]);
+    }
+
+    [Fact]
+    public void ErrorsOfManyBarelyNormalProductsSurviveCancellation()
+    {
+        // Each product is close to 2^-1021 and loses 0.44 × 2^-1074. The last column cancels
+        // all but about 2^-21 of the sum, which leaves the lost parts hundreds of units large.
+        const int count = 1000;
+        var x = new double[count + 1];
+        var y = new double[count + 1];
+        Array.Fill(x, Math.ScaleB(1 + Math.ScaleB(1, -30), -510));
+        Array.Fill(y, Math.ScaleB(1 + Math.ScaleB(0.44, -22), -511));
+        x[count] = -Math.ScaleB(count, -510);
+        y[count] = Math.ScaleB(1 - Math.ScaleB(1, -21), -511);
+        double[] features = [.. x, .. y];
+        var kernel = Kernels.Linear(1);
+        var result = new double[1];
+        kernel.Cross(new(x, [1, count + 1]), new(y, [1, count + 1]), result);
+        Assert.Equal(kernel.CovarianceResidual(new(features, [2, count + 1]), 0, 1, [], []), result[0]);
+    }
+
+    [Fact]
+    public void GroupingAndTheOrderOfAffineTermsDoNotChangeASum()
+    {
+        // None of these variances, or their sums, is exact in binary.
+        var constant = Kernels.Constant(0.1);
+        var linear = Kernels.Linear(0.2);
+        var smooth = Kernels.SquaredExponential(0.3, 0.7);
+        var features = new ReadOnlyTensorSpan<double>([0.1, -0.4, 1.3, 2.9, -1.7, 0.6], [3, 2]);
+        var expected = new double[9];
+        var actual = new double[9];
+        (constant + linear + smooth + constant + linear).Symmetric(features, expected);
+        foreach (var kernel in new[]
+        {
+            constant + (linear + (smooth + (constant + linear))),
+            (linear + constant) + smooth + (linear + constant),
+            smooth + Kernels.Constant(0.2) + Kernels.Linear(0.4),
+        })
+        {
+            kernel.Symmetric(features, actual);
+            Assert.Equal(expected, actual);
+        }
     }
 
     [Fact]
@@ -510,7 +688,7 @@ public sealed class KernelTests
         var result = new double[2];
         linear.Cross(x, y, result);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         for (var i = 0; i < 10; i++)
         {
             linear.Cross(x, y, result);
@@ -731,12 +909,14 @@ public sealed class KernelTests
     public void CovarianceResidualValidatesTheSelectedRowsAndProjectionVectors()
     {
         var kernel = Kernels.Linear(1);
-        Assert.Throws<ArgumentOutOfRangeException>("firstRow", () =>
-            kernel.CovarianceResidual(new([1], [1, 1]), -1, 0, [1], [1]));
         Assert.Throws<ArgumentOutOfRangeException>("secondRow", () =>
             kernel.CovarianceResidual(new([1], [1, 1]), 0, 1, [1], [1]));
-        Assert.Throws<ArgumentException>("features", () =>
-            kernel.CovarianceResidual(new([1, double.NaN], [2, 1]), 0, 1, [1], [1]));
+        var row = Assert.Throws<ArgumentOutOfRangeException>("firstRow", () =>
+            kernel.CovarianceResidual(new([1], [1, 1]), -1, 0, [1], [1]));
+        Assert.Equal(-1, row.ActualValue);
+        var feature = Assert.Throws<ArgumentException>("features", () =>
+            kernel.CovarianceResidual(new([1, 2, 3, double.NaN], [2, 2]), 0, 1, [1], [1]));
+        Assert.Contains("[1, 1]", feature.Message, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>("secondProjection", () =>
             kernel.CovarianceResidual(new([1], [1, 1]), 0, 0, [1], [1, 2]));
         Assert.Throws<ArgumentException>("firstProjection", () =>
@@ -781,7 +961,7 @@ public sealed class KernelTests
         var product = new double[2];
         kernel.CrossAndMultiply(x, matrix, weights, cross, product);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         for (var i = 0; i < 10; i++)
         {
             kernel.CrossAndMultiply(x, matrix, weights, cross, product);
@@ -789,6 +969,103 @@ public sealed class KernelTests
 
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
         Assert.Equal<double[]>([4, 2], product);
+    }
+
+    [Fact]
+    public void CrossProductsAllocateNothingWhenDistantTermsRoundToZero()
+    {
+        // Most pairs are over 40 length scales apart. Exact arithmetic allocates, and
+        // terms this small cannot change the product.
+        const int count = 32;
+        var values = new double[count];
+        var identity = new double[count * count];
+        var targets = new double[count];
+        for (var i = 0; i < count; i++)
+        {
+            values[i] = 10 * i;
+            identity[i * count + i] = 1;
+            targets[i] = i + 1;
+        }
+
+        var weights = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(identity, [count, count]))
+            .SolveScaled(targets);
+        var kernel = Kernels.SquaredExponential(1, 1);
+        var features = new ReadOnlyTensorSpan<double>(values, [count, 1]);
+        var cross = new double[count * count];
+        var product = new double[count];
+        kernel.CrossAndMultiply(features, features, weights, cross, product);
+
+        var before = AllocationCounter.Start();
+        kernel.CrossAndMultiply(features, features, weights, cross, product);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, cross[count - 1]);
+        // The nearest neighbors contribute exp(-50), which is below the rounding error.
+        Assert.Equal(targets, product);
+    }
+
+    [Fact]
+    public void CrossProductsAllocateNothingWhenOnlyTheWeightsAreSmall()
+    {
+        // Every covariance is exp(-512) and every product is normal, so nothing is lost.
+        const int count = 32;
+        var identity = new double[count * count];
+        var targets = new double[count];
+        var far = new double[count];
+        Array.Fill(targets, Math.ScaleB(1, -281));
+        Array.Fill(far, 32);
+        for (var i = 0; i < count; i++)
+        {
+            identity[i * count + i] = 1;
+        }
+
+        var weights = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(identity, [count, count]))
+            .SolveScaled(targets);
+        var kernel = Kernels.SquaredExponential(1, 1);
+        var x = new ReadOnlyTensorSpan<double>(new double[count], [count, 1]);
+        var y = new ReadOnlyTensorSpan<double>(far, [count, 1]);
+        var cross = new double[count * count];
+        var product = new double[count];
+        kernel.CrossAndMultiply(x, y, weights, cross, product);
+
+        var before = AllocationCounter.Start();
+        kernel.CrossAndMultiply(x, y, weights, cross, product);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        // Without SIMD the 32 terms are added one at a time, and each addition rounds.
+        var expected = Math.ScaleB(Math.Exp(-512), 5 - 281);
+        var tolerance = expected * count * Math.ScaleB(1, -53);
+        Assert.All(product, value => Assert.Equal(expected, value, tolerance));
+    }
+
+    [Fact]
+    public void CrossProductKeepsTheSumOfManyTermsBelowTheNormalRange()
+    {
+        // The 1,024 small terms add up to 621 × 2^-1074. A weight of 2^1023 makes that
+        // visible beside the constant, although no term is as large as 2^-1074.
+        var (terms, _) = GroupedSums(Kernels.SquaredExponential(double.Epsilon, 1), 1024);
+        var kernel = Kernels.Constant(Math.ScaleB(1, -1019)) + terms;
+        var weights = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>([1], [1, 1]))
+            .SolveScaled([Math.ScaleB(1, 1023)]);
+        var cross = new double[1];
+        var product = new double[1];
+        kernel.CrossAndMultiply(new([0], [1, 1]), new([1], [1, 1]), weights, cross, product);
+        Assert.Equal(16 + Math.ScaleB(Math.Exp(-0.5), -41), product[0]);
+    }
+
+    [Fact]
+    public void CrossProductRestoresTheBitsOfSubnormalTermsUnderLargeWeights()
+    {
+        // The first entry, 1.25 × 2^-1074, rounds to 2^-1074. Weights of 2^900 make the lost
+        // quarter visible beside the second term, although the rounded dot product is normal.
+        var scale = Math.ScaleB(1, 900);
+        var weights = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>([1, 0, 0, 1], [2, 2]))
+            .SolveScaled([scale, scale]);
+        var x = new ReadOnlyTensorSpan<double>([Math.ScaleB(1.25, -537)], [1, 1]);
+        var y = new ReadOnlyTensorSpan<double>([Math.ScaleB(1, -537), Math.ScaleB(1, -493)], [2, 1]);
+        var cross = new double[2];
+        var product = new double[1];
+        Kernels.Linear(1).CrossAndMultiply(x, y, weights, cross, product);
+        Assert.Equal<double[]>([double.Epsilon, Math.ScaleB(1.25, -1030)], cross);
+        Assert.Equal(Math.ScaleB(1.25 + Math.ScaleB(1.25, -44), -130), product[0]);
     }
 
     [Fact]

@@ -2,15 +2,11 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// A row-wise view over a <see cref="ReadOnlyDataFrame"/>. Constructed via
-/// <see cref="ReadOnlyDataFrame.Rows"/>; iterating yields
-/// <see cref="ReadOnlyDataFrameRow"/> instances zero-allocation via the public
-/// struct enumerator.
+/// The rows of a <see cref="ReadOnlyDataFrame"/>, from <see cref="ReadOnlyDataFrame.Rows"/>.
 /// </summary>
 public readonly record struct ReadOnlyDataFrameRowCollection : IReadOnlyList<ReadOnlyDataFrameRow>
 {
@@ -54,7 +50,7 @@ public readonly record struct ReadOnlyDataFrameRowCollection : IReadOnlyList<Rea
         return GetEnumerator();
     }
 
-    /// <summary>Zero-allocation struct enumerator over the rows of a read-only frame.</summary>
+    /// <summary>A struct enumerator over the rows of a read-only frame.</summary>
     public struct Enumerator : IEnumerator<ReadOnlyDataFrameRow>
     {
         private readonly ReadOnlyDataFrameRowCollection _rows;
@@ -77,7 +73,7 @@ public readonly record struct ReadOnlyDataFrameRowCollection : IReadOnlyList<Rea
             {
                 if ((uint)_index >= (uint)_rows.Count)
                 {
-                    ThrowEnumeratorInvalid();
+                    RowEnumeration.ThrowInvalid();
                 }
 
                 return _rows[_index];
@@ -108,13 +104,6 @@ public readonly record struct ReadOnlyDataFrameRowCollection : IReadOnlyList<Rea
         /// <summary>No-op.</summary>
         public readonly void Dispose()
         {
-        }
-
-        [DoesNotReturn]
-        private static void ThrowEnumeratorInvalid()
-        {
-            throw new InvalidOperationException(
-                "Enumeration has not started or has already finished.");
         }
     }
 }

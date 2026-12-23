@@ -2,14 +2,10 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Values.Generators.Model;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Axiotypic.Values.Generators;
-
-// Examples:
-// https://github.com/dotnet/runtime/blob/main/src/libraries/Microsoft.Extensions.Logging.Abstractions/gen/LoggerMessageGenerator.Emitter.cs
-// https://github.com/dotnet/runtime/blob/main/src/libraries/System.Text.Json/gen/JsonSourceGenerator.Emitter.cs
-// https://github.com/dotnet/runtime/blob/main/src/libraries/System.Text.Json/gen/Helpers/SourceWriter.cs
 
 public partial class ValueTypesGenerator
 {
@@ -72,7 +68,7 @@ public partial class ValueTypesGenerator
             }
 
             writer.WriteLine(
-                $"{AccessibilityHelper.GetKeyword(spec.Accessibility)} readonly partial struct {spec.ValueTypeName}");
+                $"{SyntaxFacts.GetText(spec.Accessibility)} readonly partial struct {spec.ValueTypeName}");
             writer.WriteLine("{");
 
             writer.Indentation++;
@@ -98,24 +94,16 @@ public partial class ValueTypesGenerator
                                     /// <param name="value">The underlying value.</param>
                                     /// <param name="skipValidation">If <see langword="true"/>, skips the <c>IsValidValue</c> check; the caller must guarantee the value is valid.</param>
                                     /// <exception cref="{{GlobalTypes.ArgumentOutOfRangeException}}"><paramref name="value"/> is not a valid <see cref="{{spec.ValueTypeName}}"/> value.</exception>
+                                    private {{spec.ValueTypeName}}({{spec.ContainedValueTypeName}} value, bool skipValidation = false)
+                                    {
+                                        if (!skipValidation)
+                                        {
+                                            EnsureIsValidValue(value);
+                                        }
+
+                                        _value = value;
+                                    }
                                     """);
-                writer.WriteLine(
-                    $"private {spec.ValueTypeName}({spec.ContainedValueTypeName} value, bool skipValidation = false)");
-
-                writer.WriteLine("{");
-                writer.Indentation++;
-
-                writer.WriteBlock($$"""
-                                  if (!skipValidation)
-                                  {
-                                      EnsureIsValidValue(value);
-                                  }
-                                  """);
-
-                writer.WriteLine("_value = value;");
-
-                writer.Indentation--;
-                writer.WriteBlock("}");
             }
 
             writer.WriteBlock($$"""
@@ -202,30 +190,17 @@ public partial class ValueTypesGenerator
                                    => ({spec.ContainedValueTypeName})value;
                                """);
 
-            if (spec.EmitImplicitConversionToContainedTypeMethod)
-            {
-                writer.WriteBlock($$"""
-                                  /// <summary>
-                                  /// Returns the underlying {{GetTypeReference(spec.ContainedValueTypeName)}} value of <paramref name="value"/>.
-                                  /// </summary>
-                                  public static implicit operator {{spec.ContainedValueTypeName}}({{spec.ValueTypeName}} value)
-                                  {
-                                      return value.{{readValue}};
-                                  }
-                                  """);
-            }
-            else
-            {
-                writer.WriteBlock($$"""
-                                  /// <summary>
-                                  /// Returns the underlying {{GetTypeReference(spec.ContainedValueTypeName)}} value of <paramref name="value"/>.
-                                  /// </summary>
-                                  public static explicit operator {{spec.ContainedValueTypeName}}({{spec.ValueTypeName}} value)
-                                  {
-                                     return value.{{readValue}};
-                                  }
-                                  """);
-            }
+            var downcast = spec.EmitImplicitConversionToContainedTypeMethod ? "implicit" : "explicit";
+
+            writer.WriteBlock($$"""
+                                /// <summary>
+                                /// Returns the underlying {{GetTypeReference(spec.ContainedValueTypeName)}} value of <paramref name="value"/>.
+                                /// </summary>
+                                public static {{downcast}} operator {{spec.ContainedValueTypeName}}({{spec.ValueTypeName}} value)
+                                {
+                                    return value.{{readValue}};
+                                }
+                                """);
 
             if (spec.EmitAsciiStringConversion)
             {
@@ -746,12 +721,12 @@ public partial class ValueTypesGenerator
                                    """);
             }
 
-            if (spec is ComparableValueTypeSpec ordinalSpec)
+            if (spec is ComparableValueTypeSpec comparableSpec)
             {
-                if (ordinalSpec.CompareToMethod is not MemberEmission.None)
+                if (comparableSpec.CompareToMethod is not MemberEmission.None)
                 {
                     // The default comparer calls IComparable<T> without boxing.
-                    var compareToExpression = ordinalSpec.CompareToMethod is MemberEmission.ForwardToInterface
+                    var compareToExpression = comparableSpec.CompareToMethod is MemberEmission.ForwardToInterface
                         ? $"{GlobalTypes.Comparer}<{spec.ValueTypeName}>.Default.Compare(this, other)"
                         : $"{GlobalTypes.Comparer}<{spec.ContainedValueTypeName}>.Default.Compare(_value, other._value)";
 
@@ -789,7 +764,7 @@ public partial class ValueTypesGenerator
                                    """);
             }
 
-            if (spec is AddableValueTypeSpec intervalSpec)
+            if (spec is AddableValueTypeSpec addableSpec)
             {
                 writer.WriteBlock(
                     $"// IAdditionOperators<{spec.ValueTypeName}, {spec.ValueTypeName}, {spec.ValueTypeName}>");
@@ -809,7 +784,7 @@ public partial class ValueTypesGenerator
                 WriteGenericOperator("+", "Plus", $"{GlobalTypes.IUnaryPlusOperators}<__T, __T>",
                     "Applies unary plus to <paramref name=\"value\"/>.");
 
-                if (intervalSpec.SupportsUnaryNegation)
+                if (addableSpec.SupportsUnaryNegation)
                 {
                     WriteGenericOperator(
                         "-", "Negate", $"{GlobalTypes.IUnaryNegationOperators}<__T, __T>", $"Negates the specified <see cref=\"{spec.ValueTypeName}\"/> value.");
@@ -826,13 +801,13 @@ public partial class ValueTypesGenerator
                 }
             }
 
-            if (spec is DivisibleValueTypeGenerationSpec ratioSpec)
+            if (spec is DivisibleValueTypeSpec divisibleSpec)
             {
-                WriteBinaryOperator("*", "Multiply", ratioSpec.UseGenericMultiply,
+                WriteBinaryOperator("*", "Multiply", divisibleSpec.UseGenericMultiply,
                     $"Multiplies two <see cref=\"{spec.ValueTypeName}\"/> values.");
-                WriteBinaryOperator("/", "Division", ratioSpec.UseGenericDivision,
+                WriteBinaryOperator("/", "Division", divisibleSpec.UseGenericDivision,
                     $"Divides one <see cref=\"{spec.ValueTypeName}\"/> by another.");
-                WriteBinaryOperator("%", "Modulus", ratioSpec.UseGenericModulus,
+                WriteBinaryOperator("%", "Modulus", divisibleSpec.UseGenericModulus,
                     "Returns the remainder of dividing <paramref name=\"left\"/> by <paramref name=\"right\"/>.");
 
                 void WriteBinaryOperator(string token, string name, bool useGeneric, string summary)

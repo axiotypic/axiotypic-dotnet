@@ -247,7 +247,42 @@ public class NaScalarsNaIntNumberTests
         Assert.True(NaScalarsMath.PopCount(na).IsNa);
         Assert.True(NaScalarsMath.TrailingZeroCount(na).IsNa);
         Assert.True(NaScalarsMath.Log2(na).IsNa);
+        Assert.True(NaScalarsMath.Log10(na).IsNa);
+        Assert.True(NaScalarsMath.RotateLeft(na, 1).IsNa);
+        Assert.True(NaScalarsMath.RotateRight(na, 1).IsNa);
         Assert.False(NaScalarsMath.IsPow2(na));
+    }
+
+    [Fact]
+    public void RotateAndLog10_AgreeWithTheUnderlyingType()
+    {
+        for (int raw = sbyte.MinValue; raw < sbyte.MaxValue; raw++)
+        {
+            var value = (sbyte)raw;
+            for (var amount = -17; amount <= 17; amount++)
+            {
+                AssertAgrees(sbyte.RotateLeft(value, amount), () => NaScalarsMath.RotateLeft<NaInt<sbyte>>(value, amount));
+                AssertAgrees(
+                    sbyte.RotateRight(value, amount), () => NaScalarsMath.RotateRight<NaInt<sbyte>>(value, amount));
+            }
+
+            if (value > 0)
+            {
+                Assert.Equal(sbyte.Log10(value), (sbyte)NaScalarsMath.Log10<NaInt<sbyte>>(value));
+            }
+        }
+
+        static void AssertAgrees(sbyte expected, Func<NaInt<sbyte>> actual)
+        {
+            if (expected == NaInt<sbyte>.Sentinel)
+            {
+                Assert.Throws<OverflowException>(() => actual());
+            }
+            else
+            {
+                Assert.Equal(expected, (sbyte)actual());
+            }
+        }
     }
 
     [Fact]

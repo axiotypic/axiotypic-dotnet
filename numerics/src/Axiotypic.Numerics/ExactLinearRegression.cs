@@ -68,7 +68,7 @@ internal static class ExactLinearRegression
             Alternative = alternative,
             DegreesOfFreedom = degrees,
             Statistic = statistic,
-            PValue = TTest.GetPValue(statistic, degrees, alternative),
+            PValue = StudentTInference.GetPValue(statistic, degrees, alternative),
         };
     }
 
@@ -114,9 +114,9 @@ internal static class ExactLinearRegression
 
         public BigInteger PerOne { get; }
 
-        private static bool IsIntegerType { get; } = typeof(T) == typeof(BigInteger)
-            || (NumericsNumberHelper.IsKnownNumberType<T>() && typeof(T) != typeof(decimal)
-                && !NumericsNumberHelper.IsComputedInDouble<T>());
+        // An integer can have more digits than a double, so read it directly. An integer type cannot hold a half. This
+        // needs no list of types, and the caller can bring its own.
+        private static bool IsIntegerType { get; } = T.IsInteger(T.One / (T.One + T.One));
 
         public BigInteger Count(T item)
         {

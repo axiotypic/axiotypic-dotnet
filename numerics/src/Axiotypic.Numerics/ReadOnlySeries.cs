@@ -60,8 +60,8 @@ public abstract class ReadOnlySeries : SeriesBase, IReadOnlySeries
     public bool IsOrdinal => IsCategorical && GetReadOnlyCategorySet().IsOrdered;
 
     /// <summary>
-    /// Returns the element at <paramref name="index"/> boxed into a
-    /// type-erased <see cref="SeriesValue"/>.
+    /// Gets the element at <paramref name="index"/> as a <see cref="SeriesValue"/>. A <see cref="decimal"/> or 128-bit
+    /// integer is boxed.
     /// </summary>
     public abstract SeriesValue GetValue(int index);
 
@@ -135,8 +135,7 @@ public abstract class ReadOnlySeries : SeriesBase, IReadOnlySeries
     }
 
     /// <summary>
-    /// Collection-initializer-friendly overload that copies <paramref name="values"/>
-    /// into a fresh array.
+    /// Creates a series with a copy of <paramref name="values"/>. Collection expressions call this method.
     /// </summary>
     public static ReadOnlySeries<T> Create<T>(ReadOnlySpan<T> values)
         where T : IEquatable<T>

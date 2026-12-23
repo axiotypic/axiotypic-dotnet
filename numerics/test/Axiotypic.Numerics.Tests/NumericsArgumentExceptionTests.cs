@@ -85,6 +85,21 @@ public class NumericsArgumentExceptionTests
     }
 
     [Fact]
+    public void ThrowIfNotInSet_LongOrControlText_IsShortenedAndEscaped()
+    {
+        HashSet<string> set = ["a"];
+        var value = "x\u001b[31m\n" + new string('y', 100);
+
+        var single = Assert.Throws<NumericsArgumentException>(() => NumericsArgumentException.ThrowIfNotInSet(value, set));
+        var many = Assert.Throws<NumericsArgumentException>(
+            () => NumericsArgumentException.ThrowIfNotInSet(new[] { "a", value }, set));
+
+        Assert.Equal(single.Message, many.Message);
+        Assert.DoesNotContain(single.Message, char.IsControl);
+        Assert.DoesNotContain(new string('y', 65), single.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ThrowIfNotInSet_Single_NullSet_Throws()
     {
         _ = Assert.Throws<ArgumentNullException>(

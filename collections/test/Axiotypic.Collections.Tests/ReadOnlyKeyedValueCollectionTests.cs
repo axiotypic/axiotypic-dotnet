@@ -25,6 +25,38 @@ public class ReadOnlyKeyedValueCollectionTests
     }
 
     [Fact]
+    public void ReadOnlyInstance_RejectsChanges()
+    {
+        var collection = new TestReadOnlyKeyedValueCollection(isReadOnly: true);
+        ICollection<int> items = collection;
+
+        Assert.True(items.IsReadOnly);
+        _ = Assert.Throws<NotSupportedException>(() => items.Add(1));
+        _ = Assert.Throws<NotSupportedException>(items.Clear);
+        _ = Assert.Throws<NotSupportedException>(() => items.Remove(1));
+        Assert.Empty(collection);
+    }
+
+    [Fact]
+    public void OtherInstances_CanBeFilled()
+    {
+        CheckCanBeFilled(new());
+        CheckCanBeFilled(new(isReadOnly: false));
+        CheckCanBeFilled(new(new TestReadOnlyKeyedValueCollection(isReadOnly: true)));
+
+        static void CheckCanBeFilled(TestReadOnlyKeyedValueCollection collection)
+        {
+            ICollection<int> items = collection;
+
+            Assert.False(items.IsReadOnly);
+            items.Add(1);
+            Assert.Equal(1, collection["1"]);
+            items.Clear();
+            Assert.Empty(collection);
+        }
+    }
+
+    [Fact]
     public void Copy_OfSameType_PreservesKeysBeforeSelectorIsInitialized()
     {
         var original = new ConfiguredCollection(value => value.ToString("X", CultureInfo.InvariantCulture));
@@ -65,6 +97,25 @@ public class ReadOnlyKeyedValueCollectionTests
     }
 
     [Fact]
+    public void Contains_FindsNullOnlyWhenItIsStored()
+    {
+        // Assert.Contains also searches the enumerated items, so test the results of the method itself.
+        var stored = new NullableCollection([null, "a"], "none").Contains(null);
+        var missing = new NullableCollection(["a"], "none").Contains(null);
+        var refused = new NullableCollection(["a"], null).Contains(null);
+
+        Assert.True(stored);
+        Assert.False(missing);
+        Assert.False(refused);
+    }
+
+    private sealed class NullableCollection(IEnumerable<string?> items, string? keyOfNull)
+        : ReadOnlyKeyedValueCollection<string, string?>(items)
+    {
+        protected override string GetKeyForItem(string? item) => item ?? keyOfNull ?? throw new ArgumentNullException(nameof(item));
+    }
+
+    [Fact]
     public void Equal_returns_true_identical_value_collections()
     {
         var c1 = new TestReadOnlyKeyedValueCollection(Enumerable.Range(0, 20));
@@ -83,6 +134,24 @@ public class ReadOnlyKeyedValueCollectionTests
     }
 
     [Fact]
+    public void Equality_ComparesValuesInTheOrderTheyWereAdded()
+    {
+        var first = new TestReadOnlyKeyedValueCollection([3, 1, 2]);
+        var same = new TestReadOnlyKeyedValueCollection();
+        foreach (var item in new[] { 3, 1, 2 })
+        {
+            ((ICollection<int>)same).Add(item);
+        }
+
+        Assert.Equal([3, 1, 2], first.ToArray());
+        Assert.True(first.Equals(same));
+        Assert.Equal(first.GetHashCode(), same.GetHashCode());
+        Assert.True(first.Equals(first));
+        Assert.False(first.Equals(new TestReadOnlyKeyedValueCollection([1, 2, 3])));
+        Assert.False(first.Equals(new TestReadOnlyKeyedValueCollection([3, 1])));
+    }
+
+    [Fact]
     public void Serialize_deserialize()
     {
         var c1 = new TestReadOnlyKeyedValueCollection(Enumerable.Range(0, 20));
@@ -96,6 +165,10 @@ public class ReadOnlyKeyedValueCollectionTests
 internal sealed class TestReadOnlyKeyedValueCollection : ReadOnlyKeyedValueCollection<string, int>
 {
     public TestReadOnlyKeyedValueCollection()
+    {
+    }
+
+    public TestReadOnlyKeyedValueCollection(bool isReadOnly) : base(isReadOnly)
     {
     }
 

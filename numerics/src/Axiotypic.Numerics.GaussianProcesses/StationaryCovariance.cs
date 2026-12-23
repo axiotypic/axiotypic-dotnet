@@ -24,19 +24,15 @@ public sealed class StationaryCovariance
     public StationaryCovariance(double lengthScale, double variance,
         GaussianProcessKernel kernel = GaussianProcessKernel.SquaredExponential)
     {
-        if (!(lengthScale > 0) || !double.IsFinite(lengthScale))
+        LengthScaling.Validate(lengthScale);
+        if (!double.IsFinite(variance) || variance <= 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(lengthScale));
-        }
-
-        if (!(variance > 0) || !double.IsFinite(variance))
-        {
-            throw new ArgumentOutOfRangeException(nameof(variance));
+            throw new ArgumentOutOfRangeException(nameof(variance), variance, "Variance must be finite and positive.");
         }
 
         if (!Enum.IsDefined(kernel))
         {
-            throw new ArgumentOutOfRangeException(nameof(kernel));
+            throw new ArgumentOutOfRangeException(nameof(kernel), kernel, "The covariance family is not supported.");
         }
 
         LengthScale = lengthScale;
@@ -56,34 +52,39 @@ public sealed class StationaryCovariance
     {
         CheckInput(x, nameof(x));
         CheckInput(y, nameof(y));
-        return Variance * Correlation(Kernel, x, y, LengthScale, out _);
+        return Covariance(x, y);
     }
 
     /// <summary>Fills a symmetric training covariance without observation noise or jitter.</summary>
+    /// <remarks>The destination must have one row and one column per input and cannot overlap the inputs.</remarks>
     public void Fill(ReadOnlySpan<double> inputs, TensorSpan<double> destination)
     {
         CheckInputs(inputs, nameof(inputs));
-        CheckShape(destination, inputs.Length, inputs.Length);
+        MatrixOutput.Validate(destination, inputs.Length, inputs.Length);
+        CheckOverlap(inputs, destination);
         for (var i = 0; i < inputs.Length; i++)
         {
             for (var j = 0; j <= i; j++)
             {
-                destination[i, j] = destination[j, i] = Evaluate(inputs[i], inputs[j]);
+                destination[i, j] = destination[j, i] = Covariance(inputs[i], inputs[j]);
             }
         }
     }
 
     /// <summary>Fills the rectangular cross-covariance indexed by [first, second].</summary>
+    /// <remarks>The destination cannot overlap either set of inputs.</remarks>
     public void Cross(ReadOnlySpan<double> first, ReadOnlySpan<double> second, TensorSpan<double> destination)
     {
         CheckInputs(first, nameof(first));
         CheckInputs(second, nameof(second));
-        CheckShape(destination, first.Length, second.Length);
+        MatrixOutput.Validate(destination, first.Length, second.Length);
+        CheckOverlap(first, destination);
+        CheckOverlap(second, destination);
         for (var i = 0; i < first.Length; i++)
         {
             for (var j = 0; j < second.Length; j++)
             {
-                destination[i, j] = Evaluate(first[i], second[j]);
+                destination[i, j] = Covariance(first[i], second[j]);
             }
         }
     }
@@ -95,6 +96,8 @@ public sealed class StationaryCovariance
         CheckInputs(inputs, nameof(inputs));
         destination[..inputs.Length].Fill(Variance);
     }
+
+    private double Covariance(double x, double y) => Variance * Correlation(Kernel, x, y, LengthScale, out _);
 
     private static void CheckInput(double value, string name)
     {
@@ -112,20 +115,19 @@ public sealed class StationaryCovariance
         }
     }
 
-    private static void CheckShape(TensorSpan<double> destination, int rows, int columns)
+    private static void CheckOverlap(ReadOnlySpan<double> inputs, TensorSpan<double> destination)
     {
-        if (destination.Rank != 2 || destination.Lengths[0] != rows || destination.Lengths[1] != columns ||
-            (rows > 1 && destination.Strides[0] == 0) || (columns > 1 && destination.Strides[1] == 0))
+        // A tensor cannot view an empty span that has no storage.
+        if (!inputs.IsEmpty)
         {
-            throw new ArgumentException("Supply distinct storage for every covariance entry.", nameof(destination));
+            MatrixOutput.Disjoint(new ReadOnlyTensorSpan<double>(inputs, [inputs.Length, 1]), destination);
         }
     }
 
     // Return d correlation / d log(length scale) alongside the correlation.
     internal static double Correlation(GaussianProcessKernel kernel, double x, double y, double scale, out double derivative)
     {
-        var distance = Math.Abs(x - y);
-        var r = double.IsFinite(distance) ? distance / scale : Math.Abs(x / scale - y / scale);
+        var r = Math.Abs(LengthScaling.Difference(x, y, scale));
         if (r > 800)
         {
             derivative = 0;
@@ -141,13 +143,14 @@ public sealed class StationaryCovariance
 
         var t = (kernel == GaussianProcessKernel.Matern32 ? Math.Sqrt(3) : Math.Sqrt(5)) * r;
         var decay = Math.Exp(-t);
+        // For nearby inputs, rounding can take the Matérn 5/2 product just above 1. Limit both.
         if (kernel == GaussianProcessKernel.Matern32)
         {
             derivative = t * t * decay;
-            return (1 + t) * decay;
+            return Math.Min(1, (1 + t) * decay);
         }
 
         derivative = t * t * (1 + t) * decay / 3;
-        return (1 + t + t * t / 3) * decay;
+        return Math.Min(1, (1 + t + t * t / 3) * decay);
     }
 }

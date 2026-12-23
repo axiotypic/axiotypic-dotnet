@@ -7,12 +7,12 @@ namespace Axiotypic.Numerics.DifferentialEquations;
 
 internal sealed class OdeEventTracker
 {
-    // Resolve the crossing down to adjacent representable times. An absolute
+    // Resolve the crossing to about one spacing of doubles at its time. An absolute
     // tolerance in ordinary time units could consume an entire short step.
     private static readonly ScalarSolverOptions s_rootOptions = new()
     {
         AbsoluteTolerance = double.Epsilon,
-        RelativeTolerance = 0,
+        RelativeTolerance = DoubleConstants.MachineEpsilon,
         // Close to time zero, a bracket can take over 1,000 bisections to become that narrow.
         MaxIterations = 5000,
         MaxEvaluations = 5000,
@@ -61,8 +61,9 @@ internal sealed class OdeEventTracker
         return stop ? OdeStatus.TerminalEvent : OdeStatus.Converged;
     }
 
+    // Fills coefficients from the stages at the first crossing unless they are already prepared.
     internal OdeStatus Accept(double t, double end, ReadOnlySpan<double> y, ReadOnlySpan<double> next,
-        ReadOnlySpan<double> coefficients)
+        OdeMethod method, ReadOnlySpan<double> stages, Span<double> coefficients, bool prepared)
     {
         var forward = end > t;
         var count = 0;
@@ -88,6 +89,12 @@ internal sealed class OdeEventTracker
             }
             else
             {
+                if (!prepared)
+                {
+                    OdeInterpolation.Prepare(method, stages, coefficients);
+                    prepared = true;
+                }
+
                 var root = Locate(_events[i].Function, t, end, previous, current, y, coefficients);
                 if (!root.Converged)
                 {

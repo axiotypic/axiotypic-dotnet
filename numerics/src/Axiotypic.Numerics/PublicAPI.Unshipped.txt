@@ -257,6 +257,7 @@ Axiotypic.Numerics.NaInt<T>.TernaryEquals(Axiotypic.Numerics.NaInt<T> other) -> 
 ~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesNaValueDateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.NaValue<System.DateTimeOffset>>>
 ~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesNaValueString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.NaValue<string>>>
 ~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.Trilean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Trilean>
+Axiotypic.Numerics.ReadOnlySeries<T>.Equals(Axiotypic.Numerics.Series<T>? other) -> bool
 Axiotypic.Numerics.Serialization.SavedFileLimits
 Axiotypic.Numerics.Serialization.SavedFileLimits.MaxArrays.get -> int
 Axiotypic.Numerics.Serialization.SavedFileLimits.MaxArrays.init -> void
@@ -282,6 +283,11 @@ Axiotypic.Numerics.SeriesValue.ToNaDateTime() -> Axiotypic.NaValue<System.DateTi
 Axiotypic.Numerics.SeriesValue.ToNaDateTime64() -> Axiotypic.Numerics.NaInt<Axiotypic.DateTime64>
 Axiotypic.Numerics.SeriesValue.ToNaDateTimeOffset() -> Axiotypic.NaValue<System.DateTimeOffset>
 Axiotypic.Numerics.SeriesValue.ToNaString() -> Axiotypic.NaValue<string!>
+static Axiotypic.Numerics.MatrixExtensions.ContainsAny<T>(this Axiotypic.Numerics.NumericMatrix<T> matrix, System.Buffers.SearchValues<T>! values) -> bool
+static Axiotypic.Numerics.ReadOnlySeries<T>.operator !=(Axiotypic.Numerics.ReadOnlySeries<T>? left, Axiotypic.Numerics.Series<T>? right) -> bool
+static Axiotypic.Numerics.ReadOnlySeries<T>.operator !=(Axiotypic.Numerics.Series<T>? left, Axiotypic.Numerics.ReadOnlySeries<T>? right) -> bool
+static Axiotypic.Numerics.ReadOnlySeries<T>.operator ==(Axiotypic.Numerics.ReadOnlySeries<T>? left, Axiotypic.Numerics.Series<T>? right) -> bool
+static Axiotypic.Numerics.ReadOnlySeries<T>.operator ==(Axiotypic.Numerics.Series<T>? left, Axiotypic.Numerics.ReadOnlySeries<T>? right) -> bool
 static Axiotypic.Numerics.Resampler.Resample<T>(System.ReadOnlySpan<Axiotypic.DateTime64> dates, System.ReadOnlySpan<T> values, Axiotypic.Numerics.ResamplingFrequency frequency, Axiotypic.Numerics.ResamplingMethod method) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.Serialization.SavedFileLimits.Default.get -> Axiotypic.Numerics.Serialization.SavedFileLimits!
 static Axiotypic.Numerics.Serialization.SeriesValuesJsonReader.ReadNaBooleanValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.Numerics.Serialization.SeriesJsonFormat format = Axiotypic.Numerics.Serialization.SeriesJsonFormat.Default) -> Axiotypic.Numerics.Series<Axiotypic.NaValue<bool>>!

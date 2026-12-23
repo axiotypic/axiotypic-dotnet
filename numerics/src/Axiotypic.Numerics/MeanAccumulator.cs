@@ -8,8 +8,8 @@ namespace Axiotypic.Numerics;
 
 /// <summary>Finds the mean of values read once, even when their sum is too large for a <see cref="double"/>.</summary>
 /// <remarks>
-/// An instance adds values from left to right, which keeps the rounding of samples of integers too long to add
-/// exactly. The static methods for doubles add in the order of <see cref="InterleavedSums.Sum(ReadOnlySpan{double})"/>,
+/// An instance adds values from left to right. The static methods for doubles add in the order of
+/// <see cref="InterleavedSums.Sum(ReadOnlySpan{double})"/>,
 /// so a sequence has the same mean as a span of the same values.
 /// </remarks>
 internal struct MeanAccumulator

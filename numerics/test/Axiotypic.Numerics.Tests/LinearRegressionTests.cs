@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
@@ -51,6 +52,80 @@ public sealed class LinearRegressionTests
             var value = expected.ToDouble();
             Assert.Equal(value, actual, 1e-14 * value);
         }
+    }
+
+    [Fact]
+    public void PerfectLine_InLargeNativeIntegers_MatchesTheFitInLong()
+    {
+        Assert.SkipUnless(Environment.Is64BitProcess, "A native integer holds these values only in a 64-bit process.");
+
+        // A double cannot tell these neighbors apart.
+        long[] x = [1L << 62, (1L << 62) + 1, (1L << 62) + 2, (1L << 62) + 3];
+        double[] y = [1.0, 3.0, 5.0, 7.0];
+        var expected = LinearRegression.Fit<long, double>(x, y);
+        var swapped = LinearRegression.Fit<double, long>(y, x);
+        Assert.Equal(2.0, expected.Slope);
+        Assert.Equal(0.5, swapped.Slope);
+
+        Check(value => (nint)value);
+        Check(value => (nuint)value);
+        Check(value => new NaInt<nint>((nint)value));
+
+        void Check<T>(Func<long, T> convert)
+            where T : struct, INumberBase<T>
+        {
+            T[] values = [.. x.Select(convert)];
+            Assert.Equal(expected, LinearRegression.Fit<T, double>(values, y));
+            Assert.Equal(swapped, LinearRegression.Fit<double, T>(y, values));
+        }
+    }
+
+    [Fact]
+    public void PerfectLine_OfAnyNumberType_IsFittedExactly()
+    {
+        Check<sbyte>();
+        Check<char>();
+        Check<nuint>();
+        Check<Int128>();
+        Check<BigInteger>();
+        Check<DateTime64>();
+        Check<NaInt<int>>();
+
+        Check<Half>(0.5);
+        Check<BFloat16>(0.5);
+        Check<float>(0.5);
+        Check<NFloat>(0.5);
+        Check<decimal>(0.5);
+        Check<Complex>(0.5);
+        Check<NaFloat<double>>(0.5);
+
+        static void Check<T>(double fraction = 0.0)
+            where T : struct, INumberBase<T>
+        {
+            double[] y = [3.0, 5.0, 7.0, 9.0];
+            foreach (var shift in new[] { 0.0, fraction })
+            {
+                T[] x = [.. Enumerable.Range(1, 4).Select(i => T.CreateChecked(i + shift))];
+                var fit = LinearRegression.Fit<T, double>(x, y);
+                Assert.Equal(2.0, fit.Slope);
+                Assert.Equal(1.0 - (2.0 * shift), fit.Intercept);
+                Assert.Equal(0.0, fit.ResidualStandardDeviation);
+                Assert.Equal(0.5, LinearRegression.Fit<double, T>(y, x).Slope);
+            }
+        }
+    }
+
+    [Fact]
+    public void FitThroughTheOrigin_KeepsAProductThatUnderflows()
+    {
+        // Only the second row has two nonzero values, so it alone gives the slope.
+        double[] x = [1.0, 1e-200, 0.0];
+        double[] y = [0.0, 1e-200 * Math.ScaleB(1.0, 1000), Math.ScaleB(1.0, 1000)];
+        Assert.Equal(x[1] * y[1], LinearRegression.Fit<double, double>(x, y, includeIntercept: false).Slope);
+
+        x = [1.5 * Math.ScaleB(1.0, -1000), 0.0];
+        y = [1e-320, 1.0];
+        Assert.Equal(y[0] / x[0], LinearRegression.Fit<double, double>(x, y, includeIntercept: false).Slope);
     }
 
     [Fact]

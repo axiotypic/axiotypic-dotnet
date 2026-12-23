@@ -81,24 +81,17 @@ internal sealed record MixedEstimates(CoefficientVector Beta, double[] Covarianc
 /// <summary>Population estimates and conditional modes from a mixed-effects fit.</summary>
 public sealed partial class MixedModelFit
 {
-    private readonly MixedEstimates? _estimates;
-    private readonly double[]? _fitted;
-    private readonly double[]? _residuals;
+    private readonly double[] _fitted;
+    private readonly double[] _residuals;
 
-    internal MixedModelFit(RegressionSpec spec, MixedModelMethod method, FitStatus status,
-        int iterations = 0, double gradient = double.NaN, MixedEstimates? estimates = null)
+    internal MixedModelFit(RegressionSpec spec, MixedModelMethod method, int iterations, double gradient,
+        MixedEstimates estimates)
     {
         Specification = spec;
         Method = method;
-        Status = status;
         Iterations = iterations;
         ProjectedGradientNorm = gradient;
-        _estimates = estimates;
-        if (estimates is null)
-        {
-            return;
-        }
-
+        Estimates = estimates;
         if (method != MixedModelMethod.Laplace)
         {
             _inference = new(() => new SatterthwaiteInference(this));
@@ -124,9 +117,8 @@ public sealed partial class MixedModelFit
         }
     }
 
-    private InvalidOperationException Unavailable() => new($"Estimates are unavailable because the fit returned {Status}.");
     internal ReadOnlySpan<double> Factors => Estimates.Factors;
-    private MixedEstimates Estimates => _estimates ?? throw Unavailable();
+    private MixedEstimates Estimates { get; }
 
     /// <summary>Gets the fitted specification, including the original group lookups.</summary>
     public RegressionSpec Specification { get; }
@@ -134,19 +126,17 @@ public sealed partial class MixedModelFit
     public DesignSchema Schema => Specification.Design.Schema;
     /// <summary>Gets the estimation method after resolving the family default.</summary>
     public MixedModelMethod Method { get; }
-    /// <summary>Gets the factorization used for a successful fit after resolving automatic selection.</summary>
+    /// <summary>Gets the factorization used after resolving automatic selection.</summary>
     public MixedModelFactorization Factorization => Estimates.Factorization;
-    /// <summary>Gets the fitting outcome.</summary>
-    public FitStatus Status { get; }
     /// <summary>Gets the number of training rows.</summary>
     public int ObservationCount => Specification.Design.RowCount;
     /// <summary>Gets the number of accepted outer optimization steps.</summary>
     public int Iterations { get; }
-    /// <summary>Gets the projected gradient infinity norm in predictor-scaled coordinates, or NaN if optimization could not start.</summary>
+    /// <summary>Gets the projected gradient infinity norm in predictor-scaled coordinates.</summary>
     public double ProjectedGradientNorm { get; }
     /// <summary>Gets the fitted population coefficients in schema order.</summary>
     public CoefficientVector Coefficients => Estimates.Beta;
-    /// <summary>Gets the population design rank for a successful fit.</summary>
+    /// <summary>Gets the population design rank.</summary>
     public int Rank => Coefficients.Length;
     /// <summary>Gets the population coefficient covariance at the fitted variance parameters, using working weights for counts.</summary>
     public ReadOnlyTensorSpan<double> Covariance => new(Estimates.Covariance, [Rank, Rank]);
@@ -159,9 +149,9 @@ public sealed partial class MixedModelFit
     /// <summary>Whether any estimated group covariance is near a rank boundary.</summary>
     public bool IsSingular => Varying.Any(x => x.IsSingular);
     /// <summary>Gets conditional fitted means, probabilities per trial for binomial data.</summary>
-    public ReadOnlySpan<double> FittedValues => _fitted ?? throw Unavailable();
+    public ReadOnlySpan<double> FittedValues => _fitted;
     /// <summary>Gets observed means less conditional fitted means.</summary>
-    public ReadOnlySpan<double> Residuals => _residuals ?? throw Unavailable();
+    public ReadOnlySpan<double> Residuals => _residuals;
 
     /// <summary>Predicts with group deviations set to zero. Nonlinear links give a different result from integrating over groups.</summary>
     public double[] PredictPopulationMean(DesignMatrix rows, Offset? offset = null)

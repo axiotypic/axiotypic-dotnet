@@ -35,7 +35,8 @@ internal static class OdeInterpolation
             }
             else if (method != OdeMethod.Euler)
             {
-                // Hermite cubic determined by the endpoint increments and slopes.
+                // Cubic determined by the increment, the first slope and the last stage.
+                // For RK23 and RK45 the last stage is the slope at the endpoint.
                 // Work relative to k1 so constant derivatives give an exact straight line.
                 double excess;
                 double slopeChange;

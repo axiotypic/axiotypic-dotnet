@@ -16,6 +16,18 @@ public class UnitOfMassTests
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => new UnitOfMass(factor, "custom", "cu"));
     }
 
+    // Hashes can be stored, so they must not change.
+    [Theory]
+    [InlineData("g", 0x8406021386a0f1c3UL)]
+    [InlineData("kg", 0x67d848a89ce384edUL)]
+    [InlineData("mg", 0xf609f16b3db684e8UL)]
+    [InlineData("oz", 0x2257d37bfdaed7bcUL)]
+    [InlineData("lb", 0xa4e8fc2d08e7975dUL)]
+    public void Repeatable_hashes_do_not_change_between_releases(string abbreviation, ulong expected)
+    {
+        Assert.Equal(expected, UnitOfMass.Parse(abbreviation).GetRepeatableHashCode());
+    }
+
     [Fact]
     public void TryParseGram()
     {
@@ -59,6 +71,20 @@ public class UnitOfMassTests
     public void TryParse_WithNullString_ShouldReturnFalseAndNullUnit()
     {
         Assert.False(UnitOfMass.TryParse(null, out var unit));
+        Assert.Null(unit);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("G")]
+    [InlineData("KG")]
+    [InlineData("gg")]
+    [InlineData("kgs")]
+    [InlineData("k g")]
+    public void TryParse_WithUnknownAbbreviation_ShouldReturnFalseAndNullUnit(string value)
+    {
+        Assert.False(UnitOfMass.TryParse(value, out var unit));
         Assert.Null(unit);
     }
 

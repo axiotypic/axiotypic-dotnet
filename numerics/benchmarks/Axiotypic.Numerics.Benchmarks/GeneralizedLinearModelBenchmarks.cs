@@ -50,12 +50,11 @@ public class GeneralizedLinearModelBenchmarks
 
         _logistic = new RegressionSpec(design, Response.Bernoulli(outcomes), Link.Logit);
         _poisson = new RegressionSpec(design, Response.Poisson(counts), Link.Log);
-        if (Logistic().Status != FitStatus.Success || Poisson().Status != FitStatus.Success)
-        {
-            throw new InvalidOperationException("Both count fits must succeed.");
-        }
+        // Both count fits must succeed.
+        _ = Logistic();
+        _ = Poisson();
     }
 
-    [Benchmark] public BinomialFit Logistic() => GeneralizedLinearModel.FitBinomial(_logistic);
-    [Benchmark] public PoissonFit Poisson() => GeneralizedLinearModel.FitPoisson(_poisson);
+    [Benchmark] public BinomialFit Logistic() => GeneralizedLinearModel.FitBinomial(_logistic).GetFitOrThrow();
+    [Benchmark] public PoissonFit Poisson() => GeneralizedLinearModel.FitPoisson(_poisson).GetFitOrThrow();
 }

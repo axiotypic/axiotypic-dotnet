@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.Intrinsics;
-using static Axiotypic.Numerics.LeastSquares;
 
 namespace Axiotypic.Numerics;
 

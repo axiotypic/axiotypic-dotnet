@@ -87,6 +87,9 @@ public sealed class FixedStepTests
     [InlineData(1.7e9, 1.7e9 + 1, 0.1, 10)]
     [InlineData(1.7e9 + 1, 1.7e9, 0.1, 10)]
     [InlineData(2461000.5, 2461010.5, 0.01, 1000)]
+    [InlineData(0.1, 0.15000000000000002, 0.01, 5)]
+    [InlineData(53, 85.9, 0.7, 47)]
+    [InlineData(-0.366, -0.4, 0.001, 34)]
     public void FinalGridPointDoesNotRequireASpuriousExtraStep(double start, double end, double step, int steps)
     {
         // Without an initial step, a fixed method uses the largest one.

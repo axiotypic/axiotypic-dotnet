@@ -24,8 +24,8 @@ public sealed partial class MixedModelFit
     private readonly Lazy<KenwardRogerInference>? _kenwardRoger;
 
     /// <summary>Gets the cached Kenward-Roger adjustment for a nonsingular Gaussian REML fit.</summary>
-    public KenwardRogerInference KenwardRoger => Status != FitStatus.Success ? throw Unavailable()
-        : _kenwardRoger?.Value ?? throw new InvalidOperationException("Kenward-Roger inference requires a Gaussian REML fit.");
+    public KenwardRogerInference KenwardRoger => _kenwardRoger?.Value
+        ?? throw new InvalidOperationException("Kenward-Roger inference requires a Gaussian REML fit.");
 }
 
 /// <summary>Small-sample inference for population coefficients in a Gaussian REML fit.</summary>

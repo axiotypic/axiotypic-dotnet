@@ -52,14 +52,14 @@ public readonly record struct LinearRegressionResult
     /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
     public (double Lower, double Upper) GetSlopeConfidenceInterval(double level = 0.95)
     {
-        return TTestResult.GetConfidenceInterval(level, Slope, SlopeStandardError, DegreesOfFreedom, Alternative);
+        return StudentTInference.GetConfidenceInterval(level, Slope, SlopeStandardError, DegreesOfFreedom, Alternative);
     }
 
     /// <summary>Gets the two-sided confidence interval for the intercept, or two NaNs when it was fixed.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
     public (double Lower, double Upper) GetInterceptConfidenceInterval(double level = 0.95)
     {
-        return TTestResult.GetConfidenceInterval(
+        return StudentTInference.GetConfidenceInterval(
             level, Intercept, InterceptStandardError, DegreesOfFreedom, AlternativeHypothesis.TwoSided);
     }
 }

@@ -93,8 +93,11 @@ public sealed class ProcessCommand
     /// <see cref="OnLine"/>.
     /// </summary>
     /// <remarks>
+    /// <para>A secret that has a line break reaches it in pieces. Remove each line of such a secret.</para>
+    /// <para>
     /// If it throws, the program is stopped and the run throws the same exception. If something could not be stopped, the run
     /// throws a <see cref="ProcessStopException"/> with that exception inside it.
+    /// </para>
     /// </remarks>
     public Func<string, string>? Redact { get; init; }
 
@@ -105,8 +108,11 @@ public sealed class ProcessCommand
     /// </remarks>
     public Action<ProcessOutputLine>? OnLine { get; init; }
 
-    /// <summary>How long the program can run. The default is <see cref="Timeout.InfiniteTimeSpan"/>.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not positive, or is longer than 49 days.</exception>
+    /// <summary>
+    /// How long the run can take, which includes the wait for something that the program left behind and that holds its output
+    /// open. The default is <see cref="Timeout.InfiniteTimeSpan"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not positive, or is longer than about 49.7 days.</exception>
     public TimeSpan Timeout
     {
         get;
@@ -122,10 +128,10 @@ public sealed class ProcessCommand
     } = System.Threading.Timeout.InfiniteTimeSpan;
 
     /// <summary>
-    /// How long to wait, once the program is being stopped, for it and everything that it started to end. The default is
-    /// 10 seconds.
+    /// How long to wait, once the program and everything that it started have been killed, for them to end. The default is 10
+    /// seconds.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not positive, or is longer than 49 days.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not positive, or is longer than about 49.7 days.</exception>
     public TimeSpan StopTimeout
     {
         get;
