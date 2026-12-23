@@ -7,7 +7,7 @@ namespace Axiotypic.Numerics.Serialization;
 
 internal static class SeriesJsonReader
 {
-    public static Series? Read(ref Utf8JsonReader reader, JsonSerializerOptions options)
+    public static Series? Read(ref Utf8JsonReader reader)
     {
         if (reader.TokenType != JsonTokenType.StartObject)
         {

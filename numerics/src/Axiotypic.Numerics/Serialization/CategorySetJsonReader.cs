@@ -110,11 +110,6 @@ public static class CategorySetJsonReader
             throw new JsonException("Cannot read category set");
         }
 
-        if (length > -1 && values.Length != length)
-        {
-            throw new JsonException("Declared length does not match the number of category set values");
-        }
-
         // The order flag may follow the values, so the set is built last.
         return codec.CreateCategorySet(values, ordered);
     }
