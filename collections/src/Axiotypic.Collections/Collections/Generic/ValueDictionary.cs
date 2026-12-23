@@ -48,9 +48,8 @@ public sealed class ValueDictionary<TKey, TValue>
     /// <remarks>Lookups use the default comparer, whatever comparer the source has.</remarks>
     public ValueDictionary(IEnumerable<KeyValuePair<TKey, TValue>> collection)
     {
-#pragma warning disable IDE0028 // Simplify collection initialization
-        _inner = new(collection);
-#pragma warning restore IDE0028 // Simplify collection initialization
+        ArgumentNullException.ThrowIfNull(collection);
+        _inner = new(BackingDictionary.Find(collection) ?? collection);
     }
 
     /// <summary>

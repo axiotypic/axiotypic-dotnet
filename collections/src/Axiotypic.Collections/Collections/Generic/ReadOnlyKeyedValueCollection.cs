@@ -140,9 +140,27 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     /// <inheritdoc/>
     public virtual bool Equals(ReadOnlyKeyedValueCollection<TKey, TValue>? other)
     {
-        return other is not null
-            && (ReferenceEquals(this, other)
-                || (Count == other.Count && this.SequenceEqual(other)));
+        if (ReferenceEquals(this, other))
+        {
+            return true;
+        }
+
+        if (other is null || Count != other.Count)
+        {
+            return false;
+        }
+
+        var left = _dictionary.Values.GetEnumerator();
+        var right = other._dictionary.Values.GetEnumerator();
+        while (left.MoveNext() && right.MoveNext())
+        {
+            if (!EqualityComparer<TValue>.Default.Equals(left.Current, right.Current))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <inheritdoc/>
@@ -172,7 +190,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     {
         var hash = new HashCode();
 
-        foreach (var i in this)
+        foreach (var i in _dictionary.Values)
         {
             hash.Add(i);
         }

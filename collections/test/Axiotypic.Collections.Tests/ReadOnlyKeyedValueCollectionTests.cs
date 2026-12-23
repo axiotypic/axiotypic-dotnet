@@ -102,6 +102,24 @@ public class ReadOnlyKeyedValueCollectionTests
     }
 
     [Fact]
+    public void Equality_ComparesValuesInTheOrderTheyWereAdded()
+    {
+        var first = new TestReadOnlyKeyedValueCollection([3, 1, 2]);
+        var same = new TestReadOnlyKeyedValueCollection();
+        foreach (var item in new[] { 3, 1, 2 })
+        {
+            ((ICollection<int>)same).Add(item);
+        }
+
+        Assert.Equal([3, 1, 2], first.ToArray());
+        Assert.True(first.Equals(same));
+        Assert.Equal(first.GetHashCode(), same.GetHashCode());
+        Assert.True(first.Equals(first));
+        Assert.False(first.Equals(new TestReadOnlyKeyedValueCollection([1, 2, 3])));
+        Assert.False(first.Equals(new TestReadOnlyKeyedValueCollection([3, 1])));
+    }
+
+    [Fact]
     public void Serialize_deserialize()
     {
         var c1 = new TestReadOnlyKeyedValueCollection(Enumerable.Range(0, 20));

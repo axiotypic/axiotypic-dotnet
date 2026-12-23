@@ -57,22 +57,13 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     public ReadOnlyValueDictionary(IEnumerable<KeyValuePair<TKey, TValue>> collection, IEqualityComparer<TKey>? comparer = null)
     {
         ArgumentNullException.ThrowIfNull(collection);
+
         if (collection is ReadOnlyValueDictionary<TKey, TValue> other)
         {
             comparer ??= other._inner.Comparer;
-            // A subclass may expose different entries through its enumerator.
-            if (other.GetType() == typeof(ReadOnlyValueDictionary<TKey, TValue>))
-            {
-                collection = other._inner;
-            }
-        }
-        else if (collection is ValueDictionary<TKey, TValue> dictionary)
-        {
-            // Dictionary<TKey, TValue> copies another one without rehashing each key.
-            collection = dictionary.InnerDictionary;
         }
 
-        _inner = new(collection, comparer);
+        _inner = new(BackingDictionary.Find(collection) ?? collection, comparer);
     }
 
     /// <summary>
