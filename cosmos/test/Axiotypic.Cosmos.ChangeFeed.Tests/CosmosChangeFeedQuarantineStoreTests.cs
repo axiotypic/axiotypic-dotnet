@@ -143,6 +143,41 @@ public sealed class CosmosChangeFeedQuarantineStoreTests : IDisposable
         Assert.Equal(stored.ToJsonString(), Assert.Single(_gateway.Read("quarantine")).ToJsonString());
     }
 
+    // The feed adds _lsn to the document. A limit of zero leaves the document out of the record, and storing the escape
+    // changes the document.
+    [Theory]
+    [InlineData("plain", 1000, 1000)]
+    [InlineData("plain", 0, 0)]
+    [InlineData("caf\\u00e9", 1000, 1000)]
+    [InlineData("caf\\u00e9", 1000, 0)]
+    [InlineData("caf\\u00e9", 0, 1000)]
+    public async Task AcceptsTheSameDocumentWithAnotherSequenceNumber(string note, int firstLimit, int secondLimit)
+    {
+        await QuarantineAsync(Delivered(note, lsn: 7), Limit(firstLimit));
+        var stored = Assert.Single(_gateway.Read("quarantine")).ToJsonString();
+
+        await QuarantineAsync(Delivered(note, lsn: 1234), Limit(secondLimit));
+
+        Assert.Equal(stored, Assert.Single(_gateway.Read("quarantine")).ToJsonString());
+
+        static ChangeFeedHostOptions Limit(int bytes) => new()
+        {
+            DatabaseName = "shop",
+            SourceContainerName = "orders",
+            MaxQuarantinedDocumentBytes = bytes,
+        };
+    }
+
+    [Fact]
+    public async Task RefusesADifferentDocumentWithAnotherSequenceNumber()
+    {
+        var options = new ChangeFeedHostOptions { DatabaseName = "shop", SourceContainerName = "orders" };
+        await QuarantineAsync(Delivered("one", lsn: 7), options);
+
+        _ = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => QuarantineAsync(Delivered("two", lsn: 8), options));
+    }
+
     // Each of these characters is 4 bytes in the feed and 12 in a record, where it is escaped.
     [Theory]
     [InlineData("note", 100_000, int.MaxValue, true)]
@@ -293,6 +328,12 @@ public sealed class CosmosChangeFeedQuarantineStoreTests : IDisposable
 
         // The feed stalls rather than skip the item.
         Assert.Equal(ChangeFeedItemFailureKind.Transient, ChangeFeedFailureClassifier.Default.Classify(exception));
+    }
+
+    private static JsonElement Delivered(string note, int lsn)
+    {
+        return JsonElement.Parse(
+            $$"""{"id":"order-1","partition":"customer-1","note":"{{note}}","_etag":"e","_ts":1,"_lsn":{{lsn}}}""");
     }
 
     private static string Hash(string json)

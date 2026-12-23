@@ -113,11 +113,31 @@ public sealed class CosmosChangeFeedQuarantineStore : IChangeFeedQuarantineStore
             && SerializeDocument(stored).Span.SequenceEqual(SerializeDocument(delivered).Span);
     }
 
+    // Leaves out the same property as the hash.
     private static ReadOnlyMemory<byte> SerializeDocument(JsonElement document)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using var writer = new Utf8JsonWriter(buffer);
-        document.WriteTo(writer);
+
+        if (document.ValueKind == JsonValueKind.Object)
+        {
+            writer.WriteStartObject();
+
+            foreach (var property in document.EnumerateObject())
+            {
+                if (!QuarantinedChangeFeedItem.IsSequenceNumber(property))
+                {
+                    property.WriteTo(writer);
+                }
+            }
+
+            writer.WriteEndObject();
+        }
+        else
+        {
+            document.WriteTo(writer);
+        }
+
         writer.Flush();
         return buffer.WrittenMemory;
     }

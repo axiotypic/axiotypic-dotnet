@@ -137,7 +137,8 @@ public sealed class QuarantinedChangeFeedItem
     /// <see cref="Document"/> is not.
     /// </summary>
     /// <remarks>
-    /// It shows whether a record with the same id holds the same source document.
+    /// It shows whether a record with the same id holds the same source document. It leaves out <c>_lsn</c>, which
+    /// the change feed adds to the document.
     /// </remarks>
     [JsonPropertyName("document_sha256")]
     public string? DocumentHash { get; init; }
@@ -185,10 +186,54 @@ public sealed class QuarantinedChangeFeedItem
         return string.Create(CultureInfo.InvariantCulture, $"{prefix}-{hash}");
     }
 
+    /// <summary>
+    /// Hashes the text of <paramref name="document"/> as it would be without its <c>_lsn</c> property.
+    /// </summary>
     internal static string ComputeDocumentHash(JsonElement document)
     {
         var json = document.ValueKind == JsonValueKind.Undefined ? [] : JsonMarshal.GetRawUtf8Value(document);
-        return Convert.ToHexStringLower(SHA256.HashData(json));
+
+        if (document.ValueKind != JsonValueKind.Object)
+        {
+            return Convert.ToHexStringLower(SHA256.HashData(json));
+        }
+
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var hashed = 0;
+
+        // Starts after the opening brace.
+        var previousEnd = 1;
+
+        foreach (var property in document.EnumerateObject())
+        {
+            var value = JsonMarshal.GetRawUtf8Value(property.Value);
+            _ = json.Overlaps(value, out var valueStart);
+            var end = valueStart + value.Length;
+
+            if (IsSequenceNumber(property))
+            {
+                // Leaves out the comma before the property as well. There is one, because Cosmos adds the property
+                // after those of the document.
+                hash.AppendData(json[hashed..previousEnd]);
+                hashed = end;
+            }
+
+            previousEnd = end;
+        }
+
+        hash.AppendData(json[hashed..]);
+
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="property"/> of a delivered document is <c>_lsn</c>, the sequence number that the
+    /// change feed adds. It is not part of the source document, whose version the ETag identifies.
+    /// </summary>
+    internal static bool IsSequenceNumber(JsonProperty property)
+    {
+        // Compared without decoding it, which can throw.
+        return JsonMarshal.GetRawUtf8PropertyName(property).SequenceEqual("_lsn"u8);
     }
 
     // The lengths keep the hashed text unambiguous. Without them ("ab", "c") and ("a", "bc") would be equal.

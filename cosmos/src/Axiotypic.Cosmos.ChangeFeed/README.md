@@ -147,6 +147,8 @@ leaves out the properties that Cosmos adds to every document, such as `_etag`, f
 - `document` is left out if it is larger than `MaxQuarantinedDocumentBytes` (64 KiB), or if it would
   make the record larger (2 MB) or more deeply nested (128 levels) than Cosmos accepts. The record then
   has `"document_truncated": true`.
+- `document_sha256` is the hash of the source document as it was delivered, without the `_lsn` property
+  that the change feed adds.
 - `ttl` is `-1`, which keeps the record until you delete it, even if the container has a positive
   `DefaultTimeToLive`.
 
