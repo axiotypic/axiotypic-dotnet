@@ -86,6 +86,8 @@ public static class NaNumberPrimitives
 
     /// <summary>Adds two rank-one tensors of the same length. Only an exact input view may be used in place.</summary>
     /// <inheritdoc cref="Add{T}(ReadOnlySpan{NaInt{T}}, ReadOnlySpan{NaInt{T}}, Span{NaInt{T}})"/>
+    /// <exception cref="NumericsArgumentException">A tensor does not have rank one, the lengths differ, elements of
+    /// <paramref name="destination"/> share an address, or it overlaps an input without being the same view.</exception>
     [OverloadResolutionPriority(-1)]
     public static void Add<T>(
         ReadOnlyTensorSpan<NaInt<T>> x, ReadOnlyTensorSpan<NaInt<T>> y, TensorSpan<NaInt<T>> destination)

@@ -198,7 +198,7 @@ public readonly struct NaFloat<T>
         return new NaFloat<T>(left._value + right._value);
     }
 
-    /// <summary>Pre-decrement. NA propagates through IEEE 754 NaN semantics.</summary>
+    /// <summary>Decrement. NA propagates through IEEE 754 NaN semantics.</summary>
     public static NaFloat<T> operator --(NaFloat<T> value)
     {
         var v = value._value;
@@ -211,7 +211,7 @@ public readonly struct NaFloat<T>
         return new NaFloat<T>(left._value / right._value);
     }
 
-    /// <summary>Pre-increment. NA propagates through IEEE 754 NaN semantics.</summary>
+    /// <summary>Increment. NA propagates through IEEE 754 NaN semantics.</summary>
     public static NaFloat<T> operator ++(NaFloat<T> value)
     {
         var v = value._value;

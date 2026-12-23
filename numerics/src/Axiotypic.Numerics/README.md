@@ -691,7 +691,10 @@ types that are not numbers, such as `string` and `bool`. `NaValue<T>`, `Trilean`
 [Axiotypic.Core](../../../core/src/Axiotypic.Core/README.md), in the `Axiotypic` namespace.
 
 `NaInt<T>` reserves `T.MaxValue` for NA, so it cannot hold that value. The constructor and `Parse` reject it with
-`ArgumentOutOfRangeException`. Arithmetic or a checked conversion that reaches it throws `OverflowException`.
+`ArgumentOutOfRangeException`. Arithmetic or a checked conversion that reaches it throws `OverflowException`. A
+saturating or truncating conversion gives `T.MaxValue - 1` instead. Division and remainder by zero give NA.
+
+`default` is 0 for `NaInt<T>` and `NaFloat<T>`, and NA for `NaValue<T>`.
 
 `CopySign` returns NA when the value or the sign is NA. With a plain `double`, it copies the sign bit of a NaN.
 

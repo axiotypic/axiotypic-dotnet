@@ -46,10 +46,8 @@ public readonly struct NaInt<T>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private NaInt(T value, bool skipCheck)
     {
-        // When invoked from arithmetic (`skipCheck: false`), a result that lands on the
-        // sentinel value would silently masquerade as `Na`. Throw `OverflowException`
-        // instead — the only legitimate sentinel-producing call sites pass
-        // `skipCheck: true` (e.g. `Na`, internal sentinel construction).
+        // An arithmetic result equal to the sentinel would read as NA, so it throws. A caller that means NA, or knows
+        // that the value is not the sentinel, skips the check.
         if (!skipCheck && value == s_sentinel)
         {
             ThrowSentinelOverflow();
@@ -180,8 +178,7 @@ public readonly struct NaInt<T>
     /// </summary>
     public int CompareTo(NaInt<T> other)
     {
-        // NA sorts before real values and equals only itself — consistent with Equals
-        // and with the .NET IEEE 754 convention (float.NaN.CompareTo(x) returns -1).
+        // NA sorts before every value and equals only itself, as in Equals and as NaN does in float.CompareTo.
         if (IsNa)
         {
             return other.IsNa ? 0 : -1;
@@ -308,7 +305,8 @@ public readonly struct NaInt<T>
     }
 
     /// <summary>Divides two values. Returns NA if either side is NA <i>or</i> the divisor is zero.</summary>
-    /// <exception cref="OverflowException">The integer division result equals the NA sentinel.</exception>
+    /// <exception cref="OverflowException">The result equals the NA sentinel, or the smallest value of a type such as
+    /// <see cref="int"/> is divided by -1.</exception>
     public static NaInt<T> operator /(NaInt<T> x, NaInt<T> y)
     {
         return x.IsNa | y.IsNa | (y._value == T.Zero)
@@ -324,7 +322,8 @@ public readonly struct NaInt<T>
     }
 
     /// <summary>Divides by a raw <typeparamref name="T"/>. Returns NA if <paramref name="x"/> is NA or <paramref name="y"/> is zero.</summary>
-    /// <exception cref="OverflowException">The integer division result equals the NA sentinel.</exception>
+    /// <exception cref="OverflowException">The result equals the NA sentinel, or the smallest value of a type such as
+    /// <see cref="int"/> is divided by -1.</exception>
     public static NaInt<T> operator /(NaInt<T> x, T y)
     {
         return x.IsNa | (y == T.Zero)
@@ -678,7 +677,10 @@ public readonly struct NaInt<T>
         return false;
     }
 
-    /// <summary>Tries to convert <paramref name="value"/>, saturating on overflow.</summary>
+    /// <summary>
+    /// Tries to convert <paramref name="value"/>, saturating on overflow. A result equal to the NA sentinel becomes
+    /// <see cref="MaxValue"/>.
+    /// </summary>
     public static bool TryConvertFromSaturating<TOther>(
         TOther value,
         [MaybeNullWhen(false)] out NaInt<T> result) where TOther : INumberBase<TOther>
@@ -711,7 +713,10 @@ public readonly struct NaInt<T>
         return false;
     }
 
-    /// <summary>Tries to convert <paramref name="value"/>, truncating on overflow.</summary>
+    /// <summary>
+    /// Tries to convert <paramref name="value"/>, truncating on overflow. A result equal to the NA sentinel becomes
+    /// <see cref="MaxValue"/>.
+    /// </summary>
     public static bool TryConvertFromTruncating<TOther>(
         TOther value,
         [MaybeNullWhen(false)] out NaInt<T> result)
@@ -1041,7 +1046,9 @@ public readonly struct NaInt<T>
         return !left.IsNa && !right.IsNa && left._value >= right._value;
     }
 
-    /// <summary>Modulo. Returns NA if either side is NA <i>or</i> the divisor is zero.</summary>
+    /// <summary>Remainder. Returns NA if either side is NA <i>or</i> the divisor is zero.</summary>
+    /// <exception cref="OverflowException">The smallest value of a type such as <see cref="int"/> is divided by
+    /// -1.</exception>
     public static NaInt<T> operator %(NaInt<T> left, NaInt<T> right)
     {
         return left.IsNa | right.IsNa | (right._value == T.Zero)
@@ -1049,7 +1056,7 @@ public readonly struct NaInt<T>
             : new(left._value % right._value, true);
     }
 
-    /// <summary>Pre-decrement. Returns NA if <paramref name="value"/> is NA.</summary>
+    /// <summary>Decrement. Returns NA if <paramref name="value"/> is NA.</summary>
     public static NaInt<T> operator --(NaInt<T> value)
     {
         if (value.IsNa)
@@ -1061,7 +1068,7 @@ public readonly struct NaInt<T>
         return new(--v, false);
     }
 
-    /// <summary>Checked pre-decrement. Returns NA if <paramref name="value"/> is NA.</summary>
+    /// <summary>Checked decrement. Returns NA if <paramref name="value"/> is NA.</summary>
     public static NaInt<T> operator checked --(NaInt<T> value)
     {
         if (value.IsNa)
@@ -1073,7 +1080,7 @@ public readonly struct NaInt<T>
         return new(checked(--v), false);
     }
 
-    /// <summary>Pre-increment. Returns NA if <paramref name="value"/> is NA.</summary>
+    /// <summary>Increment. Returns NA if <paramref name="value"/> is NA.</summary>
     public static NaInt<T> operator ++(NaInt<T> value)
     {
         if (value.IsNa)
@@ -1085,7 +1092,7 @@ public readonly struct NaInt<T>
         return new(++v, false);
     }
 
-    /// <summary>Checked pre-increment. Returns NA if <paramref name="value"/> is NA.</summary>
+    /// <summary>Checked increment. Returns NA if <paramref name="value"/> is NA.</summary>
     public static NaInt<T> operator checked ++(NaInt<T> value)
     {
         if (value.IsNa)
