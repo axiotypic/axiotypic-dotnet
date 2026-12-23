@@ -127,13 +127,15 @@ kernel operation. Compute the full covariance only on explicit request.
   about 750 rows for one squared exponential. Distant queries are almost independent, so a joint prediction
   refines most of its pairs. Each pair adds O(n) products at high precision. See the
   [timings](../learning/benchmarks/Learning-performance.md#little-noise).
+  With a squared exponential alone, a query more than about 24 length scales from every training row can also need
+  it, because its covariances reach the smallest doubles. Beyond about 67 length scales they are treated as zero.
   A noiseless observation has zero posterior variance at its input.
   The comments in [GaussianProcess](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcess.cs),
   [GaussianProcessCondition](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcessCondition.cs),
   [ExactGaussianProcessModel](../learning/src/Axiotypic.Learning.GaussianProcesses/ExactGaussianProcessModel.cs),
   [TrainingSystem](../learning/src/Axiotypic.Learning.GaussianProcesses/TrainingSystem.cs),
-  [QueryProjection](../learning/src/Axiotypic.Learning.GaussianProcesses/QueryProjection.cs) and
-  [Kernels](../numerics/src/Axiotypic.Numerics.GaussianProcesses/Kernels.cs) give the tests and error bounds.
+  [QueryProjection](../learning/src/Axiotypic.Learning.GaussianProcesses/QueryProjection.cs) and the
+  [kernel project](../numerics/src/Axiotypic.Numerics.GaussianProcesses) give the tests and error bounds.
 * **Failures.** A result outside the double range throws `OverflowException`. A result within rounding error
   of the largest double can be returned or can throw. Refinement that does not converge in 256 steps throws
   `InvalidOperationException`.

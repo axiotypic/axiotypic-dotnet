@@ -62,10 +62,8 @@ internal static class GaussianProcessFactor
         for (var i = n - 1; i >= 0; i--)
         {
             result[i] /= lower[i * n + i];
-            for (var j = 0; j < i; j++)
-            {
-                result[j] -= result[i] * lower[i * n + j];
-            }
+            var remaining = result[..i];
+            VectorKernels.FusedMultiplyAdd(lower.Slice(i * n, i), -result[i], remaining, remaining);
         }
     }
 
