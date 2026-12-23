@@ -36,7 +36,8 @@ public static class GeneralizedLinearMixedModel
     /// <remarks>
     /// Uses a penalized system with an identity penalty on spherical group coordinates. The tolerance applies to the projected gradient of the negative
     /// log likelihood. Its coordinates are the group factors, scaled by the largest absolute value in each local predictor column and by
-    /// their own size when that is very large. For counts they include the coefficients of an orthonormal basis for the population design.
+    /// their own size when that is very large or when a search stops too close to zero. For counts they include the coefficients of an
+    /// orthonormal basis for the population design. A tolerance above 0.2 has the same effect as 0.2.
     /// Check the status before reading estimates and inspect singular fits separately.
     /// </remarks>
     public static MixedModelFit Fit(RegressionSpec spec, MixedModelMethod method = MixedModelMethod.Automatic,

@@ -13,6 +13,10 @@ namespace Axiotypic.Numerics.Regression;
 internal sealed class MixedModelSolver
 {
     private const double ModeToleranceSquared = 1e-20;
+
+    // TryRescale puts a factor at 1 / (20 * tolerance). At 0.2 or less, that is farther from zero than the tolerance.
+    private const double MaxTolerance = 0.2;
+
     private readonly RegressionSpec _spec;
     private readonly MixedModelMethod _method;
     private readonly MixedDesign _design;
@@ -72,6 +76,7 @@ internal sealed class MixedModelSolver
 
     internal MixedModelFit Fit(CoefficientVector initial, int maxIterations, double tolerance)
     {
+        tolerance = Math.Min(tolerance, MaxTolerance);
         var size = _design.ParameterCount + (_method == MixedModelMethod.Laplace ? _p : 0);
         var point = new double[size];
         var lower = new double[size];
@@ -213,18 +218,24 @@ internal sealed class MixedModelSolver
     internal double ColumnMagnitude(int parameter) => _design.ColumnMagnitude(parameter);
 
     // The likelihood depends on relative changes of a large factor, so its gradient can fall below the
-    // tolerance well before the maximum. Continue while the derivative with respect to a relative change
-    // exceeds 0.1, which can leave an error of 5% in a standard error from two groups and less from more.
-    // The new units let the tolerance bound that derivative by 0.05, so a repeat needs a factor to double.
+    // tolerance well before the maximum. A search also stops at any gradient once a factor is within the
+    // tolerance of its zero bound. Continue while the derivative with respect to a relative change exceeds
+    // 0.1, which can leave an error of 5% in a standard error from two groups and less from more. The new
+    // units let the tolerance bound that derivative by 0.05 and put the factor farther than the tolerance
+    // from zero. The next search therefore takes at least one step, and maxIterations limits the repeats.
     private bool TryRescale(double[] point, double[] scales, double[] gradient, double tolerance)
     {
         var units = new double[_design.ParameterCount];
         var early = false;
         for (var j = 0; j < units.Length; j++)
         {
-            var diagonal = point[_design.Diagonal(j)];
-            units[j] = Math.Max(1, 20 * tolerance * diagonal);
-            early |= diagonal * Math.Abs(gradient[j]) > 0.1;
+            // Only the diagonal has a bound, so its units can become smaller than those of the rest of its row.
+            var k = _design.Diagonal(j);
+            var diagonal = point[k] * (scales[j] / scales[k]);
+            var steep = diagonal * Math.Abs(gradient[j]) > 0.1;
+            var unit = 20 * tolerance * diagonal;
+            units[j] = steep ? unit : Math.Max(1, unit);
+            early |= steep;
         }
 
         for (var j = 0; j < units.Length && early; j++)

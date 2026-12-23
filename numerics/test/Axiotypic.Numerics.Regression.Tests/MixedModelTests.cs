@@ -991,6 +991,53 @@ public sealed partial class MixedModelTests
         Success(Fit(spec, method));
     }
 
+    // A search stops at any gradient once a factor is within the tolerance of its zero bound. The solver then
+    // repeated the same search forever. Above a tolerance of 0.22 it did so for most models, and below that for
+    // some with a small group variance.
+    [Theory]
+    [InlineData(Family.Gaussian, MixedModelMethod.MaximumLikelihood, 8, 5, 8)]
+    [InlineData(Family.Gaussian, MixedModelMethod.MaximumLikelihood, 10, 50, 0.2)]
+    [InlineData(Family.Gaussian, MixedModelMethod.RestrictedMaximumLikelihood, 8, 5, 8)]
+    [InlineData(Family.Gaussian, MixedModelMethod.RestrictedMaximumLikelihood, 10, 50, 0.2)]
+    [InlineData(Family.Poisson, MixedModelMethod.Laplace, 8, 6, 0.5)]
+    [InlineData(Family.Poisson, MixedModelMethod.Laplace, 8, 6, 0.035)]
+    public async Task LooseTolerancesStayWithinTheIterationLimit(Family family, MixedModelMethod method, int groups, int rows,
+        double deviation)
+    {
+        var token = TestContext.Current.CancellationToken;
+        for (var seed = 1UL; seed <= 5; seed++)
+        {
+            var random = new Philox(seed);
+            var keys = Enumerable.Range(0, groups * rows).Select(i => i / rows).ToArray();
+            var effects = Enumerable.Range(0, groups).Select(_ => deviation * NormalDistribution.Standard.Sample(random)).ToArray();
+            var design = new DesignMatrixBuilder(keys.Length).Intercept().Build();
+            var spec = (family == Family.Gaussian
+                ? new RegressionSpec(design, Response.Gaussian(
+                    keys.Select(g => effects[g] + NormalDistribution.Standard.Sample(random)).ToArray()), Link.Identity)
+                : new RegressionSpec(design, Response.Poisson(
+                    keys.Select(g => random.NextPoisson(300 * Math.Exp(effects[g]))).ToArray()), Link.Log))
+                .WithVarying(Groups(keys), design);
+            var expected = Fit(spec, method);
+            Success(expected);
+            foreach (var tolerance in new[] { 0.05, 0.1, 0.2, 0.22, 0.23, 0.3, 0.5, 1, 10, double.MaxValue })
+            {
+                foreach (var limit in new[] { 1, 50 })
+                {
+                    // Nothing can cancel a fit that never returns. Leave it on a background thread, so that the
+                    // test fails and the run can end.
+                    var fit = await Task.Factory.StartNew(() => Fit(spec, method, limit, tolerance), token,
+                        TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(TimeSpan.FromSeconds(10), token);
+                    Assert.InRange(fit.Iterations, 0, limit);
+                    if (limit > 1)
+                    {
+                        Assert.Equal(FitStatus.Success, fit.Status);
+                        Assert.Equal(1, Math.Sqrt(fit.Covariance[0, 0] / expected.Covariance[0, 0]), 0.05);
+                    }
+                }
+            }
+        }
+    }
+
     [Theory]
     [InlineData(Family.Poisson, MixedModelMethod.Laplace)]
     [InlineData(Family.Binomial, MixedModelMethod.Laplace)]
