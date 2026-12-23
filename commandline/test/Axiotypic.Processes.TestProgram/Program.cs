@@ -146,7 +146,7 @@ for (var i = 0; i < args.Length; i++)
             WindowsRights.GiveUpPrivileges();
             using (var cancellation = new CancellationTokenSource())
             {
-                string[] steps = ["deny", "start-and-wait", "deny", "fill:512", $"hold-in:{value}", "wait"];
+                string[] steps = ["deny", "start-and-wait", "deny", $"fill:{Environment.GetEnvironmentVariable("AXIOTYPIC_FILL") ?? "512"}", $"hold-in:{value}", "wait"];
                 var run = new ProcessRunner().RunInTerminalAsync(new ProcessCommand(Environment.ProcessPath!, steps), cancellation.Token);
                 while (!run.IsCompleted && Directory.GetFiles(value).Length is 0)
                 {

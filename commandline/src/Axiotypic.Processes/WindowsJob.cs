@@ -59,6 +59,12 @@ internal sealed partial class WindowsJob : IDisposable
         return null;
     }
 
+    // Temporary. The part of the wait to leave out.
+    internal static string? Skip { get; set; } = Environment.GetEnvironmentVariable("AXIOTYPIC_SKIP");
+
+    // Temporary.
+    internal static System.Collections.Concurrent.ConcurrentQueue<(int Count, double Milliseconds)> Times { get; } = new();
+
     /// <summary>Kills what is left in the job.</summary>
     /// <returns>Whether anything has not ended yet, or may not have. Until it has, Windows can keep its files open.</returns>
     public bool Kill()
@@ -80,12 +86,19 @@ internal sealed partial class WindowsJob : IDisposable
         // one was killed just before, its processes were not in the list above either. So look for what belongs to the job
         // among all the processes that there are. Nothing in the job can start another now. Without an answer from Windows,
         // the job is not known to be empty.
-        if (ReadAll() is not { } all)
+        if ((Skip is "list" && _ending is { } ? _ending : ReadAll()) is not { } all)
         {
             return true;
         }
 
+        var isFirst = _ending is null;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         _ending = all.FindAll(id => _ending?.Contains(id) is not false && IsEnding(id));
+        if (isFirst)
+        {
+            Times.Enqueue((all.Count, watch.Elapsed.TotalMilliseconds));
+        }
+
         return _ending.Count > 0;
     }
 
@@ -101,8 +114,8 @@ internal sealed partial class WindowsJob : IDisposable
         // Without a handle, only the list from before the kill can say that a process is not in the job. That it is refused does
         // not show that it is running, because its number lasts for as long as any program has a handle to it. But Windows
         // no longer lists it then.
-        return process.IsInvalid
-            ? Marshal.GetLastPInvokeError() is AccessDenied && _members?.Contains(id) is not false
+        return Skip is "others" && _members?.Contains(id) is false ? false : process.IsInvalid
+            ? Skip is not "denied" && Marshal.GetLastPInvokeError() is AccessDenied && _members?.Contains(id) is not false
             : IsProcessInJob(process, _handle, out var isInJob) && isInJob && !process.TryWaitForExit(TimeSpan.Zero, out _);
     }
 
