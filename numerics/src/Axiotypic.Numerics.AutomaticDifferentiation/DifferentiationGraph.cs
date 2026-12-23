@@ -85,7 +85,8 @@ public sealed class DifferentiationGraph
             throw new NotSupportedException("Use float or double precision.");
         }
 
-        return new DifferentiationPlan<T>(_nodes, output, _inputLength, _parameterLength);
+        var layout = new WorkspaceLayout(_nodes, output, _inputLength, _parameterLength);
+        return new DifferentiationPlan<T>(layout, _inputLength, _parameterLength);
     }
 
     private Slot Reserve(Operation kind, int rows, int columns, ref int length)
