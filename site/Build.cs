@@ -79,6 +79,7 @@ try
     {
         var path = Path.Combine(assemblies, library);
         ApiReference.CorrectMeasureIds($"{path}.dll", $"{path}.xml");
+        Check($"comments in {library}", ApiReference.FindRepeatedParameters($"{path}.xml"));
     }
 
     var configuration = Path.Combine(site, "api", "docfx.json");
