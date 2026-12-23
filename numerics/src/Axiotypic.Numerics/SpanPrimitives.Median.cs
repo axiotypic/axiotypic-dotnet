@@ -16,6 +16,8 @@ public static partial class SpanPrimitives
     /// the <see cref="Median{T, TResult, TComparer}(Span{T}, TComparer, MedianMethod)"/> overload to sort
     /// in place and avoid the copy.
     /// </remarks>
+    /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="median"/> is unknown.</exception>
     public static T Median<T>(
         ReadOnlySpan<T> span,
         MedianMethod median = MedianMethod.MeanOfMiddleTwo)
@@ -25,7 +27,7 @@ public static partial class SpanPrimitives
     }
 
     /// <summary>
-    /// Gets the median (middle value) of a non-empty sequence, accumulating into
+    /// Gets the median (middle value) of a non-empty sequence, with a result of type
     /// <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
@@ -34,6 +36,8 @@ public static partial class SpanPrimitives
     /// </remarks>
     /// <exception cref="OverflowException">A middle value is outside the range of <typeparamref name="TResult"/>,
     /// or a value is missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
+    /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="median"/> is unknown.</exception>
     public static TResult Median<T, TResult>(
         ReadOnlySpan<T> span,
         MedianMethod median = MedianMethod.MeanOfMiddleTwo)
@@ -60,6 +64,7 @@ public static partial class SpanPrimitives
     /// in place.
     /// </summary>
     /// <inheritdoc cref="Median{T, TResult}(ReadOnlySpan{T}, MedianMethod)"/>
+    /// <exception cref="ArgumentNullException"><paramref name="comparer"/> is <see langword="null"/>.</exception>
     public static TResult Median<T, TResult, TComparer>(
         Span<T> span,
         TComparer comparer,

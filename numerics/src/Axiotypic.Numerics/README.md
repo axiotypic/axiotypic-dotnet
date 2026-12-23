@@ -4,8 +4,8 @@
 accepts series.
 
 `SpanPrimitives` provides statistics, checked sums and element-wise equality by operator. It writes
-to a caller's span or returns a scalar. Median and quantiles rent scratch buffers and mode builds
-a frequency table. For element-wise math over spans, call `TensorPrimitives` directly.
+to a caller's span or returns a value. Median, quantiles, `Describe` and Spearman correlation rent scratch buffers,
+and mode builds a frequency table. For element-wise math over spans, call `TensorPrimitives` directly.
 
 `SeriesPrimitives` adds the series forms of those statistics, and element-wise operations that
 allocate a new series for the result, carry the name across and drop categories and value labels.
@@ -75,7 +75,8 @@ differences and squares. IEEE NaN and infinity follow the arithmetic of the sele
 A mean, variance or standard deviation with a `double`, `float`, `Half` or `BFloat16` result, or the NA form of one,
 is computed in `double`. The arithmetic mean of finite values stays finite in `double` even when their sum overflows.
 For `double` values, with or without NA, the mean adds value i to running sum i mod 8. The eight sums
-combine in a fixed order, and the values after the last whole block of eight follow from left to right.
+combine in a fixed order. The values after the last whole block of eight are added from left to right in a sum of
+their own, which is added last.
 Variance and standard deviation add the squared deviations in the same way. The results have the same bits on
 every processor and for a span, series, tensor or sequence of the same values. Fewer than eight values, and
 other element types, add from left to right.
@@ -95,7 +96,7 @@ The floating-point `SumChecked` overloads accept four `SummationCompensation` va
 
 | Method | Evaluation |
 | --- | --- |
-| `None` | Tensor sum for a span of the result type, otherwise left to right |
+| `None` | Tensor sum for a span of the result type. Otherwise, or when that sum is not finite, left to right |
 | `Pairwise` | Adjacent equal-sized blocks merge into a binary tree. Remaining blocks combine largest first |
 | `KahanBabushka` | A running sum with Kahan's subtraction correction |
 | `KahanBabushkaNeumaier` | A running sum and Neumaier's correction for larger addends |
