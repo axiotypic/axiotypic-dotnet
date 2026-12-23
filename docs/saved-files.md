@@ -240,7 +240,7 @@ defaults also loads with them.
 | Limit | Default | Based on |
 | --- | --- | --- |
 | Whole file | 1 GiB | 4 chains of 1,000 draws for about 33,500 values, at 8 bytes each |
-| Manifest | 16 MiB | About 430,000 keys of 36 characters, the length of a UUID. The parser needs more memory than the text: a trial with the worst case took 192 MiB. |
+| Manifest | 16 MiB | About 430,000 keys of 36 characters, the length of a UUID. The parser needs more memory than the text: in a trial, 16 MiB of empty JSON arrays took 368 MiB. |
 | Header | 2 MiB | 4,096 arrays with the longest names and shapes need about 1.4 MiB |
 | Nesting in the manifest | 16 levels | The deepest planned file is a pipeline that embeds a varying block, at 11 levels |
 | Arrays in a file | 4,096, with the manifest and the checksum | About 1,000 model variables with four arrays each |

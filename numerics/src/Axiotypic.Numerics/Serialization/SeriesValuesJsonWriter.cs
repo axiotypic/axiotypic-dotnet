@@ -15,7 +15,7 @@ public static class SeriesValuesJsonWriter
     /// </summary>
     /// <param name="writer">The <see cref="Utf8JsonWriter"/> used to write the JSON.</param>
     /// <param name="series">The series to serialize.</param>
-    /// <param name="options">The serializer options used for the elements.</param>
+    /// <param name="options">Not used. The form of an element depends only on its type.</param>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> is <see langword="null"/>,
     /// <paramref name="series"/> is <see langword="null"/>, or
     /// <paramref name="options"/> is <see langword="null"/>.</exception>
@@ -33,6 +33,9 @@ public static class SeriesValuesJsonWriter
     }
 
     /// <summary>Writes the values of a strongly-typed <see cref="IReadOnlySeries{T}"/> to <paramref name="writer"/>.</summary>
+    /// <param name="writer">The writer.</param>
+    /// <param name="series">The series to write.</param>
+    /// <param name="options">Not used. The form of an element depends only on its type.</param>
     public static void WriteValues<T>(Utf8JsonWriter writer, IReadOnlySeries<T> series, JsonSerializerOptions options)
         where T : IEquatable<T>
     {
@@ -64,6 +67,9 @@ public static class SeriesValuesJsonWriter
     /// <summary>
     /// Writes a series value to JSON.
     /// </summary>
+    /// <param name="writer">The writer.</param>
+    /// <param name="value">The value to write.</param>
+    /// <param name="options">Not used. The form of a value depends only on its type.</param>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
     /// <exception cref="JsonException">JSON does not support <typeparamref name="T"/>, or the value has a lone surrogate character.</exception>
     /// <exception cref="NotSupportedException"><paramref name="value"/> is a 128-bit integer.</exception>

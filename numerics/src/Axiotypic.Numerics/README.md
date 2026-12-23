@@ -827,13 +827,17 @@ A categorical series stores its category set in `cat`, with the `d` data-type ta
 values. An ordered set also has `"ord": true` and lists `v` from the lowest category to the highest. An unordered
 set omits `ord`, so its payload is unchanged, and a reader also accepts `"ord": false`. A payload that marks a set
 as ordered and lists a missing value fails with `JsonException`. Readers older than `ord` reject the property, so
-they refuse an ordinal series instead of reading it as unordered. JSON does not store custom comparers.
+they refuse an ordinal series instead of reading it as unordered. A series omits `cat` if its set has no
+categories, so an ordered set that is empty reads back unordered. JSON does not store custom comparers.
 For a round trip, use categories and elements that also match under default equality.
 
 The type-erased mutable and read-only value-label converters read the embedded `d` data-type tag,
 `l` length and `v` label-to-value object. The tag and length precede values. Empty collections may omit
-`v`. Each metadata property may occur only once. Both reflected and source-generated options support
-the same JSON types. Read-only label collections are snapshots.
+`v`. Each metadata property may occur only once. Read-only label collections are snapshots.
+
+`NumericsJsonSharedOptions.SourceGenerated`, which is also `Default`, knows only the types that
+`NumericsJsonSerializationContext` lists. For another type, such as a `NaInt<int>` or a `CategorySet<int>` on
+its own, it throws `NotSupportedException`. Use `Reflected`, or add a context of your own to a copy of the options.
 
 `JsonSerializer` writes a category set, or a label collection declared with its element type, as a plain
 array when it stands alone. The array has no tag and no `ord`, so an ordered set reads back unordered, and
@@ -845,13 +849,19 @@ decimal values, including exponent notation. The reader keeps the scale after ap
 exponent, so `12.50` and `1250e-2` both read as `12.50`. It drops trailing zeros only when
 needed to fit the 28-place scale limit or the 96-bit coefficient.
 An out-of-range coefficient, a required scale above 28, a string or a null raises
-`JsonException`. Use a decimal-aware reader when exchanging these numbers with other systems.
+`JsonException`. Use a decimal-aware reader when exchanging these numbers with other systems. A `decimal`
+coordinate of a data point need not be exact. The reader rounds it to fit.
 
 Every reader rejects a number outside the declared type's range with `JsonException`. For a
 whole-number type it also rejects a number with a fractional part. A whole number written as `1.0` or
 `1e3` is accepted and is read from its digits, so none is rounded away. A floating-point type takes
 the nearest value it can hold, which must be finite. For example, `1e39` is out of range for `float32`, and an
 infinity is written as the string `"Infinity"`.
+
+A series element of a binary floating-point type can also be `"NaN"`, `"NA"`, `"Infinity"` or `"-Infinity"`, in any
+case. `"NA"` reads as NaN. In a series of `NaInt<T>` or `NaFloat<T>`, `null`, `"NaN"`, `"NA"` and `"NULL"` all read as
+NA, which is written as `null`. The data-type tags also match in any case.
+
 Writing throws `JsonException` for a null `string` element or category, where `NaValue<string>` is the
 type for missing text. It also throws for a lone surrogate, which JSON cannot carry, in any `char`,
 text, label or name.
