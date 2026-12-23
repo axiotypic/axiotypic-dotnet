@@ -1,4 +1,10 @@
-namespace SharpAstro.Fonts.Shaping.Otl;
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/Otl/LookupFlags.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
 /// OpenType lookupFlag bits. The low byte is boolean skips; the high byte
@@ -39,12 +45,22 @@ internal static class LookupFlagsExtensions
             case GlyphClass.Ligature:
                 return (flags & LookupFlags.IgnoreLigatures) != 0;
             case GlyphClass.Mark:
-                if ((flags & LookupFlags.IgnoreMarks) != 0) return true;
+                if ((flags & LookupFlags.IgnoreMarks) != 0)
+                {
+                    return true;
+                }
+
                 if ((flags & LookupFlags.UseMarkFilteringSet) != 0)
+                {
                     return !gdef.IsInMarkGlyphSet(markFilteringSet, glyphId);
+                }
+
                 var attachType = (int)(flags & LookupFlags.MarkAttachmentTypeMask) >> 8;
                 if (attachType != 0)
+                {
                     return gdef.GetMarkAttachClass(glyphId) != attachType;
+                }
+
                 return false;
             default:
                 // Unclassified / component glyphs are never skipped by class flags.

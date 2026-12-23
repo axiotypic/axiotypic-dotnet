@@ -42,8 +42,8 @@ requests were rejected and an [F# client](Client.fsx) consumed the same compiled
 | `۴۶۷` in Noto Sans Arabic | `ur`, RTL | Urdu-specific digits change the glyphs and advances. The original cluster starts remain 2, 1, 0 in visual order. |
 | `AV` in DejaVu Sans | `es` | Substitution used the Spanish language system. Positioning used the Latin default, preserving kerning. |
 
-**Scope matters.** On the [earlier difficult cases](../typography-shaping-cases.json) for the
-three overlapping fonts, this raw shaper matched **33 of 56**. This reproduces the earlier
+**Scope matters.** On the [earlier difficult cases](../../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shaping-cases.json)
+for the three overlapping fonts, this raw shaper matched **33 of 56**. This reproduces the earlier
 30 of 52 Latin and Greek results plus 3 of 4 Arabic results. The new selection tests answer a
 different question. They provide no evidence that the shaping engine has fixed decomposed
 accents, default-ignorable characters or stacked marks. NFC, bidi paragraph analysis, fallback
@@ -237,7 +237,8 @@ PowerShell 7.7.1 and SDK 11.0.101. The second invocation uses a separate `featur
 to the raw comparison it reports an NFC experiment and groups the remaining differences.
 See the [results and limits](../typography-shaping-work.md#baseline).
 
-The [50 vectors](cases.json) record exact face hashes. They were generated separately using
+The [50 vectors](../../typography/test/Axiotypic.Typography.Tests/ReferenceValues/feature-cases.json)
+record exact face hashes. They were generated separately using
 HarfBuzz 15.0.0 via [harfbuzzjs](https://github.com/harfbuzz/harfbuzzjs) 1.6.4. Check or
 regenerate them with the [locked generator](../typography-shaping-work.md#the-reference-generator). Each run used
 the recorded text as UTF-16, an explicit script and direction, the requested language and

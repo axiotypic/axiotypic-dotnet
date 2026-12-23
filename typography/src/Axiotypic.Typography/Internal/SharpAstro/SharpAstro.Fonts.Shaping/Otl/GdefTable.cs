@@ -1,6 +1,12 @@
-using SharpAstro.Fonts.IO;
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
 
-namespace SharpAstro.Fonts.Shaping.Otl;
+using Axiotypic.Typography.Internal.SharpAstro.IO;
+
+namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/Otl/GdefTable.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
 /// GDEF glyph classes (ClassDef values). <see cref="None"/> means the font's GDEF
@@ -64,11 +70,18 @@ internal sealed class GdefTable
     /// <summary>Parse GDEF. Returns <see cref="Empty"/> on malformed/unsupported data (non-fatal).</summary>
     public static GdefTable Parse(ReadOnlySpan<byte> data)
     {
-        if (data.Length < 12) return Empty;
+        if (data.Length < 12)
+        {
+            return Empty;
+        }
+
         var r = new BigEndianReader(data);
         var major = r.ReadUInt16();
         var minor = r.ReadUInt16();
-        if (major != 1) return Empty;
+        if (major != 1)
+        {
+            return Empty;
+        }
 
         var glyphClassDefOffset = r.ReadUInt16();
         r.Skip(2); // attachListOffset — not used
@@ -78,7 +91,9 @@ internal sealed class GdefTable
         // Version 1.2 adds markGlyphSetsDefOffset; 1.3 adds itemVarStoreOffset (unused here).
         ushort markGlyphSetsDefOffset = 0;
         if (minor >= 2 && r.Remaining >= 2)
+        {
             markGlyphSetsDefOffset = r.ReadUInt16();
+        }
 
         var glyphClasses = ClassDef.Parse(data, glyphClassDefOffset);
         var markAttachClasses = ClassDef.Parse(data, markAttachClassDefOffset);

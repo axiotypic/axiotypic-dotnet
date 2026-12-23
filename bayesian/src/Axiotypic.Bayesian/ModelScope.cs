@@ -37,6 +37,14 @@ public sealed class ModelScope
     public Expr HalfNormal(string name, Expr scale, Dimension? dimension = null) =>
         _model.HalfNormal(Qualify(name), scale, dimension);
 
+    /// <summary>Declares positive values in this scope whose logarithms have a Gaussian prior.</summary>
+    public Expr LogNormal(string name, Expr logMean, Expr logSd, Dimension? dimension = null) =>
+        _model.LogNormal(Qualify(name), logMean, logSd, dimension);
+
+    /// <summary>Declares values between 0 and 1 in this scope with a beta prior.</summary>
+    public Expr Beta(string name, Expr alpha, Expr beta, Dimension? dimension = null) =>
+        _model.Beta(Qualify(name), alpha, beta, dimension);
+
     /// <summary>Declares population coefficients in this scope.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior) =>
         _model.Coefficients(Qualify(name), schema, prior);
@@ -56,6 +64,10 @@ public sealed class ModelScope
     /// <summary>Adds independent Gaussian observations in this scope.</summary>
     public void Observe(string name, Normal likelihood, ReadOnlySpan<double> observed) =>
         _model.Observe(Qualify(name), likelihood, observed);
+
+    /// <summary>Adds independent beta-binomial counts in this scope.</summary>
+    public void Observe(string name, BetaBinomial likelihood, BinomialResponse counts) =>
+        _model.Observe(Qualify(name), likelihood, counts);
 
     /// <summary>Adds a regression likelihood with optional hand-built deviations.</summary>
     public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? standardDeviation = null,

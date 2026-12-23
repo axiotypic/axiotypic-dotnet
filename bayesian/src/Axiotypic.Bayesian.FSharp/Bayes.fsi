@@ -51,10 +51,25 @@ module ModelProgram =
     val halfNormalExpr: name: string -> scale: Expr -> Step<Expr>
     /// Independent positive values on a named dimension, with a common or elementwise half-normal scale.
     val halfNormalOn: name: string -> dimension: Dimension -> scale: Expr -> Step<Expr>
+    /// A positive value whose logarithm has a Gaussian prior with a fixed mean and standard deviation.
+    val logNormal: name: string -> logMean: float -> logSd: float -> Step<Expr>
+    /// A positive value with a log-normal prior whose inputs can depend on other parameters.
+    val logNormalExpr: name: string -> logMean: Expr -> logSd: Expr -> Step<Expr>
+    /// Independent positive values on a named dimension, with common or elementwise log-normal inputs.
+    val logNormalOn: name: string -> dimension: Dimension -> logMean: Expr -> logSd: Expr -> Step<Expr>
+    /// A value between 0 and 1 with a beta prior and fixed shapes.
+    val beta: name: string -> alpha: float -> beta: float -> Step<Expr>
+    /// A value between 0 and 1 with a beta prior whose shapes can depend on other parameters.
+    val betaExpr: name: string -> alpha: Expr -> beta: Expr -> Step<Expr>
+    /// Independent values between 0 and 1 on a named dimension, with common or elementwise shapes.
+    val betaOn: name: string -> dimension: Dimension -> alpha: Expr -> beta: Expr -> Step<Expr>
     /// Record a derived expression on each draw and return it.
     val deterministic: name: string -> value: Expr -> Step<Expr>
     /// Register a Gaussian likelihood for a snapshot of an array.
     val observeValues: name: string -> likelihood: Normal -> observed: float array -> Step<unit>
+
+    /// Register a beta-binomial likelihood for counts of successes and trials.
+    val observeBetaBinomial: name: string -> likelihood: BetaBinomial -> counts: BinomialResponse -> Step<unit>
 
     /// Population coefficients in schema order.
     val coefficients: name: string -> schema: DesignSchema -> prior: Normal -> Step<CoefficientExpr>

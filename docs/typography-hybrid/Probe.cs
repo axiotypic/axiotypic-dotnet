@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using HybridTrial;
 
-using var data = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(args[1], "cases.json")));
+using var data = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(args[1], "feature-cases.json")));
 var faces = new Dictionary<string, Face>();
 var checks = new List<(Face Face, JsonElement Sample, Glyph[] Expected)>();
 
@@ -46,7 +46,7 @@ Console.WriteLine($"Reference matches {checks.Count - differences}/{checks.Count
 if (differences != 0 || checks.Count != 50) throw new InvalidDataException("Review vectors.");
 
 // Retain the difficult legacy cases as diagnostics. This run uses no Unicode preprocessing.
-using var previous = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(args[1], "..", "typography-shaping-cases.json")));
+using var previous = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(args[1], "shaping-cases.json")));
 int compared = 0, matched = 0;
 #if UNICODE18
 // A diagnostic experiment only. Composition must also respect font coverage and context in production.

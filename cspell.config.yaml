@@ -57,17 +57,20 @@ words:
   - anova
   - anticorrelation
   - arctan
+  - arev
   - autocorrelations
   - autocovariance
   - autocovariances
   - axiotypic
   - backpressure
   - baydin
+  - betabinom
   - betaln
   - betancourt
   - bfgs
   - bidi
   - bitgen
+  - bitstream
   - blas
   - blazor
   - bluestein
@@ -213,12 +216,15 @@ words:
   - logaddexp
   - logdet
   - loggamma
+  - lognorm
   - lognormal
   - logpdf
+  - logpmf
   - longley
   - lotka
   - lstsq
   - marquardt
+  - Marsaglia
   - matérn
   - maxclust
   - maxdegree
@@ -326,6 +332,7 @@ words:
   - rosen
   - rosenbrock
   - roszman
+  - roundings
   - roundoff
   - royston
   - rtol
@@ -376,6 +383,7 @@ words:
   - tridiagonal
   - tril
   - triu
+  - Tsang
   - ttest
   - tukey
   - uharfbuzz
