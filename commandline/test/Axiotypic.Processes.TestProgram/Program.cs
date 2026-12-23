@@ -70,9 +70,14 @@ for (var i = 0; i < args.Length; i++)
         case "start-and-exit":
             Process.Start(Environment.ProcessPath!, rest).Dispose();
             return int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
-        // The same, but only the input is shared.
+        // The same, but only the input is shared. Without the empty list, Windows would also pass on this program's output.
         case "start-apart-and-exit":
-            Process.Start(new ProcessStartInfo(Environment.ProcessPath!, rest) { RedirectStandardOutput = true, RedirectStandardError = true })!.Dispose();
+            Process.Start(new ProcessStartInfo(Environment.ProcessPath!, rest)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                InheritedHandles = [],
+            })!.Dispose();
             return int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
         case "find":
             WriteLine(output, new ProcessRunner().Find(value) ?? "(none)");

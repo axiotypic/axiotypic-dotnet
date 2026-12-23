@@ -137,7 +137,9 @@ Some Windows programs write in the console's code page. For those, set `Encoding
 `Redact` and `OnLine` work on lines, so the last two methods refuse a command that has either.
 
 A run ends when the program has ended and nothing holds its output open. If the program leaves another one running that
-can still write to the same output, the run waits for that one too. A timeout or a cancellation ends the wait.
+can still write to the same output, the run waits for that one too. On Windows this can happen even when the other program
+writes elsewhere, because a program can pass its own output on to everything that it starts. .NET programs do so by
+default. A timeout or a cancellation ends the wait.
 
 ## How a program is stopped
 
