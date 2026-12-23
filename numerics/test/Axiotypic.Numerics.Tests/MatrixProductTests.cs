@@ -177,6 +177,11 @@ public sealed class MatrixProductTests
     // Too many terms to copy 32 columns at a time.
     [InlineData(17, 9000, 35, 37)]
     [InlineData(17, 33000, 8, 9)]
+    // On each side of the 32 rows of a transposed right operand that are read at a time.
+    [InlineData(5, 37, 31, 40)]
+    [InlineData(5, 37, 32, 40)]
+    [InlineData(5, 37, 33, 40)]
+    [InlineData(5, 37, 65, 70)]
     public void ProductsMatchTheProductsOfTheirRowsExactly(int rows, int inner, int columns, int pitch)
     {
         foreach (var transposeLeft in new[] { false, true })

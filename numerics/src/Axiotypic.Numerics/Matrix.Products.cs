@@ -66,16 +66,21 @@ public static partial class Matrix
             return;
         }
 
-        // For a right transpose the dot products can consume contiguous rows directly.
+        // For a right transpose the dot products can consume contiguous rows directly. Multiply every row of the left
+        // operand by a few rows of the right one at a time, so that those stay in cache.
         if (!transposeLeft && transposeRight && left.Strides[1] == 1 && right.Strides[1] == 1)
         {
-            for (var i = 0; i < rows; i++)
+            for (var first = 0; first < columns; first += PanelWidth)
             {
-                var row = left.GetSpan([i, 0], inner);
-                for (var j = 0; j < columns; j++)
+                var end = Math.Min(columns, first + PanelWidth);
+                for (var i = 0; i < rows; i++)
                 {
-                    var sum = TensorPrimitives.Dot(row, right.GetSpan([j, 0], inner));
-                    WriteProduct(ref destination[i, j], sum, alpha, beta);
+                    var row = left.GetSpan([i, 0], inner);
+                    for (var j = first; j < end; j++)
+                    {
+                        var sum = TensorPrimitives.Dot(row, right.GetSpan([j, 0], inner));
+                        WriteProduct(ref destination[i, j], sum, alpha, beta);
+                    }
                 }
             }
 

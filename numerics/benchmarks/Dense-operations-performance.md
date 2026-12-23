@@ -40,8 +40,9 @@ The product kernel accumulates four rows by one vector of columns when the layou
 permits. With at least 16 rows on the left and a right operand of a megabyte or
 more, it first copies the columns of the right operand to contiguous storage, at
 most 32 at a time. No case above is that large. A transposed right operand can
-instead put both inputs of each dot product in contiguous storage. Except in the
-smallest products, the columns left over and other layouts use dot products of
+instead put both inputs of each dot product in contiguous storage. The product
+then reads 32 rows of that operand at a time, which keeps them in cache. Except in
+the smallest products, the columns left over and other layouts use dot products of
 blocks copied to contiguous storage.
 
 ## Solves and symmetric operations
