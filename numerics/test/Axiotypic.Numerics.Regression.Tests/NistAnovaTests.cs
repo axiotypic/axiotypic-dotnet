@@ -60,9 +60,7 @@ public sealed class NistAnovaTests
 
     private static GaussianFit Fit(string name)
     {
-        var fit = GeneralizedLinearModel.FitGaussian(Specification(name));
-        Assert.Equal(FitStatus.Success, fit.Status);
-        return fit;
+        return GeneralizedLinearModel.FitGaussian(Specification(name)).GetFitOrThrow();
     }
 
     private static RegressionSpec Specification(string name)
