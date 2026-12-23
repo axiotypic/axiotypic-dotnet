@@ -1,0 +1,99 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System;
+using System.Numerics.Tensors;
+using Axiotypic.Numerics.GaussianProcesses;
+
+// Every expected value is at most 6.5, so this absolute tolerance allows for rounding only.
+const double Tolerance = 1e-12;
+
+// Three rows of two features. The squared distances between them are 1, 5 and 4. The dot products are 0 with the first
+// row, 1 for the second row with itself or the third, and 5 for the third row with itself. The expected values come from
+// the formula of each kernel, worked out to 50 digits outside .NET.
+double[] rows = [0, 0, 1, 0, 1, 2];
+double[] constant = [2, 2, 2, 2, 2, 2, 2, 2, 2];
+double[] linear = [0, 0, 0, 0, 0.5, 0.5, 0, 0.5, 2.5];
+
+// 2 exp(-d² / 8) for a variance of 2 and a length scale of 2.
+const double Near1 = 1.76499380516919080573;
+const double Near4 = 1.21306131942526684721;
+const double Near5 = 1.07052285703798048391;
+double[] smooth = [2, Near1, Near5, Near1, 2, Near4, Near5, Near4, 2];
+var sum = new double[9];
+for (var i = 0; i < sum.Length; i++)
+{
+    sum[i] = constant[i] + linear[i] + smooth[i];
+}
+
+var constantKernel = Kernels.Constant(variance: 2);
+var linearKernel = Kernels.Linear(variance: 0.5);
+var smoothKernel = Kernels.SquaredExponential(variance: 2, lengthScale: 2);
+CheckFeatures("constant", constantKernel, constant);
+CheckFeatures("linear", linearKernel, linear);
+CheckFeatures("squared exponential", smoothKernel, smooth);
+CheckFeatures("sum by operator", constantKernel + linearKernel + smoothKernel, sum);
+CheckFeatures("sum by method", Kernels.Sum(constantKernel, linearKernel).Add(smoothKernel), sum);
+
+// The covariances at distances 1, 2 and 3, for a variance of 3 and a length scale of 2.
+CheckInputs(GaussianProcessKernel.SquaredExponential,
+    [2.64749070775378620859, 1.81959197913790027081, 0.97395740207504918939]);
+CheckInputs(GaussianProcessKernel.Matern32,
+    [2.35466296187235196344, 1.45007317378952295179, 0.80326982059322800442]);
+CheckInputs(GaussianProcessKernel.Matern52,
+    [2.48594742725437593923, 1.57198232649546093178, 0.84948981401939760674]);
+
+void CheckFeatures(string label, Kernel kernel, double[] expected)
+{
+    var features = new ReadOnlyTensorSpan<double>(rows, [3, 2]);
+    var symmetric = new double[9];
+    kernel.Symmetric(features, symmetric);
+    AllNear($"{label}, symmetric", expected, symmetric);
+
+    // The covariances of every row with the last two.
+    var cross = new double[6];
+    kernel.Cross(features, new ReadOnlyTensorSpan<double>(rows.AsSpan(2), [2, 2]), cross);
+    AllNear($"{label}, cross", [expected[1], expected[2], expected[4], expected[5], expected[7], expected[8]], cross);
+
+    var diagonal = new double[3];
+    kernel.Diagonal(features, diagonal);
+    AllNear($"{label}, diagonal", [expected[0], expected[4], expected[8]], diagonal);
+}
+
+void CheckInputs(GaussianProcessKernel family, double[] atDistance)
+{
+    var kernel = new StationaryCovariance(lengthScale: 2, variance: 3, family);
+    if (kernel.LengthScale != 2 || kernel.Variance != 3 || kernel.Kernel != family)
+    {
+        throw new InvalidOperationException($"{family}: the kernel does not report the parameters it was given.");
+    }
+
+    double[] inputs = [0, 1, 3];
+    var (one, two, three) = (atDistance[0], atDistance[1], atDistance[2]);
+    AllNear($"{family}, evaluate", atDistance, [kernel.Evaluate(0, 1), kernel.Evaluate(3, 1), kernel.Evaluate(0, 3)]);
+
+    var symmetric = new double[9];
+    kernel.Fill(inputs, new TensorSpan<double>(symmetric, [3, 3]));
+    AllNear($"{family}, symmetric", [3, one, three, one, 3, two, three, two, 3], symmetric);
+
+    var cross = new double[6];
+    kernel.Cross(inputs, inputs.AsSpan(1), new TensorSpan<double>(cross, [3, 2]));
+    AllNear($"{family}, cross", [one, three, 3, two, two, 3], cross);
+
+    var diagonal = new double[3];
+    kernel.Diagonal(inputs, diagonal);
+    AllNear($"{family}, diagonal", [3, 3, 3], diagonal);
+}
+
+static void AllNear(string label, double[] expected, double[] actual)
+{
+    for (var i = 0; i < expected.Length; i++)
+    {
+        // The comparison is false for NaN, so NaN fails too.
+        if (!(Math.Abs(actual[i] - expected[i]) <= Tolerance))
+        {
+            throw new InvalidOperationException(
+                $"{label}: expected element {i} to be {expected[i]:R}, found {actual[i]:R}.");
+        }
+    }
+}
