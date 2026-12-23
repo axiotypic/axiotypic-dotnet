@@ -160,6 +160,30 @@ public class ValuesRegressionTests
 #pragma warning restore CS0618
     }
 
+    [Theory]
+    [InlineData(null, "Ab")]
+    [InlineData("", "Ab")]
+    [InlineData("L", "ab")]
+    [InlineData("u", "AB")]
+    public void ToString_OnAsciiValues_UsesTheFormat(string? format, string expected)
+    {
+        Assert.Equal(expected, AlphaCode.ParseInvariant("Ab").ToString(format, null));
+        Assert.Equal(expected, AlphaNumericCode.ParseInvariant("Ab").ToString(format, null));
+        Assert.Equal(expected, Tag.ParseInvariant("Ab").ToString(format, null));
+        Assert.Equal(expected, UriAsciiPath.ParseInvariant("Ab").ToString(format, null));
+        Assert.Equal(format == "u" ? "AB" : "ab", UriSlug.ParseInvariant("ab").ToString(format, null));
+    }
+
+    [Fact]
+    public void ToString_OnAsciiValues_RejectsAnUnknownFormat()
+    {
+        _ = Assert.Throws<FormatException>(() => AlphaCode.ParseInvariant("Ab").ToString("X", null));
+        _ = Assert.Throws<FormatException>(() => AlphaNumericCode.ParseInvariant("Ab").ToString("X", null));
+        _ = Assert.Throws<FormatException>(() => Tag.ParseInvariant("Ab").ToString("X", null));
+        _ = Assert.Throws<FormatException>(() => UriAsciiPath.Empty.ToString("X", null));
+        _ = Assert.Throws<FormatException>(() => UriSlug.Empty.ToString("X", null));
+    }
+
     [Fact]
     public void AgreementLevel_ValidValues_InitializesWithoutThrowing()
     {
