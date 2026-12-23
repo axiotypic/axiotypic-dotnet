@@ -12,5 +12,6 @@
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />
     <ProjectReference Include="../CSharp/Contracts.CSharp.csproj" />
+    <ProjectReference Include="../../../plot/src/Axiotypic.Plot.FSharp/Axiotypic.Plot.FSharp.fsproj" />
   </ItemGroup>
 </Project>
