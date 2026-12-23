@@ -5,7 +5,7 @@ using System;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.GaussianProcesses;
 
-// Every expected value is at most 6.5, so this absolute tolerance allows for rounding only.
+// Every expected value is at most 5.5, so this absolute tolerance allows for rounding only.
 const double Tolerance = 1e-12;
 
 // Three rows of two features. The squared distances between them are 1, 5 and 4. The dot products are 0 with the first
@@ -15,11 +15,11 @@ double[] rows = [0, 0, 1, 0, 1, 2];
 double[] constant = [2, 2, 2, 2, 2, 2, 2, 2, 2];
 double[] linear = [0, 0, 0, 0, 0.5, 0.5, 0, 0.5, 2.5];
 
-// 2 exp(-d² / 8) for a variance of 2 and a length scale of 2.
-const double Near1 = 1.76499380516919080573;
-const double Near4 = 1.21306131942526684721;
-const double Near5 = 1.07052285703798048391;
-double[] smooth = [2, Near1, Near5, Near1, 2, Near4, Near5, Near4, 2];
+// exp(-d² / 8) for a variance of 1 and a length scale of 2.
+const double Near1 = 0.88249690258459540286;
+const double Near4 = 0.60653065971263342360;
+const double Near5 = 0.53526142851899024196;
+double[] smooth = [1, Near1, Near5, Near1, 1, Near4, Near5, Near4, 1];
 var sum = new double[9];
 for (var i = 0; i < sum.Length; i++)
 {
@@ -28,7 +28,7 @@ for (var i = 0; i < sum.Length; i++)
 
 var constantKernel = Kernels.Constant(variance: 2);
 var linearKernel = Kernels.Linear(variance: 0.5);
-var smoothKernel = Kernels.SquaredExponential(variance: 2, lengthScale: 2);
+var smoothKernel = Kernels.SquaredExponential(variance: 1, lengthScale: 2);
 CheckFeatures("constant", constantKernel, constant);
 CheckFeatures("linear", linearKernel, linear);
 CheckFeatures("squared exponential", smoothKernel, smooth);

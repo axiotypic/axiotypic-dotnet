@@ -5,7 +5,7 @@ open System
 open System.Numerics.Tensors
 open Axiotypic.Numerics.GaussianProcesses
 
-// Every expected value is at most 6.5, so this absolute tolerance allows for rounding only.
+// Every expected value is at most 5.5, so this absolute tolerance allows for rounding only.
 let tolerance = 1e-12
 
 let allNear label (expected: float[]) (actual: float[]) =
@@ -23,12 +23,12 @@ let rows = [| 0.; 0.; 1.; 0.; 1.; 2. |]
 let constant = Array.create 9 2.
 let linear = [| 0.; 0.; 0.; 0.; 0.5; 0.5; 0.; 0.5; 2.5 |]
 
-// 2 exp(-d² / 8) for a variance of 2 and a length scale of 2.
+// exp(-d² / 8) for a variance of 1 and a length scale of 2.
 let smooth =
-    let near1 = 1.76499380516919080573
-    let near4 = 1.21306131942526684721
-    let near5 = 1.07052285703798048391
-    [| 2.; near1; near5; near1; 2.; near4; near5; near4; 2. |]
+    let near1 = 0.88249690258459540286
+    let near4 = 0.60653065971263342360
+    let near5 = 0.53526142851899024196
+    [| 1.; near1; near5; near1; 1.; near4; near5; near4; 1. |]
 
 let sum = Array.map3 (fun a b c -> a + b + c) constant linear smooth
 
@@ -50,7 +50,7 @@ let checkFeatures label (kernel: Kernel) (expected: float[]) =
 
 let constantKernel = Kernels.Constant(variance = 2.)
 let linearKernel = Kernels.Linear(variance = 0.5)
-let smoothKernel = Kernels.SquaredExponential(variance = 2., lengthScale = 2.)
+let smoothKernel = Kernels.SquaredExponential(variance = 1., lengthScale = 2.)
 checkFeatures "constant" constantKernel constant
 checkFeatures "linear" linearKernel linear
 checkFeatures "squared exponential" smoothKernel smooth

@@ -90,14 +90,51 @@ public sealed class StationaryCovariance
     }
 
     /// <summary>Writes the latent marginal variances without constructing a square matrix.</summary>
+    /// <remarks>The destination must have at least one element per input and cannot overlap the inputs.</remarks>
     public void Diagonal(ReadOnlySpan<double> inputs, Span<double> destination)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(destination.Length, inputs.Length);
         CheckInputs(inputs, nameof(inputs));
-        destination[..inputs.Length].Fill(Variance);
+        destination = destination[..inputs.Length];
+        if (!inputs.IsEmpty)
+        {
+            MatrixOutput.Disjoint(new ReadOnlyTensorSpan<double>(inputs, [inputs.Length, 1]), destination);
+        }
+
+        destination.Fill(Variance);
     }
 
-    private double Covariance(double x, double y) => Variance * Correlation(Kernel, x, y, LengthScale, out _);
+    private double Covariance(double x, double y)
+    {
+        var r = Math.Abs(LengthScaling.Difference(x, y, LengthScale));
+        var exponent = Kernel switch
+        {
+            GaussianProcessKernel.SquaredExponential => 0.5 * r * r,
+            GaussianProcessKernel.Matern32 => Math.Sqrt(3) * r,
+            _ => Math.Sqrt(5) * r,
+        };
+        if (exponent <= 700)
+        {
+            return Variance * Correlation(Kernel, x, y, LengthScale, out _);
+        }
+
+        // Even the largest variance rounds to zero here. This also keeps an infinite distance out of the product below.
+        if (exponent > 1500)
+        {
+            return 0;
+        }
+
+        // The exponential loses precision or rounds to zero, but a large variance can bring the covariance back into range.
+        // Multiply by its fourth root four times, so that only the last product can leave the normal range.
+        var root = Math.Exp(-0.25 * exponent);
+        var polynomial = Kernel switch
+        {
+            GaussianProcessKernel.SquaredExponential => 1,
+            GaussianProcessKernel.Matern32 => 1 + exponent,
+            _ => 1 + exponent + exponent * exponent / 3,
+        };
+        return Variance * root * polynomial * root * root * root;
+    }
 
     private static void CheckInput(double value, string name)
     {

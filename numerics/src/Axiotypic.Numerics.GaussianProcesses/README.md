@@ -104,7 +104,7 @@ matern.Fill(inputs, TensorSpan<float>(matrix, ReadOnlySpan [| 3n; 3n |]))
 ```
 
 `Cross` and `Diagonal` work as they do for rows, except that `Cross` takes a tensor span for its destination and
-`Diagonal` accepts a longer span.
+`Diagonal` accepts a longer span and leaves the rest of it unchanged.
 
 For two inputs at distance d, with variance v and length scale ℓ, the kernels are:
 
