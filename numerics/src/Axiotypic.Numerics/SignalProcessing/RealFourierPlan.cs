@@ -148,21 +148,19 @@ public sealed class RealFourierPlan
         }
 
         destination = destination[..Length];
-        var maximum = 0.0;
-        for (var k = 0; k < input.Length; k++)
+        // The imaginary parts of the DC and Nyquist bins do not affect the scale, but must be finite.
+        var last = IsEven ? input[^1] : default;
+        var paired = IsEven ? input[1..^1] : input[1..];
+        var maximum = Math.Max(Math.Abs(input[0].Real), Math.Abs(last.Real));
+        if (!paired.IsEmpty)
         {
-            var value = input[k];
-            if (!Complex.IsFinite(value))
-            {
-                destination.Fill(double.NaN);
-                return;
-            }
+            maximum = Math.Max(maximum, Math.Abs(TensorPrimitives.MaxMagnitude(FourierPlan.AsDoubles(paired))));
+        }
 
-            maximum = Math.Max(maximum, Math.Abs(value.Real));
-            if (k != 0 && (!IsEven || k != input.Length - 1))
-            {
-                maximum = Math.Max(maximum, Math.Abs(value.Imaginary));
-            }
+        if (!double.IsFinite(maximum) || !double.IsFinite(input[0].Imaginary) || !double.IsFinite(last.Imaginary))
+        {
+            destination.Fill(double.NaN);
+            return;
         }
 
         var scale = FourierPlan.InputScale(maximum);

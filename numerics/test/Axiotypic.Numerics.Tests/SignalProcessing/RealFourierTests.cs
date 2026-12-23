@@ -288,6 +288,25 @@ public sealed class RealFourierTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(37)]
+    [InlineData(64)]
+    public void NonFinitePartOfAnyBinInvalidatesAllSamples(int length)
+    {
+        var plan = RealFourierPlan.Create(length);
+        for (var bin = 0; bin < plan.SpectrumLength; bin++)
+        {
+            foreach (var part in new Complex[] { new(double.NaN, 1), new(1, double.NaN), new(1, double.NegativeInfinity) })
+            {
+                var spectrum = Enumerable.Repeat(Complex.One, plan.SpectrumLength).ToArray();
+                spectrum[bin] = part;
+                Assert.All(plan.Inverse(spectrum), sample => Assert.True(double.IsNaN(sample)));
+            }
+        }
+    }
+
     [Fact]
     public void RejectsInvalidTransformsBeforeWriting()
     {
