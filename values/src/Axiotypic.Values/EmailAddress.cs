@@ -87,8 +87,16 @@ public readonly record struct EmailAddress
     /// </summary>
     /// <exception cref="ArgumentException">The span is empty or contains only whitespace.</exception>
     /// <exception cref="FormatException">The span does not contain a valid email address.</exception>
-    public EmailAddress(ReadOnlySpan<char> email) : this(email.ToString())
+    public EmailAddress(ReadOnlySpan<char> email)
     {
+        if (email.IsWhiteSpace())
+        {
+            // The exception that the string constructor gives.
+            ArgumentException.ThrowIfNullOrWhiteSpace(string.Empty, nameof(email));
+        }
+
+        // Checks the span before it copies it, so long invalid text is never copied.
+        this = Parse(email, null);
     }
 
     /// <summary>
