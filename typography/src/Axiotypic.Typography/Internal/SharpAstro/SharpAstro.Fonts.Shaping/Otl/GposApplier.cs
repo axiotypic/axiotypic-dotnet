@@ -662,35 +662,47 @@ internal static class GposApplier
         // attachment was recorded (the common case: no marks/cursive), avoiding the per-glyph walk.
         if (buffer.HasAttachments)
         {
+            var path = new int[glyphs.Length + 1];
             var backward = buffer.Direction == ShapeDirection.RightToLeft;
             for (var k = 0; k < chains.Length; k++)
             {
-                ResolveChain(k, hmtx, glyphs, advDeltas, xOffsets, yOffsets, chains, attachTypes,
-                    backward);
+                ResolveChain(k, hmtx, glyphs, advDeltas, path, xOffsets, yOffsets, chains, attachTypes, backward);
             }
         }
     }
 
+    // A loop and not recursion: a chain can be as long as the run, and a stack overflow ends the process.
     private static void ResolveChain(int i, HorizontalMetrics? hmtx, ReadOnlySpan<uint> glyphs,
-        ReadOnlySpan<int> advDeltas, Span<int> xOffsets, Span<int> yOffsets,
+        ReadOnlySpan<int> advDeltas, Span<int> path, Span<int> xOffsets, Span<int> yOffsets,
         Span<int> chains, ReadOnlySpan<byte> attachTypes, bool backward)
     {
-        var chain = chains[i];
-        if (chain == 0)
+        // Follow the links from this glyph to its last ancestor. Each glyph in the path is followed by its parent.
+        var last = 0;
+        path[0] = i;
+        while (chains[path[last]] != 0)
         {
-            return;
+            var child = path[last];
+            var parent = child + chains[child];
+            chains[child] = 0; // each link is followed once — guards against a malformed cycle
+            if ((uint)parent >= (uint)chains.Length)
+            {
+                break;
+            }
+
+            path[++last] = parent;
         }
 
-        chains[i] = 0; // clear before recursing — guards against a malformed cycle
-        var j = i + chain; // parent
-        if ((uint)j >= (uint)glyphs.Length)
+        // Then place each glyph after its parent.
+        for (var k = last - 1; k >= 0; k--)
         {
-            return;
+            FollowParent(path[k], path[k + 1], hmtx, glyphs, advDeltas, xOffsets, yOffsets, attachTypes, backward);
         }
+    }
 
-        ResolveChain(j, hmtx, glyphs, advDeltas, xOffsets, yOffsets, chains, attachTypes,
-            backward); // parent first
-
+    private static void FollowParent(int i, int j, HorizontalMetrics? hmtx, ReadOnlySpan<uint> glyphs,
+        ReadOnlySpan<int> advDeltas, Span<int> xOffsets, Span<int> yOffsets,
+        ReadOnlySpan<byte> attachTypes, bool backward)
+    {
         if ((AttachType)attachTypes[i] == AttachType.Cursive)
         {
             // Cursive: inherit only the parent's cross-stream (y) offset — the main-stream

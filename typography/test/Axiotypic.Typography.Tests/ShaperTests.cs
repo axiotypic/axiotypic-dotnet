@@ -147,6 +147,29 @@ public class ShaperTests
     }
 
     [Fact]
+    public void ALongRunOfJoinedLettersKeepsEachStep()
+    {
+        // Position type 3 joins each letter to the next, 5 units lower. One subtable has the entry and exit anchors.
+        var positions = MadeUpFont.LayoutTableOf((3, [
+            1, 10, 1, 16, 22, // Format, coverage offset, one glyph, its entry and exit anchor offsets
+            1, 1, 1, // Coverage: a list of one glyph, 1
+            1, 0, 5, // Entry anchor
+            1, 0, 0, // Exit anchor
+        ]));
+        positions[21] = 1; // The RIGHT_TO_LEFT flag, which makes each letter follow the one after it
+
+        const int Count = 100_000; // A call for each letter would overflow the stack.
+        var font = new MadeUpFont(new Dictionary<char, ushort> { ['a'] = 1 }, [500], positions: positions);
+        var plan = new ShapePlan(s_latin, [], [new PlannedLookup(0, 1)], []);
+
+        var buffer = Shape(font, plan, new string('a', Count), ShapeDirection.LeftToRight);
+
+        Assert.Equal(5 * (Count - 1), buffer.YOffsets[0]);
+        Assert.Equal(5, buffer.YOffsets[Count - 2]);
+        Assert.Equal(0, buffer.YOffsets[Count - 1]);
+    }
+
+    [Fact]
     public void AGlyphPastTheEndOfTheMetricsHasTheLastWidth()
     {
         var metrics = new HorizontalMetrics([500, 300]);
