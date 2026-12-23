@@ -38,6 +38,10 @@ public readonly record struct Range<T> : ISpanFormattable, ISpanParsable<Range<T
     /// </summary>
     public static readonly Range<T> Unbounded = new(T.MinValue, T.MaxValue);
 
+    // Three colons in each ISO 8601 date and time with an offset, and the separator. The limit keeps the time to parse
+    // long text in proportion to its length.
+    private const int MaxColonCount = 7;
+
     private readonly bool _hasValue;
 
     /// <summary>
@@ -220,47 +224,36 @@ public readonly record struct Range<T> : ISpanFormattable, ISpanParsable<Range<T
             return true;
         }
 
-        var colonIndex = IndexOfSeparator(s);
+        // An endpoint can hold colons of its own, as the time in an ISO 8601 date does. The separator is the first colon
+        // that has a value on each side.
+        var separator = -1;
 
-        if (colonIndex == -1)
+        for (var i = 0; i < MaxColonCount; i++)
         {
-            result = default;
-            return false;
+            var next = s[(separator + 1)..].IndexOf(':');
+
+            if (next < 0)
+            {
+                break;
+            }
+
+            separator += next + 1;
+
+            if (T.TryParse(s[..separator], provider, out var start)
+                && T.TryParse(s[(separator + 1)..], provider, out var end))
+            {
+                if (T.IsNaN(start) || T.IsNaN(end) || start > end)
+                {
+                    break;
+                }
+
+                result = new(start, end);
+                return true;
+            }
         }
 
-        if (!T.TryParse(s[..colonIndex], provider, out var start)
-            || !T.TryParse(s[(colonIndex + 1)..], provider, out var end)
-            || T.IsNaN(start)
-            || T.IsNaN(end)
-            || start > end)
-        {
-            result = default;
-            return false;
-        }
-
-        result = new(start, end);
-        return true;
-    }
-
-    // An endpoint can hold colons of its own, as the time in an ISO 8601 date does. Both endpoints then hold the same
-    // number, so the separator is the middle colon.
-    private static int IndexOfSeparator(ReadOnlySpan<char> s)
-    {
-        var colons = s.Count(':');
-
-        if (colons % 2 == 0)
-        {
-            return -1;
-        }
-
-        var index = s.IndexOf(':');
-
-        for (var i = 0; i < colons / 2; i++)
-        {
-            index += 1 + s[(index + 1)..].IndexOf(':');
-        }
-
-        return index;
+        result = default;
+        return false;
     }
 
     /// <inheritdoc/>

@@ -8,6 +8,11 @@ namespace Axiotypic;
 
 public class RangeTests
 {
+    private static readonly JsonSerializerOptions s_instantOptions = new()
+    {
+        Converters = { JsonStringRangeConverter<DateTime64>.Default },
+    };
+
     [Fact]
     public void Deconstruct()
     {
@@ -124,14 +129,66 @@ public class RangeTests
     {
         var range = new Range<DateTime64>(new DateTime64(0), new DateTime64(1772353800123));
         const string text = "1970-01-01T00:00:00.000Z:2026-03-01T08:30:00.123Z";
-        var options = new JsonSerializerOptions { Converters = { JsonStringRangeConverter<DateTime64>.Default } };
 
-        Assert.Equal($"\"{text}\"", JsonSerializer.Serialize(range, options));
-        Assert.Equal(range, JsonSerializer.Deserialize<Range<DateTime64>>($"\"{text}\"", options));
+        Assert.Equal($"\"{text}\"", JsonSerializer.Serialize(range, s_instantOptions));
+        Assert.Equal(range, JsonSerializer.Deserialize<Range<DateTime64>>($"\"{text}\"", s_instantOptions));
 
         var keyed = new Dictionary<Range<DateTime64>, int> { [range] = 1 };
-        Assert.Equal($"{{\"{text}\":1}}", JsonSerializer.Serialize(keyed, options));
-        Assert.Equal(keyed, JsonSerializer.Deserialize<Dictionary<Range<DateTime64>, int>>($"{{\"{text}\":1}}", options));
+        Assert.Equal($"{{\"{text}\":1}}", JsonSerializer.Serialize(keyed, s_instantOptions));
+        Assert.Equal(keyed, JsonSerializer.Deserialize<Dictionary<Range<DateTime64>, int>>($"{{\"{text}\":1}}", s_instantOptions));
+    }
+
+    [Theory]
+    [InlineData("2026-01-02:2026-01-03", 0, 86400000)]
+    [InlineData("2026-01-02:2026-01-03T00:00:01Z", 0, 86401000)]
+    [InlineData("2026-01-02T00:00:01Z:2026-01-03", 1000, 86400000)]
+    [InlineData("2026-01-02T03:04Z:2026-01-02T03:04:05.678Z", 11040000, 11045678)]
+    [InlineData("2026-01-02T03:04:05+01:00:2026-01-02T03:04:05Z", 7445000, 11045000)]
+    [InlineData("2026-01-02T03:04:05Z:2026-01-02T03:04:05-01:00", 11045000, 14645000)]
+    [InlineData("2026-01-02T03:04:05+01:00:2026-01-02T03:04:05+01:00", 7445000, 7445000)]
+    public void Parse_InstantsInAnyPairOfForms_ReadsBothEnds(string text, long start, long end)
+    {
+        const long day = 1767312000000;
+        var expected = new Range<DateTime64>(new DateTime64(day + start), new DateTime64(day + end));
+
+        Assert.Equal(expected, Range<DateTime64>.Parse(text, CultureInfo.InvariantCulture));
+        Assert.Equal(expected, JsonSerializer.Deserialize<Range<DateTime64>>($"\"{text}\"", s_instantOptions));
+    }
+
+    [Theory]
+    [InlineData(":")]
+    [InlineData("::::::::")]
+    [InlineData("2026-01-02")]
+    [InlineData("2026-01-02:")]
+    [InlineData(":2026-01-02")]
+    [InlineData("2026-01-02T03:04:05Z")]
+    [InlineData("2026-01-02T03:04:05Z:")]
+    [InlineData("2026-01-02T03:04:05Z:2026-01-02")]
+    [InlineData("2026-01-02:2026-01-03:2026-01-04")]
+    public void TryParse_InstantsWithoutTwoOrderedEnds_ReturnsFalse(string text)
+    {
+        Assert.False(Range<DateTime64>.TryParse(text, CultureInfo.InvariantCulture, out var result));
+        Assert.Equal(default, result);
+    }
+
+    [Fact]
+    public void Parse_WithAColonAsTheDecimalSeparator_RoundTrips()
+    {
+        var format = new NumberFormatInfo { NumberDecimalSeparator = ":" };
+
+        foreach (var range in (Range<decimal>[])[new(1m, 2m), new(1m, 2.5m), new(1.5m, 2.5m)])
+        {
+            Assert.Equal(range, Range<decimal>.Parse(range.ToString(null, format), format));
+        }
+    }
+
+    [Theory]
+    [InlineData("1:2:3")]
+    [InlineData("1:2:3:4")]
+    [InlineData("::1:2")]
+    public void TryParse_IntegersWithMoreThanOneColon_ReturnsFalse(string text)
+    {
+        Assert.False(Range<int>.TryParse(text, CultureInfo.InvariantCulture, out _));
     }
 
     // Version 0.20.0 and earlier wrote the two numbers of milliseconds.
@@ -139,9 +196,8 @@ public class RangeTests
     public void Json_OfInstantsAsMilliseconds_ReadsOnlyAsARangeOfIntegers()
     {
         const string json = "\"-1000:1772353800123\"";
-        var options = new JsonSerializerOptions { Converters = { JsonStringRangeConverter<DateTime64>.Default } };
 
-        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Range<DateTime64>>(json, options));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Range<DateTime64>>(json, s_instantOptions));
 
         var milliseconds = JsonSerializer.Deserialize<Range<long>>(json);
         Assert.Equal(
