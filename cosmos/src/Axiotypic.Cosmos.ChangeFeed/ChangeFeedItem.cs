@@ -36,6 +36,12 @@ public sealed class ChangeFeedItem
     /// <summary>
     /// Gets the raw source document as the feed delivered it, including Cosmos system properties.
     /// </summary>
+    /// <remarks>
+    /// JSON can escape half of a surrogate pair, such as <c>\uD800</c>, which is not text. A
+    /// <see cref="JsonElement"/> throws an <see cref="InvalidOperationException"/> when it has to decode one, and
+    /// the default classifier retries that. To deserialize the document as a type of your own throws a permanent
+    /// failure instead.
+    /// </remarks>
     public JsonElement Document { get; }
 
     /// <summary>

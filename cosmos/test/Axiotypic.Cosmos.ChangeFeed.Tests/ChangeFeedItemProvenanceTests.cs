@@ -43,6 +43,30 @@ public sealed class ChangeFeedItemProvenanceTests
         Assert.Equal(expectedType, provenance.DocumentType);
     }
 
+    // Finding a property by name decodes the names it passes, and an escaped surrogate without its pair cannot be
+    // decoded.
+    [Theory]
+    [InlineData("""{ "id": "order-1", "customer": { "region": "north" }, "_etag": "e", "_t": "t", "v": 2, "_ts": 1, "\uD800": 0 }""")]
+    [InlineData("""{ "id": "order-1", "customer": { "region": "north", "\uD800-----": 0 }, "_etag": "e", "_t": "t", "v": 2, "_ts": 1 }""")]
+    public void ReadsADocumentWithAPropertyNameThatCannotBeDecoded(string json)
+    {
+        var provenance = Read(json, "/customer/region");
+
+        Assert.NotNull(provenance);
+        Assert.Equal("order-1", provenance.Id);
+        Assert.Equal("north", provenance.Partition);
+        Assert.Equal("e", provenance.ETag);
+        Assert.Equal("t", provenance.DocumentType);
+        Assert.Equal(2, provenance.DocumentVersion);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1), provenance.Timestamp);
+    }
+
+    [Fact]
+    public void ReturnsNullWithoutAnIdWhenAPropertyNameCannotBeDecoded()
+    {
+        Assert.Null(Read("""{ "partition": "p", "\uD800": 0 }"""));
+    }
+
     [Fact]
     public void FollowsANestedPartitionKeyPath()
     {

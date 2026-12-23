@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -114,7 +116,7 @@ public sealed class ChangeFeedItemProvenance
             ETag = TryGetString(document, "_etag", out var etag) ? etag : null,
             Timestamp = ReadTimestamp(document),
             DocumentType = TryGetString(document, "_t", out var documentType) ? documentType : null,
-            DocumentVersion = document.TryGetProperty("v", out var version)
+            DocumentVersion = TryGetProperty(document, "v", out var version)
                 && version.ValueKind == JsonValueKind.Number
                 && version.TryGetInt32(out var versionValue)
                     ? versionValue
@@ -129,7 +131,7 @@ public sealed class ChangeFeedItemProvenance
 
         foreach (var segment in partitionKeyPath.Split('/', StringSplitOptions.RemoveEmptyEntries))
         {
-            if (current.ValueKind != JsonValueKind.Object || !current.TryGetProperty(segment, out current))
+            if (current.ValueKind != JsonValueKind.Object || !TryGetProperty(current, segment, out current))
             {
                 return UnknownPartition;
             }
@@ -149,7 +151,7 @@ public sealed class ChangeFeedItemProvenance
     {
         // Cosmos writes _ts as whole Unix seconds. Any other number is unusable, but it must not throw:
         // the exception would fail the batch every time the feed delivered it.
-        if (!document.TryGetProperty("_ts", out var timestamp)
+        if (!TryGetProperty(document, "_ts", out var timestamp)
             || timestamp.ValueKind != JsonValueKind.Number
             || !timestamp.TryGetInt64(out var seconds))
         {
@@ -168,7 +170,7 @@ public sealed class ChangeFeedItemProvenance
 
     private static bool TryGetString(JsonElement document, string propertyName, out string value)
     {
-        if (document.TryGetProperty(propertyName, out var property)
+        if (TryGetProperty(document, propertyName, out var property)
             && property.ValueKind == JsonValueKind.String
             && TryReadString(property, out var text)
             && !string.IsNullOrEmpty(text))
@@ -181,6 +183,40 @@ public sealed class ChangeFeedItemProvenance
         return false;
     }
 
+    private static bool TryGetProperty(JsonElement element, string propertyName, out JsonElement value)
+    {
+        try
+        {
+            return element.TryGetProperty(propertyName, out value);
+        }
+        catch (InvalidOperationException)
+        {
+            // It decodes the names that it compares, and one of them has an escaped surrogate without its pair.
+            return TryFindProperty(element, propertyName, out value);
+        }
+    }
+
+    // Compares the names as they are written, without decoding them, so it does not find a name with an escape in it.
+    // Catching an exception for each one instead would make a document with many such names slow to read. Like
+    // TryGetProperty, it gives the last property with the name.
+    private static bool TryFindProperty(JsonElement element, string propertyName, out JsonElement value)
+    {
+        var utf8Name = Encoding.UTF8.GetBytes(propertyName);
+        var found = false;
+        value = default;
+
+        foreach (var property in element.EnumerateObject())
+        {
+            if (JsonMarshal.GetRawUtf8PropertyName(property).SequenceEqual(utf8Name))
+            {
+                value = property.Value;
+                found = true;
+            }
+        }
+
+        return found;
+    }
+
     private static bool TryReadString(JsonElement property, out string? value)
     {
         try
@@ -190,7 +226,7 @@ public sealed class ChangeFeedItemProvenance
         }
         catch (InvalidOperationException)
         {
-            // Parsing accepts an escaped surrogate without its pair, but GetString cannot decode one.
+            // Parsing accepts an escaped surrogate without its pair, but it cannot be decoded.
             value = null;
             return false;
         }

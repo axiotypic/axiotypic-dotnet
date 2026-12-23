@@ -21,6 +21,7 @@ public sealed partial class ChangeFeedItemTests
     [InlineData("""{ "id": "order-1", "total": "many" }""")]
     [InlineData("""{ "id": 1, "total": 12.50 }""")]
     [InlineData("""{ "id": "\ud800", "total": 12.50 }""")]
+    [InlineData("""{ "id": "order-1", "total": 12.50, "\ud800": 1 }""")]
     [InlineData("null")]
     public void TreatsADocumentThatDoesNotFitAsAPermanentFailure(string json)
     {

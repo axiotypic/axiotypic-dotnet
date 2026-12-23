@@ -170,6 +170,35 @@ public sealed class ChangeFeedBatchProcessorTests
     }
 
     [Fact]
+    public async Task ContinuesAfterADocumentWithAPropertyNameThatCannotBeDecoded()
+    {
+        _itemProcessor.Fallback = item =>
+        {
+            try
+            {
+                _ = item.Deserialize<Dictionary<string, JsonElement>>(JsonSerializerOptions.Default);
+                return null;
+            }
+            catch (ChangeFeedItemException exception)
+            {
+                return exception;
+            }
+        };
+
+        await RunAsync(
+            JsonElement.Parse("""{ "id": "poison", "partition": "customer-1", "\uD800": 1 }"""),
+            TestDocuments.Order("healthy"));
+
+        Assert.Equal("healthy", Assert.Single(_itemProcessor.Processed).Provenance.Id);
+
+        var record = Assert.Single(_quarantine.Items);
+        Assert.Equal("poison", record.Source.Id);
+        Assert.Equal("customer-1", record.Partition);
+        Assert.True(record.DocumentTruncated);
+        Assert.Equal(["permanent"], _metrics.QuarantineReasons);
+    }
+
+    [Fact]
     public async Task KeepsADocumentWithAnEscapedSurrogatePair()
     {
         await RunAsync(JsonElement.Parse("""{ "note": "\uD83D\uDE00" }"""));
