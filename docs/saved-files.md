@@ -1,8 +1,8 @@
 # Rules for saved files
 
 Four libraries will save a model to a file: design schemas in Modeling, fits in Regression, draws in Bayesian and
-pipelines in Learning. This page gives them one set of rules. A saved file outlives the program that wrote it, so
-each rule takes the simple choice that a later version can extend.
+pipelines in Learning. This page gives them one set of rules. A saved file outlives the program that wrote it, so each
+rule takes the simple choice that a later version can extend.
 
 Four tasks write the code:
 
@@ -14,61 +14,65 @@ Four tasks write the code:
 Some words used below:
 
 - A **manifest** is the readable JSON part of a file. It says what the file holds.
-- An **array** is a block of numbers stored in binary form after the manifest.
+- An **array** is a block of numbers stored in binary form.
 - A **design schema** records how training data became the columns of a model: names, category keys, centers and
   scales. New rows need the same treatment.
 - A **comparer** is the rule that says whether two category keys are equal, for example whether `North` equals `north`.
 
-The rules start from the [Measurements catalog format](../measurements/src/Axiotypic.Measurements/README.md). They
-keep its strict reader, its limits and its closed list of types. They add arrays, a format name and a rule for comparers.
+The rules start from the [Measurements catalog format](../measurements/src/Axiotypic.Measurements/README.md). They keep
+its strict reader, limits and closed list of types. They add arrays, a format name and a rule for comparers.
 
 ## The file
 
-A file has five parts, in this order, with nothing before, between or after them.
+A file uses the published [safetensors](https://github.com/huggingface/safetensors#format) layout. It has a header that
+lists the arrays, then the arrays themselves with no gaps. Our manifest and checksum are two of those arrays.
 
-| Part | Size in bytes | Content |
-| --- | --- | --- |
-| Mark | 8 | The ASCII text `AXIOTYP1`. The last character is the version of this layout. |
-| Manifest length | 8 | A signed 64-bit integer, little-endian |
-| Manifest | As stated | One JSON object in UTF-8, with no byte order mark |
-| Arrays | From the manifest | The values of each array, in the order that the manifest lists them |
-| Checksum | 32 | The SHA-256 hash of every earlier byte |
+| Part | Content |
+| --- | --- |
+| Header length | 8 bytes, a little-endian integer |
+| Header | JSON that gives the name, type, shape and position of each array. It starts with `"__metadata__": { "axiotypic": "1" }`, which marks the file as ours and gives the version of these layout rules. |
+| `manifest` | The first array: the manifest as UTF-8 text, with no byte order mark, in `uint8` values |
+| The model's arrays | In the same order as in the header |
+| `sha256` | The last array: the SHA-256 hash of every earlier byte in the file, 32 `uint8` values |
+
+**Padding.** Spaces at the end make the lengths of the header and the manifest multiples of 8. Arrays with 8-byte
+values come first, then `int32`, then `uint8`. A program can then read each value in place.
 
 **One reader and one writer.** They belong in `Axiotypic.Numerics`, which all four libraries use, and stay internal.
 Four copies of the code that handles untrusted lengths would drift apart.
 
 **Checksum.** It finds accidental damage, such as one changed bit in a coefficient. It does not show who wrote the
-file. Anyone who changes a file can compute a new checksum.
+file. Other safetensors readers ignore it. If another tool saves the file again, our reader can reject it.
 
-### Why not ZIP
+### Why safetensors
 
 | Option | For | Against |
 | --- | --- | --- |
-| **This layout** (recommended) | The manifest gives the exact file length, so the reader can check it before it allocates an array. It can read a stream that cannot seek. | No existing tool opens it. We must document and maintain it. |
-| ZIP with `manifest.json` and one entry per array | Common tools open it. .NET 11 [checks each entry's checksum](https://learn.microsoft.com/dotnet/core/compatibility/core-libraries/11/ziparchive-entry-crc32-validation). | In a trial, `ZipArchive` accepted two entries with one name, and extra bytes at the end. It [loads the list of entries before a program can count them](https://learn.microsoft.com/dotnet/standard/io/zip-tar-best-practices#memory-and-performance-considerations), and holds the whole file in memory if the stream cannot seek. We would write the extra checks. |
+| **Safetensors** (recommended) | Existing readers open the arrays by name. The layout is documented. The header gives the exact file length before any array is read. | There are two JSON parts to check. It has no checksum of its own. The Python reader accepted a repeated name, so ours must check. |
+| Our own layout: length, manifest, arrays, checksum | One JSON part and the fewest checks | No existing tool opens it. |
+| ZIP with `manifest.json` and one entry per array | Common tools open it. .NET 11 [checks each entry's checksum](https://learn.microsoft.com/dotnet/core/compatibility/core-libraries/11/ziparchive-entry-crc32-validation). | .NET accepted two entries with one name, and extra bytes at the end. It [loads the list of entries before a program can count them](https://learn.microsoft.com/dotnet/standard/io/zip-tar-best-practices#memory-and-performance-considerations). |
 | One JSON file with arrays as Base64 text | Simplest to write | Arrays grow by a third. The manifest is no longer readable. |
 
-All three need only the .NET libraries. ZIP is a sound second choice. The recommended layout has fewer cases to check.
-A short Python script read a file in this layout. [Safetensors](https://huggingface.co/docs/safetensors/index), a
-format for machine learning models, uses a similar one.
+None needs a new .NET package. In a trial, the safetensors package for Python opened a file that .NET wrote, and every
+array matched. The manifest is an array because the `__metadata__` part of the header holds only strings. There it
+would be JSON escaped inside a string.
 
-There is no compression. Random draws hardly compress: Deflate left 96% of the size of a million normal draws.
-Compressed data can also expand to far more than its stored size. A caller can compress the whole file.
+There is no compression. Deflate left 96% of the size of a million normal draws, and compressed data can expand to far
+more than its stored size. A caller can compress the whole file.
 
 ## The manifest
 
-The top level has exactly three fields:
+The top level has exactly two fields:
 
 - `trainingData`: what the file keeps from the training rows. See [Training data](#training-data).
 - `content`: the saved object, with its own `format` and `version`. A schema saved alone has the same content as one
   embedded in a fit.
-- `arrays`: a list with the `name`, `type` and `shape` of each array. It is empty if there are none.
 
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.posterior` and
 `axiotypic.pipeline`.
 
-This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a
-real fit of 16 made-up rows.
+This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
+fit of 16 made-up rows.
 
 ```json
 {
@@ -100,16 +104,12 @@ real fit of 16 made-up rows.
       "terms": [[0], [1]],
       "columns": ["Intercept", "age", "site[North]", "site[East]"]
     }
-  },
-  "arrays": [
-    { "name": "coefficients", "type": "float64", "shape": [4] },
-    { "name": "covariance", "type": "float64", "shape": [4, 4] },
-    { "name": "covarianceFactor", "type": "float64", "shape": [4, 4] }
-  ]
+  }
 }
 ```
 
-The example shows the shared rules. S4 and S5 settle the fields inside `schema` and `content`.
+The header of this file lists `coefficients` with shape `[4]`. It lists `covariance` and `covarianceFactor` with shape
+`[4, 4]`. S4 and S5 settle the fields inside `schema` and `content`.
 
 **Strict reading.** The reader rejects an unknown, repeated, missing or null field, a comment, and text that is not
 valid Unicode. The writer leaves out an optional field that has no value. It rejects unpaired surrogates, which are
@@ -118,27 +118,28 @@ halves of a Unicode character, before it writes anything.
 **Text for choices.** A choice such as a link or a coding is written as a fixed word, never as the number of a .NET
 enumeration. An array of choices uses `uint8` codes, and the manifest lists the word for each code.
 
-**Shared parts are saved once.** If two parts of a model use the same groups or schema, the file holds it once and
-both refer to its position in a list. The libraries compare these objects by identity, so two equal copies would
-not work together after a reload.
+**Shared parts are saved once.** If two parts of a model use the same groups or schema, the file holds it once and both
+refer to its position in a list. The libraries compare these objects by identity, so two equal copies would not work
+together after a reload.
 
-**Saved state.** The file holds the values that the calculation reads, which can differ from the public
-properties. A Gaussian fit, for example, predicts from scaled weights, not from its rounded `Coefficients`. Without
-this rule predictions could not be equal bit for bit.
+**Saved state.** The file holds the values that the calculation reads, which can differ from the public properties. A
+Gaussian fit, for example, predicts from scaled weights, not from its rounded `Coefficients`. Without this rule
+predictions could not be equal bit for bit.
 
 ## Arrays
 
-- **Element types:** `float64`, `int32`, `int64` and `uint8`. True and false are `uint8` values 1 and 0. No model
-  needs another type today.
-- **Byte order:** little-endian, the order of the x64 and Arm64 machines that .NET runs on. A big-endian machine
-  swaps the bytes.
+- **Element types:** `float64`, `int32`, `int64` and `uint8`. The header writes them as `F64`, `I32`, `I64` and `U8`.
+  True and false are `uint8` values 1 and 0. No model needs another type today.
+- **Byte order:** little-endian, the order of the x64 and Arm64 machines that .NET runs on. A big-endian machine swaps
+  the bytes.
 - **Order of values:** row-major, so the last index changes fastest. Draws have the shape `[chain, draw, element]`.
 - **Shape:** one to eight dimensions, each at least 1. A single number goes in the manifest.
-- **Names:** 1 to 200 ASCII letters, digits, `.`, `-` and `_`, unique in the file. A name is only a label and never
-  a file path. Names that users choose, such as `β`, stay in the manifest.
-- **References:** `content` refers to an array as `{ "array": "name" }`. Each array is used exactly once.
-- **Large integers:** an integer with no fixed size is stored as bytes in a `uint8` array, two's complement and
-  little-endian. An `int64` array gives where each one starts. Ridge models need this.
+- **Names:** 1 to 200 ASCII letters, digits, `.`, `-` and `_`, unique in the file. `manifest` and `sha256` are taken. A
+  name is only a label and never a file path. Names that users choose, such as `β`, stay in the manifest.
+- **References:** `content` refers to an array as `{ "array": "name" }`. Each of the model's arrays is used exactly
+  once.
+- **Large integers:** ridge models need integers with no fixed size. A `uint8` array holds their bytes, two's
+  complement and little-endian. An `int64` array gives where each one starts.
 
 ## NaN and infinity
 
@@ -158,8 +159,9 @@ JSON has no number for NaN (not a number) or infinity.
 
 ## Versions
 
-There are two kinds of version. The mark holds the version of the layout. Each `format` has its own `version`, a whole
-number that starts at 1. An embedded schema keeps its own, so it can change without changing the formats around it.
+There are two kinds of version. The header holds the version of the layout rules. Each `format` has its own `version`,
+a whole number that starts at 1. An embedded schema keeps its own, so it can change without changing the formats around
+it.
 
 - **Any change gets a new version**, even a new optional field or type name. A strict reader would reject it anyway,
   and the version gives a clearer error.
@@ -175,18 +177,19 @@ number that starts at 1. An embedded schema keeps its own, so it can change with
 | Read the last two | Less code, but a file can stop loading after an upgrade |
 | Read only the newest | Every upgrade means fitting every model again |
 
-Dropping a version is a [breaking change](versioning.md#version-numbers). It needs a major release and a way to convert.
+Dropping a version is a [breaking change](versioning.md#version-numbers). It needs a major release and a way to
+convert.
 
 ## Category keys and comparers
 
 A category is saved with its type, its comparer and its keys in order. Text keys are saved exactly as given. Integer
-keys are JSON numbers with no fraction or exponent, and `bool` keys are `true` or `false`. Some tools outside
-.NET round integers above 2^53, but the .NET reader does not.
+keys are JSON numbers with no fraction or exponent, and `bool` keys are `true` or `false`. Some tools outside .NET
+round integers above 2^53, but the .NET reader does not.
 
 **Key types.** `string`, `bool`, and the signed and unsigned integers from 8 to 64 bits, with the names that
-[Numerics](../numerics/src/Axiotypic.Numerics/SeriesDataTypeLabel.cs) uses, such as `int32`. A type that allows
-missing values has its own name, such as `na_int32`. The match is exact, including case. Saving fails for any other
-type, such as a date, a fraction or an application's own type. A later version can add one.
+[Numerics](../numerics/src/Axiotypic.Numerics/SeriesDataTypeLabel.cs) uses, such as `int32`. A type that allows missing
+values has its own name, such as `na_int32`. The match is exact, including case. Saving fails for any other type, such
+as a date, a fraction or an application's own type. A later version can add one.
 
 A numeric input uses the same names, plus `float16`, `float32`, `float64`, `decimal` and the `na_` forms of the floats.
 
@@ -211,18 +214,19 @@ A numeric input uses the same names, plus `float16`, `float32`, `float64`, `deci
 - The reader checks that the keys are distinct under the saved comparer. `ordinalIgnoreCase` uses the runtime's own
   table of letters. If a later .NET changes that table, two keys could become equal. The load then fails and does not
   merge them.
-- Integer keys from a file go into a lookup with a random seed, as the Numerics JSON readers do now. Otherwise a
-  file could list many keys that share one hash and make the load very slow.
+- Integer keys from a file go into a lookup with a random seed, as the Numerics JSON readers do now. Otherwise a file
+  could list many keys that share one hash and make the load very slow.
 
 ## Limits
 
-Limits have defaults, and a caller can change each one. The writer applies the same limits, so a file saved
-with the defaults also loads with them.
+Limits have defaults, and a caller can change each one. The writer applies the same limits, so a file saved with the
+defaults also loads with them.
 
 | Limit | Default | Based on |
 | --- | --- | --- |
 | Whole file | 1 GiB | 4 chains of 1,000 draws for about 33,500 values, at 8 bytes each |
 | Manifest | 16 MiB | About 430,000 keys of 36 characters, the length of a UUID. The parser needs more memory than the text: a trial with the worst case took 192 MiB. |
+| Header | 2 MiB | 4,096 arrays with the longest names and shapes need about 1.4 MiB |
 | Nesting in the manifest | 16 levels | The deepest planned file is a pipeline that embeds a varying block, at 11 levels |
 | Arrays in a file | 4,096 | About 1,000 model variables with four arrays each |
 | Columns in a design | 100,000 | The covariance of that many coefficients would need 80 GB |
@@ -231,24 +235,25 @@ An array also cannot have more elements than a .NET array allows, which is 2,147
 
 **Check before allocating.** The reader works in this order:
 
-1. Check the mark and the manifest length.
-2. Read and check the manifest, including every type, shape and reference. Multiply shapes without overflow.
-3. Compare the exact length that the manifest implies with the limit, and with the stream if it knows its length.
-4. Read the arrays. If the stream does not know its length, enlarge each array only as bytes arrive.
-5. Check the checksum, then each format's own rules. Only then return an object.
+1. Check the header length, then read the header. Check the layout version first.
+2. Check every name, type, shape and position. Multiply shapes without overflow. Reject gaps and overlaps.
+3. Compare the exact length that the header implies with the limit, and with the stream if it knows its length.
+4. Read and check the manifest, including every reference to an array.
+5. Read the arrays. If the stream does not know its length, enlarge each array only as bytes arrive.
+6. Check the checksum, then each format's own rules. Only then return an object.
 
 **Values can also cost memory.** Two categories of 20,000 keys fit in a small file, but their interaction has about 400
-million columns. Compute such a size and check it before building anything. Check the range of every number that sets
-a size, a shift or a number of steps, such as an exponent.
+million columns. Compute such a size and check it before building anything. Check the range of every number that sets a
+size, a shift or a number of steps, such as an exponent.
 
 **Dimensions must agree.** Each format lists the sizes that must match, such as coefficients and columns.
 
 ## Errors
 
 - **Saving** something unsupported throws `NotSupportedException`.
-- **Loading** a bad file throws `FormatException`. Both messages start with a fixed word, as in the catalog format.
-  The words include `UnknownFormat`, `UnknownVersion`, `UnknownField`, `UnknownType`, `UnknownStep`,
-  `UnsupportedComparer`, `LimitExceeded`, `DimensionMismatch`, `Truncated`, `TrailingData` and `Damaged`.
+- **Loading** a bad file throws `FormatException`. Both messages start with a fixed word, as in the catalog format. The
+  words include `UnknownFormat`, `UnknownVersion`, `UnknownField`, `UnknownType`, `UnknownStep`, `UnsupportedComparer`,
+  `LimitExceeded`, `DimensionMismatch`, `Truncated`, `TrailingData` and `Damaged`.
 - **Using** an operation that needs the training data after a reload throws `InvalidOperationException`. Its message
   starts with `TrainingDataRequired`.
 
@@ -269,7 +274,7 @@ The documentation of each format says what it keeps and why. A caller can read t
 object reports it.
 
 `none` does not mean anonymous. Category keys can be names or student numbers, and a group effect describes one group.
-Say so wherever a library documents saving. With few rows, `derived` values can reveal the rows themselves.
+The documentation must say so. With few rows, `derived` values can reveal the rows themselves.
 
 ## Types and code
 
@@ -278,14 +283,14 @@ Say so wherever a library documents saving. With few rows, `derived` values can 
 - **Only registered types load.** In version 1 the list is part of the library, and applications cannot add to it.
   Saving an application's own step or model fails.
 - **No functions are saved.** A caller who used one, such as an F# prediction function, supplies it again.
-- Use `JsonDocument` and `Utf8JsonWriter`, not reflection-based serialization. This is what lets a trimmed or
-  [Native AOT](https://learn.microsoft.com/dotnet/core/deploying/native-aot/) program read a file. A trial program
+- Use `JsonDocument` and `Utf8JsonWriter`, not reflection-based serialization. A trimmed or [Native
+  AOT](https://learn.microsoft.com/dotnet/core/deploying/native-aot/) program can then read a file. A trial program
   that wrote and read this layout gave the same results with and without Native AOT on Linux x64, and no warnings.
 
 ## Who owns the schema
 
-Modeling owns `axiotypic.design-schema`. It gives the other libraries a function to write a schema as a JSON value,
-one to read it back, and one to check it before saving starts. This is how the catalog format is embedded today.
+Modeling owns `axiotypic.design-schema`. It gives the other libraries a function to write a schema as a JSON value, one
+to read it back, and one to check it before saving starts. This is how the catalog format is embedded today.
 
 - A schema has **no arrays**, so it can sit at any place in another manifest. Centers, scales and keys go in the JSON.
 - It covers the population columns, the groups and the varying blocks. A varying block is a set of coefficients that
@@ -311,7 +316,7 @@ one to read it back, and one to check it before saving starts. This is how the c
 | Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, stream scheme | Standardizer, ridge, ordinary least squares, mean |
 | Schema | Owns it | Embeds one | Embeds a list, one for each block of coefficients that needs its own | None yet. The adapter will embed one. |
 
-Every format can follow every rule. Three cases need care:
+Every format can follow every rule. Three need care:
 
 - **Ridge.** A fitted ridge model can keep sums made from the training rows, so that it can solve again with exact
   arithmetic when rounding would spoil a prediction. L2 must save them, or solve before saving and store the exact
