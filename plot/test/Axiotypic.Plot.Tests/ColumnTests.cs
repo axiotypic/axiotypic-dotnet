@@ -79,10 +79,11 @@ public class ColumnTests
     }
 
     [Fact]
-    public void ASeriesKeepsItsCategoriesAndLabels()
+    public void ASeriesKeepsItsNameCategoriesAndLabels()
     {
         // The order is not the order of the numbers, and no row has the category 70.
         var series = new Series<int>([10, 40, 10])
+            .WithName("stage")
             .WithCategories(CategorySet.CreateOrdered(40, 10, 70))
             .WithValueLabels([new(40, "Draft"), new(10, "Review")]);
         var columns = new[] { Column.FromSeries(series), Column.FromSeries(series.AsReadOnly()) };
@@ -92,6 +93,7 @@ public class ColumnTests
 
         Assert.All(columns, column =>
         {
+            Assert.Equal("stage", column.Name);
             var categories = Assert.IsAssignableFrom<IReadOnlyCategorySet<int>>(column.Categories);
             Assert.True(categories.IsOrdered);
             Assert.Equal([40, 10, 70], categories.ToArray());
@@ -100,6 +102,7 @@ public class ColumnTests
         });
 
         var plain = Column.FromSeries(new Series<int>([10]));
+        Assert.Null(plain.Name);
         Assert.Null(plain.Categories);
         Assert.Null(plain.ValueLabels);
     }

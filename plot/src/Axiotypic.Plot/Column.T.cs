@@ -22,9 +22,13 @@ public sealed class Column<T>
     private readonly bool[]? _isMissing;
 
     internal Column(
-        ImmutableArray<T> values, IReadOnlyCategorySet? categories = null, IReadOnlyValueLabelCollection? valueLabels = null)
+        ImmutableArray<T> values,
+        string? name = null,
+        IReadOnlyCategorySet? categories = null,
+        IReadOnlyValueLabelCollection? valueLabels = null)
     {
         Values = values;
+        Name = name;
         Categories = categories;
         ValueLabels = valueLabels;
         for (var row = 0; row < values.Length; row++)
@@ -39,6 +43,9 @@ public sealed class Column<T>
 
     /// <summary>Gets every value in source order. Check <see cref="IsValid"/> before using one.</summary>
     internal ImmutableArray<T> Values { get; }
+
+    /// <summary>Gets the name that the source gives the values, or null when it has none.</summary>
+    internal string? Name { get; }
 
     /// <summary>Gets the column's own copy of the categories that its source declares, or null when there are none.</summary>
     /// <remarks>

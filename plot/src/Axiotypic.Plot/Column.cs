@@ -47,8 +47,7 @@ public static class Column
             : new(values);
     }
 
-    /// <summary>Copies the values of a series, with its categories, their order and its value labels.</summary>
-    /// <remarks>This does not copy the name.</remarks>
+    /// <summary>Copies the values of a series, with its name, its categories, their order and its value labels.</summary>
     /// <typeparam name="T">The type of the values.</typeparam>
     /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
     public static Column<T> FromSeries<T>(IReadOnlySeries<T> values)
@@ -57,6 +56,7 @@ public static class Column
         ArgumentNullException.ThrowIfNull(values);
         return new(
             [.. values.AsReadOnlySpan()],
+            values.Name,
             values.IsCategorical ? ReadOnlyCategorySet.Create((IReadOnlyCategorySet<T>)values.Categories).Copy() : null,
             values.HasValueLabels ? new ReadOnlyValueLabelCollection<T>(values.ValueLabels) : null);
     }
