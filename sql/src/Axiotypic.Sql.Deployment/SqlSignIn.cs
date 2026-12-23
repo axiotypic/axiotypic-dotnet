@@ -1,9 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.ComponentModel;
 using System.Security;
 using System.Text.Json;
+using Axiotypic.Processes;
 using Microsoft.Data.SqlClient;
 
 namespace Axiotypic.Sql.Deployment;
@@ -155,26 +155,28 @@ public sealed class SqlSignIn
     private static async Task<string> GetAzureCliTokenAsync(CancellationToken cancellationToken)
     {
         string[] arguments = ["account", "get-access-token", "--resource", "https://database.windows.net/", "--query", "accessToken", "--output", "tsv"];
-        int exitCode;
-        string output;
-        string error;
+        ProcessTextResult result;
         try
         {
             // The Azure CLI is a batch file on Windows, which only a command shell starts. The shell looks in its own
             // directory before the path, so it starts in one that only an administrator can write to.
-            (exitCode, output, error) = OperatingSystem.IsWindows()
-                ? await ChildProcess.RunSplitAsync(
-                    Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", "az", .. arguments], Environment.SystemDirectory, cancellationToken).ConfigureAwait(false)
-                : await ChildProcess.RunSplitAsync("az", arguments, workingDirectory: null, cancellationToken).ConfigureAwait(false);
+            var command = OperatingSystem.IsWindows()
+                ? new ProcessCommand(Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", "az", .. arguments])
+                {
+                    WorkingDirectory = Environment.SystemDirectory,
+                    Encoding = SqlPackage.ConsoleEncoding,
+                }
+                : new ProcessCommand("az", arguments);
+            result = await new ProcessRunner().RunAsync(command, cancellationToken).ConfigureAwait(false);
         }
-        catch (Win32Exception exception)
+        catch (ProcessStartException exception)
         {
             throw new SqlDeploymentException("The Azure CLI (az) could not be started. Install it, or sign in another way.", exception);
         }
 
-        var token = output.Trim();
-        return exitCode is 0 && token.Length > 0
+        var token = result.StandardOutput.Trim();
+        return result.ExitCode is 0 && token.Length > 0
             ? token
-            : throw new SqlDeploymentException($"az account get-access-token failed (exit code {exitCode}): {error.Trim()} Sign in with az login.");
+            : throw new SqlDeploymentException($"az account get-access-token failed (exit code {result.ExitCode}): {result.StandardError.Trim()} Sign in with az login.");
     }
 }
