@@ -20,15 +20,21 @@ public class ProcessResult
     public string Program { get; }
 
     /// <summary>
-    /// The program's exit code. It is -1 in the exception for a program that had to be stopped and could not be.
+    /// The program's exit code. If the run killed the program, it is 137 on Linux and macOS and -1 on Windows. It is also -1
+    /// if the program had to be stopped and could not be.
     /// </summary>
     public int ExitCode { get; }
 
     /// <summary>
-    /// Whether the program, or something that it had started, had to be stopped and was still running after
-    /// <see cref="ProcessCommand.StopTimeout"/>. It is also <see langword="true"/> after each stop on Windows that could not
-    /// use a job, because nothing then shows whether all of it has ended.
+    /// Whether the program, or something that it had started, may still be running although the run had to stop it. It was
+    /// running after <see cref="ProcessCommand.StopTimeout"/>, or the system refused to stop it. This is also
+    /// <see langword="true"/> if nothing shows whether all of it has ended. That is so on Windows if the run could not use a
+    /// job, and on Linux if this program had too many files open to look.
     /// </summary>
+    /// <remarks>
+    /// On Linux and macOS, a run in the terminal does not see a program whose parent had already ended. Any other run sees one
+    /// unless it has moved to another session and no longer holds the output open.
+    /// </remarks>
     public bool IsStopIncomplete { get; init; }
 
     /// <summary>
@@ -45,7 +51,8 @@ public class ProcessResult
 
     /// <summary>Throws unless the exit code is 0.</summary>
     /// <exception cref="ProcessFailedException">The exit code is not 0. The message has the program, the exit code and what
-    /// the program wrote to standard error. It never has the arguments, which can hold a secret.</exception>
+    /// the program wrote to standard error. The arguments are left out, because they can hold a secret. What the program
+    /// wrote can repeat them, unless <see cref="ProcessCommand.Redact"/> removes them.</exception>
     public void EnsureSuccess()
     {
         if (ExitCode is not 0)

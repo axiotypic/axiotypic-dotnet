@@ -10,8 +10,8 @@ namespace Axiotypic.Processes;
 /// run to stop the program.
 /// </para>
 /// <para>
-/// A run ends when the program has ended and nothing holds its output open. A program that leaves another behind to write
-/// to the same output keeps the run going, until that one ends too or the run is stopped.
+/// Such a run ends when the program has ended and nothing holds its output open. A program that leaves another behind to
+/// write to the same output keeps the run going, until that one ends too or the run is stopped.
 /// </para>
 /// <para>The runner has no state, so any number of runs can go on at the same time.</para>
 /// </remarks>
