@@ -213,13 +213,12 @@ to share the effects, or reuse only the bound scales and factor to share a popul
   *q* columns. Read the scale priors in that order. A single term may eventually span several columns.
   In programmatically generated models, derive the array from `block.Design.Schema.Columns`, matching
   column identities. Check coverage before ordering it. An array alone cannot detect swapped valid priors.
-- **Bayesian.** `GaussianGroupPrior.Correlated(scales, correlation)` copies the sequence of priors. At binding require
-  an unstructured block, at least two columns, exactly *q* positive scalar scale priors and one joint correlation
-  prior. The scale priors are half-normal. Other positive priors, such as a log-normal, are
-  [planned](https://github.com/axiotypic/axiotypic-dotnet/issues/68) and should need no change to the formula. The
-  prior types check their hyperparameters. Binding checks the counts and names before it declares any parameters.
-  Reject a missing correlation prior, a diagonal block or a mismatched count. With one column only the scale is
-  identifiable. Use the single-scale diagonal form.
+- **Bayesian.** `GaussianGroupPrior.Correlated(scales, correlation)` copies the sequence of priors. At binding
+  require an unstructured block, at least two columns, exactly *q* positive scalar scale priors and one joint
+  correlation prior. The scale priors are half-normal. For another positive prior, such as a log-normal, write
+  the [component](#f-component) by hand. The prior types check their hyperparameters. Binding checks the
+  counts and names before it declares any parameters. Reject a missing correlation prior, a diagonal block or
+  a mismatched count. With one column only the scale is identifiable. Use the single-scale diagonal form.
 - **Correlation prior.** `CorrelationPrior.Lkj(double eta)` is a dimension-independent description.
   `ModelScope.CorrelationMatrix(name, order, prior)` creates a `CorrelationExpr` with a symbolic
   `Cholesky` factor. Explicit graph code supplies the order. `GroupEffects` infers it from the block.

@@ -13,6 +13,8 @@ internal static class GammaFunctions
     /// <summary>A continued fraction or a series stops when a further term changes it by less than this.</summary>
     public const double Negligible = 1.0 / (1L << 54);
 
+    private const double LogSqrtTwoPi = 0.91893853320467274;
+
     // From this shape up, Temme's expansion to its tenth order is accurate.
     private const double SmallestExpandedShape = 60.0;
     private const double LargestExpandedEta = 0.8;
@@ -40,6 +42,66 @@ internal static class GammaFunctions
         series = (1.0 / 360.0) - (s * series);
         series = (1.0 / 12.0) - (s * series);
         return sum + (r * series);
+    }
+
+    /// <summary>
+    /// Gets <c>ln Γ(z) - z ln(z) + z</c> for a positive argument. This is the part of the log gamma function that
+    /// stays small for a large argument, so differences of it keep digits that differences of <c>ln Γ</c> lose.
+    /// </summary>
+    public static double LogGammaRemainder(double z)
+    {
+        return StirlingError(z) - (0.5 * Math.Log(z)) + LogSqrtTwoPi;
+    }
+
+    /// <summary>Gets <c>ln Γ(z)</c> for a positive argument, or NaN for any other.</summary>
+    public static double LogGamma(double z)
+    {
+        return z is > 0.0 and < double.PositiveInfinity
+            ? (z * (Math.Log(z) - 1.0)) + LogGammaRemainder(z)
+            : double.NaN;
+    }
+
+    /// <summary>Gets <c>ψ(z)</c>, the derivative of <c>ln Γ(z)</c>, for a positive argument, or NaN for any other.</summary>
+    public static double Digamma(double z)
+    {
+        return z is > 0.0 and < double.PositiveInfinity ? Math.Log(z) - DigammaError(z) : double.NaN;
+    }
+
+    /// <summary>
+    /// Gets <c>ln(z) - ψ(z)</c> for a positive argument. It is positive and falls to zero as the argument grows.
+    /// </summary>
+    public static double DigammaError(double z)
+    {
+        var sum = 0.0;
+
+        // The series needs a large argument. Each step up adds 1 / z - ln(1 + 1 / z), so no terms cancel.
+        for (; z < 12.0; z++)
+        {
+            var step = 1.0 / z;
+            sum += Deviance(step, 1.0 + step);
+        }
+
+        // DLMF 5.11.2, https://dlmf.nist.gov/5.11.E2.
+        var r = 1.0 / z;
+        var s = r * r;
+        var series = 1.0 / 12.0;
+        series = (691.0 / 32_760.0) - (s * series);
+        series = (1.0 / 132.0) - (s * series);
+        series = (1.0 / 240.0) - (s * series);
+        series = (1.0 / 252.0) - (s * series);
+        series = (1.0 / 120.0) - (s * series);
+        series = (1.0 / 12.0) - (s * series);
+        return sum + (r * (0.5 + (r * series)));
+    }
+
+    /// <summary>
+    /// Gets <c>ln(z) - ψ(z) - 1 / z</c> for a positive argument. Near zero the reciprocal is by far the largest part
+    /// of <see cref="DigammaError"/>, so a difference of two errors must handle it separately to keep the rest.
+    /// </summary>
+    public static double DigammaRemainder(double z)
+    {
+        // This is ln(z) - ψ(z + 1). The logarithm of the ratio keeps its digits, but the ratio can overflow near zero.
+        return DigammaError(z + 1.0) - (z < 0.5 ? LogOnePlus(z) - Math.Log(z) : LogOnePlus(1.0 / z));
     }
 
     /// <summary>
@@ -239,7 +301,8 @@ internal static class GammaFunctions
     {
         if (z < 0.5)
         {
-            return ((z + 0.5) * Math.Log((z + 1.0) / z)) - 1.0;
+            // The ratio overflows for the smallest arguments. There z + 1 rounds to one.
+            return ((z + 0.5) * (z < 1e-300 ? -Math.Log(z) : Math.Log((z + 1.0) / z))) - 1.0;
         }
 
         // This is atanh(s) / s - 1, where s is 1 / (2 z + 1).

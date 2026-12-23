@@ -64,6 +64,7 @@ words:
   - axiotypic
   - backpressure
   - baydin
+  - betabinom
   - betancourt
   - bfgs
   - bidi
@@ -211,12 +212,16 @@ words:
   - loadtxt
   - logaddexp
   - logdet
+  - loggamma
+  - lognorm
   - lognormal
   - logpdf
+  - logpmf
   - longley
   - lotka
   - lstsq
   - marquardt
+  - Marsaglia
   - matérn
   - maxclust
   - maxiter
@@ -323,6 +328,7 @@ words:
   - rosen
   - rosenbrock
   - roszman
+  - roundings
   - roundoff
   - royston
   - rtol
@@ -373,6 +379,7 @@ words:
   - tridiagonal
   - tril
   - triu
+  - Tsang
   - ttest
   - tukey
   - uharfbuzz
