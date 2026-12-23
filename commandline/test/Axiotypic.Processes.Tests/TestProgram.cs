@@ -86,8 +86,8 @@ internal sealed class TestDirectory : IDisposable
 
     /// <summary>Waits until some programs have taken the step id-in here, and returns their numbers.</summary>
     /// <remarks>
-    /// Each has closed its file by then. Windows deletes no file that is open, and it can close the files of a program that
-    /// was killed a little after .NET says that the program has ended.
+    /// On Windows, each has closed its file by then. Windows deletes no file that is open, and it can close the files of a
+    /// program that was killed a little after .NET says that the program has ended.
     /// </remarks>
     public async Task<List<int>> WaitForIdsAsync(int count)
     {
@@ -95,7 +95,7 @@ internal sealed class TestDirectory : IDisposable
         while (true)
         {
             var files = Directory.GetFiles(FullName);
-            if (files.Length == count && files.All(IsClosed))
+            if (files.Length == count && files.All(CanBeDeleted))
             {
                 return [.. files.Select(file => int.Parse(Path.GetFileName(file), CultureInfo.InvariantCulture))];
             }
@@ -105,8 +105,15 @@ internal sealed class TestDirectory : IDisposable
         }
     }
 
-    private static bool IsClosed(string file)
+    private static bool CanBeDeleted(string file)
     {
+        // Elsewhere an open file can be deleted. There, .NET creates a file and then locks it, and to open the file in between
+        // would make the program fail.
+        if (!OperatingSystem.IsWindows())
+        {
+            return true;
+        }
+
         try
         {
             using var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None);
