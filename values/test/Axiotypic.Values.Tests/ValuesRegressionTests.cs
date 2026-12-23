@@ -71,6 +71,36 @@ public class ValuesRegressionTests
         Assert.All(errors, error => Assert.Equal(parameterName, (error as ArgumentException)?.ParamName));
     }
 
+#pragma warning disable CS0618 // UriPath is obsolete, and must work until it is removed.
+    [Theory]
+    [InlineData("", "", "", "", "")]
+    [InlineData("a", "", "", "", "a")]
+    [InlineData("", "a", "", "b", "a/b")]
+    [InlineData("a", "", "b", "", "a/b")]
+    [InlineData("a", "b", "", "c", "a/b/c")]
+    [InlineData("a/b", "c", "d/e", "f", "a/b/c/d/e/f")]
+    public void UriPath_Append_skips_empty_parts(string path, string path1, string path2, string path3, string expected)
+    {
+        var start = new UriPath(path);
+
+        Assert.Equal(expected, start.Append(new(path1), new(path2), new(path3)).ToString());
+        Assert.Equal(expected, start.Append(new UriPath(path1), new UriPath(path2)).Append(new UriPath(path3)).ToString());
+        Assert.Equal(expected, start.Append(new UriPath(path1)).Append(new UriPath(path2), new UriPath(path3)).ToString());
+    }
+
+    [Fact]
+    public void UriPath_Append_enforces_the_combined_length_including_separators()
+    {
+        var start = new UriPath(new string('x', UriPath.MaxLength - 7));
+        var one = new UriPath("a");
+        var two = new UriPath("bb");
+
+        Assert.Equal(UriPath.MaxLength, start.Append(two, one, one).Length);
+        Assert.Equal("value", Assert.Throws<ArgumentOutOfRangeException>(() => start.Append(two, two, one)).ParamName);
+        Assert.Equal("value", Assert.Throws<ArgumentOutOfRangeException>(() => start.Append(two, start)).ParamName);
+    }
+#pragma warning restore CS0618
+
     [Fact]
     public void UriAsciiPath_Subpath_RejectsExposedDotSegment()
     {
