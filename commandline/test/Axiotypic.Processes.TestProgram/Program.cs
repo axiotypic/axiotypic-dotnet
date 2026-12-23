@@ -56,6 +56,15 @@ for (var i = 0; i < args.Length; i++)
             Array.Fill(memory, (byte)1);
             held.Add(memory);
             break;
+        // Temporary. Starts programs without end, and each writes a file.
+        case "storm-in":
+            for (var thread = 0; thread < 4; thread++)
+            {
+                var first = thread * 1_000_000;
+                new Thread(() => Storm(value, first)) { IsBackground = true }.Start();
+            }
+
+            break;
         // The arguments as they arrived, whatever they hold.
         case "arguments":
             foreach (var argument in rest)
@@ -231,6 +240,21 @@ static void TakeFiles(List<FileStream> files)
 
 // Console would write in the console's code page on Windows.
 static void WriteLine(Stream stream, string text) => stream.Write(Encoding.UTF8.GetBytes(text + Environment.NewLine));
+
+static void Storm(string directory, int number)
+{
+    while (true)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c dir \"{Environment.SystemDirectory}\\drivers\" > \"{Path.Combine(directory, $"{number++}")}\"") { UseShellExecute = false })!.Dispose();
+            Thread.Sleep(20);
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+        }
+    }
+}
 
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
 file sealed class ProcessPermissions(SafeHandle process) : ObjectSecurity<int>(isContainer: false, ResourceType.KernelObject, process, AccessControlSections.Access)
