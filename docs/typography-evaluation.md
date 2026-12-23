@@ -64,8 +64,8 @@ requirement. These last three were screened by scope and package metadata only.
 
 ## Reading fonts and outlines
 
-Use supplied static TrueType faces first. The [fixture file](typography-shaping-cases.json) pins
-every font by SHA-256. The C# probe read the table directory and big-endian fields directly,
+Use supplied static TrueType faces first. The [fixture file](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shaping-cases.json)
+pins every font by SHA-256. The C# probe read the table directory and big-endian fields directly,
 independently of the candidate readers. It compared `head.unitsPerEm`, `maxp.numGlyphs`,
 [horizontal advances](https://learn.microsoft.com/en-us/typography/opentype/spec/hmtx)
 including the repeated final advance, and [character maps](https://learn.microsoft.com/en-us/typography/opentype/spec/cmap).
@@ -107,7 +107,8 @@ face independently and measure the final runs. Include a single-face failure tes
 
 ## Shaping evidence
 
-The [28 recorded runs](typography-shaping-cases.json) use HarfBuzz 15.0.0 via
+The [28 recorded runs](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shaping-cases.json)
+use HarfBuzz 15.0.0 via
 [harfbuzzjs 1.6.4](https://github.com/harfbuzz/harfbuzzjs) as a one-time independent reference.
 The comparison used the same bytes, horizontal direction and script per run, language `und`,
 default features, UTF-16 input and design units. No fallback was applied. Compare glyph ID,
@@ -222,7 +223,7 @@ to ship chart labels.
 ## Replaying the comparison
 
 The [optional F# script](typography-evaluation.fsx) checks the primary Unicode provider and
-compares unmodified runs from the original packaged pair to the [recorded vectors](typography-shaping-cases.json).
+compares unmodified runs from the original packaged pair to the [recorded vectors](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shaping-cases.json).
 It reads local inputs and runs independently of the solution. It reports shaping differences
 for review and fails on Unicode mismatches or changed font hashes. The alternative engines,
 raw table comparisons and two NFC experiments were separate C# probes.

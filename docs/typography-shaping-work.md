@@ -6,11 +6,11 @@ engine. All positions and widths below are in design units of the named font.
 
 ## Baseline
 
-* **Selection.** The [50 run-level feature and language cases](typography-hybrid/cases.json)
+* **Selection.** The [50 run-level feature and language cases](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/feature-cases.json)
   passed in both versions of the hybrid prototype. Keep them as positive regression tests.
   The same nine rejection checks, 5,000 warm-cache comparisons and F# smoke client passed.
-* **Difficult input.** The [earlier vectors](typography-shaping-cases.json) supply 26 default
-  runs for each of Noto Sans and DejaVu Sans, plus four for Noto Sans Arabic. Raw comparison
+* **Difficult input.** The [earlier vectors](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shaping-cases.json)
+  supply 26 default runs for each of Noto Sans and DejaVu Sans, plus four for Noto Sans Arabic. Raw comparison
   matched 14, 16 and 3 respectively. These 56 cases overlap other suites. Never add the
   totals together as a coverage figure.
 * **Diagnostic experiment.** With the Unicode 18 variant, apply NFC separately to each
@@ -148,19 +148,21 @@ Script support is a separate qualification from language selection.
 ### The reference generator
 
 The recorded runs were first produced with HarfBuzz 15.0.0 through harfbuzzjs 1.6.4, by a
-script that was never committed. The [generator](typography-reference/shape.py) replaces it.
-It pins the same HarfBuzz 15.0.0 through `uharfbuzz` 0.57.0 in a locked uv project, checks each
-font's hash and compares or rewrites the glyph arrays of both case files.
+script that was never committed. The [generator](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shape.py)
+replaces it. It pins the same HarfBuzz 15.0.0 through `uharfbuzz` 0.57.0 in a locked uv project, checks each
+font's hash and compares or rewrites the glyph arrays of both case files. It also records the
+advance and a digest of the outline of every glyph.
 
 ```shell
-cd docs/typography-reference
-uv run --locked shape.py ../../obj/typography-evaluation/data
-uv run --locked shape.py ../../obj/typography-evaluation/data --write
+cd typography/test/Axiotypic.Typography.Tests/ReferenceValues
+uv run --locked shape.py
+uv run --locked shape.py --write
 ```
 
-The first form exits with an error on any difference and prints both rows. The second rewrites
-only the glyph arrays and leaves the authored inputs as they are. The pinned fonts are outside the
-repository.
+The first form exits with an error on any difference and prints it. The second rewrites only the
+recorded values and leaves the authored inputs as they are. The
+[guide](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/README.md) describes the files, and the
+[test fonts](../typography/test/Axiotypic.Typography.Tests/Fonts/README.md) are beside them.
 
 On 22 December 2026 the first form ran against the pinned fonts on Linux x64 and reported **no
 differences in all 114 recorded runs**, 64 in the shaping cases and 50 in the selection cases. The two

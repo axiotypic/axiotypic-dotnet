@@ -1,0 +1,52 @@
+{
+  "fonts": [
+    {
+      "file": "DejaVuSans.ttf",
+      "version": "2.35",
+      "glyphs": 6241,
+      "sha256": "3FDF69CABF06049EA70A00B5919340E2CE1E6D02B0CC3C4B44FB6801BD1E0D22",
+      "license": "LICENSE-DejaVu.txt",
+      "source": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/lib/matplotlib/mpl-data/fonts/ttf/DejaVuSans.ttf"
+    },
+    {
+      "file": "Inter-Regular.ttf",
+      "version": "4.001",
+      "glyphs": 2937,
+      "sha256": "40D692FCE188E4471E2B3CBA937BE967878F631AD3EBBBDCD587687C7EBE0C82",
+      "license": "LICENSE-Inter.txt",
+      "source": "https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip"
+    },
+    {
+      "file": "NotoSans-Regular.ttf",
+      "version": "2.008",
+      "glyphs": 3748,
+      "sha256": "B85C38ECEA8A7CFB39C24E395A4007474FA5A4FC864F6EE33309EB4948D232D5",
+      "license": "LICENSE-Noto.txt",
+      "source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSans/NotoSans-Regular.ttf"
+    },
+    {
+      "file": "NotoSansArabic-Regular.ttf",
+      "version": "2.009",
+      "glyphs": 1661,
+      "sha256": "CEEA25B464A656DC3B26849BAB9356740401AF62AEDF1BFA8B7F0D9B75925B1B",
+      "license": "LICENSE-Noto.txt",
+      "source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSansArabic/NotoSansArabic-Regular.ttf"
+    },
+    {
+      "file": "NotoSansDevanagari-Regular.ttf",
+      "version": "2.002",
+      "glyphs": 954,
+      "sha256": "385E78E6359A9D88A0F243D53B1209D7548361BA2194E2B9EC779BCAA7E8949D",
+      "license": "LICENSE-Noto.txt",
+      "source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSansDevanagari/NotoSansDevanagari-Regular.ttf"
+    },
+    {
+      "file": "NotoSansHebrew-Regular.ttf",
+      "version": "3.000",
+      "glyphs": 149,
+      "sha256": "A7FA16FFFB27BEDB060A0866267C29E9859AEB9C21CC33F5B3AAF6EB062ECA85",
+      "license": "LICENSE-Noto.txt",
+      "source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSansHebrew/NotoSansHebrew-Regular.ttf"
+    }
+  ]
+}
