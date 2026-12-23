@@ -27,20 +27,8 @@ public sealed class SeriesValueJsonConverter : JsonConverter<SeriesValue>
         SeriesJsonCodec? codec = null;
         SeriesValue? value = null;
 
-        while (SeriesValuesJsonReader.ReadSkippingComments(ref reader))
+        while (SeriesValuesJsonReader.TryReadPropertyName(ref reader, out var property))
         {
-            if (reader.TokenType == JsonTokenType.EndObject)
-            {
-                return value ?? throw new JsonException("Data type and value must be specified");
-            }
-
-            if (reader.TokenType != JsonTokenType.PropertyName)
-            {
-                throw new JsonException("Expected property name");
-            }
-
-            var property = reader.GetSchemaName();
-
             if (property == NumericsPropertyNames.DataType)
             {
                 if (codec is not null)
@@ -64,7 +52,7 @@ public sealed class SeriesValueJsonConverter : JsonConverter<SeriesValue>
 
                 if (!SeriesValuesJsonReader.ReadSkippingComments(ref reader))
                 {
-                    break;
+                    throw new JsonException("Expected end of object");
                 }
 
                 value = codec.ReadValue(ref reader);
@@ -75,7 +63,7 @@ public sealed class SeriesValueJsonConverter : JsonConverter<SeriesValue>
             }
         }
 
-        throw new JsonException("Expected end of object");
+        return value ?? throw new JsonException("Data type and value must be specified");
     }
 
     /// <inheritdoc/>

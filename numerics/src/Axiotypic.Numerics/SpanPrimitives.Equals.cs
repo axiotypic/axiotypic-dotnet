@@ -7,7 +7,7 @@ using System.Numerics;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Span kernels that the BCL does not provide: descriptive statistics with stated tie-breaking, divisor
+/// Span kernels that .NET does not provide: descriptive statistics with stated tie-breaking, divisor
 /// and result-type rules, checked sums, and element-wise equality by operator. A result goes to a
 /// caller's span or comes back as a scalar. For element-wise math over spans, call
 /// <see cref="System.Numerics.Tensors.TensorPrimitives"/> directly.
@@ -18,7 +18,7 @@ namespace Axiotypic.Numerics;
 /// </remarks>
 public static partial class SpanPrimitives
 {
-    /// <summary>Reserved — call the typed <c>Equals</c> overloads instead.</summary>
+    /// <summary>Reserved. Call the typed <c>Equals</c> overloads instead.</summary>
     [Obsolete("Not supported", error: true)]
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static new bool Equals(object? a, object? b)
@@ -43,12 +43,7 @@ public static partial class SpanPrimitives
         where T : IEqualityOperators<T, T, bool>
     {
         NumericsArgumentException.ThrowIfNot(x.Length == y.Length && y.Length == destination.Length);
-        if (ComparisonKernels.TryCompare<T, ComparisonKernels.Equal>(x, y, destination))
-        {
-            return;
-        }
-
-        for (var i = 0; i < x.Length; i++)
+        for (var i = ComparisonKernels.Compare<T, ComparisonKernels.Equal>(x, y, destination); i < x.Length; i++)
         {
             destination[i] = x[i] == y[i];
         }
@@ -70,12 +65,7 @@ public static partial class SpanPrimitives
     {
         NumericsArgumentException.ThrowIfNot(x.Length == destination.Length);
         var scalar = y;
-        if (ComparisonKernels.TryCompare<T, ComparisonKernels.Equal>(x, scalar, destination))
-        {
-            return;
-        }
-
-        for (var i = 0; i < x.Length; i++)
+        for (var i = ComparisonKernels.Compare<T, ComparisonKernels.Equal>(x, scalar, destination); i < x.Length; i++)
         {
             destination[i] = x[i] == scalar;
         }
@@ -94,20 +84,7 @@ public static partial class SpanPrimitives
         where T : IEqualityOperators<T, T, bool>
     {
         NumericsArgumentException.ThrowIfNot(x.Length == y.Length);
-        if (ComparisonKernels.TryEqual(x, y, all: true, out var result))
-        {
-            return result;
-        }
-
-        for (var i = 0; i < x.Length; i++)
-        {
-            if (!(x[i] == y[i]))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return ComparisonKernels.EqualsAllOrAny(x, y, all: true);
     }
 
     /// <summary>
@@ -121,21 +98,7 @@ public static partial class SpanPrimitives
     public static bool EqualsAll<T>(scoped in ReadOnlySpan<T> x, in T y)
         where T : IEqualityOperators<T, T, bool>
     {
-        var scalar = y;
-        if (ComparisonKernels.TryEqual(x, scalar, all: true, out var result))
-        {
-            return result;
-        }
-
-        for (var i = 0; i < x.Length; i++)
-        {
-            if (!(x[i] == scalar))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return ComparisonKernels.EqualsAllOrAny(x, y, all: true);
     }
 
     /// <summary>
@@ -150,20 +113,7 @@ public static partial class SpanPrimitives
         where T : IEqualityOperators<T, T, bool>
     {
         NumericsArgumentException.ThrowIfNot(x.Length == y.Length);
-        if (ComparisonKernels.TryEqual(x, y, all: false, out var result))
-        {
-            return result;
-        }
-
-        for (var i = 0; i < x.Length; i++)
-        {
-            if (x[i] == y[i])
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return ComparisonKernels.EqualsAllOrAny(x, y, all: false);
     }
 
     /// <summary>
@@ -177,20 +127,6 @@ public static partial class SpanPrimitives
     public static bool EqualsAny<T>(scoped in ReadOnlySpan<T> x, in T y)
         where T : IEqualityOperators<T, T, bool>
     {
-        var scalar = y;
-        if (ComparisonKernels.TryEqual(x, scalar, all: false, out var result))
-        {
-            return result;
-        }
-
-        for (var i = 0; i < x.Length; i++)
-        {
-            if (x[i] == scalar)
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return ComparisonKernels.EqualsAllOrAny(x, y, all: false);
     }
 }

@@ -113,7 +113,7 @@ public class SelectionTests
         {
             foreach (var (name, sample) in Samples(length))
             {
-                // Several quantiles come from sorted values.
+                // This many quantiles come from sorted values.
                 var values = sample.Select(value => value / 3.0).ToArray();
                 SpanPrimitives.Quantiles(values, probabilities, together, method);
 
@@ -123,6 +123,22 @@ public class SelectionTests
                     Assert.True(together[i] == alone,
                         $"{name}, {length}, {probabilities[i]}: {alone}, not {together[i]}");
                 }
+
+                // These come from selections, one after another, that start where the last one ended.
+                foreach (var few in new[] { probabilities[..4], probabilities[3..7], probabilities[6..], [0.2, 0.2, 0.2001] })
+                {
+                    var selected = new double[few.Length];
+                    SpanPrimitives.Quantiles(values, few, selected, method);
+                    Assert.Equal(few.Select(p => SpanPrimitives.Quantile(values, p, method)), selected);
+                }
+
+                // The order of the probabilities does not matter.
+                var descending = new double[3];
+                SpanPrimitives.Quantiles(values, [0.75, 0.5, 0.25], descending, method);
+                var summary = SpanPrimitives.Describe<double>(values, method);
+                Assert.Equal([summary.UpperQuartile, summary.Median, summary.LowerQuartile], descending);
+                Assert.Equal(values.Min(), summary.Minimum);
+                Assert.Equal(values.Max(), summary.Maximum);
             }
         }
     }

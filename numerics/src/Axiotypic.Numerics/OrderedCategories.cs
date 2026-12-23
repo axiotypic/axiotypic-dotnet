@@ -20,10 +20,6 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>, I
     private readonly OrderedDictionary<T, byte> _positions;
 #pragma warning restore CS8714
 
-    public OrderedCategories() : this(0)
-    {
-    }
-
     internal OrderedCategories(int capacity, IEqualityComparer<T>? comparer = null)
     {
         _positions = new(capacity, comparer);

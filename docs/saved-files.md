@@ -240,7 +240,7 @@ defaults also loads with them.
 | Limit | Default | Based on |
 | --- | --- | --- |
 | Whole file | 1 GiB | 4 chains of 1,000 draws for about 33,500 values, at 8 bytes each |
-| Manifest | 16 MiB | About 430,000 keys of 36 characters, the length of a UUID. The parser needs more memory than the text: a trial with the worst case took 192 MiB. |
+| Manifest | 16 MiB | About 430,000 keys of 36 characters, the length of a UUID. The parser needs more memory than the text: in a trial, 16 MiB of empty JSON arrays took 368 MiB. |
 | Header | 2 MiB | 4,096 arrays with the longest names and shapes need about 1.4 MiB |
 | Nesting in the manifest | 16 levels | The deepest planned file is a pipeline that embeds a varying block, at 11 levels |
 | Arrays in a file | 4,096, with the manifest and the checksum | About 1,000 model variables with four arrays each |
@@ -267,7 +267,8 @@ size, a shift or a number of steps, such as an exponent.
 
 ## Errors
 
-- **Saving** something unsupported throws `NotSupportedException`.
+- **Saving** something unsupported throws `NotSupportedException`. A caller that replaces a file saves to a new file and
+  then moves it over the old one, because `File.Create` empties the old file before `Save` can fail.
 - **Loading** a bad file throws `FormatException`. Both messages start with a fixed word, as in the catalog format. The
   table below lists the words.
 - **Using** an operation that needs the training data after a reload throws `InvalidOperationException`. Its message

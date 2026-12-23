@@ -35,13 +35,12 @@ old symmetric matrix. It reads only the selected triangle of the old values
 (lower by default) and writes both triangles with identical off-diagonal entries.
 For general AᵀB use `Matrix.Multiply(a, b, c, 1, 0, transposeLeft: true)`.
 
-Products use the input floating-point precision. The tests cover `float` and
-`double`. Ordinary IEEE arithmetic applies, including propagation of nonfinite
-values and possible overflow before scaling. An empty inner dimension or α = 0
-skips the product. A zero β ignores the previous output, including any NaNs.
-An output element must be distinct from every other output and all input
-elements. Padding can share storage. Vectorization and the order of summation
-can change the last digits.
+Products use the input floating-point precision. Ordinary IEEE arithmetic
+applies, including propagation of nonfinite values and possible overflow before
+scaling. An empty inner dimension or α = 0 skips the product. A zero β ignores
+the previous output, including any NaNs. An output element must be distinct from
+every other output and all input elements. Padding can share storage.
+Vectorization and the order of summation can change the last digits.
 
 ## Multiple right-hand sides
 
@@ -204,6 +203,9 @@ different orthonormal bases for the same space.
 reported by `HasZeroPivot`. Its solve requires a square matrix with no zero pivot. Cholesky
 rejects a nonpositive pivot. Standalone triangular solves ignore the unselected triangle and
 any implicit unit diagonal.
+
+LU does not scale the rows. If the entries of a column differ by a factor near 2¹⁰²² or more, a
+multiplier can underflow. L then loses precision, and a nonsingular matrix can have a zero pivot.
 
 For Cholesky, `GetLDiagonal(i)` reads one diagonal entry directly. Like `LogDeterminant()`
 and the [batched solves](#multiple-right-hand-sides), it avoids a copy of L. A normal input

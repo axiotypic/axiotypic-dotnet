@@ -607,15 +607,41 @@ public class CoverageDataSeriesValueTests
     [Fact]
     public void EqualsDouble_ComparesFloat64Bitwise()
     {
-        Assert.True(SeriesValue.FromFloat64(double.NaN).Equals(double.NaN));
-        Assert.True(SeriesValue.FromFloat64(0.0).Equals(0.0));
-        Assert.False(SeriesValue.FromFloat64(0.0).Equals(-0.0));
-        Assert.False(SeriesValue.FromFloat64(1.5).Equals(2.5));
+        Assert.True(EqualsDouble(SeriesValue.FromFloat64(double.NaN), double.NaN));
+        Assert.True(EqualsDouble(SeriesValue.FromFloat64(0.0), 0.0));
+        Assert.False(EqualsDouble(SeriesValue.FromFloat64(0.0), -0.0));
+        Assert.False(EqualsDouble(SeriesValue.FromFloat64(1.5), 2.5));
 
         // Only Float64 values compare equal to a double.
-        Assert.False(SeriesValue.FromFloat32(1.5f).Equals(1.5));
-        Assert.False(SeriesValue.FromNaFloat64(1.5).Equals(1.5));
-        Assert.False(SeriesValue.FromInt64(0).Equals(0.0));
+        Assert.False(EqualsDouble(SeriesValue.FromFloat32(1.5f), 1.5));
+        Assert.False(EqualsDouble(SeriesValue.FromNaFloat64(1.5), 1.5));
+        Assert.False(EqualsDouble(SeriesValue.FromInt64(0), 0.0));
+
+        // A direct call converts the number to a SeriesValue instead, so call the interface.
+        static bool EqualsDouble<T>(T value, double number)
+            where T : IEquatable<double>
+        {
+            var result = value.Equals(number);
+            Assert.Equal(result, ((SeriesValue)(object)value!).Equals(number));
+            return result;
+        }
+    }
+
+    [Fact]
+    public void Equals_WithANumber_AgreesWithTheEqualityOperator()
+    {
+        Assert.True(((SeriesValue)1).Equals(1));
+        Assert.True(((SeriesValue)1L).Equals(1L));
+        Assert.True(((SeriesValue)1UL).Equals(1UL));
+        Assert.True(((SeriesValue)(byte)1).Equals((byte)1));
+        Assert.True(((SeriesValue)1.5f).Equals(1.5f));
+        Assert.True(((SeriesValue)'a').Equals('a'));
+        Assert.True(((SeriesValue)new NaFloat<double>(1.5)).Equals(new NaFloat<double>(1.5)));
+
+        // The kinds differ, although each number converts to an equal double.
+        Assert.False(((SeriesValue)5.0).Equals(5));
+        Assert.False(SeriesValue.FromFloat64(9007199254740992.0).Equals(9007199254740993L));
+        Assert.False(((SeriesValue)5.0) == 5);
     }
 
     [Fact]

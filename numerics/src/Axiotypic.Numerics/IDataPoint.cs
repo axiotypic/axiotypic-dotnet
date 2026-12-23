@@ -5,10 +5,7 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-/// <summary>
-/// A point in two-dimensional space, parameterized by the numeric type
-/// of its coordinates.
-/// </summary>
+/// <summary>The X and Y coordinates of a point.</summary>
 /// <typeparam name="T">The numeric type used for both coordinates.</typeparam>
 public interface IDataPoint<T>
     where T : INumber<T>
@@ -20,8 +17,7 @@ public interface IDataPoint<T>
     T Y { get; }
 
     /// <summary>
-    /// Deconstructs the data point into its two coordinates. Convenient for
-    /// pattern matching and tuple destructuring (<c>var (x, y) = point</c>).
+    /// Deconstructs the data point into its X and Y coordinates, as in <c>var (x, y) = point</c>.
     /// </summary>
     /// <param name="x">Receives the X coordinate.</param>
     /// <param name="y">Receives the Y coordinate.</param>

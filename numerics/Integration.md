@@ -49,9 +49,11 @@ Decreasing coordinates give signed areas in the direction of traversal.
 
 Cumulative methods can return an array or write into a separate destination span
 with at least as many elements as the input. They leave any extra elements untouched.
-A NaN propagates into areas that use it and into subsequent totals. The sampled
-rules use compensated summation. They cannot estimate variation between the supplied
-points without additional assumptions.
+A NaN propagates into areas that use it and into subsequent totals. A lone infinite
+sample makes the trapezoid areas that use it infinite, or NaN if one has no width. The
+Simpson methods can give NaN for it at any width, because they subtract samples. The
+sampled rules use compensated summation. They cannot estimate variation between the
+supplied points without additional assumptions.
 
 ## Fixed evaluation grids
 

@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+
 namespace Axiotypic.Numerics;
 
 public sealed class SavitzkyGolayTests
@@ -90,6 +92,39 @@ public sealed class SavitzkyGolayTests
             Assert.Equal(-6, inPlace[i], 2e-9);
         }
     }
+
+    [Theory]
+    [InlineData(101, 20, 0, 50)]
+    [InlineData(101, 20, 1, 50)]
+    [InlineData(101, 30, 0, 50)]
+    [InlineData(101, 30, 0, 0)]
+    [InlineData(101, 30, 1, 100)]
+    [InlineData(100, 30, 1, 3)]
+    public void HighDegreeWeightsAgreeWithExactArithmetic(int window, int degree, int derivative, int position)
+    {
+        var expected = ExactWeights(window, degree, derivative, position);
+        var actual = SavitzkyGolay.Create(window, degree, derivative).GetCoefficients(position);
+        var tolerance = 1e-14 * expected.Max(Math.Abs);
+        for (var i = 0; i < window; i++)
+        {
+            Assert.Equal(expected[i], actual[i], tolerance);
+        }
+    }
+
+    [Fact]
+    public void AHighDegreeFilterReproducesAPolynomialOfThatDegree()
+    {
+        var values = Enumerable.Range(0, 300).Select(i => Math.Cos(30 * Math.Acos((i - 149.5) / 149.5))).ToArray();
+        var actual = SavitzkyGolay.Create(101, 30).Filter(values);
+        for (var i = 0; i < values.Length; i++)
+        {
+            Assert.Equal(values[i], actual[i], 1e-12);
+        }
+    }
+
+    [Fact]
+    public void ADegreeTooHighForDoublePrecisionIsRejected() =>
+        Assert.Throws<InvalidOperationException>(() => SavitzkyGolay.Create(100, 98));
 
     [Fact]
     public void ConstantsArePreservedAcrossExtremeScales()
@@ -248,6 +283,29 @@ public sealed class SavitzkyGolayTests
         Assert.Equal(1, filter.Filter(samples)[filter.WindowLength / 2] / expected, 1e-13);
     }
 
+    // The samples have similar magnitudes, so the filter measures them from a local origin.
+    [Theory]
+    [InlineData(1e-249, 30)]
+    [InlineData(1e-240, 30)]
+    [InlineData(1e-245, 29)]
+    public void TinySamplesOfSimilarSizeKeepTheirDigitsWithTinyWeights(double magnitude, int derivative)
+    {
+        var filter = SavitzkyGolay.Create(20_001, 30, derivative, delta: Math.ScaleB(1, -20));
+        var random = new Pcg64Dxsm(31);
+        var samples = new double[filter.WindowLength];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            samples[i] = magnitude * (1 + random.NextDouble());
+        }
+
+        // Multiplying every sample by a power of two scales each result by the same factor.
+        var scaled = filter.Filter(samples.Select(value => Math.ScaleB(value, 700)).ToArray());
+        var actual = filter.Filter(samples);
+        Assert.NotEqual(0, scaled[0]);
+        Assert.Equal(1, actual[0] / Math.ScaleB(scaled[0], -700), 1e-12);
+        Assert.Equal(1, actual[filter.WindowLength / 2] / Math.ScaleB(scaled[filter.WindowLength / 2], -700), 1e-12);
+    }
+
     [Fact]
     public void DegreeZeroPreservesTheMeanAfterCancellation()
     {
@@ -400,5 +458,39 @@ public sealed class SavitzkyGolayTests
             values[position] = bad;
             Assert.Throws<NumericsArgumentException>("values", () => filter.Filter(values));
         }
+    }
+
+    // Discrete Chebyshev polynomials take whole-number values at the samples and are orthogonal over the window:
+    // (k + 1) t_(k+1) = (2k + 1) (2x - n + 1) t_k - k (n^2 - k^2) t_(k-1).
+    // The slopes and the quotients keep 600 bits after the binary point.
+    private static double[] ExactWeights(int window, int degree, int derivative, int position)
+    {
+        const int Bits = 600;
+        var values = new BigInteger[window];
+        var previous = new BigInteger[window];
+        Array.Fill(values, BigInteger.One);
+        BigInteger slope = 0, previousSlope = 0;
+        var sums = new BigInteger[window];
+        for (var k = 0; k <= degree; k++)
+        {
+            var norm = values.Aggregate(BigInteger.Zero, (sum, value) => sum + value * value);
+            var factor = derivative == 0 ? values[position] << Bits : slope;
+            for (var i = 0; i < window; i++)
+            {
+                sums[i] += values[i] * factor / norm;
+            }
+
+            var back = k * ((BigInteger)window * window - k * k);
+            var nextSlope = ((2 * k + 1) * ((values[position] << (Bits + 1)) + (2 * position - window + 1) * slope)
+                - back * previousSlope) / (k + 1);
+            (previousSlope, slope) = (slope, nextSlope);
+            for (var i = 0; i < window; i++)
+            {
+                var next = ((2 * k + 1) * (2 * i - window + 1) * values[i] - back * previous[i]) / (k + 1);
+                (previous[i], values[i]) = (values[i], next);
+            }
+        }
+
+        return sums.Select(sum => new ExactFraction(sum, BigInteger.One << Bits).ToDouble()).ToArray();
     }
 }

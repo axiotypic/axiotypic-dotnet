@@ -10,8 +10,8 @@ namespace Axiotypic.Numerics;
 /// </summary>
 /// <remarks>
 /// The standard deviation, skewness and kurtosis are the sample forms. Each is NaN when the sample is too small
-/// for it: below two, three and four values. If a value of the sample is missing, every statistic except
-/// <see cref="Count"/> is NaN.
+/// for it: below two, three and four values. All three are NaN when a value is infinite, and the skewness and kurtosis
+/// also when every value is the same. If a value is missing, every statistic except <see cref="Count"/> is NaN.
 /// </remarks>
 /// <typeparam name="T">The type of the statistics.</typeparam>
 public readonly record struct DescriptiveStatistics<T>

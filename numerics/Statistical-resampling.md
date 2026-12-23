@@ -21,7 +21,7 @@ var medians = Bootstrap.Replicates(
 
 Each replicate draws as many observations as the original nonempty sample, independently and
 uniformly with replacement. Use independent observations as the units of resampling. For paired
-data, a single observation can be a pair. `Bootstrap.Mean` is still available for just the means.
+data, a single observation can be a pair. `Bootstrap.Mean` returns just the means.
 `Replicates` returns a new array in draw order. Zero iterations return an empty array.
 
 `ConfidenceInterval` requires at least two replicates. It reports the original statistic, the sample
@@ -61,7 +61,7 @@ var medianInterval = Bootstrap.ConfidenceIntervalFromReplicates(SpanPrimitives.M
 ```
 
 Supply at least two replicates. For BCa also supply `jackknife` with one delete-one estimate per
-observation, at least two in total. Input order is preserved. A nonfinite bootstrap replicate gives
+observation, at least two in total. Input order is preserved. A nonfinite estimate or replicate gives
 NaN limits and standard error. A nonfinite delete-one estimate invalidates only the BCa limits.
 [Pairs bootstrap intervals](src/Axiotypic.Numerics.Regression/README.md#pairs-bootstrap-intervals)
 use this API for each coefficient or contrast.

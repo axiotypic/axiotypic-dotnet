@@ -42,7 +42,7 @@ public static class PermutationTest
 
         var length = checked(x.Length + y.Length);
         var counts = new TailCounts(statistic(x, y));
-        using var buffer = new ResampleBuffer<T>(length);
+        using var buffer = new PooledBuffer<T>(length);
         var pooled = buffer.Values;
         var first = pooled[..x.Length];
         var second = pooled[x.Length..];
@@ -51,7 +51,7 @@ public static class PermutationTest
         if (exact)
         {
             // Select positions for the first group, leaving the complement for the second.
-            using var selection = new ResampleBuffer<int>(x.Length);
+            using var selection = new PooledBuffer<int>(x.Length);
             var positions = selection.Values;
             for (var i = 0; i < positions.Length; i++)
             {
@@ -147,8 +147,8 @@ public static class PermutationTest
         var exact = x.Length < 31 && (1 << x.Length) <= iterations;
         var permutations = exact ? 1 << x.Length : iterations;
         var counts = new TailCounts(statistic(x, y));
-        using var first = new ResampleBuffer<T>(x.Length);
-        using var second = new ResampleBuffer<T>(y.Length);
+        using var first = new PooledBuffer<T>(x.Length);
+        using var second = new PooledBuffer<T>(y.Length);
         var a = first.Values;
         var b = second.Values;
         for (var i = 0; i < permutations; i++)
@@ -217,12 +217,12 @@ public static class PermutationTest
     {
         Validate(x, y, statistic, iterations, rng, alternative, paired: true);
         var counts = new TailCounts(statistic(x, y));
-        using var buffer = new ResampleBuffer<T>(y.Length);
+        using var buffer = new PooledBuffer<T>(y.Length);
         var shuffled = buffer.Values;
         var exact = CanEnumeratePairings(y.Length, iterations);
         if (exact)
         {
-            using var indices = new ResampleBuffer<int>(y.Length);
+            using var indices = new PooledBuffer<int>(y.Length);
             var order = indices.Values;
             for (var i = 0; i < order.Length; i++)
             {
@@ -292,7 +292,7 @@ public static class PermutationTest
         ArgumentNullException.ThrowIfNull(statistic);
         ArgumentNullException.ThrowIfNull(rng);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(iterations);
-        TTest.Validate(alternative);
+        StudentTInference.Validate(alternative);
         EmptySequenceException.ThrowIfEmpty(x);
         EmptySequenceException.ThrowIfEmpty(y);
         if (paired && x.Length != y.Length)

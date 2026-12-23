@@ -5,7 +5,9 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-/// <summary>Exact products and differences of finite doubles in units of double.Epsilon.</summary>
+/// <summary>
+/// Exact sums of finite doubles, and conversion to and from whole multiples of <see cref="double.Epsilon"/>.
+/// </summary>
 internal static class ExactDouble
 {
     internal const int SubnormalExponent = -1074;
@@ -24,9 +26,10 @@ internal static class ExactDouble
             if (!_units.HasValue)
             {
                 var sum = _sum + value;
-                var error = Roundoff(_sum, value, sum);
+                var error = FloatingPointSummation<double>.RoundingError(_sum, value, sum);
                 var correction = _correction + error;
-                if (double.IsFinite(sum) && Roundoff(_correction, error, correction) == 0)
+                if (double.IsFinite(sum)
+                    && FloatingPointSummation<double>.RoundingError(_correction, error, correction) == 0)
                 {
                     _sum = sum;
                     _correction = correction;
@@ -37,9 +40,6 @@ internal static class ExactDouble
             }
 
             _units += InSubnormalUnits(value);
-
-            static double Roundoff(double a, double b, double sum) =>
-                Math.Abs(a) >= Math.Abs(b) ? (a - sum) + b : (b - sum) + a;
         }
 
         public readonly double Scale(int numerator, int denominator)

@@ -30,7 +30,7 @@ namespace Axiotypic.Numerics;
 /// shows through the view.
 /// </para>
 /// <para>
-/// One made from a span or a collection expression, or read from JSON, has an array of its own
+/// One made from a span, a tensor, a collection expression or a scalar, or read from JSON, has an array of its own
 /// that nothing else can reach, so its values never change. <see cref="ToSeries"/> copies the
 /// values into a new, writable series.
 /// </para>
@@ -197,7 +197,7 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
         return obj switch
         {
             ReadOnlySeries<T> ros => Equals(ros),
-            Series<T> series => Equals((IReadOnlySeries<T>)series),
+            Series<T> series => Equals(series),
             _ => false,
         };
     }
@@ -224,6 +224,14 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
     }
 
     /// <summary>Returns <see langword="true"/> when <paramref name="other"/>'s name and elements match this series.</summary>
+    public bool Equals(Series<T>? other)
+    {
+        // Without this overload the compiler would convert the argument to a read-only series, which makes null an
+        // empty series and checks every category again.
+        return other is not null && Name == other.Name && Equals(other.AsReadOnlySpan());
+    }
+
+    /// <summary>Returns <see langword="true"/> when <paramref name="other"/>'s name and elements match this series.</summary>
     public bool Equals(IReadOnlySeries<T>? other)
     {
         return other is not null && Name == other.Name && Equals(other.AsReadOnlySpan());
@@ -236,9 +244,7 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
     }
 
     /// <summary>
-    /// Returns a struct enumerator over the series' elements. <c>foreach</c> binds
-    /// to this overload via duck-typing, avoiding the per-iteration allocation of
-    /// an interface-based enumerator.
+    /// Returns a struct enumerator over the elements. <c>foreach</c> uses this method, so a loop allocates no enumerator.
     /// </summary>
     public ReadOnlyMemoryEnumerator<T> GetEnumerator()
     {
@@ -277,11 +283,8 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
     /// <param name="categories">The read-only category set to attach. Pass
     /// <see langword="null"/> to remove categorical constraints.</param>
     /// <remarks>
-    /// The supplied <paramref name="categories"/> is retained by reference by the
-    /// returned series; external mutation of the set is visible to the returned
-    /// series, and to this series only if it already references the same instance.
-    /// Elements of the series are validated against <paramref name="categories"/> at
-    /// construction time; subsequent mutations of the set are not re-validated.
+    /// The returned series keeps a reference to <paramref name="categories"/>. It checks every element against the set
+    /// once, and does not check again if the set changes later.
     /// </remarks>
     public ReadOnlySeries<T> WithCategories(ReadOnlyCategorySet<T>? categories)
     {
@@ -295,11 +298,7 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
     /// </summary>
     /// <param name="valueLabels">The read-only value-label collection to attach. Pass
     /// <see langword="null"/> to clear.</param>
-    /// <remarks>
-    /// The supplied <paramref name="valueLabels"/> is retained by reference by the
-    /// returned series; external mutation of the collection is visible to the returned
-    /// series and to any other series that shares the same collection instance.
-    /// </remarks>
+    /// <remarks>The returned series shares <paramref name="valueLabels"/>, which cannot change.</remarks>
     /// <exception cref="NumericsArgumentException">The series is categorical and holds an element that is not in its category set.</exception>
     public ReadOnlySeries<T> WithValueLabels(ReadOnlyValueLabelCollection<T>? valueLabels)
     {
@@ -346,6 +345,8 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
     /// source (matching <see cref="Slice(int, int)"/>). When <see langword="true"/>,
     /// the slice receives deep copies.
     /// </param>
+    /// <exception cref="NumericsArgumentException"><paramref name="copy"/> is <see langword="true"/>, and the series is
+    /// categorical and holds an element that is not in its category set.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ReadOnlySeries<T> Slice(int start, int length, bool copy)
     {
@@ -370,8 +371,8 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
     }
 
     /// <summary>
-    /// Returns <see langword="true"/> when both operands are <see langword="null"/>,
-    /// or when both are non-null and equal by value (sequence equality).
+    /// Returns <see langword="true"/> when both operands are <see langword="null"/>, or when neither is and their names
+    /// and elements match.
     /// </summary>
     public static bool operator ==(ReadOnlySeries<T>? left, ReadOnlySeries<T>? right)
     {
@@ -384,9 +385,34 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
         return !(left == right);
     }
 
+    /// <inheritdoc cref="op_Equality(ReadOnlySeries{T}?, ReadOnlySeries{T}?)"/>
+    public static bool operator ==(ReadOnlySeries<T>? left, Series<T>? right)
+    {
+        return left is null ? right is null : left.Equals(right);
+    }
+
+    /// <summary>Negation of <see cref="op_Equality(ReadOnlySeries{T}?, Series{T}?)"/>.</summary>
+    public static bool operator !=(ReadOnlySeries<T>? left, Series<T>? right)
+    {
+        return !(left == right);
+    }
+
+    /// <inheritdoc cref="op_Equality(ReadOnlySeries{T}?, ReadOnlySeries{T}?)"/>
+    public static bool operator ==(Series<T>? left, ReadOnlySeries<T>? right)
+    {
+        return right == left;
+    }
+
+    /// <summary>Negation of <see cref="op_Equality(Series{T}?, ReadOnlySeries{T}?)"/>.</summary>
+    public static bool operator !=(Series<T>? left, ReadOnlySeries<T>? right)
+    {
+        return !(right == left);
+    }
+
     /// <summary>
-    /// Creates a mutable copy of this read-only series.
+    /// Creates a mutable copy of this read-only series. A categorical series checks every element again.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">The series is categorical and holds an element that is not in its category set.</exception>
     public Series<T> ToSeries()
     {
         return new Series<T>(

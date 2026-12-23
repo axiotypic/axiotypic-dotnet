@@ -11,6 +11,7 @@ public static partial class SpanPrimitives
     /// Gets the population standard deviation (square root of the population variance) of a
     /// sequence of at least one number.
     /// </summary>
+    /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static T PopulationStandardDeviation<T>(ReadOnlySpan<T> span)
         where T : struct, IRootFunctions<T>
     {
@@ -19,7 +20,7 @@ public static partial class SpanPrimitives
 
     /// <summary>
     /// Gets the population standard deviation (square root of the population variance) of a
-    /// sequence of at least one number, accumulating into <typeparamref name="TResult"/>.
+    /// sequence of at least one number, with a result of type <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
     /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/> or <see cref="BFloat16"/> result, with or
@@ -27,6 +28,7 @@ public static partial class SpanPrimitives
     /// variance would overflow or vanish.
     /// The squared deviations of <see cref="double"/> values are added in the same order as their mean.
     /// </remarks>
+    /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static TResult PopulationStandardDeviation<T, TResult>(ReadOnlySpan<T> span)
         where T : struct, INumberBase<T>
         where TResult : struct, IRootFunctions<TResult>

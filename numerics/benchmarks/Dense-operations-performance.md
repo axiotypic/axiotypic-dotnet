@@ -36,10 +36,14 @@ scalar loop before timing. Speedup is the scalar mean divided by the product mea
 | float | Tall | 4924.042 ± 105.022 | 572.047 ± 11.059 | 8.61× |
 | float | Transposed | 1166.517 ± 15.034 | 342.362 ± 48.462 | 3.41× |
 
-The product kernel accumulates four rows by one vector of columns when the
-layout permits. A transposed right operand can instead put both inputs of each
-dot product in contiguous storage. Except in the smallest products, the columns left
-over and other layouts use dot products of blocks copied to contiguous storage.
+The product kernel accumulates four rows by one vector of columns when the layout
+permits. With at least 16 rows on the left and a right operand of a megabyte or
+more, it first copies the columns of the right operand to contiguous storage, at
+most 32 at a time. No case above is that large. A transposed right operand can
+instead put both inputs of each dot product in contiguous storage. The product
+then reads 32 rows of that operand at a time, which keeps them in cache. Except in
+the smallest products, the columns left over and other layouts use dot products of
+blocks copied to contiguous storage.
 
 ## Solves and symmetric operations
 
