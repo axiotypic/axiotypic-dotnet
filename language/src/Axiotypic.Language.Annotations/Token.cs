@@ -1,13 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 using Axiotypic.Collections.Generic;
 using Axiotypic.Hashing;
-using Axiotypic.Runtime.Helpers;
-using Axiotypic.Values;
 
 namespace Axiotypic.Language.Annotations;
 
@@ -28,9 +25,12 @@ public record Token
     private const string EmptyFields = "\t_\t_\t_\t_\t_\t_\t_\t";
 
     /// <summary>
-    /// Index of the token in the sentence.
+    /// The index of the token in the sentence.
     /// </summary>
-    /// <remarks>The index of its word, or the range of its words for a multiword token.</remarks>
+    /// <remarks>
+    /// The index of its word, or the range from its first word to its last. A token without words has the index 1.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The last word has a lower index than the first.</exception>
     [JsonPropertyName("id")]
     public TokenIndex Index
     {
@@ -77,10 +77,16 @@ public record Token
     public bool IsEmptyNode => Index.IsEmptyNode;
 
     /// <summary>
-    /// The syntactic words that comprise this token.
+    /// The syntactic words that comprise this token. The collection refuses edits. To change the words, copy the token
+    /// with <c>token with { Words = [...] }</c>.
     /// </summary>
     [JsonPropertyName("words")]
-    public ReadOnlyValueCollection<Word> Words { get; init => field = NonNullItems.OrEmpty(value); } = [];
+    public ReadOnlyValueCollection<Word> Words
+    {
+        get;
+        // An edit would leave Sentence.Words out of date.
+        init => field = FixedValueCollection<Word>.From(NonNullItems.OrEmpty(value));
+    } = [];
 
     /// <summary>
     /// Parses a <see cref="Token"/> from the specified character span.
@@ -101,7 +107,7 @@ public record Token
     /// <inheritdoc/>
     public static Token Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {
-        if (TryParse(s, provider, out var token, out var error))
+        if (TryParse(s, out var token, out var error))
         {
             return token;
         }
@@ -139,162 +145,33 @@ public record Token
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out Token result)
     {
-        return TryParse(s, provider, out result, out _);
+        return TryParse(s, out result, out _);
     }
 
-    internal static bool TryParse(
-        ReadOnlySpan<char> s,
-        IFormatProvider? provider,
-        [MaybeNullWhen(false)] out Token result,
-        out ConlluError error)
+    private static bool TryParse(ReadOnlySpan<char> s, [MaybeNullWhen(false)] out Token result, out ConlluError error)
     {
-        var words = new List<Word>(2);
-        var multiword = false;
-        var lineIndex = 0;
-        error = new(ConlluFieldIndex.Id);
+        var builder = new ConlluTokenBuilder();
+        result = null;
 
-        (TokenIndex Index, TokenText Text, ReadOnlyAttributeValueCollection Attributes) tokenData = default;
-
-        while (ConlluText.TryReadLine(ref s, out var line))
+        for (var line = 0; ConlluText.TryReadLine(ref s, out var row); line++)
         {
-            var ci = 0;
-            var token = false;
-
-            if (lineIndex == 0)
+            if (result is not null)
             {
-                while (ci < line.Length)
-                {
-                    if (char.IsAsciiDigit(line[ci]))
-                    {
-                        ci++;
-                        continue;
-                    }
-
-                    if (line[ci] == '-')
-                    {
-                        if (token)
-                        {
-                            // >1 "-" in line
-                            result = default;
-                            return false;
-                        }
-
-                        token = true;
-                        ci++;
-                        continue;
-                    }
-
-                    if (line[ci] == '\t')
-                    {
-                        if (token)
-                        {
-                            multiword = true;
-                        }
-
-                        break;
-                    }
-
-                    // invalid character
-                    result = default;
-                    return false;
-                }
+                // The rows before this one are a whole token.
+                error = new(ConlluError.IdField, line);
+                result = null;
+                return false;
             }
 
-            if (multiword && lineIndex == 0)
+            if (!builder.TryAdd(row, out result, out error))
             {
-#pragma warning disable CA2014 // Do not use stackalloc in loops [only used once]
-                Span<Range> fields = stackalloc Range[11];
-#pragma warning restore CA2014 // Do not use stackalloc in loops
-
-                var count = line.Split(fields, '\t');
-
-                if (count != 10)
-                {
-                    error = new(-1);
-                    result = default;
-                    return false;
-                }
-
-                if (TokenIndex.TryParse(line[fields[ConlluFieldIndex.Id]], provider, out var id)
-                    && id.IsMultiwordIndex)
-                {
-                    tokenData.Index = id;
-                }
-                else
-                {
-                    result = default;
-                    return false;
-                }
-
-                if (TokenText.TryParse(line[fields[ConlluFieldIndex.Form]], provider, out var word))
-                {
-                    tokenData.Text = word;
-                }
-                else
-                {
-                    error = new(ConlluFieldIndex.Form);
-                    result = default;
-                    return false;
-                }
-
-                var miscSpan = line[fields[ConlluFieldIndex.Misc]];
-
-                if (miscSpan.Length == 1 && miscSpan[0] == '_')
-                {
-                    tokenData.Attributes = [];
-                }
-                else
-                {
-                    if (ReadOnlyAttributeValueCollection.TryParse(miscSpan, provider, out var miscValue))
-                    {
-                        tokenData.Attributes = miscValue;
-                    }
-                    else
-                    {
-                        error = new(ConlluFieldIndex.Misc);
-                        result = default;
-                        return false;
-                    }
-                }
+                error = error with { Line = line };
+                return false;
             }
-            else
-            {
-                if (!Word.TryParse(line, provider, out var word, out var field))
-                {
-                    error = new(field, lineIndex);
-                    result = default;
-                    return false;
-                }
-
-                if (multiword ? word.Index != (long)tokenData.Index.Start + words.Count : words.Count != 0)
-                {
-                    error = new(ConlluFieldIndex.Id, lineIndex, multiword ? tokenData.Index.Start + words.Count : 0);
-                    result = default;
-                    return false;
-                }
-
-                words.Add(word);
-            }
-
-            lineIndex++;
         }
 
-        var wordCount = multiword ? tokenData.Index.End - tokenData.Index.Start + 1 : 1;
-
-        if (words.Count != wordCount)
-        {
-            error = new(ConlluFieldIndex.Id, 0, words.Count < wordCount ? tokenData.Index.Start + words.Count : 0);
-            result = default;
-            return false;
-        }
-
-        result = new()
-        {
-            Text = multiword ? tokenData.Text : words[0].Form,
-            Words = [.. words],
-            Attributes = multiword ? tokenData.Attributes! : words[0].Attributes
-        };
-        return true;
+        error = builder.MissingWordError;
+        return result is not null;
     }
 
     /// <inheritdoc/>
@@ -339,11 +216,16 @@ public record Token
         };
     }
 
-    private void ThrowIfNotConsecutiveWords()
+    private void ThrowIfNotRepresentable()
     {
         if (Words.Count == 0)
         {
             throw new FormatException("CoNLL-U cannot represent a token without words.");
+        }
+
+        if (Words.Count == 1 && Text != Words[0].Form)
+        {
+            throw new FormatException("CoNLL-U cannot represent a token of one word whose text differs from the form of the word.");
         }
 
         for (var i = 1; i < Words.Count; i++)
@@ -355,53 +237,10 @@ public record Token
         }
     }
 
-    internal int GetCharCount()
-    {
-        ThrowIfNotConsecutiveWords();
-
-        if (Words.Count == 1)
-        {
-            return GetSingleWordRow().GetCharCount();
-        }
-
-        return Index.GetCharCount()
-            + 1                         // tab after ID
-            + Text.Length
-            + EmptyFields.Length
-            + Word.GetFieldCharCount(Attributes)
-            + 1                         // newline after multiword row
-            + Words.Sum(w => w.GetCharCount())
-            + Math.Max(0, Words.Count - 1);
-    }
-
     /// <inheritdoc/>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        var charCount = GetCharCount();
-
-        char[]? rented = null;
-
-        Span<char> buffer = MemoryThresholds.CanStackalloc<char>(charCount)
-            ? stackalloc char[charCount]
-            : (rented = ArrayPool<char>.Shared.Rent(charCount));
-
-        try
-        {
-            if (TryFormat(buffer, out var charsWritten, format, formatProvider))
-            {
-                return buffer[..charsWritten].ToString();
-            }
-        }
-        finally
-        {
-            if (rented is not null)
-            {
-                ArrayPool<char>.Shared.Return(rented);
-            }
-        }
-
-        ThrowHelper.ThrowFormatException($"Failed to format {nameof(Token)} to string.");
-        return null; // unreachable
+        return ConlluText.Format(this);
     }
 
     /// <summary>
@@ -420,19 +259,15 @@ public record Token
         IFormatProvider? provider)
     {
         charsWritten = 0;
-        ThrowIfNotConsecutiveWords();
+        ThrowIfNotRepresentable();
 
         if (Words.Count == 1)
         {
             return GetSingleWordRow().TryFormat(destination, out charsWritten, format, provider);
         }
 
-        // Multiword tokens are indexed with integer ranges like 1-2 or 3-5. Lines representing such
-        // tokens are inserted before the first word in the range. These ranges must be nonempty and
-        // must not overlap. They have a FORM value – the string that occurs in the sentence – but have
-        // an underscore in all the remaining fields except MISC (because the token represents multiple
-        // words, each with its own lemma, part-of-speech tag, syntactic head, and so on).
-
+        // A multiword token has a row of its own before the rows of its words. Only the ID, FORM and MISC fields of
+        // that row have a value.
         var writer = new ConlluWriter(destination);
 
         if (!(writer.TryWrite(Index)

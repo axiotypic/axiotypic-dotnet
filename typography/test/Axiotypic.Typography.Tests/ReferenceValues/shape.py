@@ -176,17 +176,30 @@ def join(values, count):
     return "[\n        " + ",\n        ".join(lines) + "\n      ]"
 
 
+def digest_of(text):
+    """Shorten a text to 64 bits. They are plenty to notice a change, but no defense against someone who hides one."""
+    return hashlib.sha256(text.encode("ascii")).hexdigest()[:16]
+
+
+def character_map(font):
+    """Write the glyph of every Unicode character that the font has, one on each line."""
+    scalars = (scalar for scalar in range(0x110000) if not 0xD800 <= scalar <= 0xDFFF)
+    return [f"{scalar:X} {glyph}" for scalar in scalars if (glyph := font.get_nominal_glyph(scalar))]
+
+
 def process_glyphs(fonts, write):
-    """Compare every advance and outline. Return the number of differing glyphs."""
+    """Compare the character maps and every advance and outline. Return the number of differing glyphs."""
     tables, full = [], []
     glyphs = {}
     for file, (digest, font) in fonts.items():
         outlines = [outline(font, glyph) for glyph in range(font.face.glyph_count)]
         advances = [font.get_glyph_h_advance(glyph) for glyph in range(font.face.glyph_count)]
-        # 64 bits are plenty to notice a change. They are not a defense against someone who wants to hide one.
-        digests = [hashlib.sha256(text.encode("ascii")).hexdigest()[:16] for text in outlines]
+        digests = [digest_of(text) for text in outlines]
+        characters = character_map(font)
         glyphs[file] = list(zip(advances, digests, strict=True))
         tables.append(f'    {{\n      "file": "{file}",\n      "sha256": "{digest}",\n'
+                      f'      "characters": {len(characters)},\n'
+                      f'      "characterMap": "{digest_of("\n".join(characters))}",\n'
                       f'      "advances": {join(advances, 20)},\n      "outlines": {join(digests, 5)}\n    }}')
         full += [{"file": file, "glyph": glyph, "contours": outlines[glyph].split("\n") if outlines[glyph] else []}
                  for glyph in FULL.get(file, [])]

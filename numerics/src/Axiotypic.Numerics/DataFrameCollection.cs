@@ -22,7 +22,7 @@ public class DataFrameCollection : IList<DataFrame>
     }
 
     /// <summary>Creates a collection that keeps <paramref name="dataFrames"/>, not a copy, with the optional <paramref name="name"/>.</summary>
-    /// <exception cref="ArgumentNullException"><paramref name="dataFrames"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="dataFrames"/> is <see langword="null"/> or contains <see langword="null"/>.</exception>
     public DataFrameCollection(ListCollection<DataFrame> dataFrames, string? name = null)
     {
         ArgumentNullException.ThrowIfNull(dataFrames);

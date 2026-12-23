@@ -16,8 +16,8 @@ public sealed partial class MixedModelTests
     public void SparseSlopesAgreeWithDenseFits(Family family, MixedModelMethod method, Covariance covariance)
     {
         var spec = Schools(family, covariance);
-        var dense = Fit(spec, method, factorization: MixedModelFactorization.Dense);
-        var sparse = Fit(spec, method, factorization: MixedModelFactorization.Sparse);
+        var dense = Fit(spec, method, factorization: MixedModelFactorization.Dense).GetFitOrThrow();
+        var sparse = Fit(spec, method, factorization: MixedModelFactorization.Sparse).GetFitOrThrow();
         CompareFactors(dense, sparse);
         if (family == Family.Gaussian)
         {
@@ -44,8 +44,8 @@ public sealed partial class MixedModelTests
             + 0.2 * Math.Cos(0.9 * i)).ToArray();
         var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity)
             .WithVarying(Groups(school), design).WithVarying(readers, design);
-        var dense = Fit(spec, factorization: MixedModelFactorization.Dense);
-        var sparse = Fit(spec, factorization: MixedModelFactorization.Sparse);
+        var dense = Fit(spec, factorization: MixedModelFactorization.Dense).GetFitOrThrow();
+        var sparse = Fit(spec, factorization: MixedModelFactorization.Sparse).GetFitOrThrow();
         CompareFactors(dense, sparse);
         Assert.Equal(0, sparse.Varying[1].Modes[0, 0]);
         Assert.Equal(dense.KenwardRoger.GetCoefficientTest(0).DegreesOfFreedom,
@@ -62,7 +62,7 @@ public sealed partial class MixedModelTests
         var y = rows.Select(i => 3.0 * (i / 4) + (i % 4) + Math.Sin(i)).ToArray();
         var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity)
             .WithVarying(Groups(rows.Select(i => i / 4).ToArray()), new DesignMatrixBuilder(rows.Length).Intercept().Build());
-        var fit = Fit(spec);
+        var fit = Fit(spec).GetFitOrThrow();
         Success(fit);
         Assert.Equal(expected, fit.Factorization);
     }
@@ -76,7 +76,7 @@ public sealed partial class MixedModelTests
         var y = rows.Select(i => 4.0 + (i / 3 % 2 == 0 ? 2 : -2) + (i % 3 - 1)).ToArray();
         var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity)
             .WithVarying(Groups(rows.Select(i => i / 3).ToArray()), design);
-        var fit = Fit(spec);
+        var fit = Fit(spec).GetFitOrThrow();
         Success(fit);
         Assert.Equal(MixedModelFactorization.Sparse, fit.Factorization);
         Assert.Equal(4, fit.Coefficients[0], 8);
@@ -99,7 +99,7 @@ public sealed partial class MixedModelTests
         var local = new DesignMatrixBuilder(keys.Length).Intercept().Build();
         var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity).WithVarying(Groups(keys), local);
 
-        var fit = Fit(spec);
+        var fit = Fit(spec).GetFitOrThrow();
         Success(fit);
         Assert.Equal(MixedModelFactorization.Sparse, fit.Factorization);
         // Dense REML on the same synthetic observations.
@@ -113,10 +113,10 @@ public sealed partial class MixedModelTests
         var design = new DesignMatrixBuilder(9).Intercept().Build();
         var spec = new RegressionSpec(design, Response.Gaussian([1d, 2, 3, 2, 3, 1, 3, 2, 1]), Link.Identity)
             .WithVarying(Groups([1, 1, 1, 2, 2, 2, 3, 3, 3]), design);
-        var fit = Fit(spec, factorization: MixedModelFactorization.Sparse);
-        CompareFactors(Fit(spec, factorization: MixedModelFactorization.Dense), fit);
+        var fit = Fit(spec, factorization: MixedModelFactorization.Sparse).GetFitOrThrow();
+        CompareFactors(Fit(spec, factorization: MixedModelFactorization.Dense).GetFitOrThrow(), fit);
         Assert.True(fit.IsSingular);
-        Assert.Throws<ArgumentOutOfRangeException>(() => Fit(spec, factorization: (MixedModelFactorization)100));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Fit(spec, factorization: (MixedModelFactorization)100).GetFitOrThrow());
     }
 
     private static void CompareFactors(MixedModelFit dense, MixedModelFit sparse)

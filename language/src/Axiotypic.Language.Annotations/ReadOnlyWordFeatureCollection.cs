@@ -32,13 +32,18 @@ public sealed class ReadOnlyWordFeatureCollection
         _features = [];
     }
 
+    // Keeps the collection rather than a copy, so nothing else may hold it.
+    private ReadOnlyWordFeatureCollection(WordFeatureCollection features)
+    {
+        _features = features;
+    }
+
     /// <summary>
     /// Initializes a new <see cref="ReadOnlyWordFeatureCollection"/> with the specified features.
     /// </summary>
     public ReadOnlyWordFeatureCollection(IEnumerable<WordFeature> features)
     {
-        ArgumentNullException.ThrowIfNull(features);
-        _features = [.. features];
+        _features = new(features);
     }
 
     /// <summary>
@@ -84,8 +89,7 @@ public sealed class ReadOnlyWordFeatureCollection
 
     /// <summary>
     /// Indicates whether this collection holds the same features, in the same order, as
-    /// <paramref name="other"/>. The type is immutable and carries no identity beyond its
-    /// features, so it compares by value — change tracking over a list of these depends on it.
+    /// <paramref name="other"/>. Change tracking over a list of these collections depends on this comparison.
     /// </summary>
     public bool Equals(ReadOnlyWordFeatureCollection? other)
     {
@@ -161,10 +165,9 @@ public sealed class ReadOnlyWordFeatureCollection
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out ReadOnlyWordFeatureCollection result)
     {
-        if (WordFeatureSerializer.TryDeserialize(s, out var features)
-            && !WordFeatureCollection.HasDuplicateFeatureNames(features))
+        if (WordFeatureCollection.TryParse(s, provider, out var features))
         {
-            result = [.. features];
+            result = new(features);
             return true;
         }
 
@@ -201,6 +204,12 @@ public sealed class ReadOnlyWordFeatureCollection
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out ReadOnlyWordFeatureCollection result)
     {
+        if (s is null)
+        {
+            result = default;
+            return false;
+        }
+
         return TryParse(s.AsSpan(), provider, out result);
     }
 

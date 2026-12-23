@@ -6,6 +6,8 @@ identifier, and never commit a secret.
 - **Build and test:** `dotnet build Axiotypic.slnx` and `dotnet test --solution Axiotypic.slnx`, with the
   SDK that `global.json` names. While you work, run the [fast tests](README.md#run-the-fast-tests-while-you-work) of a
   family, and mark a test that is slow or needs a server or another program.
+- **Allocation tests:** to assert that code allocates nothing, start the measurement with `AllocationCounter.Start()`
+  from `eng/test`. A background garbage collection can change a count that starts any other way.
 - **Spelling and lint:** use US English in documentation, comments and names. Run `pnpm install`, then `pnpm lint`,
   for F# formatting, Markdown, Python, R, YAML and PowerShell. Add a correct word to `cspell.config.yaml` rather than
   reword to avoid it.

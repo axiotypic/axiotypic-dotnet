@@ -9,6 +9,10 @@ namespace Axiotypic.Collections.Generic;
 /// Formats collections and key/value sequences for display. Values use the current culture,
 /// and quotes and control characters are not escaped. Use a JSON serializer for interchange.
 /// </summary>
+/// <remarks>
+/// Writing a collection that contains itself, or that is nested too deeply for the stack, throws
+/// <see cref="InsufficientExecutionStackException"/>.
+/// </remarks>
 public static class CollectionWriter
 {
     private const int StackBufferLength = 1024;
@@ -28,51 +32,7 @@ public static class CollectionWriter
     {
         ArgumentNullException.ThrowIfNull(collection);
         ArgumentNullException.ThrowIfNull(options);
-
-        var max = options.MaximumCount;
-
-        if (max == 0)
-        {
-            return "[]";
-        }
-
-        var quote = options.QuoteNonNumericValues && !IsNumericType(typeof(T));
-
-        var sb = options.InitialOutputCapacity > StackBufferLength
-            ? new DefaultInterpolatedStringHandler(options.InitialOutputCapacity, 0)
-            : new DefaultInterpolatedStringHandler(0, 0, null, stackalloc char[StackBufferLength]);
-
-        try
-        {
-            sb.AppendLiteral("[");
-
-            var count = 0;
-
-            foreach (var item in collection)
-            {
-                if (count > 0)
-                {
-                    sb.AppendLiteral(",");
-                }
-
-                AppendValue(ref sb, item, quote);
-                count++;
-
-                if (count >= max)
-                {
-                    break;
-                }
-            }
-
-            sb.AppendLiteral("]");
-
-            return sb.ToStringAndClear();
-        }
-        finally
-        {
-            // Returns a rented buffer if enumeration or formatting threw; a no-op after ToStringAndClear.
-            sb.Clear();
-        }
+        return Write(collection, options.MaximumCount, options.InitialOutputCapacity, new ValueWriter<T>(options));
     }
 
     /// <summary>
@@ -92,68 +52,93 @@ public static class CollectionWriter
     {
         ArgumentNullException.ThrowIfNull(collection);
         ArgumentNullException.ThrowIfNull(options);
+        return Write(collection, options.MaximumCount, options.InitialOutputCapacity, new EntryWriter<TKey, TValue>(options));
+    }
 
-        var max = options.MaximumCount;
-
-        if (max == 0)
+    // The item writers are structs so that the JIT compiles a separate copy of this method for each and can inline them.
+    private static string Write<T, TItemWriter>(IEnumerable<T> collection, int maximumCount, int initialCapacity, TItemWriter itemWriter)
+        where TItemWriter : struct, IItemWriter<T>
+    {
+        if (maximumCount == 0)
         {
             return "[]";
         }
 
-        var quoteKeys = options.QuoteNonNumericValues && !IsNumericType(typeof(TKey));
-        var quoteValues = options.QuoteNonNumericValues && !IsNumericType(typeof(TValue));
+        // Each nested collection takes another buffer from the stack, and an overflow would end the process.
+        RuntimeHelpers.EnsureSufficientExecutionStack();
 
-        var sb = options.InitialOutputCapacity > StackBufferLength
-            ? new DefaultInterpolatedStringHandler(options.InitialOutputCapacity, 0)
+        var output = initialCapacity > StackBufferLength
+            ? new DefaultInterpolatedStringHandler(initialCapacity, 0)
             : new DefaultInterpolatedStringHandler(0, 0, null, stackalloc char[StackBufferLength]);
 
         try
         {
-            sb.AppendLiteral("[");
+            output.AppendLiteral("[");
 
             var count = 0;
 
-            foreach (var kvp in collection)
+            foreach (var item in collection)
             {
                 if (count > 0)
                 {
-                    sb.AppendLiteral(",");
+                    output.AppendLiteral(",");
                 }
 
-                AppendValue(ref sb, kvp.Key, quoteKeys);
-                sb.AppendLiteral(":");
-                AppendValue(ref sb, kvp.Value, quoteValues);
+                itemWriter.Write(ref output, item);
                 count++;
 
-                if (count >= max)
+                if (count >= maximumCount)
                 {
                     break;
                 }
             }
 
-            sb.AppendLiteral("]");
+            output.AppendLiteral("]");
 
-            return sb.ToStringAndClear();
+            return output.ToStringAndClear();
         }
         finally
         {
             // Returns a rented buffer if enumeration or formatting threw; a no-op after ToStringAndClear.
-            sb.Clear();
+            output.Clear();
         }
     }
 
-    private static void AppendValue<T>(ref DefaultInterpolatedStringHandler sb, T value, bool quote)
+    private interface IItemWriter<T>
     {
-        if (quote)
+        void Write(ref DefaultInterpolatedStringHandler output, T item);
+    }
+
+    private readonly struct ValueWriter<T>(CollectionOutputOptions options) : IItemWriter<T>
+    {
+        private readonly bool _quote = options.QuoteNonNumericValues && !IsNumericType(typeof(T));
+
+        public void Write(ref DefaultInterpolatedStringHandler output, T item)
         {
-            sb.AppendLiteral("\"");
+            if (_quote)
+            {
+                output.AppendLiteral("\"");
+            }
+
+            output.AppendFormatted(item);
+
+            if (_quote)
+            {
+                output.AppendLiteral("\"");
+            }
         }
+    }
 
-        sb.AppendFormatted(value);
+    private readonly struct EntryWriter<TKey, TValue>(CollectionOutputOptions options) : IItemWriter<KeyValuePair<TKey, TValue>>
+    {
+        private readonly ValueWriter<TKey> _key = new(options);
+        private readonly ValueWriter<TValue> _value = new(options);
 
-        if (quote)
+        public void Write(ref DefaultInterpolatedStringHandler output, KeyValuePair<TKey, TValue> item)
         {
-            sb.AppendLiteral("\"");
+            _key.Write(ref output, item.Key);
+            output.AppendLiteral(":");
+            _value.Write(ref output, item.Value);
         }
     }
 

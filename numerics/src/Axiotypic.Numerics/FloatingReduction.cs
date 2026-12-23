@@ -1,9 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Diagnostics;
 using System.Numerics;
-using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
@@ -42,40 +40,17 @@ internal static class FloatingReduction
         if (typeof(T) == typeof(NaInt<DateTime64>)) return Integer<DateTime64>(span, operation);
 
         // IEEE arithmetic already propagates the underlying NaN. Avoid a second pass.
-        if (typeof(T) == typeof(NaFloat<double>)) return operation.Invoke(AsValues<double>(span));
-        if (typeof(T) == typeof(NaFloat<float>)) return operation.Invoke(AsValues<float>(span));
-        if (typeof(T) == typeof(NaFloat<Half>)) return operation.Invoke(AsValues<Half>(span));
+        if (typeof(T) == typeof(NaFloat<double>)) return operation.Invoke(SpanViews.As<T, double>(span));
+        if (typeof(T) == typeof(NaFloat<float>)) return operation.Invoke(SpanViews.As<T, float>(span));
+        if (typeof(T) == typeof(NaFloat<Half>)) return operation.Invoke(SpanViews.As<T, Half>(span));
 
         return operation.Invoke(span);
 
         static TResult Integer<TValue>(ReadOnlySpan<T> source, TOperation op)
             where TValue : struct, IBinaryInteger<TValue>, IMinMaxValue<TValue>
         {
-            var values = AsValues<TValue>(source);
+            var values = SpanViews.As<T, TValue>(source);
             return values.Contains(NaInt<TValue>.Sentinel) ? op.Missing : op.Invoke(values);
-        }
-
-        static ReadOnlySpan<TValue> AsValues<TValue>(ReadOnlySpan<T> source) where TValue : struct
-        {
-            // SAFETY: The type checks above pair each sequential, single-field NA wrapper
-            // with its exact field type. The read-only view keeps the original bounds and lifetime.
-            unsafe
-            {
-                return MemoryMarshal.Cast<T, TValue>(source);
-            }
-        }
-    }
-
-    /// <summary>Views a span of <see cref="double"/> values, typed by a generic caller, as doubles.</summary>
-    internal static ReadOnlySpan<double> AsDoubles<T>(ReadOnlySpan<T> values) where T : struct
-    {
-        Debug.Assert(typeof(T) == typeof(double));
-
-        // SAFETY: The caller has checked that T is double, so the view has the same elements,
-        // bounds and lifetime.
-        unsafe
-        {
-            return MemoryMarshal.Cast<T, double>(values);
         }
     }
 }

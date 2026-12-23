@@ -5,19 +5,13 @@ using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// SIMD-friendly element-wise primitives over <see cref="NaInt{T}"/> spans. Operations
-/// reinterpret the spans as raw underlying values via
-/// <see cref="MemoryMarshal.Cast{TFrom, TTo}(ReadOnlySpan{TFrom})"/> so that the
-/// underlying <see cref="TensorPrimitives"/> kernels run unchanged when no input is the
-/// NA sentinel (<see cref="NaInt{T}.Sentinel"/>). Results follow <see cref="NaInt{T}"/>'s
-/// own operators: NA in gives NA out, arithmetic wraps as the underlying type's does,
-/// and a result that would equal the sentinel throws <see cref="OverflowException"/>
-/// rather than read as NA.
+/// Operations over spans of <see cref="NaInt{T}"/> that use vectors. The results are those of the
+/// <see cref="NaInt{T}"/> operators: an NA input gives NA, arithmetic wraps as it does in the wrapped type, and a result
+/// equal to <see cref="NaInt{T}.Sentinel"/> throws <see cref="OverflowException"/>.
 /// </summary>
 public static class NaNumberPrimitives
 {
@@ -41,45 +35,46 @@ public static class NaNumberPrimitives
     {
         NumericsArgumentException.ThrowIfNotEqualLength(x, y, destination);
 
-        var xv = AsValues(x);
-        var yv = AsValues(y);
-        var dv = AsValues(destination);
+        var xv = SpanViews.As<NaInt<T>, T>(x);
+        var yv = SpanViews.As<NaInt<T>, T>(y);
+        var dv = SpanViews.As<NaInt<T>, T>(destination);
 
         ThrowIfPartlyOverlapping(xv, dv, nameof(x));
         ThrowIfPartlyOverlapping(yv, dv, nameof(y));
 
         var sentinel = NaInt<T>.Sentinel;
 
-        // Find NA inputs before writing: the destination may be an input, so its NA would be
-        // overwritten by the sum before a later mask could read it.
-        if (!xv.Contains(sentinel) && !yv.Contains(sentinel))
+        var i = 0;
+
+        // Each step reads both inputs before it writes, so the destination can be an input. A sum equal to the sentinel
+        // ends the vector loop, and the scalar loop then finds the element.
+        if (Vector.IsHardwareAccelerated && Vector<T>.IsSupported)
         {
-            TensorPrimitives.Add(xv, yv, dv);
-
-            var index = dv.IndexOf(sentinel);
-
-            if (index >= 0)
+            var na = new Vector<T>(sentinel);
+            for (; i <= dv.Length - Vector<T>.Count; i += Vector<T>.Count)
             {
-                ThrowSentinelSum<T>(index);
-            }
+                var left = new Vector<T>(xv[i..]);
+                var right = new Vector<T>(yv[i..]);
+                var missing = Vector.Equals(left, na) | Vector.Equals(right, na);
+                var sums = Vector.ConditionalSelect(missing, na, left + right);
+                if (Vector.Equals(sums, na) != missing)
+                {
+                    break;
+                }
 
-            return;
+                sums.CopyTo(dv[i..]);
+            }
         }
 
-        // Each position reads both inputs before writing, so a destination that is an input is safe.
-        for (var i = 0; i < dv.Length; i++)
+        for (; i < dv.Length; i++)
         {
-            var xi = xv[i];
-            var yi = yv[i];
-
-            if (xi == sentinel || yi == sentinel)
+            if (xv[i] == sentinel || yv[i] == sentinel)
             {
                 dv[i] = sentinel;
                 continue;
             }
 
-            var sum = xi + yi;
-
+            var sum = xv[i] + yv[i];
             if (sum == sentinel)
             {
                 ThrowSentinelSum<T>(i);
@@ -91,6 +86,8 @@ public static class NaNumberPrimitives
 
     /// <summary>Adds two rank-one tensors of the same length. Only an exact input view may be used in place.</summary>
     /// <inheritdoc cref="Add{T}(ReadOnlySpan{NaInt{T}}, ReadOnlySpan{NaInt{T}}, Span{NaInt{T}})"/>
+    /// <exception cref="NumericsArgumentException">A tensor does not have rank one, the lengths differ, elements of
+    /// <paramref name="destination"/> share an address, or it overlaps an input without being the same view.</exception>
     [OverloadResolutionPriority(-1)]
     public static void Add<T>(
         ReadOnlyTensorSpan<NaInt<T>> x, ReadOnlyTensorSpan<NaInt<T>> y, TensorSpan<NaInt<T>> destination)
@@ -167,7 +164,7 @@ public static class NaNumberPrimitives
         return Sum(sample.Values);
     }
 
-    // TensorPrimitives allows only exact overlap, and the element-wise path relies on the same rule.
+    // A result must not overwrite an input that has not been read, so only an exact overlap is allowed.
     private static void ThrowIfPartlyOverlapping<T>(ReadOnlySpan<T> input, ReadOnlySpan<T> destination, string inputName)
     {
         if (input.Overlaps(destination, out var elementOffset) && elementOffset != 0)
@@ -208,7 +205,7 @@ public static class NaNumberPrimitives
             return sequence[0];
         }
 
-        var values = AsValues(sequence);
+        var values = SpanViews.As<NaInt<T>, T>(sequence);
 
         if (values.Contains(NaInt<T>.Sentinel))
         {
@@ -221,28 +218,5 @@ public static class NaNumberPrimitives
             ? throw new OverflowException(
                 $"NaInt<{typeof(T).Name}> sum produced the NA sentinel value ({NaInt<T>.Sentinel}); the result is not representable.")
             : sum;
-    }
-
-    // NaInt<T> is a sequential struct whose one instance field is a T, so the two have the same size
-    // and layout, and every T is a valid NaInt<T>, with the sentinel standing for NA.
-
-    private static ReadOnlySpan<T> AsValues<T>(ReadOnlySpan<NaInt<T>> span)
-        where T : struct, IBinaryInteger<T>, IMinMaxValue<T>
-    {
-        // SAFETY: NaInt<T> and T have the same layout (above). The view keeps the span's bounds and lifetime.
-        unsafe
-        {
-            return MemoryMarshal.Cast<NaInt<T>, T>(span);
-        }
-    }
-
-    private static Span<T> AsValues<T>(Span<NaInt<T>> span)
-        where T : struct, IBinaryInteger<T>, IMinMaxValue<T>
-    {
-        // SAFETY: as above, and any T written through the view is a valid NaInt<T>.
-        unsafe
-        {
-            return MemoryMarshal.Cast<NaInt<T>, T>(span);
-        }
     }
 }

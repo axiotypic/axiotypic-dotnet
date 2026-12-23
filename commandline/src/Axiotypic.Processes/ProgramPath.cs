@@ -14,7 +14,7 @@ internal static partial class ProgramPath
     // X_OK, which asks whether the current user can run a file.
     private const int CanRun = 1;
 
-    // In this order in each directory, as .NET adds only .exe.
+    // Tried in this order in each directory. A shell tries .com first, but Windows itself adds only .exe.
     private static readonly string[] s_windowsExtensions = [".exe", ".com"];
     private static readonly string[] s_batchExtensions = [".bat", ".cmd"];
 

@@ -215,11 +215,6 @@ public readonly partial struct UriPath : IComparableValue<UriPath, CharSequence>
         return !_value.IsEmpty && _value[0] == value;
     }
 
-    private static string GetString(ReadOnlySpan<char> s)
-    {
-        return UriPathStringPool.Shared.GetOrAdd(s);
-    }
-
     /// <summary>
     /// Returns <see langword="true"/> if <paramref name="value"/> is a valid <see cref="UriPath"/>.
     /// </summary>
@@ -311,30 +306,7 @@ public readonly partial struct UriPath : IComparableValue<UriPath, CharSequence>
     /// </summary>
     public UriPath Append(UriPath path1, UriPath path2)
     {
-        if (_value.IsEmpty)
-        {
-            return path1.Append(path2);
-        }
-
-        if (path1.IsEmpty)
-        {
-            return Append(path2);
-        }
-
-        if (path2.IsEmpty)
-        {
-            return Append(path1);
-        }
-
-        var combined = new char[_value.Length + path1.Length + path2.Length + 2];
-
-        _value.Span.CopyTo(combined);
-        combined[_value.Length] = Separator;
-        path1._value.Span.CopyTo(combined.AsSpan(_value.Length + 1));
-        combined[_value.Length + path1.Length + 1] = Separator;
-        path2._value.Span.CopyTo(combined.AsSpan(_value.Length + path1.Length + 2));
-
-        return new(combined);
+        return Append(path1).Append(path2);
     }
 
     /// <summary>
@@ -343,41 +315,12 @@ public readonly partial struct UriPath : IComparableValue<UriPath, CharSequence>
     /// </summary>
     public UriPath Append(UriPath path1, UriPath path2, UriPath path3)
     {
-        if (_value.IsEmpty)
-        {
-            return path1.Append(path2, path3);
-        }
-
-        if (path1.IsEmpty)
-        {
-            return Append(path2, path3);
-        }
-
-        if (path2.IsEmpty)
-        {
-            return Append(path1, path3);
-        }
-
-        if (path3.IsEmpty)
-        {
-            return Append(path1, path2);
-        }
-
-        var combined = new char[_value.Length + path1.Length + path2.Length + path3.Length + 3];
-
-        _value.Span.CopyTo(combined);
-        combined[_value.Length] = Separator;
-        path1._value.Span.CopyTo(combined.AsSpan(_value.Length + 1));
-        combined[_value.Length + path1.Length + 1] = Separator;
-        path2._value.Span.CopyTo(combined.AsSpan(_value.Length + path1.Length + 2));
-        combined[_value.Length + path1.Length + path2.Length + 2] = Separator;
-        path3._value.Span.CopyTo(combined.AsSpan(_value.Length + path1.Length + path2.Length + 3));
-
-        return new(combined);
+        return Append(path1).Append(path2).Append(path3);
     }
 
     /// <summary>
-    /// Creates a new <see cref="UriPath"/> by appending the supplied segment string, separated by <see cref="Separator"/>.
+    /// Creates a new <see cref="UriPath"/> by appending the supplied text, which can have more than one segment.
+    /// Empty text adds nothing.
     /// </summary>
     public UriPath AppendSegment(string path)
     {
@@ -385,8 +328,7 @@ public readonly partial struct UriPath : IComparableValue<UriPath, CharSequence>
     }
 
     /// <summary>
-    /// Returns a value representing the substring from the specified index to the end of the path.
-    /// If the resulting substring were to start with a '/', it is removed.
+    /// Returns the part of the path from the specified index to its end, without a '/' at the start.
     /// </summary>
     public UriPath Subpath(int startIndex)
     {
@@ -417,8 +359,7 @@ public readonly partial struct UriPath : IComparableValue<UriPath, CharSequence>
     }
 
     /// <summary>
-    /// Returns a value representing the substring from the specified index to the end of the path.
-    /// If the resulting substring were to start with a '/', it is removed.
+    /// Returns the part of the path from the specified index to its end, without a '/' at the start.
     /// </summary>
     public string Substring(int startIndex)
     {

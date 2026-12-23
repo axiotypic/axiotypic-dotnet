@@ -1,0 +1,451 @@
+# Axiotypic.CommandLine
+
+Run a tool built with [System.CommandLine](https://learn.microsoft.com/dotnet/standard/commandline/) and end it with exit
+codes that you choose. The package targets .NET 11, needs only `System.CommandLine`, and works with trimming and Native
+AOT.
+
+You write your commands with the types of System.CommandLine. This package runs them, and covers what lies between a
+command and the shell:
+
+- **Exit codes.** By default System.CommandLine returns 1 for a bad command line and for an exception. It returns 130 or
+  143 if a command takes too long to stop. Here you choose each code.
+- **Errors.** You list the exceptions that you expect, and a user sees only their message.
+- **Cancellation.** Ctrl+C is told apart from other cancellations, such as an HTTP request that took too long.
+- **Results.** A user chooses text, a table or JSON with `--output`.
+- **Tests.** A test can run a whole command line in memory.
+
+## Write a tool
+
+This tool counts the lines of a file. It returns 1 if the file is empty.
+
+```csharp
+using System.CommandLine;
+using Axiotypic.CommandLine;
+
+var file = new Argument<string>("file") { Description = "The file to read." };
+var count = new Command("count", "Count the lines of a file.") { file };
+count.SetAction(async (parsed, cancellationToken) =>
+{
+    var lines = 0;
+    await foreach (var _ in File.ReadLinesAsync(parsed.GetRequiredValue(file), cancellationToken))
+    {
+        lines++;
+    }
+
+    await parsed.InvocationConfiguration.Output.WriteLineAsync($"{lines}");
+    return lines > 0 ? 0 : 1;
+});
+
+var trace = new Option<bool>("--trace") { Description = "Show the stack trace of an unexpected error.", Recursive = true };
+return await new CommandLineRunner(new RootCommand("Counts what is in files.") { count, trace })
+{
+    ParseErrorExitCode = 2,
+    FailureExitCode = 3,
+    CancellationExitCode = 4,
+    IsExpected = exception => exception is FileNotFoundException,
+    ShowsStackTrace = parsed => parsed.GetValue(trace),
+}.RunAsync(args);
+```
+
+The same tool in F#:
+
+```fsharp
+open System
+open System.CommandLine
+open System.IO
+open System.Threading
+open System.Threading.Tasks
+open Axiotypic.CommandLine
+
+let count =
+    let file = Argument<string>("file", Description = "The file to read.")
+    let command = Command("count", "Count the lines of a file.")
+    command.Add file
+
+    command.SetAction(
+        Func<ParseResult, CancellationToken, Task<int>>(fun parsed cancellationToken ->
+            task {
+                let! lines = File.ReadAllLinesAsync(parsed.GetRequiredValue file, cancellationToken)
+                do! parsed.InvocationConfiguration.Output.WriteLineAsync $"{lines.Length}"
+                return if lines.Length > 0 then 0 else 1
+            })
+    )
+
+    command
+
+let tool =
+    let root = RootCommand "Counts what is in files."
+    root.Add count
+
+    let trace =
+        Option<bool>(
+            "--trace",
+            Description = "Show the stack trace of an unexpected error.",
+            DefaultValueFactory = (fun _ -> false),
+            Recursive = true
+        )
+
+    root.Add trace
+
+    CommandLineRunner(
+        root,
+        ParseErrorExitCode = 2,
+        FailureExitCode = 3,
+        CancellationExitCode = 4,
+        IsExpected = (fun problem -> problem :? FileNotFoundException),
+        ShowsStackTrace = _.GetRequiredValue(trace)
+    )
+
+[<EntryPoint>]
+let main args = tool.RunAsync(args).GetAwaiter().GetResult()
+```
+
+A command writes to `parsed.InvocationConfiguration.Output` and `Error`, and not to `Console`. In the finished tool they
+are the console. In a test they are whatever the test supplies.
+
+## Write a result
+
+This tool lists how many lines each file has. The user chooses the format with `--output` or `-o`.
+
+```csharp
+using System.CommandLine;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Axiotypic.CommandLine;
+
+var results = new ResultWriter<FileCount[]>
+{
+    Text = (counts, text) =>
+    {
+        foreach (var count in counts)
+        {
+            text.WriteLine($"{count.File} has {count.Lines} lines");
+        }
+    },
+    Table = counts => new Table<FileCount>(
+        counts,
+        new("File", count => count.File),
+        new("Lines", count => count.Lines) { Alignment = TableAlignment.Right })
+    {
+        Notes = [$"{counts.Sum(count => count.Lines)} lines in all"],
+        EmptyMessage = "There are no files.",
+    },
+    Json = CounterJson.Default.FileCountArray,
+};
+
+var files = new Argument<string[]>("files") { Description = "The files to read." };
+var format = results.CreateOption(OutputFormat.Table);
+var list = new Command("list", "List files and how many lines they have.") { files, format };
+list.SetAction((parsed, cancellationToken) =>
+{
+    FileCount[] counts = [.. parsed.GetRequiredValue(files).Select(file => new FileCount(file, File.ReadLines(file).Count()))];
+    return results.WriteAsync(counts, parsed.GetRequiredValue(format), parsed.InvocationConfiguration.Output, cancellationToken);
+});
+
+return await new CommandLineRunner(new RootCommand("Counts what is in files.") { list })
+{
+    ParseErrorExitCode = 2,
+    FailureExitCode = 3,
+    CancellationExitCode = 4,
+    IsExpected = exception => exception is FileNotFoundException,
+}.RunAsync(args);
+
+internal sealed record FileCount(string File, int Lines);
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(FileCount[]))]
+internal sealed partial class CounterJson : JsonSerializerContext;
+```
+
+The same tool in F#:
+
+```fsharp
+open System
+open System.CommandLine
+open System.IO
+open System.Text.Json
+open System.Threading
+open System.Threading.Tasks
+open Axiotypic.CommandLine
+
+type FileCount = { File: string; Lines: int }
+
+let results =
+    ResultWriter<FileCount[]>(
+        Text =
+            (fun counts text ->
+                for count in counts do
+                    text.WriteLine $"{count.File} has {count.Lines} lines"),
+        Table =
+            (fun counts ->
+                Table<FileCount>(
+                    counts,
+                    TableColumn<_>("File", (fun count -> box count.File)),
+                    TableColumn<_>("Lines", (fun count -> box count.Lines), Alignment = TableAlignment.Right),
+                    Notes = [| $"{counts |> Array.sumBy _.Lines} lines in all" |],
+                    EmptyMessage = "There are no files."
+                )),
+        Json = JsonSerializerOptions.Web.GetTypeInfo<FileCount[]>()
+    )
+
+let list =
+    let files = Argument<string[]>("files", Description = "The files to read.")
+    let format = results.CreateOption OutputFormat.Table
+    let command = Command("list", "List files and how many lines they have.")
+    command.Add files
+    command.Add format
+
+    command.SetAction(
+        Func<ParseResult, CancellationToken, Task<int>>(fun parsed cancellationToken ->
+            task {
+                let counts =
+                    [| for file in parsed.GetRequiredValue files -> { File = file; Lines = File.ReadAllLines(file).Length } |]
+
+                do!
+                    results.WriteAsync(
+                        counts,
+                        parsed.GetRequiredValue format,
+                        parsed.InvocationConfiguration.Output,
+                        cancellationToken
+                    )
+
+                return 0
+            })
+    )
+
+    command
+
+[<EntryPoint>]
+let main args =
+    let root = RootCommand "Counts what is in files."
+    root.Add list
+
+    CommandLineRunner(
+        root,
+        ParseErrorExitCode = 2,
+        FailureExitCode = 3,
+        CancellationExitCode = 4,
+        IsExpected = (fun problem -> problem :? FileNotFoundException)
+    )
+        .RunAsync(args)
+        .GetAwaiter()
+        .GetResult()
+```
+
+F# has no source generator for JSON, so `GetTypeInfo` here uses reflection. That does not work with trimming or Native
+AOT. A tool in F# that you publish in one of these ways can take the type information from a C# project.
+
+```console
+$ counter list notes.txt report.txt
+File        Lines
+----------  -----
+notes.txt       5
+report.txt   1200
+
+1205 lines in all
+
+$ counter list notes.txt --output json
+[{"file":"notes.txt","lines":5}]
+```
+
+Write only the result to `parsed.InvocationConfiguration.Output`. Write messages, warnings and progress to `Error`, so that
+another program can read the output. The whole result is made before any of it is written, so a command that fails or is
+canceled writes no part of it.
+
+### Choose the formats
+
+A command supports the formats that you set: `Text`, `Table`, `Json` or some of them. The option accepts only those, and
+help and completion list only those. You choose the default, and other names if you like:
+
+```csharp
+var format = results.CreateOption(OutputFormat.Text, "--format", "-f");
+```
+
+A tool can have a switch in place of the option:
+
+```csharp
+var json = new Option<bool>("--json") { Description = "Write JSON." };
+// In the action:
+var chosen = parsed.GetValue(json) ? OutputFormat.Json : OutputFormat.Text;
+```
+
+### JSON
+
+The document is exactly what `JsonSerializer` makes with the type information that you give. The package adds no wrapper,
+property or naming policy, so a tool can keep a format that it has published. A line ending follows the document, and no
+byte order mark comes before it.
+
+The document is always valid UTF-8. The console of Windows often has another encoding. In that case, characters outside
+ASCII are written as escapes such as `\u00C5`, which mean the same in JSON.
+
+### Tables
+
+- **Columns line up**, also with Chinese, Japanese and Korean text, separate accents and emoji. Terminals do not all agree
+  on the width of an emoji, so a row that has one can still be out of line.
+- **Nothing is cut off.** On a terminal that is too narrow, long values go over more lines in their own column. If the
+  output goes to a file or another program, each row stays on one line, however long. `TableWidth` sets a limit of your
+  own.
+- **A line break in a value is shown as `\n`**, so one row never looks like two.
+- **`Title`** comes before the rows and **`Notes`** after them. **`EmptyMessage`** takes the place of the columns when there
+  are no rows.
+
+`TableWriter` replaces the way that tables are written. It writes to the output itself, so it should make the whole table
+before it writes. This one uses [Spectre.Console](https://spectreconsole.net), which this package does not depend on:
+
+```csharp
+TableWriter = (table, output) =>
+{
+    var view = new Spectre.Console.Table();
+    foreach (var column in table.Columns)
+    {
+        view.AddColumn(new Spectre.Console.TableColumn(new Text(column.Heading)));
+    }
+
+    foreach (var row in table.Rows)
+    {
+        view.AddRow(row.Select(value => new Text(value)));
+    }
+
+    var console = AnsiConsole.Create(new AnsiConsoleSettings { Out = new AnsiConsoleOutput(output) });
+    if (Console.IsOutputRedirected)
+    {
+        // Without a terminal, Spectre.Console cannot tell how wide the table can be.
+        console.Profile.Width = 10_000;
+    }
+
+    console.Write(view);
+},
+```
+
+### Text
+
+`WriteLine` takes only an interpolated string, `$"..."`. That is how it tells your own words from the values between them.
+
+### Values in text and tables
+
+Control characters in a value are shown as escapes, such as `\u001B`. A file name or a message from a server then cannot
+move the cursor, change colors or hide other output. Your own words in a line of text stay as they are.
+
+The console of Windows often has an encoding that lacks many characters. A value then has `?`, or a character that looks
+alike, in their place, and columns still line up. Some of these encodings write an arrow or a bullet as a control
+character. In a value, such a character is shown as an escape too, such as `\u2190`.
+
+Numbers and dates use the invariant culture, so the output is the same on every computer. Set `Culture` to use another.
+A column has a `Format`, such as `N0`, and a value in a line of text can have one too, as in `$"{size:N0}"`.
+
+## How a run ends
+
+| What happened | Standard error | Exit code |
+| --- | --- | --- |
+| The command returned | Only what the command wrote | The command's own |
+| The user asked for help or the version | Nothing | 0, from System.CommandLine |
+| The command line is wrong | Each error, on a line of its own | `ParseErrorExitCode` |
+| The command threw an exception that you expect | Its message | `FailureExitCode` |
+| The command threw any other exception | The tool's name, and the exception's type and message | `FailureExitCode` |
+| The user canceled the command | `Canceled.`, or the message if you expect the exception | `CancellationExitCode` |
+| The command took too long to stop | `Canceled before the command had ended.` | `CancellationExitCode` |
+
+No command runs when the command line is wrong.
+
+The tool's name is the `HelpName` of the root command. For a .NET tool that is its `ToolCommandName`. For any
+other program it is the name of the program, unless you set it.
+
+`ShowsStackTrace` adds the stack trace to an exception that you do not expect. It gets the parsed command line, so it can
+read an option such as `--trace`.
+
+If a program such as `head` stops reading the output early, the command runs on and its exit code stays the same. .NET
+ignores what a command writes to the console after that.
+
+## Cancel a command
+
+Ctrl+C and a termination signal cancel the token that the command got. The command then has `CancellationTimeout` to stop.
+The default is 15 seconds, and `Timeout.InfiniteTimeSpan` sets no limit. The command can still return a code of its own,
+for example because its work was already done. Another Ctrl+C does not end it sooner.
+
+Only an asynchronous action gets a token. A signal ends the tool at once while a synchronous action runs, and the shell
+then sees the signal's exit code. Give a command that can take a while an asynchronous action.
+
+The same happens while an option's action runs before the command, even an asynchronous one, because System.CommandLine
+handles signals only while the command itself runs. Keep such an action short.
+
+After a signal, let the tool end when the run does. The run goes on handling signals, so that another one cannot change
+the exit code. A tool that reads and runs one command line after another cannot go on after Ctrl+C.
+
+An `OperationCanceledException` counts as a cancellation only if the user canceled the command. Otherwise something else
+gave up, such as an `HttpClient` whose request took too long. That is a failure.
+
+`RunAsync` also takes a token. Canceling it does what Ctrl+C does, so a test can check how a command stops. It also cancels
+an option's asynchronous action that runs before the command, and the command then does not start.
+
+## Arguments that start with @
+
+System.CommandLine normally replaces `@file` with the arguments in that file. This package turns that off, so an argument
+such as `@latest` reaches the command as it is. Set `AllowsResponseFiles` to `true` to turn it on.
+
+## Test a command line
+
+A test passes its own writers and checks what the tool wrote. It needs no process and does not touch the console. Put the
+code that builds the runner in a method, `Tool.Create` here, so that `Main` and the tests share it.
+
+```csharp
+using var output = new StringWriter();
+using var error = new StringWriter();
+
+var exitCode = await Tool.Create().RunAsync(["count", "missing.txt"], output, error);
+
+Assert.Equal(3, exitCode);
+Assert.Empty(output.ToString());
+Assert.StartsWith("Could not find file", error.ToString());
+```
+
+## Divide a large tool into groups
+
+This is advice. The package has no types for it.
+
+- **One type for each command.** Give it a `Create` method that builds the command, its options and its action. Keep the
+  work itself in a class that knows nothing of the command line.
+- **A group is a command without an action.** Its own `Create` method adds the commands below it. A user who names only
+  the group gets an error.
+- **Options for a whole group go on the group.** Set `Recursive` to `true`, and every command below accepts them.
+- **Keep the exit codes in one place.** Scripts depend on them, so list them in your README too.
+
+```csharp
+using System.CommandLine;
+
+internal static class RepositoryCommands
+{
+    public static Command Create()
+    {
+        var directory = new Option<string>("--directory")
+        {
+            Description = "The repository's directory.",
+            DefaultValueFactory = _ => ".",
+            Recursive = true,
+        };
+        return new Command("repository", "Look after a repository.")
+        {
+            directory,
+            CleanCommand.Create(directory),
+            CheckCommand.Create(directory),
+        };
+    }
+}
+
+internal static class CleanCommand
+{
+    public static Command Create(Option<string> directory)
+    {
+        var dryRun = new Option<bool>("--dry-run") { Description = "Show what would be deleted, and delete nothing." };
+        var command = new Command("clean", "Delete the build output.") { dryRun };
+        command.SetAction((parsed, cancellationToken) => new Cleaner(parsed.InvocationConfiguration.Output)
+            .CleanAsync(parsed.GetRequiredValue(directory), parsed.GetValue(dryRun), cancellationToken));
+        return command;
+    }
+}
+```
+
+`Main` then needs only the groups:
+
+```csharp
+var root = new RootCommand("Looks after repositories.") { RepositoryCommands.Create(), PackageCommands.Create() };
+```

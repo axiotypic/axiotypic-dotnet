@@ -200,7 +200,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         {
             switch (namedArg.Key)
             {
-                case "MaxSerializedCharLength" when namedArg.Value.Value is int maxLen && maxLen > 0:
+                case "MaxSerializedCharLength" when namedArg.Value.Value is int maxLen:
                     maxSerializedCharLength = maxLen;
                     break;
                 case "ImplicitDowncast" when namedArg.Value.Value is bool implicitDowncast:
@@ -333,7 +333,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
                 CompareToMethod = compareToMethod,
                 SupportsUnaryNegation = supportsUnaryNegation,
             },
-            ValueTypeKind.Divisible => new DivisibleValueTypeGenerationSpec
+            ValueTypeKind.Divisible => new DivisibleValueTypeSpec
             {
                 CompareToMethod = compareToMethod,
                 SupportsUnaryNegation = supportsUnaryNegation,
@@ -371,10 +371,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         spec.UseGetString = useGetStringMethod;
         spec.UseGetStringSpan = useGetStringSpanMethod;
 
-        if (maxSerializedCharLength > 0)
-        {
-            spec.MaxSerializedCharLength = maxSerializedCharLength;
-        }
+        spec.MaxSerializedCharLength = maxSerializedCharLength;
 
         // IParsable<TSelf>
         spec.EmitParseStringMethod = emitParseStringMethod;

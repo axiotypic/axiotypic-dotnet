@@ -47,29 +47,48 @@ public static partial class SeriesPrimitives
         var result = new T[x.Length];
 
         // TensorPrimitives rejects an empty input here, unlike its other element-wise methods.
-        if (result.Length > 0)
+        if (result.Length == 0)
         {
-            var values = x.AsReadOnlySpan();
-            var largest = values[0];
-            foreach (var value in values)
-            {
-                if (Comparer<T>.Default.Compare(value, largest) > 0)
-                {
-                    largest = value;
-                }
-            }
+            return new Series<T>(result, x.Name);
+        }
 
-            // An exponential overflows for a large value, and they all give 0 for very negative ones. Subtracting
-            // the largest value prevents both and leaves the ratios unchanged.
-            if (T.IsFinite(largest))
-            {
-                TensorPrimitives.Subtract(values, largest, result);
-                values = result;
-            }
-
-            TensorPrimitives.SoftMax(values, result);
+        if (NumericsNumberHelper.IsNarrowerThanDouble<T>())
+        {
+            // The total of the exponentials would stop growing in a narrow type, at 2,048 in Half.
+            using var buffer = new PooledBuffer<double>(result.Length);
+            var wide = buffer.Values;
+            TensorPrimitives.ConvertSaturating(x.AsReadOnlySpan(), wide);
+            SoftMax<double>(wide, wide);
+            TensorPrimitives.ConvertSaturating<double, T>(wide, result);
+        }
+        else
+        {
+            SoftMax(x.AsReadOnlySpan(), result);
         }
 
         return new Series<T>(result, x.Name);
+    }
+
+    private static void SoftMax<T>(ReadOnlySpan<T> values, Span<T> result)
+        where T : struct, IExponentialFunctions<T>
+    {
+        var largest = values[0];
+        foreach (var value in values)
+        {
+            if (Comparer<T>.Default.Compare(value, largest) > 0)
+            {
+                largest = value;
+            }
+        }
+
+        // An exponential overflows for a large value, and they all give 0 for very negative ones. Subtracting
+        // the largest value prevents both and leaves the ratios unchanged.
+        if (T.IsFinite(largest))
+        {
+            TensorPrimitives.Subtract(values, largest, result);
+            values = result;
+        }
+
+        TensorPrimitives.SoftMax(values, result);
     }
 }

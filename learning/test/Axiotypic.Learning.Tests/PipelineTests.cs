@@ -282,6 +282,21 @@ public sealed class PipelineTests
     }
 
     [Fact]
+    public void EveryFitReportsAnEmptyMatrixInTheSameWay()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var empty = Column([]);
+        string[] messages =
+        [
+            Assert.Throws<ArgumentException>("features", () => Transforms.Standardize().Fit(empty)).Message,
+            Assert.Throws<ArgumentException>("features", () => Regressors.Mean().Fit(empty, [], cancellationToken: token)).Message,
+            Assert.Throws<ArgumentException>("features", () =>
+                Regressors.Mean().FitNumeric(empty, Array.Empty<double>(), cancellationToken: token)).Message,
+        ];
+        Assert.Single(messages.Distinct());
+    }
+
+    [Fact]
     public void ConcurrentPredictionsKeepScratchPrivate()
     {
         var plan = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(3));

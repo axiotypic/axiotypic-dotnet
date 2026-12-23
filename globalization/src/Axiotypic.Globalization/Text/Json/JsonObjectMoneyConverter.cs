@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -26,6 +27,9 @@ namespace Axiotypic.Globalization.Text.Json;
 /// To write the single-string form for a property, apply
 /// <see cref="JsonStringMoneyConverter"/> via <see cref="JsonConverterAttribute"/>.
 /// </para>
+/// <para>
+/// An <c>amount</c> or <c>currency</c> that takes more than 256 bytes in the JSON is refused.
+/// </para>
 /// </remarks>
 public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
 {
@@ -42,6 +46,12 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
         NumberStyles.AllowExponent |
         NumberStyles.AllowLeadingWhite |
         NumberStyles.AllowTrailingWhite;
+
+    /// <summary>
+    /// The most text to read for one value, in bytes here and in characters in <see cref="JsonStringMoneyConverter"/>.
+    /// The longest text either converter writes has 35 characters, which take 210 bytes if each one is escaped.
+    /// </summary>
+    internal const int MaxTextLength = 256;
 
     private static ReadOnlySpan<byte> AmountPropertyName => "amount"u8;
     private static ReadOnlySpan<byte> CurrencyPropertyName => "currency"u8;
@@ -61,20 +71,18 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
         }
 
         decimal? amount = null;
-        var hasCurrency = false;
-        var isEmptyCurrency = false;
-        CurrencyCode currency = default;
+        CurrencyCode? currency = null;
 
         while (reader.Read())
         {
             if (reader.TokenType == JsonTokenType.EndObject)
             {
-                if (amount is null || !hasCurrency)
+                if (amount is null || currency is null)
                 {
                     throw new JsonException("Money requires both 'amount' and 'currency' properties.");
                 }
 
-                if (isEmptyCurrency)
+                if (currency.Value == default)
                 {
                     if (amount.Value != decimal.Zero)
                     {
@@ -84,7 +92,7 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
                     return default;
                 }
 
-                return new Money(amount.Value, currency);
+                return new Money(amount.Value, currency.Value);
             }
 
             if (reader.TokenType != JsonTokenType.PropertyName)
@@ -94,7 +102,7 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
 
             var caseInsensitive = options?.PropertyNameCaseInsensitive ?? false;
 
-            if (PropertyEquals(ref reader, AmountPropertyName, "amount", caseInsensitive))
+            if (PropertyNameEquals(ref reader, AmountPropertyName, caseInsensitive))
             {
                 if (amount.HasValue)
                 {
@@ -108,9 +116,9 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
 
                 amount = ReadAmount(ref reader);
             }
-            else if (PropertyEquals(ref reader, CurrencyPropertyName, "currency", caseInsensitive))
+            else if (PropertyNameEquals(ref reader, CurrencyPropertyName, caseInsensitive))
             {
-                if (hasCurrency)
+                if (currency.HasValue)
                 {
                     throw new JsonException("Duplicate 'currency' property reading Money.");
                 }
@@ -120,31 +128,53 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
                     throw new JsonException("Unexpected end of JSON for Money.");
                 }
 
-                currency = ReadCurrency(ref reader, out isEmptyCurrency);
-                hasCurrency = true;
+                currency = ReadCurrency(ref reader);
             }
-            else
+            // Not Skip, which throws unless the reader is on the last block of a stream.
+            else if (!reader.TrySkip())
             {
-                reader.Skip();
+                throw new JsonException("Unexpected end of JSON for Money.");
             }
         }
 
         throw new JsonException("Unexpected end of JSON for Money.");
+    }
 
-        static bool PropertyEquals(
-            ref Utf8JsonReader reader,
-            ReadOnlySpan<byte> utf8Expected,
-            string expected,
-            bool caseInsensitive)
+    private static bool PropertyNameEquals(
+        ref Utf8JsonReader reader,
+        ReadOnlySpan<byte> expected,
+        bool caseInsensitive)
+    {
+        if (reader.ValueTextEquals(expected))
         {
-            if (reader.ValueTextEquals(utf8Expected))
-            {
-                return true;
-            }
-
-            return caseInsensitive
-                && string.Equals(reader.GetString(), expected, StringComparison.OrdinalIgnoreCase);
+            return true;
         }
+
+        // Room for either name with each character escaped. A longer name matches neither.
+        Span<byte> name = stackalloc byte[48];
+
+        return caseInsensitive
+            && TryCopyText(ref reader, name, out var length)
+            && Ascii.EqualsIgnoreCase(name[..length], expected);
+    }
+
+    /// <summary>Copies the unescaped text of a string or property name, unless it may be too long.</summary>
+    private static bool TryCopyText(ref Utf8JsonReader reader, scoped Span<byte> destination, out int length)
+    {
+        // Text is never longer once it is unescaped.
+        if (GetRawLength(ref reader) > destination.Length)
+        {
+            length = 0;
+            return false;
+        }
+
+        length = reader.CopyString(destination);
+        return true;
+    }
+
+    private static long GetRawLength(ref Utf8JsonReader reader)
+    {
+        return reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length;
     }
 
     /// <inheritdoc/>
@@ -191,9 +221,9 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
         {
             case JsonTokenType.String:
             {
-                var s = reader.GetString();
-                if (s is null
-                    || !decimal.TryParse(s, AmountNumberStyle, CultureInfo.InvariantCulture, out var fromString))
+                Span<byte> text = stackalloc byte[MaxTextLength];
+                if (!TryCopyText(ref reader, text, out var length)
+                    || !decimal.TryParse(text[..length], AmountNumberStyle, CultureInfo.InvariantCulture, out var fromString))
                 {
                     throw new JsonException("Money 'amount' is not a valid decimal string.");
                 }
@@ -201,7 +231,8 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
             }
             case JsonTokenType.Number:
             {
-                if (!reader.TryGetDecimal(out var fromNumber))
+                // TryGetDecimal copies a number that is split across segments, however long it is.
+                if (GetRawLength(ref reader) > MaxTextLength || !reader.TryGetDecimal(out var fromNumber))
                 {
                     throw new JsonException("Money 'amount' is not a valid decimal number.");
                 }
@@ -212,26 +243,22 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
         }
     }
 
-    private static CurrencyCode ReadCurrency(ref Utf8JsonReader reader, out bool isEmpty)
+    /// <summary>Reads a currency code. An empty string gives the default value.</summary>
+    private static CurrencyCode ReadCurrency(ref Utf8JsonReader reader)
     {
         if (reader.TokenType != JsonTokenType.String)
         {
             throw new JsonException("Money 'currency' must be a string.");
         }
 
-        var s = reader.GetString();
-        if (s is { Length: 0 })
-        {
-            isEmpty = true;
-            return default;
-        }
-
-        if (s is null || !CurrencyCode.TryParse(s, CultureInfo.InvariantCulture, out var code))
+        Span<byte> text = stackalloc byte[MaxTextLength];
+        CurrencyCode code = default;
+        if (!TryCopyText(ref reader, text, out var length)
+            || (length > 0 && !CurrencyCode.TryParse(text[..length], CultureInfo.InvariantCulture, out code)))
         {
             throw new JsonException("Money 'currency' is not a valid ISO 4217 code.");
         }
 
-        isEmpty = false;
         return code;
     }
 }

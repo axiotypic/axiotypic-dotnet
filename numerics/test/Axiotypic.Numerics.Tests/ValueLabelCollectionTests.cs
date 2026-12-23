@@ -6,6 +6,34 @@ namespace Axiotypic.Numerics;
 public class ValueLabelCollectionTests
 {
     [Fact]
+    public void Add_WithALabelInUse_AddsNothing()
+    {
+        var labels = new ValueLabelCollection<int> { { 1, "one" } };
+
+        Assert.Throws<ArgumentException>(() => labels.Add(2, "one"));
+        Assert.Throws<ArgumentException>(() => labels.Add(1, "two"));
+
+        Assert.False(labels.ContainsValue(2));
+        Assert.False(labels.ContainsLabel("two"));
+        labels.Add(2, "two");
+        Assert.Equal("one", labels[1]);
+        Assert.Equal("two", labels[2]);
+    }
+
+    [Fact]
+    public void Add_WithANullValue_NamesTheParameter()
+    {
+        var labels = new ValueLabelCollection<string>();
+
+        Assert.Throws<ArgumentNullException>("data", () => labels.Add(null!, "label"));
+        Assert.Throws<ArgumentNullException>("label", () => labels.Add("value", null!));
+        Assert.Throws<ArgumentNullException>("label", () => labels.Add(new ValueLabel<string>(null!, "label")));
+        Assert.Throws<ArgumentNullException>(
+            "valueLabels", () => new ValueLabelCollection<string>([new ValueLabel<string>(null!, "label")]));
+        Assert.Empty(labels);
+    }
+
+    [Fact]
     public void Remove_middle_item_preserves_label_lookup_for_shifted_entries()
     {
         // Regression: Remove previously re-inserted the *removed* label into

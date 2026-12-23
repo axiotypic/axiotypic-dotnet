@@ -75,11 +75,12 @@ public sealed class RidgeBlockIntegrationTests
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(32)]
-    public void WideBlockRetainsAnEffectThatCancelsAtLargeQueryValues(int exponent)
+    [InlineData(32, 0)]
+    [InlineData(32, 32)]
+    [InlineData(64, 0)]
+    [InlineData(64, 32)]
+    public void WideBlockRetainsAnEffectThatCancelsAtLargeQueryValues(int size, int exponent)
     {
-        const int size = 64;
         var scale = Math.ScaleB(1, exponent);
         var n = 2 * (size + 2);
         var features = Tensor.Create(new double[n * (size + 1)], [n, size + 1]);

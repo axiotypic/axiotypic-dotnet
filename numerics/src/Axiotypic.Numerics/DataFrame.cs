@@ -10,8 +10,7 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// A set of related data, organized as a collection of columns (<see cref="Series"/>) of equal length,
-/// optimized for serialization.
+/// A set of related data, organized as a collection of columns (<see cref="Series"/>) of equal length.
 /// </summary>
 [JsonConverter(typeof(DataFrameJsonConverter))]
 [CollectionBuilder(typeof(DataFrame), nameof(Create))]
@@ -34,7 +33,7 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
     /// collection and names each unnamed column, as
     /// <see cref="DataFrame(ListCollection{Series}, string?)"/> does.
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="columns"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="columns"/> is <see langword="null"/> or contains <see langword="null"/>.</exception>
     /// <exception cref="NumericsArgumentException">The columns are not all of equal length.</exception>
     public DataFrame(ListCollection<Series> columns) : this(columns, null)
     {
@@ -49,7 +48,7 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
     /// The frame keeps <paramref name="columns"/> itself, not a copy. A later change to that collection
     /// changes the frame without the length checks that the frame's own members make.
     /// </remarks>
-    /// <exception cref="ArgumentNullException"><paramref name="columns"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="columns"/> is <see langword="null"/> or contains <see langword="null"/>.</exception>
     /// <exception cref="NumericsArgumentException">The columns are not all of equal length.</exception>
     public DataFrame(ListCollection<Series> columns, string? name)
     {
@@ -94,6 +93,7 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
     /// appends a new column.
     /// </summary>
     /// <remarks>
+    /// Both search the columns in order, because a name can change outside the frame.
     /// Set keeps the assigned series itself and renames it to <paramref name="name"/>, wherever else it
     /// is used. To add a column again under another name, assign <see cref="Series{T}.WithName"/>.
     /// </remarks>
@@ -115,11 +115,17 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
             ArgumentNullException.ThrowIfNull(name);
             ArgumentNullException.ThrowIfNull(value);
 
-            if (value.Name != name && _columns.Any(column => ReferenceEquals(column, value)))
+            if (value.Name != name)
             {
-                throw new NumericsArgumentException(
-                    "The frame already holds this series under another name. Assign the result of WithName instead.",
-                    nameof(value));
+                foreach (var column in _columns.AsSpan())
+                {
+                    if (ReferenceEquals(column, value))
+                    {
+                        throw new NumericsArgumentException(
+                            "The frame already holds this series under another name. Assign the result of WithName instead.",
+                            nameof(value));
+                    }
+                }
             }
 
             var index = FindColumnIndex(name);
@@ -140,7 +146,8 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
 
     /// <summary>
     /// Gets or sets the column at <paramref name="index"/>. Setting requires the new
-    /// column's length to match the frame's other columns.
+    /// column's length to match the frame's other columns, and gives an unnamed column a
+    /// positional default name, as in <see cref="Add"/>.
     /// </summary>
     /// <exception cref="ArgumentNullException">The assigned value is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is outside <c>[0, Count)</c>.</exception>
@@ -175,8 +182,7 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
 
     /// <summary>
     /// Returns a row-wise view of the frame. <c>frame.Rows[i]</c> exposes the
-    /// <c>i</c>-th row across all columns; iteration uses zero-allocation struct
-    /// enumerators.
+    /// <c>i</c>-th row across all columns. A <c>foreach</c> loop over them allocates nothing.
     /// </summary>
     public DataFrameRowCollection Rows => new(this);
 
@@ -202,9 +208,11 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
 
     /// <summary>
     /// Inserts <paramref name="item"/> at the given <paramref name="index"/>. The
-    /// new column's length must match the existing columns' length.
+    /// new column's length must match the existing columns' length. An unnamed column
+    /// receives a positional default name, as in <see cref="Add"/>.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="item"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is outside <c>[0, Count]</c>.</exception>
     /// <exception cref="NumericsArgumentException"><paramref name="item"/>'s length does not match the frame.</exception>
     public void Insert(int index, Series item)
     {
@@ -240,27 +248,15 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
 
     private string GetUniqueAutoColumnName(int preferredIndex)
     {
-        var next = preferredIndex;
-        while (true)
+        string candidate;
+        do
         {
-            var candidate = next.ToString(CultureInfo.InvariantCulture);
-            var exists = false;
-            for (var i = 0; i < _columns.Count; i++)
-            {
-                if (_columns[i].Name == candidate)
-                {
-                    exists = true;
-                    break;
-                }
-            }
-
-            if (!exists)
-            {
-                return candidate;
-            }
-
-            next++;
+            candidate = preferredIndex.ToString(CultureInfo.InvariantCulture);
+            preferredIndex++;
         }
+        while (FindColumnIndex(candidate) >= 0);
+
+        return candidate;
     }
 
     private void EnsureCompatibleColumnLength(Series candidate, int? replacingIndex = null)

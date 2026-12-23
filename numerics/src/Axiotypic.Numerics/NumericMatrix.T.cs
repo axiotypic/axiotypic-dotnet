@@ -22,7 +22,7 @@ public readonly struct NumericMatrix<T> : IEquatable<NumericMatrix<T>>
 {
     private readonly Memory2D<T> _data;
 
-    /// <summary>The shared empty matrix.</summary>
+    /// <summary>An empty matrix.</summary>
     public static readonly NumericMatrix<T> Empty;
 
     /// <summary>Creates a matrix of the given dimensions backed by a fresh <c>T[rows*columns]</c>, zero-initialized.</summary>
@@ -44,17 +44,54 @@ public readonly struct NumericMatrix<T> : IEquatable<NumericMatrix<T>>
     {
     }
 
-    /// <summary>Wraps a flat row-major <paramref name="data"/> array of <c>rows*columns</c> elements as a matrix.</summary>
+    /// <summary>
+    /// Wraps the first <c>rows*columns</c> elements of a flat row-major <paramref name="data"/> array as a matrix.
+    /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A dimension is negative.</exception>
+    /// <exception cref="ArgumentException"><paramref name="data"/> has too few elements.</exception>
     public NumericMatrix(T[] data, int rows, int columns)
         : this(new Memory2D<T>(data ?? throw new ArgumentNullException(nameof(data)), rows, columns))
     {
     }
 
-    /// <summary>Builds a matrix by copying a jagged <paramref name="data"/> array into a 2-D array.</summary>
+    /// <summary>
+    /// Builds a matrix by copying a jagged <paramref name="data"/> array into a 2-D array. Every row must have the same
+    /// length. <see cref="Matrix.Create{T}(IReadOnlyList{IReadOnlyList{T}})"/> pads or truncates rows instead.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A row is null or has a different length from the first row.</exception>
     public NumericMatrix(T[][] data)
-        : this(new Memory2D<T>(data.ToArray2D()))
+        : this(new Memory2D<T>(ToArray2D(data)))
     {
+    }
+
+    private static T[,] ToArray2D(T[][] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (data.Length == 0)
+        {
+            return new T[0, 0];
+        }
+
+        // Check every row first, so that a bad one cannot cause a large allocation.
+        var columns = data[0]?.Length;
+        foreach (var row in data)
+        {
+            if (row is null || row.Length != columns)
+            {
+                throw new ArgumentException("Every row must be non-null and have the same length.", nameof(data));
+            }
+        }
+
+        var result = new T[data.Length, data[0].Length];
+        var rows = result.AsSpan2D();
+        for (var i = 0; i < data.Length; i++)
+        {
+            data[i].CopyTo(rows.GetRowSpan(i));
+        }
+
+        return result;
     }
 
     /// <summary>Wraps a <see cref="Memory2D{T}"/> as a matrix.</summary>

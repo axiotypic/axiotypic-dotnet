@@ -9,24 +9,20 @@ namespace Axiotypic.Numerics.Regression;
 /// <summary>Results shared by Gaussian, binomial and Poisson fits.</summary>
 public abstract class RegressionFit
 {
-    private protected RegressionFit(RegressionSpec spec, FitStatus status, int iterations)
-        => (Specification, Status, Iterations) = (spec, status, iterations);
+    private protected RegressionFit(RegressionSpec spec, int iterations)
+        => (Specification, Iterations) = (spec, iterations);
 
-    private protected InvalidOperationException Unavailable() => new($"Estimates are unavailable because the fit returned {Status}.");
-
-    /// <summary>Gets the specification supplied to Fit, including any missing coordinates.</summary>
+    /// <summary>Gets the specification supplied to Fit.</summary>
     public RegressionSpec Specification { get; }
     /// <summary>Gets the encoding learned on the training observations.</summary>
     public DesignSchema Schema => Specification.Design.Schema;
-    /// <summary>Gets the fit outcome.</summary>
-    public FitStatus Status { get; }
     /// <summary>Gets the original number of observations.</summary>
     public int ObservationCount => Specification.Design.RowCount;
     /// <summary>Gets the number of reweighting iterations, zero for direct solvers.</summary>
     public int Iterations { get; }
     /// <summary>Gets the estimated coefficients in schema order.</summary>
     public abstract CoefficientVector Coefficients { get; }
-    /// <summary>Gets the number of identifiable columns for a successful fit.</summary>
+    /// <summary>Gets the number of identifiable columns.</summary>
     public abstract int Rank { get; }
     /// <summary>Gets the number of observations less the fitted rank.</summary>
     public int DegreesOfFreedom => ObservationCount - Rank;
@@ -44,7 +40,7 @@ public abstract class RegressionFit
     public abstract double[] PredictMean(DesignMatrix rows, Offset? offset = null);
 
     internal abstract double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor);
-    private protected abstract void RequireInference();
+    private protected virtual void RequireInference() { }
 
     /// <summary>Estimates linear functions with their full covariance, excluding fixed offsets.</summary>
     public ContrastEstimate Estimate(Contrast contrast)

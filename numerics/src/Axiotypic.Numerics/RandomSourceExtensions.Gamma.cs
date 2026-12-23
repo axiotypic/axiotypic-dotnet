@@ -38,7 +38,7 @@ public static partial class RandomSourceExtensions
             var x = NormalDistribution.Standard.Sample(rng);
             var step = c * x;
             var root = 1.0 + step;
-            var logUniform = Math.Log(OpenUniform(rng));
+            var logUniform = Math.Log(rng.NextOpenDouble());
             if (root <= 0.0)
             {
                 continue;
@@ -49,7 +49,7 @@ public static partial class RandomSourceExtensions
             if (logUniform < (0.5 * x * x) - (d * GammaFunctions.Deviance(excess, root * root * root)))
             {
                 var deviation = 3.0 * GammaFunctions.LogOnePlus(step);
-                return (d, shape < 1.0 ? deviation + (Math.Log(OpenUniform(rng)) / shape) : deviation);
+                return (d, shape < 1.0 ? deviation + (Math.Log(rng.NextOpenDouble()) / shape) : deviation);
             }
         }
     }

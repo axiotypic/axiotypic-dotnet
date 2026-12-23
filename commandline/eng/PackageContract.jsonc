@@ -2,17 +2,19 @@
   // Compare each package's API with this release. Advance it once a release is on the feed.
   "baseline": "v0.20.0",
 
-  "releaseOrder": ["Axiotypic.Processes"],
+  "releaseOrder": ["Axiotypic.CommandLine", "Axiotypic.Processes"],
 
-  // A tool that only starts another program should bring in nothing else.
+  // Neither package needs the other. A tool that only starts another program should bring in nothing else.
   "packages": {
+    "Axiotypic.CommandLine": ["System.CommandLine"],
     "Axiotypic.Processes": []
   },
 
-  // Every consumer must resolve exactly the common graph plus its own additions.
-  "commonGraph": ["Axiotypic.Processes"],
+  // Every consumer must resolve exactly these packages.
   "consumers": {
-    "Running.Tests": [],
-    "Running.FSharp.Tests": ["FSharp.Core"]
+    "Running.Tests": ["Axiotypic.Processes"],
+    "Running.FSharp.Tests": ["Axiotypic.Processes", "FSharp.Core"],
+    "Tools.Tests": ["Axiotypic.CommandLine", "System.CommandLine"],
+    "Tools.FSharp.Tests": ["Axiotypic.CommandLine", "System.CommandLine", "FSharp.Core"]
   }
 }

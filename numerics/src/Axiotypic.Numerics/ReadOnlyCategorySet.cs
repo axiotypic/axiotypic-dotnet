@@ -51,7 +51,9 @@ public static class ReadOnlyCategorySet
         return new ReadOnlyCategorySet<T>(set, new CategoryComparers<T>(comparer, IsExplicit: true));
     }
 
-    /// <summary>Collection-initializer-friendly factory; keeps one of each category in <paramref name="span"/>.</summary>
+    /// <summary>
+    /// Creates a set with one of each category in <paramref name="span"/>. Collection expressions call this method.
+    /// </summary>
     public static ReadOnlyCategorySet<T> Create<T>(ReadOnlySpan<T> span)
         where T : IEquatable<T>
     {
@@ -119,13 +121,7 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     internal ReadOnlyCategorySet(IReadOnlySet<T> set, CategoryComparers<T> comparers) : base(set)
     {
         Comparers = comparers;
-        _positions = set switch
-        {
-            CategorySet<T> categories => categories.Positions,
-            ReadOnlyCategorySet<T> categories => categories._positions,
-            IReadOnlyCategorySet<T> categories => categories,
-            _ => null,
-        };
+        _positions = CategorySet.GetPositions(set);
     }
 
     /// <summary>
@@ -149,6 +145,8 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
 
     /// <inheritdoc />
     public bool IsOrdered => _positions is { IsOrdered: true };
+
+    internal IReadOnlyCategorySet<T>? Positions => _positions;
 
     /// <inheritdoc />
     public T this[int index]
@@ -177,14 +175,22 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     /// Creates a mutable <see cref="CategorySet{T}"/> by copying this read-only instance. The copy is
     /// ordered if this set is.
     /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The comparer of the copy treats two of the categories as equal, or a set of an unknown type is ordered and lists
+    /// null or a missing value.
+    /// </exception>
     public CategorySet<T> ToCategorySet()
     {
-        return new CategorySet<T>(CategorySet.CopyStorage(this), Comparers);
+        return new CategorySet<T>(CategorySet.CopyStorage(this), Comparers.ForCopy());
     }
 
     /// <summary>Creates a copy with its own storage, which is ordered if this set is.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// The comparer of the copy treats two of the categories as equal, or a set of an unknown type is ordered and lists
+    /// null or a missing value.
+    /// </exception>
     public ReadOnlyCategorySet<T> Copy()
     {
-        return new ReadOnlyCategorySet<T>((IReadOnlySet<T>)CategorySet.CopyStorage(this), Comparers);
+        return new ReadOnlyCategorySet<T>((IReadOnlySet<T>)CategorySet.CopyStorage(this), Comparers.ForCopy());
     }
 }

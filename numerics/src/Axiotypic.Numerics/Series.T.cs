@@ -24,8 +24,8 @@ namespace Axiotypic.Numerics;
 /// <para>
 /// <b>Storage.</b> A series made from an array or a <see cref="Memory{T}"/> wraps it, whether
 /// through a constructor, <see cref="Series.Create{T}(T[], string?, CategorySet{T}?, ValueLabelCollection{T}?)"/>
-/// or an implicit conversion. One made from a span, a collection expression, a length or a scalar
-/// has an array of its own. <see cref="AsReadOnly"/>, <see cref="Slice(int, int)"/> and the
+/// or an implicit conversion. One made from a span, a tensor, a collection expression, a length or
+/// a scalar, or read from JSON, has an array of its own. <see cref="AsReadOnly"/>, <see cref="Slice(int, int)"/> and the
 /// <c>With</c> methods share the storage; <see cref="ToArray"/> and
 /// <see cref="ReadOnlySeries{T}.ToSeries"/> copy it.
 /// </para>
@@ -159,14 +159,8 @@ public class Series<T>
     /// The set of allowed values for this series.
     /// </summary>
     /// <remarks>
-    /// The series validates elements against the attached category set at construction
-    /// and whenever an element is assigned via the indexer, but it does <b>not</b>
-    /// revalidate if the category set itself is mutated later (for example if a
-    /// category is removed via the returned <see cref="CategorySet{T}"/>). External
-    /// mutation of the set can therefore leave the series holding values that are no
-    /// longer in the set. Treat an attached <see cref="CategorySet{T}"/> as effectively
-    /// read-only, or pass <c>copy: true</c> to <see cref="Slice(int, int, bool)"/> to
-    /// isolate a slice's metadata from later mutations of the source.
+    /// The series checks an element when it is created and when the indexer sets it. It does not check again if this set
+    /// changes later, so it can then hold a value that is not in the set. See <see cref="CategorySet{T}"/>.
     /// </remarks>
     public CategorySet<T> Categories => _categories ??= [];
 
@@ -303,11 +297,8 @@ public class Series<T>
     /// <param name="categories">The category set to attach. Pass <see langword="null"/> to
     /// remove categorical constraints.</param>
     /// <remarks>
-    /// The supplied <paramref name="categories"/> is retained by reference by the
-    /// returned series; external mutation of the set is visible to the returned
-    /// series, and to this series only if it already references the same instance.
-    /// Elements of the series are validated against <paramref name="categories"/> at
-    /// construction time; subsequent mutations of the set are not re-validated.
+    /// The returned series keeps a reference to <paramref name="categories"/>. It checks every element against the set
+    /// once, and does not check again if the set changes later.
     /// </remarks>
     public Series<T> WithCategories(CategorySet<T>? categories)
     {
@@ -368,9 +359,8 @@ public class Series<T>
     }
 
     /// <summary>
-    /// Returns a struct enumerator over the series' elements. <c>foreach</c> binds
-    /// to this overload via duck-typing, avoiding the per-iteration allocation of
-    /// an interface-based enumerator. It gives each element by reference, so that <c>foreach (ref var x in series)</c>
+    /// Returns a struct enumerator over the elements. <c>foreach</c> uses this method, so a loop allocates no enumerator.
+    /// It gives each element by reference, so that <c>foreach (ref var x in series)</c>
     /// can write to the series, without a check against <see cref="Categories"/>.
     /// </summary>
     public MemoryEnumerator<T> GetEnumerator()
@@ -428,6 +418,8 @@ public class Series<T>
     /// subsequent mutation of the source's metadata does not affect the slice (and
     /// vice versa).
     /// </param>
+    /// <exception cref="NumericsArgumentException"><paramref name="copy"/> is <see langword="true"/>, and the series is
+    /// categorical and holds an element that is not in its category set.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Series<T> Slice(int start, int length, bool copy)
     {
@@ -478,6 +470,7 @@ public class Series<T>
     }
 
     /// <summary>Wraps an array as an unnamed series, without copying it.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="array"/> is <see langword="null"/>.</exception>
     [SuppressMessage("Usage", "CA2225:Operator overloads have named alternates",
         Justification = "By design")]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -9,6 +9,9 @@ namespace Axiotypic.Processes;
 /// <summary>A program that has started, and the means to stop everything that it starts.</summary>
 internal sealed class RunningProgram : IDisposable
 {
+    // EOPNOTSUPP on Linux.
+    private const int NotSupported = 95;
+
     private static readonly TimeSpan s_pollInterval = TimeSpan.FromMilliseconds(10);
 
     private readonly WindowsJob? _job;
@@ -43,6 +46,10 @@ internal sealed class RunningProgram : IDisposable
             RedirectStandardError = isCaptured,
             StandardOutputEncoding = isCaptured ? command.Encoding : null,
             StandardErrorEncoding = isCaptured ? command.Encoding : null,
+            // It gets its input and output only, and not the other files that this program has open and could pass on. In the
+            // terminal on Windows, the output and the error can be one handle. .NET would list that twice, which Windows may
+            // refuse.
+            InheritedHandles = isCaptured || !OperatingSystem.IsWindows() ? [] : null,
         };
         foreach (var (name, value) in command.Environment)
         {
@@ -69,11 +76,12 @@ internal sealed class RunningProgram : IDisposable
 
             // A session of its own, which .NET offers in place of a process group on Unix.
             start.StartDetached = isCaptured;
-            var process = Process.Start(start)!;
+            var process = StartOnUnix(start);
             return new RunningProgram(process, job: null, isCaptured ? new UnixSession(process.Id) : null);
         }
-        catch (Win32Exception exception)
+        catch (Exception exception) when (exception is Win32Exception or IOException)
         {
+            // The pipes for the input and the output give an IOException when this program has too many files open.
             throw new ProcessStartException(command.Program, $"'{command.Program}' could not be started: {exception.Message}", exception);
         }
     }
@@ -96,9 +104,12 @@ internal sealed class RunningProgram : IDisposable
         }
     }
 
-    /// <summary>Stops the program and everything that it started.</summary>
-    /// <returns>Whether all of it has ended.</returns>
-    public async Task<bool> StopAsync(CancellationToken limit)
+    /// <summary>Kills the program and everything that it started.</summary>
+    /// <returns>
+    /// Whether nothing was out of reach, and whether a program that had ended by itself had left something running. Only
+    /// <see cref="HasStoppedAsync"/> shows whether all of it has ended.
+    /// </returns>
+    public (bool IsInReach, bool HadLeftOther) Kill()
     {
         // Windows shows the exit code a little before the program has ended, and stopping it in that time would replace the
         // code. Once .NET has seen a code, it keeps it.
@@ -108,19 +119,23 @@ internal sealed class RunningProgram : IDisposable
         // its own. The tree has that, for as long as each program between is still running.
         // Windows can refuse the job, and then nothing shows what outlived the program that started it. So the stop is never
         // known to be complete.
-        var isKilled = _job is { } || (KillTree() && !OperatingSystem.IsWindows());
-        while (KillRest() || !HasEnded())
-        {
-            if (limit.IsCancellationRequested)
-            {
-                return false;
-            }
-
-            await Task.Delay(s_pollInterval, CancellationToken.None).ConfigureAwait(false);
-        }
-
-        return isKilled;
+        var isInReach = _job is { } || (KillTree() && !OperatingSystem.IsWindows());
+        // A program that has ended starts nothing more, so what is there now is all that it left.
+        var hadLeftOther = HasOther();
+        _ = KillRest();
+        return (isInReach, hadLeftOther);
     }
+
+    /// <summary>Waits for everything that <see cref="Kill"/> reaches to end, and kills what was started since.</summary>
+    /// <returns>Whether all of it has ended.</returns>
+    public Task<bool> HasStoppedAsync(CancellationToken limit) => IsSoonAsync(() => !KillRest() && HasEnded(), limit);
+
+    /// <summary>
+    /// Whether nothing has the captured output open any more. On Linux and macOS, only this shows a program that moved to a
+    /// session of its own and whose starter has ended. On Windows, nothing leaves the job.
+    /// </summary>
+    public Task<bool> IsOutputReleasedAsync(CancellationToken limit) =>
+        IsSoonAsync(() => _session is null || !(UnixPipe.HasWriter(Process.StandardOutput) || UnixPipe.HasWriter(Process.StandardError)), limit);
 
     public void Dispose()
     {
@@ -137,6 +152,36 @@ internal sealed class RunningProgram : IDisposable
         }
 
         Process.Dispose();
+    }
+
+    /// <summary>Looks at a condition until it holds, or until the limit.</summary>
+    private static async Task<bool> IsSoonAsync(Func<bool> condition, CancellationToken limit)
+    {
+        while (!condition())
+        {
+            if (limit.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            await Task.Delay(s_pollInterval, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    private static Process StartOnUnix(ProcessStartInfo start)
+    {
+        try
+        {
+            return Process.Start(start)!;
+        }
+        catch (Win32Exception exception) when (OperatingSystem.IsLinux() && exception.NativeErrorCode is NotSupported)
+        {
+            // Linux before 5.11 cannot keep files from a program in this way, and a container can forbid it.
+            start.InheritedHandles = null;
+            return Process.Start(start)!;
+        }
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
@@ -163,17 +208,27 @@ internal sealed class RunningProgram : IDisposable
     /// </summary>
     private bool HasEnded() => Process.WaitForExit(0);
 
+    /// <summary>Whether something that the program started is running. It is also true if the system does not say.</summary>
+    private bool HasOther() =>
+        OperatingSystem.IsWindows() ? _job?.HasOther(Process.Id) is not false : _session?.HasOther(Process.HasExited, OperatingSystem.IsLinux()) is true;
+
     private bool KillRest() => OperatingSystem.IsWindows() ? _job?.Kill() is true : _session?.Kill(Process.HasExited) is true;
 
     private bool KillTree()
     {
         try
         {
-            if (!Process.HasExited)
+            if (Process.HasExited)
             {
-                Process.Kill(entireProcessTree: true);
+                return true;
             }
 
+            if (OperatingSystem.IsLinux())
+            {
+                return LinuxProcessTree.Kill(Process);
+            }
+
+            Process.Kill(entireProcessTree: true);
             return true;
         }
         catch (Exception exception) when (exception is AggregateException or Win32Exception or InvalidOperationException)

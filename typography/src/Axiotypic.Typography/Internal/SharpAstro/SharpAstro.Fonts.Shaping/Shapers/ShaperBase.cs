@@ -19,9 +19,11 @@ namespace Axiotypic.Typography.Internal.SharpAstro;
 /// Subclasses contribute the feature set and any per-glyph mask assignment
 /// (<see cref="ArabicShaper"/> for cursive joining; <see cref="DefaultShaper"/> adds nothing).
 ///
-/// <para>There is no normalization pass: the engine assumes NFC input, reorders marks by
-/// canonical combining class, but never composes/decomposes. Shapers are stateless singletons,
-/// safe to share across threads.</para>
+/// <para>There is no normalization pass: the engine reorders marks by canonical combining class,
+/// but never composes/decomposes. <see cref="MappedRun"/> does that first, for the face, and also
+/// decides the clusters. Reordering and merging then change nothing. They remain for text added
+/// with <see cref="ShapeBuffer.AddText"/>. Shapers are stateless singletons, safe to share across
+/// threads.</para>
 /// </summary>
 internal abstract class ShaperBase
 {

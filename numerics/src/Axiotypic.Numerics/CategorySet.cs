@@ -12,9 +12,27 @@ internal readonly record struct CategoryComparers<T>(
     IEqualityComparer<T>? Equality = null, IComparer<T>? Sort = null, bool IsExplicit = false)
     where T : IEquatable<T>
 {
+    // The most categories that a lookup may have to compare because their default hashes were chosen to be the same.
+    private const int MaxDefaultHashes = 100;
+
     // An empty set may still determine how future additions are compared or sorted.
     public bool PreserveWhenEmpty => IsExplicit || Sort is not null
         || (Equality is not (null or SeededEqualityComparer<T>) && Equality != EqualityComparer<T>.Default);
+
+    /// <summary>Gets the rules of a copy, which uses default equality if the rules of its source are not known.</summary>
+    public CategoryComparers<T> ForCopy()
+    {
+        return Equality is null && Sort is null ? new CategoryComparers<T>(EqualityComparer<T>.Default) : this;
+    }
+
+    /// <summary>
+    /// Gets the comparer for a table of <paramref name="count"/> categories that will not grow. For a small table this is
+    /// the default hash in place of one with random keys, because it is faster.
+    /// </summary>
+    public IEqualityComparer<T>? GetTableEquality(int count)
+    {
+        return Equality is SeededEqualityComparer<T> && count <= MaxDefaultHashes ? null : Equality;
+    }
 }
 
 /// <summary>Static factories for <see cref="CategorySet{T}"/>.</summary>
@@ -42,6 +60,19 @@ public static class CategorySet
         };
     }
 
+    /// <summary>Gets the set that gives positions to a wrapper of <paramref name="set"/>, if it has any.</summary>
+    internal static IReadOnlyCategorySet<T>? GetPositions<T>(IEnumerable<T> set)
+        where T : IEquatable<T>
+    {
+        return set switch
+        {
+            CategorySet<T> categories => categories.Positions,
+            ReadOnlyCategorySet<T> categories => categories.Positions,
+            IReadOnlyCategorySet<T> categories => categories,
+            _ => null,
+        };
+    }
+
     // Each storage type implements both ISet<T> and IReadOnlySet<T>.
     internal static ISet<T> CopyStorage<T>(IReadOnlyCategorySet<T> source)
         where T : IEquatable<T>
@@ -49,7 +80,22 @@ public static class CategorySet
         var (equality, sort, isExplicit) = GetComparers(source);
         if (source.IsOrdered)
         {
-            return new OrderedCategories<T>(source, equality);
+            var ordered = new OrderedCategories<T>(source.Count, equality);
+            foreach (var category in source)
+            {
+                if (IsMissing(category))
+                {
+                    throw new InvalidOperationException(
+                        "The ordered set lists null or a missing value, which has no place in an order.");
+                }
+
+                if (!ordered.Add(category))
+                {
+                    throw MergedCategories();
+                }
+            }
+
+            return ordered;
         }
 
         if (sort is not null)
@@ -60,10 +106,15 @@ public static class CategorySet
         var copy = new HashSet<T>(source, equality);
         if (isExplicit && copy.Count != source.Count)
         {
-            throw new InvalidOperationException("The supplied comparer treats distinct categories as equal.");
+            throw MergedCategories();
         }
 
         return copy;
+
+        static InvalidOperationException MergedCategories()
+        {
+            return new InvalidOperationException("The comparer of the copy treats two of the categories as equal.");
+        }
     }
 
     /// <summary>Creates a category set wrapping <paramref name="set"/>.</summary>
@@ -88,7 +139,9 @@ public static class CategorySet
         return new CategorySet<T>(set, new CategoryComparers<T>(comparer, IsExplicit: true));
     }
 
-    /// <summary>Collection-initializer-friendly factory; keeps one of each category in <paramref name="span"/>.</summary>
+    /// <summary>
+    /// Creates a set with one of each category in <paramref name="span"/>. Collection expressions call this method.
+    /// </summary>
     public static CategorySet<T> Create<T>(ReadOnlySpan<T> span)
         where T : IEquatable<T>
     {
@@ -135,8 +188,9 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     // The set that gives the positions: this set's own ordered storage, or an ordered set that it wraps.
     private readonly IReadOnlyCategorySet<T>? _positions;
 
+    // System.Text.Json calls this and then adds the categories of a document, which can be untrusted.
     /// <summary>Creates an empty category set.</summary>
-    public CategorySet()
+    public CategorySet() : this(0, ordered: false)
     {
     }
 
@@ -166,12 +220,7 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     internal CategorySet(ISet<T> set, CategoryComparers<T> comparers) : base(set)
     {
         Comparers = comparers;
-        _positions = set switch
-        {
-            CategorySet<T> categories => categories._positions,
-            IReadOnlyCategorySet<T> categories => categories,
-            _ => null,
-        };
+        _positions = CategorySet.GetPositions(set);
     }
 
     /// <summary>
@@ -231,8 +280,12 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     }
 
     /// <summary>Creates a copy with its own storage, which is ordered if this set is.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// The comparer of the copy treats two of the categories as equal, or a set of an unknown type is ordered and lists
+    /// null or a missing value.
+    /// </exception>
     public CategorySet<T> Copy()
     {
-        return new CategorySet<T>(CategorySet.CopyStorage(this), Comparers);
+        return new CategorySet<T>(CategorySet.CopyStorage(this), Comparers.ForCopy());
     }
 }

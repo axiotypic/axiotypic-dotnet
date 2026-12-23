@@ -7,7 +7,7 @@ namespace Axiotypic.Numerics;
 /// The PCG CM DXSM 128/64 generator, with NumPy PCG64DXSM seeding and output order.
 /// </summary>
 /// <remarks>
-/// Use one instance per stream. This generator is intended for simulation and is unsuitable for secrets.
+/// Use each instance on one thread at a time. This generator is unsuitable for secrets.
 /// </remarks>
 public sealed class Pcg64Dxsm : RandomSource
 {
@@ -21,6 +21,7 @@ public sealed class Pcg64Dxsm : RandomSource
     }
 
     /// <summary>Creates a generator from a non-negative seed and an optional child stream index.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="seed"/> is negative.</exception>
     public Pcg64Dxsm(int seed, uint? stream = null) : this(SeedSequence.FromInt32(seed), stream)
     {
     }

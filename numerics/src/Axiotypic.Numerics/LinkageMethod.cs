@@ -14,6 +14,9 @@ public enum LinkageMethod
     Average,
     /// <summary>The mean of the two child distances with equal weight per child (WPGMA).</summary>
     Weighted,
-    /// <summary>Minimizes the increase in within-cluster sum of squares. Requires Euclidean observations.</summary>
+    /// <summary>
+    /// Minimizes the increase in within-cluster sum of squares. The merge distance is the square root of twice that
+    /// increase. Requires Euclidean observations.
+    /// </summary>
     Ward,
 }

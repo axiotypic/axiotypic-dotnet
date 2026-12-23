@@ -93,8 +93,8 @@ public sealed class FittedPipeline<TModel> : RegressionModel where TModel : IReg
     /// <remarks>Other threads can predict meanwhile.</remarks>
     /// <param name="destination">Receives nothing if the pipeline cannot be saved.</param>
     /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
-    /// <exception cref="NotSupportedException">The final model is not from this library or has no saved form, or the
-    /// file exceeds a limit.</exception>
+    /// <exception cref="NotSupportedException">The final model is not from this library or has no saved form, the
+    /// steps have different numbers of features, or the file exceeds a limit.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         PipelineFormat.Save(destination, Standardizer, Model, limits ?? SavedFileLimits.Default);
 

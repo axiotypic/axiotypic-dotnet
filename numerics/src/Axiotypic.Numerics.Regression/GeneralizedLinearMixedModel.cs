@@ -38,9 +38,9 @@ public static class GeneralizedLinearMixedModel
     /// log likelihood. Its coordinates are the group factors, scaled by the largest absolute value in each local predictor column and by
     /// their own size when that is very large or when a search stops too close to zero. For counts they include the coefficients of an
     /// orthonormal basis for the population design. A tolerance above 0.2 has the same effect as 0.2.
-    /// Check the status before reading estimates and inspect singular fits separately.
+    /// Inspect singular fits separately.
     /// </remarks>
-    public static MixedModelFit Fit(RegressionSpec spec, MixedModelMethod method = MixedModelMethod.Automatic,
+    public static FitResult<MixedModelFit> Fit(RegressionSpec spec, MixedModelMethod method = MixedModelMethod.Automatic,
         int maxIterations = 300, double tolerance = 1e-6,
         MixedModelFactorization factorization = MixedModelFactorization.Automatic)
     {
@@ -75,16 +75,17 @@ public static class GeneralizedLinearMixedModel
 
         if (spec.Missing.Count != 0)
         {
-            return new(spec, method, FitStatus.MissingData);
+            return new MissingData(spec.Missing);
         }
 
         // Retain the fixed solver's rank and separation checks and its starting values for count models.
-        var population = GeneralizedLinearModel.Fit(new RegressionSpec(spec.Design, spec.Response, spec.Link, spec.Offset));
-        if (population.Status != FitStatus.Success)
-        {
-            return new(spec, method, population.Status);
-        }
+        return GeneralizedLinearModel.Fit(new RegressionSpec(spec.Design, spec.Response, spec.Link, spec.Offset))
+            .Then(population => Fit(spec, population, method, maxIterations, tolerance, factorization));
+    }
 
+    private static FitResult<MixedModelFit> Fit(RegressionSpec spec, RegressionFit population, MixedModelMethod method,
+        int maxIterations, double tolerance, MixedModelFactorization factorization)
+    {
         foreach (var block in spec.Varying)
         {
             try
@@ -93,13 +94,13 @@ public static class GeneralizedLinearMixedModel
             }
             catch (InvalidOperationException)
             {
-                return new(spec, method, FitStatus.RankDeficient);
+                return new RankDeficient();
             }
         }
 
         if (population is GaussianFit linear && (!linear.HasResidualVariance || linear.IsExact))
         {
-            return new(spec, method, FitStatus.NotConverged);
+            return new NotConverged(0);
         }
 
         return new MixedModelSolver(spec, method, factorization).Fit(population.Coefficients, maxIterations, tolerance);

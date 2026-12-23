@@ -4,16 +4,12 @@
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
 /// <summary>Validation and owned storage shared by the dense factorizations.</summary>
 internal static class DenseMatrix
 {
-    // The gap between 1 and the next double.
-    public const double MachineEpsilon = 2.2204460492503131e-16;
-
     private const string RangeExceeded = "The calculation exceeded the range of double precision.";
     private const string NonFiniteEntries = "All entries must be finite.";
 
@@ -63,11 +59,11 @@ internal static class DenseMatrix
         {
             if (columnMajor)
             {
-                Transpose(AsDoubles(all), rows, columns, result);
+                Transpose(SpanViews.As<T, double>(all), rows, columns, result);
             }
             else
             {
-                AsDoubles(all).CopyTo(result);
+                SpanViews.As<T, double>(all).CopyTo(result);
             }
         }
         else
@@ -87,7 +83,7 @@ internal static class DenseMatrix
 
                 if (isDouble && !columnMajor)
                 {
-                    AsDoubles(row).CopyTo(result.AsSpan(i * columns, columns));
+                    SpanViews.As<T, double>(row).CopyTo(result.AsSpan(i * columns, columns));
                     continue;
                 }
 
@@ -100,21 +96,12 @@ internal static class DenseMatrix
         }
 
         // A double needs no conversion, so one check of the copy finds any entry that Read rejects.
-        if (isDouble && !VectorKernels.AllFinite(result))
+        if (isDouble)
         {
-            throw new NumericsArgumentException(NonFiniteEntries, name);
+            CheckEntries(result, name);
         }
 
         return true;
-
-        static ReadOnlySpan<double> AsDoubles(ReadOnlySpan<T> values)
-        {
-            // SAFETY: the caller checked that T is double.
-            unsafe
-            {
-                return MemoryMarshal.Cast<T, double>(values);
-            }
-        }
     }
 
     // Writes a row-major matrix in column-major order. A block of rows stays in cache
@@ -146,6 +133,14 @@ internal static class DenseMatrix
         }
 
         return number;
+    }
+
+    public static void CheckEntries(ReadOnlySpan<double> values, string? name)
+    {
+        if (!VectorKernels.AllFinite(values))
+        {
+            throw new NumericsArgumentException(NonFiniteEntries, name);
+        }
     }
 
     public static void CheckVectors(ReadOnlySpan<double> vector, int rows, Span<double> destination, int columns,
@@ -183,7 +178,9 @@ internal static class DenseMatrix
     public static double Norm(ReadOnlySpan<double> values)
     {
         var squares = TensorPrimitives.Dot(values, values);
-        if (double.IsNormal(squares))
+        // Many squares can each round below the normal range and still have a normal sum. Above this
+        // limit, what they lose is insignificant for a span of any length.
+        if (squares > 1e-290 && double.IsFinite(squares))
         {
             return Math.Sqrt(squares);
         }
