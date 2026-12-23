@@ -11,22 +11,17 @@ namespace Axiotypic.Numerics.Regression;
 public sealed partial class GaussianFit : RegressionFit
 {
     private readonly LeastSquaresResult? _solution;
+    private readonly GaussianState? _state;
     private readonly CoefficientVector? _coefficients;
     private readonly double[]? _restored;
-    private readonly double[]? _constantCovariance;
 
     internal GaussianFit(RegressionSpec spec, FitStatus status) : base(spec, status, 0) { }
 
     internal GaussianFit(RegressionSpec spec, LeastSquaresResult solution) : this(spec, FitStatus.Success)
     {
         _solution = solution;
+        _state = GaussianState.From(solution);
         _coefficients = Schema.BindCoefficients(solution.Coefficients);
-        if (solution is not MultipleLinearRegressionResult)
-        {
-            var error = InterceptStandardError;
-            _constantCovariance = [error * error];
-        }
-
         if (spec.Offset is { } offset)
         {
             _restored = new double[ObservationCount];
@@ -37,7 +32,15 @@ public sealed partial class GaussianFit : RegressionFit
         }
     }
 
+    internal GaussianFit(FitSummary summary, GaussianState? state) : base(summary)
+    {
+        _state = state;
+        _coefficients = state is null ? null : Schema.BindCoefficients(state.Coefficients);
+    }
+
+    // The solution has one value for each training row. Only comparisons with another fit need it.
     internal LeastSquaresResult Solution => _solution ?? throw Unavailable();
+    internal GaussianState State => _state ?? throw Unavailable();
 
     /// <summary>Whether residual degrees of freedom are available to estimate the variance.</summary>
     public bool HasResidualVariance => Status == FitStatus.Success && DegreesOfFreedom > 0;
@@ -45,48 +48,44 @@ public sealed partial class GaussianFit : RegressionFit
     /// <summary>Gets the estimates bound to the original coefficient order.</summary>
     public override CoefficientVector Coefficients => _coefficients ?? throw Unavailable();
     /// <summary>Gets the number of identifiable columns in the full-rank fit.</summary>
-    public override int Rank => Solution.Rank;
+    public override int Rank => State.Coefficients.Length;
     /// <summary>Gets the fitted means including the known offsets.</summary>
     public override ReadOnlySpan<double> FittedValues => _restored is null ? Solution.FittedValues : _restored;
     /// <summary>Gets the solver residuals before rounding the restored means.</summary>
     public override ReadOnlySpan<double> Residuals => Solution.Residuals;
     /// <summary>Gets the sum of squared residuals, also the Gaussian residual deviance.</summary>
-    public double ResidualSumOfSquares => Solution.ResidualSumOfSquares;
+    public double ResidualSumOfSquares => State.ResidualSumOfSquares;
     /// <inheritdoc/>
     public override double Deviance => ResidualSumOfSquares;
     /// <summary>Gets the residual standard deviation before squaring, or NaN for a saturated model.</summary>
-    public double ResidualStandardDeviation => Solution.ResidualStandardDeviation;
+    public double ResidualStandardDeviation => State.ResidualStandardDeviation;
     /// <summary>Gets the unbiased estimate of the error variance, or NaN for a saturated model.</summary>
-    public double ResidualVariance => ResidualStandardDeviation * ResidualStandardDeviation;
+    public double ResidualVariance => State.ResidualVariance;
 
-    private double InterceptStandardError => ResidualStandardDeviation / Math.Sqrt(ObservationCount);
-    internal double LogResidualNorm => Solution.LogResidualNorm;
+    internal double LogResidualNorm => State.LogResidualNorm;
     internal bool IsExact => double.IsNegativeInfinity(LogResidualNorm);
 
     /// <summary>Gets the coefficient covariance in schema order, all NaN for a saturated model.</summary>
-    public override ReadOnlyTensorSpan<double> Covariance => Solution is MultipleLinearRegressionResult model
-        ? new(model.Covariance, [Rank, Rank]) : new(_constantCovariance!, [1, 1]);
+    public override ReadOnlyTensorSpan<double> Covariance => new(State.Covariance, [Rank, Rank]);
 
     /// <summary>Gets R² for the adjusted response, uncentered without an intercept. Undefined for constant data.</summary>
-    public double RSquared => Solution is MultipleLinearRegressionResult model
-        ? model.RSquared : IsExact ? double.NaN : 0;
+    public double RSquared => State.Slopes is { } slopes ? slopes.RSquared : IsExact ? double.NaN : 0;
 
     /// <summary>Gets the maximized Gaussian log likelihood, unbounded for a perfect fit.</summary>
-    public override double LogLikelihood => -0.5 * ObservationCount *
-        (Math.Log(2 * Math.PI) + 1 + 2 * Solution.LogResidualNorm - Math.Log(ObservationCount));
+    public override double LogLikelihood => State.LogLikelihood;
 
     /// <summary>Gets the joint test of all slopes against zero. Absent for exact fits or without slopes or residual degrees of freedom.</summary>
-    public FTestResult? OverallTest => Solution is MultipleLinearRegressionResult model && HasResidualVariance && !IsExact
-        ? new(model.FStatistic, model.ModelDegreesOfFreedom, DegreesOfFreedom, model.FProbability) : null;
+    public FTestResult? OverallTest => State.Slopes is { } slopes && HasResidualVariance && !IsExact
+        ? FTest(slopes.FStatistic, slopes.Predictor.Slopes.Length) : null;
 
     /// <summary>Predicts new means using the training schema. Supply fresh offsets for an offset model.</summary>
     public override double[] PredictMean(DesignMatrix rows, Offset? offset = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        Specification.ValidatePrediction(rows, offset);
-        if (Solution is not MultipleLinearRegressionResult model)
+        RegressionSpec.ValidateRows(Schema, Summary.IsLogExposure, rows, offset);
+        if (State.Slopes?.Predictor is not { } model)
         {
-            return Specification.PredictMean(rows, Coefficients, offset);
+            return RegressionSpec.PredictMean(rows, Coefficients, Summary.Link, offset);
         }
 
         var means = new double[rows.RowCount];

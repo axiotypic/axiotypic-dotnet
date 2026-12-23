@@ -97,6 +97,8 @@ public sealed class PairsBootstrap
             MaxDegreeOfParallelism = maxDegreeOfParallelism,
         };
         cancellationToken.ThrowIfCancellationRequested();
+        // A fit without its training rows fails here, before any parallel work can wrap the error.
+        var spec = fit.Specification;
         var n = fit.ObservationCount;
         var bca = method == BootstrapIntervalMethod.BiasCorrectedAndAccelerated;
         if (bca && n < 2)
@@ -118,7 +120,7 @@ public sealed class PairsBootstrap
                 indices[j] = rng.NextInt32(n);
             }
 
-            samples[i] = Refit(fit.Specification, indices, contrast);
+            samples[i] = Refit(spec, indices, contrast);
         });
 
         Parallel.For(0, jackknife.Length, options, omitted =>
@@ -129,7 +131,7 @@ public sealed class PairsBootstrap
                 indices[j] = j < omitted ? j : j + 1;
             }
 
-            jackknife[omitted] = Refit(fit.Specification, indices, contrast);
+            jackknife[omitted] = Refit(spec, indices, contrast);
         });
 
         var intervals = new BootstrapResult[estimates.Length];

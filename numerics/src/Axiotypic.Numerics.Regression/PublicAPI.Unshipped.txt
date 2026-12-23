@@ -217,9 +217,11 @@ Axiotypic.Numerics.Regression.RegressionFit.DegreesOfFreedom.get -> int
 Axiotypic.Numerics.Regression.RegressionFit.Estimate(Axiotypic.Modeling.Contrast! contrast) -> Axiotypic.Numerics.Regression.ContrastEstimate!
 Axiotypic.Numerics.Regression.RegressionFit.Iterations.get -> int
 Axiotypic.Numerics.Regression.RegressionFit.ObservationCount.get -> int
+Axiotypic.Numerics.Regression.RegressionFit.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Numerics.Regression.RegressionFit.Schema.get -> Axiotypic.Modeling.DesignSchema!
 Axiotypic.Numerics.Regression.RegressionFit.Specification.get -> Axiotypic.Modeling.RegressionSpec!
 Axiotypic.Numerics.Regression.RegressionFit.Status.get -> Axiotypic.Numerics.Regression.FitStatus
+Axiotypic.Numerics.Regression.RegressionFit.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Numerics.Regression.RegressionPermutationTest
 Axiotypic.Numerics.Regression.RegressionPermutationTest.Extreme.get -> int
 Axiotypic.Numerics.Regression.RegressionPermutationTest.Failed.get -> int
@@ -323,6 +325,7 @@ static Axiotypic.Numerics.Regression.GeneralizedLinearModel.Fit(Axiotypic.Modeli
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitBinomial(Axiotypic.Modeling.RegressionSpec! spec, int maxIterations = 50, double tolerance = 1E-09) -> Axiotypic.Numerics.Regression.BinomialFit!
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitGaussian(Axiotypic.Modeling.RegressionSpec! spec) -> Axiotypic.Numerics.Regression.GaussianFit!
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitPoisson(Axiotypic.Modeling.RegressionSpec! spec, int maxIterations = 50, double tolerance = 1E-09) -> Axiotypic.Numerics.Regression.PoissonFit!
+static Axiotypic.Numerics.Regression.GeneralizedLinearModel.Load<TFit>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> TFit!
 static Axiotypic.Numerics.Regression.KenwardRogerFTest.operator !=(Axiotypic.Numerics.Regression.KenwardRogerFTest left, Axiotypic.Numerics.Regression.KenwardRogerFTest right) -> bool
 static Axiotypic.Numerics.Regression.KenwardRogerFTest.operator ==(Axiotypic.Numerics.Regression.KenwardRogerFTest left, Axiotypic.Numerics.Regression.KenwardRogerFTest right) -> bool
 static Axiotypic.Numerics.Regression.KenwardRogerTTest.operator !=(Axiotypic.Numerics.Regression.KenwardRogerTTest left, Axiotypic.Numerics.Regression.KenwardRogerTTest right) -> bool

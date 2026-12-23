@@ -17,20 +17,57 @@ public sealed partial class GaussianFit
     internal override double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor)
     {
         ApplyFactor(weights, factor);
-        var estimate = Solution is MultipleLinearRegressionResult model
-            ? model.EstimateLinearCombination(weights) : weights[0] * Coefficients[0];
+        var estimate = State.Slopes?.Predictor is not { } model ? weights[0] * Coefficients[0]
+            : model.HasIntercept ? model.Evaluate(weights[1..], weights[0]) : model.Evaluate(weights, 0);
         return double.IsFinite(estimate) ? estimate : throw new OverflowException("Contrast estimate overflowed.");
     }
 
     private void ApplyFactor(ReadOnlySpan<double> weights, Span<double> factor)
     {
-        if (Solution is MultipleLinearRegressionResult model)
+        if (State.Slopes is { } slopes)
         {
-            model.ApplyCovarianceFactor(weights, factor);
+            var model = slopes.Predictor;
+            MultipleLinearRegressionResult.ApplyCovarianceFactor(weights, factor, slopes.Factor, model.Origins,
+                model.Exponents, Sigma, model.HasIntercept);
         }
         else
         {
-            factor[0] = weights[0] * InterceptStandardError;
+            factor[0] = weights[0] * State.InterceptStandardError;
+        }
+    }
+
+    // The residual standard deviation, with its power of two kept apart until the predictor's scale is known.
+    private LeastSquares.Scaled Sigma =>
+        new(State.ResidualNorm.Value / Math.Sqrt(DegreesOfFreedom), State.ResidualNorm.Exponent);
+
+    // Repeats the solver's own formula for its covariance. ApplyFactor rounds each term before it adds them, so its
+    // intercept can differ from the covariance when predictors nearly coincide.
+    private protected override void CopyFactorRow(int index, Span<double> row)
+    {
+        if (State.Slopes is not { } slopes)
+        {
+            row[0] = State.InterceptStandardError;
+            return;
+        }
+
+        var p = row.Length;
+        var model = slopes.Predictor;
+        var (sigma, exponent) = Sigma;
+        var column = new double[p];
+        for (var j = 0; j < p; j++)
+        {
+            var value = slopes.Factor[index * p + j];
+            if (index == 0 && model.HasIntercept)
+            {
+                for (var k = 0; k < p; k++)
+                {
+                    column[k] = slopes.Factor[k * p + j];
+                }
+
+                value = LeastSquares.Difference(value, model.Origins, column);
+            }
+
+            row[j] = Math.ScaleB(value * sigma, exponent - model.Exponents[index]);
         }
     }
 
@@ -38,8 +75,22 @@ public sealed partial class GaussianFit
     public TTestResult GetCoefficientTest(int index)
     {
         RequireInference();
-        return Solution is MultipleLinearRegressionResult model ? model.GetCoefficientTest(index)
-            : TTest(Contrast.ForColumn(Schema.Columns[index]).EqualTo());
+        if (State.Slopes is not { } slopes)
+        {
+            return TTest(Contrast.ForColumn(Schema.Columns[index]).EqualTo());
+        }
+
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)Rank, nameof(index));
+        var statistic = slopes.Statistics.Value[index];
+        return new TTestResult
+        {
+            Estimate = Coefficients[index],
+            StandardError = slopes.StandardErrors[index],
+            DegreesOfFreedom = DegreesOfFreedom,
+            Alternative = AlternativeHypothesis.TwoSided,
+            Statistic = statistic,
+            PValue = Numerics.TTest.GetPValue(statistic, DegreesOfFreedom, AlternativeHypothesis.TwoSided),
+        };
     }
 
     /// <summary>Tests one linear restriction against its specified value.</summary>

@@ -10,25 +10,34 @@ namespace Axiotypic.Numerics.Regression;
 public sealed class BinomialFit : CountFit
 {
     internal BinomialFit(RegressionSpec spec, CountSolution solution) : base(spec, solution) { }
+
+    internal BinomialFit(FitSummary summary, CountState? state) : base(summary, state) { }
 }
 
 /// <summary>Poisson regression with a log link and known unit dispersion.</summary>
 public sealed class PoissonFit : CountFit
 {
     internal PoissonFit(RegressionSpec spec, CountSolution solution) : base(spec, solution) { }
+
+    internal PoissonFit(FitSummary summary, CountState? state) : base(summary, state) { }
 }
+
+/// <summary>The part of a successful count fit that predictions and inference use. It has no value for each row.</summary>
+/// <param name="Coefficients">The estimates in schema order.</param>
+/// <param name="Factor">A square root of the covariance, with one row for each coefficient.</param>
+/// <param name="Covariance">The coefficient covariance.</param>
+/// <param name="Deviance">The residual deviance.</param>
+/// <param name="LogLikelihood">The maximized log likelihood.</param>
+internal sealed record CountState(double[] Coefficients, double[] Factor, double[] Covariance, double Deviance,
+    double LogLikelihood);
 
 /// <summary>Maximum-likelihood inference for canonical binomial and Poisson models.</summary>
 public abstract class CountFit : RegressionFit
 {
     private readonly CoefficientVector? _coefficients;
-    private readonly double[]? _factor;
-    private readonly double[]? _covariance;
+    private readonly CountState? _state;
     private readonly double[]? _means;
     private readonly double[]? _residuals;
-    private readonly double _deviance;
-    private readonly double _logLikelihood;
-
     private readonly double[]? _pearson;
     private readonly double[]? _signedDeviance;
     private readonly double[]? _leverage;
@@ -43,9 +52,6 @@ public abstract class CountFit : RegressionFit
 
         _coefficients = Schema.BindCoefficients(solution.Coefficients);
         var factor = solution.Factor;
-        _factor = factor;
-        _deviance = solution.Deviance;
-        _logLikelihood = solution.LogLikelihood;
         _means = spec.PredictMean(_coefficients);
         _residuals = new double[ObservationCount];
         _pearson = new double[ObservationCount];
@@ -62,35 +68,49 @@ public abstract class CountFit : RegressionFit
             _signedDeviance[i] = Math.CopySign(Math.Sqrt(row.Deviance), row.Score);
         }
 
-        _covariance = new double[factor.Length];
-        var p = Rank;
+        var covariance = new double[factor.Length];
+        var p = solution.Coefficients.Length;
         for (var i = 0; i < p; i++)
         {
             for (var j = 0; j <= i; j++)
             {
                 var value = TensorPrimitives.Dot<double>(factor.AsSpan(i * p, p), factor.AsSpan(j * p, p));
-                _covariance[i * p + j] = _covariance[j * p + i] = value;
+                covariance[i * p + j] = covariance[j * p + i] = value;
             }
         }
+
+        _state = new CountState(solution.Coefficients, factor, covariance, solution.Deviance, solution.LogLikelihood);
     }
+
+    private protected CountFit(FitSummary summary, CountState? state) : base(summary)
+    {
+        _state = state;
+        _coefficients = state is null ? null : Schema.BindCoefficients(state.Coefficients);
+    }
+
+    internal CountState State => _state ?? throw Unavailable();
 
     /// <inheritdoc/>
     public override CoefficientVector Coefficients => _coefficients ?? throw Unavailable();
     /// <inheritdoc/>
-    public override int Rank => _coefficients is null ? throw Unavailable() : Specification.Design.ColumnCount;
+    public override int Rank => State.Coefficients.Length;
     /// <inheritdoc/>
-    public override ReadOnlyTensorSpan<double> Covariance => new(_covariance ?? throw Unavailable(), [Rank, Rank]);
+    public override ReadOnlyTensorSpan<double> Covariance => new(State.Covariance, [Rank, Rank]);
     /// <inheritdoc/>
     public override ReadOnlySpan<double> FittedValues => _means ?? throw Unavailable();
     /// <inheritdoc/>
     public override ReadOnlySpan<double> Residuals => _residuals ?? throw Unavailable();
     /// <inheritdoc/>
-    public override double Deviance => _coefficients is null ? throw Unavailable() : _deviance;
+    public override double Deviance => State.Deviance;
     /// <inheritdoc/>
-    public override double LogLikelihood => _coefficients is null ? throw Unavailable() : _logLikelihood;
+    public override double LogLikelihood => State.LogLikelihood;
     /// <inheritdoc/>
     public override double[] PredictMean(DesignMatrix rows, Offset? offset = null)
-        => Specification.PredictMean(rows, Coefficients, offset);
+    {
+        var coefficients = Coefficients;
+        RegressionSpec.ValidateRows(Schema, Summary.IsLogExposure, rows, offset);
+        return RegressionSpec.PredictMean(rows, coefficients, Summary.Link, offset);
+    }
 
     /// <summary>Gets count-scale residuals divided by their fitted standard deviations.</summary>
     public ReadOnlySpan<double> PearsonResiduals => _pearson ?? throw Unavailable();
@@ -122,17 +142,21 @@ public abstract class CountFit : RegressionFit
 
     internal override double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor)
     {
+        var root = State.Factor;
         var p = Rank;
         factor.Clear();
         for (var i = 0; i < p; i++)
         {
             for (var j = 0; j < p; j++)
             {
-                factor[j] = Math.FusedMultiplyAdd(weights[i], _factor![i * p + j], factor[j]);
+                factor[j] = Math.FusedMultiplyAdd(weights[i], root[i * p + j], factor[j]);
             }
         }
 
         var estimate = TensorPrimitives.Dot(weights, Coefficients.AsReadOnlySpan());
         return double.IsFinite(estimate) ? estimate : throw new OverflowException("Contrast estimate overflowed.");
     }
+
+    private protected override void CopyFactorRow(int index, Span<double> row) =>
+        State.Factor.AsSpan(index * row.Length, row.Length).CopyTo(row);
 }

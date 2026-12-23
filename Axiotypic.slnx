@@ -82,6 +82,7 @@
     <Project Path="numerics/test/Axiotypic.Modeling.FSharp.Tests/Axiotypic.Modeling.FSharp.Tests.fsproj" />
     <Project Path="numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.Regression.Tests/Axiotypic.Numerics.Regression.Tests.csproj" />
+    <Project Path="numerics/test/Axiotypic.Numerics.Regression.FSharp.Tests/Axiotypic.Numerics.Regression.FSharp.Tests.fsproj" />
     <Project Path="numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <Project Path="numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/Axiotypic.Numerics.AutomaticDifferentiation.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.AutomaticDifferentiation.Tests/Axiotypic.Numerics.AutomaticDifferentiation.Tests.csproj" />
