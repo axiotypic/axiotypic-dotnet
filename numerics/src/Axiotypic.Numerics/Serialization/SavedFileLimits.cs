@@ -5,7 +5,7 @@ namespace Axiotypic.Numerics.Serialization;
 
 /// <summary>Limits on the size of a saved file. Reading and writing apply the same limits.</summary>
 /// <remarks>A file that is saved with the default limits also loads with them.</remarks>
-internal sealed class SavedFileLimits
+public sealed class SavedFileLimits
 {
     // The reader visits nested values recursively, so a caller cannot remove this limit.
     private const int DeepestAllowed = 256;
@@ -28,6 +28,10 @@ internal sealed class SavedFileLimits
 
     /// <summary>Gets the maximum number of arrays, including the manifest and the checksum. The default is 4,096.</summary>
     public int MaxArrays { get; init => field = (int)Positive(value, int.MaxValue); } = 4096;
+
+    /// <summary>Gets the maximum number of columns in a design. The default is 100,000.</summary>
+    /// <remarks>A few keys in a small file can describe a very wide interaction, so the size of the file does not limit this.</remarks>
+    public int MaxColumns { get; init => field = (int)Positive(value, int.MaxValue); } = 100_000;
 
     private static long Positive(long value, long maximum)
     {

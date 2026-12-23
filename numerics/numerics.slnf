@@ -13,6 +13,7 @@
       "numerics/test/Axiotypic.Numerics.GaussianProcesses.Tests/Axiotypic.Numerics.GaussianProcesses.Tests.csproj",
       "numerics/src/Axiotypic.Modeling/Axiotypic.Modeling.csproj",
       "numerics/test/Axiotypic.Modeling.Tests/Axiotypic.Modeling.Tests.csproj",
+      "numerics/test/Axiotypic.Modeling.FSharp.Tests/Axiotypic.Modeling.FSharp.Tests.fsproj",
       "numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj",
       "numerics/test/Axiotypic.Numerics.Regression.Tests/Axiotypic.Numerics.Regression.Tests.csproj",
       "numerics/test/Axiotypic.Numerics.Tests/Axiotypic.Numerics.Tests.csproj",
