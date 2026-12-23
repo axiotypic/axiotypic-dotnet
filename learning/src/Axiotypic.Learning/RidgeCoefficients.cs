@@ -219,16 +219,7 @@ internal sealed class RidgeCoefficients
         }
 
         // A slope can round to zero or opposing products can erase the intercept.
-        // Form a common denominator only for terms contributing to this row.
-        var sum = new ExactProductSum();
-        var divisor = BigInteger.One;
-        for (var j = 0; j < row.Length; j++)
-        {
-            var (term, denominator) = _fractions![j];
-            term.Multiply(row[j]);
-            sum.AddQuotient(term, denominator, ref divisor);
-        }
-
+        var (sum, divisor) = ExactTotal(row);
         var divisorSum = ExactProductSum.FromFixedPoint(divisor, 0);
         if (_exactRetry is null)
         {
@@ -237,6 +228,53 @@ internal sealed class RidgeCoefficients
 
         return RidgeNormalEquations.TryRoundPrediction(sum, divisorSum, out var result)
             ? result : _exactRetry.Value.PredictRefined(row);
+    }
+
+    // Adding one term after another would shift and copy a long sum for every term if the exponents lie far apart. Order
+    // the terms by size and add neighbors in pairs instead. Terms that lie far apart then meet only in the last steps.
+    // The total is exact, so the order cannot change it.
+    private (ExactProductSum Sum, BigInteger Divisor) ExactTotal(ReadOnlySpan<double> row)
+    {
+        var terms = new (ExactProductSum Sum, BigInteger Divisor)[row.Length];
+        var sizes = new int[row.Length];
+        var count = 0;
+        for (var j = 0; j < row.Length; j++)
+        {
+            var (term, denominator) = _fractions![j];
+            term.Multiply(row[j]);
+            if (term.Sign == 0)
+            {
+                continue;
+            }
+
+            var (sum, divisor) = (new ExactProductSum(), BigInteger.One);
+            sum.AddQuotient(term, denominator, ref divisor);
+            terms[count] = (sum, divisor);
+            sizes[count++] = term.MagnitudeExponent - denominator.MagnitudeExponent;
+        }
+
+        if (count == 0)
+        {
+            return (default, BigInteger.One);
+        }
+
+        Array.Sort(sizes, terms, 0, count);
+        for (; count > 1; count = (count + 1) / 2)
+        {
+            for (var i = 0; i < count; i += 2)
+            {
+                var (sum, divisor) = terms[i];
+                if (i + 1 < count)
+                {
+                    var (other, otherDivisor) = terms[i + 1];
+                    sum.AddQuotient(other, ExactProductSum.FromFixedPoint(otherDivisor, 0), ref divisor);
+                }
+
+                terms[i / 2] = (sum, divisor);
+            }
+        }
+
+        return terms[0];
     }
 
     // Concurrent queries share each solve. Only a solve that has not finished keeps the statistics.

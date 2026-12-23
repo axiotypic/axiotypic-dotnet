@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers.Binary;
+using System.Numerics;
 using System.Numerics.Tensors;
 using System.Security.Cryptography;
 using System.Text;
@@ -662,6 +663,59 @@ public sealed class SavedPipelineTests
             var error = Record.Exception(() => loaded.Predict(query));
             Assert.True(error is null or FormatException or OverflowException, error?.ToString());
         }
+    }
+
+    [Fact]
+    public void ASolutionWithFarApartExponentsDoesNotMakeAPredictionCostly()
+    {
+        // The exponents of this file are cheap to write, but half of them add 20 million bit positions to a sum.
+        // Valid systems can spread their exponents too, so the prediction must not copy those bits for every term.
+        const int features = 1000;
+        const int lowest = -20_000 * (features + 1);
+        var (bytes, denominators) = SparseSolution(features, j => j % 2 == 0 ? -9 : lowest);
+        var loaded = Load<IRegressionModel>(bytes);
+        var query = Tensor.Create(Enumerable.Range(0, features).Select(j => j % 3 == 0 ? -1.0 : 1.0).ToArray(), [1, features]);
+
+        // The low terms are far below the last bit of the result.
+        var (numerator, denominator) = (BigInteger.Zero, BigInteger.One);
+        for (var j = 0; j <= features; j += 2)
+        {
+            var sign = j > 0 && (j - 1) % 3 == 0 ? -1 : 1;
+            numerator = numerator * denominators[j] + sign * denominator;
+            denominator *= denominators[j];
+        }
+
+        var expected = ExactProductSum.FromFixedPoint(numerator, 9).GetSum(ExactProductSum.FromFixedPoint(denominator, 0));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var actual = loaded.Predict(query);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        AssertSameBits([expected], actual);
+        Assert.InRange(allocated, 0, 200_000_000); // Adding one term after another took 6 GB.
+    }
+
+    [Fact]
+    public void ASolutionTooLargeForACoefficientFails()
+    {
+        // 2^1023 fits in a double. 2^1025 / 3 does too, but no quotient with a higher leading bit does.
+        _ = Load<IRegressionModel>(SparseSolution(2, j => j == 0 ? 1023 : 1025).Bytes);
+        AssertWord("LimitExceeded", () => Load<IRegressionModel>(SparseSolution(2, j => j == 0 ? 1025 : 0).Bytes));
+        AssertWord("LimitExceeded", () => Load<IRegressionModel>(SparseSolution(2, j => j == 1 ? 1027 : 0).Bytes));
+    }
+
+    // Coefficient j has the exact value 2^exponent / (2j + 1).
+    private static (byte[] Bytes, int[] Denominators) SparseSolution(int features, Func<int, int> exponent)
+    {
+        var solution = new (ExactProductSum Numerator, ExactProductSum Denominator)[features + 1];
+        var denominators = new int[features + 1];
+        for (var j = 0; j <= features; j++)
+        {
+            denominators[j] = 2 * j + 1;
+            solution[j] = (ExactProductSum.FromFixedPoint(1, -exponent(j)), ExactProductSum.FromFixedPoint(denominators[j], 0));
+        }
+
+        var snapshot = new RidgeCoefficients.Snapshot(new double[features + 1], FastPath: false, InterceptResolved: false,
+            solution, Statistics: null);
+        return (Save(WithoutScaling(new RidgeRegressionModel(new RidgeCoefficients(snapshot), 1, true))), denominators);
     }
 
     private static void CheckRidge(FittedPipeline<RidgeRegressionModel> pipeline, Tensor<double> queries)

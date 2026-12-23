@@ -25,6 +25,11 @@ internal static class RidgeFormat
     // A shift is an int. No fit has enough features to reach this.
     private const int LargestSolutionBits = 1 << 30;
 
+    // A fit fails unless every quotient rounds to a finite double, so each one is below 2^1024. The leading bits of its
+    // two parts then differ by at most this. There is no such bound for small quotients: a valid system can have the
+    // solution 1, 2^-k, 2^-2k and so on for any number of features.
+    private const int LargestQuotientExponent = 1024;
+
     public static void Write(StepWriter writer, RidgeRegressionModel model)
     {
         var json = writer.Json;
@@ -142,7 +147,13 @@ internal static class RidgeFormat
         var solution = new (ExactProductSum, ExactProductSum)[count];
         for (var i = 0; i < count; i++)
         {
-            solution[i] = (numerators[i], ExactProductSum.FromFixedPoint(denominators[positions[i]], 0));
+            var (numerator, denominator) = (numerators[i], ExactProductSum.FromFixedPoint(denominators[positions[i]], 0));
+            if (numerator.Sign != 0 && numerator.MagnitudeExponent - denominator.MagnitudeExponent > LargestQuotientExponent)
+            {
+                throw SavedFileError.Load(SavedFileError.LimitExceeded, $"A quotient at {field.Path} is too large.");
+            }
+
+            solution[i] = (numerator, denominator);
         }
 
         return solution;
