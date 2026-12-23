@@ -96,7 +96,7 @@ public class Set<T> : ISet<T>
         ArgumentNullException.ThrowIfNull(set);
 
         // ReadOnlyValueSet<T> implements ISet<T>.Add for deserializers, so wrapping one would let Add change it.
-        _inner = set is ReadOnlyValueSet<T> values ? new HashSet<T>(values.InnerSet, values.InnerSet.Comparer) : set;
+        _inner = set is ReadOnlyValueSet<T> values ? new HashSet<T>(BackingSet.Unwrap(set), values.InnerSet.Comparer) : set;
     }
 
     internal ISet<T>? InnerSet => _inner;
@@ -190,6 +190,8 @@ public class Set<T> : ISet<T>
     /// <inheritdoc/>
     public void ExceptWith(IEnumerable<T> other)
     {
+        ArgumentNullException.ThrowIfNull(other);
+
         if (ReferenceEquals(other, this))
         {
             // SortedSet<T> can remove its own items, but not while this wrapper enumerates them.
@@ -198,8 +200,15 @@ public class Set<T> : ISet<T>
         else if (other is Set<T> or ReadOnlyWrappedSet<T> && Inner is not HashSet<T>)
         {
             // The other set may read from this set's storage. Except in HashSet<T>, a removal makes that
-            // enumeration throw, so copy the items first.
-            other = other.ToArray();
+            // enumeration throw, so copy the items first. ToArray would call CopyTo, which can return different
+            // items from the enumerator of a subclass.
+            var items = new List<T>();
+            foreach (var item in other)
+            {
+                items.Add(item);
+            }
+
+            other = items;
         }
 
         Inner.ExceptWith(other);

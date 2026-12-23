@@ -107,9 +107,7 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
     {
         ArgumentNullException.ThrowIfNull(set);
 
-        _set = set is ValueSet<T> other
-            ? new(other._set, other._set.Comparer)
-            : new(BackingSet.Unwrap(set), comparer: null);
+        _set = new(BackingSet.Unwrap(set), (set as ValueSet<T>)?._set.Comparer);
     }
 
     /// <inheritdoc/>

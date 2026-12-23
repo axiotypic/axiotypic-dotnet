@@ -118,6 +118,72 @@ public sealed class SetArgumentTests
         Assert.Equal(["visible"], new ReadOnlyValueSet<string>(new ProjectedValueSet { "hidden" }));
     }
 
+    [Fact]
+    public void Operations_NameANullArgument()
+    {
+        ISet<string>[] sets = [new Set<string>(), new Set<string>(new SortedSet<string>()), new ValueSet<string>(), new ReadOnlyValueSet<string>()];
+
+        foreach (var set in sets)
+        {
+            Assert.Throws<ArgumentNullException>("other", () => set.IsProperSubsetOf(null!));
+            Assert.Throws<ArgumentNullException>("other", () => set.IsProperSupersetOf(null!));
+            Assert.Throws<ArgumentNullException>("other", () => set.IsSubsetOf(null!));
+            Assert.Throws<ArgumentNullException>("other", () => set.IsSupersetOf(null!));
+            Assert.Throws<ArgumentNullException>("other", () => set.SetEquals(null!));
+            Assert.Throws<ArgumentNullException>("other", () => set.Overlaps(null!));
+
+            if (set is not ReadOnlyValueSet<string>)
+            {
+                Assert.Throws<ArgumentNullException>("other", () => set.ExceptWith(null!));
+                Assert.Throws<ArgumentNullException>("other", () => set.IntersectWith(null!));
+                Assert.Throws<ArgumentNullException>("other", () => set.SymmetricExceptWith(null!));
+                Assert.Throws<ArgumentNullException>("other", () => set.UnionWith(null!));
+            }
+        }
+    }
+
+    [Fact]
+    public void Operations_UseTheItemsThatAWrappedSubclassEnumerates()
+    {
+        ISet<string>[] inner = [new ProjectedHashSet { "hidden" }, new ProjectedSortedSet { "hidden" }];
+        ISet<string>[] targets = [new HashSet<string> { "visible" }, new SortedSet<string> { "visible" }];
+
+        foreach (var wrapped in inner)
+        {
+            foreach (var target in targets)
+            {
+                var set = new Set<string>(target);
+                Assert.True(set.SetEquals(new Set<string>(wrapped)));
+                Assert.True(set.IsSubsetOf(new Set<string>(wrapped).AsReadOnly()));
+            }
+
+            Assert.Equal(["visible"], new Set<string>((IEnumerable<string>)new Set<string>(wrapped)));
+        }
+    }
+
+    [Fact]
+    public void Copies_HoldTheItemsThatASubclassEnumerates()
+    {
+        var readOnly = new ProjectedReadOnlyValueSet();
+
+        Assert.Equal(["visible"], new Set<string>((ISet<string>)readOnly));
+        Assert.Equal(["visible"], new ReadOnlyValueSet<string>(readOnly));
+        Assert.Equal(["visible"], new ValueSet<string>(new ProjectedValueSet { "hidden" }));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExceptWith_RemovesTheItemsThatASubclassEnumerates(bool sorted)
+    {
+        string[] items = ["hidden", "visible"];
+        var set = new Set<string>(sorted ? new SortedSet<string>(items) : new HashSet<string>(items));
+
+        set.ExceptWith(new ProjectedSet { "hidden" });
+
+        Assert.Equal(["hidden"], set);
+    }
+
     private static void ForEachPair(Action<HashSet<string>, HashSet<string>> action)
     {
         foreach (var leftComparer in s_comparers)
@@ -158,6 +224,38 @@ public sealed class SetArgumentTests
     private sealed class CustomReadOnlyValueSet(HashSet<string> set) : ReadOnlyValueSet<string>(set, noCopy: true);
 
     private sealed class ProjectedValueSet : ValueSet<string>, IEnumerable<string>
+    {
+        IEnumerator<string> IEnumerable<string>.GetEnumerator()
+        {
+            yield return "visible";
+        }
+    }
+
+    private sealed class ProjectedHashSet : HashSet<string>, IEnumerable<string>
+    {
+        IEnumerator<string> IEnumerable<string>.GetEnumerator()
+        {
+            yield return "visible";
+        }
+    }
+
+    private sealed class ProjectedSortedSet : SortedSet<string>, IEnumerable<string>
+    {
+        IEnumerator<string> IEnumerable<string>.GetEnumerator()
+        {
+            yield return "visible";
+        }
+    }
+
+    private sealed class ProjectedSet : Set<string>, IEnumerable<string>
+    {
+        IEnumerator<string> IEnumerable<string>.GetEnumerator()
+        {
+            yield return "visible";
+        }
+    }
+
+    private sealed class ProjectedReadOnlyValueSet() : ReadOnlyValueSet<string>(["hidden"], noCopy: true), IEnumerable<string>
     {
         IEnumerator<string> IEnumerable<string>.GetEnumerator()
         {

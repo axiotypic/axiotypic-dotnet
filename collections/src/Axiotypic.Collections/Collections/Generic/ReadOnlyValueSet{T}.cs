@@ -77,9 +77,7 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     {
         ArgumentNullException.ThrowIfNull(set);
 
-        _set = set is ReadOnlyValueSet<T> other
-            ? new(other._set, other._set.Comparer)
-            : new(BackingSet.Unwrap(set), comparer: null);
+        _set = new(BackingSet.Unwrap(set), (set as ReadOnlyValueSet<T>)?._set.Comparer);
     }
 
     /// <inheritdoc/>
