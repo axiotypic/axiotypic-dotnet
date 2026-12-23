@@ -123,9 +123,10 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
                 currency = ReadCurrency(ref reader, out isEmptyCurrency);
                 hasCurrency = true;
             }
-            else
+            // Not Skip, which throws unless the reader is on the last block of a stream.
+            else if (!reader.TrySkip())
             {
-                reader.Skip();
+                throw new JsonException("Unexpected end of JSON for Money.");
             }
         }
 

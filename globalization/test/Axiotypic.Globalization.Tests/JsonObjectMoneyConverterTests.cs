@@ -1,12 +1,19 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text;
 using System.Text.Json;
+using Axiotypic.Globalization.Text.Json;
 
 namespace Axiotypic.Globalization.Tests;
 
 public class JsonObjectMoneyConverterTests
 {
+    private static readonly JsonSerializerOptions s_stringConverterOptions = new()
+    {
+        Converters = { JsonStringMoneyConverter.Default }
+    };
+
     [Fact]
     public void Serialize_EmitsObjectForm()
     {
@@ -132,6 +139,40 @@ public class JsonObjectMoneyConverterTests
 
         Assert.Equal(10m, money.Amount);
         Assert.Equal(CurrencyCode.UsDollar, money.CurrencyCode);
+    }
+
+    // The serializer reads a stream in blocks, so its reader is not on the last block when it reaches the first values.
+    [Fact]
+    public void Deserialize_FromStreamInBlocks_IgnoresUnknownProperties()
+    {
+        var (json, expected) = CreateManyWithUnknownProperties();
+        using var stream = new MemoryStream(json);
+
+        Assert.Equal(expected, JsonSerializer.Deserialize<Money[]>(stream));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeserializeAsync_FromStreamInBlocks_IgnoresUnknownProperties(bool stringConverter)
+    {
+        var (json, expected) = CreateManyWithUnknownProperties();
+        using var stream = new MemoryStream(json);
+
+        var actual = await JsonSerializer.DeserializeAsync<Money[]>(
+            stream,
+            stringConverter ? s_stringConverterOptions : null,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, actual);
+    }
+
+    private static (byte[] Json, Money[] Expected) CreateManyWithUnknownProperties()
+    {
+        const string item = """{"note":{"text":["ignore me"]},"amount":"10.00","currency":"USD","other":1}""";
+        var expected = Enumerable.Repeat(new Money(10m, CurrencyCode.UsDollar), 1_000).ToArray();
+
+        return (Encoding.UTF8.GetBytes($"[{string.Join(',', Enumerable.Repeat(item, expected.Length))}]"), expected);
     }
 
     [Theory]
