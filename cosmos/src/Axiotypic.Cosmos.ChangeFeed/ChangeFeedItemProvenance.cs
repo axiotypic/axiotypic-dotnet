@@ -129,8 +129,16 @@ public sealed record ChangeFeedItemProvenance
     {
         var current = document;
 
-        foreach (var segment in partitionKeyPath.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var range in partitionKeyPath.AsSpan().Split('/'))
         {
+            var segment = partitionKeyPath.AsSpan(range);
+
+            // The path starts with a separator, so the first segment is empty.
+            if (segment.IsEmpty)
+            {
+                continue;
+            }
+
             if (current.ValueKind != JsonValueKind.Object || !TryGetProperty(current, segment, out current))
             {
                 return UnknownPartition;
@@ -183,7 +191,7 @@ public sealed record ChangeFeedItemProvenance
         return false;
     }
 
-    private static bool TryGetProperty(JsonElement element, string propertyName, out JsonElement value)
+    private static bool TryGetProperty(JsonElement element, ReadOnlySpan<char> propertyName, out JsonElement value)
     {
         try
         {
@@ -199,9 +207,9 @@ public sealed record ChangeFeedItemProvenance
     // Compares the names as they are written, without decoding them, so it does not find a name with an escape in it.
     // Catching an exception for each one instead would make a document with many such names slow to read. Like
     // TryGetProperty, it gives the last property with the name.
-    private static bool TryFindProperty(JsonElement element, string propertyName, out JsonElement value)
+    private static bool TryFindProperty(JsonElement element, ReadOnlySpan<char> propertyName, out JsonElement value)
     {
-        var utf8Name = Encoding.UTF8.GetBytes(propertyName);
+        ReadOnlySpan<byte> utf8Name = Encoding.UTF8.GetBytes(propertyName.ToString());
         var found = false;
         value = default;
 

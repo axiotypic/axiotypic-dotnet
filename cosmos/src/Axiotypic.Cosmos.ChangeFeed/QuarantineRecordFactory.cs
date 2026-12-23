@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using System.Text;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace Axiotypic.Cosmos.ChangeFeed;
@@ -136,7 +136,7 @@ internal sealed class QuarantineRecordFactory
     {
         return _options.MaxQuarantinedDocumentBytes > 0
             && document.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null)
-            && Encoding.UTF8.GetByteCount(document.GetRawText()) <= _options.MaxQuarantinedDocumentBytes;
+            && JsonMarshal.GetRawUtf8Value(document).Length <= _options.MaxQuarantinedDocumentBytes;
     }
 
     // Writes the record as the store does, because the document can be larger in it than it was in the feed, where

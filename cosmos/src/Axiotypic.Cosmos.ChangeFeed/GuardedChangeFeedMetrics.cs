@@ -22,44 +22,46 @@ internal sealed class GuardedChangeFeedMetrics : IChangeFeedMetrics
 
     public void RecordProcessed(string processorName)
     {
-        Record(processorName, () => _inner.RecordProcessed(processorName));
+        Record(processorName, 0, static (inner, name, _) => inner.RecordProcessed(name));
     }
 
     public void RecordRetry(string processorName)
     {
-        Record(processorName, () => _inner.RecordRetry(processorName));
+        Record(processorName, 0, static (inner, name, _) => inner.RecordRetry(name));
     }
 
     public void RecordQuarantined(string processorName, string reasonKind)
     {
-        Record(processorName, () => _inner.RecordQuarantined(processorName, reasonKind));
+        Record(processorName, reasonKind, static (inner, name, kind) => inner.RecordQuarantined(name, kind));
     }
 
     public void RecordBatchFailed(string processorName)
     {
-        Record(processorName, () => _inner.RecordBatchFailed(processorName));
+        Record(processorName, 0, static (inner, name, _) => inner.RecordBatchFailed(name));
     }
 
     public void RecordBatchProcessed(string processorName, int itemCount)
     {
-        Record(processorName, () => _inner.RecordBatchProcessed(processorName, itemCount));
+        Record(processorName, itemCount, static (inner, name, count) => inner.RecordBatchProcessed(name, count));
     }
 
     public void RecordProcessedTimestamp(string processorName, DateTimeOffset timestamp)
     {
-        Record(processorName, () => _inner.RecordProcessedTimestamp(processorName, timestamp));
+        Record(processorName, timestamp, static (inner, name, at) => inner.RecordProcessedTimestamp(name, at));
     }
 
     public void RecordEstimatedPendingItems(string processorName, long pendingItems)
     {
-        Record(processorName, () => _inner.RecordEstimatedPendingItems(processorName, pendingItems));
+        Record(processorName, pendingItems, static (inner, name, items) => inner.RecordEstimatedPendingItems(name, items));
     }
 
-    private void Record(string processorName, Action record)
+    // Takes the value as an argument so that the lambdas are static. Two of these run for each item, and one that
+    // captured the value would allocate each time.
+    private void Record<TValue>(string processorName, TValue value, Action<IChangeFeedMetrics, string, TValue> record)
     {
         try
         {
-            record();
+            record(_inner, processorName, value);
         }
 #pragma warning disable CA1031 // Do not catch general exception types. An implementation can throw anything.
         catch (Exception exception)

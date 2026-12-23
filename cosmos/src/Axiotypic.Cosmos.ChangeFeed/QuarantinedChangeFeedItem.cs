@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -184,8 +185,8 @@ public sealed class QuarantinedChangeFeedItem
 
     internal static string ComputeDocumentHash(JsonElement document)
     {
-        var raw = document.ValueKind == JsonValueKind.Undefined ? string.Empty : document.GetRawText();
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
+        var json = document.ValueKind == JsonValueKind.Undefined ? [] : JsonMarshal.GetRawUtf8Value(document);
+        return Convert.ToHexStringLower(SHA256.HashData(json));
     }
 
     // The lengths keep the hashed text unambiguous. Without them ("ab", "c") and ("a", "bc") would be equal.
