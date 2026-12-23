@@ -77,7 +77,7 @@ public sealed class ChangeFeedBatchProcessor
         _options = options;
         _quarantineStore = quarantineStore;
         _classifier = classifier;
-        _metrics = new GuardedChangeFeedMetrics(metrics, processorName, logger);
+        _metrics = new GuardedChangeFeedMetrics(metrics, logger);
         _timeProvider = timeProvider;
         _logger = logger;
     }

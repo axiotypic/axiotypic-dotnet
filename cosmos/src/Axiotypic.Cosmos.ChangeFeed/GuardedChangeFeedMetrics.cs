@@ -12,52 +12,50 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 internal sealed class GuardedChangeFeedMetrics : IChangeFeedMetrics
 {
     private readonly IChangeFeedMetrics _inner;
-    private readonly string _processorName;
     private readonly ILogger _logger;
 
-    public GuardedChangeFeedMetrics(IChangeFeedMetrics inner, string processorName, ILogger logger)
+    public GuardedChangeFeedMetrics(IChangeFeedMetrics inner, ILogger logger)
     {
         _inner = inner;
-        _processorName = processorName;
         _logger = logger;
     }
 
     public void RecordProcessed(string processorName)
     {
-        Record(() => _inner.RecordProcessed(processorName));
+        Record(processorName, () => _inner.RecordProcessed(processorName));
     }
 
     public void RecordRetry(string processorName)
     {
-        Record(() => _inner.RecordRetry(processorName));
+        Record(processorName, () => _inner.RecordRetry(processorName));
     }
 
     public void RecordQuarantined(string processorName, string reasonKind)
     {
-        Record(() => _inner.RecordQuarantined(processorName, reasonKind));
+        Record(processorName, () => _inner.RecordQuarantined(processorName, reasonKind));
     }
 
     public void RecordBatchFailed(string processorName)
     {
-        Record(() => _inner.RecordBatchFailed(processorName));
+        Record(processorName, () => _inner.RecordBatchFailed(processorName));
     }
 
     public void RecordBatchProcessed(string processorName, int itemCount)
     {
-        Record(() => _inner.RecordBatchProcessed(processorName, itemCount));
+        Record(processorName, () => _inner.RecordBatchProcessed(processorName, itemCount));
     }
 
     public void RecordProcessedTimestamp(string processorName, DateTimeOffset timestamp)
     {
-        Record(() => _inner.RecordProcessedTimestamp(processorName, timestamp));
+        Record(processorName, () => _inner.RecordProcessedTimestamp(processorName, timestamp));
     }
 
     public void RecordEstimatedPendingItems(string processorName, long pendingItems)
     {
-        Record(() => _inner.RecordEstimatedPendingItems(processorName, pendingItems));
+        Record(processorName, () => _inner.RecordEstimatedPendingItems(processorName, pendingItems));
     }
 
-    private void Record(Action record)
+    private void Record(string processorName, Action record)
     {
         try
         {
@@ -67,7 +65,7 @@ internal sealed class GuardedChangeFeedMetrics : IChangeFeedMetrics
         catch (Exception exception)
 #pragma warning restore CA1031
         {
-            ChangeFeedLog.RecordMetricFailed(_logger, _processorName, exception);
+            ChangeFeedLog.RecordMetricFailed(_logger, processorName, exception);
         }
     }
 }

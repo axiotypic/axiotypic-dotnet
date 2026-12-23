@@ -230,10 +230,60 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
             ? WithPosition(InMemoryCosmosGateway.Respond(HttpStatusCode.OK, json), "\"5\"")
             : null;
 
-        using var host = TestHost.Create(_client);
-        var recorder = await RunUntilAsync(host, _ => FeedReads() > 0);
+        var metrics = new RecordingChangeFeedMetrics();
+        using var host = TestHost.Create(
+            _client, configureServices: services => services.AddSingleton<IChangeFeedMetrics>(metrics));
+
+        var recorder = await RunUntilAsync(host, _ => metrics.BatchesFailed > 0);
 
         Assert.Empty(recorder.Items);
+        Assert.Null(Lease()["ContinuationToken"]);
+    }
+
+    [Fact]
+    public async Task CountsABatchAsFailedWhenItsProcessorCannotBeCreated()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        var metrics = new RecordingChangeFeedMetrics();
+        using var host = TestHost.Create(_client, configureServices: services => services
+            .AddSingleton<IChangeFeedMetrics>(metrics)
+            .AddKeyedScoped<IChangeFeedItemProcessor>(
+                TestHost.ProcessorName, (_, _) => throw new InvalidOperationException("A dependency is missing.")));
+
+        _ = await RunUntilAsync(host, _ => metrics.BatchesFailed > 0);
+
+        Assert.Equal(1, metrics.BatchesFailed);
+        Assert.Null(Lease()["ContinuationToken"]);
+    }
+
+    [Fact]
+    public async Task CountsABatchAsFailedOnce()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        var metrics = new RecordingChangeFeedMetrics();
+        using var host = TestHost.Create(
+            _client, configureServices: services => services.AddSingleton<IChangeFeedMetrics>(metrics));
+
+        host.Services.GetRequiredService<ItemRecorder>().Handle = (_, _) => throw new TimeoutException();
+
+        // The SDK gives the lease up once it has dealt with the failure.
+        _ = await RunUntilAsync(host, r => r.Items.Count == 2 && LeaseOwner() is null);
+
+        Assert.Equal(1, metrics.BatchesFailed);
+    }
+
+    [Fact]
+    public async Task CountsABatchAsFailedWhenItsServicesCannotBeDisposed()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        var metrics = new RecordingChangeFeedMetrics();
+        using var host = TestHost.Create(_client, configureServices: services => services
+            .AddSingleton<IChangeFeedMetrics>(metrics)
+            .AddKeyedScoped<IChangeFeedItemProcessor, CannotBeDisposed>(TestHost.ProcessorName));
+
+        _ = await RunUntilAsync(host, _ => metrics.BatchesFailed > 0);
+
+        Assert.Equal(1, metrics.BatchesFailed);
         Assert.Null(Lease()["ContinuationToken"]);
     }
 
@@ -517,6 +567,19 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
             .Where(document => document.ContainsKey("LeaseToken"))
             .Select(document => (string?)document["Owner"])
             .SingleOrDefault();
+    }
+
+    private sealed class CannotBeDisposed : IChangeFeedItemProcessor, IAsyncDisposable
+    {
+        public ValueTask ProcessAsync(ChangeFeedItem item, CancellationToken cancellationToken)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            return ValueTask.FromException(new InvalidOperationException("The transaction cannot be ended."));
+        }
     }
 
     private sealed class EverythingIsPermanent : IChangeFeedFailureClassifier

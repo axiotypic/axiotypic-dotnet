@@ -21,7 +21,7 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
     private readonly string _optionsName;
     private readonly IServiceProvider _serviceProvider;
     private readonly IOptionsMonitor<ChangeFeedHostOptions> _optionsMonitor;
-    private readonly IChangeFeedMetrics _metrics;
+    private readonly GuardedChangeFeedMetrics _metrics;
     private readonly IHostEnvironment _hostEnvironment;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ChangeFeedProcessorHost> _logger;
@@ -38,7 +38,7 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
         _optionsName = optionsName;
         _serviceProvider = serviceProvider;
         _optionsMonitor = optionsMonitor;
-        _metrics = metrics;
+        _metrics = new GuardedChangeFeedMetrics(metrics, logger);
         _hostEnvironment = hostEnvironment;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -164,29 +164,44 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
         Stream changes,
         CancellationToken cancellationToken)
     {
-        var page = await JsonSerializer
-            .DeserializeAsync(changes, ChangeFeedJsonContext.Shared.ChangeFeedPage, cancellationToken)
-            .ConfigureAwait(false);
+        // The batch processor counts the failures inside it, so this counts only those before and after.
+        var insideBatchProcessor = false;
 
-        var documents = page?.Documents
-            ?? throw new InvalidDataException("The change feed response has no array of documents.");
-
-        if (documents.Count == 0)
+        try
         {
-            return;
+            var page = await JsonSerializer
+                .DeserializeAsync(changes, ChangeFeedJsonContext.Shared.ChangeFeedPage, cancellationToken)
+                .ConfigureAwait(false);
+
+            var documents = page?.Documents
+                ?? throw new InvalidDataException("The change feed response has no array of documents.");
+
+            if (documents.Count == 0)
+            {
+                return;
+            }
+
+            ChangeFeedLog.HandlingChanges(
+                _logger, processorName, documents.Count, context.LeaseToken, context.Headers.RequestCharge);
+
+            // Each batch has a scope of its own, so an item processor can use scoped services such as a DbContext.
+            var scope = _serviceProvider.CreateAsyncScope();
+            await using var scopeDisposal = scope.ConfigureAwait(false);
+
+            var itemProcessor = scope.ServiceProvider.GetRequiredKeyedService<IChangeFeedItemProcessor>(_optionsName);
+
+            insideBatchProcessor = true;
+
+            await batchProcessor.ProcessBatchAsync(
+                itemProcessor, context.LeaseToken, documents, cancellationToken).ConfigureAwait(false);
+
+            insideBatchProcessor = false;
         }
-
-        ChangeFeedLog.HandlingChanges(
-            _logger, processorName, documents.Count, context.LeaseToken, context.Headers.RequestCharge);
-
-        // Each batch has a scope of its own, so an item processor can use scoped services such as a DbContext.
-        var scope = _serviceProvider.CreateAsyncScope();
-        await using var scopeDisposal = scope.ConfigureAwait(false);
-
-        var itemProcessor = scope.ServiceProvider.GetRequiredKeyedService<IChangeFeedItemProcessor>(_optionsName);
-
-        await batchProcessor.ProcessBatchAsync(
-            itemProcessor, context.LeaseToken, documents, cancellationToken).ConfigureAwait(false);
+        catch (Exception) when (!insideBatchProcessor && !cancellationToken.IsCancellationRequested)
+        {
+            _metrics.RecordBatchFailed(processorName);
+            throw;
+        }
     }
 
     // The SDK reports a canceled batch and a lost lease as errors, although both are routine. What the handler throws
