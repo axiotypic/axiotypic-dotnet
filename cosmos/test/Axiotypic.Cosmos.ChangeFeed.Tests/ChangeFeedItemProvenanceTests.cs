@@ -58,6 +58,40 @@ public sealed class ChangeFeedItemProvenanceTests
         Assert.Equal("p", provenance.Partition);
     }
 
+    [Theory]
+    [InlineData("/\"customer/id\"")]
+    [InlineData("/'customer/id'")]
+    [InlineData("/\"de/tails\"/\"customer/id\"")]
+    [InlineData("/\"de/tails\"/id")]
+    [InlineData("/\"cust'omer/id\"")]
+    public void ReadsThePartitionAtAPathWithASeparatorInQuotes(string path)
+    {
+        var provenance = Read(
+            """
+            {
+              "id": "order-1",
+              "customer/id": "p",
+              "cust'omer/id": "p",
+              "de/tails": { "customer/id": "p", "id": "p" }
+            }
+            """,
+            path);
+
+        Assert.NotNull(provenance);
+        Assert.Equal("p", provenance.Partition);
+    }
+
+    // Cosmos refuses such a path, so no container has one.
+    [Theory]
+    [InlineData("/\"")]
+    [InlineData("/\"partition")]
+    [InlineData("/partition\"")]
+    public void DoesNotFindAPartitionAtAPathWithAQuoteThatIsNotClosed(string path)
+    {
+        Assert.Equal(
+            ChangeFeedItemProvenance.UnknownPartition, Read("""{ "id": "order-1", "partition": "p" }""", path)?.Partition);
+    }
+
     // Finding a property by name decodes the names it passes, and an escaped surrogate without its pair cannot be
     // decoded.
     [Theory]
@@ -98,10 +132,10 @@ public sealed class ChangeFeedItemProvenanceTests
     public void FindsAnEscapedNameBesideOneThatCannotBeDecoded(string name)
     {
         var json = $$"""
-            { "{{name}}": 0, "i\u0064": "order-1", "\uD83D\uDE00": { "\\ud800\t": "p", "{{name}}": 0 }, "{{name}}": 0 }
+            { "{{name}}": 0, "i\u0064": "order-1", "\uD83D\uDE00": { "\\ud800\/\t": "p", "{{name}}": 0 }, "{{name}}": 0 }
             """;
 
-        var provenance = Read(json, "/\U0001F600/\"\\ud800\t\"");
+        var provenance = Read(json, "/\U0001F600/\"\\ud800/\t\"");
 
         Assert.NotNull(provenance);
         Assert.Equal("order-1", provenance.Id);

@@ -128,23 +128,24 @@ public sealed record ChangeFeedItemProvenance
     {
         var current = document;
 
-        foreach (var range in partitionKeyPath.AsSpan().Split('/'))
+        for (var rest = partitionKeyPath.AsSpan().TrimStart('/'); !rest.IsEmpty; rest = rest.TrimStart('/'))
         {
-            var segment = partitionKeyPath.AsSpan(range);
+            ReadOnlySpan<char> name;
 
-            // The path starts with a separator, so the first segment is empty.
-            if (segment.IsEmpty)
+            // A path can have quotes around a name, such as one with a hyphen or a slash. They are not part of the name.
+            if (rest[0] is '"' or '\'' && rest[1..].IndexOf(rest[0]) is >= 0 and var length)
             {
-                continue;
+                name = rest.Slice(1, length);
+                rest = rest[(length + 2)..];
+            }
+            else
+            {
+                var end = rest.IndexOf('/');
+                name = end < 0 ? rest : rest[..end];
+                rest = rest[name.Length..];
             }
 
-            // A path can have quotes around a name, such as one with a hyphen. They are not part of the name.
-            if (segment is ['"', .., '"'] or ['\'', .., '\''])
-            {
-                segment = segment[1..^1];
-            }
-
-            if (current.ValueKind != JsonValueKind.Object || !current.TryFindProperty(segment, out current))
+            if (current.ValueKind != JsonValueKind.Object || !current.TryFindProperty(name, out current))
             {
                 return UnknownPartition;
             }
