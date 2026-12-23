@@ -14,7 +14,7 @@ namespace Axiotypic.Outcomes.Generators;
 /// <c>CompilerVisibleProperty</c>. The case bases default to <c>SuccessfulOutcome</c> and <c>UnsuccessfulOutcome</c>
 /// in the contract's namespace. The generated property returns the type of the contract's <c>AsOutcome</c> property.
 /// </remarks>
-internal readonly struct OutcomeUnionTargets : IEquatable<OutcomeUnionTargets>
+internal readonly record struct OutcomeUnionTargets
 {
     /// <summary>The MSBuild property naming the interface a union implements to opt in.</summary>
     public const string ContractProperty = "OutcomeUnionContract";
@@ -52,27 +52,5 @@ internal readonly struct OutcomeUnionTargets : IEquatable<OutcomeUnionTargets>
             BuildProperty.Read(options, ContractProperty) ?? DefaultContract,
             BuildProperty.Read(options, SuccessBaseProperty),
             BuildProperty.Read(options, FailureBaseProperty));
-    }
-
-    public bool Equals(OutcomeUnionTargets other)
-    {
-        return string.Equals(Contract, other.Contract, StringComparison.Ordinal)
-            && string.Equals(SuccessBase, other.SuccessBase, StringComparison.Ordinal)
-            && string.Equals(FailureBase, other.FailureBase, StringComparison.Ordinal);
-    }
-
-    public override bool Equals(object? obj)
-    {
-        return obj is OutcomeUnionTargets other && Equals(other);
-    }
-
-    public override int GetHashCode()
-    {
-        unchecked
-        {
-            var hash = StringComparer.Ordinal.GetHashCode(Contract ?? string.Empty);
-            hash = (hash * 397) ^ StringComparer.Ordinal.GetHashCode(SuccessBase ?? string.Empty);
-            return (hash * 397) ^ StringComparer.Ordinal.GetHashCode(FailureBase ?? string.Empty);
-        }
     }
 }
