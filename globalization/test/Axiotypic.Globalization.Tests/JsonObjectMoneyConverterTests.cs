@@ -110,8 +110,6 @@ public class JsonObjectMoneyConverterTests
     [Fact]
     public void Deserialize_FromSingleStringForm()
     {
-        // Legacy "GBP 1234.56" payloads remain readable for in-flight messages
-        // and cached payloads from before the cutover.
         var json = """ "GBP 1234.56" """;
 
         var money = JsonSerializer.Deserialize<Money>(json);

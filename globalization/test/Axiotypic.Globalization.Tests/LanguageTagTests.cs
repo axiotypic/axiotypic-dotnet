@@ -176,6 +176,7 @@ public class LanguageTagTests
     [InlineData("zh-CN", "zh")]
     [InlineData("zh", "zh")]
     [InlineData("uz-Latn-UZ", "uz")]
+    [InlineData("x-custom", "x-custom")]
     public void GetLanguagePart(string code, string part)
     {
         Assert.Equal(part, LanguageTag.ParseInvariant(code).GetLanguagePart().ToString());
@@ -809,6 +810,37 @@ public class LanguageTagTests
         Assert.Equal(LanguageTag.EnglishIreland, code);
     }
 
+    // .NET names these cultures de_phoneboo and zh_stroke.
+    [Theory]
+    [InlineData("de-u-co-phonebk")]
+    [InlineData("zh-u-co-stroke")]
+    public void FromCultureInfo_WhenTheNameIsNotATag_Throws(string culture)
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>(
+            () => LanguageTag.FromCultureInfo(CultureInfo.GetCultureInfo(culture)));
+    }
+
+    [Theory]
+    [InlineData("en-gb", "en-GB")]
+    [InlineData("zh-hant-tw", "zh-Hant-TW")]
+    [InlineData("en-x-custom", "en")]
+    [InlineData("und", "")]
+    public void GetCultureInfo_ReturnsTheCultureThatDotNetHas(string tag, string expected)
+    {
+        Assert.Equal(expected, LanguageTag.FromString(tag).GetCultureInfo().Name);
+    }
+
+    [Fact]
+    public void Default_IsEmptyTextThatCannotBeReadBack()
+    {
+        var json = JsonSerializer.Serialize(default(LanguageTag));
+
+        Assert.Equal("\"\"", json);
+        Assert.Equal("", default(LanguageTag).ToString());
+        Assert.False(LanguageTag.TryParse("", CultureInfo.InvariantCulture, out _));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<LanguageTag>(json));
+    }
+
     [Fact]
     public void FromCultureInfo_WithInvariantCulture_ReturnsUndetermined()
     {
@@ -847,7 +879,9 @@ public class LanguageTagTests
         var empty = default(LanguageTag);
         Assert.True(empty.GetLanguagePartSpan().IsEmpty);
         Assert.Equal(default(LanguageTag), empty.GetLanguagePart());
+        Assert.True(empty.LanguagePartEquals(empty));
         Assert.False(empty.LanguagePartEquals(LanguageTag.EnglishIreland));
+        Assert.False(LanguageTag.EnglishIreland.LanguagePartEquals(empty));
 
         var grandfathered = LanguageTag.ParseInvariant("i-klingon");
         Assert.Equal(9, grandfathered.GetLanguagePartSpan().Length);

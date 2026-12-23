@@ -448,7 +448,7 @@ public class MoneyTests
     [MemberData(nameof(ParseValues))]
     public void Parse(string value, decimal amount, string currencyCode)
     {
-        var m1 = Money.Parse(value, null);
+        var m1 = Money.Parse(value, CultureInfo.InvariantCulture);
         Assert.Equal(amount, m1.Amount);
         Assert.Equal(CurrencyCode.Parse(currencyCode, CultureInfo.InvariantCulture), m1.CurrencyCode);
     }
@@ -457,27 +457,37 @@ public class MoneyTests
     [MemberData(nameof(ParseValues))]
     public void TryParse(string value, decimal amount, string currencyCode)
     {
-        var result = Money.TryParse(value, null, out var money);
-        Assert.True(result);
+        Assert.True(Money.TryParse(value, CultureInfo.InvariantCulture, out var money));
         Assert.Equal(amount, money.Amount);
         Assert.Equal(CurrencyCode.Parse(currencyCode, CultureInfo.InvariantCulture), money.CurrencyCode);
+
+        var text = money.ToString("G", CultureInfo.InvariantCulture);
+        Assert.True(Money.TryParse(text, CultureInfo.InvariantCulture, out var parsed));
+        Assert.Equal(money, parsed);
     }
 
-    [Theory]
-    [MemberData(nameof(ParseValues))]
-#pragma warning disable xUnit1026 // Theory methods should use all of their parameters
-    public void TryParseToStringRoundtrip(string value, decimal amount, string currencyCode)
-#pragma warning restore xUnit1026 // Theory methods should use all of their parameters
+    [Fact]
+    public void Parse_WithNoProvider_UsesTheCurrentCulture()
     {
-        var result = Money.TryParse(value, CultureInfo.InvariantCulture, out var money);
-        Assert.True(result);
+        var previousCulture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
 
-        var stringValue = money.ToString("G", CultureInfo.InvariantCulture);
+        try
+        {
+            Assert.Equal(Money.Euro(1234.5m), Money.Parse("EUR 1.234,50", null));
+            Assert.True(Money.TryParse("EUR 1.234,50", null, out var money));
+            Assert.Equal(Money.Euro(1234.5m), money);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
+    }
 
-        var result2 = Money.TryParse(stringValue, CultureInfo.InvariantCulture, out var money2);
-
-        Assert.True(result2);
-        Assert.Equal(money, money2);
+    [Fact]
+    public void Parse_IgnoresWhereTheThousandsSeparatorsAre()
+    {
+        Assert.Equal(Money.Euro(1250m), Money.Parse("EUR 12,50", CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -711,7 +721,7 @@ public class MoneyTests
         { "EUR         -.01", -0.01m, CurrencyCode.Euro.ToString() },
         { "  AUD     -1,100  ", -1100m, CurrencyCode.AustralianDollar.ToString() },
         { "  NZD     -9,506,100.23  ", -9506100.23m, CurrencyCode.NewZealandDollar.ToString() },
-        { $"  NZD     {decimal.MinValue}  ", decimal.MinValue, CurrencyCode.NewZealandDollar.ToString() },
-        { $"  NZD     {decimal.MaxValue}  ", decimal.MaxValue, CurrencyCode.NewZealandDollar.ToString() }
+        { string.Create(CultureInfo.InvariantCulture, $"  NZD     {decimal.MinValue}  "), decimal.MinValue, CurrencyCode.NewZealandDollar.ToString() },
+        { string.Create(CultureInfo.InvariantCulture, $"  NZD     {decimal.MaxValue}  "), decimal.MaxValue, CurrencyCode.NewZealandDollar.ToString() }
     };
 }
