@@ -136,7 +136,7 @@ public sealed class ProcessEndingTests
         Assert.True(isStopped);
     }
 
-    // Another user's program, for example.
+    // Another user's program, for example. The run also has a handle to the first of the two, which keeps its number in use.
     [Fact]
     public async Task A_stop_waits_for_what_it_may_not_open()
     {
@@ -145,7 +145,7 @@ public sealed class ProcessEndingTests
 
         var result = await RunAsync(TestProgram.Command($"stop-denied:{directory.FullName}"));
 
-        Assert.Equal("denied\ncomplete", result.StandardOutput);
+        Assert.Equal("denied\ncomplete, ended", result.StandardOutput);
         // It could delete the file.
         Assert.Equal("", result.StandardError);
         Assert.Equal(0, result.ExitCode);

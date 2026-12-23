@@ -141,12 +141,12 @@ for (var i = 0; i < args.Length; i++)
             var inTerminal = await new ProcessRunner().RunInTerminalAsync(look).ConfigureAwait(false);
             WriteLine(output, $"{Path.Exists($"/proc/self/fd/{value}")} {captured.ExitCode is 0} {inTerminal.ExitCode is 0}");
             break;
-        // Stops a run once a child that this program may not open has a file open in this directory, and deletes the file.
+        // Stops a run of two programs that this one may not open. The second has a file open in this directory.
         case "stop-denied" when OperatingSystem.IsWindows():
             WindowsRights.GiveUpPrivileges();
             using (var cancellation = new CancellationTokenSource())
             {
-                string[] steps = ["start-and-wait", "deny", "fill:512", $"hold-in:{value}", "wait"];
+                string[] steps = ["deny", "start-and-wait", "deny", "fill:512", $"hold-in:{value}", "wait"];
                 var run = new ProcessRunner().RunInTerminalAsync(new ProcessCommand(Environment.ProcessPath!, steps), cancellation.Token);
                 while (!run.IsCompleted && Directory.GetFiles(value).Length is 0)
                 {
@@ -154,9 +154,10 @@ for (var i = 0; i < args.Length; i++)
                 }
 
                 var file = Directory.GetFiles(value)[0];
+                var id = int.Parse(Path.GetFileName(file), System.Globalization.CultureInfo.InvariantCulture);
                 try
                 {
-                    SafeProcessHandle.Open(int.Parse(Path.GetFileName(file), System.Globalization.CultureInfo.InvariantCulture)).Dispose();
+                    SafeProcessHandle.Open(id).Dispose();
                     WriteLine(output, "opened");
                 }
                 catch (UnauthorizedAccessException)
@@ -171,7 +172,8 @@ for (var i = 0; i < args.Length; i++)
                 }
                 catch (ProcessCanceledException exception)
                 {
-                    WriteLine(output, exception.Result.IsStopIncomplete ? "incomplete" : "complete");
+                    var isListed = Array.Exists(Process.GetProcesses(), process => process.Id == id);
+                    WriteLine(output, $"{(exception.Result.IsStopIncomplete ? "incomplete" : "complete")}, {(isListed ? "still ending" : "ended")}");
                 }
 
                 File.Delete(file);

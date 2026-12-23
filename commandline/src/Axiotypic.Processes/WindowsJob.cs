@@ -80,8 +80,13 @@ internal sealed partial class WindowsJob : IDisposable
         // one was killed just before, its processes were not in the list above either. So look for what belongs to the job
         // among all the processes that there are. Nothing in the job can start another now. Without an answer from Windows,
         // the job is not known to be empty.
-        _ending = (_ending ?? ReadAll())?.FindAll(IsEnding);
-        return _ending is not [];
+        if (ReadAll() is not { } all)
+        {
+            return true;
+        }
+
+        _ending = all.FindAll(id => _ending?.Contains(id) is not false && IsEnding(id));
+        return _ending.Count > 0;
     }
 
     /// <summary>Whether the job has a program other than the one with this number, or Windows did not say.</summary>
@@ -89,12 +94,13 @@ internal sealed partial class WindowsJob : IDisposable
 
     public void Dispose() => _handle.Dispose();
 
-    /// <summary>Whether a process belongs to the job, and has not ended.</summary>
+    /// <summary>Whether a process that Windows still lists belongs to the job, and has not ended.</summary>
     private bool IsEnding(int id)
     {
         using var process = OpenProcess(WaitAndQuery, inheritHandle: false, id);
-        // Without a handle, only the list from before the kill can say that a process is not in the job. Its number is free
-        // once it has ended.
+        // Without a handle, only the list from before the kill can say that a process is not in the job. That it is refused does
+        // not show that it is running, because its number lasts for as long as any program has a handle to it. But Windows
+        // no longer lists it then.
         return process.IsInvalid
             ? Marshal.GetLastPInvokeError() is AccessDenied && _members?.Contains(id) is not false
             : IsProcessInJob(process, _handle, out var isInJob) && isInJob && !process.TryWaitForExit(TimeSpan.Zero, out _);
