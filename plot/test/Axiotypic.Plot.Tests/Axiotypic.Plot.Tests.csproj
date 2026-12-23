@@ -4,5 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
+    <!-- For the tests that pass figures between C# and F#. -->
+    <ProjectReference Include="../../src/Axiotypic.Plot.FSharp/Axiotypic.Plot.FSharp.fsproj" />
   </ItemGroup>
 </Project>

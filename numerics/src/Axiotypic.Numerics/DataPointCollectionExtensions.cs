@@ -8,9 +8,8 @@ using Axiotypic.Collections.Memory;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Extensions for materializing sequences of <see cref="DataPoint{T}"/> values
-/// into <see cref="Memory{T}"/>, <see cref="TensorSpan{T}"/>, or <see cref="Tensor{T}"/>
-/// for downstream processing.
+/// Extensions that copy a sequence of <see cref="DataPoint{T}"/> values
+/// into <see cref="Memory{T}"/>, a <see cref="TensorSpan{T}"/> or a <see cref="Tensor{T}"/>.
 /// </summary>
 public static class DataPointCollectionExtensions
 {

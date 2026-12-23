@@ -37,15 +37,7 @@ public static partial class LbfgsB
                 return SolverStatus.Stagnation;
             }
 
-            var limit = StepLimit(point);
-            var step = 1.0;
-            var low = 0.0;
-            var lowValue = value;
-            var lowSlope = slope;
-            var high = double.NaN;
-            var highValue = double.NaN;
-            var haveFiniteTrial = false;
-            var width = double.PositiveInfinity;
+            var bracket = new WolfeBracket(value, slope, norm, divisor, StepLimit(point), step: 1);
             for (var i = 0; i < options.MaxLineSearchEvaluations; i++)
             {
                 if (evaluations == options.MaxEvaluations)
@@ -53,15 +45,14 @@ public static partial class LbfgsB
                     return SolverStatus.EvaluationLimit;
                 }
 
-                SetTrial(point, step);
+                SetTrial(point, bracket.Step);
                 if (_trial.SequenceEqual(point))
                 {
                     return SolverStatus.Stagnation;
                 }
 
-                var trialSlope = double.NaN;
-                trialValue = trialNorm = double.NaN;
-                if (double.IsFinite(Lbfgs.Norm(_trial)))
+                var trialSlope = trialValue = trialNorm = double.NaN;
+                if (VectorKernels.AllFinite(_trial))
                 {
                     _trialGradient.Fill(double.NaN);
                     trialValue = objective(_trial, _trialGradient);
@@ -70,61 +61,13 @@ public static partial class LbfgsB
                     trialSlope = ScaledSlope(_trialGradient, divisor);
                 }
 
-                var finite = double.IsFinite(trialValue) && double.IsFinite(trialSlope) && double.IsFinite(trialNorm);
-                haveFiniteTrial |= finite;
-                var sufficient = trialValue <= value + 1e-4 * slope * step * divisor;
-                // At the last feasible step the derivative may still be negative.
-                // Away from that endpoint require the strong Wolfe curvature test.
-                if (finite && (Math.Abs(trialSlope) <= -0.9 * slope || (step == limit && trialSlope < 0)))
+                if (bracket.Advance(trialValue, trialSlope, trialNorm) is { } status)
                 {
-                    var roundoff = Math.ScaleB(Math.Abs(value), -46);
-                    if (sufficient || (-slope * step * divisor <= roundoff &&
-                        Math.Abs(trialValue - value) <= roundoff && trialNorm <= 0.5 * norm))
-                    {
-                        return SolverStatus.Converged;
-                    }
-                }
-
-                if (!finite || !sufficient || (low > 0 && trialValue >= lowValue))
-                {
-                    high = step;
-                    highValue = trialValue;
-                }
-                else
-                {
-                    if (double.IsNaN(high) ? trialSlope >= 0 : trialSlope * (high - low) >= 0)
-                    {
-                        high = low;
-                        highValue = lowValue;
-                    }
-
-                    low = step;
-                    lowValue = trialValue;
-                    lowSlope = trialSlope;
-                }
-
-                if (double.IsNaN(high))
-                {
-                    step = Math.Min(2 * step, Math.Min(limit, double.MaxValue));
-                }
-                else
-                {
-                    step = Lbfgs.Interpolate(new(low, lowValue, lowSlope), new(high, highValue, double.NaN), divisor,
-                        ref width);
-                }
-
-                if (step == low || step == high)
-                {
-                    return SolverStatus.Stagnation;
+                    return status;
                 }
             }
 
-            if (evaluations == options.MaxEvaluations)
-            {
-                return SolverStatus.EvaluationLimit;
-            }
-
-            return haveFiniteTrial ? SolverStatus.LineSearchFailed : SolverStatus.NonFiniteValue;
+            return evaluations == options.MaxEvaluations ? SolverStatus.EvaluationLimit : bracket.Failure;
         }
 
         private readonly double ScaledSlope(ReadOnlySpan<double> gradient, double divisor)

@@ -14,6 +14,16 @@ public partial class SpanPrimitivesTests
     }
 
     [Fact]
+    public void Variance_OfFewerThanTwoValues_SaysHowManyItNeeds()
+    {
+        var variance = Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.Variance<double>([1]));
+        var deviation = Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.StandardDeviation<double>([1]));
+
+        Assert.Equal("A sample variance needs at least two values.", variance.Message);
+        Assert.Equal("A sample standard deviation needs at least two values.", deviation.Message);
+    }
+
+    [Fact]
     public void Variance_Span_Double_2()
     {
         ReadOnlySpan<double> sequence = [10, 12, 23, 23, 16, 23, 21, 16];

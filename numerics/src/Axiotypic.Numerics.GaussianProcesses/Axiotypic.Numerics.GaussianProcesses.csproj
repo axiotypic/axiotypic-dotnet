@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Covariance kernels and numerical operations for Gaussian processes.</Description>
-    <!-- The GP API is for source evaluation pending the first core release. -->
+    <!-- Not released yet. See docs/machine-learning-plan.md. -->
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>

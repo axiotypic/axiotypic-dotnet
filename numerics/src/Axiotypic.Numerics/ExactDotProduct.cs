@@ -36,6 +36,26 @@ internal static class ExactDotProduct
         return bins.Total();
     }
 
+    // For a single pair. Use ExactColumns when each column is multiplied by many others.
+    internal static ExactProductSum Compute(ReadOnlySpan<double> left, ReadOnlySpan<double> right)
+    {
+        var size = Math.Min(256, left.Length);
+        Span<long> leftSignificands = stackalloc long[size];
+        Span<short> leftExponents = stackalloc short[size];
+        Span<long> rightSignificands = stackalloc long[size];
+        Span<short> rightExponents = stackalloc short[size];
+        var bins = new Bins(stackalloc Int128[BinCount]);
+        for (var i = 0; i < left.Length; i += size)
+        {
+            var count = Math.Min(size, left.Length - i);
+            Split(left.Slice(i, count), leftSignificands, leftExponents);
+            Split(right.Slice(i, count), rightSignificands, rightExponents);
+            bins.Add(leftSignificands[..count], leftExponents, rightSignificands, rightExponents);
+        }
+
+        return bins.Total();
+    }
+
     // The columns hold the parts that Split gives.
     internal static ExactProductSum Compute(ReadOnlySpan<long> left, ReadOnlySpan<short> leftExponents,
         ReadOnlySpan<long> right, ReadOnlySpan<short> rightExponents, CancellationToken cancellationToken)

@@ -117,13 +117,40 @@ training covariances. Beyond about 750 rows it evaluates the rest again for each
 so at 900 rows the second query still took 13 s.
 
 `PredictJointLatent` refines most pairs of queries even with more noise, because distant queries are
-almost independent. The pairs of one query share its corrections. With 100 rows of five uniform random
-features, length scale 0.2 and noise variance 0.01, one joint prediction at 100 queries took about 4 s
-and allocated 2 GiB on another shared machine.
+almost independent. The pairs of one query share its corrections. With 100 rows of five random features,
+uniform between −1 and 1, length scale 0.2 and noise variance 0.01, one joint prediction at 100 queries
+took about 4 s and allocated 2 GiB on another shared machine. With features between 0 and 1 the rows are
+closer together, few pairs need refining and it takes about 1 ms.
+
+### Covariance matrices
+
+[CovarianceKernelBenchmarks](Axiotypic.Learning.Benchmarks/CovarianceKernelBenchmarks.cs) fills a
+100 × 100 matrix from one feature on an even grid, with length scale 0.2. Over a range of 1 all the
+covariances are ordinary numbers. Over a range of 40 most of the squared exponentials round to zero
+or lose digits near the smallest double. Exact arithmetic would allocate memory and take hundreds of
+milliseconds, so any allocation here shows that a case has started to use it. CrossAndMultiply also
+multiplies each row by a vector of weights. A sum evaluates a second exponential for each distant
+pair, to keep the digits that its terms would lose separately.
+
+These figures are indicative only. They come from a shared virtual machine (four cores of an Intel
+Xeon at 2.1 GHz, Linux, .NET 11.0.1), with one launch, three warmup iterations and three measurement
+iterations.
+
+| Method | Range | Mean (µs) | StdDev (µs) | Allocated (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| SquaredExponential | 1 | 64 | 3.5 | 0 |
+| ConstantPlusSquaredExponential | 1 | 114 | 9.5 | 0 |
+| ConstantPlusLinear | 1 | 67 | 5.3 | 0 |
+| CrossAndMultiply | 1 | 103 | 18.5 | 0 |
+| SquaredExponential | 40 | 76 | 8.4 | 0 |
+| ConstantPlusSquaredExponential | 40 | 230 | 69.8 | 0 |
+| ConstantPlusLinear | 40 | 65 | 2.1 | 0 |
+| CrossAndMultiply | 40 | 160 | 28.0 | 0 |
 
 ## Reproduce
 
-Run from the repository root, changing the filter to `"*GaussianProcessBenchmarks*"` for the GP cases.
+Run from the repository root. Change the filter to `"*GaussianProcessBenchmarks*"` or
+`"*CovarianceKernelBenchmarks*"` for the GP cases.
 
 ```shell
 dotnet run -c Release --project learning/benchmarks/Axiotypic.Learning.Benchmarks -- --filter "*RegressionBenchmarks*" --iterationCount 3 --warmupCount 3 --launchCount 1 --iterationTime 200

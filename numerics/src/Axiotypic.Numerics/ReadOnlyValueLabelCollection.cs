@@ -22,7 +22,9 @@ public abstract class ReadOnlyValueLabelCollection : IReadOnlyValueLabelCollecti
     {
     }
 
-    /// <summary>Creates a read-only collection from <paramref name="valueLabels"/>.</summary>
+    /// <summary>Creates a read-only collection with the pairs in <paramref name="valueLabels"/>.</summary>
+    /// <exception cref="ArgumentNullException">The collection, a value or a label is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A value or a label occurs twice.</exception>
     public static ReadOnlyValueLabelCollection<T> Create<T>(IEnumerable<ValueLabel<T>> valueLabels)
         where T : IEquatable<T>
     {
@@ -34,7 +36,9 @@ public abstract class ReadOnlyValueLabelCollection : IReadOnlyValueLabelCollecti
         return new ReadOnlyValueLabelCollection<T>(valueLabels);
     }
 
-    /// <summary>Collection-initializer-friendly factory; copies the pairs in <paramref name="span"/>.</summary>
+    /// <summary>Copies the pairs in <paramref name="span"/>. Collection expressions call this method.</summary>
+    /// <exception cref="ArgumentNullException">A value or a label is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A value or a label occurs twice.</exception>
     public static ReadOnlyValueLabelCollection<T> Create<T>(ReadOnlySpan<ValueLabel<T>> span)
         where T : IEquatable<T>
     {
@@ -66,7 +70,9 @@ public sealed class ReadOnlyValueLabelCollection<T>
     private readonly Dictionary<string, int> _labelIndexLookup;
     private readonly ReadOnlyListCollection<ValueLabel<T>> _valueLabels;
 
-    /// <summary>Creates a read-only collection seeded from <paramref name="valueLabels"/>.</summary>
+    /// <summary>Creates a read-only collection with a copy of the pairs in <paramref name="valueLabels"/>.</summary>
+    /// <exception cref="ArgumentNullException">The collection, a value or a label is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A value or a label occurs twice.</exception>
     public ReadOnlyValueLabelCollection(IEnumerable<ValueLabel<T>> valueLabels)
         : this(ToReadOnlyCollection(valueLabels))
     {

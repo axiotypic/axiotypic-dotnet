@@ -39,7 +39,7 @@ public static partial class Lbfgs
         LbfgsOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(objective);
-        if (initialPoint.IsEmpty || !double.IsFinite(Norm(initialPoint)))
+        if (initialPoint.IsEmpty || !VectorKernels.AllFinite(initialPoint))
         {
             throw new ArgumentException("Supply at least one parameter and only finite values.", nameof(initialPoint));
         }
@@ -109,7 +109,7 @@ public static partial class Lbfgs
                 }
 
                 status = Search(objective, options, point, value, norm, direction, slope, step, trial, trialGradient,
-                    ref evaluations, out var trialValue);
+                    ref evaluations, out var trialValue, out var trialNorm);
                 if (status != SolverStatus.Converged)
                 {
                     if (status != SolverStatus.EvaluationLimit && history.Clear())
@@ -125,7 +125,7 @@ public static partial class Lbfgs
                 trial.CopyTo(point);
                 trialGradient.CopyTo(gradient);
                 value = trialValue;
-                norm = Norm(gradient);
+                norm = trialNorm;
                 iterations++;
             }
         }

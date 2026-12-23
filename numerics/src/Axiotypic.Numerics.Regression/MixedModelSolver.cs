@@ -74,7 +74,7 @@ internal sealed class MixedModelSolver
         }
     }
 
-    internal MixedModelFit Fit(CoefficientVector initial, int maxIterations, double tolerance)
+    internal FitResult<MixedModelFit> Fit(CoefficientVector initial, int maxIterations, double tolerance)
     {
         tolerance = Math.Min(tolerance, MaxTolerance);
         var size = _design.ParameterCount + (_method == MixedModelMethod.Laplace ? _p : 0);
@@ -146,7 +146,7 @@ internal sealed class MixedModelSolver
 
             if (iterations >= maxIterations)
             {
-                return new(_spec, _method, FitStatus.NotConverged, iterations, search.ProjectedGradientNorm);
+                return new NotConverged(iterations) { ProjectedGradientNorm = search.ProjectedGradientNorm };
             }
         }
 
@@ -159,13 +159,13 @@ internal sealed class MixedModelSolver
                 TensorPrimitives.Multiply<double>(gradient, scales, gradient);
                 if (!ResolvesCoefficients(covariance, gradient))
                 {
-                    return new(_spec, _method, FitStatus.NotConverged, iterations, norm);
+                    return new NotConverged(iterations) { ProjectedGradientNorm = norm };
                 }
 
                 var effects = _design.Effects(parameters, _u, _dispersion);
                 var estimates = new MixedEstimates(_spec.Design.Schema.BindCoefficients(Coefficients()), covariance,
                     _dispersion, -value, effects, parameters[.._design.ParameterCount], _design.Factorization);
-                return new(_spec, _method, FitStatus.Success, iterations, norm, estimates);
+                return new MixedModelFit(_spec, _method, iterations, norm, estimates);
             }
             catch (NumericsArgumentException)
             {
@@ -177,7 +177,7 @@ internal sealed class MixedModelSolver
             }
         }
 
-        return new(_spec, _method, FitStatus.NotConverged, iterations, norm);
+        return new NotConverged(iterations) { ProjectedGradientNorm = norm };
     }
 
     // Rounding error in the likelihood can hide its last improvements, above all for crossed groups with

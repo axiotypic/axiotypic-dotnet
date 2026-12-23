@@ -180,8 +180,9 @@ for (var i = 0; i < args.Length; i++)
             }
 
             break;
-        // Stops a run while this program can open no more files, and gives them back a little later. The value is a script
-        // for bash, which is stopped when it writes a line. Without one, a program in the terminal is stopped at once.
+        // Stops a run while this program can open no more files, and gives them back once the stop has killed the program.
+        // The value is a script for bash, which is stopped when it writes a line. Without one, a program in the terminal is
+        // stopped at once.
         case "stop-with-no-files":
             // .NET needs files to load its parts and to start threads, and ends this program if there are none. So stop a run
             // and start the threads of the pool while there still are.
@@ -199,9 +200,24 @@ for (var i = 0; i < args.Length; i++)
                 List<FileStream> taken = [];
                 void Stop()
                 {
+                    var programs = FindStarted();
                     TakeFiles(taken);
-                    _ = Task.Delay(300).ContinueWith(_ => taken.ForEach(file => file.Dispose()), TaskScheduler.Default);
+                    _ = GiveBackAsync(programs);
                     cancellation.Cancel();
+                }
+
+                // On a busy machine, the stop can take any time to start. It kills the program only after it has looked for
+                // what the program started, so the files must be gone until then. A script that has ended by itself is not
+                // killed, and then the delay gives the stop time to look.
+                async Task GiveBackAsync(List<Process> programs)
+                {
+                    await Task.Delay(300).ConfigureAwait(false);
+                    while (!programs.TrueForAll(program => program.HasExited))
+                    {
+                        await Task.Delay(10).ConfigureAwait(false);
+                    }
+
+                    taken.ForEach(file => file.Dispose());
                 }
 
                 try
@@ -247,6 +263,12 @@ for (var i = 0; i < args.Length; i++)
 
 GC.KeepAlive(held);
 return 0;
+
+// The programs that this one started and that are still running. Only Linux shows them as files.
+static List<Process> FindStarted() =>
+    [.. LinuxProcess.Ids().Select(LinuxProcess.Find).OfType<LinuxProcess>()
+        .Where(process => process.IsRunning && process.Parent == Environment.ProcessId)
+        .Select(process => Process.TryGetProcessById(process.Id, out var program) ? program : null).OfType<Process>()];
 
 static void TakeFiles(List<FileStream> files)
 {

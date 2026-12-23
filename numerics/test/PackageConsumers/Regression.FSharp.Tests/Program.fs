@@ -30,10 +30,11 @@ let check label (spec: RegressionSpec) =
     let known = schema.BindCoefficients(ReadOnlySpan<float>([| 1.; 2. |]))
     near "prediction at 2 for the coefficients 1 and 2" 5. (spec.PredictMean(rows, known)[0])
 
-    let fit = spec |> GeneralizedLinearModel.FitGaussian
-    if fit.Status <> FitStatus.Success || fit.Coefficients.Length <> 2 || fit.DegreesOfFreedom <> 1 then
+    let fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow()
+
+    if fit.Coefficients.Length <> 2 || fit.DegreesOfFreedom <> 1 then
         let found = $"{fit.Coefficients.Length} coefficients and {fit.DegreesOfFreedom} residual degrees of freedom"
-        failwith $"%s{label}: found the status {fit.Status}, %s{found}."
+        failwith $"%s{label}: found %s{found}."
 
     let covariance (row: int) (column: int) =
         fit.Covariance[ReadOnlySpan<nativeint>([| nativeint row; nativeint column |])]
@@ -61,6 +62,14 @@ observations.Add y
 Formula.Gaussian("y").On(Formula.Intercept + Formula.Continuous<float>("x"), Link.Identity).Bind(observations)
 |> check "frame formula"
 
+// F# matches the cases of a C# union through its Value.
+let aliased =
+    DesignMatrixBuilder().Intercept().Continuous(x).Continuous("copy", ReadOnlySpan<float>([| -1.; 0.; 1. |])).Build()
+
+match GeneralizedLinearModel.Fit(RegressionSpec(aliased, Response.Gaussian(y), Link.Identity)).Value with
+| :? RankDeficient -> ()
+| other -> failwith $"aliased design: expected a rank-deficient result, found %O{other}."
+
 // Fit takes one argument, so it also works as a function value.
 let fits = [ spec ] |> List.map GeneralizedLinearModel.Fit
-near "Fit as a function" "slope" 1.5 fits.Head.Coefficients[1]
+near "Fit as a function" "slope" 1.5 (fits.Head.GetFitOrThrow().Coefficients[1])

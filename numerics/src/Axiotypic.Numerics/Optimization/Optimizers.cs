@@ -12,6 +12,7 @@ public static class Optimizers
     /// <param name="learningRate">Positive finite step size.</param>
     /// <param name="momentum">Velocity decay in [0, 1). Zero gives plain gradient descent.</param>
     /// <remarks>Accumulate v = momentum × v + gradient, then subtract learningRate × v.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A setting is outside its range.</exception>
     public static StochasticOptimizer Sgd(double learningRate, double momentum = 0)
     {
         CheckPositive(learningRate, nameof(learningRate));
@@ -24,6 +25,7 @@ public static class Optimizers
     /// <param name="beta1">First moment decay in [0, 1).</param>
     /// <param name="beta2">Second moment decay in [0, 1).</param>
     /// <param name="epsilon">Positive finite addition to the bias-corrected root mean square.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A setting is outside its range.</exception>
     public static StochasticOptimizer Adam(double learningRate = 0.001, double beta1 = 0.9,
         double beta2 = 0.999, double epsilon = 1e-8)
     {
@@ -80,6 +82,10 @@ public sealed class StochasticOptimizer
     /// <param name="initial">Nonempty vector. Give each shared parameter just one slot.</param>
     /// <param name="blocks">A partition of the vector with at least one trainable block.
     /// An empty span selects a single trainable block covering the entire vector.</param>
+    /// <exception cref="ArgumentException">
+    /// The vector is empty or not finite, or the blocks do not cover it exactly with at least one trainable block.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The type is not float or double.</exception>
     public OptimizerState<T> Start<T>(ReadOnlySpan<T> initial, ReadOnlySpan<ParameterBlock> blocks = default)
         where T : struct, IFloatingPointIeee754<T>
     {

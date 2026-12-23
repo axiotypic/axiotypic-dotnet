@@ -46,7 +46,18 @@ public sealed class ComparisonKernelsTests
         AssertMatchesOperators(length, specials, static v => unchecked((ushort)v));
         AssertMatchesOperators(length, specials, static v => unchecked((sbyte)v));
         AssertMatchesOperators(length, specials, static v => unchecked((byte)v));
-        AssertMatchesOperators(length, specials, static v => unchecked((decimal)v));
+        AssertMatchesOperators(length, specials, static v => (decimal)v);
+    }
+
+    [Theory]
+    [MemberData(nameof(Lengths))]
+    public void NativeIntegerSpanEquality_MatchesTheElementOperators(int length)
+    {
+        // A series cannot hold native integers.
+        long[] specials = [long.MinValue, long.MaxValue, 0, 1, -1, 2, int.MinValue, int.MaxValue];
+
+        AssertSpanEqualityMatchesOperators(length, specials, static v => unchecked((nint)v));
+        AssertSpanEqualityMatchesOperators(length, specials, static v => unchecked((nuint)v));
     }
 
     [Theory]
@@ -96,6 +107,60 @@ public sealed class ComparisonKernelsTests
     private static void AssertMatchesOperators<TSource, T>(int length, TSource[] specials, Func<TSource, T> convert)
         where T : IComparisonOperators<T, T, bool>, IEquatable<T>
     {
+        AssertSpanEqualityMatchesOperators(length, specials, convert);
+
+        var (values, x, y) = CreateSamples(length, specials, convert);
+        var left = Series.Create<T>(x);
+        var right = Series.Create<T>(y);
+        foreach (var scalar in values)
+        {
+            AssertElements(length, left.GreaterThan(scalar), i => x[i] > scalar);
+            AssertElements(length, left.GreaterThanOrEqual(scalar), i => x[i] >= scalar);
+            AssertElements(length, left.LessThan(scalar), i => x[i] < scalar);
+            AssertElements(length, left.LessThanOrEqual(scalar), i => x[i] <= scalar);
+            AssertElements(length, scalar.GreaterThan(left), i => scalar > x[i]);
+            AssertElements(length, scalar.GreaterThanOrEqual(left), i => scalar >= x[i]);
+            AssertElements(length, scalar.LessThan(left), i => scalar < x[i]);
+            AssertElements(length, scalar.LessThanOrEqual(left), i => scalar <= x[i]);
+            AssertElements(length, SeriesPrimitives.Equals(left, scalar), i => x[i] == scalar);
+        }
+
+        AssertElements(length, left.GreaterThan(right), i => x[i] > y[i]);
+        AssertElements(length, left.GreaterThanOrEqual(right), i => x[i] >= y[i]);
+        AssertElements(length, left.LessThan(right), i => x[i] < y[i]);
+        AssertElements(length, left.LessThanOrEqual(right), i => x[i] <= y[i]);
+        AssertElements(length, SeriesPrimitives.Equals(left, right), i => x[i] == y[i]);
+        Assert.Equal(Enumerable.Range(0, length).All(i => x[i] == y[i]), left.EqualsAll(right));
+        Assert.Equal(Enumerable.Range(0, length).Any(i => x[i] == y[i]), left.EqualsAny(right));
+    }
+
+    private static void AssertSpanEqualityMatchesOperators<TSource, T>(
+        int length, TSource[] specials, Func<TSource, T> convert)
+        where T : IEqualityOperators<T, T, bool>
+    {
+        var (values, x, y) = CreateSamples(length, specials, convert);
+        var destination = new bool[length];
+        foreach (var scalar in values)
+        {
+            SpanPrimitives.Equals<T>(x, scalar, destination);
+            AssertElements(length, destination, i => x[i] == scalar);
+            Assert.Equal(x.All(v => v == scalar), SpanPrimitives.EqualsAll<T>(x, scalar));
+            Assert.Equal(x.Any(v => v == scalar), SpanPrimitives.EqualsAny<T>(x, scalar));
+
+            var constant = Enumerable.Repeat(scalar, length).ToArray();
+            Assert.Equal(constant.All(v => v == scalar), SpanPrimitives.EqualsAll<T>(constant, scalar));
+            Assert.Equal(constant.All(v => v == scalar), SpanPrimitives.EqualsAll<T>(constant, constant));
+        }
+
+        SpanPrimitives.Equals<T>(x, y, destination);
+        AssertElements(length, destination, i => x[i] == y[i]);
+        Assert.Equal(Enumerable.Range(0, length).All(i => x[i] == y[i]), SpanPrimitives.EqualsAll<T>(x, y));
+        Assert.Equal(Enumerable.Range(0, length).Any(i => x[i] == y[i]), SpanPrimitives.EqualsAny<T>(x, y));
+    }
+
+    private static (T[] Values, T[] X, T[] Y) CreateSamples<TSource, T>(
+        int length, TSource[] specials, Func<TSource, T> convert)
+    {
         var values = specials.Select(convert).ToArray();
         var x = new T[length];
         var y = new T[length];
@@ -106,55 +171,15 @@ public sealed class ComparisonKernelsTests
             y[i] = i % 3 == 0 ? x[i] : values[(i * 5 / 2) % values.Length];
         }
 
-        var left = Series.Create<T>(x);
-        var right = Series.Create<T>(y);
-        foreach (var scalar in values)
+        return (values, x, y);
+    }
+
+    private static void AssertElements(int length, IReadOnlyList<bool> actual, Func<int, bool> expected)
+    {
+        Assert.Equal(length, actual.Count);
+        for (var i = 0; i < actual.Count; i++)
         {
-            AssertElements(left.GreaterThan(scalar), i => x[i] > scalar);
-            AssertElements(left.GreaterThanOrEqual(scalar), i => x[i] >= scalar);
-            AssertElements(left.LessThan(scalar), i => x[i] < scalar);
-            AssertElements(left.LessThanOrEqual(scalar), i => x[i] <= scalar);
-            AssertElements(scalar.GreaterThan(left), i => scalar > x[i]);
-            AssertElements(scalar.GreaterThanOrEqual(left), i => scalar >= x[i]);
-            AssertElements(scalar.LessThan(left), i => scalar < x[i]);
-            AssertElements(scalar.LessThanOrEqual(left), i => scalar <= x[i]);
-            AssertElements(SeriesPrimitives.Equals(left, scalar), i => x[i] == scalar);
-
-            var destination = new bool[length];
-            SpanPrimitives.Equals<T>(x, scalar, destination);
-            AssertElements(destination, i => x[i] == scalar);
-            Assert.Equal(x.All(v => v == scalar), SpanPrimitives.EqualsAll<T>(x, scalar));
-            Assert.Equal(x.Any(v => v == scalar), SpanPrimitives.EqualsAny<T>(x, scalar));
-
-            var constant = Enumerable.Repeat(scalar, length).ToArray();
-            Assert.Equal(constant.All(v => v == scalar), SpanPrimitives.EqualsAll<T>(constant, scalar));
-            Assert.Equal(constant.All(v => v == scalar), SpanPrimitives.EqualsAll<T>(constant, constant));
-        }
-
-        AssertElements(left.GreaterThan(right), i => x[i] > y[i]);
-        AssertElements(left.GreaterThanOrEqual(right), i => x[i] >= y[i]);
-        AssertElements(left.LessThan(right), i => x[i] < y[i]);
-        AssertElements(left.LessThanOrEqual(right), i => x[i] <= y[i]);
-        AssertElements(SeriesPrimitives.Equals(left, right), i => x[i] == y[i]);
-
-        var pairs = new bool[length];
-        SpanPrimitives.Equals<T>(x, y, pairs);
-        AssertElements(pairs, i => x[i] == y[i]);
-        var expectedAll = Enumerable.Range(0, length).All(i => x[i] == y[i]);
-        var expectedAny = Enumerable.Range(0, length).Any(i => x[i] == y[i]);
-        Assert.Equal(expectedAll, SpanPrimitives.EqualsAll<T>(x, y));
-        Assert.Equal(expectedAny, SpanPrimitives.EqualsAny<T>(x, y));
-        Assert.Equal(expectedAll, left.EqualsAll(right));
-        Assert.Equal(expectedAny, left.EqualsAny(right));
-
-        void AssertElements(IEnumerable<bool> actual, Func<int, bool> expected)
-        {
-            var results = actual.ToArray();
-            Assert.Equal(length, results.Length);
-            for (var i = 0; i < length; i++)
-            {
-                Assert.True(expected(i) == results[i], $"{typeof(T).Name} element {i} of {length}.");
-            }
+            Assert.True(expected(i) == actual[i], $"Element {i} of {actual.Count}.");
         }
     }
 }

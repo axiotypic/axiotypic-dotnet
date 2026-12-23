@@ -20,6 +20,10 @@ standard deviation in microseconds per batch.
 | Multiclass | 512 | 155.749 ± 5.382 | 153.775 ± 1.927 |
 | Multiclass, padded | 512 | 154.816 ± 4.286 | 152.307 ± 2.084 |
 
+The multiclass rows are older than the current code, which computes each exponential once and
+reads each row as a span. On a shared x64 Linux machine with AVX-512, it took about half the time
+of the code that the table measures.
+
 The multiclass cases have ten scores per row, with either zero or three padding elements
 after each input row. Setup checks the all-zero losses analytically and verifies that both
 layouts produce identical losses and derivatives on seeded data. The small timing differences

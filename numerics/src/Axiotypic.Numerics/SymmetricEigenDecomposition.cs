@@ -26,6 +26,7 @@ public sealed class SymmetricEigenDecomposition
 
     /// <summary>Copies and decomposes a nonempty matrix with exactly matching triangles.</summary>
     /// <exception cref="InvalidOperationException">The Jacobi iteration did not converge.</exception>
+    /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
     public static SymmetricEigenDecomposition Create<T>(in ReadOnlyTensorSpan<T> matrix)
         where T : struct, INumberBase<T>
     {
@@ -35,6 +36,8 @@ public sealed class SymmetricEigenDecomposition
     }
 
     /// <summary>Computes ascending eigenvalues without accumulating eigenvectors.</summary>
+    /// <exception cref="InvalidOperationException">The Jacobi iteration did not converge.</exception>
+    /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
     public static double[] ComputeEigenvalues<T>(in ReadOnlyTensorSpan<T> matrix)
         where T : struct, INumberBase<T>
     {
@@ -170,7 +173,7 @@ public sealed class SymmetricEigenDecomposition
                     var x = a[p * n + p];
                     var y = a[q * n + q];
                     if (off == 0 || Math.Abs(off)
-                        <= DenseMatrix.MachineEpsilon * Math.Sqrt(Math.Abs(x)) * Math.Sqrt(Math.Abs(y)))
+                        <= DoubleConstants.MachineEpsilon * Math.Sqrt(Math.Abs(x)) * Math.Sqrt(Math.Abs(y)))
                     {
                         continue;
                     }

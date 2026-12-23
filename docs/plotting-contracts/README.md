@@ -16,9 +16,9 @@ dotnet run --file docs/plotting-contracts/Check.cs
 ```
 
 This compiles every C# and F# example on the [typography](../typography.md), [drawing](../drawing.md) and
-[plotting](../plotting-api.md) pages, and each call in the table of
-[typed input paths](../plotting-api.md#typed-input-paths). It reads the code from the pages. An error names the
-page and line. CI runs the same script.
+[plotting](../plotting-api.md) pages and in the [Plot README](../../plot/src/Axiotypic.Plot/README.md). It also
+compiles each call in the table of [typed input paths](../plotting-api.md#typed-input-paths). It reads the code from the
+pages. An error names the page and line. CI runs the same script.
 
 Open a code block on those pages with `csharp`, `fsharp` or `text` straight after three backticks, at the start of the
 line. The script stops at any other form, so it cannot skip an example unnoticed.
@@ -53,7 +53,8 @@ The geometry, transform and path types came with D1, in pull request
 [11](https://github.com/axiotypic/axiotypic-dotnet/pull/11). The color, pen and picture types came with D2, in pull
 request [23](https://github.com/axiotypic/axiotypic-dotnet/pull/23). The SVG writer came with D3, in pull request
 [28](https://github.com/axiotypic/axiotypic-dotnet/pull/28). The font, outline and diagnostic types came with T5, in pull
-request [185](https://github.com/axiotypic/axiotypic-dotnet/pull/185). None of them has a stub here, and the check uses
+request [185](https://github.com/axiotypic/axiotypic-dotnet/pull/185). `DejaVuSans` came with B1, in pull request
+[201](https://github.com/axiotypic/axiotypic-dotnet/pull/201). None of them has a stub here, and the check uses
 the real libraries. D1 chose `first.Then(second)`, angles in degrees and a fill rule given to the `PathBuilder`
 constructor, and the examples here use all three.
 
@@ -64,6 +65,18 @@ an array, because F# does not convert an array written inside a call to a span. 
 `Column<T>` and the `Copy`, `Share` and `FromSeries` factories came with P1. The check uses the real library for those.
 `Copy` also has an overload that takes an array, for the same reason as in D2. The `FromTensor` and `FromNullable`
 stubs stay until P9 and P8 add them, as extensions of the real `Column`.
+
+`Layer`, `Mark`, `Axis`, `Panel`, `Figure` and `Plot` came with P2, with their F# modules. The members that later changes
+add stay here as extensions of the real types. P2 also added to the approved signatures:
+
+| Addition | Reason |
+| --- | --- |
+| `Layer.Key`, `Panel.Layers` and `Figure.Panels` | The [API page](../plotting-api.md#small-public-surface) asks for read-only access to layers. |
+| `ReplaceLayer` on `Panel` and on `Figure` | It asks for a way to replace a layer by its key. |
+| `Equals` on each of these types and on `Column<T>` | A short call and an explicit composition must give equal figures. |
+| `Panel.create` and `Mark.pointsColumns` in F# | F# cannot pass several layers to `Panel.Create`, and had no way to make a layer of points. |
+
+These are the nine choices that the owner accepted with the first signatures.
 
 | Point | Accepted choice | Reason |
 | --- | --- | --- |

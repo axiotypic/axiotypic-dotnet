@@ -138,6 +138,38 @@ public sealed class SignalTests
             [origin + 1, origin + 2, origin + 3, origin + 4], method: method));
     }
 
+    // The transform is often shorter than the full result, so wraparound reaches samples next to the window.
+    // With one sample and a long kernel, the transform must still hold the whole kernel.
+    [Theory]
+    [InlineData(1, 100)]
+    [InlineData(100, 1)]
+    [InlineData(64, 33)]
+    [InlineData(33, 64)]
+    [InlineData(64, 64)]
+    [InlineData(65, 64)]
+    [InlineData(1000, 25)]
+    [InlineData(1024, 1025)]
+    public void TransformsOfEveryModeMatchDirectProducts(int n, int m)
+    {
+        var random = new Pcg64Dxsm(83);
+        var x = Enumerable.Range(0, n).Select(_ => random.NextDouble()).ToArray();
+        var y = Enumerable.Range(0, m).Select(_ => random.NextDouble()).ToArray();
+        foreach (var mode in Enum.GetValues<ConvolutionMode>())
+        {
+            Check(Signal.Convolve(x, y, mode, ConvolutionMethod.Direct), Signal.Convolve(x, y, mode, ConvolutionMethod.Fft));
+            Check(Signal.Correlate(x, y, mode, ConvolutionMethod.Direct), Signal.Correlate(x, y, mode, ConvolutionMethod.Fft));
+        }
+
+        static void Check(double[] expected, double[] actual)
+        {
+            Assert.Equal(expected.Length, actual.Length);
+            for (var i = 0; i < expected.Length; i++)
+            {
+                Assert.Equal(expected[i], actual[i], 1e-12 * expected.Max());
+            }
+        }
+    }
+
     [Theory]
     [InlineData(ConvolutionMode.Full)]
     [InlineData(ConvolutionMode.Same)]

@@ -134,6 +134,14 @@ internal static class NaScalarsMath
 
     public static T Log2<T>(T value) where T : IBinaryNumber<T> => T.Log2(value);
 
+    public static T Log10<T>(T value) where T : IBinaryInteger<T> => T.Log10(value);
+
+    public static T RotateLeft<T>(T value, int rotateAmount) where T : IBinaryInteger<T> =>
+        T.RotateLeft(value, rotateAmount);
+
+    public static T RotateRight<T>(T value, int rotateAmount) where T : IBinaryInteger<T> =>
+        T.RotateRight(value, rotateAmount);
+
     public static bool TryReadBigEndian<T>(ReadOnlySpan<byte> source, bool isUnsigned, out T value)
         where T : IBinaryInteger<T> => T.TryReadBigEndian(source, isUnsigned, out value);
 

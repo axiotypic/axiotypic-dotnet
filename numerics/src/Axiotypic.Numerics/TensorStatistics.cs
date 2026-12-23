@@ -13,6 +13,9 @@ namespace Axiotypic.Numerics;
 /// The destination holds one double per vector in row-major order of the remaining dimensions.
 /// For a matrix, dimension zero reduces each column and one each row. A vector gives one result.
 /// The written part of the destination must not overlap any input element. Extra space is untouched.
+/// An invalid dimension throws <see cref="ArgumentOutOfRangeException"/>. A vector that is too short, a short
+/// destination and an overlap throw <see cref="NumericsArgumentException"/>. A vector length or a number of results
+/// above <see cref="int.MaxValue"/> throws <see cref="OverflowException"/>.
 /// </remarks>
 public static class TensorStatistics
 {

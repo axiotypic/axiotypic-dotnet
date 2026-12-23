@@ -92,12 +92,18 @@ public class PackageChecksTests
     public void RejectsIncompleteMetadata()
     {
         const string reason = "Incomplete package metadata for Product.";
-        Rejected.With(reason, () => CheckManifest(s_manifest with { License = "missing" }));
-        Rejected.With(reason, () => CheckManifest(s_manifest with { LicenseType = "file" }));
         Rejected.With(reason, () => CheckManifest(s_manifest with { Authors = "Product" }));
         Rejected.With(reason, () => CheckManifest(s_manifest with { Readme = "" }));
         Rejected.With(reason, () => CheckManifest(s_manifest with { Description = " " }));
         Rejected.With(reason, () => CheckManifest(s_manifest with { Description = "Package Description" }));
+    }
+
+    [Fact]
+    public void RejectsAnotherLicense()
+    {
+        const string reason = "Product must state the license expression MIT.";
+        Rejected.With(reason, () => CheckManifest(s_manifest with { License = "missing" }));
+        Rejected.With(reason, () => CheckManifest(s_manifest with { LicenseType = "file" }));
     }
 
     [Fact]

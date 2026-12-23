@@ -64,7 +64,7 @@ public static partial class SpanPrimitives
 
             if (typeof(T) == typeof(double))
             {
-                return MeanAccumulator.Mean(FloatingReduction.AsDoubles(values));
+                return MeanAccumulator.Mean(SpanViews.As<T, double>(values));
             }
 
             var mean = new MeanAccumulator();

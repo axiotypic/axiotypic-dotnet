@@ -223,11 +223,13 @@ words:
   - marquardt
   - Marsaglia
   - matérn
+  - mavro
   - maxclust
   - maxiter
   - maxls
   - mcmc
   - meziantou
+  - michelso
   - minibatch
   - minibatches
   - misalign
@@ -236,6 +238,7 @@ words:
   - monic
   - Moré
   - msbuild
+  - msbuilddisablenodereuse
   - multiclass
   - multilabel
   - multinomial
@@ -247,6 +250,7 @@ words:
   - neumaier
   - nfev
   - nfkc
+  - nocedal
   - nologo
   - nonblank
   - nonconstant
@@ -258,6 +262,7 @@ words:
   - nonlinear
   - nonnegative
   - nonpositive
+  - nonsingular
   - nonstationary
   - nonstiff
   - nonterminal
@@ -290,6 +295,7 @@ words:
   - posteriori
   - Potra
   - precomposed
+  - printfn
   - Pryce
   - pscustomobject
   - pseudoinverse
@@ -414,6 +420,7 @@ words:
   - xatol
   - xoshiro
   - xtol
+  - ybar
   - zenodo
   - zotero
   - πijk
