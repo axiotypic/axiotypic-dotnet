@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Text;
 
 namespace Axiotypic.CommandLine;
 
@@ -13,8 +14,15 @@ namespace Axiotypic.CommandLine;
 public sealed class LineWriter
 {
     private readonly TextWriter _writer;
+    private readonly Values _values;
 
-    internal LineWriter(TextWriter writer) => _writer = writer;
+    /// <param name="writer">Gets the lines.</param>
+    /// <param name="encoding">The encoding of the output that they go to in the end.</param>
+    internal LineWriter(TextWriter writer, Encoding encoding)
+    {
+        _writer = writer;
+        _values = new Values(encoding);
+    }
 
     /// <summary>Writes one line.</summary>
     /// <param name="line">
@@ -24,16 +32,15 @@ public sealed class LineWriter
     public void WriteLine(FormattableString line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        _writer.WriteLine(line.ToString(Values.Instance));
+        _writer.WriteLine(line.ToString(_values));
     }
 
-    private sealed class Values : IFormatProvider, ICustomFormatter
+    private sealed class Values(Encoding encoding) : IFormatProvider, ICustomFormatter
     {
-        public static Values Instance { get; } = new();
-
         public object? GetFormat(Type? formatType) =>
             formatType == typeof(ICustomFormatter) ? this : CultureInfo.CurrentCulture.GetFormat(formatType);
 
-        public string Format(string? format, object? arg, IFormatProvider? formatProvider) => DisplayText.Of(arg, format);
+        public string Format(string? format, object? arg, IFormatProvider? formatProvider) =>
+            DisplayText.In(encoding, DisplayText.Of(arg, format));
     }
 }

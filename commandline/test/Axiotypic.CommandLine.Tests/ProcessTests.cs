@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 
 namespace Axiotypic.CommandLine.Tests;
@@ -116,17 +117,33 @@ public sealed class ProcessTests
         Assert.Equal(lines, (await output).TrimEnd().Split('\n').Length);
     }
 
-    // On Linux the variable sets the encoding of the console. On Windows it is often a code page that lacks these letters.
     [Fact]
     public async Task JSON_for_another_program_is_UTF_8_whatever_the_encoding_of_the_console()
     {
-        using var tool = Start(new Dictionary<string, string?> { ["LC_ALL"] = "en_US.ISO-8859-1" }, "list", "--output", "json");
+        using var document = JsonDocument.Parse(await ListInAnOldEncodingAsync("--output", "json"));
+
+        Assert.StartsWith("Åbo 東京 Åbo", document.RootElement[0].GetString(), StringComparison.Ordinal);
+    }
+
+    // In the code page of the console on Windows, the arrow is the escape character and the note is a carriage return.
+    [Fact]
+    public async Task A_value_cannot_become_a_control_character_in_the_encoding_of_the_console()
+    {
+        var shown = OperatingSystem.IsWindows() ? @"a\u2190[31mred\u266Aover" : "a?[31mred?over";
+
+        Assert.Equal(
+            $"Name{Environment.NewLine}{new string('-', shown.Length)}{Environment.NewLine}{shown}{Environment.NewLine}",
+            Encoding.Latin1.GetString(await ListInAnOldEncodingAsync("a←[31mred♪over")));
+    }
+
+    /// <summary>Runs <c>list</c> with a console that is not Unicode. On Windows the tool sets that itself.</summary>
+    private static async Task<byte[]> ListInAnOldEncodingAsync(params string[] args)
+    {
+        using var tool = Start(new Dictionary<string, string?> { ["LC_ALL"] = "en_US.ISO-8859-1" }, ["list", .. args]);
         using var bytes = new MemoryStream();
         await tool.StandardOutput.BaseStream.CopyToAsync(bytes, TestContext.Current.CancellationToken);
-
         Assert.Equal((0, ""), await EndAsync(tool));
-        using var document = JsonDocument.Parse(bytes.ToArray());
-        Assert.StartsWith("Åbo 東京 Åbo", document.RootElement[0].GetString(), StringComparison.Ordinal);
+        return bytes.ToArray();
     }
 
     private static Task<(int ExitCode, string Output, string Error)> RunAsync(string command, PosixSignal signal)

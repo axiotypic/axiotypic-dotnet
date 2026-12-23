@@ -69,6 +69,31 @@ internal static class DisplayText
         return escaped.ToString();
     }
 
+    /// <summary>
+    /// Text as an output with this encoding shows it. An encoding that is not Unicode writes <c>?</c>, or a character that
+    /// looks alike, for one that it lacks. The code pages of a Windows console also write some characters as control
+    /// characters. In 437 an arrow to the left is the escape character. Those are shown as escapes.
+    /// </summary>
+    public static string In(Encoding encoding, string text)
+    {
+        if (HasEveryCharacter(encoding) || Ascii.IsValid(text))
+        {
+            return text;
+        }
+
+        var shown = new StringBuilder(text.Length);
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var written = encoding.GetString(encoding.GetBytes(rune.ToString()));
+            _ = written.Any(IsActive) ? shown.Append(CultureInfo.InvariantCulture, $"\\u{rune.Value:X4}") : shown.Append(written);
+        }
+
+        return shown.ToString();
+    }
+
+    /// <summary>Whether an encoding is a form of Unicode. UTF-16 is that of a writer in memory.</summary>
+    public static bool HasEveryCharacter(Encoding encoding) => encoding.CodePage is 65001 or 1200 or 1201 or 12000 or 12001;
+
     /// <summary>How many columns the text takes.</summary>
     public static int Width(string text)
     {

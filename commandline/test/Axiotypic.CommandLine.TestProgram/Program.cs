@@ -11,6 +11,10 @@ using System.Text.Json.Serialization;
 using Axiotypic.CommandLine;
 
 Signals.TurnOn();
+if (args is ["list", ..])
+{
+    CodePage.Set437();
+}
 
 // Each command that takes a signal sends it to this process, as a terminal does for Ctrl+C.
 var signal = new Argument<PosixSignal>("signal");
@@ -98,9 +102,10 @@ var results = new ResultWriter<string[]>
     Json = new ToolJson(new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).StringArray,
 };
 var format = results.CreateOption(OutputFormat.Table);
-var list = new Command("list", "Writes a result.") { format };
+var name = new Argument<string>("name") { DefaultValueFactory = _ => string.Join(' ', Enumerable.Repeat("Åbo 東京", 50)) };
+var list = new Command("list", "Writes a result.") { name, format };
 list.SetAction((parsed, cancellationToken) => results.WriteAsync(
-    [string.Join(' ', Enumerable.Repeat("Åbo 東京", 50))], parsed.GetRequiredValue(format), parsed.InvocationConfiguration.Output, cancellationToken));
+    [parsed.GetRequiredValue(name)], parsed.GetRequiredValue(format), parsed.InvocationConfiguration.Output, cancellationToken));
 
 var root = new RootCommand("Ends in many ways.")
 {
@@ -143,6 +148,24 @@ internal sealed class StoppingAction(bool isTerminating) : AsynchronousCommandLi
 
 [JsonSerializable(typeof(string[]))]
 internal sealed partial class ToolJson : JsonSerializerContext;
+
+/// <summary>Sets the code page of the console, so that a test on Windows does not depend on the computer's.</summary>
+internal static partial class CodePage
+{
+    /// <summary>437 is the one that Windows has in the United States. Without it a console there can also have UTF-8.</summary>
+    public static void Set437()
+    {
+        if (OperatingSystem.IsWindows() && !SetConsoleOutputCP(437))
+        {
+            throw new InvalidOperationException("Could not set the code page.");
+        }
+    }
+
+    [LibraryImport("kernel32", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static safe partial bool SetConsoleOutputCP(uint codePage);
+}
 
 /// <summary>Sends signals to this process.</summary>
 internal static partial class Signals

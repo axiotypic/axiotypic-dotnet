@@ -71,6 +71,28 @@ public sealed class ResultWriterTests : IDisposable
         Assert.DoesNotContain('\n', _error.ToString().TrimEnd());
     }
 
+    // System.CommandLine runs the command's validators before it checks the option.
+    [Fact]
+    public async Task A_wrong_format_is_reported_even_if_a_validator_of_the_command_reads_the_option()
+    {
+        var format = EveryFormat.CreateOption(OutputFormat.Text);
+        var list = new Command("list") { format };
+        list.Validators.Add(result =>
+        {
+            if (result.GetValue(format) == OutputFormat.Table)
+            {
+                result.AddError("Not a table.");
+            }
+        });
+        list.SetAction((_, _) => Task.CompletedTask);
+        var tool = new CommandLineRunner(new RootCommand { list }) { ParseErrorExitCode = 64, FailureExitCode = 70, CancellationExitCode = 75 };
+
+        Assert.Equal(64, await tool.RunAsync(["list", "-o", "csv"], _output, _error, TestContext.Current.CancellationToken));
+        Assert.StartsWith("Argument 'csv' not recognized. Must be one of:", _error.ToString(), StringComparison.Ordinal);
+        Assert.Equal(64, await tool.RunAsync(["list", "-o", "table"], _output, _error, TestContext.Current.CancellationToken));
+        Assert.EndsWith("Not a table.", _error.ToString().TrimEnd(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Help_and_completion_list_only_the_formats_of_the_command()
     {
@@ -203,6 +225,45 @@ public sealed class ResultWriterTests : IDisposable
         Assert.StartsWith("\t", _output.ToString(), StringComparison.Ordinal);
     }
 
+    // The code pages of a Windows console, such as the first four, write an arrow or a note as a control character.
+    [Theory]
+    [InlineData(437)]
+    [InlineData(850)]
+    [InlineData(852)]
+    [InlineData(866)]
+    [InlineData(932)]
+    [InlineData(1252)]
+    public async Task No_character_of_a_value_becomes_a_control_character_in_the_encoding_of_the_output(int codePage)
+    {
+        var value = string.Concat(Enumerable.Range(0, 0x10000).Select(number => (char)number).Where(character => !char.IsSurrogate(character))) + "🏛";
+        var results = new ResultWriter<string>
+        {
+            Text = (item, text) => text.WriteLine($"{item}"),
+            Table = item => new Table<string>([item], new TableColumn<string>(item, cell => cell)) { Title = item, Notes = [item], EmptyMessage = item },
+        };
+        var own = new ResultWriter<string>
+        {
+            Table = results.Table,
+            TableWriter = (table, output) => output.Write($"{table.Title}{table.EmptyMessage}{table.Notes[0]}{table.Columns[0].Heading}{table.Rows[0][0]}"),
+        };
+
+        // A table has a title, a heading, dashes, a row, a note and two empty lines.
+        foreach (var (writer, format, lines) in new[] { (results, OutputFormat.Text, 1), (results, OutputFormat.Table, 7), (own, OutputFormat.Table, 0) })
+        {
+            var text = await EncodeAsync(writer, value, format, codePage);
+            Assert.Equal(Enumerable.Repeat('\n', lines), text.Where(char.IsControl));
+        }
+    }
+
+    [Fact]
+    public async Task A_character_that_would_become_a_control_character_is_shown_as_an_escape_and_others_as_the_encoding_has_them()
+    {
+        var results = new ResultWriter<string> { Text = (value, text) => text.WriteLine($"Name: {value}") };
+
+        Assert.Equal("Name: \\u2190[31mé\\u266A Ω ??\n", await EncodeAsync(results, "←[31mé♪ Ω 東京", OutputFormat.Text, 437));
+        Assert.Equal("Name: ←[31mé♪ Ω 東京\n", await EncodeAsync(results, "←[31mé♪ Ω 東京", OutputFormat.Text, 65001));
+    }
+
     [Fact]
     public async Task Numbers_and_dates_use_the_invariant_culture_unless_the_tool_chooses_another()
     {
@@ -288,6 +349,19 @@ public sealed class ResultWriterTests : IDisposable
     {
         _output.Dispose();
         _error.Dispose();
+    }
+
+    /// <summary>What a reader sees of a result in an output with this code page.</summary>
+    private static async Task<string> EncodeAsync<T>(ResultWriter<T> results, T result, OutputFormat format, int codePage)
+    {
+        var encoding = CodePagesEncodingProvider.Instance.GetEncoding(codePage) ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        using var bytes = new MemoryStream();
+        await using (var output = new StreamWriter(bytes, encoding) { NewLine = "\n" })
+        {
+            await results.WriteAsync(result, format, output, TestContext.Current.CancellationToken);
+        }
+
+        return encoding.GetString(bytes.ToArray());
     }
 
     private Task<int> RunAsync(ResultWriter<Place[]> results, Func<ResultWriter<Place[]>, Option<OutputFormat>> option, string arguments) =>

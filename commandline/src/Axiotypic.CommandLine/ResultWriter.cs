@@ -94,7 +94,8 @@ public sealed class ResultWriter<T>
         {
             Description = "How to write the result.",
             DefaultValueFactory = _ => defaultFormat,
-            CustomParser = result => formats.Single(format => format.ToString() == result.Tokens[0].Value),
+            // The option reports any other value, but a validator of the command can read the option before that.
+            CustomParser = result => formats.FirstOrDefault(format => format.ToString() == result.Tokens[0].Value, defaultFormat),
         }.AcceptOnlyFromAmong([.. formats.Select(format => format.ToString())]);
     }
 
@@ -135,18 +136,18 @@ public sealed class ResultWriter<T>
         {
             if (format == OutputFormat.Table && TableWriter is { } own)
             {
-                own(Table!(result), output);
+                own(EncodedTable.Of(Table!(result), output.Encoding), output);
                 return null;
             }
 
             using var lines = new StringWriter(Culture) { NewLine = output.NewLine };
             if (format == OutputFormat.Text)
             {
-                Text!(result, new LineWriter(lines));
+                Text!(result, new LineWriter(lines, output.Encoding));
             }
             else
             {
-                TableText.Write(Table!(result), lines, TableWidth ?? TerminalWidth(output));
+                TableText.Write(EncodedTable.Of(Table!(result), output.Encoding), lines, TableWidth ?? TerminalWidth(output));
             }
 
             return lines.ToString();

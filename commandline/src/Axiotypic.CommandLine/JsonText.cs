@@ -14,11 +14,8 @@ internal static class JsonText
     public static string Make<T>(T result, JsonTypeInfo<T> typeInfo, TextWriter output)
     {
         var json = JsonSerializer.Serialize(result, typeInfo);
-        return (HasEveryCharacter(output.Encoding) ? json : Escape(json)) + output.NewLine;
+        return (DisplayText.HasEveryCharacter(output.Encoding) ? json : Escape(json)) + output.NewLine;
     }
-
-    /// <summary>Whether an encoding is a form of Unicode. UTF-16 is that of a writer in memory.</summary>
-    private static bool HasEveryCharacter(Encoding encoding) => encoding.CodePage is 65001 or 1200 or 1201 or 12000 or 12001;
 
     /// <summary>
     /// Writes each character that is not ASCII as <c>\u</c> and its number, which means the same in JSON. The console of

@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text;
+
 namespace Axiotypic.CommandLine.Tests;
 
 /// <summary>Tables as this library writes them.</summary>
@@ -38,6 +40,25 @@ public sealed class TableTests
             "File  Lines  Note",
             "----  -----  ----",
             $"{DisplayText.Escape(value)}{new string(' ', 4 - width)}      1");
+
+    // This encoding writes a question mark for each part of a character that it lacks, and narrows wide Latin letters.
+    [Fact]
+    public async Task Columns_line_up_in_an_encoding_that_lacks_some_characters()
+    {
+        using var bytes = new MemoryStream();
+        await using (var output = new StreamWriter(bytes, Encoding.Latin1) { NewLine = "\n" })
+        {
+            await new ResultWriter<Table> { Table = result => result }.WriteAsync(
+                Table([("東京", 1, null), ("te\u0301", 2, null), ("👍🏽", 3, null), ("ＡＢ", 4, null), ("né", 5, null)], "東京"),
+                OutputFormat.Table,
+                output,
+                TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(
+            ["??", "", "File  Lines  Note", "----  -----  ----", "??        1", "te?       2", "????      3", "AB        4", "né        5", ""],
+            Encoding.Latin1.GetString(bytes.ToArray()).Split('\n'));
+    }
 
     [Fact]
     public async Task A_title_comes_before_the_rows_and_notes_after_them() =>

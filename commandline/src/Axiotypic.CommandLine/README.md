@@ -326,6 +326,10 @@ TableWriter = (table, output) =>
 Control characters in a value are shown as escapes, such as `\u001B`. A file name or a message from a server then cannot
 move the cursor, change colors or hide other output. Your own words in a line of text stay as they are.
 
+The console of Windows often has an encoding that lacks many characters. A value then has `?`, or a character that looks
+alike, in their place, and columns still line up. Some of these encodings write an arrow or a bullet as a control
+character. In a value, such a character is shown as an escape too, such as `\u2190`.
+
 Numbers and dates use the invariant culture, so the output is the same on every computer. Set `Culture` to use another.
 A column has a `Format`, such as `N0`, and a value in a line of text can have one too, as in `$"{size:N0}"`.
 
