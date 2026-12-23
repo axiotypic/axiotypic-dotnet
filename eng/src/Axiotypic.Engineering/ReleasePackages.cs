@@ -2,6 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Axiotypic.Engineering;
 
@@ -27,6 +29,11 @@ internal sealed record ReleasePackage(string Path, string? Symbols, PackageManif
 /// <summary>Reads and checks the packages of one release.</summary>
 internal static class ReleasePackages
 {
+    // The only package that states its license as a file. It holds a font under a license that NuGet.org does not accept
+    // as an expression. The hash is of the file that holds the font's license and the MIT License, with LF line endings.
+    private const string FontPackage = "Axiotypic.Typography.Fonts.DejaVuSans";
+    private const string FontLicenseHash = "A56B53D678612A79860B1FE88FD2630C73D852F9DB05E3F8E9C4AB9F395824CD";
+
     /// <summary>Reads every package in a directory, checks each one and returns them in the order to publish.</summary>
     public static IReadOnlyList<ReleasePackage> Read(string directory, string version, string repository, string commit)
     {
@@ -73,8 +80,17 @@ internal static class ReleasePackages
             throw new CheckFailedException($"{manifest.Id} was not built from {commit} in {repository}.");
         }
 
-        if (manifest.Authors != "Axiotypic" || manifest.LicenseType != "expression" || manifest.License != "MIT" ||
-            manifest.Readme != "README.md" || string.IsNullOrWhiteSpace(manifest.Description) ||
+        if (manifest.Id.Equals(FontPackage, StringComparison.OrdinalIgnoreCase))
+        {
+            CheckFontLicense(manifest);
+        }
+        else if (manifest.LicenseType != "expression" || manifest.License != "MIT")
+        {
+            throw new CheckFailedException($"{manifest.Id} must state the license expression MIT.");
+        }
+
+        if (manifest.Authors != "Axiotypic" || manifest.Readme != "README.md" ||
+            string.IsNullOrWhiteSpace(manifest.Description) ||
             // The SDK's description when a project has none.
             manifest.Description == "Package Description")
         {
@@ -84,6 +100,17 @@ internal static class ReleasePackages
         if (!manifest.IsPrerelease && string.IsNullOrWhiteSpace(manifest.ReleaseNotes))
         {
             throw new CheckFailedException($"Missing release notes for {manifest.Id}.");
+        }
+    }
+
+    private static void CheckFontLicense(PackageManifest manifest)
+    {
+        // There is no text unless the manifest names a file. A checkout on Windows can give it CRLF line endings.
+        var text = Encoding.UTF8.GetBytes(manifest.LicenseText.ReplaceLineEndings("\n"));
+        if (Convert.ToHexString(SHA256.HashData(text)) != FontLicenseHash)
+        {
+            throw new CheckFailedException(
+                $"{manifest.Id} must state its license as one file with the text that ReleasePackages.cs records.");
         }
     }
 

@@ -42,7 +42,7 @@ internal sealed class AffineKernel : Kernel
         return new AffineKernel(linear, constant);
     }
 
-    public override bool TryGetAffineParameters(out double linearVariance, out double constantVariance)
+    internal override bool TryGetAffineParameters(out double linearVariance, out double constantVariance)
     {
         var representable = double.IsFinite(_linear) && double.IsFinite(_constant);
         (linearVariance, constantVariance) = representable ? (_linear, _constant) : default;
@@ -54,6 +54,12 @@ internal sealed class AffineKernel : Kernel
     {
         (linearVariance, constantVariance) = (_exactLinear, _exactConstant);
         return true;
+    }
+
+    internal override bool TryGetVariance(out ExactProductSum variance)
+    {
+        variance = _exactConstant;
+        return _exactLinear.Sign == 0;
     }
 
     internal override ExactProductSum ExactCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y,

@@ -69,8 +69,8 @@ without declared categories use `Categorical(group, levels: ["A", "B", "C"])` to
 The series are read when `On` returns a `RegressionSpec`. Pass `offset: Offset.Fixed(shifts)` to
 include known contributions.
 
-For repeated fits, declare a [formula over names](Formula.cs) once. Each `Bind` resolves exactly one
-column of the requested type and learns a fresh schema from that training frame.
+For repeated fits, declare a [formula over names](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/Formula.cs)
+once. Each `Bind` resolves exactly one column of the requested type and learns a fresh schema from that training frame.
 
 ```csharp
 var a = Formula.Continuous<double>("age", Center.Mean);
@@ -93,8 +93,9 @@ both main effects elsewhere
 in the same formula. To predict, transform with the bound schema. Calling `Bind` again would
 learn different training rules.
 
-See the [formula tests](../../test/Axiotypic.Modeling.Tests/FormulaTests.cs) and the
-[F# consumer](../../../docs/design-graph.fsx) for examples that also check the compiled graph.
+See the [formula tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.Tests/FormulaTests.cs)
+and the [F# consumer](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/design-graph.fsx)
+for examples that also check the compiled graph.
 
 ## Vary intercepts and slopes by group
 
@@ -119,10 +120,10 @@ supply `levels:` explicitly. If several blocks use the same grouping name, creat
 `GroupIndex` and reuse it in each `WithVarying` call. The blocks must share the fitted lookup and
 row codes. Formulas do this automatically. If a grouping also serves as a predictor, use the
 same source series for both roles. The builder checks the predictor's encoding against each
-group key. [Named formulas and the builder](../../../docs/hierarchical-formulas.md#bind-by-name-or-build-at-runtime)
+group key. [Named formulas and the builder](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/hierarchical-formulas.md#bind-by-name-or-build-at-runtime)
 bind the same `VaryingBlock` objects. Use `GroupIndex<T>.Map` to look up reordered prediction rows
 using the fitted equality rules. Unseen and missing keys fail. For
-[Bayesian simulation](../../../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups),
+[Bayesian simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups),
 `GroupIndex<T>.MapIncludingNew` preserves the fitted positions and appends distinct new keys in
 first occurrence order. It uses `CategoryLookup<T>.Extend` and leaves the training lookup unchanged.
 Missing keys still fail.
@@ -130,7 +131,7 @@ Missing keys still fail.
 `Without` removes a population term. `SelectRows` also selects the local designs and group codes,
 preserving the training transforms and group levels. A plain `PredictMean` call and ordinary
 fixed-effect GLM fitting reject a specification with varying effects. Pass it to the
-[mixed-effects solver](../Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model).
+[mixed-effects solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model).
 
 ## Predict on new rows
 
@@ -206,8 +207,9 @@ Each message starts with a fixed word, such as `UnsupportedComparer`, `UnknownVe
 100,000 columns and the readable part of a file can have 16 MiB. A program that loads files from other people can lower
 them. The checksum finds accidental damage. It does not show who wrote a file.
 
-[Rules for saved files](../../../docs/saved-files.md) describes the layout. The
-[saved schema tests](../../test/Axiotypic.Modeling.Tests/SavedSchemaTests.cs) show the exact text of version 1.
+[Rules for saved files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md)
+describes the layout. The [saved schema tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.Tests/SavedSchemaTests.cs)
+show the exact text of version 1.
 
 ## Gaussian responses and offsets
 
@@ -295,8 +297,8 @@ var additive = spec.Without(interaction);
 Each row of a contrast describes a linear function of the coefficients. Here the new offsets differ
 by 2.5, so the difference of predicted means is 4.5 while the coefficient contrast is 2. Use
 `Contrast.Linear(schema, weights)` for a custom row. `EqualTo` snapshots a target vector separately
-from the estimate. [Regression](../Axiotypic.Numerics.Regression/README.md) tests the hypothesis
-against a fit and rejects linearly dependent rows.
+from the estimate. [Regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md)
+tests the hypothesis against a fit and rejects linearly dependent rows.
 
 `contrast.AsTensorSpan()` has shape [restriction, coefficient]. Given a coefficient covariance matrix
 V in schema order, `contrast.TransformCovariance(V, destination)` writes L V Lᵀ in restriction order.
@@ -311,9 +313,9 @@ reductions. Select each term from the current schema and remove dependent intera
 For fixed-design refits, `spec.WithResponse(response)` replaces the response of a complete specification
 with a new one of the same family and row count. It preserves the original column indices through
 successive reductions and reuses the schema, design, link and offset. See the
-[bootstrap example](../Axiotypic.Numerics.Regression/README.md#bootstrap-a-nested-test).
+[bootstrap example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#bootstrap-a-nested-test).
 
-For a [pairs bootstrap](../Axiotypic.Numerics.Regression/README.md#pairs-bootstrap-intervals),
+For a [pairs bootstrap](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#pairs-bootstrap-intervals),
 `spec.SelectRows([2, 0, 2])` copies the third, first and third rows of a complete specification.
 It selects the encoded predictors, response, trials and offsets together. It preserves the
 schema and the column indices of reduced models even when a category disappears.
@@ -326,8 +328,8 @@ schema and the column indices of reduced models even when a category disappears.
 - `Categorical("group", groups, levels: ["A", "B", "C"])` specifies keys for raw data. A typed series
   supplies its own category set. Preserve declared ordinal order. For unordered strings use ordinal
   sorting, and for integer keys use numeric order. Supply explicit levels for other key types.
-  The [category lookup](../Axiotypic.Numerics/CategoryLookup.cs) preserves membership and retains unused
-  levels. Unknown keys and equivalent duplicates are errors.
+  The [category lookup](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/CategoryLookup.cs)
+  preserves membership and retains unused levels. Unknown keys and equivalent duplicates are errors.
 - Treatment coding uses the first level unless specified, for example `Coding.Treatment("B")`.
   `Coding.Sum()` encodes the last level as minus one in each column. `Coding.Indicators()` includes
   all levels. Use it for at most one factor, without an intercept or interactions involving that factor.
@@ -347,7 +349,8 @@ schema and the column indices of reduced models even when a category disappears.
   affects only its own row. A missing category gives
   NaN across its coded columns and interactions. Select complete cases explicitly before training if needed.
 
-See the [design and prediction tests](../../test/Axiotypic.Modeling.Tests/DesignMatrixTests.cs) and
-[Gaussian and contrast tests](../../test/Axiotypic.Modeling.Tests/RegressionSpecTests.cs).
-The [F# consumer](../../../docs/design-graph.fsx) and [Bayesian regression example](../../../bayesian/src/Axiotypic.Bayesian/README.md)
+See the [design and prediction tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.Tests/DesignMatrixTests.cs)
+and [Gaussian and contrast tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.Tests/RegressionSpecTests.cs).
+The [F# consumer](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/design-graph.fsx)
+and [Bayesian regression example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md)
 use the same design in a differentiable model.

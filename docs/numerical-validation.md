@@ -10,7 +10,7 @@ done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issue
 | --- | --- | --- |
 | Distributions, linear algebra, least squares | mpmath to 50 digits, NumPy, SciPy, all 11 NIST linear datasets | Ill-conditioned matrices with known factors |
 | Nonlinear least squares | All 27 NIST datasets | None that needs work now |
-| Descriptive statistics and tests | NumPy, SciPy, pandas | NIST univariate and analysis of variance datasets |
+| Descriptive statistics and tests | NumPy, SciPy, pandas, all 9 NIST univariate datasets | NIST analysis of variance datasets |
 | Root finding, optimizers, differential equations | SciPy on a few standard problems | Published collections of hard problems |
 | Logistic and Poisson regression | R's `glm` on small synthetic examples | Real datasets |
 | Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, and closed-form balanced designs | Real datasets, and an engine other than `lme4`, which the other two packages use |

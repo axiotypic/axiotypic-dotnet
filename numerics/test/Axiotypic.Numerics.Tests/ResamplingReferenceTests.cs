@@ -75,6 +75,7 @@ public sealed class ResamplingReferenceTests
     [InlineData(ResamplingFrequency.Weekly)]
     [InlineData(ResamplingFrequency.Monthly)]
     [InlineData(ResamplingFrequency.Yearly)]
+    [InlineData(ResamplingFrequency.Quarterly)]
     public void Resample_OfWholeNumbers_MatchesPandas(ResamplingFrequency frequency)
     {
         var entry = ReferenceFile.Find(s_observations, "whole_numbers");
@@ -100,6 +101,51 @@ public sealed class ResamplingReferenceTests
                 periods, results, Resampler.Resample(dates, integers, frequency, method), exact);
             AssertFrame<DateTime64, NaInt<int>>(
                 periods, results, Resampler.Resample(dates, nullable, frequency, method), exact);
+        }
+    }
+
+    [Theory]
+    [InlineData("leap_year")]
+    [InlineData("around_1970")]
+    [InlineData("whole_numbers")]
+    public void Resample_WithEveryPeriod_MatchesPandas(string name)
+    {
+        var entry = ReferenceFile.Find(s_observations, name);
+        var dates = entry.GetProperty("unixMilliseconds").EnumerateArray()
+            .Select(e => DateTimeOffset.FromUnixTimeMilliseconds(e.GetInt64())).ToArray();
+        var values = ReferenceFile.Doubles(entry.GetProperty("values"));
+        var ones = Array.ConvertAll(values, _ => 1);
+
+        foreach (var expected in entry.GetProperty("completeCalendars").EnumerateArray())
+        {
+            var frequency = Enum.Parse<ResamplingFrequency>(expected.GetProperty("frequency").GetString()!);
+            var options = new ResamplingOptions
+            {
+                EmptyPeriods = EmptyPeriods.Missing,
+                FirstMonthOfYear = expected.GetProperty("firstMonthOfYear").GetInt32(),
+            };
+            DateTimeOffset[] periods =
+            [
+                .. expected.GetProperty("period").EnumerateArray()
+                    .Select(e => new DateTimeOffset(e.GetDateTime(), TimeSpan.Zero)),
+            ];
+            double[] largest =
+            [
+                .. expected.GetProperty("max").EnumerateArray()
+                    .Select(e => e.ValueKind == JsonValueKind.Null ? double.NaN : e.GetDouble()),
+            ];
+            var exact = new double[periods.Length];
+
+            AssertFrame<DateTimeOffset, double>(
+                periods, largest, Resampler.Resample(dates, values, frequency, ResamplingMethod.Max, options), exact);
+
+            // Adding up ones counts the observations, and an empty period has none.
+            AssertFrame<DateTimeOffset, int>(
+                periods,
+                ReferenceFile.Doubles(expected.GetProperty("count")),
+                Resampler.Resample(
+                    dates, ones, frequency, ResamplingMethod.Sum, options with { EmptyPeriods = EmptyPeriods.Zero }),
+                exact);
         }
     }
 
