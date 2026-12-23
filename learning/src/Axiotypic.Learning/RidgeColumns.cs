@@ -1,13 +1,14 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
 
 // A proportional group has columns (rⱼ/r)x, where x is the representative
-// and rⱼ and r are entries from the same nonzero row. For total slope w on x,
+// and rⱼ and r are entries from the same nonzero row, less their common factor. For total slope w on x,
 // the minimum-norm slopes are w r rⱼ/Q with Q = Σrⱼ². Their penalty is λw²r²/Q.
 internal sealed class RidgeColumns
 {
@@ -22,9 +23,6 @@ internal sealed class RidgeColumns
         var width = (int)features.Lengths[1];
         _groups = new int[width];
         var representatives = new int[width];
-        var normSquared = new ExactProductSum();
-        normSquared.AddProduct(1, 1);
-        var largest = 1.0;
         for (var j = 0; j < width; j++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -43,8 +41,6 @@ internal sealed class RidgeColumns
                 {
                     _constants ??= new double[width];
                     _constants[j] = first;
-                    normSquared.AddProduct(first, first);
-                    largest = Math.Max(largest, Math.Abs(first));
                 }
 
                 continue;
@@ -62,15 +58,8 @@ internal sealed class RidgeColumns
                 if (left != 0 && Proportional(features, representative, j, left, right, cancellationToken))
                 {
                     _references ??= new double[width];
-                    _groupNorms ??= new ExactProductSum[width];
-                    if (_references[representative] == 0)
-                    {
-                        _references[representative] = left;
-                        _groupNorms[group].AddProduct(left, left);
-                    }
-
+                    _references[representative] = left;
                     _references[j] = right;
-                    _groupNorms[group].AddProduct(right, right);
                     if (Math.Abs(right) > Math.Abs(left))
                     {
                         representatives[group] = j;
@@ -91,16 +80,35 @@ internal sealed class RidgeColumns
         }
 
         Representatives = Count == width ? null : representatives[..Count];
-        ConstantNormSquared = normSquared;
+        if (_references is not null)
+        {
+            ReduceReferences();
+            _groupNorms = SumGroupNorms();
+        }
+
+        ConstantNormSquared = SumConstantNorm();
         if (_constants is not null)
         {
             // For c = (1, constant features), D = cᵀc, a constant effect b gives
             // coefficients cb/D. Fit b/s for a power of two s ≥ D/max|c| where
             // possible, since b can overflow even when its coefficients fit.
-            var (value, exponent) = normSquared.GetNormalizedSum();
+            var (value, exponent) = ConstantNormSquared.GetNormalizedSum();
+            var largest = Math.Max(1, Math.Abs(TensorPrimitives.MaxMagnitude<double>(_constants)));
             InterceptShift = Math.Min(1023, exponent + 1 - Math.ILogB(largest));
             InterceptNorm = Math.Sqrt(Math.ScaleB(value, exponent - 2 * InterceptShift));
         }
+    }
+
+    // Restores saved columns for a later solve. That needs no intercept shift, which only scales the first fit.
+    internal RidgeColumns(int[] groups, int count, int[]? representatives, double[]? references, double[]? constants)
+    {
+        _groups = groups;
+        Count = count;
+        Representatives = representatives;
+        _references = references;
+        _constants = constants;
+        _groupNorms = references is null ? null : SumGroupNorms();
+        ConstantNormSquared = SumConstantNorm();
     }
 
     internal int FeatureCount => _groups.Length;
@@ -109,9 +117,83 @@ internal sealed class RidgeColumns
     internal ExactProductSum ConstantNormSquared { get; }
     internal int InterceptShift { get; }
     internal double InterceptNorm { get; } = 1;
+    internal ReadOnlySpan<int> Groups => _groups;
+    internal double[]? References => _references;
+    internal double[]? Constants => _constants;
     internal int Representative(int group) => Representatives?[group] ?? group;
     internal int Group(int original) => _groups[original];
     internal double Constant(int original) => _constants?[original] ?? 0;
+
+    // Every formula uses ratios of the references in one group. Divide each group by its largest
+    // common divisor, so that a fitted model keeps these ratios and not entries of a training row.
+    private void ReduceReferences()
+    {
+        var divisors = new long[Count];
+        var lowest = new int[Count];
+        for (var j = 0; j < FeatureCount; j++)
+        {
+            if (_references![j] != 0)
+            {
+                var (odd, exponent) = OddPart(_references[j]);
+                var group = _groups[j];
+                lowest[group] = divisors[group] == 0 ? exponent : Math.Min(lowest[group], exponent);
+                divisors[group] = (long)BigInteger.GreatestCommonDivisor(divisors[group], odd);
+            }
+        }
+
+        for (var group = 0; group < Count; group++)
+        {
+            if (divisors[group] != 0)
+            {
+                // Make every reference an integer, unless that would overflow the largest one.
+                var room = 1023 - Math.ILogB(_references![Representative(group)]);
+                lowest[group] = Math.Max(lowest[group], -room);
+            }
+        }
+
+        for (var j = 0; j < FeatureCount; j++)
+        {
+            if (_references![j] != 0)
+            {
+                var (odd, exponent) = OddPart(_references[j]);
+                var group = _groups[j];
+                _references[j] = Math.ScaleB(odd / divisors[group], exponent - lowest[group]);
+            }
+        }
+
+        static (long Odd, int Exponent) OddPart(double value)
+        {
+            var significand = ExactProductSum.Significand(value, out var exponent);
+            var shift = BitOperations.TrailingZeroCount(significand);
+            return (significand >> shift, exponent + shift);
+        }
+    }
+
+    private ExactProductSum[] SumGroupNorms()
+    {
+        var norms = new ExactProductSum[Count];
+        for (var j = 0; j < FeatureCount; j++)
+        {
+            if (_references![j] != 0)
+            {
+                norms[_groups[j]].AddProduct(_references[j], _references[j]);
+            }
+        }
+
+        return norms;
+    }
+
+    private ExactProductSum SumConstantNorm()
+    {
+        var sum = new ExactProductSum();
+        sum.AddProduct(1, 1);
+        foreach (var constant in _constants ?? [])
+        {
+            sum.AddProduct(constant, constant);
+        }
+
+        return sum;
+    }
 
     // Only groups with multiple columns store a nonzero reference. Singletons
     // use r = Q = 1, leaving their penalty and coefficient unchanged.

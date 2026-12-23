@@ -1,0 +1,251 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Buffers;
+using System.Text.Json;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Serialization;
+
+namespace Axiotypic.Learning;
+
+/// <summary>Writes and reads the <c>axiotypic.pipeline</c> format: a standardizer, then one regression model.</summary>
+/// <remarks>The steps form a closed list. A file can only name one of them, and never a .NET type.</remarks>
+internal static class PipelineFormat
+{
+    private const string StandardizerKind = "standardizer";
+    private const string RidgeKind = "ridge";
+    private const string LeastSquaresKind = "ordinaryLeastSquares";
+    private const string MeanKind = "mean";
+    private const string ElementType = "float64";
+
+    // Powers of two for the units of a column. The library writes values near those of a double, which lie between
+    // -1074 and 1023. A wider range could make a prediction build very long integers.
+    private const int LargestExponent = 2048;
+
+    private static readonly SavedFormat s_format = new("axiotypic.pipeline", 1,
+        SavedElementType.Float64, SavedElementType.Int64, SavedElementType.Int32, SavedElementType.UInt8);
+
+    public static SavedTrainingData TrainingDataOf(IRegressionModel model) => model switch
+    {
+        RidgeRegressionModel { Coefficients: not null } => SavedTrainingData.Derived,
+        RidgeRegressionModel or OrdinaryLeastSquaresRegressionModel or MeanRegressionModel => SavedTrainingData.None,
+        _ => throw SavedFileError.Save(SavedFileError.UnknownStep, $"The model '{model.GetType().Name}' has no saved form."),
+    };
+
+    public static void Save(Stream destination, FittedStandardizer standardizer, IRegressionModel model,
+        SavedFileLimits limits)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        var trainingData = TrainingDataOf(model);
+        if (model.FeatureCount != standardizer.FeatureCount)
+        {
+            // An application's regressor can return a model that it fitted to other columns.
+            throw SavedFileError.Save(SavedFileError.DimensionMismatch, "The steps have different numbers of features.");
+        }
+
+        var content = new ArrayBufferWriter<byte>();
+        var arrays = new List<SavedArray>();
+        using (var json = new Utf8JsonWriter(content, SavedJson.Options))
+        {
+            var writer = new StepWriter(json, arrays);
+            json.WriteStartObject();
+            s_format.Write(json);
+            json.WriteNumber("features", standardizer.FeatureCount);
+            json.WriteString("elementType", ElementType);
+            json.WriteStartArray("steps");
+            json.WriteStartObject();
+            Write(writer, standardizer);
+            json.WriteEndObject();
+            json.WriteStartObject();
+            Write(writer, model);
+            json.WriteEndObject();
+            json.WriteEndArray();
+            json.WriteEndObject();
+        }
+
+        SavedFile.Write(destination, s_format, trainingData, writer => writer.WriteRawValue(content.WrittenSpan), arrays,
+            limits);
+    }
+
+    public static FittedPipeline<TModel> Load<TModel>(Stream source, SavedFileLimits limits)
+        where TModel : IRegressionModel
+    {
+        var file = SavedFile.Read(source, s_format, limits);
+        var content = file.Content;
+        content.CheckObject("format", "version", "features", "elementType", "steps");
+        var features = content.Required("features").Integer<int>();
+        if (features < 1)
+        {
+            throw content.Required("features").Invalid("a positive number");
+        }
+
+        var elementType = content.Required("elementType");
+        if (elementType.Text() != ElementType)
+        {
+            throw SavedFileError.Load(SavedFileError.UnknownType, $"Expected '{ElementType}' at {elementType.Path}.");
+        }
+
+        var steps = content.Required("steps");
+        var count = steps.Count();
+        var position = 0;
+        foreach (var step in steps.Value.EnumerateArray())
+        {
+            CheckKind(steps.At(step, position++));
+        }
+
+        if (count != 2 || KindOf(steps.At(0)) != StandardizerKind || KindOf(steps.At(1)) == StandardizerKind)
+        {
+            throw SavedFileError.Load(SavedFileError.UnsupportedContent,
+                $"This library reads one standardizer and then one model at {steps.Path}.");
+        }
+
+        var standardizer = ReadStandardizer(file, steps.At(0), features);
+        IRegressionModel model = KindOf(steps.At(1)) switch
+        {
+            RidgeKind => RidgeFormat.Read(file, steps.At(1), features),
+            LeastSquaresKind => ReadLeastSquares(file, steps.At(1), features),
+            _ => new MeanRegressionModel(features, ReadMean(steps.At(1))),
+        };
+        if (file.TrainingData != TrainingDataOf(model))
+        {
+            throw SavedFileError.Load(SavedFileError.InvalidValue,
+                "The file does not say correctly what it keeps from the training rows.");
+        }
+
+        return model is TModel typed
+            ? new FittedPipeline<TModel>(standardizer, typed)
+            : throw SavedFileError.Load(SavedFileError.UnsupportedContent,
+                $"The file holds a '{model.GetType().Name}', not a '{typeof(TModel).Name}'.");
+    }
+
+    /// <summary>Gets an array of finite numbers.</summary>
+    public static double[] Finite(SavedFile file, SavedField field, int count)
+    {
+        var values = file.Values<double>(field, count).ToArray();
+        return Array.TrueForAll(values, double.IsFinite) ? values : throw field.Invalid("finite numbers");
+    }
+
+    /// <summary>Gets an array of finite numbers, or null if the field is absent.</summary>
+    public static double[]? OptionalFinite(SavedFile file, SavedField step, string name, int count) =>
+        step.Optional(name) is { } field ? Finite(file, field, count) : null;
+
+    private static string KindOf(SavedField step) => step.Required("kind").Text();
+
+    private static void CheckKind(SavedField step)
+    {
+        var kind = KindOf(step);
+        if (kind is not (StandardizerKind or RidgeKind or LeastSquaresKind or MeanKind))
+        {
+            // Quote only a short, plain name, because the text can come from anyone.
+            throw SavedFileError.Load(SavedFileError.UnknownStep,
+                $"This library has no step '{(SavedArray.IsName(kind) ? kind : "?")}'. See {step.Path}.");
+        }
+    }
+
+    private static void Write(StepWriter writer, FittedStandardizer standardizer)
+    {
+        var (means, scales, remainders, multipliers) = standardizer.State;
+        writer.Json.WriteString("kind", StandardizerKind);
+        writer.WriteArray("means", "means", means);
+        writer.WriteArray("scales", "scales", scales);
+        writer.WriteOptional("meanRemainders", "meanRemainders", remainders);
+        writer.WriteOptional("multipliers", "multipliers", multipliers);
+    }
+
+    private static FittedStandardizer ReadStandardizer(SavedFile file, SavedField step, int features)
+    {
+        step.CheckObject("kind", "means", "scales", "meanRemainders", "multipliers");
+        return new FittedStandardizer(Finite(file, step.Required("means"), features), Positive("scales")!,
+            OptionalFinite(file, step, "meanRemainders", features),
+            step.Optional("multipliers") is null ? null : Positive("multipliers"));
+
+        double[] Positive(string name)
+        {
+            var values = Finite(file, step.Required(name), features);
+            return Array.TrueForAll(values, value => value > 0) ? values : throw step.Required(name).Invalid("positive numbers");
+        }
+    }
+
+    private static void Write(StepWriter writer, IRegressionModel model)
+    {
+        switch (model)
+        {
+            case RidgeRegressionModel ridge:
+                writer.Json.WriteString("kind", RidgeKind);
+                RidgeFormat.Write(writer, ridge);
+                break;
+            case OrdinaryLeastSquaresRegressionModel leastSquares:
+                writer.Json.WriteString("kind", LeastSquaresKind);
+                Write(writer, leastSquares.Predictor);
+                break;
+            case MeanRegressionModel mean:
+                writer.Json.WriteString("kind", MeanKind);
+                SavedJson.WriteFiniteNumber(writer.Json, "mean", mean.Mean);
+                break;
+        }
+    }
+
+    private static void Write(StepWriter writer, MultipleLinearRegressionPredictor predictor)
+    {
+        var estimates = predictor.Estimates;
+        SavedJson.WriteFiniteNumber(writer.Json, "responseOrigin", estimates.ResponseOrigin);
+        writer.Json.WriteNumber("responseExponent", estimates.ResponseExponent);
+        writer.WriteArray("coefficients", "coefficients", estimates.Coefficients);
+        writer.WriteArray("weights", "weights", estimates.Weights);
+        writer.WriteOptional("smallWeights", "smallWeights", estimates.SmallWeights);
+        writer.WriteArray("origins", "origins", predictor.Origins);
+        writer.WriteArray("exponents", "exponents", predictor.Exponents);
+    }
+
+    private static OrdinaryLeastSquaresRegressionModel ReadLeastSquares(SavedFile file, SavedField step, int features)
+    {
+        step.CheckObject("kind", "responseOrigin", "responseExponent", "coefficients", "weights", "smallWeights",
+            "origins", "exponents");
+        var count = CoefficientCount(step, features);
+        var responseExponent = step.Required("responseExponent");
+        var exponents = file.Values<int>(step.Required("exponents"), count).ToArray();
+        if (responseExponent.Integer<int>() is < -LargestExponent or > LargestExponent ||
+            exponents.AsSpan().ContainsAnyExceptInRange(-LargestExponent, LargestExponent))
+        {
+            throw SavedFileError.Load(SavedFileError.LimitExceeded, $"An exponent at {step.Path} is out of range.");
+        }
+
+        var estimates = new LeastSquares.Estimates(Finite(file, step.Required("coefficients"), count),
+            Finite(file, step.Required("weights"), count), OptionalFinite(file, step, "smallWeights", count),
+            step.Required("responseOrigin").FiniteNumber(), responseExponent.Integer<int>());
+        return new OrdinaryLeastSquaresRegressionModel(new MultipleLinearRegressionPredictor(estimates, intercept: true,
+            Finite(file, step.Required("origins"), count), exponents));
+    }
+
+    private static double ReadMean(SavedField step)
+    {
+        step.CheckObject("kind", "mean");
+        return step.Required("mean").FiniteNumber();
+    }
+
+    /// <summary>Adds one for the intercept.</summary>
+    public static int CoefficientCount(SavedField step, int features) => features < Array.MaxLength
+        ? features + 1
+        : throw SavedFileError.Load(SavedFileError.LimitExceeded, $"The step at {step.Path} has too many features.");
+}
+
+/// <summary>Writes the fields of a step and collects its arrays.</summary>
+internal readonly struct StepWriter(Utf8JsonWriter json, List<SavedArray> arrays)
+{
+    public Utf8JsonWriter Json { get; } = json;
+
+    /// <summary>Writes a reference to an array. The array has one dimension.</summary>
+    public void WriteArray<T>(string field, string name, T[] values) where T : unmanaged
+    {
+        SavedJson.WriteReference(Json, field, name);
+        arrays.Add(SavedArray.Create<T>(name, values, values.Length));
+    }
+
+    public void WriteOptional(string field, string name, double[]? values)
+    {
+        if (values is not null)
+        {
+            WriteArray(field, name, values);
+        }
+    }
+}
