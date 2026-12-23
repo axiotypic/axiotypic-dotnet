@@ -51,9 +51,10 @@ Writing the signatures raised the points below, which no page had settled. All n
 
 The geometry, transform and path types came with D1, in pull request
 [11](https://github.com/axiotypic/axiotypic-dotnet/pull/11). The color, pen and picture types came with D2, in pull
-request [23](https://github.com/axiotypic/axiotypic-dotnet/pull/23). None of them has a stub here, and the check uses the
-real library. D1 chose `first.Then(second)`, angles in degrees and a fill rule given to the `PathBuilder` constructor, and
-the examples here use all three.
+request [23](https://github.com/axiotypic/axiotypic-dotnet/pull/23). The SVG writer came with D3, in pull request
+[28](https://github.com/axiotypic/axiotypic-dotnet/pull/28). None of them has a stub here, and the check uses the
+real library. D1 chose `first.Then(second)`, angles in degrees and a fill rule given to the `PathBuilder` constructor,
+and the examples here use all three.
 
 D2 also added to the approved signatures. Each `PictureBuilder` method that takes a span now has an overload that takes
 an array, because F# does not convert an array written inside a call to a span. The owner approved this on
@@ -67,7 +68,7 @@ an array, because F# does not convert an array written inside a call to a span. 
 | How to ask for a replacement glyph | `TextStyle.UnsupportedText`, which is `Reject` unless set to `Replace`. | Plot already receives a style, so it needs no option of its own. |
 | Shape of the `Try` methods | Each returns `bool` and gives the result and an immutable array of diagnostics as `out` values. The method that throws puts the same array in its exception. | C# has this pattern already. F# reads it as a tuple, and the Plot modules turn it into a `Result`. |
 | Type of a diagnostic code | One `enum` for each family. | The compiler checks the names, and F# can match on them. |
-| Diagnostics from Drawing | None yet. Drawing throws argument errors. | No planned operation fails for another reason. Add a type with the first one that does. |
+| Diagnostics from Drawing | None yet. Drawing throws standard .NET exceptions. | They report a mistake in the call, a result too large for a double, or pictures nested too deep for the stack. None needs a code for a caller to match. Add a type with the first failure that does. |
 | What builder methods return | Nothing. | The F# examples put one call on each line. If a call returned the builder, F# would report a discarded result (FS0020). |
 | Optional parameters | None on a method that has overloads. `DrawSymbols` has overloads with an outline and without. | The package rules reject two overloads that both have optional parameters (RS0026), and `DrawSymbols` will gain more overloads for color and size. |
 
