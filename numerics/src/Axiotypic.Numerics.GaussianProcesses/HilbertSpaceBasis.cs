@@ -34,10 +34,10 @@ namespace Axiotypic.Numerics.GaussianProcesses;
 /// length scale is unknown, choose the half-width for the longest plausible value and the count for the shortest.
 /// </para>
 /// <para>
-/// The functions and weights follow Riutort-Mayol, Bürkner, Andersen, Solin and Vehtari (2023), Practical Hilbert space approximate Bayesian
-/// Gaussian processes for probabilistic programming, Statistics and Computing 33:17, arXiv:2004.11408. The error
-/// bound adds two terms: the integral of the density above the last frequency, and the copies of the kernel reflected
-/// in the ends that the Poisson summation formula gives for an unlimited count.
+/// The functions and weights follow Riutort-Mayol, Bürkner, Andersen, Solin and Vehtari (2023), Practical Hilbert
+/// space approximate Bayesian Gaussian processes for probabilistic programming, Statistics and Computing 33:17,
+/// arXiv:2004.11408. The error bound adds two terms: the integral of the density above the last frequency, and the
+/// copies of the kernel reflected in the ends that the Poisson summation formula gives for an unlimited count.
 /// </para>
 /// </remarks>
 public sealed class HilbertSpaceBasis
@@ -104,7 +104,8 @@ public sealed class HilbertSpaceBasis
 
         CheckParameters(lengthScale, variance);
 
-        // Riutort-Mayol et al., spectral density of the squared exponential kernel, in one dimension. √S stays in the normal range wherever S does not round to zero.
+        // Riutort-Mayol et al., spectral density of the squared exponential kernel, in one dimension.
+        // √S stays in the normal range wherever S does not round to zero.
         var root = Damp(RootPeriod * Math.Sqrt(variance), Math.Sqrt(lengthScale), Decay(lengthScale * angularFrequency));
         return CheckResult(root * root);
     }
@@ -198,7 +199,8 @@ public sealed class HilbertSpaceBasis
     }
 
     // Riutort-Mayol et al., approximate covariance and linear model: k(x, y) ≈ Σⱼ S(ωⱼ) φⱼ(x) φⱼ(y), so the
-    // coefficient of φⱼ has standard deviation √S(ωⱼ). This is ℓωⱼ. The ratio of the length scale to the half-width stays in range when ωⱼ itself does not.
+    // coefficient of φⱼ has standard deviation √S(ωⱼ). This is ℓωⱼ. The ratio of the length scale to the
+    // half-width stays in range when ωⱼ itself does not.
     private double ScaledFrequency(int index, double lengthScale) => (index + 1.0) * HalfPi * (lengthScale / HalfWidth);
 
     // The square root of exp(−t²/4). It rounds to zero only for a result far below the double range.
