@@ -84,7 +84,8 @@ internal static class DisplayText
     /// <summary>
     /// Text as an output with this encoding shows it. An encoding that is not Unicode writes <c>?</c>, or a character that
     /// looks alike, for one that it lacks. The code pages of a Windows console also write some characters as control
-    /// characters. In 437 an arrow to the left is the escape character. Those are shown as escapes.
+    /// characters. In 437 an arrow to the left is the escape character. Those are shown as escapes, and so is a character that
+    /// a strict encoding refuses.
     /// </summary>
     public static string In(Encoding encoding, string text)
     {
@@ -96,11 +97,38 @@ internal static class DisplayText
         var shown = new StringBuilder(text.Length);
         foreach (var rune in text.EnumerateRunes())
         {
-            var written = encoding.GetString(encoding.GetBytes(rune.ToString()));
-            _ = !rune.IsAscii && written.Any(IsActive) ? shown.Append(CultureInfo.InvariantCulture, $"\\u{rune.Value:X4}") : shown.Append(written);
+            var character = rune.ToString();
+            if (rune.IsAscii)
+            {
+                _ = shown.Append(character);
+            }
+            else if (Written(encoding, character) is { } written && !written.Any(IsActive))
+            {
+                _ = shown.Append(written);
+            }
+            else
+            {
+                foreach (var unit in character)
+                {
+                    _ = shown.Append(CultureInfo.InvariantCulture, $"\\u{(int)unit:X4}");
+                }
+            }
         }
 
         return shown.ToString();
+    }
+
+    /// <summary>What an encoding makes of a character, or <see langword="null"/> if it refuses it.</summary>
+    private static string? Written(Encoding encoding, string character)
+    {
+        try
+        {
+            return encoding.GetString(encoding.GetBytes(character));
+        }
+        catch (EncoderFallbackException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Whether an encoding is a form of Unicode. UTF-16 is that of a writer in memory.</summary>

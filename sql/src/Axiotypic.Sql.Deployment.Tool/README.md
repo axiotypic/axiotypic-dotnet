@@ -68,8 +68,9 @@ never on the command line.
 | 2 | Failed. The check could not finish, or a publish stopped. The verdict says how far it got. |
 
 `report`, `publish` and `upgrade-check` end with a summary. Each gate, stage and note has one line there, and control
-characters in a name are shown as escapes such as `\n`. The output of sqlpackage comes before the summary and stays as it
-is. A pipeline should read the exit code or `verdict.json`, not the text.
+characters in a name are shown as escapes such as `\n`. A failure goes to standard error and starts with `Failure:`. The
+output of sqlpackage comes before the summary and stays as it is. A pipeline should read the exit code or `verdict.json`,
+not the text.
 
 ## Settings
 

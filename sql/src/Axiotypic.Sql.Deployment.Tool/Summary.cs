@@ -63,13 +63,14 @@ internal static class Summary
         text.WriteLine($"  {name}: {outcome}{(message.Length > 0 ? $". {message}" : "")}");
 
     /// <summary>
-    /// Some failures list what is wrong on lines of their own. Each line after the first has a deeper indent than a line of
-    /// the summary, because it can also come from a name.
+    /// Some failures list what is wrong on lines of their own. A failure can start with the name of a file, and any of its
+    /// lines can come from a name. So the first line has a prefix, and each other has a deeper indent than a line of the
+    /// summary.
     /// </summary>
     private static void WriteFailure(string failure, LineWriter text)
     {
         var lines = failure.Split(["\r\n", "\n"], StringSplitOptions.None);
-        text.WriteLine($"{lines[0]}");
+        text.WriteLine($"Failure: {lines[0]}");
         foreach (var line in lines.Skip(1))
         {
             text.WriteLine($"    {line}");

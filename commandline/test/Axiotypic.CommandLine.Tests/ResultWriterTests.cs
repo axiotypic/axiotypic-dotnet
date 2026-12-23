@@ -253,6 +253,11 @@ public sealed class ResultWriterTests : IDisposable
             var text = await EncodeAsync(writer, value, format, codePage);
             Assert.Equal(Enumerable.Repeat('\n', lines), text.Where(char.IsControl));
         }
+
+        // An encoding that refuses what it lacks gets an escape in its place.
+        var strict = await EncodeAsync(results, value, OutputFormat.Text, codePage, isStrict: true);
+        Assert.Equal("\n", string.Concat(strict.Where(char.IsControl)));
+        Assert.EndsWith("\\uD83C\\uDFDB\n", strict, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -352,9 +357,10 @@ public sealed class ResultWriterTests : IDisposable
     }
 
     /// <summary>What a reader sees of a result in an output with this code page.</summary>
-    private static async Task<string> EncodeAsync<T>(ResultWriter<T> results, T result, OutputFormat format, int codePage)
+    private static async Task<string> EncodeAsync<T>(ResultWriter<T> results, T result, OutputFormat format, int codePage, bool isStrict = false)
     {
-        var encoding = CodePagesEncodingProvider.Instance.GetEncoding(codePage) ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        var encoding = (isStrict ? CodePagesEncodingProvider.Instance.GetEncoding(codePage, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)
+            : CodePagesEncodingProvider.Instance.GetEncoding(codePage)) ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
         using var bytes = new MemoryStream();
         await using (var output = new StreamWriter(bytes, encoding) { NewLine = "\n" })
         {

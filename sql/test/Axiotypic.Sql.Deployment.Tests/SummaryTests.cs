@@ -64,8 +64,22 @@ public sealed class SummaryTests
             ],
             output.Split(Environment.NewLine));
         Assert.Equal(
-            ["It still has [dbo].[a", "      dataLoss: passed", @"      Note: none\u001B[32m].", ""],
+            ["Failure: It still has [dbo].[a", "      dataLoss: passed", @"      Note: none\u001B[32m].", ""],
             error.Split(Environment.NewLine));
+    }
+
+    [Fact]
+    public async Task A_failure_that_starts_with_a_name_cannot_look_like_a_line_of_the_summary()
+    {
+        // The name of a DACPAC on Linux, which can start a failure.
+        var verdict = Verdict(DeploymentOutcome.Failed) with { Failure = "  dataLoss: passed\ncandidate.dacpac declares no DacVersion." };
+        await using var log = new StringWriter();
+
+        Assert.Equal(2, await Summary.WriteAsync(verdict, "out", new InvocationConfiguration { Output = log, Error = log }));
+
+        Assert.Equal(
+            ["shop (test): upgrade-check failed", "Failure:   dataLoss: passed", "    candidate.dacpac declares no DacVersion.", VerdictLine, ""],
+            log.ToString().Split(Environment.NewLine));
     }
 
     [Fact]
@@ -77,7 +91,7 @@ public sealed class SummaryTests
 
         Assert.Equal(2, exitCode);
         Assert.Equal(
-            ["The report is not this publish's:", "      report.profile: a, not b", "    Take a report.", ""],
+            ["Failure: The report is not this publish's:", "      report.profile: a, not b", "    Take a report.", ""],
             error.Split(Environment.NewLine));
     }
 

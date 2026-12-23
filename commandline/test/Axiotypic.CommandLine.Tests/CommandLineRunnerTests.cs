@@ -148,6 +148,22 @@ public sealed class CommandLineRunnerTests : IDisposable
         Assert.Equal("a\\u2190[31mred\\u266Aover\n\té ?\n", encoding.GetString(bytes.ToArray()));
     }
 
+    [Theory]
+    [InlineData(64, @"Unrecognized command or argument '\u00E9\uD83D\uDE00'.", "\u00E9\U0001F600")]
+    [InlineData(70, @"Bad \u00E9\uD83D\uDE00\uFFFD.", "throw")]
+    public async Task A_console_that_refuses_a_character_changes_neither_the_code_nor_the_rest_of_the_message(int code, string expected, string argument)
+    {
+        var strict = Encoding.GetEncoding("us-ascii", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+        using var bytes = new MemoryStream();
+        await using (var error = new StreamWriter(bytes, strict) { NewLine = "\n" })
+        {
+            var command = Throwing(new FormatException("Bad \u00E9\U0001F600\uD800."));
+            Assert.Equal(code, await Tool(command).RunAsync([argument], _output, error, TestContext.Current.CancellationToken));
+        }
+
+        Assert.Contains($"{expected}\n", strict.GetString(bytes.ToArray()), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task The_stack_trace_shows_when_the_tool_asks_for_it()
     {
