@@ -2,7 +2,7 @@
 
 This guide takes you from a ready task to a merged pull request. The [README](README.md) holds the commands, and the
 [tracking issue](https://github.com/axiotypic/axiotypic-dotnet/issues/32) holds the rules for tasks and pull requests.
-Read both before you start. AI agents also follow [AGENTS.md](AGENTS.md).
+Read both before you start. [AGENTS.md](AGENTS.md) is a short list of the repository's rules.
 
 To report a security problem, follow the [security policy](SECURITY.md) and do not open an issue.
 
