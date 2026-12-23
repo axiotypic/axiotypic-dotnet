@@ -1,0 +1,15 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic;
+
+/// <summary>
+/// Provides the number of characters required to format a value when given a span format specifier.
+/// </summary>
+public interface ISpanFormattableCharCountProvider : IFormattableCharCountProvider
+{
+    /// <summary>
+    /// Returns the number of characters required to format the value using the given span format and format provider.
+    /// </summary>
+    int GetCharCount(ReadOnlySpan<char> format, IFormatProvider? provider);
+}

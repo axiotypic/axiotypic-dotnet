@@ -5,11 +5,10 @@ using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 using Axiotypic.Collections.Generic;
+using Axiotypic.Hashing;
 using Axiotypic.Language.Annotations.Serialization;
+using Axiotypic.Runtime.Helpers;
 using Axiotypic.Values;
-using Axiotypic.Values.Primitives;
-using Axiotypic.Values.Primitives.Hashing;
-using Axiotypic.Values.Primitives.Runtime.Helpers;
 
 namespace Axiotypic.Language.Annotations;
 

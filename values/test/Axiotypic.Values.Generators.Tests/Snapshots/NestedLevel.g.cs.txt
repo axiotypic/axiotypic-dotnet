@@ -83,7 +83,7 @@ partial class Outer
         public static explicit operator NestedLevel(int value)
             => FromValue(value);
 
-        static int global::Axiotypic.Values.Primitives.IConvertibleTo<NestedLevel, int>.ConvertTo(NestedLevel value)
+        static int global::Axiotypic.IConvertibleTo<NestedLevel, int>.ConvertTo(NestedLevel value)
             => (int)value;
 
         /// <summary>

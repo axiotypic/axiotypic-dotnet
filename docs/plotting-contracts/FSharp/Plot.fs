@@ -7,6 +7,7 @@ namespace Axiotypic.Plot.FSharp
 open System
 open System.Collections.Immutable
 open System.Numerics.Tensors
+open Axiotypic
 open Axiotypic.Drawing
 open Axiotypic.Numerics
 open Axiotypic.Plot

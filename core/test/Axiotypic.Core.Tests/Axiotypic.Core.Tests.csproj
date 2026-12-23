@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic</RootNamespace>
+    <!-- Source-generated JSON emits unsafe setters. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Axiotypic.Core/Axiotypic.Core.csproj" />
+    <Using Include="System.Globalization" />
+  </ItemGroup>
+</Project>

@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
-using Axiotypic.Values.Primitives.Text.Json.Serialization;
+using Axiotypic.Text.Json.Serialization;
 
 namespace Axiotypic.Globalization.Text.Json;
 

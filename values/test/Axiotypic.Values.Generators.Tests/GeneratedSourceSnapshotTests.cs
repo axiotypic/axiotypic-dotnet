@@ -21,7 +21,7 @@ public sealed class GeneratedSourceSnapshotTests
     {
         // An ASCII code with UTF-8 support and an empty default, like Tag.
         ["AsciiTag"] = """
-            using Axiotypic.Values.Primitives;
+            using Axiotypic;
             using Axiotypic.Values;
 
             namespace Snapshots;
@@ -39,7 +39,7 @@ public sealed class GeneratedSourceSnapshotTests
 
         // An unsigned count whose zero is valid.
         ["UInt64Count"] = """
-            using Axiotypic.Values.Primitives;
+            using Axiotypic;
             using Axiotypic.Values;
 
             namespace Snapshots;
@@ -59,7 +59,7 @@ public sealed class GeneratedSourceSnapshotTests
 
         // A binary value whose default means false.
         ["ByteBinary"] = """
-            using Axiotypic.Values.Primitives;
+            using Axiotypic;
             using Axiotypic.Values;
 
             namespace Snapshots;
@@ -77,7 +77,7 @@ public sealed class GeneratedSourceSnapshotTests
 
         // Text without UTF-8 support, like Label.
         ["TextLabel"] = """
-            using Axiotypic.Values.Primitives;
+            using Axiotypic;
             using Axiotypic.Values;
 
             namespace Snapshots;

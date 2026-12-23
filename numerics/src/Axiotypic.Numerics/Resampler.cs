@@ -59,7 +59,7 @@ public static class Resampler
         where T : struct, INumber<T>
     {
         return Resample(
-            dates, values, static date => date.ToDateTimeOffset().UtcTicks, static dto => dto, frequency, method);
+            dates, values, static date => date.ToDateTimeOffset().UtcTicks, DateTime64.FromDateTimeOffset, frequency, method);
     }
 
     /// <summary>

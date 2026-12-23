@@ -162,7 +162,7 @@ public sealed class UserDefinedMemberGenerationTests : ValueTypeGenerationTests
         _ = GenerateAndLoad(
             """
             [EquatableValue(MaxSerializedCharLength = 11)]
-            public readonly partial struct Sample : IEquatableValue<Sample, int>, Axiotypic.Values.Primitives.IUtf8SpanSerializable<Sample>
+            public readonly partial struct Sample : IEquatableValue<Sample, int>, Axiotypic.IUtf8SpanSerializable<Sample>
             {
                 public static bool IsValidValue(int value) => true;
 
