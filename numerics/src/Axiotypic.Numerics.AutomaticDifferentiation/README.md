@@ -98,9 +98,10 @@ different batch shape, including a short last batch.
   raises `InvalidOperationException` if the output is not a scalar.
 - Discard affected views after an error. The next forward pass can reuse the same workspace.
 - Matrix products, sums and gradient accumulation use the selected precision. The order of
-  their sums depends on the processor's vector width, so the last digits can differ between
-  machines. Terms near the largest finite number can overflow in one order and cancel in
-  another.
+  their sums depends on the processor's vector width, so rounding can differ between
+  machines. This normally affects only the last digits. If large positive and negative terms
+  nearly cancel, it can affect the whole result, and a small gradient can become zero. Terms
+  near the largest finite number can overflow in one order and cancel in another.
 
 [Reference cases](../../test/Axiotypic.Numerics.Tests/ReferenceValues/reverse_mode.py)
 check a tied two-layer network against NumPy and SciPy.

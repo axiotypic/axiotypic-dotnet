@@ -70,6 +70,15 @@ dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmark
     --artifacts BenchmarkDotNet.Artifacts/Differentiation
 ```
 
+This measures the current plan and the direct implementation, but not the earlier plan. The
+earlier plan is the library at commit `00af71e`. To measure it, copy `BroadcastBenchmarks.cs`
+into the same benchmark project in a checkout of that commit. Then run the same command with
+a distinct artifacts directory.
+
+The alternating rounds came from a separate program, which is not in this repository. It
+loaded both versions into one process and ran them in turn. The command runs one version at a
+time, so expect its ratios to vary more.
+
 For the table under Timings, BenchmarkDotNet 0.16.0-preview.2 ran on an Intel Core Ultra 9
 285H under Windows 11, .NET 11.0.1 x64, SDK 11.0.101. Each case used one launch, three
 warm-ups and five measurement iterations targeting 150 ms. The virtual machine ran Linux on
