@@ -4,7 +4,7 @@
 namespace Axiotypic.Numerics.Serialization;
 
 /// <summary>Says what a saved file keeps from the training rows.</summary>
-internal enum SavedTrainingData
+public enum SavedTrainingData
 {
     /// <summary>Fitted results only, such as centers and category keys.</summary>
     None,

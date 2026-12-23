@@ -17,12 +17,15 @@ internal static class SavedFileError
     public const string LimitExceeded = nameof(LimitExceeded);
     public const string MissingField = nameof(MissingField);
     public const string RepeatedField = nameof(RepeatedField);
+    public const string RepeatedKey = nameof(RepeatedKey);
     public const string TrailingData = nameof(TrailingData);
     public const string Truncated = nameof(Truncated);
     public const string UnknownField = nameof(UnknownField);
     public const string UnknownFormat = nameof(UnknownFormat);
     public const string UnknownType = nameof(UnknownType);
     public const string UnknownVersion = nameof(UnknownVersion);
+    public const string UnsupportedComparer = nameof(UnsupportedComparer);
+    public const string UnsupportedContent = nameof(UnsupportedContent);
 
     /// <summary>Creates the exception for a bad file.</summary>
     public static FormatException Load(string word, string message) => new($"{word}. {message}");

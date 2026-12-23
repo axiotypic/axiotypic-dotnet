@@ -1,1 +1,20 @@
 #nullable enable
+Axiotypic.Numerics.Serialization.SavedFileLimits
+Axiotypic.Numerics.Serialization.SavedFileLimits.MaxArrays.get -> int
+Axiotypic.Numerics.Serialization.SavedFileLimits.MaxArrays.init -> void
+Axiotypic.Numerics.Serialization.SavedFileLimits.MaxColumns.get -> int
+Axiotypic.Numerics.Serialization.SavedFileLimits.MaxColumns.init -> void
+Axiotypic.Numerics.Serialization.SavedFileLimits.MaxDepth.get -> int
+Axiotypic.Numerics.Serialization.SavedFileLimits.MaxDepth.init -> void
+Axiotypic.Numerics.Serialization.SavedFileLimits.MaxFileBytes.get -> long
+Axiotypic.Numerics.Serialization.SavedFileLimits.MaxFileBytes.init -> void
+Axiotypic.Numerics.Serialization.SavedFileLimits.MaxHeaderBytes.get -> int
+Axiotypic.Numerics.Serialization.SavedFileLimits.MaxHeaderBytes.init -> void
+Axiotypic.Numerics.Serialization.SavedFileLimits.MaxManifestBytes.get -> int
+Axiotypic.Numerics.Serialization.SavedFileLimits.MaxManifestBytes.init -> void
+Axiotypic.Numerics.Serialization.SavedFileLimits.SavedFileLimits() -> void
+Axiotypic.Numerics.Serialization.SavedTrainingData
+Axiotypic.Numerics.Serialization.SavedTrainingData.Derived = 1 -> Axiotypic.Numerics.Serialization.SavedTrainingData
+Axiotypic.Numerics.Serialization.SavedTrainingData.None = 0 -> Axiotypic.Numerics.Serialization.SavedTrainingData
+Axiotypic.Numerics.Serialization.SavedTrainingData.Rows = 2 -> Axiotypic.Numerics.Serialization.SavedTrainingData
+static Axiotypic.Numerics.Serialization.SavedFileLimits.Default.get -> Axiotypic.Numerics.Serialization.SavedFileLimits!
