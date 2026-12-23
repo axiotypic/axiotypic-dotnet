@@ -679,18 +679,38 @@ public class MoneyTests
     public void Parse_ReadsEveryStandardFormatInEveryCulture()
     {
         decimal[] amounts = [1234567.25m, -1234567.25m, 999m, -0.5m];
+        var failures = new List<string>();
 
         foreach (var culture in CultureInfo.GetCultures(CultureTypes.AllCultures))
         {
-            foreach (var money in amounts.Select(Money.Euro))
+            foreach (var amount in amounts)
             {
-                foreach (var format in new[] { "C", "N", "F", "G" })
+                // A Windows culture, mn-Mong-MN, has a comma for both separators, so decimal cannot read 1,234,567,25.
+                var canReadSeparators = decimal.TryParse(
+                    amount.ToString("N2", culture), NumberStyles.Number, culture, out var number) && number == amount;
+
+                foreach (var format in canReadSeparators ? ["C", "N", "F", "G"] : new[] { "F", "G" })
                 {
-                    var text = money.ToString(format, culture);
-                    Assert.True(Money.TryParse(text, culture, out var parsed) && parsed == money, $"{text} for '{culture.Name}'");
+                    var text = Money.Euro(amount).ToString(format, culture);
+
+                    if (!Money.TryParse(text, culture, out var parsed) || parsed != Money.Euro(amount))
+                    {
+                        failures.Add($"{text} for '{culture.Name}'");
+                    }
                 }
             }
         }
+
+        Assert.Empty(failures);
+    }
+
+    [Fact]
+    public void Parse_WithOneCharacterForBothSeparators_ReadsItAsTheDecimalPoint()
+    {
+        var format = new NumberFormatInfo { NumberGroupSeparator = ",", NumberDecimalSeparator = "," };
+
+        Assert.Equal(1234567.25m, Money.Parse("EUR 1234567,25", format).Amount);
+        Assert.False(Money.TryParse("EUR 1,234,567,25", format, out _));
     }
 
     [Fact]
