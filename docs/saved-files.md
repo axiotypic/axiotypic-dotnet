@@ -267,7 +267,8 @@ size, a shift or a number of steps, such as an exponent.
 
 ## Errors
 
-- **Saving** something unsupported throws `NotSupportedException`.
+- **Saving** something unsupported throws `NotSupportedException`. A caller that replaces a file saves to a new file and
+  then moves it over the old one, because `File.Create` empties the old file before `Save` can fail.
 - **Loading** a bad file throws `FormatException`. Both messages start with a fixed word, as in the catalog format. The
   table below lists the words.
 - **Using** an operation that needs the training data after a reload throws `InvalidOperationException`. Its message
