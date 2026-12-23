@@ -81,18 +81,6 @@ internal sealed partial class ThrowawayDatabase(
         }
     }
 
-    /// <summary>
-    /// What sqlpackage said about a failed publish. Its errors come first, so that a warning about data loss never
-    /// crowds them out.
-    /// </summary>
-    public static string Explain(string output)
-    {
-        var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var relevant = lines.Where(line => RelevantLine().IsMatch(line) && !line.Contains("The executed script", StringComparison.Ordinal)).ToList();
-        var chosen = relevant.Where(line => ErrorLine().IsMatch(line)).Concat(relevant.Where(line => !ErrorLine().IsMatch(line))).Take(3).ToList();
-        return string.Join(" ", chosen.Count > 0 ? chosen : lines.TakeLast(3));
-    }
-
     // Only when each SQL error is a lock on the new database, or the error that comes with one.
     private static bool IsRetryable(string output)
     {
@@ -241,12 +229,6 @@ internal sealed partial class ThrowawayDatabase(
 
     [GeneratedRegex(@"^[A-Za-z0-9_]+\z", RegexOptions.CultureInvariant)]
     private static partial Regex CollationName();
-
-    [GeneratedRegex(@"Error SQL\d+|Msg \d+|data loss|BlockOnPossibleDataLoss|Could not deploy|Rows were detected", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex RelevantLine();
-
-    [GeneratedRegex(@"^(?:\*\*\* )?(?:Error SQL\d+|Msg \d+)", RegexOptions.CultureInvariant)]
-    private static partial Regex ErrorLine();
 
     [GeneratedRegex(@"^Error SQL72014:.*\bMsg (?<number>\d+), Level \d+, State \d+, Line \d+", RegexOptions.CultureInvariant)]
     private static partial Regex SqlClientError();

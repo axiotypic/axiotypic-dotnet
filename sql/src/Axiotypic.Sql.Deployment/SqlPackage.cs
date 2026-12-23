@@ -3,6 +3,7 @@
 
 using System.ComponentModel;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Axiotypic.Sql.Deployment;
 
@@ -10,7 +11,7 @@ namespace Axiotypic.Sql.Deployment;
 internal sealed record PublishRunResult(bool Succeeded, string Output, DatabaseIdentity? Created = null);
 
 /// <summary>Runs sqlpackage as the settings say, and writes what it prints to the log.</summary>
-internal sealed class SqlPackage(SqlPackageSettings settings, TextWriter log)
+internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter log)
 {
     private const string VersionVariable = "DacVersion";
     private const string VersionVariableUse = $"$({VersionVariable})";
@@ -63,7 +64,7 @@ internal sealed class SqlPackage(SqlPackageSettings settings, TextWriter log)
         return exitCode is 0 && version is { }
             ? version
             : throw new SqlDeploymentException(
-                $"sqlpackage did not run as '{string.Join(' ', [settings.FileName, .. settings.Arguments])}' (exit code {exitCode}): {LastLines(output)}");
+                $"sqlpackage did not run as '{string.Join(' ', [settings.FileName, .. settings.Arguments])}' (exit code {exitCode}): {Explain(output)}");
     }
 
     /// <summary>
@@ -104,7 +105,7 @@ internal sealed class SqlPackage(SqlPackageSettings settings, TextWriter log)
         await log.WriteAsync(output.AsMemory(), cancellationToken).ConfigureAwait(false);
         if (exitCode is not 0)
         {
-            throw new SqlDeploymentException($"sqlpackage /Action:{action} failed (exit code {exitCode}): {LastLines(output)}");
+            throw new SqlDeploymentException($"sqlpackage /Action:{action} failed (exit code {exitCode}): {Explain(output)}");
         }
 
         foreach (var path in (string?[])[outputPath, deployReportPath])
@@ -160,8 +161,44 @@ internal sealed class SqlPackage(SqlPackageSettings settings, TextWriter log)
         }
     }
 
-    internal static string LastLines(string output) =>
-        string.Join(" / ", output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).TakeLast(5));
+    /// <summary>
+    /// Why sqlpackage failed, from what it printed. It prints the whole batch that failed after the error, so the last
+    /// lines can be no more than the end of a script. Its errors come first, so that a warning about data loss never
+    /// crowds them out.
+    /// </summary>
+    internal static string Explain(string output)
+    {
+        // The time comes from another stream, so it can be anywhere, even between an error and its script.
+        var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(line => !line.StartsWith("Time elapsed ", StringComparison.Ordinal))
+            .ToList();
+        // Each with the lines that follow it, because the text of an error can have several.
+        var messages = new List<string>();
+        var inMessage = false;
+        foreach (var line in lines)
+        {
+            if (MessageStart().IsMatch(line))
+            {
+                inMessage = !line.StartsWith("Error SQL72045:", StringComparison.Ordinal);
+                if (inMessage)
+                {
+                    messages.Add(line);
+                }
+            }
+            else if (inMessage)
+            {
+                messages[^1] += $" {line}";
+            }
+        }
+
+        var errors = messages.Where(message => ErrorStart().IsMatch(message)).ToList();
+        // Without one, such as when it cannot sign in, sqlpackage gives the reason last.
+        var chosen = errors.Count > 0
+            ? errors.Concat(messages.Where(message => message.StartsWith("Warning ", StringComparison.Ordinal))).Take(3)
+            : lines.TakeLast(5);
+        var explanation = string.Join(' ', chosen);
+        return explanation is [.., not ('.' or '!' or '?')] ? $"{explanation}." : explanation;
+    }
 
     // The arguments that carry a credential go in a response file only its owner can read, not on the command
     // line, where any process on the machine could read them.
@@ -243,4 +280,10 @@ internal sealed class SqlPackage(SqlPackageSettings settings, TextWriter log)
         var trailingBackslashes = argument[trimmed.Length..];
         return $"\"{trimmed.Replace("\"", "\\\"\"", StringComparison.Ordinal)}\"{trailingBackslashes}";
     }
+
+    [GeneratedRegex(@"^(?:\*\*\*|(?:Error|Warning) SQL\d+:|Msg \d+,)", RegexOptions.CultureInvariant)]
+    private static partial Regex MessageStart();
+
+    [GeneratedRegex(@"^(?:\*\*\* )?(?:Error SQL\d+:|Msg \d+,)", RegexOptions.CultureInvariant)]
+    private static partial Regex ErrorStart();
 }

@@ -222,7 +222,7 @@ internal sealed partial class UpgradeCheck(
                 if (NewConstraintRejectingSeed(result.Output) is not { } conflict || !_inserted.Contains(conflict.Table) ||
                     _reinstalls >= MaximumWithheld)
                 {
-                    throw new Refusal($"The DACPAC did not publish over the previous release: {ThrowawayDatabase.Explain(result.Output)}");
+                    throw new Refusal($"The DACPAC did not publish over the previous release: {SqlPackage.Explain(result.Output)}");
                 }
 
                 await log.WriteLineAsync(
@@ -309,7 +309,7 @@ internal sealed partial class UpgradeCheck(
             _candidate!.Path, publishProfile.Path, database, sqlPackage.Overrides(_candidate, allowDataLoss), Artifact(artifact, file), cancellationToken);
 
     private static string ExplainInstall(string text) =>
-        ThrowawayDatabase.Explain(text) + (text.Contains("Msg 12824", StringComparison.Ordinal)
+        SqlPackage.Explain(text) + (text.Contains("Msg 12824", StringComparison.Ordinal)
             ? $" The database is partially contained, which needs the server's '{ContainedAuthentication.Option}' option. Turn it on, or set upgradeCheck.enableContainedAuthentication in the settings."
             : "");
 
@@ -525,7 +525,7 @@ internal sealed partial class UpgradeCheck(
         var result = await PublishAsync("repeatPublish", RepeatLogFile, allowDataLoss: false, cancellationToken).ConfigureAwait(false);
         if (!result.Succeeded)
         {
-            throw new Refusal($"The DACPAC did not publish a second time: {ThrowawayDatabase.Explain(result.Output)}");
+            throw new Refusal($"The DACPAC did not publish a second time: {SqlPackage.Explain(result.Output)}");
         }
 
         var after = await DataDigest.ReadAsync(database, settings, cancellationToken).ConfigureAwait(false);
