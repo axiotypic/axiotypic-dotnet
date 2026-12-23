@@ -134,7 +134,8 @@ and its lag array. This follows the one-dimensional SciPy signal output shapes.
 Full lags run from 1 − m to n − 1. `Same` always keeps the length of the
 first argument, even if the second argument is longer. With an even-length
 kernel, one more sample is discarded on the right than on the left.
-Use the same mode for `Correlate` and `CorrelationLags`.
+Use the same mode for `Correlate` and `CorrelationLags`. For `Same` with an odd n
+and an even m, SciPy's `correlation_lags` labels each value one lag too high.
 
 ## Autocovariance and autocorrelation
 
@@ -173,10 +174,8 @@ By default the result includes all lags from zero to n − 1. A supplied
 Transforms and signal statistics require nonempty inputs. A NaN or infinity
 anywhere in an input makes the entire result NaN, consistently across algorithms.
 Frequency shifts only reorder elements. Very large results can overflow double
-precision even when all inputs are finite. To keep shifted impulses at the
-finite limit representable, the inverse recognizes the phase ramp produced by
-the forward transform. It checks every supplied bin before reconstructing the
-impulse directly. Other spectra remain subject to rounding and overflow.
+precision even when all inputs are finite. A signal with one nonzero sample at
+the finite limit still round-trips.
 
 Destination overloads write the result prefix and leave extra capacity untouched.
 Complex transforms and shifts allow exact in-place operation or separate buffers.

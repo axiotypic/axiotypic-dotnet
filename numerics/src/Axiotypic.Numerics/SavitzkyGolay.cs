@@ -117,7 +117,9 @@ public sealed class SavitzkyGolay
 
     /// <summary>Fits a filter with a positive window length and a nonnegative degree smaller than the window.</summary>
     /// <remarks>Spacing must be finite and positive. A derivative above the degree gives zero.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A parameter is outside its range.</exception>
     /// <exception cref="InvalidOperationException">The polynomial design is numerically rank deficient.</exception>
+    /// <exception cref="OverflowException">A coefficient is outside the finite range, or the design is too large.</exception>
     public static SavitzkyGolay Create(int windowLength, int polynomialOrder, int derivative = 0, double delta = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(windowLength);
@@ -133,6 +135,8 @@ public sealed class SavitzkyGolay
     }
 
     /// <summary>Returns dot-product coefficients at a zero-based, possibly fractional position in the window.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The position is outside the window.</exception>
+    /// <exception cref="OverflowException">A coefficient is outside the finite range.</exception>
     public double[] GetCoefficients(double position)
     {
         if (!double.IsFinite(position) || position < 0 || position > WindowLength - 1)
@@ -224,6 +228,9 @@ public sealed class SavitzkyGolay
         Create(windowLength, polynomialOrder, derivative, delta).Filter(values, mode, constantValue);
 
     /// <summary>Returns one result per finite input sample.</summary>
+    /// <exception cref="NumericsArgumentException">
+    /// A sample is not finite, or a signal with interpolated ends is shorter than the window.
+    /// </exception>
     public double[] Filter(ReadOnlySpan<double> values, SavitzkyGolayMode mode = SavitzkyGolayMode.Interpolate,
         double constantValue = 0)
     {
@@ -234,6 +241,10 @@ public sealed class SavitzkyGolay
 
     /// <summary>Writes one result per finite sample. The destination may start at the same address as the input.</summary>
     /// <remarks>Interpolated ends require at least one complete window. Other modes may extend shorter signals.</remarks>
+    /// <exception cref="NumericsArgumentException">
+    /// A sample is not finite, a signal with interpolated ends is shorter than the window, or the destination is too
+    /// short or overlaps at an offset.
+    /// </exception>
     public void Filter(ReadOnlySpan<double> values, Span<double> destination,
         SavitzkyGolayMode mode = SavitzkyGolayMode.Interpolate, double constantValue = 0)
     {
