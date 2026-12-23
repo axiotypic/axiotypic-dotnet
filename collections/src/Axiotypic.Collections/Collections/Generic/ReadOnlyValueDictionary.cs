@@ -12,7 +12,9 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// Equality and hashing use default key and value equality, independently of the lookup comparer and iteration order.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
-/// <see cref="IDictionary{TKey,TValue}"/> is implemented explicitly to support deserialization.
+/// <see cref="IDictionary{TKey,TValue}"/> is implemented explicitly to support deserialization. Its <c>Add</c>,
+/// <c>Clear</c> and indexer can change the dictionary, and so can the <c>TryAdd</c> extension method, which needs no
+/// cast. Its <c>Remove</c> throws <see cref="NotSupportedException"/>.
 /// </remarks>
 [SuppressMessage("Design", "CA1033:Interface methods should be callable by child types", Justification = "Required")]
 public class ReadOnlyValueDictionary<TKey, TValue>
@@ -222,14 +224,12 @@ public class ReadOnlyValueDictionary<TKey, TValue>
 
     bool IDictionary<TKey, TValue>.Remove(TKey key)
     {
-        EnsureMutable();
-        return _inner.Remove(key);
+        throw new NotSupportedException("Cannot remove entries from a read-only dictionary.");
     }
 
     bool ICollection<KeyValuePair<TKey, TValue>>.Remove(KeyValuePair<TKey, TValue> item)
     {
-        EnsureMutable();
-        return ((ICollection<KeyValuePair<TKey, TValue>>)_inner).Remove(item);
+        throw new NotSupportedException("Cannot remove entries from a read-only dictionary.");
     }
 
     private static ReadOnlyValueDictionary<TKey, TValue> Copy(IEnumerable<KeyValuePair<TKey, TValue>> value)
