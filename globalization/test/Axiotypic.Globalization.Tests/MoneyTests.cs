@@ -55,6 +55,38 @@ public class MoneyTests
         Assert.Equal(CurrencyCode.UsDollar, m.CurrencyCode);
     }
 
+    public static TheoryData<decimal, byte, decimal> MidpointCases => new()
+    {
+        { 2.5m, 0, 3m },
+        { -2.5m, 0, -3m },
+        { 3.5m, 0, 4m },
+        { 1.005m, 2, 1.01m },
+        { -1.005m, 2, -1.01m },
+        { 1.0049m, 2, 1.00m },
+        { 0.00005m, 4, 0.0001m },
+    };
+
+    [Theory]
+    [MemberData(nameof(MidpointCases))]
+    public void Rounding_WithNoMode_TakesMidpointsAwayFromZero(decimal amount, byte decimals, decimal expected)
+    {
+        var money = Money.UsDollar(amount);
+
+        Assert.Equal(new Money(expected), new Money(amount, decimals));
+        Assert.Equal(Money.UsDollar(expected), new Money(amount, CurrencyCode.UsDollar, decimals));
+        Assert.Equal(Money.UsDollar(expected), Money.Round(money, decimals));
+        Assert.Equal(
+            "USD " + expected.ToString($"F{decimals}", CultureInfo.InvariantCulture),
+            money.ToString($"F{decimals}", CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [MemberData(nameof(RoundingModeCases))]
+    public void Round_WithAMode_UsesIt(decimal amount, byte decimals, MidpointRounding mode, decimal expected)
+    {
+        Assert.Equal(Money.UsDollar(expected), Money.Round(Money.UsDollar(amount), decimals, mode));
+    }
+
     // Sum reads arrays and lists directly and enumerates the rest, so each case runs through all three.
     private static IEnumerable<Money>[] AsEachKindOfCollection(params Money[] values)
     {

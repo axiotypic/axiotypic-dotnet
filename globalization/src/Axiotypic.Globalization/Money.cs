@@ -14,7 +14,8 @@ namespace Axiotypic.Globalization;
 /// <remarks>
 /// <para>
 /// The amount is a <see cref="decimal"/>, which holds 28 or 29 significant digits. Arithmetic and parsing round to that
-/// if they must. Only the members that say so round further.
+/// if they must. Only the members that say so round further, and they take midpoints away from zero, so 2.5 becomes 3,
+/// unless you give them another mode.
 /// </para>
 /// <para>
 /// <see cref="Zero"/> has the ISO 4217 code for no currency, XXX. The default value has no code at all, so the two are
@@ -63,7 +64,7 @@ public readonly struct Money
     }
 
     /// <summary>
-    /// Initializes an amount with no currency, rounded to a number of decimal places, with midpoints to the even digit.
+    /// Initializes an amount with no currency, rounded to a number of decimal places, with midpoints away from zero.
     /// </summary>
     public Money(decimal amount, byte decimals) : this(amount, CurrencyCode.NoCurrency, decimals)
     {
@@ -83,12 +84,11 @@ public readonly struct Money
     }
 
     /// <summary>
-    /// Initializes an amount in a currency, rounded to a number of decimal places, with midpoints to the even digit.
+    /// Initializes an amount in a currency, rounded to a number of decimal places, with midpoints away from zero.
     /// </summary>
     public Money(decimal amount, CurrencyCode currencyCode, byte decimals)
+        : this(amount, currencyCode, decimals, MidpointRounding.AwayFromZero)
     {
-        Amount = Math.Round(amount, decimals);
-        CurrencyCode = currencyCode;
     }
 
     /// <summary>Initializes an amount in a currency, rounded to a number of decimal places.</summary>
@@ -298,8 +298,7 @@ public readonly struct Money
     }
 
     /// <summary>
-    /// Rounds an amount to a number of decimal places, with midpoints to the even digit.
-    /// <see cref="RoundToCurrencyPrecision()"/> rounds them away from zero.
+    /// Rounds an amount to a number of decimal places, with midpoints away from zero.
     /// </summary>
     public static Money Round(in Money value, byte decimals)
     {

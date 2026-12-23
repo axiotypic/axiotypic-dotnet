@@ -76,8 +76,8 @@ Console.WriteLine(JsonSerializer.Serialize(price));                // {"amount":
 ```
 
 - **Rounding.** An amount is a `decimal`, which holds 28 or 29 significant digits. `RoundToCurrencyPrecision` rounds it
-  to the currency's minor unit, with midpoints away from zero unless you name another mode. `Round` and the constructors
-  that take a number of decimals round midpoints to the even digit, as `Math.Round` does, unless you name another mode.
+  to the currency's minor unit. `Round` and the constructors that take a number of decimals round it to that number. All
+  of them take midpoints away from zero, so 2.5 becomes 3, unless you name another mode. `Math.Round` gives 2.
 - **Text.** The default format and `C` round to the minor unit, or to two decimals if the currency has none. To store or
   exchange an amount as text, use `G` with the invariant culture, which keeps every digit. `N`, `F` and custom formats
   also work.
