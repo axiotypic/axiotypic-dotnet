@@ -6,6 +6,8 @@
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <InternalsVisibleTo Include="Axiotypic.Bayesian" />
+    <InternalsVisibleTo Include="Axiotypic.Learning.Benchmarks" />
     <InternalsVisibleTo Include="Axiotypic.Learning.GaussianProcesses" />
+    <InternalsVisibleTo Include="Axiotypic.Numerics.GaussianProcesses.Tests" />
   </ItemGroup>
 </Project>

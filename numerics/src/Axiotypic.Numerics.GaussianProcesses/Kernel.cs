@@ -35,7 +35,7 @@ public abstract class Kernel
     /// Returns the coefficients when the kernel has the form
     /// linearVariance × dot(x, y) + constantVariance.
     /// </summary>
-    public virtual bool TryGetAffineParameters(out double linearVariance, out double constantVariance)
+    internal virtual bool TryGetAffineParameters(out double linearVariance, out double constantVariance)
     {
         linearVariance = constantVariance = 0;
         return false;
@@ -116,7 +116,7 @@ public abstract class Kernel
     /// </remarks>
     /// <exception cref="OverflowException">An entry in the requested matrix or product
     /// exceeds the range of double precision, even if the other output is finite.</exception>
-    public void CrossAndMultiply(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y,
+    internal void CrossAndMultiply(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y,
         ScaledLinearSolution weights, Span<double> destination, Span<double> product)
     {
         ArgumentNullException.ThrowIfNull(weights);
@@ -336,7 +336,7 @@ public abstract class Kernel
     /// products, kernel sums and projection products are accumulated together before rounding.
     /// The projections must be finite and of equal length. This operation can allocate.
     /// </remarks>
-    public double CovarianceResidual(in ReadOnlyTensorSpan<double> features, int firstRow, int secondRow,
+    internal double CovarianceResidual(in ReadOnlyTensorSpan<double> features, int firstRow, int secondRow,
         ReadOnlySpan<double> firstProjection, ReadOnlySpan<double> secondProjection)
     {
         var rows = RowCount(features, nameof(features));

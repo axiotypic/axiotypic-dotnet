@@ -5,9 +5,7 @@ Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel.Matern52 = 2 -> Axiot
 Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel.SquaredExponential = 0 -> Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel
 Axiotypic.Numerics.GaussianProcesses.Kernel
 Axiotypic.Numerics.GaussianProcesses.Kernel.Add(Axiotypic.Numerics.GaussianProcesses.Kernel! other) -> Axiotypic.Numerics.GaussianProcesses.Kernel!
-Axiotypic.Numerics.GaussianProcesses.Kernel.CovarianceResidual(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, int firstRow, int secondRow, System.ReadOnlySpan<double> firstProjection, System.ReadOnlySpan<double> secondProjection) -> double
 Axiotypic.Numerics.GaussianProcesses.Kernel.Cross(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> x, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> y, System.Span<double> destination) -> void
-Axiotypic.Numerics.GaussianProcesses.Kernel.CrossAndMultiply(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> x, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> y, Axiotypic.Numerics.ScaledLinearSolution! weights, System.Span<double> destination, System.Span<double> product) -> void
 Axiotypic.Numerics.GaussianProcesses.Kernel.Diagonal(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
 Axiotypic.Numerics.GaussianProcesses.Kernel.Symmetric(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
 Axiotypic.Numerics.GaussianProcesses.Kernels
@@ -25,4 +23,3 @@ static Axiotypic.Numerics.GaussianProcesses.Kernels.Constant(double variance) ->
 static Axiotypic.Numerics.GaussianProcesses.Kernels.Linear(double variance) -> Axiotypic.Numerics.GaussianProcesses.Kernel!
 static Axiotypic.Numerics.GaussianProcesses.Kernels.SquaredExponential(double variance, double lengthScale) -> Axiotypic.Numerics.GaussianProcesses.Kernel!
 static Axiotypic.Numerics.GaussianProcesses.Kernels.Sum(Axiotypic.Numerics.GaussianProcesses.Kernel! left, Axiotypic.Numerics.GaussianProcesses.Kernel! right) -> Axiotypic.Numerics.GaussianProcesses.Kernel!
-virtual Axiotypic.Numerics.GaussianProcesses.Kernel.TryGetAffineParameters(out double linearVariance, out double constantVariance) -> bool
