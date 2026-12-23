@@ -145,6 +145,66 @@ public sealed class CommandLineRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_command_that_ends_just_after_its_time_never_gives_a_code_that_nobody_chose()
+    {
+        for (var i = 0; i < 2000; i++)
+        {
+            var isRunning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var end = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var copy = new Command("copy");
+            copy.SetAction((_, _) =>
+            {
+                isRunning.SetResult();
+                return end.Task;
+            });
+            using var cancellation = new CancellationTokenSource();
+            var run = Tool(TimeSpan.Zero, copy).RunAsync(["copy"], TextWriter.Null, TextWriter.Null, cancellation.Token);
+            await isRunning.Task;
+
+#pragma warning disable CA1849 // CancelAsync would give the run time to end before the next line.
+            cancellation.Cancel();
+#pragma warning restore CA1849
+            end.SetResult(3);
+
+            var exitCode = await run;
+            Assert.True(exitCode is 3 or 75, $"Run {i} gave {exitCode}.");
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_command_does_not_start_after_a_cancellation_of_the_option_before_it(bool endsInTime)
+    {
+        var ran = false;
+        var isRunning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var end = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var option = new FirstAction((_, _) =>
+        {
+            isRunning.SetResult();
+            return end.Task;
+        });
+        var copy = new Command("copy") { new Option<bool>("--log") { Action = option } };
+        copy.SetAction(_ => ran = true);
+        using var cancellation = new CancellationTokenSource();
+        var run = Tool(endsInTime ? s_timeout : TimeSpan.FromMilliseconds(100), copy).RunAsync(["copy", "--log"], _output, _error, cancellation.Token);
+        await isRunning.Task;
+        await cancellation.CancelAsync();
+        if (endsInTime)
+        {
+            end.SetResult(0);
+        }
+
+        Assert.Equal(75, await run.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+
+        AssertWrote("", endsInTime ? "Canceled." : "Canceled before the command had ended.");
+        end.TrySetResult(0);
+        // Long enough for a command that would still start.
+        await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
+        Assert.False(ran);
+    }
+
+    [Fact]
     public async Task A_failure_after_a_cancellation_is_a_failure()
     {
         var copy = new Command("copy");
@@ -192,7 +252,7 @@ public sealed class CommandLineRunnerTests : IDisposable
     public async Task An_option_that_runs_before_the_command_leaves_the_code_to_the_command()
     {
         using var cancellation = new CancellationTokenSource();
-        var copy = new Command("copy") { new Option<bool>("--log") { Action = new FirstAction() } };
+        var copy = new Command("copy") { new Option<bool>("--log") { Action = new FirstAction(WriteAsync) } };
         copy.SetAction(_ =>
         {
             cancellation.Cancel();
@@ -202,6 +262,12 @@ public sealed class CommandLineRunnerTests : IDisposable
         Assert.Equal(3, await Tool(copy).RunAsync(["copy", "--log"], _output, _error, cancellation.Token));
 
         AssertWrote("Started the log.");
+
+        static async Task<int> WriteAsync(ParseResult parsed, CancellationToken cancellationToken)
+        {
+            await parsed.InvocationConfiguration.Output.WriteLineAsync("Started the log.", cancellationToken).ConfigureAwait(false);
+            return 0;
+        }
     }
 
     [Theory]
@@ -352,15 +418,12 @@ public sealed class CommandLineRunnerTests : IDisposable
         Assert.Equal(errors, _error.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
     }
 
-    private sealed class FirstAction : AsynchronousCommandLineAction
+    /// <summary>An option's action that runs before the command.</summary>
+    private sealed class FirstAction(Func<ParseResult, CancellationToken, Task<int>> run) : AsynchronousCommandLineAction
     {
         public override bool Terminating => false;
 
-        public override async Task<int> InvokeAsync(ParseResult parseResult, CancellationToken cancellationToken = default)
-        {
-            await parseResult.InvocationConfiguration.Output.WriteLineAsync("Started the log.", cancellationToken).ConfigureAwait(false);
-            return 0;
-        }
+        public override Task<int> InvokeAsync(ParseResult parseResult, CancellationToken cancellationToken = default) => run(parseResult, cancellationToken);
     }
 
     private sealed class CopyCanceledException(string message) : OperationCanceledException(message);

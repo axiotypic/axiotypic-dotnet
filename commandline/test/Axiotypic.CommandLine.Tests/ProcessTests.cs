@@ -29,11 +29,27 @@ public sealed class ProcessTests
     public async Task A_command_that_ends_in_time_after_a_signal_keeps_its_code(PosixSignal signal) =>
         Assert.Equal((3, "finished", ""), await RunAsync("finish", signal));
 
+    // The first waits, the second blocks its thread, and the third also blocks the thread that cancels it.
     [Theory]
-    [InlineData(PosixSignal.SIGINT)]
-    [InlineData(PosixSignal.SIGTERM)]
-    public async Task A_command_that_does_not_end_in_time_gives_the_code_for_a_cancellation(PosixSignal signal) =>
-        Assert.Equal((75, "", "Canceled before the command had ended."), await RunAsync("hang", signal));
+    [InlineData("hang", PosixSignal.SIGINT)]
+    [InlineData("hang", PosixSignal.SIGTERM)]
+    [InlineData("stall", PosixSignal.SIGINT)]
+    [InlineData("stall", PosixSignal.SIGTERM)]
+    [InlineData("callback", PosixSignal.SIGINT)]
+    [InlineData("callback", PosixSignal.SIGTERM)]
+    public async Task A_command_that_does_not_end_in_time_gives_the_code_for_a_cancellation(string command, PosixSignal signal) =>
+        Assert.Equal((75, "", "Canceled before the command had ended."), await RunAsync(command, signal));
+
+    // System.CommandLine handles signals only while the command itself runs.
+    [Fact]
+    public async Task A_signal_while_an_option_runs_before_the_command_ends_the_process()
+    {
+        var (exitCode, output, error) = await RunAsync("before", "--log");
+
+        Assert.Equal(("", ""), (output, error));
+        Assert.NotEqual(0, exitCode);
+        Assert.NotEqual(75, exitCode);
+    }
 
     // The process may go on for long after that, so it needs its signals back.
     [Theory]

@@ -16,9 +16,9 @@ internal sealed class RunConfiguration : InvocationConfiguration
 
     /// <summary>
     /// Ends when System.CommandLine has a task to wait for. If a signal came before that, a second one would end the
-    /// process.
+    /// process. The action then starts on another thread, because it can block, and the run has to go on.
     /// </summary>
-    public TaskCompletionSource HasTask { get; } = new();
+    public TaskCompletionSource HasTask { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>The token that the command got. A signal cancels it, and so does the caller's.</summary>
     public CancellationToken Token { get; set; }
@@ -26,8 +26,12 @@ internal sealed class RunConfiguration : InvocationConfiguration
     /// <summary>The command, unless its action is synchronous.</summary>
     public Task<int>? Command { get; set; }
 
-    /// <summary>Ends when the command has ended, or has had its time after a cancellation.</summary>
-    public TaskCompletionSource IsOver { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>
+    /// Ends when the command has ended, which gives <see langword="true"/>, or when it or an option before it has had its
+    /// time after a cancellation, which gives <see langword="false"/>. Nothing else may decide that, because the action can
+    /// still end at any moment.
+    /// </summary>
+    public TaskCompletionSource<bool> IsOver { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>Whether a signal canceled the command, and not the caller.</summary>
     public bool HasSignal { get; set; }

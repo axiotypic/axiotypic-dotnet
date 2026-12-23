@@ -134,13 +134,17 @@ for example because its work was already done. Another Ctrl+C does not end it so
 Only an asynchronous action gets a token. A signal ends the tool at once while a synchronous action runs, and the shell
 then sees the signal's exit code. Give a command that can take a while an asynchronous action.
 
+The same happens while an option's action runs before the command, even an asynchronous one, because System.CommandLine
+handles signals only while the command itself runs. Keep such an action short.
+
 After a signal, let the tool end when the run does. The run goes on handling signals, so that another one cannot change
 the exit code. A tool that reads and runs one command line after another cannot go on after Ctrl+C.
 
 An `OperationCanceledException` counts as a cancellation only if the user canceled the command. Otherwise something else
 gave up, such as an `HttpClient` whose request took too long. That is a failure.
 
-`RunAsync` also takes a token. Canceling it does what Ctrl+C does, so a test can check how a command stops.
+`RunAsync` also takes a token. Canceling it does what Ctrl+C does, so a test can check how a command stops. It also cancels
+an option's asynchronous action that runs before the command, and the command then does not start.
 
 ## Arguments that start with @
 

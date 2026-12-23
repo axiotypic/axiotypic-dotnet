@@ -46,6 +46,28 @@ block.SetAction(async (parsed, cancellationToken) =>
     return 3;
 });
 
+var stall = new Command("stall", "Never reaches its first await.") { signal };
+stall.SetAction((parsed, _) =>
+{
+    Signals.Raise(parsed.GetValue(signal));
+    Block();
+    return Task.CompletedTask;
+});
+
+var callback = new Command("callback", "Never ends, and neither does what it does when it is canceled.") { signal };
+callback.SetAction(async (parsed, cancellationToken) =>
+{
+    await using var registration = cancellationToken.Register(Block).ConfigureAwait(false);
+    Signals.Raise(parsed.GetValue(signal));
+    await Task.Delay(Timeout.InfiniteTimeSpan, CancellationToken.None).ConfigureAwait(false);
+});
+
+var before = new Command("before", "Has an option that gets the signal before the command starts.")
+{
+    new Option<bool>("--log") { Action = new StoppingAction(isTerminating: false) },
+};
+before.SetAction((parsed, cancellationToken) => parsed.InvocationConfiguration.Output.WriteLineAsync("started".AsMemory(), cancellationToken));
+
 using var caller = new CancellationTokenSource();
 var wait = new Command("wait", "Is canceled by the program that runs it, and not by a signal.") { signal };
 wait.SetAction(async (_, cancellationToken) =>
@@ -68,20 +90,21 @@ lines.SetAction(async (parsed, cancellationToken) =>
 
 var root = new RootCommand("Ends in many ways.")
 {
-    stop, finish, hang, block, wait, lines, new Option<bool>("--stop") { Action = new StoppingAction() },
+    stop, finish, hang, stall, callback, block, before, wait, lines,
+    new Option<bool>("--stop") { Action = new StoppingAction(isTerminating: true) },
 };
-root.Add(new Directive("stop") { Action = new StoppingAction() });
+root.Add(new Directive("stop") { Action = new StoppingAction(isTerminating: true) });
 
 var exitCode = await new CommandLineRunner(root)
 {
     ParseErrorExitCode = 64,
     FailureExitCode = 70,
     CancellationExitCode = 75,
-    CancellationTimeout = args is ["hang", ..] ? TimeSpan.FromMilliseconds(300) : TimeSpan.FromSeconds(20),
+    CancellationTimeout = args is ["hang" or "stall" or "callback", ..] ? TimeSpan.FromMilliseconds(300) : TimeSpan.FromSeconds(20),
 }.RunAsync(args, Console.Out, Console.Error, caller.Token).ConfigureAwait(false);
 
 // One more signal, between the end of the run and the end of the process.
-if (args is ["finish" or "hang" or "wait", var last])
+if (args is ["finish" or "hang" or "stall" or "callback" or "wait", var last])
 {
     Signals.Raise(Enum.Parse<PosixSignal>(last));
     await Task.Delay(TimeSpan.FromMilliseconds(200)).ConfigureAwait(false);
@@ -89,9 +112,13 @@ if (args is ["finish" or "hang" or "wait", var last])
 
 return exitCode;
 
+static void Block() => Thread.Sleep(Timeout.Infinite);
+
 /// <summary>Ends as soon as it is canceled, as the command does.</summary>
-internal sealed class StoppingAction : AsynchronousCommandLineAction
+internal sealed class StoppingAction(bool isTerminating) : AsynchronousCommandLineAction
 {
+    public override bool Terminating => isTerminating;
+
     public override async Task<int> InvokeAsync(ParseResult parseResult, CancellationToken cancellationToken = default)
     {
         Signals.Raise(PosixSignal.SIGINT);

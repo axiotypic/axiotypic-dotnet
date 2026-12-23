@@ -13,7 +13,8 @@ namespace Axiotypic.CommandLine;
 /// </para>
 /// <para>
 /// Ctrl+C and a termination signal cancel the token of a command that has one. They end the process at once if the
-/// command's action is synchronous, because such an action gets no token.
+/// command's action is synchronous, because such an action gets no token, and while an option's action runs before the
+/// command, because System.CommandLine does not handle signals yet.
 /// </para>
 /// <para>
 /// After a signal the process has to end when the run does. The run goes on handling signals, so that another one cannot
@@ -116,7 +117,10 @@ public sealed class CommandLineRunner
     /// <param name="args">The arguments, as <c>Main</c> gets them.</param>
     /// <param name="output">Gets what the command writes as its output.</param>
     /// <param name="error">Gets the errors.</param>
-    /// <param name="cancellationToken">Cancels the command, as Ctrl+C does.</param>
+    /// <param name="cancellationToken">
+    /// Cancels the command, as Ctrl+C does. It also cancels an asynchronous action of an option that runs before the command,
+    /// and the command then does not start.
+    /// </param>
     /// <returns>The exit code.</returns>
     public async Task<int> RunAsync(IReadOnlyList<string> args, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
     {
@@ -154,16 +158,16 @@ public sealed class CommandLineRunner
             var invocation = parsed.InvokeAsync(run, cancellationToken);
             run.HasTask.SetResult();
             await Task.WhenAny(invocation, run.IsOver.Task).ConfigureAwait(false);
-            if (run.Command is not { } command)
+            if (run.Command is null && !run.IsOver.Task.IsCompleted)
             {
+                // The command is synchronous, or an option ended the run before it.
                 return await invocation.ConfigureAwait(false);
             }
 
             // System.CommandLine does not wait for the command if a signal came just as it started.
-            await run.IsOver.Task.ConfigureAwait(false);
-            if (command.IsCompleted)
+            if (await run.IsOver.Task.ConfigureAwait(false))
             {
-                return await (run.HasSignal ? command : invocation).ConfigureAwait(false);
+                return await (run.HasSignal ? run.Command! : invocation).ConfigureAwait(false);
             }
 
             await WriteErrorAsync(error, "Canceled before the command had ended.").ConfigureAwait(false);

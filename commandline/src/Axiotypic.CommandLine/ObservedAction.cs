@@ -58,30 +58,48 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
         }
 
         run.Token = cancellationToken;
+        var own = InvokeWhenReadyAsync(run, parseResult);
         if (!Terminating)
         {
-            // It runs before the command, and System.CommandLine handles no signals yet.
-            return action.InvokeAsync(parseResult, cancellationToken);
+            return HoldOptionAsync(run, own);
         }
 
-        run.Command = InvokeWhenReadyAsync(run, parseResult);
-        return HoldAsync(run, run.Command);
+        run.Command = own;
+        return HoldCommandAsync(run, own);
     }
 
     private async Task<int> InvokeWhenReadyAsync(RunConfiguration run, ParseResult parseResult)
     {
-        // It is ready already if an asynchronous option ran before the command. Yielding then still returns the task first.
+        // It is ready already if an asynchronous option ran before this. Yielding then still returns the task first.
         await run.HasTask.Task.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         return await action.InvokeAsync(parseResult, run.Token).ConfigureAwait(false);
     }
 
-    /// <summary>What System.CommandLine waits for. It handles signals until this ends.</summary>
-    private static async Task<int> HoldAsync(RunConfiguration run, Task<int> command)
+    /// <summary>
+    /// What System.CommandLine waits for before it goes on to the command. It handles no signals yet, so only the caller can
+    /// cancel this. The command must not start after that, and an exception stops it.
+    /// </summary>
+    private static async Task<int> HoldOptionAsync(RunConfiguration run, Task<int> option)
     {
-        await ((Task)command).WaitAsync(run.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        await WaitForCancellationAsync(option, run.Token).ConfigureAwait(false);
+        if (!await EndsInTimeAsync(option, run.CancellationTimeout).ConfigureAwait(false))
+        {
+            run.IsOver.SetResult(false);
+            throw new OperationCanceledException(run.Token);
+        }
+
+        var exitCode = await option.ConfigureAwait(false);
+        run.Token.ThrowIfCancellationRequested();
+        return exitCode;
+    }
+
+    /// <summary>What System.CommandLine waits for while the command runs. It handles signals until this ends.</summary>
+    private static async Task<int> HoldCommandAsync(RunConfiguration run, Task<int> command)
+    {
+        await WaitForCancellationAsync(command, run.Token).ConfigureAwait(false);
         run.HasSignal = run.Token.IsCancellationRequested && !run.CallerToken.IsCancellationRequested;
-        await ((Task)command).WaitAsync(run.CancellationTimeout, CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        run.IsOver.SetResult();
+        var endedInTime = await EndsInTimeAsync(command, run.CancellationTimeout).ConfigureAwait(false);
+        run.IsOver.SetResult(endedInTime);
         if (run.HasSignal)
         {
             // The process is about to end with the command's code. Another signal must not end it first with one of its own,
@@ -89,7 +107,28 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
             await Task.Delay(Timeout.InfiniteTimeSpan, CancellationToken.None).ConfigureAwait(false);
         }
 
-        return command.IsCompleted ? await command.ConfigureAwait(false) : 0;
+        // Nothing reads the 0. The run has its own code for a command that did not end in time.
+        return endedInTime ? await command.ConfigureAwait(false) : 0;
+    }
+
+    /// <summary>Waits until an action has ended or is canceled.</summary>
+    /// <remarks>
+    /// It waits for the token's handle, which is set before the token runs its callbacks. They run one after another, so a
+    /// callback here would wait for those of the action, and one of them can block.
+    /// </remarks>
+    private static async Task WaitForCancellationAsync(Task action, CancellationToken cancellationToken)
+    {
+        var isCanceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var wait = ThreadPool.RegisterWaitForSingleObject(
+            cancellationToken.WaitHandle, (_, _) => isCanceled.SetResult(), state: null, Timeout.Infinite, executeOnlyOnce: true);
+        await Task.WhenAny(action, isCanceled.Task).ConfigureAwait(false);
+        wait.Unregister(null);
+    }
+
+    private static async Task<bool> EndsInTimeAsync(Task action, TimeSpan timeout)
+    {
+        await action.WaitAsync(timeout, CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        return action.IsCompleted;
     }
 
     private static bool IsNew(CommandLineAction? action, [NotNullWhen(true)] out AsynchronousCommandLineAction? own)
