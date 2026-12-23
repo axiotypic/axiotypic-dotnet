@@ -173,7 +173,7 @@ public sealed class SavitzkyGolayTests
         var signal = Enumerable.Range(0, 200).Select(i => Math.Sin(i * Math.PI / 10)).ToArray();
         var output = new double[signal.Length];
         filter.Filter(signal, output);
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         filter.Filter(signal, output);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }

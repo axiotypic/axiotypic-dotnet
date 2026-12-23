@@ -60,6 +60,8 @@ public class ValueJsonTests
         Check((ByteValue)byte.MaxValue, "255", "256");
         Check((SByteValue)sbyte.MinValue, "-128", "-129");
         Check((Int16Value)short.MinValue, "-32768", "-32769");
+        Check((LimitedUInt16Value)ushort.MaxValue, "65535", "65536");
+        Check((LimitedInt32Value)int.MinValue, "-2147483648", "-2147483649");
         Check((UInt32Value)uint.MaxValue, "4294967295", "4294967296");
         Check((Int64Value)long.MinValue, "-9223372036854775808", "-9223372036854775809");
         Check((UInt64Value)ulong.MaxValue, "18446744073709551615", "18446744073709551616");
@@ -74,7 +76,8 @@ public class ValueJsonTests
             Assert.Equal(json, JsonSerializer.Serialize(value));
             Assert.Equal(value, JsonSerializer.Deserialize<T>(json));
             _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<T>(invalid));
-            _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<T>("7"));
+            var error = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<T>("7"));
+            Assert.Equal($"Invalid {typeof(T).Name} value.", error.Message);
         }
     }
 
@@ -177,6 +180,28 @@ internal readonly partial struct Int16Value : IEquatableValue<Int16Value, short>
     public static int MaxSerializedCharLength => 6;
 
     public static bool IsValidValue(short value)
+    {
+        return value != 7;
+    }
+}
+
+[EquatableValue(Json = ValueJson.Number)]
+internal readonly partial struct LimitedUInt16Value : IEquatableValue<LimitedUInt16Value, ushort>
+{
+    public static int MaxSerializedCharLength => 5;
+
+    public static bool IsValidValue(ushort value)
+    {
+        return value != 7;
+    }
+}
+
+[EquatableValue(Json = ValueJson.Number)]
+internal readonly partial struct LimitedInt32Value : IEquatableValue<LimitedInt32Value, int>
+{
+    public static int MaxSerializedCharLength => 11;
+
+    public static bool IsValidValue(int value)
     {
         return value != 7;
     }

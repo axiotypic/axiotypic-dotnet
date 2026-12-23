@@ -62,7 +62,7 @@ public sealed class RidgeQueryTests
         model.PredictInto(query, result);
         Assert.NotEqual(0, result[0]);
         data[0] = -0.0;
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         model.PredictInto(query, result);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.Equal(0, result[0]);

@@ -98,6 +98,79 @@ public sealed class OutcomeUnionGeneratorTests
         Assert.Equal(expected, diagnostic.Location.SourceTree!.GetText(Token).ToString(diagnostic.Location.SourceSpan));
     }
 
+    [Theory]
+    [InlineData("public partial union Choice(NotFoundOutcome) : IOutcomeUnion { public Outcome AsOutcome => (Outcome)Value!; }")]
+    [InlineData("public union Choice(NotFoundOutcome) : IOutcomeUnion { public Outcome AsOutcome => (Outcome)Value!; }")]
+    [InlineData("public partial union Choice(NotFoundOutcome) : IOutcomeUnion { Outcome IOutcomeUnion.AsOutcome => (Outcome)Value!; }")]
+    [InlineData("public union Choice(NotFoundOutcome) : IOutcomeUnion { Outcome IOutcomeUnion.AsOutcome => (Outcome)Value!; }")]
+    [InlineData("""
+        public partial union Choice(NotFoundOutcome) : IOutcomeUnion;
+        public partial union Choice { public Outcome AsOutcome => (Outcome)Value!; }
+        """)]
+    public void Adds_nothing_to_a_union_that_declares_AsOutcome(string declaration)
+    {
+        var (output, generator) = Compile("using Axiotypic.Outcomes; " + declaration);
+
+        Assert.Empty(generator.Diagnostics);
+        Assert.Empty(generator.GeneratedTrees);
+        Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Theory]
+    [InlineData("union", "OpenFailure", "public Outcome AsOutcome")]
+    [InlineData("partial union", "OpenFailure", "Outcome IOutcomeUnion.AsOutcome")]
+    [InlineData("partial union", "string", "public Outcome AsOutcome")]
+    [InlineData("union", "string", "Outcome IOutcomeUnion.AsOutcome")]
+    public void Checks_the_cases_of_a_union_that_declares_AsOutcome(string keywords, string invalid, string property)
+    {
+        var (_, generator) = Compile($$"""
+            using Axiotypic.Outcomes;
+            public record OpenFailure : UnsuccessfulOutcome;
+            public {{keywords}} Choice(NotFoundOutcome, {{invalid}}) : IOutcomeUnion { {{property}} => (Outcome)Value!; }
+            """);
+
+        Assert.Equal("AXOG0002", Assert.Single(generator.Diagnostics).Id);
+        Assert.Empty(generator.GeneratedTrees);
+    }
+
+    [Theory]
+    [InlineData("IA, IB", "Outcome IA.AsOutcome => (Outcome)Value!;", 1)]
+    [InlineData("IB, IA", "Outcome IA.AsOutcome => (Outcome)Value!;", 1)]
+    [InlineData("IA, IB", "Outcome IA.AsOutcome => (Outcome)Value!; Outcome IB.AsOutcome => (Outcome)Value!;", 0)]
+    public void Generates_AsOutcome_if_any_property_of_the_contract_needs_it(string bases, string members, int expected)
+    {
+        var (output, generator) = Compile($$"""
+            namespace Other
+            {
+                public abstract record Outcome;
+                public abstract record SuccessfulOutcome : Outcome;
+                public sealed record Done : SuccessfulOutcome;
+                public interface IA { Outcome AsOutcome { get; } }
+                public interface IB { Outcome AsOutcome { get; } }
+                public interface IContract : {{bases}} { }
+                public partial union Choice(Done) : IContract { {{members}} }
+            }
+            """, new Dictionary<string, string> { ["build_property.OutcomeUnionContract"] = "Other.IContract" });
+
+        Assert.Empty(generator.Diagnostics);
+        Assert.Equal(expected, generator.GeneratedTrees.Length);
+        Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void Generates_AsOutcome_beside_the_AsOutcome_of_another_interface()
+    {
+        var (output, generator) = Compile("""
+            using Axiotypic.Outcomes;
+            public interface IOther { string AsOutcome { get; } }
+            public partial union Choice(NotFoundOutcome) : IOutcomeUnion, IOther { string IOther.AsOutcome => ""; }
+            """);
+
+        Assert.Empty(generator.Diagnostics);
+        _ = Assert.Single(generator.GeneratedTrees);
+        Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
     [Fact]
     public void Duplicate_case_lists_do_not_break_other_unions()
     {
@@ -279,6 +352,30 @@ public sealed class OutcomeUnionGeneratorTests
         Assert.Empty(generator.Diagnostics);
         var generated = Assert.Single(generator.GeneratedTrees).GetText(Token).ToString();
         Assert.Contains("public global::Other.Outcome AsOutcome => this switch", generated, StringComparison.Ordinal);
+        Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Theory]
+    [InlineData("interface IOutcomeUnion { Outcome<string?> AsOutcome { get; } }", "IOutcomeUnion", "Other.IOutcomeUnion")]
+    [InlineData("interface IOutcomeUnion { Outcome<string?>? AsOutcome { get; } }", "IOutcomeUnion", "Other.IOutcomeUnion")]
+    [InlineData("interface IOutcomeUnion<T> { T AsOutcome { get; } }", "IOutcomeUnion<Outcome<string?>>", "Other.IOutcomeUnion`1")]
+    public void Keeps_the_nullability_of_type_arguments(string contract, string implemented, string metadataName)
+    {
+        var (output, generator) = Compile($$"""
+            namespace Other
+            {
+                public abstract record Outcome<T> { public abstract bool IsSuccess { get; } }
+                public abstract record SuccessfulOutcome : Outcome<string?> { public sealed override bool IsSuccess => true; }
+                public abstract record UnsuccessfulOutcome : Outcome<string?> { public sealed override bool IsSuccess => false; }
+                public {{contract}}
+                public sealed record Done : SuccessfulOutcome;
+                public partial union Choice(Done) : {{implemented}};
+            }
+            """, new Dictionary<string, string> { ["build_property.OutcomeUnionContract"] = metadataName });
+
+        Assert.Empty(generator.Diagnostics);
+        var generated = Assert.Single(generator.GeneratedTrees).GetText(Token).ToString();
+        Assert.Contains("public global::Other.Outcome<string?> AsOutcome => this switch", generated, StringComparison.Ordinal);
         Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
     }
 

@@ -122,7 +122,6 @@ public static class ValueCollectionExtensions
         where T : struct, INumber<T>
         where TValue : struct, IAddableValue<TValue, T>
         where TAccumulator : struct, INumber<TAccumulator>
-
     {
         if (source.TryGetSpan(out var span))
         {

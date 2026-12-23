@@ -132,7 +132,7 @@ public readonly record struct DateMonthOnly : ISpanFormattable, ISpanParsable<Da
     /// </summary>
     public static DateMonthOnly FromDateTime(DateTime date)
     {
-        return new(DateOnly.FromDateTime(date.Date));
+        return new(DateOnly.FromDateTime(date));
     }
 
     /// <summary>
