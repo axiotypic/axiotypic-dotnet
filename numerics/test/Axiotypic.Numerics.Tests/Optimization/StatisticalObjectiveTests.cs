@@ -138,6 +138,71 @@ public sealed class StatisticalObjectiveTests
         }
     }
 
+    [Theory]
+    [InlineData(1e-9, double.PositiveInfinity)]
+    [InlineData(1e-9, double.NaN)]
+    [InlineData(1e-13, double.PositiveInfinity)]
+    [InlineData(1e-13, double.NaN)]
+    [InlineData(1e-30, double.PositiveInfinity)]
+    [InlineData(1e-30, double.NaN)]
+    public void SearchFindsAMinimumMuchCloserThanTheFirstStep(double scale, double outside)
+    {
+        // The first step has unit length, so every trial leaves the domain until the step is near the scale.
+        var free = Lbfgs.Minimize(LogBarrier, [3 * scale]);
+        var bounded = LbfgsB.Minimize(LogBarrier, [3 * scale], [-1], [1]);
+        Assert.Equal(SolverStatus.Converged, free.Status);
+        Assert.Equal(SolverStatus.Converged, bounded.Status);
+        Assert.Equal(1, free.Point.Span[0] / scale, 1e-6);
+        Assert.Equal(1, bounded.Point.Span[0] / scale, 1e-6);
+
+        double LogBarrier(ReadOnlySpan<double> x, Span<double> gradient)
+        {
+            gradient[0] = 1 / scale - 1 / x[0];
+            return x[0] > 0 ? x[0] / scale - Math.Log(x[0] / scale) : outside;
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlainlySummedLogisticLossesConverge(bool bounded)
+    {
+        // Ten thousand terms added without compensation leave an error of many ulps in the loss.
+        const int rows = 10_000;
+        for (var seed = 1UL; seed <= 20; seed++)
+        {
+            var random = new Pcg64Dxsm(seed);
+            var x = new double[rows];
+            var y = new double[rows];
+            for (var i = 0; i < rows; i++)
+            {
+                x[i] = 4 * random.NextDouble() - 2;
+                y[i] = random.NextDouble() < 1 / (1 + Math.Exp(-0.3 - 0.8 * x[i])) ? 1 : 0;
+            }
+
+            var status = bounded
+                ? LbfgsB.Minimize(Loss, [0, 0], [-50, -50], [50, 50]).Status
+                : Lbfgs.Minimize(Loss, [0, 0]).Status;
+            Assert.Equal(SolverStatus.Converged, status);
+
+            double Loss(ReadOnlySpan<double> point, Span<double> gradient)
+            {
+                gradient.Clear();
+                var loss = 0.0;
+                for (var i = 0; i < rows; i++)
+                {
+                    var eta = point[0] + point[1] * x[i];
+                    loss += Math.Max(eta, 0) + Math.Log(1 + Math.Exp(-Math.Abs(eta))) - y[i] * eta;
+                    var residual = 1 / (1 + Math.Exp(-eta)) - y[i];
+                    gradient[0] += residual;
+                    gradient[1] += residual * x[i];
+                }
+
+                return loss;
+            }
+        }
+    }
+
     [Fact]
     public void ProfileLikelihoodAndScoreGiveTheSameGaussianScale()
     {

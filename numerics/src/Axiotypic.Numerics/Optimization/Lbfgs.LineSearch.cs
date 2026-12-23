@@ -57,7 +57,7 @@ public static partial class Lbfgs
                 // Near a minimum the predicted reduction may be smaller than the rounding
                 // error in summing a loss. Still require strong curvature and a clear
                 // gradient improvement before accepting such a step.
-                var roundoff = Math.ScaleB(Math.Abs(value), -50);
+                var roundoff = Math.ScaleB(Math.Abs(value), -46);
                 if (sufficient || (-slope * step <= roundoff &&
                     Math.Abs(trialValue - value) <= roundoff && Norm(trialGradient) <= 0.5 * norm))
                 {
@@ -109,16 +109,23 @@ public static partial class Lbfgs
     }
 
     // Fit a quadratic to the two values and the slope at low, where divisor restores the scale of the
-    // slope. A steep or infinite value at high puts every vertex next to low, so the bracket would shrink
-    // by only a tenth each time. Bisect instead when it has barely shrunk.
+    // slope. A steep value at high puts every vertex next to low, so the bracket would shrink by only a
+    // tenth each time. Bisect instead when it has barely shrunk. A value that is not finite gives no
+    // curvature. Bisect then too, unless no step has been accepted yet. The domain may then be far
+    // smaller than the step, so divide by ten.
     internal static double Interpolate(Sample low, Sample high, double divisor, ref double width)
     {
         var previous = width;
         var signed = high.Step - low.Step;
         width = Math.Abs(signed);
+        if (!double.IsFinite(high.Value))
+        {
+            return low.Step + signed * (low.Step == 0 ? 0.1 : 0.5);
+        }
+
         var linear = low.Slope * signed * divisor;
         var fraction = -0.5 * linear / (high.Value - low.Value - linear);
-        var bisect = width > 0.66 * previous || !double.IsFinite(high.Value) || !double.IsFinite(fraction);
+        var bisect = width > 0.66 * previous || !double.IsFinite(fraction);
         return low.Step + signed * (bisect ? 0.5 : Math.Clamp(fraction, 0.1, 0.9));
     }
 }

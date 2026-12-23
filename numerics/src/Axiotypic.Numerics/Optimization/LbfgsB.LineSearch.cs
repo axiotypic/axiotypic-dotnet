@@ -77,7 +77,7 @@ public static partial class LbfgsB
                 // Away from that endpoint require the strong Wolfe curvature test.
                 if (finite && (Math.Abs(trialSlope) <= -0.9 * slope || (step == limit && trialSlope < 0)))
                 {
-                    var roundoff = Math.ScaleB(Math.Abs(value), -50);
+                    var roundoff = Math.ScaleB(Math.Abs(value), -46);
                     if (sufficient || (-slope * step * divisor <= roundoff &&
                         Math.Abs(trialValue - value) <= roundoff && trialNorm <= 0.5 * norm))
                     {
