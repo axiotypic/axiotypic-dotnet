@@ -301,7 +301,7 @@ public sealed class LossTests
         }
 
         Run();
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         for (var i = 0; i < 100; i++)
         {
             Run();
