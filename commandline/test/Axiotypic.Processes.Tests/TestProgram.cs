@@ -84,5 +84,39 @@ internal sealed class TestDirectory : IDisposable
         return path;
     }
 
+    /// <summary>Waits until some programs have taken the step id-in here, and returns their numbers.</summary>
+    /// <remarks>
+    /// Each has closed its file by then. Windows deletes no file that is open, and it can close the files of a program that
+    /// was killed a little after .NET says that the program has ended.
+    /// </remarks>
+    public async Task<List<int>> WaitForIdsAsync(int count)
+    {
+        var watch = Stopwatch.StartNew();
+        while (true)
+        {
+            var files = Directory.GetFiles(FullName);
+            if (files.Length == count && files.All(IsClosed))
+            {
+                return [.. files.Select(file => int.Parse(Path.GetFileName(file), CultureInfo.InvariantCulture))];
+            }
+
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), "The programs did not start.");
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+    }
+
+    private static bool IsClosed(string file)
+    {
+        try
+        {
+            using var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
     public void Dispose() => _directory.Delete(recursive: true);
 }

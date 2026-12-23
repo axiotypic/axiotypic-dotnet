@@ -114,11 +114,8 @@ public sealed class ProcessOutputTests
         var result = await RunAsync(new ProcessCommand(steps.Program, steps.Arguments) { Input = new string('x', 4_000_000) });
 
         Assert.Equal(0, result.ExitCode);
-        Assert.True(SpinWait.SpinUntil(() => Directory.GetFiles(directory.FullName).Length is 1, TimeSpan.FromSeconds(20)));
-        using var left = Process.GetProcessById(int.Parse(Path.GetFileName(Assert.Single(Directory.GetFiles(directory.FullName))), System.Globalization.CultureInfo.InvariantCulture));
+        using var left = Process.GetProcessById(Assert.Single(await directory.WaitForIdsAsync(1)));
         left.Kill();
-        // Windows deletes no file that a program still has open.
-        await left.WaitForExitAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]

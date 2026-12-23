@@ -79,18 +79,13 @@ public sealed class ProcessEndingTests
         var step = $"id-in:{directory.FullName}";
 
         var run = s_runner.RunInTerminalAsync(TestProgram.Command(step, "start-and-wait", step, "wait"), cancellation.Token);
-        var watch = Stopwatch.StartNew();
-        while (Directory.GetFiles(directory.FullName).Length < 2)
-        {
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), "The programs did not start.");
-            await Task.Delay(20, TestContext.Current.CancellationToken);
-        }
+        var ids = await directory.WaitForIdsAsync(2);
 
         await cancellation.CancelAsync();
         var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => run.InTime());
 
         Assert.False(exception.Result.IsStopIncomplete);
-        await TestProgram.AssertEndedAsync(Directory.GetFiles(directory.FullName).Select(file => int.Parse(Path.GetFileName(file), CultureInfo.InvariantCulture)));
+        await TestProgram.AssertEndedAsync(ids);
     }
 
     [Fact]
