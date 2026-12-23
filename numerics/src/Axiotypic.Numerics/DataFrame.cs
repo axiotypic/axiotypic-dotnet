@@ -115,11 +115,17 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
             ArgumentNullException.ThrowIfNull(name);
             ArgumentNullException.ThrowIfNull(value);
 
-            if (value.Name != name && _columns.Any(column => ReferenceEquals(column, value)))
+            if (value.Name != name)
             {
-                throw new NumericsArgumentException(
-                    "The frame already holds this series under another name. Assign the result of WithName instead.",
-                    nameof(value));
+                foreach (var column in _columns.AsSpan())
+                {
+                    if (ReferenceEquals(column, value))
+                    {
+                        throw new NumericsArgumentException(
+                            "The frame already holds this series under another name. Assign the result of WithName instead.",
+                            nameof(value));
+                    }
+                }
             }
 
             var index = FindColumnIndex(name);
@@ -240,27 +246,15 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
 
     private string GetUniqueAutoColumnName(int preferredIndex)
     {
-        var next = preferredIndex;
-        while (true)
+        string candidate;
+        do
         {
-            var candidate = next.ToString(CultureInfo.InvariantCulture);
-            var exists = false;
-            for (var i = 0; i < _columns.Count; i++)
-            {
-                if (_columns[i].Name == candidate)
-                {
-                    exists = true;
-                    break;
-                }
-            }
-
-            if (!exists)
-            {
-                return candidate;
-            }
-
-            next++;
+            candidate = preferredIndex.ToString(CultureInfo.InvariantCulture);
+            preferredIndex++;
         }
+        while (FindColumnIndex(candidate) >= 0);
+
+        return candidate;
     }
 
     private void EnsureCompatibleColumnLength(Series candidate, int? replacingIndex = null)

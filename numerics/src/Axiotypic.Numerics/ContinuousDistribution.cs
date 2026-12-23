@@ -38,15 +38,7 @@ public abstract class ContinuousDistribution
     public double Sample(IRandomSource rng)
     {
         ArgumentNullException.ThrowIfNull(rng);
-        double probability;
-        do
-        {
-            // Zero is a possible uniform draw and can give an infinite lower quantile.
-            probability = rng.NextDouble();
-        }
-        while (probability == 0);
-
-        return Quantile(probability);
+        return Quantile(rng.NextOpenDouble());
     }
 
     /// <summary>Draws <paramref name="count"/> values in the same order as repeated scalar calls.</summary>

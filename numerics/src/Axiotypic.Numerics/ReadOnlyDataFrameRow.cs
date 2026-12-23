@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Axiotypic.Numerics;
 
@@ -72,7 +71,7 @@ public readonly record struct ReadOnlyDataFrameRow : IReadOnlyList<SeriesValue>
             {
                 if ((uint)_index >= (uint)_row.Count)
                 {
-                    ThrowEnumeratorInvalid();
+                    RowEnumeration.ThrowInvalid();
                 }
 
                 return _row[_index];
@@ -103,13 +102,6 @@ public readonly record struct ReadOnlyDataFrameRow : IReadOnlyList<SeriesValue>
         /// <summary>No-op.</summary>
         public readonly void Dispose()
         {
-        }
-
-        [DoesNotReturn]
-        private static void ThrowEnumeratorInvalid()
-        {
-            throw new InvalidOperationException(
-                "Enumeration has not started or has already finished.");
         }
     }
 }

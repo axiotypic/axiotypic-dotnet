@@ -17,6 +17,19 @@ public static partial class RandomSourceExtensions
         return (rng.NextUInt64() >> 11) * (1.0 / (1UL << 53));
     }
 
+    /// <summary>Returns a uniform value in (0, 1), whose logarithm and quantiles are finite, by redrawing zero.</summary>
+    internal static double NextOpenDouble(this IRandomSource rng)
+    {
+        double value;
+        do
+        {
+            value = rng.NextDouble();
+        }
+        while (value == 0);
+
+        return value;
+    }
+
     /// <summary>Returns a uniform value in [0, 1) using 24 random bits.</summary>
     public static float NextSingle(this IRandomSource rng)
     {

@@ -28,9 +28,6 @@ public static class ReadOnlyDataFrameExtensions
     public static ReadOnlySeries<T> GetRequiredNamedSeriesWithElementType<T>(this ReadOnlyDataFrame dataFrame, string name)
         where T : IEquatable<T>
     {
-        ArgumentNullException.ThrowIfNull(dataFrame);
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-
         return dataFrame.GetRequiredNamedSeries(name).CastToSeriesWithElementType<T>();
     }
 
@@ -54,8 +51,6 @@ public static class ReadOnlyDataFrameExtensions
         ResamplingMethod method = ResamplingMethod.Mean)
         where T : struct, INumber<T>, IEquatable<T>
     {
-        ArgumentNullException.ThrowIfNull(dataFrame);
-
         var dates = dataFrame.GetRequiredNamedSeriesWithElementType<DateTimeOffset>(dateSeriesName);
         var values = dataFrame.GetRequiredNamedSeriesWithElementType<T>(valueSeriesName);
 
