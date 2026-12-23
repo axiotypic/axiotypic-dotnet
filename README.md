@@ -77,6 +77,34 @@ dotnet test --solution Axiotypic.slnx
 
 To check one family, substitute its solution filter in both commands, for example `numerics/numerics.slnf`.
 
+### Run the fast tests while you work
+
+This builds a family without the code analyzers and runs only its fast tests:
+
+```shell
+dotnet test --solution numerics/numerics.slnf -p:RunAnalyzers=false --filter-not-trait "Tier=*"
+```
+
+Before you commit, run the two commands above. They include the analyzers, which report style errors and changes to the
+public API, and the tests that this leaves out.
+
+A test is fast unless it has one of these marks:
+
+| Mark | Meaning |
+| --- | --- |
+| `[Trait("Tier", "Slow")]` | Runs inside the test process, but takes more than about two seconds when the whole solution is tested |
+| `[Trait("Tier", "Functional")]` | Needs a server or starts another program |
+| `[Trait("Tier", "Acceptance")]` | Runs only on request, to decide whether a release is fit to ship |
+
+- **What to mark.** Mark a method, or a class when most of its tests qualify. Add up the cases of a theory. Do not mark
+  a test that is slow only when it runs first, because the next test would then pay for the same startup.
+- **Finding slow tests.** Add `--show-slowest-tests 20` to a test command.
+- **One group.** Use `--filter-trait "Tier=Functional"`. Acceptance tests also need `--explicit on`.
+- **CI.** Pull requests ignore the marks and run every test except the acceptance tests and those that need a SQL Server.
+  The full checks add the ones that need a SQL Server, and so does a pull request that changes the SQL deployment code.
+
+### Tests that need a SQL Server
+
 The deployment tests in `sql/` that need a SQL Server are skipped unless `AXIOTYPIC_SQL_TESTS_CONNECTION` holds a
 connection string. Use a local server and a login that may create databases. The tests also need `sqlpackage` on the
 path. They create databases whose names start with `axiotypic-sql-test-` and drop each one. The

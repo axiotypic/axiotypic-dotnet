@@ -179,6 +179,7 @@ public sealed class SavitzkyGolayTests
     }
 
     [Theory]
+    [Trait("Tier", "Slow")]
     [InlineData(3, 2, 2)]
     [InlineData(5, 1, 0)]
     [InlineData(5, 2, 0)]

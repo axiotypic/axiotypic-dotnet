@@ -96,6 +96,7 @@ public sealed class ModelComparisonTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void LeavingOutOneBinomialCountAgreesWithEachConjugateRefit()
     {
         var token = TestContext.Current.CancellationToken;
