@@ -129,7 +129,7 @@ for (var i = 0; i < args.Length; i++)
         // stopped at once.
         case "stop-with-no-files":
             // .NET needs files to load its parts and to start threads, and ends this program if there are none. So stop a run
-            // and start the threads of the pool while there still are.
+            // and start all threads of the pool while there still are.
             try
             {
                 await new ProcessRunner().RunAsync(new ProcessCommand("sleep", ["30"]) { Timeout = TimeSpan.FromMilliseconds(50) }).ConfigureAwait(false);
@@ -138,7 +138,7 @@ for (var i = 0; i < args.Length; i++)
             {
             }
 
-            await Task.WhenAll(Enumerable.Range(0, Environment.ProcessorCount).Select(_ => Task.Run(() => Thread.Sleep(50)))).ConfigureAwait(false);
+            await StartAllPoolThreadsAsync().ConfigureAwait(false);
             using (var cancellation = new CancellationTokenSource())
             {
                 List<FileStream> taken = [];
@@ -206,6 +206,22 @@ for (var i = 0; i < args.Length; i++)
 }
 
 return 0;
+
+// The pool starts another thread when it expects that to help, at any time. So set how many it can have, and have them all
+// run at once. None ends before it has had nothing to do for 20 seconds.
+static async Task StartAllPoolThreadsAsync()
+{
+    var count = Math.Max(Environment.ProcessorCount, 4);
+    ThreadPool.GetMinThreads(out _, out var minPorts);
+    ThreadPool.GetMaxThreads(out _, out var maxPorts);
+    if (!ThreadPool.SetMinThreads(count, minPorts) || !ThreadPool.SetMaxThreads(count, maxPorts))
+    {
+        throw new InvalidOperationException("The number of threads could not be set.");
+    }
+
+    using var all = new Barrier(count);
+    await Task.WhenAll(Enumerable.Range(0, count).Select(_ => Task.Run(() => all.SignalAndWait()))).ConfigureAwait(false);
+}
 
 // The programs that this one started and that are still running. Only Linux shows them as files.
 static List<Process> FindStarted() =>
