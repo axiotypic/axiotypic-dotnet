@@ -14,9 +14,10 @@ done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issue
 | Root finding, optimizers, differential equations | SciPy on a few standard problems | Published collections of hard problems |
 | Logistic and Poisson regression | R's `glm` on small synthetic examples | Real datasets |
 | Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, and closed-form balanced designs | Real datasets, and an engine other than `lme4`, which the other two packages use |
-| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data | Published posteriors |
+| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data, [two published posteriors](#what-the-posterior-check-does) | Published posteriors on real data for regression |
 
-The [reference values guide](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) lists every
+The [Numerics](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) and
+[Bayesian](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md) guides to reference values list every
 Python generator. The largest gaps are in the models, so the work starts there.
 
 ## Results of a trial
@@ -171,6 +172,26 @@ the combined standard error of both runs.
 
 **Done when** the six posteriors pass with fixed seeds, no divergences and thresholds chosen in advance.
 
+#### What the posterior check does
+
+[PublishedPosteriorTests](../bayesian/test/Axiotypic.Bayesian.Tests/PublishedPosteriorTests.cs) fits Eight Schools and
+`sblrc-blr` in every test run. The other four use data whose
+[terms are not clear](#data-behind-the-published-posteriors), so the repository does not hold them.
+
+- **Comparisons.** Eight Schools has ten parameters and the regression has six. Each has a mean and a mean square, which
+  makes 32 comparisons.
+- **Threshold.** The nominal chance that a correct sampler fails any of them is 0.001. An equal share for each, in two
+  tails, gives a threshold of 4.16 combined standard errors. The test calculates it from the number of comparisons in
+  the file, so it rises to 4.27 if the file holds all six posteriors.
+- **Chains.** Each fit has four chains of 20,000 draws after a warm-up of 1,000. The seed is the same in every run.
+- **Mixing.** A fit must have no divergences and no trajectory that reaches the depth limit. Each quantity needs an
+  R-hat of at most 1.01 and at least 8,000 effective draws. The reference has about 10,000.
+- **Step size.** The target acceptance is 0.99. At 0.95, which Stan used for Eight Schools, one of 30 trial runs had a
+  divergence.
+- **Power.** With 8,000 effective draws, the threshold is 0.06 posterior standard deviations. A second fit gives the
+  scale of Eight Schools a half-Cauchy prior of 2.5 instead of 5 and must fail. In trials, the check also caught an
+  omitted Jacobian for the residual scale of the regression.
+
 ### 3. The remaining NIST datasets
 
 | Group | Datasets | Certified values | Compare with |
@@ -251,7 +272,7 @@ This repository uses the MIT License, so settle the terms of each dataset before
 
 | Source | Terms found | What we do |
 | --- | --- | --- |
-| posteriordb | BSD 3-Clause for the repository. Some datasets can have other licenses. The entries above state none | Commit summaries and data with the notice, after checking each source |
+| posteriordb | BSD 3-Clause for the repository. Some datasets can have other licenses. The entries above state none | Commit summaries and data with the [notice](../bayesian/test/Axiotypic.Bayesian.Tests/THIRD-PARTY-NOTICES.txt), after [checking each source](#data-behind-the-published-posteriors) |
 | SuiteSparse matrices | CC BY 4.0 | Commit with attribution |
 | Random123 | BSD-style, three clauses | Commit the vectors with the notice |
 | NIST | No reuse statement on the pages checked | Continue the current practice of recording source URLs |
@@ -261,3 +282,22 @@ This repository uses the MIT License, so settle the terms of each dataset before
 publications and cite them, or have the scripts load the data from an installed R package and commit only the fitted
 results. The second option leaves the .NET tests without inputs, so this plan recommends the first. The
 [data issue](https://github.com/axiotypic/axiotypic-dotnet/issues/54) will record the answer.
+
+### Data behind the published posteriors
+
+posteriordb states no separate license for the data of these six. Two are safe to commit, because its own script
+simulates one and the other is eight published estimates. The
+[reference values guide](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#sources-and-licenses) gives
+their sources. posteriordb cites Gelman and Hill (2007) for the other four, and links three of them to the
+[Stan example models](https://github.com/stan-dev/example-models). That repository puts its models under the BSD license
+and does not mention data.
+
+| Dataset | Origin | Terms found |
+| --- | --- | --- |
+| `kidiq` | A [subsample](https://github.com/stan-dev/rstanarm/blob/master/R/doc-datasets.R) of the National Longitudinal Survey of Youth | The Bureau of Labor Statistics says that its [publications](https://www.bls.gov/opub/copyright-information.htm) are in the public domain. Nothing covers the subsample |
+| `radon_mn` | Home radon measurements in Minnesota, from [survey files](https://github.com/stan-dev/posteriordb/tree/91027f9cdd13b7e76283fec3f2898f59d4b83ec4/posterior_database/data/data-raw/radon) that posteriordb holds | None |
+| `wells_data` | A [survey](https://github.com/stan-dev/rstanarm/blob/master/R/doc-datasets.R) of households in Bangladesh | None |
+| `nes_logit_data` | The 1992 National Election Study | The study asks users to register and [accept terms](https://electionstudies.org/data-center/). We found no permission to redistribute |
+
+**Decision needed.** For each of the four, either accept the terms above, ask the owners for permission, or have a
+scheduled run download the data and commit none of it.
