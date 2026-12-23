@@ -181,6 +181,26 @@ public sealed class SeriesChangesTests
         Assert.All(x.RollingCorrelation(y, int.MaxValue).ToArray(), v => Assert.True(double.IsNaN(v)));
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    [InlineData(40)]
+    public void Rolling_EqualsTheStatisticOfEachWindow(int window)
+    {
+        double[] x = [.. Enumerable.Range(0, 40).Select(i => 100 + (10 * Math.Sin(i)))];
+        double[] y = [.. Enumerable.Range(0, 40).Select(i => i + (5 * Math.Cos(3 * i)))];
+
+        var variance = Series.Create(x).RollingVariance(window);
+        var correlation = Series.Create(x).RollingCorrelation(Series.Create(y), window);
+
+        for (var row = window - 1; row < x.Length; row++)
+        {
+            var rows = (row - window + 1)..(row + 1);
+            Assert.Equal(SpanPrimitives.Variance<double>(x.AsSpan(rows)), variance[row]);
+            Assert.Equal(SpanPrimitives.PearsonCorrelation<double>(x.AsSpan(rows), y.AsSpan(rows)), correlation[row]);
+        }
+    }
+
     [Fact]
     public void Rolling_AfterALargeValueLeaves_HasNoErrorLeft()
     {
