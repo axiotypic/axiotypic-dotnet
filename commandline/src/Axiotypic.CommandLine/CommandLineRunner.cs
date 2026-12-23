@@ -12,6 +12,9 @@ namespace Axiotypic.CommandLine;
 /// wrong, a failure and a cancellation. It writes the reason to standard error.
 /// </para>
 /// <para>
+/// Control characters in the reason are shown as escapes, because a message can quote data. Line breaks and tabs stay.
+/// </para>
+/// <para>
 /// Ctrl+C and a termination signal cancel the token of a command that has one. They end the process at once if the
 /// command's action is synchronous, because such an action gets no token, and while an option's action runs before the
 /// command, because System.CommandLine does not handle signals yet.
@@ -193,7 +196,7 @@ public sealed class CommandLineRunner
     {
         try
         {
-            await error.WriteLineAsync(message).ConfigureAwait(false);
+            await error.WriteLineAsync(DisplayText.Message(error.Encoding, message)).ConfigureAwait(false);
         }
         catch (IOException)
         {

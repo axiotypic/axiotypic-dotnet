@@ -3,6 +3,7 @@
 
 using System.CommandLine;
 using System.CommandLine.Invocation;
+using System.Text;
 
 namespace Axiotypic.CommandLine.Tests;
 
@@ -81,6 +82,86 @@ public sealed class CommandLineRunnerTests : IDisposable
         Assert.Equal(70, await RunAsync(Tool(Throwing(new InvalidOperationException("No such row."), isAsync)), "throw"));
 
         AssertWrote("", "test-tool failed: InvalidOperationException: No such row.");
+    }
+
+    [Theory]
+    [InlineData("The server said \u001B[2J\u0007 and \u202E.", @"The server said \u001B[2J\u0007 and \u202E.")]
+    [InlineData("50%\rdone\u2028next\u0085", @"50%\rdone\u2028next\u0085")]
+    [InlineData("Two lines:\n\tone\r\n\ttwo", "Two lines:\n\tone\r\n\ttwo")]
+    [InlineData("Ends with \r\r\n\r", "Ends with \\r\r\n\\r")]
+    [InlineData("←東京 é", "←東京 é")]
+    public async Task A_message_cannot_act_on_the_terminal_and_keeps_its_lines_and_tabs(string message, string expected)
+    {
+        Assert.Equal(70, await RunAsync(Tool(Throwing(new FormatException(message))), "throw"));
+        Assert.Equal(70, await RunAsync(Tool(Throwing(new InvalidOperationException(message))), "throw"));
+
+        Assert.Equal(
+            $"{expected}{Environment.NewLine}test-tool failed: InvalidOperationException: {expected}{Environment.NewLine}", _error.ToString());
+    }
+
+    [Fact]
+    public async Task The_message_of_a_cancellation_and_a_stack_trace_cannot_act_on_the_terminal()
+    {
+        var command = new Command("copy");
+        command.SetAction(async (_, cancellationToken) =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            throw new CopyCanceledException("Copied \u001B[31m.");
+        });
+
+        Assert.Equal(75, await CancelAsync(Tool(command), "copy"));
+        Assert.Equal(70, await RunAsync(Tool(Throwing(new InvalidOperationException("No \u001B[31m."))), "throw", "--trace"));
+
+        var errors = _error.ToString();
+        Assert.StartsWith(@"Copied \u001B[31m.", errors, StringComparison.Ordinal);
+        Assert.Contains(@"System.InvalidOperationException: No \u001B[31m.", errors, StringComparison.Ordinal);
+        Assert.Contains($"{Environment.NewLine}   at {typeof(CommandLineRunnerTests).FullName}.", errors, StringComparison.Ordinal);
+        Assert.DoesNotContain('\u001B', errors);
+    }
+
+    [Fact]
+    public async Task An_argument_that_an_error_quotes_cannot_act_on_the_terminal()
+    {
+        var format = new Option<string>("--format").AcceptOnlyFromAmong("text", "json");
+        var list = new Command("list") { format };
+        list.SetAction(_ => { });
+
+        Assert.Equal(64, await RunAsync(Tool(list), "list", "--format", "\u001B[2J"));
+
+        // System.CommandLine puts each value that it takes on a line of its own, after a tab.
+        Assert.Contains(@"\u001B[2J", _error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("\n\t'text'", _error.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain('\u001B', _error.ToString());
+    }
+
+    [Fact]
+    public async Task No_character_of_a_message_becomes_a_control_character_in_the_encoding_of_the_console()
+    {
+        var encoding = CodePagesEncodingProvider.Instance.GetEncoding(437)!;
+        using var bytes = new MemoryStream();
+        await using (var error = new StreamWriter(bytes, encoding) { NewLine = "\n" })
+        {
+            var runner = Tool(Throwing(new FormatException("a←[31mred♪over\n\té 東")));
+            Assert.Equal(70, await runner.RunAsync(["throw"], _output, error, TestContext.Current.CancellationToken));
+        }
+
+        Assert.Equal("a\\u2190[31mred\\u266Aover\n\té ?\n", encoding.GetString(bytes.ToArray()));
+    }
+
+    [Theory]
+    [InlineData(64, @"Unrecognized command or argument '\u00E9\uD83D\uDE00'.", "\u00E9\U0001F600")]
+    [InlineData(70, @"Bad \u00E9\uD83D\uDE00\uFFFD.", "throw")]
+    public async Task A_console_that_refuses_a_character_changes_neither_the_code_nor_the_rest_of_the_message(int code, string expected, string argument)
+    {
+        var strict = Encoding.GetEncoding("us-ascii", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+        using var bytes = new MemoryStream();
+        await using (var error = new StreamWriter(bytes, strict) { NewLine = "\n" })
+        {
+            var command = Throwing(new FormatException("Bad \u00E9\U0001F600\uD800."));
+            Assert.Equal(code, await Tool(command).RunAsync([argument], _output, error, TestContext.Current.CancellationToken));
+        }
+
+        Assert.Contains($"{expected}\n", strict.GetString(bytes.ToArray()), StringComparison.Ordinal);
     }
 
     [Fact]
