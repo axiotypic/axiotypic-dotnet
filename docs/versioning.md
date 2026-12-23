@@ -32,7 +32,7 @@ behave differently from its documentation. Examples include:
 - dropping a target framework, or moving a dependency to a new major version;
 - changing a stored or exchanged format, such as a Measurements catalog, so that existing data no longer reads.
 
-The [public API baselines](../README.md#public-api-baselines) show every API change in its pull request, which
+The [public API baselines](../CONTRIBUTING.md#public-api-baselines) show every API change in its pull request, which
 helps to tell a breaking change from an addition.
 
 [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) record the size of each change. `feat`
