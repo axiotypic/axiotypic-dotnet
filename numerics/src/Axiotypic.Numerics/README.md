@@ -167,7 +167,8 @@ between output and input elements before writing. Output can use padding between
 distances must be finite and nonnegative. Remove incomplete observations explicitly before
 clustering. Single and complete linkage use the minimum and maximum cross-cluster distance.
 Average gives equal weight to each observation, weighted gives equal weight to each child.
-Ward requires `Fit` with Euclidean distance. The nearest-neighbor chain takes quadratic time
+Ward requires `Fit` with Euclidean distance, and its merge distance is the square root of twice the increase in the
+within-cluster sum of squares. The nearest-neighbor chain takes quadratic time
 and stores n(n − 1)/2 distances plus linear workspace.
 
 `tree.Merges[i]` records the two child IDs, distance and observation count for node n + i.
@@ -665,8 +666,9 @@ At least three values are required. The p-value is exact for three values. Large
 approximation (AS R94). Above 5,000 observations the p-value can be unreliable. A constant sample gives NaN
 for both W and its probability because the sample has no spread.
 
-Both regression and Shapiro–Wilk calculate in `double`. A missing or infinite observation gives NaN for the
-estimated quantities. Remove unwanted observations before calling either method, keeping pairs together.
+`LinearRegression.Fit` and `ShapiroWilkTest.Normality` calculate in `double`. A missing or infinite observation gives
+NaN for the estimated quantities. `LeastSquares` and `MultipleLinearRegression` throw `NumericsArgumentException` for
+one. Remove unwanted observations before calling any of them, keeping pairs together.
 
 ## Resampling
 

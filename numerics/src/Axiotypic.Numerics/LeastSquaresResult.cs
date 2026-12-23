@@ -58,6 +58,8 @@ public class LeastSquaresResult
         ? Math.ScaleB(_norm.Value / Math.Sqrt(DegreesOfFreedom), _norm.Exponent) : double.NaN;
 
     /// <summary>Returns ‖other residuals − residuals‖ / ‖residuals‖ for two fits with aligned observations.</summary>
+    /// <remarks>The ratio is infinite when only this fit is exact, and NaN when both are.</remarks>
+    /// <exception cref="ArgumentException">The fits have different numbers of observations.</exception>
     public double RelativeResidualDifference(LeastSquaresResult other)
     {
         ArgumentNullException.ThrowIfNull(other);

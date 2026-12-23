@@ -89,6 +89,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     public double FProbability { get; }
 
     /// <summary>Tests a coefficient against zero. Index zero selects the intercept when fitted.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">There is no coefficient with this index.</exception>
     public TTestResult GetCoefficientTest(int index)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)Rank, nameof(index));
@@ -105,9 +106,12 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     }
 
     /// <summary>Predicts one response given one finite value per predictor, excluding any intercept.</summary>
+    /// <remarks>A prediction outside the range of a double is infinite.</remarks>
+    /// <exception cref="NumericsArgumentException">There is not one finite value per predictor.</exception>
     public double Predict(ReadOnlySpan<double> predictors) => _predictor.Predict(predictors);
 
     /// <summary>Evaluates a linear combination in fitted coordinates, including any intercept weight.</summary>
+    /// <exception cref="NumericsArgumentException">There is not one finite weight per coefficient.</exception>
     public double EstimateLinearCombination(ReadOnlySpan<double> weights)
     {
         if (weights.Length != Rank)
@@ -128,8 +132,11 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     /// Include the intercept weight when fitted. Both spans must have length Rank and may overlap.
     /// The dot product of two outputs is the estimated covariance of their linear combinations.
     /// Use the output norm for a standard error. Applying the weights in the QR coordinates avoids
-    /// cancellation when predictors have large common origins. Requires residual degrees of freedom.
+    /// cancellation when predictors have large common origins.
     /// </remarks>
+    /// <exception cref="NumericsArgumentException">There is not one finite weight and one destination element per
+    /// coefficient.</exception>
+    /// <exception cref="InvalidOperationException">The fit has no residual degrees of freedom.</exception>
     public void ApplyCovarianceFactor(ReadOnlySpan<double> weights, Span<double> destination)
     {
         if (weights.Length != Rank)

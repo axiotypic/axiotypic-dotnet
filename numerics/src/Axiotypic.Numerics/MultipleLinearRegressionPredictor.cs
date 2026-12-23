@@ -51,6 +51,8 @@ public sealed class MultipleLinearRegressionPredictor
     }
 
     /// <summary>Predicts one response given one finite value per predictor, excluding any intercept.</summary>
+    /// <remarks>A prediction outside the range of a double is infinite.</remarks>
+    /// <exception cref="NumericsArgumentException">There is not one finite value per predictor.</exception>
     public double Predict(ReadOnlySpan<double> predictors)
     {
         if (predictors.Length != Slopes.Length)

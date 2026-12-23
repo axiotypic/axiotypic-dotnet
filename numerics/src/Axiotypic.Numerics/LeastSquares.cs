@@ -48,6 +48,8 @@ public sealed class LeastSquares
     public int ColumnCount => _qr.ColumnCount;
 
     /// <summary>Copies and factors a nonempty, finite design in double precision.</summary>
+    /// <exception cref="NumericsArgumentException">The design does not have two dimensions, is empty, or has a value that
+    /// is not finite.</exception>
     /// <exception cref="InvalidOperationException">The design is wide or numerically rank deficient.</exception>
     public static LeastSquares Create<T>(in ReadOnlyTensorSpan<T> design) where T : struct, INumberBase<T>
         => CreateCore(design, includeIntercept: false, [], nameof(design));
@@ -137,6 +139,11 @@ public sealed class LeastSquares
     }
 
     /// <summary>Minimizes the Euclidean norm of response minus design times coefficients.</summary>
+    /// <remarks>A fitted value or residual outside the range of a double is infinite.</remarks>
+    /// <exception cref="NumericsArgumentException">The design does not have two dimensions, is empty, or has a value that
+    /// is not finite, or the response has the wrong length or a value that is not finite.</exception>
+    /// <exception cref="InvalidOperationException">The design is wide or numerically rank deficient.</exception>
+    /// <exception cref="OverflowException">A coefficient is outside the range of a double.</exception>
     public static LeastSquaresResult Solve<TX, TY>(in ReadOnlyTensorSpan<TX> design, ReadOnlySpan<TY> response)
         where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
         => CreateFor(design, response, includeIntercept: false).Solve(response);
@@ -155,6 +162,11 @@ public sealed class LeastSquares
     /// Computes a minimum-norm solution by SVD, including for wide or rank-deficient designs.
     /// The rank cutoff follows <see cref="SvdFactorization.GetRank"/>.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">The design does not have two dimensions, is empty, or has a value that
+    /// is not finite, or the response has the wrong length or a value that is not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The tolerance is negative or not finite.</exception>
+    /// <exception cref="OverflowException">A coefficient, fitted value or residual is outside the range of a
+    /// double.</exception>
     public static LeastSquaresResult SolveMinimumNorm<TX, TY>(in ReadOnlyTensorSpan<TX> design,
         ReadOnlySpan<TY> response, double? relativeTolerance = null)
         where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
@@ -200,6 +212,7 @@ public sealed class LeastSquares
     }
 
     /// <summary>Computes a minimum-norm solution with a rank-one response, including a strided view.</summary>
+    /// <inheritdoc cref="SolveMinimumNorm{TX, TY}(in ReadOnlyTensorSpan{TX}, ReadOnlySpan{TY}, double?)"/>
     public static LeastSquaresResult SolveMinimumNorm<TX, TY>(in ReadOnlyTensorSpan<TX> design,
         in ReadOnlyTensorSpan<TY> response, double? relativeTolerance = null)
         where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
@@ -209,10 +222,15 @@ public sealed class LeastSquares
     }
 
     /// <summary>Solves for another finite response using the stored factors.</summary>
+    /// <remarks>A fitted value or residual outside the range of a double is infinite.</remarks>
+    /// <exception cref="NumericsArgumentException">The response has the wrong length or a value that is not
+    /// finite.</exception>
+    /// <exception cref="OverflowException">A coefficient is outside the range of a double.</exception>
     public LeastSquaresResult Solve<T>(ReadOnlySpan<T> response) where T : struct, INumberBase<T>
         => new(SolveCore(response, regression: false));
 
     /// <summary>Solves for another rank-one response using the stored factors.</summary>
+    /// <inheritdoc cref="Solve{T}(ReadOnlySpan{T})"/>
     public LeastSquaresResult Solve<T>(in ReadOnlyTensorSpan<T> response) where T : struct, INumberBase<T>
     {
         using var sample = new TensorSample<T>(response);
