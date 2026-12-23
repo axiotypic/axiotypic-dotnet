@@ -63,7 +63,9 @@ public sealed class DifferentiationGraph
             throw new ArgumentException("Select at least one row.", nameof(indices));
         }
 
-        foreach (var row in indices)
+        // Check the copy that the graph keeps, in case another thread changes the caller's buffer.
+        var picked = indices.ToArray();
+        foreach (var row in picked)
         {
             if (row < 0 || row >= value.Rows)
             {
@@ -71,7 +73,7 @@ public sealed class DifferentiationGraph
             }
         }
 
-        return Append(Operation.GatherRows, indices.Length, value.Columns, value, indices: indices.ToArray());
+        return Append(Operation.GatherRows, indices.Length, value.Columns, value, indices: picked);
     }
 
     /// <summary>Freezes the current slots and the operations needed for one output in float or double precision.</summary>
