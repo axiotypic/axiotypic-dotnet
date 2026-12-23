@@ -20,7 +20,8 @@ follow-up change.
 
 An intended breaking change needs an entry in the project's `CompatibilitySuppressions.xml`. Rerun the failed
 `dotnet pack` with `-p:ApiCompatGenerateSuppressionFile=true` to write it, and check that it lists only the changes
-you meant. Delete these files when you advance the baseline, because the SDK rejects entries it no longer needs.
+you meant. Then add a comment that says why. The SDK drops comments each time it writes the file. Delete these files
+when you advance the baseline, because the SDK rejects entries it no longer needs.
 
 ## What the checks cover
 

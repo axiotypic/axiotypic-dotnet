@@ -13,10 +13,10 @@ Bitmaps and PNG follow in the next increment.
 
 1. Name the C# and F# reviewers for the Plot contracts. Every row in [decisions and owners](#decisions-and-owners)
    has an owner.
-2. Start four pieces of work side by side: the test fonts (T2), the unchanged shaping source (T3), the geometry
-   types (D1) and the typed columns (P1). None waits for another.
+2. Start three pieces of work side by side: the test fonts (T2), the unchanged shaping source (T3) and the typed
+   columns (P1). None waits for another.
 
-The empty families (C1), the contract review (C2) and the reader trial (T1) are merged.
+The empty families (C1), the contract review (C2), the reader trial (T1) and the geometry types (D1) are merged.
 
 ## What the trials showed
 

@@ -69,7 +69,8 @@ followed by one of two labels.
 
 1. Open a pull request titled `chore: release <version>`. In it, set `AxiotypicVersion` in `eng/Version.props`,
    and run `./eng/api/Set-ShippedApi.ps1` in PowerShell 7.4 or later to move every published library's API changes
-   to its shipped list. Merge it into `main`.
+   to its shipped list. Move any rules in the generators' `AnalyzerReleases.Unshipped.md` files to
+   `AnalyzerReleases.Shipped.md`, under a heading for the release. Merge it into `main`.
 2. Optionally, rehearse the release. In Actions, run **Publish** from `main`. The run makes every check, packs
    every package and compares them with the feed, but pushes nothing.
 3. Tag the merge commit `v<version>` and push the tag:
