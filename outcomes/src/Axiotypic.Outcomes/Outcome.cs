@@ -51,9 +51,10 @@ public abstract record Outcome : IHasNotifications
                 }
             }
 
-            field = snapshot;
+            // Converting an immutable array to the interface allocates, and an empty list of the interface does not.
+            field = snapshot.IsEmpty ? (IReadOnlyList<Notification>)[] : snapshot;
         }
-    } = ImmutableArray<Notification>.Empty;
+    } = [];
 
     /// <summary>
     /// Determines whether two outcomes are the same case, with the same identifier and equal notifications in the

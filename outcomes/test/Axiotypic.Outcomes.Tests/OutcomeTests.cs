@@ -44,6 +44,17 @@ public sealed partial class OutcomeTests
     }
 
     [Fact]
+    public void Outcomes_without_notifications_share_one_empty_list()
+    {
+        var empty = new NotFoundOutcome().Notifications;
+
+        Assert.Empty(empty);
+        Assert.Same(empty, new Found<int>(0).Notifications);
+        Assert.Same(empty, new ConflictOutcome { Notifications = [] }.Notifications);
+        Assert.Same(empty, new ConflictOutcome { Notifications = new List<Notification>() }.Notifications);
+    }
+
+    [Fact]
     public void Copies_enforce_the_notification_invariants()
     {
         var error = Notification.Error("TEST123002", "Invalid.") with { Field = "name" };
