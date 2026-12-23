@@ -85,6 +85,7 @@ public sealed class OdeSolution
     public ReadOnlySpan<double> FinalState => _final;
 
     /// <summary>Value at FinalTime for a scalar problem.</summary>
+    /// <exception cref="InvalidOperationException">The problem is a system.</exception>
     public double FinalValue => _final.Length == 1 ? _final[0]
         : throw new InvalidOperationException("Use FinalState for systems.");
 
@@ -113,6 +114,9 @@ public sealed class OdeSolution
     public ReadOnlySpan<double> StepTimes => _history is null ? [] : CollectionsMarshal.AsSpan(_history.Times);
 
     /// <summary>Evaluate a scalar solution inside the interval reached.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The time is outside the interval reached.</exception>
+    /// <exception cref="InvalidOperationException">The problem is a system, or the time is between the initial and final
+    /// times and the solve did not keep dense output.</exception>
     public double Evaluate(double time)
     {
         if (_final.Length != 1)
@@ -126,6 +130,10 @@ public sealed class OdeSolution
     }
 
     /// <summary>Write the interpolated state at one time without calling the derivative again.</summary>
+    /// <exception cref="ArgumentException">The destination is shorter than the state.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The time is outside the interval reached.</exception>
+    /// <exception cref="InvalidOperationException">The time is between the initial and final times, and the solve
+    /// did not keep dense output.</exception>
     public void Evaluate(double time, Span<double> destination)
     {
         if (destination.Length < _final.Length)
@@ -138,6 +146,10 @@ public sealed class OdeSolution
     }
 
     /// <summary>Write one contiguous state per requested time, in the order supplied.</summary>
+    /// <exception cref="ArgumentException">The destination is too short or overlaps the times.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A time is outside the interval reached.</exception>
+    /// <exception cref="InvalidOperationException">A time is between the initial and final times, and the solve
+    /// did not keep dense output.</exception>
     public void Evaluate(ReadOnlySpan<double> times, Span<double> destination)
     {
         if (times.Length > destination.Length / _final.Length || times.Overlaps(destination))

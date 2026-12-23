@@ -22,6 +22,11 @@ public static partial class Ode
     private const double LeastProgress = 1e-6;
 
     /// <summary>Integrate a scalar equation dy/dt = function(t, y) forward or backward in time.</summary>
+    /// <remarks>The arguments and options follow the rules of the overload for systems.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="function"/> or the event list is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A time or the initial value is not finite, the length of the interval
+    /// overflows, or an option is out of range.</exception>
+    /// <exception cref="ArgumentException">The options hold an invalid event or more than one absolute tolerance.</exception>
     public static OdeSolution Solve(Func<double, double, double> function, double initialTime, double initialValue,
         double finalTime, OdeOptions? options = null)
     {
@@ -35,7 +40,15 @@ public static partial class Ode
     }
 
     /// <summary>Integrate a system from a nonempty initial state. The callback must write all derivatives.</summary>
-    /// <remarks>Invalid arguments throw. Inspect the solution status for early termination during integration.</remarks>
+    /// <remarks>
+    /// Invalid arguments throw before the first call of a function. Inspect the solution status for early termination
+    /// during integration. An exception from the function or from an event propagates to the caller.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="function"/> or the event list is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A time is not finite, the length of the interval overflows, or an
+    /// option is out of range.</exception>
+    /// <exception cref="ArgumentException">The initial state is empty or holds a value that is not finite, the number of
+    /// absolute tolerances does not match it, or the options hold an invalid event.</exception>
     public static OdeSolution Solve(OdeFunction function, double initialTime, ReadOnlySpan<double> initialState,
         double finalTime, OdeOptions? options = null)
     {

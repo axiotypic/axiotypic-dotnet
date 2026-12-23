@@ -60,17 +60,19 @@ the solutions, crossing times and sample values against analytical values.
 
 | Method | Dense solve (µs) | Dense allocation (B) | Events solve (µs) | 256 queries (µs) |
 | --- | ---: | ---: | ---: | ---: |
-| Euler | 6.215 ± 0.248 | 62,216 | 5.450 ± 0.037 | 3.129 ± 0.023 |
-| Midpoint | 7.866 ± 0.229 | 62,216 | 6.360 ± 0.027 | 3.084 ± 0.004 |
-| RK4 | 10.475 ± 0.005 | 62,216 | 9.265 ± 0.052 | 3.037 ± 0.003 |
-| RK23 | 94.012 ± 0.445 | 230,256 | 49.883 ± 0.075 | 3.520 ± 0.019 |
-| RK45 | 7.799 ± 0.035 | 29,376 | 8.254 ± 0.016 | 2.663 ± 0.009 |
+| Euler | 6.215 ± 0.248 | 37,232 | 5.450 ± 0.037 | 3.129 ± 0.023 |
+| Midpoint | 7.866 ± 0.229 | 37,232 | 6.360 ± 0.027 | 3.084 ± 0.004 |
+| RK4 | 10.475 ± 0.005 | 37,232 | 9.265 ± 0.052 | 3.037 ± 0.003 |
+| RK23 | 94.012 ± 0.445 | 99,832 | 49.883 ± 0.075 | 3.520 ± 0.019 |
+| RK45 | 7.799 ± 0.035 | 10,448 | 8.254 ± 0.016 | 2.663 ± 0.009 |
 
-Dense output stores four polynomial coefficients and a time multiplier per
-component for each accepted step. The multiplier lets the solver preserve
-tiny slopes when computing the polynomial.
+Dense output stores the state, four polynomial coefficients and a time
+multiplier per component for each accepted step, 48 bytes in total. The
+multiplier lets the solver preserve tiny slopes when computing the polynomial.
 
-All methods allocated 1,408 B per solve with events. Batch evaluation into
+All methods allocated 1,440 B per solve with events. The times of the
+dense and events columns are older than the current code, which copies no
+stored steps and finds a crossing with fewer calls. Batch evaluation into
 a caller-supplied destination measured zero managed bytes and made no further
 derivative calls. Set `DenseOutput = false` when only the final state and
 event records are needed.
@@ -91,8 +93,8 @@ BenchmarkDotNet 0.16.0-preview.2 ran 30 cases on Windows 11, Intel Core Ultra
 9 285H, .NET 11.0.1 x64 and SDK 11.0.101. Each case used one process launch
 on two performance cores, which `--affinity 12288` selects on that processor.
 Leave that option out on another. Each case had three warm-ups and five
-measured iterations targeting 150 ms each. These
-short local runs are indicative. The standard deviations describe variation
-within a single launch. Timings can vary more between launches, particularly
-for the 128-component system. See the [solver guide](../Differential-equations.md)
+measured iterations targeting 150 ms each. The allocation figures come from
+a separate run on Linux x64. These short local runs are indicative. The
+standard deviations describe variation within a single launch. Timings can
+vary more between launches, particularly for the 128-component system. See the [solver guide](../Differential-equations.md)
 for method selection, event handling and numerical checks.
