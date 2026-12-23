@@ -160,7 +160,8 @@ By default the result includes all lags from zero to n − 1. A supplied
 - `ConvolutionMethod.Direct` computes only the requested overlapping products.
   It suits short kernels and short lag ranges. Prefer it when tiny local
   products matter alongside much larger values elsewhere in the signal.
-- `ConvolutionMethod.Fft` zero-pads the inputs to avoid circular wraparound.
+- `ConvolutionMethod.Fft` zero-pads the inputs so that circular wraparound cannot
+  reach the requested samples.
   Autocovariance uses one forward transform and the squared magnitudes of its
   bins. Roundoff in the spectrum can leave a small residual at an exact zero.
   At extreme scales, if one input has just one nonzero sample, convolution and

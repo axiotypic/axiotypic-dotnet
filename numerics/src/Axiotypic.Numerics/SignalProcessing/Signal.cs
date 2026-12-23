@@ -150,7 +150,10 @@ public static partial class Signal
         destination = destination[..length];
 
         var products = Math.Min((long)x.Length * y.Length, (long)length * Math.Min(x.Length, y.Length));
-        var padded = TransformLength(method, (long)x.Length + y.Length - 1, products, autocorrelation: false);
+        // Circular wraparound may change samples of the full result outside the requested part.
+        var full = (long)x.Length + y.Length - 1;
+        var required = Math.Max(Math.Max(x.Length, y.Length), Math.Max(full - offset, (long)offset + length));
+        var padded = TransformLength(method, required, products, autocorrelation: false);
         var xMax = Math.Abs(TensorPrimitives.MaxMagnitude(x));
         var yMax = Math.Abs(TensorPrimitives.MaxMagnitude(y));
         if (!double.IsFinite(xMax) || !double.IsFinite(yMax))
