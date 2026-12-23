@@ -1,6 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using Axiotypic.Collections.Generic;
+
 namespace Axiotypic.Language.Annotations;
 
 internal static class ConlluText
@@ -9,7 +13,7 @@ internal static class ConlluText
     /// Takes the next line from <paramref name="text"/>. Splits only at CR, LF and CRLF, because a field can
     /// contain the other line breaks that <see cref="MemoryExtensions.EnumerateLines(ReadOnlySpan{char})"/> splits at.
     /// </summary>
-    public static bool TryReadLine(ref ReadOnlySpan<char> text, out ReadOnlySpan<char> line)
+    public static bool TryReadLine(scoped ref ReadOnlySpan<char> text, out ReadOnlySpan<char> line)
     {
         var end = text.IndexOfAny('\r', '\n');
 
@@ -25,13 +29,18 @@ internal static class ConlluText
         return true;
     }
 
+    public static bool HasTenFields(ReadOnlySpan<char> row)
+    {
+        return row.Count('\t') == 9;
+    }
+
     /// <summary>
     /// Checks that no field is empty or added a column or a row to <paramref name="row"/>.
     /// </summary>
     /// <exception cref="FormatException">A field is empty, or contains a tab or a line break.</exception>
     public static void ThrowIfNotOneRow(ReadOnlySpan<char> row)
     {
-        if (row.Count('\t') != 9 || row.ContainsAny('\r', '\n'))
+        if (!HasTenFields(row) || row.ContainsAny('\r', '\n'))
         {
             throw new FormatException("A CoNLL-U field cannot contain a tab or a line break.");
         }
@@ -43,24 +52,41 @@ internal static class ConlluText
     }
 
     /// <summary>
-    /// Writes <paramref name="items"/> separated by <c>|</c>.
+    /// Returns what <paramref name="value"/> writes in <see cref="ISpanFormattable.TryFormat"/>. The buffer grows until
+    /// the text fits.
     /// </summary>
-    public static bool TryWriteItems<T>(Span<char> destination, IReadOnlyList<T> items, out int charsWritten)
+    /// <param name="value">The value to format.</param>
+    /// <param name="format">The format for the value.</param>
+    /// <param name="charCount">The expected number of characters. A low number costs another attempt in a larger buffer.</param>
+    public static string Format<T>(T value, string? format = null, int charCount = 0)
         where T : ISpanFormattable
     {
-        charsWritten = 0;
-        var writer = new ConlluWriter(destination);
+        var text = new DefaultInterpolatedStringHandler(charCount, 1, CultureInfo.InvariantCulture);
+        text.AppendFormatted(value, format);
+        return text.ToStringAndClear();
+    }
 
-        for (var i = 0; i < items.Count; i++)
+    /// <summary>
+    /// Returns the items as a string, with <c>|</c> between them.
+    /// </summary>
+    public static string JoinItems<T>(IEnumerable<T> items)
+        where T : ISpanFormattable
+    {
+        var text = new DefaultInterpolatedStringHandler(0, 0, CultureInfo.InvariantCulture);
+        var isFirst = true;
+
+        foreach (var item in items)
         {
-            if ((i > 0 && !writer.TryWrite('|')) || !writer.TryWrite(items[i]))
+            if (!isFirst)
             {
-                return false;
+                text.AppendLiteral("|");
             }
+
+            text.AppendFormatted(item);
+            isFirst = false;
         }
 
-        charsWritten = writer.Length;
-        return true;
+        return text.ToStringAndClear();
     }
 
     /// <summary>
@@ -71,16 +97,10 @@ internal static class ConlluText
         where T : ISpanParsable<T>
     {
         var results = new List<T>();
+        items = results;
 
-        foreach (var range in text.Split('|'))
+        while (TryReadItem(ref text, trimEnd, out var item))
         {
-            var item = trimEnd ? text[range].Trim() : text[range].TrimStart();
-
-            if (item.IsEmpty)
-            {
-                continue;
-            }
-
             if (!T.TryParse(item, CultureInfo.InvariantCulture, out var value))
             {
                 items = [];
@@ -90,17 +110,55 @@ internal static class ConlluText
             results.Add(value);
         }
 
-        items = results;
         return true;
     }
 
     /// <summary>
-    /// Gets the number of characters in <paramref name="value"/> when it is written as CoNLL-U.
+    /// Reads items as <see cref="TryReadItems{T}"/> does, into a new collection. Returns <see langword="false"/> if two
+    /// items have the same key.
     /// </summary>
-    public static int GetCharCount(int value)
+    public static bool TryReadKeyedItems<TCollection, TKey, T>(
+        ReadOnlySpan<char> text, bool trimEnd, Func<T, TKey> getKey, [MaybeNullWhen(false)] out TCollection result)
+        where TCollection : ReadOnlyKeyedValueCollection<TKey, T>, new()
+        where TKey : notnull
+        where T : ISpanParsable<T>
     {
-        Span<char> buffer = stackalloc char[11];
-        _ = value.TryFormat(buffer, out var charsWritten, default, CultureInfo.InvariantCulture);
-        return charsWritten;
+        result = new();
+        ICollection<T> items = result;
+
+        while (TryReadItem(ref text, trimEnd, out var item))
+        {
+            if (!T.TryParse(item, CultureInfo.InvariantCulture, out var value) || result.ContainsKey(getKey(value)))
+            {
+                result = null;
+                return false;
+            }
+
+            items.Add(value);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Takes the next item that is not empty from <paramref name="text"/>.
+    /// </summary>
+    private static bool TryReadItem(scoped ref ReadOnlySpan<char> text, bool trimEnd, out ReadOnlySpan<char> item)
+    {
+        while (!text.IsEmpty)
+        {
+            var end = text.IndexOf('|');
+            item = end < 0 ? text : text[..end];
+            text = end < 0 ? default : text[(end + 1)..];
+            item = trimEnd ? item.Trim() : item.TrimStart();
+
+            if (!item.IsEmpty)
+            {
+                return true;
+            }
+        }
+
+        item = default;
+        return false;
     }
 }

@@ -29,7 +29,7 @@ public readonly struct TokenIndex
     public const int MaxSerializedCharLength = 21;
 
     private const char RangeSeparator = '-';
-    private const char SpanSeparator = '.';
+    private const char EmptyNodeSeparator = '.';
 
     /// <summary>
     /// Initializes a new <see cref="TokenIndex"/>.
@@ -50,7 +50,7 @@ public readonly struct TokenIndex
         if (end is not null && emptyId is not null && end.Value != start)
         {
             ThrowHelper.ThrowArgumentException(
-                "Cannot have both a range and an emptyId", nameof(end));
+                nameof(end), "An index cannot have both a range and an empty-node number.");
         }
 
         if (emptyId is not null)
@@ -94,6 +94,9 @@ public readonly struct TokenIndex
     /// Compares <see cref="Start"/>, then <see cref="End"/>, then <see cref="EmptyId"/> in ascending order.
     /// An absent <see cref="EmptyId"/> compares as zero.
     /// </summary>
+    /// <remarks>
+    /// This is not the order of the rows in CoNLL-U, where a range comes before its first word.
+    /// </remarks>
     public int CompareTo(TokenIndex other)
     {
         if (Start != other.Start)
@@ -169,7 +172,8 @@ public readonly struct TokenIndex
     }
 
     /// <summary>
-    /// Returns whether the index is the same or in the range of the span in case of a multi word index
+    /// Returns <see langword="true"/> if <paramref name="index"/> is the index of the token or is in its range. For an
+    /// empty node, this is the index of the word before it.
     /// </summary>
     public bool IsInRange(int index)
     {
@@ -198,69 +202,18 @@ public readonly struct TokenIndex
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
-        if (Start.TryFormat(destination, out charsWritten, default, CultureInfo.InvariantCulture))
-        {
-            if (IsMultiwordIndex || IsEmptyNode)
-            {
-                if (IsMultiwordIndex)
-                {
-                    if (destination.Length > charsWritten)
-                    {
-                        destination[charsWritten++] = RangeSeparator;
-
-                        if (End.TryFormat(destination[charsWritten..],
-                            out var cwSpanId, default, CultureInfo.InvariantCulture))
-                        {
-                            charsWritten += cwSpanId;
-                            return true;
-                        }
-
-                        charsWritten = 0;
-                        return false;
-                    }
-                }
-                else if (IsEmptyNode)
-                {
-                    if (destination.Length > charsWritten)
-                    {
-                        destination[charsWritten++] = SpanSeparator;
-
-                        if (EmptyId!.Value.TryFormat(destination[charsWritten..],
-                            out var cwSubId, default, CultureInfo.InvariantCulture))
-                        {
-                            charsWritten += cwSubId;
-                            return true;
-                        }
-
-                        charsWritten = 0;
-                        return false;
-                    }
-                }
-            }
-            else
-            {
-                return true;
-            }
-        }
-
         charsWritten = 0;
-        return false;
-    }
+        var writer = new ConlluWriter(destination);
 
-    internal int GetCharCount()
-    {
-        var count = ConlluText.GetCharCount(Start);
-
-        if (IsMultiwordIndex)
+        if (!(writer.TryWrite(Start)
+            && (!IsMultiwordIndex || (writer.TryWrite(RangeSeparator) && writer.TryWrite(End)))
+            && (EmptyId is not { } emptyId || (writer.TryWrite(EmptyNodeSeparator) && writer.TryWrite(emptyId)))))
         {
-            count += 1 + ConlluText.GetCharCount(End);
-        }
-        else if (IsEmptyNode)
-        {
-            count += 1 + ConlluText.GetCharCount(EmptyId!.Value);
+            return false;
         }
 
-        return count;
+        charsWritten = writer.Length;
+        return true;
     }
 
     /// <inheritdoc/>
@@ -272,15 +225,7 @@ public readonly struct TokenIndex
     /// <inheritdoc/>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        Span<char> buffer = stackalloc char[MaxSerializedCharLength];
-
-        if (TryFormat(buffer, out var charsWritten, default, default))
-        {
-            return buffer[..charsWritten].ToString();
-        }
-
-        return ThrowHelper.ThrowFormatException<string>(
-            "Could not format token identifier to string.");
+        return ConlluText.Format(this);
     }
 
     /// <summary>
@@ -309,65 +254,54 @@ public readonly struct TokenIndex
         IFormatProvider? provider,
         out TokenIndex result)
     {
-        if (s.Contains(SpanSeparator))
-        {
-            Span<Range> ranges = stackalloc Range[3];
-
-            var r = s.Split(ranges, SpanSeparator);
-
-            if (r != 2)
-            {
-                goto Fail;
-            }
-
-            if (TryParseNumber(s[ranges[0]], out var id)
-                && TryParseNumber(s[ranges[1]], out var emptyId)
-                && emptyId >= 1)
-            {
-                result = new(id, emptyId: emptyId);
-                return true;
-            }
-        }
-        else if (s.Contains(RangeSeparator))
-        {
-            Span<Range> ranges = stackalloc Range[3];
-
-            var r = s.Split(ranges, RangeSeparator);
-
-            if (r != 2)
-            {
-                goto Fail;
-            }
-
-            if (TryParseNumber(s[ranges[0]], out var id)
-                && TryParseNumber(s[ranges[1]], out var spanId)
-                && id >= 1
-                && spanId >= id)
-            {
-                result = new(id, end: spanId);
-                return true;
-            }
-        }
-        else
-        {
-            if (TryParseNumber(s, out var id) && id >= 1)
-            {
-                result = new(id);
-                return true;
-            }
-        }
-
-    Fail:
         result = default;
-        return false;
+        var separator = s.IndexOfAny(RangeSeparator, EmptyNodeSeparator);
+
+        if (separator < 0)
+        {
+            if (!TryParseNumber(s, out var index) || index < 1)
+            {
+                return false;
+            }
+
+            result = new(index);
+            return true;
+        }
+
+        if (!TryParseNumber(s[..separator], out var start) || !TryParseNumber(s[(separator + 1)..], out var second))
+        {
+            return false;
+        }
+
+        if (s[separator] == EmptyNodeSeparator)
+        {
+            if (second < 1)
+            {
+                return false;
+            }
+
+            result = new(start, emptyId: second);
+            return true;
+        }
+
+        if (start < 1 || second < start)
+        {
+            return false;
+        }
+
+        result = new(start, end: second);
+        return true;
     }
 
     /// <summary>
-    /// Parses a CoNLL-U number, which has digits only: no sign and no spaces.
+    /// Parses a CoNLL-U number, which has digits only: no sign, no spaces and no null characters, which
+    /// <see cref="int"/> allows at the end.
     /// </summary>
     internal static bool TryParseNumber(ReadOnlySpan<char> s, out int result)
     {
-        return int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out result);
+        result = 0;
+        return !s.EndsWith('\0')
+            && int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out result);
     }
 
     /// <summary>
@@ -390,14 +324,7 @@ public readonly struct TokenIndex
     public static TokenIndex Parse(string s, IFormatProvider? provider)
     {
         ArgumentNullException.ThrowIfNull(s);
-
-        if (TryParse(s.AsSpan(), provider, out var result))
-        {
-            return result;
-        }
-
-        return ThrowHelper.ThrowFormatException<TokenIndex>(
-            $"Cannot parse '{s}' as {nameof(TokenIndex)}.");
+        return Parse(s.AsSpan(), provider);
     }
 
     /// <inheritdoc/>

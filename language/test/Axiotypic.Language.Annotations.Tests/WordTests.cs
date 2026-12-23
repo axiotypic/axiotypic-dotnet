@@ -62,9 +62,28 @@ public class WordTests
     [InlineData(" +1 \tword\tword\tNOUN\t_\t_\t0\troot\t_\t_")]
     [InlineData("1\tword\tword\tNOUN\t_\t_\t+0\troot\t_\t_")]
     [InlineData("1\tword\tword\tNOUN\t_\t_\t 0\troot\t_\t_")]
+    [InlineData("1\0\tword\tword\tNOUN\t_\t_\t0\troot\t_\t_")]
+    [InlineData("1\tword\tword\tNOUN\t_\t_\t0\0\troot\t_\t_")]
+    [InlineData("1\two\nrd\tword\tNOUN\t_\t_\t0\troot\t_\t_")]
+    [InlineData("1\tword\two\rrd\tNOUN\t_\t_\t0\troot\t_\t_")]
+    [InlineData("1\tword\tword\tNOUN\tN\r\nN\t_\t0\troot\t_\t_")]
+    [InlineData("1\tword\tword\tNOUN\t_\t_\t0\troot\t0:root\n\t_")]
     public void TryParse_WithMalformedColumns_ReturnsFalse(string conllu)
     {
         Assert.False(Word.TryParse(conllu, CultureInfo.InvariantCulture, out _));
+    }
+
+    [Theory]
+    [InlineData("1\ta\ta\tX\t_\t\t_\t_\t_\t_")]
+    [InlineData("1\ta\ta\tX\t_\t_\t_\t_\t\t_")]
+    [InlineData("1\ta\ta\tX\t_\t_\t_\t_\t\t")]
+    [InlineData("1\tword\tword\tNOUN\t_\t\t0\troot\t\t")]
+    public void Parse_ReadsAnEmptyListColumnAsNoValue(string conllu)
+    {
+        var word = Word.Parse(conllu, CultureInfo.InvariantCulture);
+
+        Assert.Empty(word.Features);
+        Assert.Empty(word.Attributes);
     }
 
     [Fact]
@@ -166,6 +185,7 @@ public class WordTests
     [InlineData(EmptyRow + "\n", "Cannot parse Word. A word has one row, without a line break.")]
     [InlineData(EmptyRow + "\r\n", "Cannot parse Word. A word has one row, without a line break.")]
     [InlineData(EmptyRow + "\n" + EmptyRow, "Cannot parse Word. A word has one row, without a line break.")]
+    [InlineData("1\two\nrd\tword\tNOUN\t_\t_\t0\troot\t_\t_", "Cannot parse Word. A word has one row, without a line break.")]
     public void ParseSaysWhyTheRowIsNotValid(string row, string message)
     {
         Assert.Equal(message, Assert.Throws<FormatException>(() => Word.Parse(row, CultureInfo.InvariantCulture)).Message);
