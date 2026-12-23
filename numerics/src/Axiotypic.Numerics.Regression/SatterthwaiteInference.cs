@@ -21,9 +21,9 @@ internal sealed class SatterthwaiteInference
     private readonly Curvature _curvature;
 
     // The factor U with U'U = X'V^-1 X at s = 1, the products Q'E_i Q of its orthonormal basis, the scale
-    // of each component, the scaled information and the Newton step to a stationary point of the likelihood.
+    // of each component, the scaled information and the change of each component in a Newton step.
     private sealed record Curvature(double[] Root, double[][] Products, double[] Scales,
-        CholeskyFactorization Information, double[] Step);
+        CholeskyFactorization Information, double[] Change);
 
     internal SatterthwaiteInference(MixedModelFit fit)
     {
@@ -41,25 +41,30 @@ internal sealed class SatterthwaiteInference
 
             // The optimizer bounds the gradient for the factor itself. The relative error that this leaves
             // in a variance grows with the factor, and the observed information is sensitive to it. Move
-            // to the stationary point when the error could matter. Shorten a long step so that S stays
-            // positive definite, and stop once rounding keeps the steps from shrinking.
-            var limit = 0.5 / fit.Specification.Varying.Max(b => b.Design.ColumnCount);
+            // to the stationary point when the error could matter. Stop once rounding keeps the steps
+            // from shrinking.
             var factors = fit.Factors.ToArray();
-            var length = Length(_curvature.Step);
-            for (var iteration = 0; iteration < 10 && length > 1e-6; iteration++)
+            var length = Length(_curvature);
+            for (var iteration = 0; iteration < 30 && length > 1e-6; iteration++)
             {
-                var step = _curvature.Step;
-                TensorPrimitives.Multiply<double>(step, Math.Min(1, limit / length), step);
-                factors = design.MoveFactors(factors, step);
+                factors = design.MoveFactors(factors, _curvature.Change);
                 design.Update(factors);
                 var next = Evaluate(fit, design);
-                var remaining = Length(next.Step);
+                var remaining = Length(next);
                 if (!(remaining < length))
                 {
                     break;
                 }
 
                 (_curvature, length) = (next, remaining);
+            }
+
+            // Rounding leaves much shorter steps. A long one means that a variance is still falling
+            // toward zero, where these moments do not apply, or that the steps did not converge.
+            if (!(length <= 0.01))
+            {
+                throw new InvalidOperationException("The fit is not close enough to an interior maximum of the likelihood. " +
+                    "Refit with a smaller tolerance, or remove a group term whose variance is near zero.");
             }
         }
         catch (NumericsArgumentException error)
@@ -71,7 +76,7 @@ internal sealed class SatterthwaiteInference
             throw new InvalidOperationException("Could not evaluate the Gaussian likelihood at the optimum.", error);
         }
 
-        static double Length(double[] step) => Math.Abs(TensorPrimitives.MaxMagnitude<double>(step));
+        static double Length(Curvature curvature) => Math.Abs(TensorPrimitives.MaxMagnitude<double>(curvature.Change.AsSpan()[..^1]));
     }
 
     private static Curvature Evaluate(MixedModelFit fit, MixedDesign design)
@@ -119,7 +124,7 @@ internal sealed class SatterthwaiteInference
         {
             // tr(A E_i A E_j) for A = K^-1 N needs every pair of levels. Obtain it as the
             // derivative of tr(A E_i), which needs only the entries within each level.
-            var change = system.DifferentiateInverse(design.GroupDerivative(j));
+            var derivative = system.DifferentiateInverse(design.GroupDerivative(j));
             var projected = new double[width][];
             for (var k = 0; k < width; k++)
             {
@@ -136,7 +141,7 @@ internal sealed class SatterthwaiteInference
             for (var i = 0; i <= j; i++)
             {
                 var overlap = Trace(design, components[i], components[j], projection);
-                var determinant = Trace(design, components[i], change) + overlap;
+                var determinant = Trace(design, components[i], derivative) + overlap;
                 if (i == j)
                 {
                     // The expected information with known population coefficients. REML retains only
@@ -175,12 +180,11 @@ internal sealed class SatterthwaiteInference
         var tolerance = Math.Max(1e-10, 64 * (Math.BitIncrement(1.0) - 1) * Math.Max(system.DiagonalInflation(), cancellation));
         var factor = Factor(information, scales, tolerance);
 
-        // Scale the step in V by its change along V itself, so that it applies to S alone.
         TensorPrimitives.Divide<double>(gradient, scales, gradient);
-        var step = factor.Solve(gradient);
-        TensorPrimitives.Divide<double>(step, scales, step);
-        TensorPrimitives.Divide<double>(step, step[s] - 1, step);
-        return new(root, products, scales, factor, step[..s]);
+        var change = factor.Solve(gradient);
+        TensorPrimitives.Divide<double>(change, scales, change);
+        TensorPrimitives.Negate<double>(change, change);
+        return new(root, products, scales, factor, change);
     }
 
     // Each column b of [X, e], for the marginal residual e, gives a stacked vector of K^-1 L'Z'b and
@@ -239,7 +243,9 @@ internal sealed class SatterthwaiteInference
         return (columns, root);
     }
 
-    private static InvalidOperationException Unidentified() => new("The variance parameters are not locally identifiable.");
+    // The information of an identified model is also indefinite too far from the maximum.
+    private static InvalidOperationException Unidentified() => new("The variance parameters are not locally identifiable at " +
+        "the fitted estimates. Remove a redundant group term, or refit with a smaller tolerance.");
 
     private static CholeskyFactorization Factor(double[] information, double[] scales, double tolerance)
     {

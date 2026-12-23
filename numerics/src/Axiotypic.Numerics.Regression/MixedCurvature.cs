@@ -82,31 +82,49 @@ internal sealed partial class MixedDesign
         return result;
     }
 
-    // Replace L by L C with C C' = I + sum_t change_t E_t. A diagonal block stays diagonal.
+    // Change V = s² (I + Z L S L'Z') from S = I by sum_t change_t E_t in S and by the last change along V
+    // itself. Divide the new S by the change of s², and replace L by L C with C C' = S. A diagonal block
+    // stays diagonal. A variance can grow freely, but shorten a change that would more than halve one.
     internal double[] MoveFactors(ReadOnlySpan<double> factors, ReadOnlySpan<double> change)
     {
-        var result = new double[ParameterCount];
+        var blocks = new List<(int First, int End, int Order, double[] Change)>();
+        var fall = -change[^1];
         var first = 0;
         foreach (var block in _spec.Varying)
         {
             var q = block.Design.ColumnCount;
-            var factor = new double[q * q];
-            var moved = new double[q * q];
+            var matrix = new double[q * q];
             var end = first;
             for (; end < ParameterCount && _entries[end].Block == block; end++)
             {
                 var (_, row, column, _) = _entries[end];
-                factor[row * q + column] = factors[end];
-                moved[row * q + column] = moved[column * q + row] = change[end] + (row == column ? 1 : 0);
+                matrix[row * q + column] = matrix[column * q + row] = change[end] + (row == column ? change[^1] : 0);
             }
 
-            var lower = CholeskyFactorization.Create<double>(new ReadOnlyTensorSpan<double>(moved, [q, q])).GetL();
-            for (; first < end; first++)
+            fall = Math.Max(fall, -SymmetricEigenDecomposition.ComputeEigenvalues<double>(new ReadOnlyTensorSpan<double>(matrix, [q, q]))[0]);
+            blocks.Add((first, end, q, matrix));
+            first = end;
+        }
+
+        var length = fall > 0.5 ? 0.5 / fall : 1;
+        var scale = 1 + length * change[^1];
+        var result = new double[ParameterCount];
+        foreach (var (start, end, q, matrix) in blocks)
+        {
+            TensorPrimitives.Multiply<double>(matrix, length / scale, matrix);
+            for (var j = 0; j < q; j++)
             {
-                var (_, row, column, _) = _entries[first];
-                for (var k = column; k <= row; k++)
+                matrix[j * q + j] += 1 / scale;
+            }
+
+            var lower = CholeskyFactorization.Create<double>(new ReadOnlyTensorSpan<double>(matrix, [q, q])).GetL();
+            for (var t = start; t < end; t++)
+            {
+                // Row r of L holds its entries up to column r, in order, unless the block is diagonal.
+                var (_, row, column, _) = _entries[t];
+                for (var u = t; u < end && _entries[u].Row == row; u++)
                 {
-                    result[first] += factor[row * q + k] * lower[k * q + column];
+                    result[t] += factors[u] * lower[_entries[u].Column * q + column];
                 }
             }
         }

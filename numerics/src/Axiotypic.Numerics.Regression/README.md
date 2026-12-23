@@ -465,10 +465,10 @@ var df = joint.DenominatorDegreesOfFreedom;
 Degrees of freedom are approximate and can differ by contrast. The calculation uses the
 observed information for the variance parameters, including residual scale uncertainty.
 It leaves `fit.Covariance` unchanged. The first request computes and caches the derivatives.
-They are exact, and Newton steps first remove the error in the variance parameters that the
-fitting tolerance leaves, so the degrees of freedom stay accurate when the group variance is
-many orders of magnitude larger than the residual variance. The standard error comes from
-`fit.Covariance`, which keeps the numerical error of the fit.
+They are exact, and Newton steps first move the variance parameters from the fitted values to
+the maximum of the likelihood. The degrees of freedom therefore stay accurate when the group
+variance is many orders of magnitude larger than the residual variance. The estimate and its
+standard error come from the fit itself. If the fit stopped early, they keep its error.
 
 Singular fits and poorly identified covariance parameters cannot supply these tests, and a
 request throws `InvalidOperationException`. For example, two rows per group at the same two
@@ -476,6 +476,10 @@ predictor values cannot identify an unstructured intercept and slope, and two te
 same groups share one variance. This applies even where the contrast variance is estimable.
 Remove the redundant term to test the contrast. When the residual variance is very small, rounding
 can hide such a redundancy between a varying slope and a repeated intercept.
+
+A request also throws when the fit is too far from the maximum, or when the maximum has a group
+variance of zero that the fit did not reach. An identified model can fail in this way after a fit
+with a loose `tolerance`. Refit it with a smaller one before you remove a term.
 
 A joint F test requires independent restrictions. A single restriction gives the squared
 t statistic. For multiple restrictions, each row and target are divided by the largest

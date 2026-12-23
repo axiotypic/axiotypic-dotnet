@@ -583,6 +583,80 @@ public sealed partial class MixedModelTests
             new RegressionSpec(design, y, Link.Identity).WithVarying(arm, local).WithVarying(Groups(keys), local));
     }
 
+    [Theory]
+    [InlineData(MixedModelMethod.RestrictedMaximumLikelihood)]
+    [InlineData(MixedModelMethod.MaximumLikelihood)]
+    public void LooseFitKeepsTheExactDegreesOfFreedom(MixedModelMethod method)
+    {
+        // These fits stop so early that the first Newton step would take the residual variance below zero.
+        var keys = Enumerable.Range(0, 40).Select(i => i / 5).ToArray();
+        var design = new DesignMatrixBuilder(keys.Length).Intercept().Build();
+        for (ulong seed = 1; seed <= 20; seed++)
+        {
+            var spec = new RegressionSpec(design, ResponseByGroup(keys, seed, 0.01, design), Link.Identity).WithVarying(Groups(keys), design);
+            var fit = Fit(spec, method, tolerance: 0.1);
+            Assert.Equal(FitStatus.Success, fit.Status);
+            Assert.Equal(method == MixedModelMethod.MaximumLikelihood ? 8 : 7, fit.GetCoefficientTest(0).DegreesOfFreedom, 1e-4);
+        }
+    }
+
+    [Fact]
+    public void FitTooFarFromTheMaximumAsksForASmallerTolerance()
+    {
+        // The information is indefinite at the loose fit, although the model is identified.
+        var spec = NestedParts(2, 1e-4);
+        var error = Assert.Throws<InvalidOperationException>(() => Fit(spec, tolerance: 0.1).GetCoefficientTest(0));
+        Assert.Contains("smaller tolerance", error.Message, StringComparison.Ordinal);
+        Assert.Equal(7, Fit(spec).GetCoefficientTest(0).DegreesOfFreedom, 1e-4);
+    }
+
+    [Theory]
+    [InlineData(MixedModelMethod.RestrictedMaximumLikelihood, 1e-6, new[] { 16, 30, 31, 54, 71, 85 })]
+    [InlineData(MixedModelMethod.RestrictedMaximumLikelihood, 1e-2, new[] { 16, 30, 31, 54, 71, 85 })]
+    [InlineData(MixedModelMethod.MaximumLikelihood, 1e-6, new[] { 7, 16, 24, 30, 85, 88 })]
+    [InlineData(MixedModelMethod.MaximumLikelihood, 1e-2, new[] { 7, 16, 24, 30, 85, 88 })]
+    public void DegreesOfFreedomComeFromTheMaximumWhenTheFitLeavesAVarianceNearZero(MixedModelMethod method, double tolerance, int[] seeds)
+    {
+        ArgumentNullException.ThrowIfNull(seeds);
+        // Every group has the same nested layout, so the intercept is the mean of eight independent values.
+        // The likelihood is flat near a zero group variance, and these fits stop many orders of magnitude
+        // below its maximum.
+        foreach (var seed in seeds)
+        {
+            var fit = Fit(NestedParts((ulong)seed, 0.01), method, tolerance: tolerance);
+            Assert.Equal(FitStatus.Success, fit.Status);
+            Assert.Equal(method == MixedModelMethod.MaximumLikelihood ? 8 : 7, fit.GetCoefficientTest(0).DegreesOfFreedom, 1e-3);
+        }
+    }
+
+    [Theory]
+    [InlineData(MixedModelMethod.RestrictedMaximumLikelihood, 0.5, 1e-2, new[] { 9, 14, 21, 23, 25, 32 })]
+    [InlineData(MixedModelMethod.RestrictedMaximumLikelihood, 0.01, 1e-6, new[] { 45, 46, 62, 84, 122 })]
+    [InlineData(MixedModelMethod.MaximumLikelihood, 0.5, 1e-2, new[] { 5, 9, 14, 21, 31, 32 })]
+    [InlineData(MixedModelMethod.MaximumLikelihood, 0.01, 1e-6, new[] { 36, 52, 62, 76, 86, 120 })]
+    public void SmallSampleInferenceRejectsAVarianceThatFallsToZero(MixedModelMethod method, double noise, double tolerance, int[] seeds)
+    {
+        ArgumentNullException.ThrowIfNull(seeds);
+        // The maximum has no variance between groups. The fit can stop before it reaches zero and is then not singular.
+        foreach (var seed in seeds)
+        {
+            var fit = Fit(NestedParts((ulong)seed, noise), method, tolerance: tolerance);
+            Assert.Equal(FitStatus.Success, fit.Status);
+            Assert.Throws<InvalidOperationException>(() => fit.GetCoefficientTest(0));
+        }
+    }
+
+    // Eight groups of five rows with parts of two, two and one. Only the parts differ in their mean.
+    private static RegressionSpec NestedParts(ulong seed, double noise)
+    {
+        var keys = Enumerable.Range(0, 40).Select(i => i / 5).ToArray();
+        var parts = keys.Select((g, i) => 3 * g + i % 5 / 2).ToArray();
+        var design = new DesignMatrixBuilder(keys.Length).Intercept().Build();
+        var part = GroupIndex.Create(Series.Create(parts, name: "part"), parts.Distinct().ToArray());
+        return new RegressionSpec(design, ResponseByGroup(parts, seed, noise, design), Link.Identity)
+            .WithVarying(Groups(keys), design).WithVarying(part, design);
+    }
+
     private static GaussianResponse ResponseByGroup(int[] keys, ulong seed, double noise, DesignMatrix local)
     {
         var random = new Philox(seed);
