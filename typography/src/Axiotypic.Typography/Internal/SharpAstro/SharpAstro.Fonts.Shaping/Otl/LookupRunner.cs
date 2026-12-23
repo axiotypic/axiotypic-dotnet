@@ -154,6 +154,7 @@ internal sealed class LookupRunner
             return false;
         }
 
+        buffer.CountNestedLookup();
         var i = position;
         return ApplyLookup(lookup, buffer, ref i, depth + 1);
     }

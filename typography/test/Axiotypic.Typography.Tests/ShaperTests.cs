@@ -239,6 +239,28 @@ public class ShaperTests
     }
 
     [Fact]
+    public void AContextLookupThatRunsItselfWithoutEndIsRejected()
+    {
+        // Substitution type 5, format 3, for glyph 1. Every record runs this lookup again at the same glyph.
+        static byte[] RunsItself(int times)
+        {
+            ushort coverageOffset = (ushort)(8 + (4 * times));
+            return MadeUpFont.LayoutTableOf(
+                (5, [3, 1, (ushort)times, coverageOffset, .. new ushort[2 * times], 1, 1, 1]));
+        }
+
+        var glyphs = new Dictionary<char, ushort> { ['a'] = 1 };
+        var plan = new ShapePlan(s_latin, [new PlannedLookup(0, 1)], [], []);
+
+        // Two records make 126 nested lookups in six levels, and 18 make 36 million.
+        var allowed = new MadeUpFont(glyphs, [500], RunsItself(2));
+        Assert.Equal([1u], Shape(allowed, plan, "a", ShapeDirection.LeftToRight).GlyphIds);
+
+        var tooMany = new MadeUpFont(glyphs, [500], RunsItself(18));
+        Assert.Throws<InvalidDataException>(() => Shape(tooMany, plan, "a", ShapeDirection.LeftToRight));
+    }
+
+    [Fact]
     public void AGlyphPastTheEndOfTheMetricsHasTheLastWidth()
     {
         var metrics = new HorizontalMetrics([500, 300]);

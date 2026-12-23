@@ -73,7 +73,9 @@ internal sealed class ShapeBuffer
     // Far more than text needs, so only a damaged or hostile font reaches a limit.
     private const int MinLimit = 16_384;
     private const int MaxGlyphsPerCharacter = 64;
+    private const int MaxNestedLookupsPerCharacter = 1024;
     private int _maxLength = int.MaxValue;
+    private int _nestedLookupsLeft = int.MaxValue;
 
     // Largest input codepoint added since Clear (AddText), and whether any GPOS mark/cursive
     // attachment was recorded — cheap signals that let the shaper skip the canonical-mark passes
@@ -138,6 +140,18 @@ internal sealed class ShapeBuffer
     internal void StartLimits()
     {
         _maxLength = Limit(MaxGlyphsPerCharacter);
+        _nestedLookupsLeft = Limit(MaxNestedLookupsPerCharacter);
+    }
+
+    /// <summary>
+    /// Count one lookup that another lookup runs. Nesting multiplies them, so a limit on its depth is not enough.
+    /// </summary>
+    internal void CountNestedLookup()
+    {
+        if (_nestedLookupsLeft-- == 0)
+        {
+            throw new InvalidDataException("The font runs too many nested lookups for this text.");
+        }
     }
 
     private int Limit(int perCharacter)
