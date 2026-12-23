@@ -141,6 +141,32 @@ public sealed class CodingWithoutInterceptTests
     }
 
     [Fact]
+    public void TooFewKnownLevelsAreReportedInsteadOfTheCoding()
+    {
+        // No listed change except full indicators works for one level, and none works for a series with no levels.
+        var one = Series.Create(["A", "A", "A", "A", "A", "A"], name: "g", categories: new CategorySet<string>(["A"]));
+        var none = Series.Create(["A", "A", "B", "B", "C", "C"], name: "g");
+        var named = Formula.Gaussian("y").On(Formula.Categorical<string>("g", levels: ["A"]));
+        var direct = SeriesFormula.Gaussian(s_y);
+        DataFrame frame = [s_y, one];
+
+        AssertLevels("requires more levels", () => new DesignMatrixBuilder().Categorical(one));
+        AssertLevels("requires more levels", () => direct.On(one));
+        AssertLevels("requires more levels", () => direct.On(SeriesFormula.Continuous(s_x) * SeriesFormula.Categorical(one)));
+        AssertLevels("requires more levels", () => direct.On(SeriesFormula.Categorical(none, levels: ["A"])));
+        AssertLevels("requires more levels", () => named.Bind(frame));
+        AssertLevels("Supply explicit levels", () => new DesignMatrixBuilder().Categorical(none));
+        AssertLevels("Supply explicit levels", () => direct.On(SeriesFormula.Categorical(none)));
+
+        // One level is valid with full indicators, and explicit levels bring back the error about the coding.
+        Assert.Equal(1, direct.On(SeriesFormula.Categorical(one, Coding.Indicators())).Design.ColumnCount);
+        Assert.Throws<ArgumentException>("terms", () => direct.On(SeriesFormula.Categorical(none, levels: ["A", "B", "C"])));
+
+        static void AssertLevels(string text, Func<object> build) =>
+            Assert.Contains(text, Assert.Throws<ArgumentException>("levels", build).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AVaryingInterceptIsNotAnInterceptOfTheModel()
     {
         var response = Formula.Gaussian("y");

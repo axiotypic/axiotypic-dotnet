@@ -17,10 +17,12 @@ internal sealed class Predictor
     private readonly Coding? _coding;
     private readonly Array? _levels;
     private readonly Action<DesignMatrixBuilder, IReadOnlyDataFrame?> _register;
+    private readonly Func<bool> _lacksLevels;
 
     private Predictor(string name, Type type, IReadOnlySeries? source,
         Action<DesignMatrixBuilder, IReadOnlyDataFrame?> register,
-        Center center = default, Scale scale = default, Coding? coding = null, Array? levels = null)
+        Center center = default, Scale scale = default, Coding? coding = null, Array? levels = null,
+        Func<bool>? lacksLevels = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Name = name;
@@ -31,12 +33,13 @@ internal sealed class Predictor
         _scale = scale == Scale.By(1) ? default : scale;
         _coding = coding;
         _levels = levels;
+        _lacksLevels = lacksLevels ?? (() => false);
     }
 
     internal string Name { get; }
     internal bool IsContinuous => _coding is null;
     internal bool UsesIndicators => _coding?.Kind == CodingKind.Indicators;
-    internal bool UsesDefaultCoding => _coding is { IsDefault: true };
+    internal bool UsesDefaultCoding => _coding is { IsDefault: true } && !_lacksLevels();
 
     internal static Predictor Continuous<T>(string name, IReadOnlySeries<T>? series, Center center, Scale scale)
         where T : struct, INumberBase<T> =>
@@ -50,7 +53,12 @@ internal sealed class Predictor
         var keys = levels?.ToArray();
         return new Predictor(name, typeof(T), series,
             (builder, frame) => builder.Categorical(name, series ?? frame!.RequireUniqueSeries<T>(name), coding, keys),
-            coding: coding ?? Coding.Default, levels: keys);
+            coding: coding ?? Coding.Default, levels: keys, lacksLevels: LacksLevels);
+
+        // The default coding needs two levels. When this declaration already shows fewer, let the builder report that,
+        // because adding an intercept or choosing a coding does not help. The levels in a frame are not known yet.
+        bool LacksLevels() => keys is not null ? keys.Length < 2
+            : series is not null && !(series.IsCategorical && series.Categories is IReadOnlyCategorySet<T> { Count: >= 2 });
     }
 
     internal void Register(DesignMatrixBuilder builder, IReadOnlyDataFrame? frame) => _register(builder, frame);

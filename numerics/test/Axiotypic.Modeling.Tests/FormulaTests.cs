@@ -65,7 +65,7 @@ public sealed class FormulaTests
         DataFrame frame = [scores, groups];
         var formula = Formula.Gaussian("y").On(Formula.Categorical<string>("group", Coding.Treatment("A")));
         var named = Assert.Throws<ArgumentException>(() => formula.Bind(frame));
-        var direct = Assert.Throws<ArgumentException>(() => Gaussian(scores).On(Categorical(groups, Coding.Treatment("A"))));
+        var direct = Assert.Throws<ArgumentException>(() => Gaussian(scores).On(Categorical(groups)));
         Assert.Equal(named.Message, direct.Message);
         Assert.Contains("'group'", named.Message, StringComparison.Ordinal);
         Assert.Contains("explicit levels", named.Message, StringComparison.Ordinal);
