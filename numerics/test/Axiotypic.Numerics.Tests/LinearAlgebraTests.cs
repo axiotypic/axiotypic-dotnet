@@ -629,6 +629,44 @@ public sealed class LinearAlgebraTests
         Assert.Equal<double[]>([1, 3, 4, 2, 0, 0, 0, 1], columns);
     }
 
+    [Theory]
+    [InlineData(31)]
+    [InlineData(33)]
+    [InlineData(70)]
+    public void PivotedCholeskyMatchesTheFactorOfThePermutedMatrix(int order)
+    {
+        // GGᵀ + I/4 with random G. Create uses vectorized products once a row of L has 32 entries.
+        var rng = new Pcg64Dxsm(41);
+        var g = new double[order * order];
+        for (var i = 0; i < g.Length; i++)
+        {
+            g[i] = rng.NextDouble() - 0.5;
+        }
+
+        var data = new double[order * order];
+        Matrix.Gram(new ReadOnlyTensorSpan<double>(g, [order, order]), new TensorSpan<double>(data, [order, order]));
+        for (var i = 0; i < order; i++)
+        {
+            data[i * order + i] += 0.25;
+        }
+
+        var (factor, p) = CholeskyFactorization.CreatePivoted(
+            new ReadOnlyTensorSpan<double>(data, [order, order]), 1e-12);
+        var permuted = new double[order * order];
+        for (var i = 0; i < order; i++)
+        {
+            for (var j = 0; j < order; j++)
+            {
+                permuted[i * order + j] = data[p[i] * order + p[j]];
+            }
+        }
+
+        Assert.NotEqual(Enumerable.Range(0, order), p);
+        Assert.Equal(Enumerable.Range(0, order), p.Order());
+        var expected = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(permuted, [order, order])).GetL();
+        Assert.All(factor.GetL().Zip(expected), pair => Assert.Equal(pair.Second, pair.First, 1e-13));
+    }
+
     [Fact]
     public void PivotedCholeskyUsesTheOriginalDiagonalAsTheToleranceScale()
     {

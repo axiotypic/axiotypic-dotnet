@@ -38,16 +38,18 @@ public sealed partial class CholeskyFactorization
                 }
 
                 // A vectorized product has a fixed cost that short rows do not repay.
+                var x = matrix.AsSpan(i * order, j);
+                var y = matrix.AsSpan(j * order, j);
                 if (j < 32)
                 {
-                    for (var k = 0; k < j; k++)
+                    for (var k = 0; k < x.Length; k++)
                     {
-                        sum = Math.FusedMultiplyAdd(-matrix[i * order + k], matrix[j * order + k], sum);
+                        sum = Math.FusedMultiplyAdd(-x[k], y[k], sum);
                     }
                 }
                 else
                 {
-                    sum -= TensorPrimitives.Dot<double>(matrix.AsSpan(i * order, j), matrix.AsSpan(j * order, j));
+                    sum -= TensorPrimitives.Dot<double>(x, y);
                 }
 
                 if (i == j)
