@@ -463,7 +463,7 @@ public readonly partial struct UriSlug
     {
         if (utf8Destination.Length >= _value.Length)
         {
-            var bytes = ValuesMarshal.AsBytes(_value.AsSpan());
+            var bytes = _value.AsBytes();
             bytes.CopyTo(utf8Destination);
             bytesWritten = bytes.Length;
             return true;

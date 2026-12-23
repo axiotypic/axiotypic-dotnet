@@ -394,7 +394,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// </summary>
     public ReadOnlySpan<byte> AsBytes()
     {
-        return ValuesMarshal.AsBytes(_value.AsSpan());
+        return _value.AsBytes();
     }
 
     /// <inheritdoc/>
