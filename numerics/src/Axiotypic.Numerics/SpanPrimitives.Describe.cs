@@ -56,9 +56,9 @@ public static partial class SpanPrimitives
         }
 
         using var buffer = new PooledBuffer<TResult>(span.Length);
-        var sorted = buffer.Values;
+        var values = buffer.Values;
 
-        if (!TryConvert(span, sorted))
+        if (!TryConvert(span, values))
         {
             return new DescriptiveStatistics<TResult>
             {
@@ -75,20 +75,31 @@ public static partial class SpanPrimitives
             };
         }
 
-        sorted.Sort();
+        var placed = 0;
+        var lowerQuartile = GetNextQuantile(values, ref placed, 0.25, method);
+        var median = GetNextQuantile(values, ref placed, 0.5, method);
+        var upperQuartile = GetNextQuantile(values, ref placed, 0.75, method);
+        var (skewness, kurtosis) = span.Length < 3 ? default : GetStandardizedMoments<T, TResult>(span);
 
         return new DescriptiveStatistics<TResult>
         {
             Count = span.Length,
             Mean = Mean<T, TResult>(span),
             StandardDeviation = span.Length < 2 ? TResult.NaN : StandardDeviation<T, TResult>(span),
-            Minimum = sorted[0],
-            LowerQuartile = QuantileOfSorted<TResult>(sorted, 0.25, method),
-            Median = QuantileOfSorted<TResult>(sorted, 0.5, method),
-            UpperQuartile = QuantileOfSorted<TResult>(sorted, 0.75, method),
-            Maximum = sorted[^1],
-            Skewness = span.Length < 3 ? TResult.NaN : Skewness<T, TResult>(span),
-            Kurtosis = span.Length < 4 ? TResult.NaN : Kurtosis<T, TResult>(span),
+            Minimum = ElementwiseKernels.Min<TResult>(values),
+            LowerQuartile = lowerQuartile,
+            Median = median,
+            UpperQuartile = upperQuartile,
+            Maximum = ElementwiseKernels.Max<TResult>(values),
+            Skewness = span.Length < 3 ? TResult.NaN : AdjustSkewness(skewness, span.Length),
+            Kurtosis = span.Length < 4 ? TResult.NaN : AdjustKurtosis(kurtosis, span.Length),
         };
+
+        static TResult GetNextQuantile(Span<TResult> values, ref int placed, double probability, QuantileMethod method)
+        {
+            var index = QuantileIndex(values.Length, probability, 1.0, method);
+            placed = PlaceNeighbors(values, placed, index);
+            return InterpolateAt<TResult>(values, index);
+        }
     }
 }

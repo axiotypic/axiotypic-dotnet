@@ -199,7 +199,13 @@ public static partial class SpanPrimitives
             return;
         }
 
-        if (destination.Length > 1)
+        // A quantile needs only its two neighbors in place. That takes a few passes over the values, and a sort takes
+        // about log2(n), so a sort is faster unless the quantiles are few for the length of the sample.
+        var few = values.Length < 64 ? 1 : (BitOperations.Log2((uint)values.Length) - 1) / 2;
+        var sort = destination.Length > few || !IsAscending(probabilities);
+        var placed = 0;
+
+        if (sort)
         {
             values.Sort();
         }
@@ -211,15 +217,43 @@ public static partial class SpanPrimitives
                 ? QuantileIndex(values.Length, i + 1.0, destination.Length + 1.0, method)
                 : QuantileIndex(values.Length, probabilities[i], 1.0, method);
 
-            if (destination.Length == 1)
+            if (!sort)
             {
-                // One quantile needs only its two neighbors in place, which takes less time than a sort.
-                var (lower, upper) = Neighbors(index, values.Length);
-                Selection.Place(values, lower, upper);
+                placed = PlaceNeighbors(values, placed, index);
             }
 
             destination[i] = TResult.CreateChecked(InterpolateAt<TWork>(values, index));
         }
+    }
+
+    private static bool IsAscending(ReadOnlySpan<double> probabilities)
+    {
+        for (var i = 1; i < probabilities.Length; i++)
+        {
+            if (probabilities[i] < probabilities[i - 1])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Puts the two neighbors of a quantile where a sort would. The quantiles must come in ascending order.
+    /// </summary>
+    /// <param name="values">The values, reordered by the call for each earlier quantile.</param>
+    /// <param name="placed">The result of the call for the previous quantile, or zero for the first.</param>
+    /// <param name="index">The position of the quantile, from <see cref="QuantileIndex"/>.</param>
+    /// <returns>The position of the upper neighbor. No element after it is smaller.</returns>
+    private static int PlaceNeighbors<T>(Span<T> values, int placed, double index)
+        where T : struct, INumber<T>
+    {
+        var (lower, upper) = Neighbors(index, values.Length);
+
+        // A lower neighbor before the placed element is that quantile's lower neighbor too, and is in place already.
+        Selection.Place(values[placed..], Math.Max(lower - placed, 0), Math.Max(upper - placed, 0));
+        return upper;
     }
 
     /// <summary>
@@ -242,13 +276,6 @@ public static partial class SpanPrimitives
         }
 
         return true;
-    }
-
-    /// <summary>Gets the quantile at a probability of a non-empty sorted sample.</summary>
-    private static T QuantileOfSorted<T>(ReadOnlySpan<T> sorted, double probability, QuantileMethod method)
-        where T : struct, IFloatingPointIeee754<T>
-    {
-        return InterpolateAt(sorted, QuantileIndex(sorted.Length, probability, 1.0, method));
     }
 
     /// <summary>
@@ -302,6 +329,7 @@ public static partial class SpanPrimitives
         return ((int)Math.Clamp(whole, 0.0, length - 1.0), (int)Math.Clamp(whole + 1.0, 0.0, length - 1.0));
     }
 
+    /// <summary>Gets the quantile at a position whose neighbors are where a sort puts them.</summary>
     private static T InterpolateAt<T>(ReadOnlySpan<T> sorted, double index)
         where T : struct, IFloatingPointIeee754<T>
     {
