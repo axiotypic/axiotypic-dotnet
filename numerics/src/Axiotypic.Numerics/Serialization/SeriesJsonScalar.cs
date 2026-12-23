@@ -3,12 +3,15 @@
 
 using System.Numerics;
 using System.Text.Json;
+using Axiotypic.Text.Json;
 
 namespace Axiotypic.Numerics.Serialization;
 
 // Columns, categories and labels use the same scalar encodings.
 internal static class SeriesJsonScalar
 {
+    private const string NanLabel = "NAN";
+
     public static T ReadNumber<T>(ref Utf8JsonReader reader)
         where T : struct, INumber<T>
     {
@@ -92,8 +95,8 @@ internal static class SeriesJsonScalar
         Span<char> buffer = stackalloc char[9 * 6];
         ReadOnlySpan<char> text = buffer[..CopyShortString(ref reader, buffer)];
         if (text.Equals(NaValue.NaValueLabel, StringComparison.OrdinalIgnoreCase)
-            || text.Equals(NaValue.NanValueLabel, StringComparison.OrdinalIgnoreCase)
-            || (allowNull && text.Equals(NaValue.NullValueLabel, StringComparison.OrdinalIgnoreCase)))
+            || text.Equals(NanLabel, StringComparison.OrdinalIgnoreCase)
+            || (allowNull && text.Equals(SeriesValue.NullLabel, StringComparison.OrdinalIgnoreCase)))
         {
             return double.NaN;
         }

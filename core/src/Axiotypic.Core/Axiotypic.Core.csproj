@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic</RootNamespace>
+    <Description>Instants, three-valued logic, missing values, ranges, ASCII and binary values, repeatable hashing and span serialization.</Description>
+    <!-- ValuesMarshal and RepeatableHash64Provider reinterpret spans of AsciiChar, char and integers as bytes, and
+         source-generated JSON emits unsafe setters. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Diagnostics" />
+    <PackageReference Include="CommunityToolkit.HighPerformance" />
+    <PackageReference Include="System.IO.Hashing" />
+    <Using Include="CommunityToolkit.Diagnostics" />
+    <Using Include="System.Globalization" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Axiotypic.Core.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -363,10 +363,117 @@ This schema has a population line in `x`. The intercept and slope vary by school
 - **Loading a schema alone.** `DesignSchema.Load` rejects a file that has groups or no population columns, with the word
   `UnsupportedContent`. A `DesignSchema` has no place for groups, and leaving them out would hide a loss. The other
   libraries read such a schema through internal code.
-- **Coding without an intercept.** The file saves the coding that the model uses. The reader applies the same rule as the
-  builder: at most one input with full indicators, and none with an intercept.
-  [Issue 27](https://github.com/axiotypic/axiotypic-dotnet/issues/27) can change that rule. The reader must then change
-  with it.
+- **Coding without an intercept.** The file saves the coding that the model uses, and not whether the caller chose it.
+  The reader and the builder both allow at most one input with full indicators, and none with an intercept. The
+  builder and the formulas also report an error when there is no intercept and a category has no chosen coding, unless
+  one category uses full indicators. The reader does not. A saved coding is already fixed, and
+  `RegressionSpec.Without` can remove the intercept from a valid model.
+
+## The fields of a pipeline
+
+Learning owns `axiotypic.pipeline`. Version 1 has these fields, and all are always present:
+
+| Field | Content |
+| --- | --- |
+| `features` | The number of features. Every step has the same number. |
+| `elementType` | `float64` |
+| `steps` | One `standardizer`, then one model. Each step gives its name in `kind`. |
+
+This ridge model has one feature and has solved its coefficients exactly:
+
+```json
+{
+  "format": "axiotypic.pipeline",
+  "version": 1,
+  "features": 1,
+  "elementType": "float64",
+  "steps": [
+    { "kind": "standardizer", "means": { "array": "means" }, "scales": { "array": "scales" } },
+    {
+      "kind": "ridge",
+      "penalty": 3,
+      "penalizeIntercept": false,
+      "coefficients": { "array": "coefficients" },
+      "fastPath": true,
+      "interceptResolved": true,
+      "solution": {
+        "numerators": {
+          "starts": { "array": "solution.numerators.starts" },
+          "bytes": { "array": "solution.numerators" }
+        },
+        "exponents": { "array": "solution.exponents" },
+        "denominators": {
+          "starts": { "array": "solution.denominators.starts" },
+          "bytes": { "array": "solution.denominators" }
+        },
+        "denominatorOf": { "array": "solution.denominatorOf" }
+      }
+    }
+  ]
+}
+```
+
+**Steps.** The fields marked "optional" are absent when the fit did not need them.
+
+| Step | Fields |
+| --- | --- |
+| `standardizer` | `means` and `scales`. Optional: `meanRemainders`, the part of each mean that rounding lost, and `multipliers`, which apply to the features first. |
+| `mean` | `mean` |
+| `ordinaryLeastSquares` | `coefficients`, the rounded public values. The model predicts from `weights`, `origins` and `exponents`, with one value for the intercept and then one for each feature, and from the numbers `responseOrigin` and `responseExponent`. Optional: `smallWeights`, a second part of the weights. |
+| `ridge` | `penalty` and `penalizeIntercept`, then the state below |
+
+**One target in ordinary least squares.** If the targets lie close together for their size, the fit measures them from
+the one nearest zero. `responseOrigin` × 2^`responseExponent` is then exactly that target. The model needs it to give the
+same bits. The file still says `none`, because the value serves as a fitted center. Do not share such a file if no single
+target may be known.
+
+**State of ridge.** If every feature is constant and the intercept is not penalized, ridge has only the field `mean`, and
+the file says `none`. Every other ridge file says `derived` and has these fields:
+
+| Field | Content |
+| --- | --- |
+| `coefficients` | The intercept, then the slopes, as the model reports them |
+| `fastPath` | Whether a prediction can first try the rounded coefficients |
+| `interceptResolved` | Whether a row of zeros can use the reported intercept with no further check |
+| `solution` | The coefficients as fractions of large integers, if the model has solved them. They are exact, unless `sums` is also present. |
+| `sums` | Exact sums from the training rows, if a later query could need another solve |
+
+At least one of `solution` and `sums` is present. The file holds the state that the model has when it is saved. Solving
+first could take very long for a model with many features. Two saves of one model can therefore differ, but they give the
+same predictions.
+
+**Exact numbers.** Each group of large integers has the fields `bytes` and `starts`, as [Arrays](#arrays) describes. An
+integer with an exponent is odd, or it is zero and its exponent is zero. Its value is the integer times two to that power.
+
+- **In `solution`**, coefficient `i` is `numerators[i]` × 2^`exponents[i]`, divided by the item of `denominators` at
+  position `denominatorOf[i]`. The denominators are positive and odd. Coefficients can share one.
+- **In `sums`**, `observations` is the number of rows. `values` and `exponents` hold these sums, in this order, for the
+  targets y and the standardized columns x and z:
+  1. Σy.
+  2. Σx for each column.
+  3. W Σxy − D Σx Σy for each column. D is 1 plus the squares of `constants`. W is D times the number of rows, plus the
+     penalty if the intercept is penalized.
+  4. Σxz for each pair of columns, by row of the upper triangle, with the diagonal.
+
+**Columns in `sums`.** Ridge treats proportional columns as one group and leaves constant columns out. If a fit has
+either, `groups` gives the group of each feature, or -1 for a constant column. `representatives` gives the feature
+that stands for each group, and the sums use only these. Two more fields are optional:
+
+- `references` gives the ratios inside each group of several columns, and zero elsewhere. They are reduced by
+  their common factor, so they are not copied from a training row.
+- `constants` gives the value of each constant column, if the intercept is penalized and a value is not zero.
+
+**Checks.** Exponents have fixed bounds, and no fraction can be too large for a `float64`. The reader also checks the sums
+of each pair of columns. Only a solve can show that all sums fit together, so a prediction can still throw
+`FormatException`.
+
+**What cannot be saved.** A pipeline with any other model fails with `UnknownStep` before the first byte. This covers a
+Gaussian process, a pipeline inside a pipeline and an application's own model. An application's own regressor can be used
+if it returns a model from this library with the right number of features.
+
+**Loading.** `Pipeline.Load<TModel>` fails with `UnsupportedContent` if the file holds another type of model.
+`Pipeline.Load<IRegressionModel>` accepts any of them. The property `TrainingData` gives the [training
+data](#training-data) value, and throws `NotSupportedException` for a model that has no saved form.
 
 ## The rules in each format
 
@@ -381,15 +488,16 @@ This schema has a population line in `x`. The intercept and slope vary by school
 | Sizes that must match | Keys, coding, terms and column names | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model |
 | Keys and comparers | Saved here | From the schema | From the schema, including groups used alone | None. Features are positions until the schema adapter exists. |
 | NaN and infinity | Not allowed | Allowed where a fit has none: covariance with no degrees of freedom, likelihood of a perfect fit | Allowed for draws with zero weight, their log weights and weight checks | Not allowed |
-| Training data | `none` | `none`. `derived` if S5 saves summaries for small-sample tests of mixed models. | `none`. `derived` with pointwise likelihoods or a curve's value at each training point. | `none`. `derived` for ridge, which keeps cross products or exact results made from them. |
+| Training data | `none` | `none`. `derived` if S5 saves summaries for small-sample tests of mixed models. | `none`. `derived` with pointwise likelihoods or a curve's value at each training point. | `none`. `derived` for ridge, which keeps cross products or exact results made from them, unless it needs only the mean. |
 | Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, stream scheme | Standardizer, ridge, ordinary least squares, mean |
 | Schema | Owns it | Embeds one | Embeds a list, one for each block of coefficients that needs its own | None yet. The adapter will embed one. |
 
 Every format can follow every rule. Three need care:
 
 - **Ridge.** A fitted ridge model can keep sums made from the training rows, so that it can solve again with exact
-  arithmetic when rounding would spoil a prediction. L2 must save them, or solve before saving and store the exact
-  result. Both fit these rules. Dropping them would change some predictions.
+  arithmetic when rounding would spoil a prediction. The file saves them, or the exact results if the model has already
+  solved. Dropping them would change some predictions. [The fields of a pipeline](#the-fields-of-a-pipeline) gives the
+  details.
 - **Posteriors.** A posterior is tied in memory to the model that produced it. A file cannot save that tie. After a
   reload the caller declares the model again, and Bayesian checks names, lengths, transforms and schemas. It cannot
   check that the priors or data are the same, so the documentation must say so. Curves add fields later, and that

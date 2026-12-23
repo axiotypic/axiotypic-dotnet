@@ -6,32 +6,58 @@ namespace Axiotypic.Sql.Deployment.Tests;
 /// <summary>What is said of a sqlpackage that failed. Each output is what sqlpackage 170 printed, shortened.</summary>
 public sealed class SqlPackageTests
 {
+    // sqlpackage writes its progress to another stream than its errors, so where these land varies.
+    private const string TimeElapsed = "Time elapsed 0:00:02.09";
+    private const string Failed = "Updating database (Failed)";
+
+    // The script has the words of its error, so finding them in an explanation does not show that the error is there.
+    private static readonly string[] s_failedStep =
+    [
+        "*** Could not deploy package.",
+        "Error SQL72014: Core Microsoft SqlClient Data Provider: Msg 50000, Level 16, State 1, Line 28 Step 20260101_fill ended the transaction that it runs in.",
+        "Error SQL72045: Script execution error.  The executed script:",
+        "BEGIN TRANSACTION;",
+        "ROLLBACK;",
+        "IF @@trancount <> 1",
+        "    BEGIN",
+        "        THROW 50000, 'Step 20260101_fill ended the transaction that it runs in.', 1;",
+        "    END",
+        "INSERT  INTO [deploy].[applied_step] (step_id, side, dacpac_version, script_hash)",
+        "VALUES                              (@step_id, @step_side, @step_version, @step_hash);",
+        "COMMIT TRANSACTION;",
+    ];
+
+    /// <summary>Each progress line that can come late, at every place in an error and its script.</summary>
+    public static MatrixTheoryData<string, int> LateProgress => new([TimeElapsed, Failed], Enumerable.Range(0, s_failedStep.Length + 1));
+
+    [Theory]
+    [MemberData(nameof(LateProgress))]
+    public void An_error_is_given_without_its_script_wherever_a_progress_line_lands(string progress, int place) => Assert.Equal(
+        "Error SQL72014: Core Microsoft SqlClient Data Provider: Msg 50000, Level 16, State 1, Line 28 Step 20260101_fill ended the transaction that it runs in.",
+        SqlPackage.Explain(string.Join('\n', [
+            "Updating database (Start)",
+            "An error occurred while the batch was being executed.",
+            .. s_failedStep[..place],
+            progress,
+            .. s_failedStep[place..]])));
+
     [Fact]
-    public void An_error_is_given_without_the_script_that_failed()
+    public void What_a_script_prints_is_not_taken_for_an_error()
     {
         const string Output = """
             Updating database (Start)
+            Msg 1, printed by the script
+            *** Filling widgets ***
             An error occurred while the batch was being executed.
             Updating database (Failed)
             *** Could not deploy package.
-            Error SQL72014: Core Microsoft SqlClient Data Provider: Msg 50000, Level 16, State 1, Line 28 Step 20260101_fill ended the transaction that it runs in.
-            Time elapsed 0:00:02.09
+            Error SQL72014: Core Microsoft SqlClient Data Provider: Msg 50000, Level 16, State 1, Line 3 It failed
             Error SQL72045: Script execution error.  The executed script:
-            IF NOT EXISTS (SELECT 1
-                           FROM   [deploy].[applied_step]
-                           WHERE  step_id = N'20260101_fill')
-                BEGIN
-                    BEGIN TRANSACTION;
-                    ROLLBACK;
-                    INSERT  INTO [deploy].[applied_step] (step_id, side, dacpac_version, script_hash)
-                    VALUES                              (@step_id, @step_side, @step_version, @step_hash);
-                    COMMIT TRANSACTION;
-                END
+            PRINT 'Msg 1, printed by the script';
+            Time elapsed 0:00:02.09
             """;
 
-        Assert.Equal(
-            "Error SQL72014: Core Microsoft SqlClient Data Provider: Msg 50000, Level 16, State 1, Line 28 Step 20260101_fill ended the transaction that it runs in.",
-            SqlPackage.Explain(Output));
+        Assert.Equal("Error SQL72014: Core Microsoft SqlClient Data Provider: Msg 50000, Level 16, State 1, Line 3 It failed.", SqlPackage.Explain(Output));
     }
 
     [Fact]
