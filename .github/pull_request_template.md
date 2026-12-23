@@ -21,7 +21,8 @@
 
 ## Issue and authorship
 
-<!-- Keep "Closes" in the last pull request for the issue. In an earlier one, write "Part of". -->
+<!-- Keep "Closes" in the last pull request for the issue. In an earlier one, write "Part of".
+     If there is no issue, delete the line. -->
 
 Closes #
 
