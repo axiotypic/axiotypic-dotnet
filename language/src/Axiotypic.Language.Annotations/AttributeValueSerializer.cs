@@ -51,7 +51,7 @@ public static class AttributeValueSerializer
     public static string SerializeToString(IEnumerable<AttributeValue> features)
     {
         ArgumentNullException.ThrowIfNull(features);
-        return string.Join('|', features);
+        return ConlluText.JoinItems(features);
     }
 
     /// <summary>

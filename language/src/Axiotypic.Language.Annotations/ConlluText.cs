@@ -1,7 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using Axiotypic.Collections.Generic;
 
 namespace Axiotypic.Language.Annotations;
 
@@ -65,6 +67,29 @@ internal static class ConlluText
     }
 
     /// <summary>
+    /// Returns the items as a string, with <c>|</c> between them.
+    /// </summary>
+    public static string JoinItems<T>(IEnumerable<T> items)
+        where T : ISpanFormattable
+    {
+        var text = new DefaultInterpolatedStringHandler(0, 0, CultureInfo.InvariantCulture);
+        var isFirst = true;
+
+        foreach (var item in items)
+        {
+            if (!isFirst)
+            {
+                text.AppendLiteral("|");
+            }
+
+            text.AppendFormatted(item);
+            isFirst = false;
+        }
+
+        return text.ToStringAndClear();
+    }
+
+    /// <summary>
     /// Reads items separated by <c>|</c>. Skips empty items and the spaces before an item. The caller says whether
     /// to skip the spaces after an item, because they are part of a <c>MISC</c> value.
     /// </summary>
@@ -72,16 +97,10 @@ internal static class ConlluText
         where T : ISpanParsable<T>
     {
         var results = new List<T>();
+        items = results;
 
-        foreach (var range in text.Split('|'))
+        while (TryReadItem(ref text, trimEnd, out var item))
         {
-            var item = trimEnd ? text[range].Trim() : text[range].TrimStart();
-
-            if (item.IsEmpty)
-            {
-                continue;
-            }
-
             if (!T.TryParse(item, CultureInfo.InvariantCulture, out var value))
             {
                 items = [];
@@ -91,7 +110,55 @@ internal static class ConlluText
             results.Add(value);
         }
 
-        items = results;
         return true;
+    }
+
+    /// <summary>
+    /// Reads items as <see cref="TryReadItems{T}"/> does, into a new collection. Returns <see langword="false"/> if two
+    /// items have the same key.
+    /// </summary>
+    public static bool TryReadKeyedItems<TCollection, TKey, T>(
+        ReadOnlySpan<char> text, bool trimEnd, Func<T, TKey> getKey, [MaybeNullWhen(false)] out TCollection result)
+        where TCollection : ReadOnlyKeyedValueCollection<TKey, T>, new()
+        where TKey : notnull
+        where T : ISpanParsable<T>
+    {
+        result = new();
+        ICollection<T> items = result;
+
+        while (TryReadItem(ref text, trimEnd, out var item))
+        {
+            if (!T.TryParse(item, CultureInfo.InvariantCulture, out var value) || result.ContainsKey(getKey(value)))
+            {
+                result = null;
+                return false;
+            }
+
+            items.Add(value);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Takes the next item that is not empty from <paramref name="text"/>.
+    /// </summary>
+    private static bool TryReadItem(scoped ref ReadOnlySpan<char> text, bool trimEnd, out ReadOnlySpan<char> item)
+    {
+        while (!text.IsEmpty)
+        {
+            var end = text.IndexOf('|');
+            item = end < 0 ? text : text[..end];
+            text = end < 0 ? default : text[(end + 1)..];
+            item = trimEnd ? item.Trim() : item.TrimStart();
+
+            if (!item.IsEmpty)
+            {
+                return true;
+            }
+        }
+
+        item = default;
+        return false;
     }
 }

@@ -51,7 +51,7 @@ public static class WordFeatureSerializer
     public static string SerializeToString(IEnumerable<WordFeature> features)
     {
         ArgumentNullException.ThrowIfNull(features);
-        return string.Join('|', features);
+        return ConlluText.JoinItems(features);
     }
 
     /// <summary>

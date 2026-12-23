@@ -227,9 +227,11 @@ public sealed class WordFeatureCollection
         [MaybeNullWhen(false)] out WordFeatureCollection result)
     {
         if (WordFeatureSerializer.TryDeserialize(s, out var features)
-            && !HasDuplicateFeatureNames(features))
+            && !HasRepeatedKey(features))
         {
-            result = [.. features];
+            // The constructor would check the names again.
+            result = new();
+            result._features.AddRange(features);
             return true;
         }
 
@@ -237,7 +239,7 @@ public sealed class WordFeatureCollection
         return false;
     }
 
-    internal static bool HasDuplicateFeatureNames(IEnumerable<WordFeature> items)
+    private static bool HasRepeatedKey(IEnumerable<WordFeature> items)
     {
         var keys = new HashSet<WordFeatureKey>();
         return !items.All(f => keys.Add(f.Key));

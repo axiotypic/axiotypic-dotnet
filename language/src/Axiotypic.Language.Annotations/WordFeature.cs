@@ -221,7 +221,7 @@ public sealed record WordFeature
             return false;
         }
 
-        result = new(name, layer, values);
+        result = new(name, layer, ReadOnlyValueCollection.CreateUnsafe(values));
         return true;
     }
 

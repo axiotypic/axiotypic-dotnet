@@ -168,19 +168,25 @@ public sealed record AttributeValue
             return false;
         }
 
-        var values = new List<CharSequence>();
+        // The name and the values are parts of one copy of the text.
+        CharSequence text = s.ToString();
 
-        if (i >= 0)
+        if (i < 0)
         {
-            // Empty segments carry literal commas, for example CorrectForm=,.
-            var valuesSpan = s[(i + 1)..];
-            foreach (var range in valuesSpan.Split(','))
-            {
-                values.Add(valuesSpan[range].ToString());
-            }
+            result = new(text, []);
+            return true;
         }
 
-        result = new(name.ToString(), values);
+        var values = new List<CharSequence>(1);
+        var valuesText = text[(i + 1)..];
+
+        // Empty segments carry literal commas, for example CorrectForm=,.
+        foreach (var range in valuesText.Span.Split(','))
+        {
+            values.Add(valuesText[range]);
+        }
+
+        result = new(text[..i], ReadOnlyValueCollection.CreateUnsafe(values));
         return true;
     }
 

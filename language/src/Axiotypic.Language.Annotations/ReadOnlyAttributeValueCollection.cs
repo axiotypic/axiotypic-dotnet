@@ -97,21 +97,7 @@ public sealed class ReadOnlyAttributeValueCollection
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out ReadOnlyAttributeValueCollection result)
     {
-        if (AttributeValueSerializer.TryDeserialize(s, out var features)
-            && !HasRepeatedKey(features))
-        {
-            result = [.. features];
-            return true;
-        }
-
-        result = default;
-        return false;
-    }
-
-    private static bool HasRepeatedKey(IEnumerable<AttributeValue> features)
-    {
-        var keys = new HashSet<CharSequence>();
-        return !features.All(f => keys.Add(f.Name));
+        return ConlluText.TryReadKeyedItems(s, trimEnd: false, (AttributeValue a) => a.Name, out result);
     }
 
     /// <summary>
