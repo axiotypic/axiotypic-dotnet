@@ -173,6 +173,7 @@ let private run (project: string) (test: string) (folder: string) =
     }
 
 [<Theory>]
+[<Trait("Tier", "Functional")>]
 [<InlineData("Axiotypic.Modeling.Tests", "Axiotypic.Modeling.FSharp.Tests")>]
 [<InlineData("Axiotypic.Modeling.FSharp.Tests", "Axiotypic.Modeling.Tests")>]
 let ``a schema saved in one language loads in a new process of the other`` (writer: string) (reader: string) =
