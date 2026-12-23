@@ -1,0 +1,124 @@
+# Check a family's packages
+
+These checks prove that a family's packages work for someone who installs them. They build the packages, restore them
+into small standalone programs called consumers, and run those programs. A family joins by adding data and consumers. It
+needs no script and no workflow of its own.
+
+Run the checks for a family from the root of a Git checkout that has the release tags. Use PowerShell 7.2 or later and
+the SDK in [global.json](../../global.json):
+
+```powershell
+git fetch origin --tags
+./eng/packages/Validate-Packages.ps1 measurements
+```
+
+Each run prints a fresh directory under `artifacts/<family>`. The checks need no credentials and never push a package.
+
+Add `-Offline` to take third-party packages from your NuGet cache. The cache must already hold them. For a trimmed
+consumer that includes the runtime and trimming packages for your platform. With or without `-Offline`, every
+`Axiotypic.*` package comes from a local feed.
+
+## What the checks cover
+
+1. **API.** The checks rebuild the family's packages from the baseline release, and the SDK compares each new package with
+   its baseline. A library that the baseline did not publish skips only this comparison. Builds of the baseline allow new
+   SDK warnings. The checkout still treats warnings as errors.
+2. **Contents.** Each package must have exactly the expected files, dependencies and versions. It must name the commit it
+   was built from, and have a license, a README, XML documentation and symbols. A stable package must have release notes
+   and only stable dependencies.
+3. **Consumers.** Each consumer restores from the local feed with a clean cache. It must resolve exactly the expected
+   packages, and each `Axiotypic.*` archive must match the one just built, by SHA-256. The consumer must then build, run
+   and exit with code 0. Any builds that must fail have to fail with the expected error.
+
+## When they run
+
+The [Packages workflow](../../.github/workflows/packages.yml) finds every family with a contract. For a pull request, or
+a push to `main`, it checks the families that the change can affect. A change affects a family if it touches one of
+these:
+
+- the family itself
+- another family that it builds from, except that family's tests, benchmarks and `eng/`
+- `eng/`, `.editorconfig`, `global.json`, `NuGet.config` or a root `Directory.*` file
+- the Packages or Publish workflow
+
+The [Publish workflow](../../.github/workflows/publish.yml) checks every family with a contract, and pushes nothing unless
+they all pass.
+
+## Add a family
+
+Start from the [starter sample](samples/starter), which has only what a family needs. The
+[widgets sample](samples/widgets) uses most of the optional settings.
+
+1. Copy `test/PackageConsumers` from the starter into the family. In `Directory.Packages.props`, pin each `Axiotypic.*`
+   package that a consumer references to `$(AxiotypicVersion)`.
+2. Write the consumers, one directory each, as programs named `*.Tests`. Use `PackageReference` and never
+   `ProjectReference`. Throw an exception when a result is wrong. Between them, the consumers should restore every package.
+   Leave them out of the solution.
+3. Write `eng/PackageContract.psd1` with the settings below. Each library in `src/` needs an entry, except one with
+   `IsPackable` set to `false`, which may wait.
+4. Run the checks. If the graph or the dependencies differ, the error lists what it found. Decide whether
+   the contract or the package is wrong before you change either.
+
+The workflows find the new contract by themselves.
+
+### Contract settings
+
+| Setting | Needed | Meaning |
+| --- | --- | --- |
+| `Baseline` | Yes | The tag of the release to compare with. For a new family, use the latest release. |
+| `ReleaseOrder` | Yes | Every package in `Packages`, in the order to check them. |
+| `Packages` | Yes | The direct dependencies of each package, without those in `CommonDependencies`. |
+| `Consumers` | Yes | The packages that each consumer resolves, direct and transitive, without the two common lists. |
+| `CommonDependencies` | No | Dependencies that every package and every consumer has. The SDK adds some centrally pinned packages to each manifest. |
+| `CommonGraph` | No | Other packages that every consumer resolves. |
+| `Families` | No | The packages from other families that the consumers resolve, by family directory. The checks build them from the checkout. |
+| `Files` | No | Extra files in a package, such as `THIRD-PARTY-NOTICES.txt`. |
+| `Fixtures` | No | A directory of exchange files, relative to the family. |
+| `FailingBuilds` | No | Builds that must fail, each with its `Consumer`, `Property` and `Error`. |
+
+A misspelled setting is an error, so it cannot turn a check off.
+
+If a consumer resolves a third-party package that the root [Directory.Packages.props](../../Directory.Packages.props) does
+not pin, add its version to the `Directory.Packages.props` beside the consumers.
+
+### Libraries that are not published yet
+
+A library with `IsPackable` set to `false` can have a contract. The checks pack it as they would after its first release.
+It needs a README. It needs no API lists and no documentation comments unless its project sets `TrackPublicApi` or
+`RequireDocumentation`. The release still leaves it out.
+
+### Fixtures
+
+Fixtures prove that a new version still reads files that an older one wrote. The consumers run twice: once with the
+files in this checkout and once with those in the baseline. A consumer finds them through the MSBuild property
+`FixtureDirectory`. Copy the default for that property from the
+[widgets](samples/widgets/test/PackageConsumers/Directory.Build.props), so that you can also build a consumer by hand.
+
+### Builds that must fail
+
+Some mistakes should not compile, such as passing seconds where a method expects minutes. Put the mistake in a consumer
+behind a conditional compilation symbol, and let an MSBuild property define the symbol. The
+[widgets consumer](samples/widgets/test/PackageConsumers/Labels.Tests/Labels.Tests.csproj) shows how. The checks first
+build the consumer without the property, which must succeed. They then set the property to `true`, and the build must fail
+with output that matches `Error`, a case-sensitive regular expression. Include the error code and the types involved, so
+that no other error can match.
+
+## Maintain a contract
+
+- After each release, set `Baseline` to its tag in a follow-up change.
+- An intended breaking change needs an entry in the project's `CompatibilitySuppressions.xml`. Rerun the failed
+  `dotnet pack` with `-p:ApiCompatGenerateSuppressionFile=true` to write it, and check that it lists only the changes you
+  meant. Then add a comment that says why. The SDK drops comments each time it writes the file. Delete these files when
+  you advance the baseline, because the SDK rejects entries it no longer needs.
+
+## Limits
+
+The checks expect a library: an assembly in `lib/net11.0` with its documentation and symbols. They do not yet cover a
+package that holds only a source generator or a .NET tool. A family that publishes one needs a change to the scripts
+before it can join.
+
+## Test the checks
+
+[`Test-PackageChecks.ps1`](Test-PackageChecks.ps1) tests the rules and the contract. It then builds small Git repositories
+from the samples and runs the checks on them, including two with a deliberate fault. Run it after any change here.
+[`Test-PackageRelease.ps1`](Test-PackageRelease.ps1) tests the release rules.
