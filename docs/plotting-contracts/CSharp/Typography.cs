@@ -65,11 +65,3 @@ namespace Axiotypic.Typography
         double OffsetY,
         double Advance);
 }
-
-namespace Axiotypic.Typography.Fonts
-{
-    public static class DejaVuSans
-    {
-        public static FontFace Regular => throw null!;
-    }
-}

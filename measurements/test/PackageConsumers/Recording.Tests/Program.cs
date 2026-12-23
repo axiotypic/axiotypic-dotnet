@@ -3,6 +3,7 @@
 
 using System;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using Axiotypic.Measurements;
 using Axiotypic.Observations;
@@ -53,3 +54,6 @@ foreach (var attempt in attempts)
         throw new InvalidOperationException("The rating, source, procedure, target or timestamp changed.");
     }
 }
+
+// Every form of this program must write the same file.
+Console.WriteLine(Encoding.UTF8.GetString(output.ToArray()));

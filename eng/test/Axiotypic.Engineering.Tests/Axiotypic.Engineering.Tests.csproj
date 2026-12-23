@@ -10,6 +10,11 @@
     <Compile Include="../../../docs/plotting-contracts/DesignPage.cs" LinkBase="Scripts" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/LICENSE.txt"
+             Link="Licenses/DejaVuSans.txt"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.Engineering/Axiotypic.Engineering.csproj" />
   </ItemGroup>
 </Project>

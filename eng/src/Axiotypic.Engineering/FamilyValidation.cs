@@ -48,6 +48,39 @@ internal sealed class FamilyValidation
         validation.CheckConsumers();
     }
 
+    /// <summary>
+    /// Publishes the family's trimmedConsumers in every form and compares what they print. It builds the packages, but
+    /// leaves their contents and API to <see cref="Run"/>.
+    /// </summary>
+    public static IReadOnlyList<PublishedConsumer> RunTrimmed(Checkout checkout, string family, bool isOffline)
+    {
+        if (!PackageFamilies.SelectTrimmed(checkout, PackageFamilies.List(checkout)).Contains(family))
+        {
+            throw new CheckFailedException(
+                $"{family} is not a family with trimmedConsumers in eng/{PackageContract.FileName}.");
+        }
+
+        var contract = PackageContract.Read(checkout, family);
+        var validation = new FamilyValidation(checkout, contract, isOffline);
+        Console.WriteLine($"Publishing the consumers of {family} {contract.Candidate} in {validation._work}");
+        PackageBuild.WriteNuGetConfig(checkout, validation._config, isOffline);
+        foreach (var id in contract.Settings.ReleaseOrder)
+        {
+            PackageBuild.Pack(
+                checkout,
+                validation._source,
+                id,
+                contract.Candidate,
+                Path.Combine(validation._work, "packages"),
+                validation._config);
+        }
+
+        validation.PackSupporting();
+        var fixtures = contract.Settings.Fixtures is { } path ? Path.Combine(validation._source, path) : null;
+        var run = validation.PrepareRun("forms");
+        return new PublishedForms(checkout, contract, run, fixtures).Run();
+    }
+
     private void CheckPackages(string commit)
     {
         PackageBuild.WriteNuGetConfig(_checkout, _config, _isOffline);
@@ -73,6 +106,11 @@ internal sealed class FamilyValidation
             }
         }
 
+        PackSupporting();
+    }
+
+    private void PackSupporting()
+    {
         // The packages from other families ship in the same release, so build them from the checkout too.
         foreach (var (family, ids) in _contract.Settings.Families.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
@@ -126,6 +164,12 @@ internal sealed class FamilyValidation
     private void RunConsumers(string name, string progress, string? fixtures)
     {
         Console.WriteLine(progress);
+        new PackageConsumers(_checkout, _contract, PrepareRun(name), fixtures).Run();
+    }
+
+    /// <summary>Makes a directory with a feed of the packages just built, and a NuGet.config that restores from it.</summary>
+    private string PrepareRun(string name)
+    {
         var run = Path.Combine(_work, name);
         var feed = Directory.CreateDirectory(Path.Combine(run, "feed")).FullName;
         CopyPackages("packages", feed);
@@ -136,7 +180,7 @@ internal sealed class FamilyValidation
         }
 
         PackageBuild.WriteNuGetConfig(_checkout, Path.Combine(run, "NuGet.config"), _isOffline, feed);
-        new PackageConsumers(_checkout, _contract, run, fixtures).Run();
+        return run;
     }
 
     private void CopyPackages(string part, string feed)
