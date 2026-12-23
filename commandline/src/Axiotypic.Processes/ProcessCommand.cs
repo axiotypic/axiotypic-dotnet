@@ -92,11 +92,17 @@ public sealed class ProcessCommand
     /// Removes secrets from a line. It gets each line first, and only what it returns is kept or passed to
     /// <see cref="OnLine"/>.
     /// </summary>
-    /// <remarks>If it throws, the program is stopped and the run throws the same exception.</remarks>
+    /// <remarks>
+    /// If it throws, the program is stopped and the run throws the same exception. If something could not be stopped, the run
+    /// throws a <see cref="ProcessStopException"/> with that exception inside it.
+    /// </remarks>
     public Func<string, string>? Redact { get; init; }
 
     /// <summary>Gets each line as it arrives. The program waits if this takes long, and no two calls overlap.</summary>
-    /// <remarks>If it throws, the program is stopped and the run throws the same exception.</remarks>
+    /// <remarks>
+    /// If it throws, the program is stopped and the run throws the same exception. If something could not be stopped, the run
+    /// throws a <see cref="ProcessStopException"/> with that exception inside it.
+    /// </remarks>
     public Action<ProcessOutputLine>? OnLine { get; init; }
 
     /// <summary>How long the program can run. The default is <see cref="Timeout.InfiniteTimeSpan"/>.</summary>

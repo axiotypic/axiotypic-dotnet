@@ -52,6 +52,9 @@ Axiotypic.Processes.ProcessRunner.RunInTerminalAsync(Axiotypic.Processes.Process
 Axiotypic.Processes.ProcessStartException
 Axiotypic.Processes.ProcessStartException.ProcessStartException(string! program, string! message, System.Exception? innerException = null) -> void
 Axiotypic.Processes.ProcessStartException.Program.get -> string!
+Axiotypic.Processes.ProcessStopException
+Axiotypic.Processes.ProcessStopException.ProcessStopException(Axiotypic.Processes.ProcessResult! result, System.Exception! innerException) -> void
+Axiotypic.Processes.ProcessStopException.Result.get -> Axiotypic.Processes.ProcessResult!
 Axiotypic.Processes.ProcessTextResult
 Axiotypic.Processes.ProcessTextResult.Lines.get -> System.Collections.Generic.IReadOnlyList<System.Diagnostics.ProcessOutputLine>!
 Axiotypic.Processes.ProcessTextResult.ProcessTextResult(string! program, int exitCode, System.Collections.Generic.IEnumerable<System.Diagnostics.ProcessOutputLine>! lines) -> void

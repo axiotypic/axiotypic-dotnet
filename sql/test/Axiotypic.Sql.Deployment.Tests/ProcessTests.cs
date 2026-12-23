@@ -9,13 +9,15 @@ namespace Axiotypic.Sql.Deployment.Tests;
 /// <summary>What is said of a sqlpackage that is missing or does not stop, how a log fails, and what a run leaves behind.</summary>
 public sealed class ProcessTests
 {
-    [Fact]
-    public async Task A_canceled_publish_says_when_sqlpackage_could_not_be_stopped()
+    [Theory]
+    [InlineData(true, "The publish was canceled. sqlpackage was canceled.")]
+    [InlineData(false, "The output broke. sqlpackage had to be stopped,")]
+    public async Task A_publish_says_when_sqlpackage_could_not_be_stopped(bool isCanceled, string start)
     {
         using var directory = new TestDirectory();
         using var cancellation = new CancellationTokenSource();
         await using var log = new StringWriter();
-        var deployer = new SqlDeployer(new SqlDeploymentSettings(), log, new UnstoppableRunner(cancellation));
+        var deployer = new SqlDeployer(new SqlDeploymentSettings(), log, new UnstoppableRunner(isCanceled ? cancellation : null));
 
         var verdict = await deployer.PublishAsync(
             new PublishRequest
@@ -30,6 +32,7 @@ public sealed class ProcessTests
             cancellation.Token);
 
         verdict.AssertOutcome(DeploymentOutcome.Failed);
+        Assert.StartsWith(start, verdict.Failure, StringComparison.Ordinal);
         Assert.Contains("could not be stopped and may still be running. First check that it has ended.", verdict.Failure, StringComparison.Ordinal);
         Assert.Contains("could not be stopped", log.ToString(), StringComparison.Ordinal);
     }
@@ -119,15 +122,21 @@ public sealed class ProcessTests
     }
 }
 
-/// <summary>Stands in for a program that goes on after the caller has canceled it.</summary>
-internal sealed class UnstoppableRunner(CancellationTokenSource cancellation) : IProcessRunner
+/// <summary>Stands in for a program that goes on after the caller has canceled it, or after its output could not be read.</summary>
+internal sealed class UnstoppableRunner(CancellationTokenSource? cancellation) : IProcessRunner
 {
     public string? Find(string program) => null;
 
     public async Task<ProcessTextResult> RunAsync(ProcessCommand command, CancellationToken cancellationToken = default)
     {
+        var result = new ProcessTextResult(command.Program, -1, []) { IsStopIncomplete = true };
+        if (cancellation is null)
+        {
+            throw new ProcessStopException(result, new IOException("The output broke."));
+        }
+
         await cancellation.CancelAsync();
-        throw new ProcessCanceledException(new ProcessTextResult(command.Program, -1, []) { IsStopIncomplete = true }, cancellationToken);
+        throw new ProcessCanceledException(result, cancellationToken);
     }
 
     public Task<ProcessBytesResult> RunForBytesAsync(ProcessCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();

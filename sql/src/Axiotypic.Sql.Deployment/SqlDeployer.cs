@@ -114,6 +114,11 @@ public sealed class SqlDeployer
             // The advice on how to recover follows this, and holds only once nothing changes the database.
             failure = $"The publish was canceled. {exception.Message} First check that it has ended.";
         }
+        catch (ProcessStopException exception)
+        {
+            var cause = await DescribeAsync(exception.InnerException!, request.Target.Redact).ConfigureAwait(false);
+            failure = $"{cause} {exception.Message} First check that it has ended.";
+        }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             failure = "The publish was canceled.";

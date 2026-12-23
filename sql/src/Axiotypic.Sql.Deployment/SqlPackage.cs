@@ -248,7 +248,7 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
                 $"{exception.Message} Install sqlpackage with 'dotnet tool install --global microsoft.sqlpackage', or name it in the settings.",
                 exception);
         }
-        catch (ProcessCanceledException exception) when (exception.Result.IsStopIncomplete)
+        catch (Exception exception) when (exception is ProcessStopException or ProcessCanceledException { Result.IsStopIncomplete: true })
         {
             await log.WriteLineAsync(exception.Message.AsMemory(), CancellationToken.None).ConfigureAwait(false);
             throw;

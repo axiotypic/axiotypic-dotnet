@@ -3,6 +3,7 @@
 
 using System.Buffers;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Axiotypic.Processes;
 
@@ -14,6 +15,9 @@ internal abstract class OutputCapture<TResult>
 
     /// <summary>Whether the reading waits for a function of the caller's.</summary>
     public virtual bool IsCallerBusy => false;
+
+    /// <summary>Ends when a function of the caller's throws, and gives the exception.</summary>
+    public virtual Task<Exception> CallerFailure { get; } = new TaskCompletionSource<Exception>().Task;
 
     /// <summary>Reads until the program, and everything else that holds its output, has closed it.</summary>
     public abstract Task ReadAsync(Process process, CancellationToken cancellationToken);
@@ -32,29 +36,47 @@ internal sealed class LineCapture(ProcessCommand command) : OutputCapture<Proces
 {
     private readonly Lock _gate = new();
     private readonly List<ProcessOutputLine> _lines = [];
+    private readonly TaskCompletionSource<Exception> _callerFailure = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _isClosed;
     private volatile bool _isCallerBusy;
 
     public override bool IsCallerBusy => _isCallerBusy;
 
+    public override Task<Exception> CallerFailure => _callerFailure.Task;
+
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The run throws whatever the caller's function threw.")]
     public override async Task ReadAsync(Process process, CancellationToken cancellationToken)
     {
         await foreach (var line in process.ReadAllLinesAsync(cancellationToken).ConfigureAwait(false))
         {
-            _isCallerBusy = true;
-            var kept = command.Redact is { } redact ? new ProcessOutputLine(redact(line.Content), line.StandardError) : line;
-            lock (_gate)
+            // Read on without the caller, because only the end of the output shows that nothing holds it open.
+            if (_callerFailure.Task.IsCompleted)
             {
-                if (_isClosed)
-                {
-                    return;
-                }
-
-                _lines.Add(kept);
+                continue;
             }
 
-            command.OnLine?.Invoke(kept);
-            _isCallerBusy = false;
+            _isCallerBusy = true;
+            try
+            {
+                var kept = command.Redact is { } redact ? new ProcessOutputLine(redact(line.Content), line.StandardError) : line;
+                lock (_gate)
+                {
+                    if (_isClosed)
+                    {
+                        return;
+                    }
+
+                    _lines.Add(kept);
+                }
+
+                command.OnLine?.Invoke(kept);
+                _isCallerBusy = false;
+            }
+            catch (Exception exception)
+            {
+                _isCallerBusy = false;
+                _callerFailure.SetResult(exception);
+            }
         }
     }
 

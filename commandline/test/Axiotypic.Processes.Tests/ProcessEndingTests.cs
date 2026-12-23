@@ -225,6 +225,29 @@ public sealed class ProcessEndingTests
     }
 
     [Fact]
+    public async Task An_exception_from_the_caller_does_not_hide_what_could_not_be_stopped()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
+        string[] arguments = ["-c", "setsid sh -c 'sleep 1; echo id $$; echo more; sleep 30' & exit 3"];
+        var expected = new InvalidDataException("From the caller.");
+
+        var exception = await Assert.ThrowsAsync<ProcessStopException>(() => s_runner.RunAsync(
+            new ProcessCommand("/bin/sh", arguments) { StopTimeout = TimeSpan.FromMilliseconds(300), OnLine = _ => throw expected },
+            TestContext.Current.CancellationToken).InTime());
+
+        using var left = Process.GetProcessById(Assert.Single(TestProgram.Ids(exception.Result)));
+        left.Kill(entireProcessTree: true);
+        Assert.Same(expected, exception.InnerException);
+        Assert.True(exception.Result.IsStopIncomplete);
+        Assert.True(exception.Result.IsOutputIncomplete);
+        Assert.Equal(3, exception.Result.ExitCode);
+        Assert.Single(Assert.IsType<ProcessTextResult>(exception.Result).Lines);
+        Assert.Equal(
+            "/bin/sh had to be stopped, because an exception was thrown while its output was read. It, or something that it started, could not be stopped and may still be running.",
+            exception.Message);
+    }
+
+    [Fact]
     public async Task A_run_that_was_canceled_before_it_began_starts_nothing()
     {
         // It would otherwise say that there is no such program.

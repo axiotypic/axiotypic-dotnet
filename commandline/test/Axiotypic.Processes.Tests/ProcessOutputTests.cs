@@ -206,11 +206,13 @@ public sealed class ProcessOutputTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task An_exception_from_the_caller_stops_the_program_and_ends_the_run(bool isRedacting)
+    [InlineData(true, "wait")]
+    [InlineData(false, "wait")]
+    // The program has succeeded, but the caller has not.
+    [InlineData(false, "exit:0")]
+    public async Task An_exception_from_the_caller_stops_the_program_and_ends_the_run(bool isRedacting, string lastStep)
     {
-        var steps = TestProgram.Command("id", "out:bad", "wait");
+        var steps = TestProgram.Command("id", "out:bad", lastStep);
         var expected = new InvalidDataException("From the caller.");
         var id = "";
         void Read(string text)

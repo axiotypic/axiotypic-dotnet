@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.ExceptionServices;
+
 namespace Axiotypic.Processes;
 
 /// <summary>Finds, runs and stops other programs.</summary>
@@ -62,34 +64,49 @@ public sealed class ProcessRunner : IProcessRunner
         // On another thread, so that a caller's function that never returns cannot hold up the stop.
         var reading = Task.Run(() => capture.ReadAsync(program.Process, finished.Token), CancellationToken.None);
         _ = program.WriteInputAsync(input, finished.Token);
-        await reading.WaitAsync(limit.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        if (reading.IsCompletedSuccessfully)
+        await ReadToEndAsync(reading, capture, limit.Token).ConfigureAwait(false);
+        // A program can close its output and run on. After a failure, nothing should wait for it.
+        var isRead = reading.IsCompletedSuccessfully && !capture.CallerFailure.IsCompleted;
+        if (isRead)
         {
             await program.Process.WaitForExitAsync(limit.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
 
-        var isEnded = reading.IsCompletedSuccessfully && program.Process.HasExited;
+        var isEnded = isRead && program.Process.HasExited;
         var isStopped = isEnded || await StopAsync(program, reading, capture, command.StopTimeout).ConfigureAwait(false);
 
-        // Before the reading is canceled below, only a caller's function or a broken stream can have failed it.
-        var failed = reading.IsCompleted && !reading.IsCompletedSuccessfully ? reading : null;
-        var isOutputIncomplete = !reading.IsCompletedSuccessfully;
+        // Before the reading is canceled below, only a broken stream can have failed it.
+        var failure = capture.CallerFailure.IsCompleted ? await capture.CallerFailure.ConfigureAwait(false) : reading.Exception?.InnerException;
+        var isOutputIncomplete = failure is { } || !reading.IsCompletedSuccessfully;
         capture.Close();
         // Nothing waits for the writing. Windows may not be able to cancel it, and something that the program left running
         // can hold the input open without reading it.
         await finished.CancelAsync().ConfigureAwait(false);
-        if (failed is { })
-        {
-            await failed.ConfigureAwait(false);
-        }
-
         var result = capture.CreateResult(program.Process.HasExited ? program.Process.ExitCode : -1, isStopIncomplete: !isStopped, isOutputIncomplete);
+        if (failure is { })
+        {
+            if (!isStopped)
+            {
+                throw new ProcessStopException(result, failure);
+            }
+
+            // The same exception, with the stack trace that it had.
+            ExceptionDispatchInfo.Throw(failure);
+        }
 
         // One that had already succeeded did all of its work, so its caller must hear of that. A stopped one never ends
         // with 0.
         return isEnded || result.ExitCode is 0 ? result
             : cancellationToken.IsCancellationRequested ? throw new ProcessCanceledException(result, cancellationToken)
             : throw new ProcessTimeoutException(result, command.Timeout);
+    }
+
+    /// <summary>Waits for the end of the output, a failure of the caller's function or the limit, whichever is first.</summary>
+    private static async Task ReadToEndAsync<TResult>(Task reading, OutputCapture<TResult> capture, CancellationToken limit)
+        where TResult : ProcessResult
+    {
+        Task first = Task.WhenAny(reading, capture.CallerFailure);
+        await first.WaitAsync(limit).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
     private static async Task<bool> StopAsync<TResult>(RunningProgram program, Task reading, OutputCapture<TResult> capture, TimeSpan timeout)

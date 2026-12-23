@@ -24,6 +24,8 @@ public interface IProcessRunner
     /// exception has the output so far.</exception>
     /// <exception cref="ProcessCanceledException">The run was canceled after the program had started. The exception has the
     /// output so far.</exception>
+    /// <exception cref="ProcessStopException">Reading the output failed, or a function in the command threw, and something
+    /// could not be stopped. If everything was stopped, the run throws the first exception itself.</exception>
     /// <exception cref="OperationCanceledException">The run was canceled before the program had started.</exception>
     Task<ProcessTextResult> RunAsync(ProcessCommand command, CancellationToken cancellationToken = default);
 

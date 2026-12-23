@@ -122,7 +122,8 @@ A program that is missing gives a `ProgramNotFoundException`. One that is there 
 | `Timeout` | No limit |
 | `StopTimeout` | 10 seconds |
 
-If `Redact` or `OnLine` throws, the program is stopped and the run throws the same exception.
+If `Redact` or `OnLine` throws, the program is stopped and the run throws the same exception. If something could not be
+stopped, the run throws a `ProcessStopException` instead, which has yours as its `InnerException`.
 
 Some Windows programs write in the console's code page. For those, set `Encoding` to `Console.OutputEncoding`.
 
