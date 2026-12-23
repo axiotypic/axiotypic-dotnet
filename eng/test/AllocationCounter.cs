@@ -16,6 +16,8 @@ internal static class AllocationCounter
     /// without correcting the count (void_allocation in the runtime's gc/allocation.cpp), so the unused part then looks
     /// allocated. Any test that runs in parallel can cause such a collection. A generation 0 collection takes the block
     /// away and does correct the count. The thread then has no block to lose until it allocates again.
+    /// .NET 11.0.1 has this fault. https://github.com/dotnet/runtime/pull/134855 corrects it in a later runtime. Once the
+    /// oldest runtime that the tests use has that change, the collection here is no longer needed.
     /// </remarks>
     public static long Start()
     {
