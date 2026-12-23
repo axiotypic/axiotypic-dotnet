@@ -31,6 +31,32 @@ public sealed class ElementwiseKernelsTests
         AssertReductions<float>(length);
     }
 
+    [Theory]
+    [InlineData(new[] { 1.0, -1 }, 4)]
+    [InlineData(new[] { 1, -0.5, -0.5, 0 }, 3)]
+    [InlineData(new[] { 1, -0.5, -0.5, 0 }, 5)]
+    public void Sum_ThatIsFinite_DoesNotDependOnTheOrderOfAddition(double[] pattern, int repeats)
+    {
+        ArgumentNullException.ThrowIfNull(pattern);
+        AssertSum(1e308);
+        AssertSum(3e38f);
+
+        void AssertSum<T>(T scale)
+            where T : struct, IFloatingPointIeee754<T>, IMinMaxValue<T>
+        {
+            T[] values = [.. Enumerable.Repeat(pattern, repeats).SelectMany(p => p).Select(v => T.CreateChecked(v) * scale)];
+            NaFloat<T>[] wrapped = [.. values.Select(v => new NaFloat<T>(v))];
+
+            Assert.Equal(T.Zero, Series.Create(values).Sum());
+            Assert.Equal(NaFloat<T>.Zero, Series.Create(wrapped).Sum());
+
+            values[^1] = T.PositiveInfinity;
+            wrapped[^1] = NaFloat<T>.Na;
+            Assert.Equal(T.PositiveInfinity, Series.Create(values).Sum());
+            Assert.True(Series.Create(wrapped).Sum().IsNa);
+        }
+    }
+
     private static void AssertReductions<T>(int length)
         where T : struct, IFloatingPointIeee754<T>, IMinMaxValue<T>
     {

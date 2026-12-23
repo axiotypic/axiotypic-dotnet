@@ -323,6 +323,62 @@ public partial class SeriesPrimitivesTests
         Assert.Equal(0.0, x.Tanh()[0], 1e-10);
     }
 
+    [Fact]
+    public void Sinh_Tanh_KeepTheirPrecisionNearZero_AtEveryLength()
+    {
+        AssertPrecise<double>(1e-15);
+        AssertPrecise<float>(1e-6);
+
+        static void AssertPrecise<T>(double tolerance)
+            where T : struct, IBinaryFloatingPointIeee754<T>
+        {
+            double[] points = [0, -0.0, 1e-20, -1e-20, 1e-3, -0.5, 2];
+            for (var length = 1; length <= 37; length++)
+            {
+                Series<T> x = [.. Enumerable.Range(0, length).Select(i => T.CreateChecked(points[i % points.Length]))];
+                var sinh = x.Sinh();
+                var tanh = x.Tanh();
+                for (var i = 0; i < length; i++)
+                {
+                    AssertClose(Math.Sinh(double.CreateChecked(x[i])), double.CreateChecked(sinh[i]));
+                    AssertClose(Math.Tanh(double.CreateChecked(x[i])), double.CreateChecked(tanh[i]));
+                }
+            }
+
+            void AssertClose(double expected, double actual)
+            {
+                Assert.Equal(double.IsNegative(expected), double.IsNegative(actual));
+                Assert.InRange(Math.Abs(actual - expected), 0, tolerance * Math.Abs(expected));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(16)]
+    public void CopySign_OfTheSmallestInteger_ThrowsAtEveryLength(int length)
+    {
+        AssertThrows<sbyte>();
+        AssertThrows<short>();
+        AssertThrows<int>();
+        AssertThrows<long>();
+
+        void AssertThrows<T>()
+            where T : struct, IBinaryInteger<T>, IMinMaxValue<T>
+        {
+            Series<T> smallest = [.. Enumerable.Repeat(T.MinValue, length)];
+            var negative = -T.One;
+            Series<T> signs = [.. Enumerable.Range(0, length).Select(i => i == length - 1 ? T.One : negative)];
+
+            _ = Assert.Throws<OverflowException>(() => smallest.CopySign(T.One));
+            _ = Assert.Throws<OverflowException>(() => smallest.CopySign(signs));
+            Assert.Equal(smallest, smallest.CopySign(negative));
+            Assert.Equal(smallest, smallest.CopySign(smallest));
+        }
+    }
+
     // -------- Is* predicates --------
 
     // -------- Activations --------
@@ -341,6 +397,32 @@ public partial class SeriesPrimitivesTests
         var result = x.SoftMax();
         var sum = result[0] + result[1] + result[2];
         Assert.Equal(1.0, sum, 1e-10);
+    }
+
+    [Theory]
+    [InlineData(new[] { 1000.0, 0 }, new[] { 1.0, 0 })]
+    [InlineData(new[] { 709.0, 709, 709, 709 }, new[] { 0.25, 0.25, 0.25, 0.25 })]
+    [InlineData(new[] { -1000.0, -1000 }, new[] { 0.5, 0.5 })]
+    [InlineData(new[] { -1e308, 1e308 }, new[] { 0.0, 1 })]
+    [InlineData(new[] { double.NegativeInfinity, 0 }, new[] { 0.0, 1 })]
+    [InlineData(new[] { double.NaN, 0 }, new[] { double.NaN, double.NaN })]
+    public void SoftMax_OfLargeValues_IsFinite(double[] values, double[] expected)
+    {
+        Assert.Equal(expected, Series.Create(values).SoftMax());
+        if (values.All(v => Math.Abs(v) < 1e30))
+        {
+            Assert.Equal(expected.Select(v => (float)v), Series.Create(values.Select(v => (float)v).ToArray()).SoftMax());
+            Assert.Equal(expected.Select(v => (Half)v), Series.Create(values.Select(v => (Half)v).ToArray()).SoftMax());
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(16)]
+    public void Sigmoid_OfANegativeHalf_IsNotZero_AtEveryLength(int length)
+    {
+        Series<Half> x = [.. Enumerable.Repeat((Half)(-12), length)];
+        Assert.All(x.Sigmoid(), value => Assert.Equal((Half)(1 / (1 + Math.Exp(12))), value));
     }
 
     // -------- Degrees/Radians --------

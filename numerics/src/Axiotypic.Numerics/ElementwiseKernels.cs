@@ -145,25 +145,45 @@ internal static class ElementwiseKernels
     public static T Sum<T>(ReadOnlySpan<T> x)
         where T : IAdditionOperators<T, T, T>, IAdditiveIdentity<T, T>
     {
-        if (typeof(T) == typeof(NaFloat<double>))
+        if (typeof(T) == typeof(NaFloat<double>) || typeof(T) == typeof(double))
         {
-            return Wrap<T, double>(TensorPrimitives.Sum(Values<T, double>(x)));
+            return Wrap<T, double>(SumValues(Values<T, double>(x)));
         }
 
-        if (typeof(T) == typeof(NaFloat<float>))
+        if (typeof(T) == typeof(NaFloat<float>) || typeof(T) == typeof(float))
         {
-            return Wrap<T, float>(TensorPrimitives.Sum(Values<T, float>(x)));
+            return Wrap<T, float>(SumValues(Values<T, float>(x)));
         }
 
         return TensorPrimitives.Sum(x);
     }
 
+    // TensorPrimitives adds every nth value separately. One of those sums can overflow although the sum from left to
+    // right does not, and two that overflow in opposite directions give NaN, which can mean that a value is missing.
+    private static TValue SumValues<TValue>(ReadOnlySpan<TValue> x)
+        where TValue : struct, IFloatingPointIeee754<TValue>
+    {
+        var sum = TensorPrimitives.Sum(x);
+        if (TValue.IsFinite(sum) || TensorPrimitives.IsNaNAny(x))
+        {
+            return sum;
+        }
+
+        sum = TValue.Zero;
+        foreach (var value in x)
+        {
+            sum += value;
+        }
+
+        return sum;
+    }
+
     private static ReadOnlySpan<TValue> Values<T, TValue>(ReadOnlySpan<T> span)
         where TValue : struct
     {
-        Debug.Assert(typeof(T) == typeof(NaFloat<double>) || typeof(T) == typeof(NaFloat<float>));
-        // SAFETY: T is NaFloat<TValue>, a sequential struct whose one field is a TValue, so the two have
-        // the same size and layout. The view keeps the span's bounds and lifetime.
+        Debug.Assert(typeof(T) == typeof(TValue) || typeof(T) == typeof(NaFloat<double>) || typeof(T) == typeof(NaFloat<float>));
+        // SAFETY: T is TValue, or NaFloat<TValue>, a sequential struct whose one field is a TValue, so the two
+        // have the same size and layout. The view keeps the span's bounds and lifetime.
         unsafe
         {
             return MemoryMarshal.CreateReadOnlySpan(
@@ -193,8 +213,8 @@ internal static class ElementwiseKernels
     private static T Wrap<T, TValue>(TValue value)
         where TValue : struct
     {
-        Debug.Assert(typeof(T) == typeof(NaFloat<double>) || typeof(T) == typeof(NaFloat<float>));
-        // SAFETY: as above, and any TValue is a valid NaFloat<TValue>.
+        Debug.Assert(typeof(T) == typeof(TValue) || typeof(T) == typeof(NaFloat<double>) || typeof(T) == typeof(NaFloat<float>));
+        // SAFETY: T is TValue or NaFloat<TValue>, as above, and any TValue is a valid NaFloat<TValue>.
         unsafe
         {
             return Unsafe.BitCast<TValue, T>(value);

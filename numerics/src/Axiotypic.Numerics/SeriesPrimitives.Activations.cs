@@ -18,8 +18,17 @@ public static partial class SeriesPrimitives
         ArgumentNullException.ThrowIfNull(x);
         var result = new T[x.Length];
 
+        if (typeof(T) == typeof(Half))
+        {
+            // Without vectors, TensorPrimitives computes in Half, where exp(-x) overflows below -11 and gives 0.
+            var values = x.AsReadOnlySpan();
+            for (var i = 0; i < result.Length; i++)
+            {
+                result[i] = T.CreateSaturating(1 / (1 + float.Exp(-float.CreateSaturating(values[i]))));
+            }
+        }
         // TensorPrimitives rejects an empty input here, unlike its other element-wise methods.
-        if (result.Length > 0)
+        else if (result.Length > 0)
         {
             TensorPrimitives.Sigmoid(x.AsReadOnlySpan(), result);
         }
@@ -40,7 +49,25 @@ public static partial class SeriesPrimitives
         // TensorPrimitives rejects an empty input here, unlike its other element-wise methods.
         if (result.Length > 0)
         {
-            TensorPrimitives.SoftMax(x.AsReadOnlySpan(), result);
+            var values = x.AsReadOnlySpan();
+            var largest = values[0];
+            foreach (var value in values)
+            {
+                if (Comparer<T>.Default.Compare(value, largest) > 0)
+                {
+                    largest = value;
+                }
+            }
+
+            // An exponential overflows for a large value, and they all give 0 for very negative ones. Subtracting
+            // the largest value prevents both and leaves the ratios unchanged.
+            if (T.IsFinite(largest))
+            {
+                TensorPrimitives.Subtract(values, largest, result);
+                values = result;
+            }
+
+            TensorPrimitives.SoftMax(values, result);
         }
 
         return new Series<T>(result, x.Name);
