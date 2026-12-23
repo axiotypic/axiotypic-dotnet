@@ -86,6 +86,42 @@ public class DictionaryEqualityContractTests
     }
 
     [Fact]
+    public void Entries_match_as_a_multiset_wherever_their_order_first_differs()
+    {
+        KeyValuePair<string, int>[] entries = [new("a", 1), new("a", 2), new("b", 1)];
+        List<KeyValuePair<string, int>[]> sequences = [[]];
+        for (var start = 0; sequences[start].Length < 4; start++)
+        {
+            sequences.AddRange(entries.Select(entry => sequences[start].Append(entry).ToArray()));
+        }
+
+        foreach (var left in sequences)
+        {
+            foreach (var right in sequences)
+            {
+                var equal = left.OrderBy(e => (e.Key, e.Value)).SequenceEqual(right.OrderBy(e => (e.Key, e.Value)));
+                AssertRelation(new EnumerationDictionary<string, int>(left), new EnumerationDictionary<string, int>(right), equal);
+            }
+        }
+    }
+
+    [Fact]
+    public void Sorted_dictionaries_compare_entries_after_the_first_difference_in_order()
+    {
+        KeyValuePair<string, int>[] entries = [new("a", 1), new("b", 2), new("c", 3), new("d", 4)];
+        var ascending = new ReadOnlySortedValueDictionary<string, int>(entries, StringComparer.Ordinal);
+        var same = new ReadOnlySortedValueDictionary<string, int>(entries, StringComparer.Ordinal);
+        var descending = new ReadOnlySortedValueDictionary<string, int>(entries,
+            Comparer<string>.Create((x, y) => string.CompareOrdinal(y, x)));
+        var lastDiffers = new ReadOnlySortedValueDictionary<string, int>([.. entries[..3], new("d", 5)], StringComparer.Ordinal);
+
+        AssertRelation(ascending, same, equal: true);
+        AssertRelation(ascending, descending, equal: true);
+        AssertRelation(ascending, lastDiffers, equal: false);
+        AssertRelation(descending, lastDiffers, equal: false);
+    }
+
+    [Fact]
     public void Equal_entry_pairs_do_not_all_cancel_out_of_the_hash()
     {
         var comparer = DictionaryEqualityComparer<Key, int>.Default;

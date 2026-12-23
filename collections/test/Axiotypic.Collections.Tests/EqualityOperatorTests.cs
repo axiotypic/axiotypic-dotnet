@@ -66,4 +66,58 @@ public class EqualityOperatorTests
         Assert.False(None<ReadOnlyValueSet<int>>() == left);
         Assert.True(None<ReadOnlyValueSet<int>>() == None<ReadOnlyValueSet<int>>());
     }
+
+    [Fact]
+    public void DictionariesCompareWithNull()
+    {
+        Assert.False(ValueDictionary<int, int>.Empty == None<ValueDictionary<int, int>>());
+        Assert.False(None<ValueDictionary<int, int>>() == ValueDictionary<int, int>.Empty);
+        Assert.True(None<ValueDictionary<int, int>>() == None<ValueDictionary<int, int>>());
+
+        Assert.False(ReadOnlyValueDictionary<int, int>.Empty == None<ReadOnlyValueDictionary<int, int>>());
+        Assert.False(None<ReadOnlyValueDictionary<int, int>>() == ReadOnlyValueDictionary<int, int>.Empty);
+        Assert.True(None<ReadOnlyValueDictionary<int, int>>() == None<ReadOnlyValueDictionary<int, int>>());
+
+        Assert.False(ReadOnlySortedValueDictionary<int, int>.Empty == None<ReadOnlySortedValueDictionary<int, int>>());
+        Assert.False(None<ReadOnlySortedValueDictionary<int, int>>() == ReadOnlySortedValueDictionary<int, int>.Empty);
+        Assert.True(None<ReadOnlySortedValueDictionary<int, int>>() == None<ReadOnlySortedValueDictionary<int, int>>());
+    }
+
+    [Fact]
+    public void DictionariesUseAnOverriddenEquals()
+    {
+        ReadOnlyValueDictionary<string, int> left = new CaseInsensitive([new("a", 1)]);
+        ReadOnlyValueDictionary<string, int> right = new CaseInsensitive([new("A", 1)]);
+        Assert.True(left.Equals(right));
+        Assert.True(left == right);
+        Assert.False(left != right);
+
+        ReadOnlySortedValueDictionary<string, int> sortedLeft = new SortedCaseInsensitive([new("a", 1)]);
+        ReadOnlySortedValueDictionary<string, int> sortedRight = new SortedCaseInsensitive([new("A", 1)]);
+        Assert.True(sortedLeft.Equals(sortedRight));
+        Assert.True(sortedLeft == sortedRight);
+        Assert.False(sortedLeft != sortedRight);
+    }
+
+    private sealed class CaseInsensitive(IEnumerable<KeyValuePair<string, int>> entries)
+        : ReadOnlyValueDictionary<string, int>(entries, StringComparer.OrdinalIgnoreCase)
+    {
+        public override bool Equals(ReadOnlyValueDictionary<string, int>? other)
+            => other is not null && Keys.SequenceEqual(other.Keys, StringComparer.OrdinalIgnoreCase) && Values.SequenceEqual(other.Values);
+
+        public override bool Equals(object? obj) => Equals(obj as ReadOnlyValueDictionary<string, int>);
+
+        public override int GetHashCode() => Count;
+    }
+
+    private sealed class SortedCaseInsensitive(IEnumerable<KeyValuePair<string, int>> entries)
+        : ReadOnlySortedValueDictionary<string, int>(entries, StringComparer.OrdinalIgnoreCase)
+    {
+        public override bool Equals(ReadOnlySortedValueDictionary<string, int>? other)
+            => other is not null && Keys.SequenceEqual(other.Keys, StringComparer.OrdinalIgnoreCase) && Values.SequenceEqual(other.Values);
+
+        public override bool Equals(object? obj) => Equals(obj as ReadOnlySortedValueDictionary<string, int>);
+
+        public override int GetHashCode() => Count;
+    }
 }
