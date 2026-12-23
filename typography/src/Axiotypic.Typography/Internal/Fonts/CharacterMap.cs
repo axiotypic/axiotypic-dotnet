@@ -1,0 +1,152 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Typography.Internal.Fonts;
+
+/// <summary>Finds the glyph for a character, from the best Unicode map in the font's 'cmap' table.</summary>
+internal sealed class CharacterMap
+{
+    private readonly FontTables _tables;
+    private readonly int _glyphCount;
+    private readonly uint _start;
+    private readonly bool _isFull;
+
+    public CharacterMap(FontTables tables, int glyphCount)
+    {
+        _tables = tables;
+        _glyphCount = glyphCount;
+
+        var table = tables.Read("cmap");
+        int count = table.UInt16(2);
+        var best = 0;
+        for (var i = 0; i < count; i++)
+        {
+            // Platform 3 is Windows and platform 0 is Unicode, where encoding 5 lists only variants of characters. Skip
+            // the other maps unread, so that damage to them does not matter.
+            var row = 4 + (8 * i);
+            var isWindows = table.UInt16(row) == 3 && table.UInt16(row + 2) is 1 or 10;
+            if (!isWindows && !(table.UInt16(row) == 0 && table.UInt16(row + 2) != 5))
+            {
+                continue;
+            }
+
+            // Format 12 holds every character, and format 4 holds those up to U+FFFF.
+            var start = table.UInt32(row + 4);
+            var format = table.From(start).UInt16(0);
+            var rank = format switch
+            {
+                12 => isWindows ? 4 : 3,
+                4 => isWindows ? 2 : 1,
+                _ => 0,
+            };
+            if (rank > best)
+            {
+                best = rank;
+                _start = start;
+                _isFull = format == 12;
+            }
+        }
+
+        if (best == 0)
+        {
+            throw FontError.Unsupported("The font has no Unicode character map in format 4 or 12.");
+        }
+
+        // Check the size here, so that no later lookup can fail.
+        var map = table.From(_start);
+        map.Require(_isFull ? 16 + (12L * map.UInt32(12)) : 16 + (4L * map.UInt16(6)));
+    }
+
+    /// <summary>Gets the glyph for a Unicode scalar value, or zero if the font has none.</summary>
+    public int GetGlyphId(int scalar)
+    {
+        var map = _tables.Read("cmap").From(_start);
+        var glyph = _isFull ? FindInGroups(map, (uint)scalar) : FindInSegments(map, (uint)scalar);
+        return glyph < _glyphCount ? (int)glyph : 0;
+    }
+
+    // Format 12: groups of 12 bytes in order, each with a first character, a last character and a first glyph.
+    private static uint FindInGroups(FontSpan map, uint scalar)
+    {
+        var low = 0;
+        var high = (int)map.UInt32(12);
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            var group = 16 + (12 * middle);
+            var first = map.UInt32(group);
+            if (scalar < first)
+            {
+                high = middle;
+            }
+            else if (scalar > map.UInt32(group + 4))
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                var glyph = map.UInt32(group + 8) + (ulong)(scalar - first);
+                return (uint)Math.Min(glyph, uint.MaxValue);
+            }
+        }
+
+        return 0;
+    }
+
+    // Format 4: four arrays of 16-bit numbers, with one entry in each for every segment. They hold the last characters,
+    // the first characters, a number to add and a distance to a list of glyphs. Two bytes follow the first array.
+    private static uint FindInSegments(FontSpan map, uint scalar)
+    {
+        if (scalar > 0xFFFF)
+        {
+            return 0;
+        }
+
+        var size = map.UInt16(6) & ~1;
+        var low = 0;
+        var high = size / 2;
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            if (map.UInt16(14 + (2 * middle)) < scalar)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        if (low == size / 2)
+        {
+            return 0;
+        }
+
+        var entry = 16 + size + (2 * low);
+        uint first = map.UInt16(entry);
+        if (scalar < first)
+        {
+            return 0;
+        }
+
+        uint delta = map.UInt16(entry + size);
+        var distanceAt = entry + (2 * size);
+        int distance = map.UInt16(distanceAt);
+        if (distance == 0)
+        {
+            return (scalar + delta) & 0xFFFF;
+        }
+
+        // The distance counts from its own place in the array. The last segment of some fonts, for U+FFFF, has the
+        // distance 0xFFFF or points past the end of the table. Both mean no glyph.
+        var glyphAt = distanceAt + distance + (2 * (int)(scalar - first));
+        if (distance == 0xFFFF || glyphAt > map.Length - 2)
+        {
+            return 0;
+        }
+
+        uint glyph = map.UInt16(glyphAt);
+        return glyph == 0 ? 0 : (glyph + delta) & 0xFFFF;
+    }
+}

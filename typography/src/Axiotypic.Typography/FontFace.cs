@@ -1,0 +1,129 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Typography.Internal.Fonts;
+
+namespace Axiotypic.Typography;
+
+/// <summary>
+/// An immutable font that the caller supplied. Any number of threads can use it at once. Two runs share glyph outlines
+/// only when they hold the same instance.
+/// </summary>
+/// <remarks>
+/// The library reads static TrueType fonts. It refuses collections, web fonts, variable fonts, color fonts and fonts
+/// with CFF outlines. Load only fonts that you trust.
+/// </remarks>
+public sealed class FontFace
+{
+    private readonly FontTables _tables;
+    private readonly CharacterMap _characters;
+    private readonly OutlineReader _outlines;
+
+    // The table can end with glyphs that have a side bearing of their own and share the last advance width.
+    private readonly int _advanceCount;
+
+    private FontFace(byte[] data, FontLimits limits)
+    {
+        _tables = new FontTables(data, limits);
+
+        var head = _tables.Read("head");
+        UnitsPerEm = head.UInt16(18);
+        if (UnitsPerEm is < 16 or > 16_384)
+        {
+            throw head.Damaged($"gives {UnitsPerEm} units per em, outside 16 to 16,384");
+        }
+
+        GlyphCount = _tables.Read("maxp").UInt16(4);
+        if (GlyphCount == 0)
+        {
+            throw _tables.Read("maxp").Damaged("gives no glyphs");
+        }
+
+        var hhea = _tables.Read("hhea");
+        Ascender = hhea.Int16(4);
+        Descender = hhea.Int16(6);
+        LineGap = hhea.Int16(8);
+        _advanceCount = hhea.UInt16(34);
+        if (_advanceCount == 0 || _advanceCount > GlyphCount)
+        {
+            throw hhea.Damaged($"gives {_advanceCount} advance widths for {GlyphCount} glyphs");
+        }
+
+        _tables.Read("hmtx").Require((4 * _advanceCount) + (2 * (GlyphCount - _advanceCount)));
+        _characters = new CharacterMap(_tables, GlyphCount);
+        _outlines = new OutlineReader(_tables, limits, GlyphCount, _advanceCount);
+    }
+
+    /// <summary>The size of the font's design grid. Divide a length in font units by it to get a share of the em size.</summary>
+    public int UnitsPerEm { get; }
+
+    /// <summary>The number of glyphs. Their IDs run from zero to one less.</summary>
+    internal int GlyphCount { get; }
+
+    /// <summary>The height above the baseline that a line needs, in font units.</summary>
+    internal int Ascender { get; }
+
+    /// <summary>The lowest position that a line needs, in font units. It is negative below the baseline.</summary>
+    internal int Descender { get; }
+
+    /// <summary>The space that the font suggests between two lines, in font units.</summary>
+    internal int LineGap { get; }
+
+    /// <summary>Reads a font from the current position of a stream to its end.</summary>
+    /// <remarks>
+    /// The font copies what it needs, so the caller may close or change the stream afterwards. Loading checks the tables.
+    /// <see cref="GetOutline"/> checks each glyph, so a font with one damaged glyph still loads.
+    /// An error from the stream itself, such as an <see cref="IOException"/>, reaches the caller unchanged.
+    /// </remarks>
+    /// <param name="stream">The font file. The method does not close it.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
+    /// <exception cref="TypographyException">The font is damaged, too large or of an unsupported kind.</exception>
+    public static FontFace Load(Stream stream)
+    {
+        return Load(stream, FontLimits.Default);
+    }
+
+    /// <summary>Reads a font with chosen limits, so that a test can reach them.</summary>
+    internal static FontFace Load(Stream stream, FontLimits limits)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        return new FontFace(FontData.Read(stream, limits.Bytes), limits);
+    }
+
+    /// <summary>Gets the shape of a glyph.</summary>
+    /// <param name="glyphId">The number of the glyph in this font.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The font has no glyph with this number.</exception>
+    /// <exception cref="TypographyException">The glyph is damaged or too complex.</exception>
+    public GlyphOutline GetOutline(int glyphId)
+    {
+        CheckGlyph(glyphId);
+        return _outlines.Read(glyphId);
+    }
+
+    /// <summary>Gets the distance from a glyph to the next pen position, in font units.</summary>
+    internal int GetAdvance(int glyphId)
+    {
+        CheckGlyph(glyphId);
+        return _tables.Read("hmtx").UInt16(4 * Math.Min(glyphId, _advanceCount - 1));
+    }
+
+    /// <summary>Gets the glyph for a Unicode scalar value, or zero if the font has none.</summary>
+    internal int GetGlyphId(int scalar)
+    {
+        return _characters.GetGlyphId(scalar);
+    }
+
+    /// <summary>Gets the bytes of a table, such as GSUB, or no value if the font does not have it.</summary>
+    internal ReadOnlyMemory<byte>? GetTable(string tag)
+    {
+        return _tables.Find(tag);
+    }
+
+    private void CheckGlyph(int glyphId)
+    {
+        if ((uint)glyphId >= (uint)GlyphCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(glyphId), glyphId, $"The font has {GlyphCount} glyphs.");
+        }
+    }
+}

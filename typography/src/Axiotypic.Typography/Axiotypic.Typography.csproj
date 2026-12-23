@@ -11,4 +11,8 @@
   <ItemGroup>
     <Compile Remove="Internal/SharpAstro/**/*.cs" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Axiotypic.Typography.Tests" />
+  </ItemGroup>
 </Project>
